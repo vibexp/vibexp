@@ -29,9 +29,10 @@ const getResourceToolDescription = "Fetch a single resource by identifier and re
 
 const listResourcesToolName = "vibexp_io_list_resources"
 
-const listResourcesToolDescription = "List resources in a project with filtering and pagination. Supported " +
+const listResourcesToolDescription = "List resources in a project (or, for artifacts, across the whole team) " +
+	"with filtering and pagination. Supported " +
 	"resource_type values: \"memory\", \"artifact\", \"blueprint\". Requires project_id, except for artifacts: " +
-	"omit it to list the team's artifacts across all projects. Use `labels` to narrow artifacts and memories " +
+	"omit it to list the team's artifacts across all projects. Use `labels` to narrow the list " +
 	"to those carrying any of the given labels. Returns slim items " +
 	"without full content — call get_resource for a single resource's content. The team is resolved per call. " +
 	"Use `metadata` to filter on the metadata agents write: keys are ANDed, values within a key ORed, and an " +
@@ -59,11 +60,11 @@ type ListResourcesParams struct {
 	ResourceType string              `json:"resource_type" jsonschema:"REQUIRED. The resource type to list: one of \"memory\", \"artifact\", or \"blueprint\"."`
 	ProjectID    string              `json:"project_id,omitempty" jsonschema:"Project UUID to list resources within. REQUIRED for \"memory\" and \"blueprint\"; optional for \"artifact\", where omitting it lists the whole team."`
 	Page         int                 `json:"page,omitempty" jsonschema:"Page number (default: 1)"`
-	Limit        int                 `json:"limit,omitempty" jsonschema:"Items per page (default: 10, max: 100)"`
+	Limit        int                 `json:"limit,omitempty" jsonschema:"Items per page (default: 10, max: 100; a larger value is capped at 100)"`
 	Search       string              `json:"search,omitempty" jsonschema:"Search filter (memory text, or artifact/blueprint title/description)"`
 	Status       string              `json:"status,omitempty" jsonschema:"Filter by status: a system status of the resource type or a custom status of the team (call vibexp_io_list_statuses). An unknown value is an error that lists the allowed ones."`
 	Type         string              `json:"type,omitempty" jsonschema:"Filter by type (artifact and blueprint only)"`
-	Labels       []string            `json:"labels,omitempty" jsonschema:"Filter by labels (artifact and memory only): a resource matches when it carries at least one of them. At most 25 labels, each at most 50 characters."`
+	Labels       []string            `json:"labels,omitempty" jsonschema:"Filter by labels: a resource matches when it carries at least one of them. At most 25 labels, each at most 50 characters."`
 	Metadata     map[string][]string `json:"metadata,omitempty" jsonschema:"Filter by metadata: an object of key to array of string values, e.g. {\"env\":[\"prod\",\"staging\"],\"scope\":[\"backend\"]}. Keys are combined with AND, values within a key with OR. An empty array means \"the key exists\". Array-valued metadata matches element-wise, and numeric or boolean values match their string form. At most 10 keys, 25 values per key, key length 255, value length 512."`
 }
 
@@ -96,14 +97,17 @@ type blueprintListResponse struct {
 }
 
 // normalizeMCPListPagination applies default and max bounds to page/limit for
-// the MCP list tools (default page 1, default limit 10, max limit matching REST's
-// paginationMaxLimit).
+// the MCP list tools (default page 1, default limit 10, a larger limit capped at
+// REST's paginationMaxLimit).
 func normalizeMCPListPagination(page, limit int) (int, int) {
 	if page <= 0 {
 		page = 1
 	}
-	if limit <= 0 || limit > paginationMaxLimit {
+	if limit <= 0 {
 		limit = 10
+	}
+	if limit > paginationMaxLimit {
+		limit = paginationMaxLimit
 	}
 	return page, limit
 }
@@ -291,7 +295,7 @@ func (s *Server) listResources(
 	case resourceTypeArtifact:
 		return s.listArtifactResources(params, userID, teamID, labels)
 	case resourceTypeBlueprint:
-		return s.listBlueprintResources(params, userID, teamID)
+		return s.listBlueprintResources(params, userID, teamID, labels)
 	default:
 		return mcpTextError(fmt.Sprintf(
 			"resource_type must be one of: %s, %s, %s",
@@ -376,7 +380,7 @@ func (s *Server) listArtifactResources(
 // filter and the repository checks membership), mirroring the REST blueprint
 // list handler.
 func (s *Server) listBlueprintResources(
-	params *ListResourcesParams, userID, teamID string,
+	params *ListResourcesParams, userID, teamID string, labels []string,
 ) (*mcp.CallToolResult, any, error) {
 	page, limit := normalizeMCPListPagination(params.Page, params.Limit)
 	filters := services.BlueprintFilters{
@@ -384,6 +388,7 @@ func (s *Server) listBlueprintResources(
 		Type:           params.Type,
 		TeamID:         teamID,
 		Search:         params.Search,
+		Labels:         labels,
 		MetadataFilter: repositories.MetadataFilter(params.Metadata),
 		Page:           page,
 		Limit:          limit,

@@ -264,8 +264,8 @@ func TestListResources_ProjectStillRequiredForMemoryAndBlueprint(t *testing.T) {
 	}
 }
 
-// TestListResources_LabelsFilter passes labels through to the artifact and
-// memory services, as REST's `labels` query parameter does (#1683).
+// TestListResources_LabelsFilter passes labels through to the artifact,
+// memory and blueprint services, as REST's `labels` query parameter does (#1683).
 func TestListResources_LabelsFilter(t *testing.T) {
 	labels := []string{"todo", "amim"}
 	params := func(rt string) *ListResourcesParams {
@@ -298,6 +298,19 @@ func TestListResources_LabelsFilter(t *testing.T) {
 		}
 		m.memory.AssertExpectations(t)
 	})
+
+	t.Run(resourceTypeBlueprint, func(t *testing.T) {
+		srv, m := newDeleteResourceTestServer(t)
+		m.blueprint.On("ListBlueprintsByProject", testMemberUserID, testProjectID,
+			mock.MatchedBy(func(f services.BlueprintFilters) bool {
+				return strings.Join(f.Labels, ",") == "todo,amim"
+			})).Return(&models.BlueprintListResponse{Page: 1, PerPage: 10}, nil)
+		result, _, err := srv.listResources(context.Background(), nil, params(resourceTypeBlueprint), testMemberUserID)
+		if err != nil || result == nil || result.IsError {
+			t.Fatalf("expected success, got %v / %v", result, err)
+		}
+		m.blueprint.AssertExpectations(t)
+	})
 }
 
 // TestListResources_LabelsFilterValidated applies REST's label limits.
@@ -326,9 +339,9 @@ func TestListResources_LabelsFilterValidated(t *testing.T) {
 }
 
 // TestListResources_LimitMatchesREST allows pages up to REST's cap (#1683);
-// an out-of-range limit still falls back to the default.
+// a larger limit is capped rather than silently reset to the default.
 func TestListResources_LimitMatchesREST(t *testing.T) {
-	for _, tc := range []struct{ in, want int }{{50, 50}, {paginationMaxLimit, paginationMaxLimit}, {500, 10}} {
+	for _, tc := range []struct{ in, want int }{{50, 50}, {paginationMaxLimit, paginationMaxLimit}, {500, paginationMaxLimit}, {0, 10}} {
 		t.Run(fmt.Sprint(tc.in), func(t *testing.T) {
 			srv, m := newDeleteResourceTestServer(t)
 			m.artifact.On("ListArtifactsByProject", testMemberUserID, testProjectID,
