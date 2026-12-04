@@ -30,7 +30,7 @@ type SemanticSearchParams struct {
 const semanticSearchToolDescription = "Semantic (RAG) retrieval across the current team's prompts, artifacts, " +
 	"blueprints, and memories. Use this when you need to *find* relevant team knowledge by meaning — e.g. " +
 	"\"how did we configure the staging database?\" or \"prior decisions about pricing\" — rather than by an exact " +
-	"id, slug, or filter. Prefer vibexp_io_search_artifacts when you already know the project and want an exact, " +
+	"id, slug, or filter. Prefer vibexp_io_list_resources when you already know the project and want an exact, " +
 	"filterable artifact listing; prefer this tool for open-ended, cross-entity discovery. " +
 	"Pass a single natural-language query; optionally narrow with types (plural: prompts, artifacts, blueprints, " +
 	"memories) and/or project_id (a project UUID), and paginate with page/limit. Omitting types searches all four " +

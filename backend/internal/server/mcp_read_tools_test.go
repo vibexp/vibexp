@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -222,4 +223,135 @@ func TestListResources_CustomStatusFilterAccepted(t *testing.T) {
 			})).Return(&models.BlueprintListResponse{Page: 1, PerPage: 10}, nil)
 		list(t, srv, resourceTypeBlueprint)
 	})
+}
+
+// TestListResources_ArtifactTeamWideWithoutProject lists a team's artifacts
+// across projects (#1683): no project_id reaches the same service call REST's
+// team-wide list uses, still scoped to the resolved team.
+func TestListResources_ArtifactTeamWideWithoutProject(t *testing.T) {
+	srv, m := newDeleteResourceTestServer(t)
+	m.artifact.On("ListArtifactsByProject", testMemberUserID, "",
+		mock.MatchedBy(func(f services.ArtifactFilters) bool {
+			return f.TeamID == testTeamUUID && f.ProjectID == ""
+		})).Return(&models.ArtifactListResponse{Page: 1, PerPage: 10}, nil)
+
+	result, _, err := srv.listResources(context.Background(), nil, &ListResourcesParams{
+		TeamID: testTeamUUID, ResourceType: resourceTypeArtifact,
+	}, testMemberUserID)
+	if err != nil {
+		t.Fatalf("listResources returned error: %v", err)
+	}
+	if result == nil || result.IsError {
+		t.Fatalf("expected a team-wide artifact list, got %v", result)
+	}
+	m.artifact.AssertExpectations(t)
+}
+
+// TestListResources_ProjectStillRequiredForMemoryAndBlueprint keeps project_id
+// required for the types #1683 did not open up.
+func TestListResources_ProjectStillRequiredForMemoryAndBlueprint(t *testing.T) {
+	for _, rt := range []string{resourceTypeMemory, resourceTypeBlueprint} {
+		t.Run(rt, func(t *testing.T) {
+			srv, _ := newDeleteResourceTestServer(t)
+			result, _, err := srv.listResources(context.Background(), nil, &ListResourcesParams{
+				TeamID: testTeamUUID, ResourceType: rt,
+			}, testMemberUserID)
+			if err != nil {
+				t.Fatalf("listResources returned error: %v", err)
+			}
+			assertValidationFailure(t, result, []string{"required"})
+		})
+	}
+}
+
+// TestListResources_LabelsFilter passes labels through to the artifact and
+// memory services, as REST's `labels` query parameter does (#1683).
+func TestListResources_LabelsFilter(t *testing.T) {
+	labels := []string{"todo", "amim"}
+	params := func(rt string) *ListResourcesParams {
+		return &ListResourcesParams{
+			TeamID: testTeamUUID, ResourceType: rt, ProjectID: testProjectID, Labels: labels,
+		}
+	}
+
+	t.Run(resourceTypeArtifact, func(t *testing.T) {
+		srv, m := newDeleteResourceTestServer(t)
+		m.artifact.On("ListArtifactsByProject", testMemberUserID, testProjectID,
+			mock.MatchedBy(func(f services.ArtifactFilters) bool {
+				return strings.Join(f.Labels, ",") == "todo,amim"
+			})).Return(&models.ArtifactListResponse{Page: 1, PerPage: 10}, nil)
+		result, _, err := srv.listResources(context.Background(), nil, params(resourceTypeArtifact), testMemberUserID)
+		if err != nil || result == nil || result.IsError {
+			t.Fatalf("expected success, got %v / %v", result, err)
+		}
+		m.artifact.AssertExpectations(t)
+	})
+
+	t.Run(resourceTypeMemory, func(t *testing.T) {
+		srv, m := newDeleteResourceTestServer(t)
+		m.memory.On("ListMemories", testMemberUserID, mock.MatchedBy(func(f services.MemoryFilters) bool {
+			return strings.Join(f.Labels, ",") == "todo,amim"
+		})).Return(&models.MemoryListResponse{Page: 1, PerPage: 10}, nil)
+		result, _, err := srv.listResources(context.Background(), nil, params(resourceTypeMemory), testMemberUserID)
+		if err != nil || result == nil || result.IsError {
+			t.Fatalf("expected success, got %v / %v", result, err)
+		}
+		m.memory.AssertExpectations(t)
+	})
+}
+
+// TestListResources_LabelsFilterValidated applies REST's label limits.
+func TestListResources_LabelsFilterValidated(t *testing.T) {
+	tooMany := make([]string, MaxLabelsFilterValues+1)
+	for i := range tooMany {
+		tooMany[i] = fmt.Sprintf("l%d", i)
+	}
+	cases := map[string][]string{
+		"too_many": tooMany,
+		"too_long": {strings.Repeat("x", models.MaxLabelLength+1)},
+	}
+	for name, labels := range cases {
+		t.Run(name, func(t *testing.T) {
+			srv, m := newDeleteResourceTestServer(t)
+			result, _, err := srv.listResources(context.Background(), nil, &ListResourcesParams{
+				TeamID: testTeamUUID, ResourceType: resourceTypeArtifact, ProjectID: testProjectID, Labels: labels,
+			}, testMemberUserID)
+			if err != nil {
+				t.Fatalf("listResources returned error: %v", err)
+			}
+			assertValidationFailure(t, result, []string{"labels"})
+			m.artifact.AssertNotCalled(t, "ListArtifactsByProject")
+		})
+	}
+}
+
+// TestListResources_LimitMatchesREST allows pages up to REST's cap (#1683);
+// an out-of-range limit still falls back to the default.
+func TestListResources_LimitMatchesREST(t *testing.T) {
+	for _, tc := range []struct{ in, want int }{{50, 50}, {paginationMaxLimit, paginationMaxLimit}, {500, 10}} {
+		t.Run(fmt.Sprint(tc.in), func(t *testing.T) {
+			srv, m := newDeleteResourceTestServer(t)
+			m.artifact.On("ListArtifactsByProject", testMemberUserID, testProjectID,
+				mock.MatchedBy(func(f services.ArtifactFilters) bool { return f.Limit == tc.want })).
+				Return(&models.ArtifactListResponse{Page: 1, PerPage: tc.want}, nil)
+			result, _, err := srv.listResources(context.Background(), nil, &ListResourcesParams{
+				TeamID: testTeamUUID, ResourceType: resourceTypeArtifact, ProjectID: testProjectID, Limit: tc.in,
+			}, testMemberUserID)
+			if err != nil || result == nil || result.IsError {
+				t.Fatalf("expected success, got %v / %v", result, err)
+			}
+			m.artifact.AssertExpectations(t)
+		})
+	}
+}
+
+// TestSemanticSearchDescription_NoRemovedToolName guards against pointing
+// agents at vibexp_io_search_artifacts, removed in #261.
+func TestSemanticSearchDescription_NoRemovedToolName(t *testing.T) {
+	if strings.Contains(semanticSearchToolDescription, "vibexp_io_search_artifacts") {
+		t.Error("semantic search description names the removed tool vibexp_io_search_artifacts")
+	}
+	if !strings.Contains(semanticSearchToolDescription, listResourcesToolName) {
+		t.Errorf("semantic search description should point at %s", listResourcesToolName)
+	}
 }
