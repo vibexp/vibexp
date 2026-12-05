@@ -147,7 +147,7 @@ func TestSMTPEmailProvider_ALongDeadlineIsCappedByTheBound(t *testing.T) {
 // A line break in an address is refused before anything is dialled, as
 // net/smtp.SendMail does: no half-built envelope reaches the server.
 func TestSMTPEmailProvider_LineBreakInAnAddressDialsNothing(t *testing.T) {
-	err := sendMailContext(context.Background(), "127.0.0.1:1", nil,
+	err := sendMailContext(context.Background(), "127.0.0.1:1", SMTPTLSModeOpportunistic, nil,
 		"from@example.test", []string{"ok@example.test", "bad@example.test\r\nRCPT TO:<x@y>"}, []byte("x"))
 
 	require.Error(t, err)

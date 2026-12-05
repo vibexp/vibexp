@@ -105,6 +105,27 @@ func TestConfigDockerYAML_EnvOverridesAndProductionGate(t *testing.T) {
 	require.Equal(t, "https://vibexp.example.com/mcp/v1/common", cfg.MCP.ResourceURI)
 }
 
+// TestConfigDockerYAML_SMTPTLSMode pins the SMTP_TLS_MODE knob (#1602): it
+// defaults to opportunistic, so internal relays without TLS keep working, an
+// operator can require TLS with it, and a typo fails the load.
+func TestConfigDockerYAML_SMTPTLSMode(t *testing.T) {
+	setDockerRequiredEnv(t)
+
+	t.Setenv("SMTP_TLS_MODE", "")
+	cfg, err := Load(dockerConfigPath)
+	require.NoError(t, err)
+	require.Equal(t, "opportunistic", cfg.LegacyEmail.SMTP.TLSMode)
+
+	t.Setenv("SMTP_TLS_MODE", "starttls")
+	cfg, err = Load(dockerConfigPath)
+	require.NoError(t, err)
+	require.Equal(t, "starttls", cfg.LegacyEmail.SMTP.TLSMode)
+
+	t.Setenv("SMTP_TLS_MODE", "tls")
+	_, err = Load(dockerConfigPath)
+	require.ErrorContains(t, err, "email.smtp.tls_mode")
+}
+
 // TestConfigDockerYAML_AccessAllowlistEnvSplitsToSlices proves the acceptance
 // criterion that comma-separated AUTH_ALLOWED_DOMAINS / AUTH_ALLOWED_EMAILS env
 // values unmarshal into the []string allowlist fields (koanf's

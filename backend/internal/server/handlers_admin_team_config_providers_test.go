@@ -312,12 +312,29 @@ func TestGetAdminTeamEmailProvider_TeamProvider(t *testing.T) {
 	require.NotNil(t, resp.Settings)
 	require.NotNil(t, resp.Settings.Smtp)
 	assert.Equal(t, "smtp.acme.example", resp.Settings.Smtp.Host)
+	// A block stored without tls_mode (every row before #1602) reports the
+	// mode it sends with.
+	assert.Equal(t, admingen.SMTPTLSModeOpportunistic, resp.Settings.Smtp.TlsMode)
 
 	assertJSONKeyPaths(t, body, append(adminEmailProviderPaths,
-		"settings.smtp", "settings.smtp.host", "settings.smtp.port")...)
+		"settings.smtp", "settings.smtp.host", "settings.smtp.port", "settings.smtp.tls_mode")...)
 	assertBodyExcludes(t, body, allProviderSentinels...)
 	assert.NotContains(t, string(body), "last_error\"")
 	assert.NotContains(t, string(body), "username")
+}
+
+func TestGetAdminTeamEmailProvider_EchoesStoredTLSMode(t *testing.T) {
+	eff := sentinelTeamEmailProvider(nil, nil)
+	eff.Settings.SMTP.TLSMode = "implicit"
+
+	body, code := serveAdminEmail(t, eff)
+
+	require.Equal(t, http.StatusOK, code)
+	var resp admingen.AdminTeamEmailProviderConfig
+	require.NoError(t, json.Unmarshal(body, &resp))
+	require.NotNil(t, resp.Settings)
+	require.NotNil(t, resp.Settings.Smtp)
+	assert.Equal(t, admingen.SMTPTLSModeImplicit, resp.Settings.Smtp.TlsMode)
 }
 
 func TestGetAdminTeamEmailProvider_InstanceSource(t *testing.T) {

@@ -283,6 +283,14 @@ func TestTeamEmailProvider_Upsert_ValidationRejections(t *testing.T) {
 			isCreate:  true,
 		},
 		{
+			name: "smtp unknown tls_mode",
+			mutate: func(r *models.UpsertTeamEmailProviderRequest) {
+				r.Settings.SMTP.TLSMode = "ssl"
+			},
+			wantField: "settings.smtp.tls_mode",
+			isCreate:  true,
+		},
+		{
 			name: "smtp missing settings block entirely",
 			mutate: func(r *models.UpsertTeamEmailProviderRequest) {
 				r.Settings.SMTP = nil
@@ -320,6 +328,17 @@ func TestTeamEmailProvider_Upsert_ValidationRejections(t *testing.T) {
 			if tc.wantDetail != "" {
 				assert.Contains(t, err.Error(), tc.wantDetail)
 			}
+		})
+	}
+}
+
+// Every SMTP TLS mode (#1602) is accepted, and so is none at all.
+func TestTeamEmailProvider_Validation_AcceptsEachSMTPTLSMode(t *testing.T) {
+	for _, mode := range []string{"", "opportunistic", "starttls", "implicit"} {
+		t.Run(mode, func(t *testing.T) {
+			req := validSMTPRequest()
+			req.Settings.SMTP.TLSMode = mode
+			assert.NoError(t, validateUpsertRequest(req, true))
 		})
 	}
 }
@@ -570,6 +589,14 @@ func TestProviderSpecFromRequest_MapsEachType(t *testing.T) {
 		assert.Equal(t, "localhost", spec.SMTP.Host)
 		assert.Equal(t, "587", spec.SMTP.Port)
 		assert.Equal(t, secret, spec.SMTP.Password, "the secret is the SMTP password")
+		assert.Empty(t, spec.SMTP.TLSMode, "no mode given means opportunistic")
+	})
+
+	t.Run("smtp tls_mode", func(t *testing.T) {
+		req := validSMTPRequest()
+		req.Settings.SMTP.TLSMode = "implicit"
+		spec := providerSpecFromRequest(req, secret)
+		assert.Equal(t, "implicit", spec.SMTP.TLSMode)
 	})
 
 	t.Run("mailgun", func(t *testing.T) {

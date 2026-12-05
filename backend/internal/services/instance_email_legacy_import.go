@@ -235,6 +235,7 @@ func legacyEmailRequest(c config.LegacyEmailConfig, logger *slog.Logger) models.
 			Host:     strings.TrimSpace(c.SMTP.Host),
 			Port:     strings.TrimSpace(c.SMTP.Port),
 			Username: c.SMTP.Username,
+			TLSMode:  strings.TrimSpace(c.SMTP.TLSMode),
 		}
 	case EmailProviderTypeMailgun:
 		req.Settings.Mailgun = &models.MailgunProviderSettings{

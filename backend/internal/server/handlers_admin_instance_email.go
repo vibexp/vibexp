@@ -238,6 +238,9 @@ func toModelEmailProviderSettings(s *admingen.TeamEmailProviderSettings) models.
 		out.SMTP = &models.SMTPProviderSettings{
 			Host: s.Smtp.Host, Port: s.Smtp.Port, Username: optionalStringValue(s.Smtp.Username),
 		}
+		if s.Smtp.TlsMode != nil {
+			out.SMTP.TLSMode = string(*s.Smtp.TlsMode)
+		}
 	}
 	if s.Mailgun != nil {
 		out.Mailgun = &models.MailgunProviderSettings{
@@ -305,6 +308,8 @@ func toGenEmailProviderSettings(s *models.TeamEmailProviderSettings) *admingen.T
 		out.Smtp = &admingen.SMTPProviderSettings{
 			Host: s.SMTP.Host, Port: s.SMTP.Port, Username: optionalString(s.SMTP.Username),
 		}
+		mode := effectiveSMTPTLSMode(s.SMTP.TLSMode)
+		out.Smtp.TlsMode = &mode
 	}
 	if s.Mailgun != nil {
 		out.Mailgun = &admingen.MailgunProviderSettings{

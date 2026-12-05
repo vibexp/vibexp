@@ -439,6 +439,10 @@ func sameStoredDestination(stored *models.InstanceEmailProvider, req models.Upse
 	}
 }
 
+// sameSMTPDestination leaves the TLS mode (#1602) out on purpose: it changes
+// how the connection is secured, not where the secret goes, and smtp.PlainAuth
+// never sends the password over an unencrypted link to a non-loopback host in
+// any mode.
 func sameSMTPDestination(have, want *models.SMTPProviderSettings) bool {
 	if have == nil || want == nil {
 		return false

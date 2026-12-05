@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -24,6 +25,33 @@ const fromHeaderPrefix = "From: "
 // crlf terminates each header line in a MIME message.
 var crlf = []byte("\r\n")
 
+// The SMTP TLS modes (#1602): how the transport secures the connection.
+const (
+	// SMTPTLSModeOpportunistic upgrades with STARTTLS when the server offers
+	// it and otherwise sends in clear text. It is the default, so Mailpit and
+	// internal relays without TLS keep working (#1208), and an empty mode
+	// means it.
+	SMTPTLSModeOpportunistic = "opportunistic"
+	// SMTPTLSModeSTARTTLS requires the STARTTLS upgrade: a server that does
+	// not offer it, or an upgrade that fails, fails the send before anything
+	// of the message is written. This is what defeats STARTTLS stripping.
+	SMTPTLSModeSTARTTLS = "starttls"
+	// SMTPTLSModeImplicit speaks TLS from the first byte (SMTPS, usually
+	// port 465) and never uses STARTTLS.
+	SMTPTLSModeImplicit = "implicit"
+)
+
+// ValidSMTPTLSMode reports whether mode is one of the SMTP TLS modes or empty
+// (which means SMTPTLSModeOpportunistic).
+func ValidSMTPTLSMode(mode string) bool {
+	switch mode {
+	case "", SMTPTLSModeOpportunistic, SMTPTLSModeSTARTTLS, SMTPTLSModeImplicit:
+		return true
+	default:
+		return false
+	}
+}
+
 // SMTPEmailProvider implements external.EmailProvider by assembling the MIME
 // message with gomail and handing it to net/smtp.
 //
@@ -37,10 +65,12 @@ var crlf = []byte("\r\n")
 // set — except that it honours the context (sendMailContext).
 type SMTPEmailProvider struct {
 	addr string
-	auth smtp.Auth
+	// tlsMode is one of the SMTPTLSMode* constants, never empty.
+	tlsMode string
+	auth    smtp.Auth
 	// sendMail is sendMailContext in production, replaced in tests so the
 	// assembled bytes can be asserted without a live SMTP server.
-	sendMail func(ctx context.Context, addr string, a smtp.Auth, from string, to []string, msg []byte) error
+	sendMail func(ctx context.Context, addr, tlsMode string, a smtp.Auth, from string, to []string, msg []byte) error
 }
 
 // NewSMTPEmailProvider creates a new SMTP email provider.
@@ -48,6 +78,14 @@ func NewSMTPEmailProvider(spec SMTPSpec) (external.EmailProvider, error) {
 	port, err := strconv.Atoi(spec.Port)
 	if err != nil {
 		return nil, fmt.Errorf("invalid SMTP port: %w", err)
+	}
+	if !ValidSMTPTLSMode(spec.TLSMode) {
+		return nil, fmt.Errorf("invalid SMTP TLS mode %q: must be %s, %s or %s",
+			spec.TLSMode, SMTPTLSModeOpportunistic, SMTPTLSModeSTARTTLS, SMTPTLSModeImplicit)
+	}
+	tlsMode := spec.TLSMode
+	if tlsMode == "" {
+		tlsMode = SMTPTLSModeOpportunistic
 	}
 
 	// No password means an unauthenticated relay (Mailpit, an internal relay;
@@ -60,6 +98,7 @@ func NewSMTPEmailProvider(spec SMTPSpec) (external.EmailProvider, error) {
 
 	return &SMTPEmailProvider{
 		addr:     fmt.Sprintf("%s:%d", spec.Host, port),
+		tlsMode:  tlsMode,
 		auth:     auth,
 		sendMail: sendMailContext,
 	}, nil
@@ -95,7 +134,7 @@ func (p *SMTPEmailProvider) SendEmail(ctx context.Context, outgoing *external.Ou
 	recipients = append(recipients, message.GetCC()...)
 	recipients = append(recipients, message.GetBCC()...)
 
-	if err := p.sendMail(ctx, p.addr, p.auth, message.GetFrom(), recipients, mime); err != nil {
+	if err := p.sendMail(ctx, p.addr, p.tlsMode, p.auth, message.GetFrom(), recipients, mime); err != nil {
 		return fmt.Errorf("smtp: failed to send email: %w", err)
 	}
 
@@ -131,6 +170,22 @@ func replaceFromHeader(mime []byte, from string) []byte {
 // shorten it.
 var smtpDefaultTimeout = 30 * time.Second
 
+// smtpRootCAs verifies the server certificate; nil means the system roots. A
+// var so tests can trust their own certificate.
+var smtpRootCAs *x509.CertPool
+
+// smtpTLSConfig is the TLS configuration of both STARTTLS and implicit TLS:
+// the certificate is verified against host, and nothing older than TLS 1.2 is
+// accepted.
+func smtpTLSConfig(host string) *tls.Config {
+	return &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, RootCAs: smtpRootCAs}
+}
+
+// errSMTPNoStartTLS fails a send in SMTPTLSModeSTARTTLS against a server that
+// does not offer STARTTLS, which is what an on-path attacker stripping the
+// extension looks like.
+var errSMTPNoStartTLS = errors.New("smtp: server doesn't offer STARTTLS, which the starttls TLS mode requires")
+
 // errSMTPNoAuth is net/smtp.SendMail's refusal to send credentials to a server
 // that does not offer AUTH, kept word for word.
 var errSMTPNoAuth = errors.New("smtp: server doesn't support AUTH")
@@ -141,11 +196,15 @@ var errSMTPNoAuth = errors.New("smtp: server doesn't support AUTH")
 // from now, whichever comes first, and that is cut when ctx is cancelled, so
 // a stalled server cannot hold the caller.
 //
+// tlsMode (#1602) changes the TLS steps: SMTPTLSModeSTARTTLS fails the send
+// when STARTTLS is not offered, and SMTPTLSModeImplicit dials TLS instead of
+// plain TCP and skips STARTTLS.
+//
 // One difference: SendMail skips AUTH against a server that answers only HELO
 // (no extensions at all); here a set password against such a server is refused
 // like one that does not offer AUTH, rather than sent unauthenticated.
 func sendMailContext(
-	ctx context.Context, addr string, a smtp.Auth, from string, to []string, msg []byte,
+	ctx context.Context, addr, tlsMode string, a smtp.Auth, from string, to []string, msg []byte,
 ) (err error) {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -164,7 +223,7 @@ func sendMailContext(
 	// an earlier deadline of ctx.
 	ctx, cancel := context.WithTimeout(ctx, smtpDefaultTimeout)
 	defer cancel()
-	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+	conn, err := dialSMTP(ctx, addr, host, tlsMode)
 	if err != nil {
 		return err
 	}
@@ -189,10 +248,19 @@ func sendMailContext(
 	// After QUIT the connection is already closed; on failure the error that
 	// ended the conversation is the one reported.
 	defer func() { _ = c.Close() }() //nolint:errcheck // see above
-	if err = handshake(c, host, a); err != nil {
+	if err = handshake(c, host, tlsMode, a); err != nil {
 		return err
 	}
 	return deliver(c, from, to, msg)
+}
+
+// dialSMTP opens the connection: TLS from the first byte in
+// SMTPTLSModeImplicit, with the handshake bounded by ctx, plain TCP otherwise.
+func dialSMTP(ctx context.Context, addr, host, tlsMode string) (net.Conn, error) {
+	if tlsMode == SMTPTLSModeImplicit {
+		return (&tls.Dialer{Config: smtpTLSConfig(host)}).DialContext(ctx, "tcp", addr)
+	}
+	return (&net.Dialer{}).DialContext(ctx, "tcp", addr)
 }
 
 // withContextCause says when the context ended a send: its error is added to
@@ -214,15 +282,13 @@ func withContextCause(ctx context.Context, err error) error {
 }
 
 // handshake is the first half of net/smtp.SendMail's conversation: EHLO,
-// STARTTLS when the server offers it, and AUTH when a is set.
-func handshake(c *smtp.Client, host string, a smtp.Auth) error {
+// STARTTLS as tlsMode says, and AUTH when a is set.
+func handshake(c *smtp.Client, host, tlsMode string, a smtp.Auth) error {
 	if err := c.Hello("localhost"); err != nil {
 		return err
 	}
-	if ok, _ := c.Extension("STARTTLS"); ok {
-		if err := c.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}); err != nil {
-			return err
-		}
+	if err := startTLS(c, host, tlsMode); err != nil {
+		return err
 	}
 	if a != nil {
 		if ok, _ := c.Extension("AUTH"); !ok {
@@ -231,6 +297,22 @@ func handshake(c *smtp.Client, host string, a smtp.Auth) error {
 		if err := c.Auth(a); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// startTLS upgrades the connection when the server offers STARTTLS, and in
+// SMTPTLSModeSTARTTLS refuses to go on when it does not. A connection dialled
+// in SMTPTLSModeImplicit is already TLS and is left alone.
+func startTLS(c *smtp.Client, host, tlsMode string) error {
+	if tlsMode == SMTPTLSModeImplicit {
+		return nil
+	}
+	if ok, _ := c.Extension("STARTTLS"); ok {
+		return c.StartTLS(smtpTLSConfig(host))
+	}
+	if tlsMode == SMTPTLSModeSTARTTLS {
+		return errSMTPNoStartTLS
 	}
 	return nil
 }
