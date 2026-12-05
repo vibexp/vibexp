@@ -14,15 +14,16 @@ import (
 	"github.com/vibexp/vibexp/internal/repositories"
 )
 
-// Migration 027 adds embedding_providers.batch_size and request_timeout_seconds
-// (#1665). It runs on its OWN scratch database because it migrates DOWN, which
-// would corrupt the shared integrationDB.
+// Migration 024_consolidated (#1665; originally migration 027) adds
+// embedding_providers.batch_size and request_timeout_seconds. It runs on its OWN
+// scratch database because it migrates DOWN, which would corrupt the shared
+// integrationDB.
 
-// migration027Previous is the version immediately before 027.
-const migration027Previous = 26
+// migration024Previous is the version immediately before 024.
+const migration024Previous = 23
 
 // insertMigrationEmbeddingProvider inserts a provider with only the columns that
-// exist before 027, so the new ones take their defaults.
+// exist before 024, so the new ones take their defaults.
 func insertMigrationEmbeddingProvider(t *testing.T, db *sql.DB, teamID, name string) string {
 	t.Helper()
 	var id string
@@ -33,17 +34,17 @@ func insertMigrationEmbeddingProvider(t *testing.T, db *sql.DB, teamID, name str
 	return id
 }
 
-func TestMigration027_ProviderBatchSizeAndTimeout(t *testing.T) {
+func TestMigration024_ProviderBatchSizeAndTimeout(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
 
-	require.NoError(t, m.Migrate(migration027Previous), "migrate to the previous version")
+	require.NoError(t, m.Migrate(migration024Previous), "migrate to the previous version")
 	require.False(t, columnExists(t, db, "embedding_providers", "batch_size"))
 	teamID := seedMigrationTeam(t, db)
 	existing := insertMigrationEmbeddingProvider(t, db, teamID, "existing")
 
-	require.NoError(t, m.Migrate(27), "migrate to 027")
+	require.NoError(t, m.Migrate(24), "migrate to 024")
 
 	t.Run("an existing provider gets today's hardcoded values", func(t *testing.T) {
 		var batch, timeout int
@@ -80,7 +81,7 @@ func TestMigration027_ProviderBatchSizeAndTimeout(t *testing.T) {
 		}
 	})
 
-	require.NoError(t, m.Migrate(migration027Previous), "migrate back down")
+	require.NoError(t, m.Migrate(migration024Previous), "migrate back down")
 	assert.False(t, columnExists(t, db, "embedding_providers", "batch_size"))
 	assert.False(t, columnExists(t, db, "embedding_providers", "request_timeout_seconds"))
 	assert.Equal(t, 1, countRows(t, db, "SELECT count(*) FROM embedding_providers WHERE id = $1", existing),
