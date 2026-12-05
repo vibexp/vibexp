@@ -122,7 +122,7 @@ func tooManyInstanceAuthAdminValues(n int) error {
 // OIDC provider may carry one, admin_values is non-empty exactly when
 // roles_claim is set, the claim is a well-formed dotted path and each value is
 // a bounded, non-blank string with no surrounding whitespace. The database
-// holds the oidc-only and claim-iff-values rules as CHECKs (migration 024).
+// holds the oidc-only and claim-iff-values rules as CHECKs (migration 024_consolidated).
 func validateInstanceAuthRoleMapping(
 	providerType models.InstanceAuthProviderType, rolesClaim *string, adminValues []string,
 ) error {

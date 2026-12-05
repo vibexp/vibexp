@@ -253,7 +253,7 @@ func TestIntegrationInstanceAuthProviders_RoleMapping(t *testing.T) {
 }
 
 // A row written without the role mapping columns, as every provider stored
-// before migration 024 was, reads back with the mapping off.
+// before migration 024_consolidated was, reads back with the mapping off.
 func TestIntegrationInstanceAuthProviders_RowWithoutMappingReadsOff(t *testing.T) {
 	resetInstanceAuthSettings(t)
 	var id string
