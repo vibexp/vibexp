@@ -902,6 +902,32 @@ func TestValidateDatabaseSSLMode(t *testing.T) {
 	}
 }
 
+func TestValidateSMTPTLSMode(t *testing.T) {
+	tests := []struct {
+		name    string
+		mode    string
+		wantErr bool
+	}{
+		{"opportunistic", "opportunistic", false},
+		{"starttls", "starttls", false},
+		{"implicit", "implicit", false},
+		{"empty means opportunistic", "", false},
+		{"ssl is unknown", "ssl", true},
+		{"case matters", "STARTTLS", true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateSMTPTLSMode(&Config{LegacyEmail: LegacyEmailConfig{SMTP: SMTPConfig{TLSMode: tc.mode}}})
+			if tc.wantErr {
+				assert.ErrorContains(t, err, "email.smtp.tls_mode")
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
 func TestValidateInstanceAdmins(t *testing.T) {
 	tests := []struct {
 		name    string

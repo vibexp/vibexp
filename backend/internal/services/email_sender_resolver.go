@@ -370,6 +370,7 @@ func providerSpecFromStored(
 			Port:     block.Port,
 			Username: block.Username,
 			Password: secret,
+			TLSMode:  block.TLSMode,
 		}
 	case EmailProviderTypeMailgun:
 		var block models.MailgunProviderSettings

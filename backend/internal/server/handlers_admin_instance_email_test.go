@@ -280,6 +280,46 @@ func TestUpsertAdminInstanceEmailSettings_CredentialFreeSMTPRelay(t *testing.T) 
 	assert.Nil(t, stored.SecretEncrypted)
 }
 
+// TestUpsertAdminInstanceEmailSettings_StoresAndEchoesTLSMode: the SMTP TLS
+// mode (#1602) is stored in the settings blob and read back.
+func TestUpsertAdminInstanceEmailSettings_StoresAndEchoesTLSMode(t *testing.T) {
+	f := newInstanceEmailFixture(t)
+	f.repo.On("Get", mock.Anything).Return(nil, repositories.ErrInstanceEmailProviderNotFound)
+	var stored *models.InstanceEmailProvider
+	f.repo.On("Upsert", mock.Anything, mock.AnythingOfType("*models.InstanceEmailProvider")).
+		Run(func(args mock.Arguments) { stored = args.Get(1).(*models.InstanceEmailProvider) }).
+		Return(nil)
+	f.audit.On("Append", mock.Anything, mock.AnythingOfType("*models.InstanceSettingsAuditEntry")).Return(nil)
+
+	body := smtpUpsertBody(nil)
+	body["settings"].(map[string]any)["smtp"].(map[string]any)["tls_mode"] = "starttls"
+	req := instanceEmailRequest(t, http.MethodPut, instanceEmailSettingsPath, body)
+	rr := serveInstanceEmail(t, f.router, req)
+
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	specconformance.AssertConformsToSpec(t, req, rr)
+	require.NotNil(t, stored)
+	assert.JSONEq(t, `{"host":"127.0.0.1","port":"1","username":"relay","tls_mode":"starttls"}`, string(stored.Settings))
+	assert.Contains(t, rr.Body.String(), `"tls_mode":"starttls"`)
+}
+
+// TestUpsertAdminInstanceEmailSettings_UnknownTLSModeIs400: a mode outside the
+// enum is a field error, and nothing is stored.
+func TestUpsertAdminInstanceEmailSettings_UnknownTLSModeIs400(t *testing.T) {
+	f := newInstanceEmailFixture(t)
+	f.repo.On("Get", mock.Anything).Return(nil, repositories.ErrInstanceEmailProviderNotFound).Maybe()
+
+	body := smtpUpsertBody(nil)
+	body["settings"].(map[string]any)["smtp"].(map[string]any)["tls_mode"] = "ssl"
+	req := instanceEmailRequest(t, http.MethodPut, instanceEmailSettingsPath, body)
+	rr := serveInstanceEmail(t, f.router, req)
+
+	require.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+	assert.Contains(t, rr.Body.String(), `"field":"settings.smtp.tls_mode"`)
+	specconformance.AssertConformsToSpec(t, req, rr)
+	f.repo.AssertNotCalled(t, "Upsert", mock.Anything, mock.Anything)
+}
+
 func TestUpsertAdminInstanceEmailSettings_EmptySecretIs400(t *testing.T) {
 	f := newInstanceEmailFixture(t)
 	f.repo.On("Get", mock.Anything).Return(f.storedRow(t), nil)

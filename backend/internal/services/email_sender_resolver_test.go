@@ -268,6 +268,18 @@ func TestProviderSpecFromRow_MapsEachType(t *testing.T) {
 				assert.Equal(t, "2525", spec.SMTP.Port)
 				assert.Equal(t, "mailer", spec.SMTP.Username)
 				assert.Equal(t, "the-secret", spec.SMTP.Password)
+				assert.Empty(t, spec.SMTP.TLSMode, "a row stored before #1602 sends opportunistically")
+			},
+		},
+		{
+			name: "smtp with a tls_mode",
+			row: &models.TeamEmailProvider{
+				ProviderType: EmailProviderTypeSMTP,
+				Settings: json.RawMessage(
+					`{"host":"smtp.acme.test","port":"465","tls_mode":"implicit"}`),
+			},
+			assertOn: func(t *testing.T, spec implementations.ProviderSpec) {
+				assert.Equal(t, "implicit", spec.SMTP.TLSMode)
 			},
 		},
 		{

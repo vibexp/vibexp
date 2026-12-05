@@ -661,6 +661,9 @@
         },
         "password": {
           "type": "string"
+        },
+        "tls_mode": {
+          "type": "string"
         }
       },
       "additionalProperties": false,

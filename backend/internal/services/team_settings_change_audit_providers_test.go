@@ -77,6 +77,32 @@ func TestTeamEmailProviderAudit_UpdateKeepingTheSecretRecordsOnlyTheChange(t *te
 	assertNoSecretLeak(t, events.only(t), existing.SecretEncrypted)
 }
 
+// A TLS mode change (#1602) is security-relevant, so it is audited too.
+func TestTeamEmailProviderAudit_TLSModeChangeIsRecorded(t *testing.T) {
+	repo := repomocks.NewMockTeamEmailProviderRepository(t)
+	svc := newTestTeamEmailProviderService(t, repo, repomocks.NewMockUserRepository(t), permissiveProviderAuthz{})
+	events := &auditEvents{}
+	svc.recorder = events
+	existing := &models.TeamEmailProvider{
+		TeamID: testProviderTeamID, ProviderType: EmailProviderTypeSMTP,
+		Settings:        []byte(`{"host":"localhost","port":"587","username":"mailer@example.com"}`),
+		SecretEncrypted: "stored-ciphertext-Ij90Kl12", FromAddress: "team@example.com",
+	}
+	repo.EXPECT().GetByTeamID(mock.Anything, testProviderTeamID).Return(existing, nil)
+	repo.EXPECT().Upsert(mock.Anything, mock.Anything).Return(nil)
+	req := emailAuditRequest()
+	req.Secret = nil
+	req.Settings.SMTP.TLSMode = "starttls"
+
+	_, err := svc.Upsert(context.Background(), testProviderUserID, testProviderTeamID, req)
+
+	require.NoError(t, err)
+	metadata := requireTeamSettingsEvent(t, events, testProviderTeamID, teamSettingsSurfaceEmailProvider,
+		teamSettingsActionUpdate)
+	assert.Equal(t, []string{"tls_mode"}, changedFields(t, metadata))
+	assert.Equal(t, map[string]any{"old": "", "new": "starttls"}, metadata["tls_mode"])
+}
+
 func TestTeamEmailProviderAudit_DeleteRecordsTheRemovedProvider(t *testing.T) {
 	repo := repomocks.NewMockTeamEmailProviderRepository(t)
 	svc := newTestTeamEmailProviderService(t, repo, repomocks.NewMockUserRepository(t), permissiveProviderAuthz{})

@@ -204,7 +204,9 @@ func toGenAdminEmailSettings(s *models.TeamEmailProviderSettings) *admingen.Admi
 	}
 	out := &admingen.AdminEmailSettings{}
 	if s.SMTP != nil {
-		out.Smtp = &admingen.AdminSMTPSettings{Host: s.SMTP.Host, Port: s.SMTP.Port}
+		out.Smtp = &admingen.AdminSMTPSettings{
+			Host: s.SMTP.Host, Port: s.SMTP.Port, TlsMode: effectiveSMTPTLSMode(s.SMTP.TLSMode),
+		}
 	}
 	if s.Mailgun != nil {
 		baseURL := s.Mailgun.BaseURL
@@ -217,6 +219,15 @@ func toGenAdminEmailSettings(s *models.TeamEmailProviderSettings) *admingen.Admi
 		out.Postmark = &admingen.AdminPostmarkSettings{MessageStream: s.Postmark.MessageStream}
 	}
 	return out
+}
+
+// effectiveSMTPTLSMode is the mode a stored SMTP block sends with: empty — a
+// row stored before #1602 — means opportunistic.
+func effectiveSMTPTLSMode(mode string) admingen.SMTPTLSMode {
+	if mode == "" {
+		return admingen.SMTPTLSModeOpportunistic
+	}
+	return admingen.SMTPTLSMode(mode)
 }
 
 // adminEmailStatus derives the provider's health from its two timestamps.

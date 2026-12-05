@@ -251,6 +251,10 @@ email:
     port: "1025"
     username: "dev"
     password: "${SMTP_PASSWORD}"
+    # How the connection is secured: "opportunistic" (STARTTLS when offered,
+    # clear text otherwise; Mailpit offers none), "starttls" (require STARTTLS,
+    # fail closed) or "implicit" (TLS from the first byte, SMTPS on port 465).
+    tls_mode: "opportunistic"
 
   # Mailgun (required when provider is "mailgun").
   mailgun:

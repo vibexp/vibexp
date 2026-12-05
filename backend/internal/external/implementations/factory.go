@@ -17,6 +17,9 @@ type SMTPSpec struct {
 	Port     string
 	Username string
 	Password string
+	// TLSMode is one of the SMTPTLSMode* constants; empty means
+	// SMTPTLSModeOpportunistic (#1602).
+	TLSMode string
 }
 
 // MailgunSpec holds the values needed to build a Mailgun email provider.

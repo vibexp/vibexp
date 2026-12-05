@@ -56,6 +56,10 @@ type SMTPProviderSettings struct {
 	Host     string `json:"host" validate:"required"`
 	Port     string `json:"port" validate:"required"`
 	Username string `json:"username,omitempty"`
+	// TLSMode is how the connection is secured: "opportunistic",
+	// "starttls" or "implicit" (implementations.SMTPTLSMode*). Empty — every
+	// row stored before #1602 — means opportunistic.
+	TLSMode string `json:"tls_mode,omitempty"`
 }
 
 // MailgunProviderSettings are the non-secret Mailgun fields. The sending key is

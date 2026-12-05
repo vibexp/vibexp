@@ -247,6 +247,22 @@ func TestImportLegacyEmailConfig_DefaultsAreNotImported(t *testing.T) {
 	assert.Empty(t, f.messagesAt(slog.LevelWarn), "no deprecation warning for a block the operator never set")
 }
 
+// email.smtp.tls_mode (#1602) is carried into the imported row.
+func TestImportLegacyEmailConfig_CarriesTheSMTPTLSMode(t *testing.T) {
+	f := newLegacyImportFixture(t)
+	f.noRow()
+	row := f.captureInsert(true, nil)
+	f.captureAppend(nil)
+
+	legacy := populatedLegacySMTP()
+	legacy.SMTP.TLSMode = "starttls"
+	result := f.run(legacy)
+
+	assert.Equal(t, LegacyEmailImportResult{Imported: true}, result)
+	assert.JSONEq(t, `{"host":"mail.legacy.test","port":"2525","username":"relay","tls_mode":"starttls"}`,
+		string(row.Settings))
+}
+
 func TestImportLegacyEmailConfig_ImportsPopulatedSMTPBlock(t *testing.T) {
 	f := newLegacyImportFixture(t)
 	f.noRow()

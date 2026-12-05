@@ -37306,12 +37306,30 @@
             "type": "string",
             "description": "SMTP username, when the server requires authentication.",
             "example": "mailer@acme.test"
+          },
+          "tls_mode": {
+            "$ref": "#/components/schemas/SMTPTLSMode"
           }
         },
         "required": [
           "host",
           "port"
         ]
+      },
+      "SMTPTLSMode": {
+        "type": "string",
+        "description": "How the SMTP connection is secured. `opportunistic` upgrades with STARTTLS when the server offers it and otherwise sends in clear text; `starttls` requires the STARTTLS upgrade and fails the send when the server does not offer it; `implicit` speaks TLS from the first byte (SMTPS, usually port 465). The certificate is verified and TLS 1.2 is the minimum. Absent means `opportunistic`.",
+        "enum": [
+          "opportunistic",
+          "starttls",
+          "implicit"
+        ],
+        "x-enum-varnames": [
+          "SMTPTLSModeOpportunistic",
+          "SMTPTLSModeStarttls",
+          "SMTPTLSModeImplicit"
+        ],
+        "example": "starttls"
       },
       "MailgunProviderSettings": {
         "type": "object",
@@ -47237,7 +47255,8 @@
         "additionalProperties": false,
         "required": [
           "host",
-          "port"
+          "port",
+          "tls_mode"
         ],
         "properties": {
           "host": {
@@ -47245,6 +47264,9 @@
           },
           "port": {
             "type": "string"
+          },
+          "tls_mode": {
+            "$ref": "#/components/schemas/SMTPTLSMode"
           }
         }
       },

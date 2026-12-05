@@ -184,6 +184,8 @@ email:
     port: "${SMTP_PORT:-587}"
     username: "${SMTP_USERNAME:-}"
     password: "${SMTP_PASSWORD:-}"
+    # opportunistic | starttls (require STARTTLS) | implicit (SMTPS, port 465).
+    tls_mode: "${SMTP_TLS_MODE:-opportunistic}"
   mailgun:
     base_url: "${MAILGUN_BASE_URL:-}"
     domain: "${MAILGUN_DOMAIN:-}"

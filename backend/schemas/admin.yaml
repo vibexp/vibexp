@@ -2280,11 +2280,14 @@ AdminSMTPSettings:
   required:
     - host
     - port
+    - tls_mode
   properties:
     host:
       type: string
     port:
       type: string
+    tls_mode:
+      $ref: '../openapi.yaml#/components/schemas/SMTPTLSMode'
 
 AdminMailgunSettings:
   type: object

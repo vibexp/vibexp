@@ -582,6 +582,11 @@ type SMTPConfig struct {
 	Port     string `koanf:"port"`
 	Username string `koanf:"username"`
 	Password string `koanf:"password"`
+	// TLSMode is how the connection is secured (#1602): "opportunistic"
+	// (STARTTLS when the server offers it, the default), "starttls" (require
+	// STARTTLS and fail closed) or "implicit" (TLS from the first byte, SMTPS
+	// on port 465).
+	TLSMode string `koanf:"tls_mode"`
 }
 
 // MailgunConfig holds Mailgun settings; Domain and SendingKey are required when
@@ -1055,6 +1060,29 @@ func validateDatabaseSSLMode(cfg *Config) error {
 	return nil
 }
 
+// supportedSMTPTLSModes are the values of email.smtp.tls_mode, mirroring the
+// implementations.SMTPTLSMode* constants (that package imports this one, so it
+// cannot be the source here). Empty means opportunistic, as it does on the
+// send path.
+var supportedSMTPTLSModes = map[string]bool{
+	"":              true,
+	"opportunistic": true,
+	"starttls":      true,
+	"implicit":      true,
+}
+
+// validateSMTPTLSMode fails closed on an unknown email.smtp.tls_mode: a typo
+// must not quietly fall back to sending in clear text.
+func validateSMTPTLSMode(cfg *Config) error {
+	if !supportedSMTPTLSModes[cfg.LegacyEmail.SMTP.TLSMode] {
+		return fmt.Errorf(
+			"email.smtp.tls_mode must be one of \"opportunistic\", \"starttls\" or \"implicit\", got %q",
+			cfg.LegacyEmail.SMTP.TLSMode,
+		)
+	}
+	return nil
+}
+
 // validateEncryptionKey enforces that security.encryption_key is present and
 // exactly 32 bytes so the service fails closed at startup rather than running
 // with a weak/default key.
@@ -1355,6 +1383,7 @@ func validateAll(cfg *Config) error {
 		validateSearchRankingConfig,
 		validateStorageConfig,
 		validateDatabaseSSLMode,
+		validateSMTPTLSMode,
 		validateEncryptionKey,
 		validateInstanceAdmins,
 		validateOAuthASConfig,
@@ -1421,6 +1450,7 @@ func defaults() map[string]any {
 		"email.provider":                      "smtp",
 		"email.smtp.host":                     DefaultLegacySMTPHost,
 		"email.smtp.port":                     DefaultLegacySMTPPort,
+		"email.smtp.tls_mode":                 "opportunistic",
 		"email.postmark.message_stream":       "outbound",
 		"frontend.base_url":                   "http://localhost:5173",
 		"search.rank_weight_relevance":        0.5,

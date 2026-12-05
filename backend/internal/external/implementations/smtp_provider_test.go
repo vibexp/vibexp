@@ -51,6 +51,12 @@ func TestNewSMTPEmailProvider(t *testing.T) {
 			expectError: true,
 			errorMsg:    "invalid SMTP port",
 		},
+		{
+			name:        "Unknown TLS mode",
+			spec:        SMTPSpec{Host: "smtp.example.com", Port: "587", TLSMode: "ssl"},
+			expectError: true,
+			errorMsg:    `invalid SMTP TLS mode "ssl"`,
+		},
 	}
 
 	for _, tt := range tests {
@@ -102,7 +108,7 @@ func newCapturingProvider(t *testing.T) (*SMTPEmailProvider, *capturedSend) {
 	require.True(t, ok)
 
 	captured := &capturedSend{}
-	provider.sendMail = func(_ context.Context, addr string, _ smtp.Auth, from string, to []string, msg []byte) error {
+	provider.sendMail = func(_ context.Context, addr, _ string, _ smtp.Auth, from string, to []string, msg []byte) error {
 		captured.addr = addr
 		captured.from = from
 		captured.recipients = to

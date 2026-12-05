@@ -331,6 +331,7 @@ func emailProviderAuditValues(provider *models.TeamEmailProvider) map[string]any
 	case union == nil:
 	case union.SMTP != nil:
 		values["host"], values["port"], values["username"] = union.SMTP.Host, union.SMTP.Port, union.SMTP.Username
+		values["tls_mode"] = union.SMTP.TLSMode
 	case union.Mailgun != nil:
 		values["domain"], values["base_url"] = union.Mailgun.Domain, union.Mailgun.BaseURL
 	case union.Postmark != nil:
@@ -535,6 +536,7 @@ func providerSpecFromRequest(
 				Port:     strings.TrimSpace(req.Settings.SMTP.Port),
 				Username: req.Settings.SMTP.Username,
 				Password: secret,
+				TLSMode:  req.Settings.SMTP.TLSMode,
 			}
 		}
 	case EmailProviderTypeMailgun:
@@ -718,6 +720,14 @@ func validateSMTPSettings(settings models.TeamEmailProviderSettings) []FieldErro
 	var fields []FieldError
 	if strings.TrimSpace(settings.SMTP.Host) == "" {
 		fields = append(fields, FieldError{Field: "settings.smtp.host", Message: fieldMsgRequired})
+	}
+	// NewSMTPEmailProvider refuses an unknown mode too; checking here turns
+	// that into a field error, and keeps a typo from being stored (#1602).
+	if !implementations.ValidSMTPTLSMode(settings.SMTP.TLSMode) {
+		fields = append(fields, FieldError{
+			Field:   "settings.smtp.tls_mode",
+			Message: "must be one of opportunistic, starttls or implicit",
+		})
 	}
 
 	port := strings.TrimSpace(settings.SMTP.Port)
