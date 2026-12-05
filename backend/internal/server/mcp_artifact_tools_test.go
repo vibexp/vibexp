@@ -595,6 +595,9 @@ func TestCreateArtifact_NonExistentProjectUUID(t *testing.T) {
 
 func TestListArtifactsByProject_InvalidProjectID(t *testing.T) {
 	for _, tc := range invalidProjectIDCases() {
+		if tc.projectID == "" {
+			continue // an empty project_id lists the team's artifacts (#1683)
+		}
 		t.Run(tc.name, func(t *testing.T) {
 			srv, mockArtifactService := newArtifactTestServer(t)
 
