@@ -100,7 +100,7 @@ func TestTeamEmailProviderAudit_TLSModeChangeIsRecorded(t *testing.T) {
 	metadata := requireTeamSettingsEvent(t, events, testProviderTeamID, teamSettingsSurfaceEmailProvider,
 		teamSettingsActionUpdate)
 	assert.Equal(t, []string{"tls_mode"}, changedFields(t, metadata))
-	assert.Equal(t, map[string]any{"old": "", "new": "starttls"}, metadata["tls_mode"])
+	assert.Equal(t, map[string]any{"old": "opportunistic", "new": "starttls"}, metadata["tls_mode"])
 }
 
 func TestTeamEmailProviderAudit_DeleteRecordsTheRemovedProvider(t *testing.T) {

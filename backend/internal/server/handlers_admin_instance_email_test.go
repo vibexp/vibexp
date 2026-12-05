@@ -41,6 +41,7 @@ const (
 var adminInstanceEmailSettingsKeys = []string{
 	"configured", "provider_type", "has_credential", "is_healthy",
 	"settings", "settings.smtp", "settings.smtp.host", "settings.smtp.port", "settings.smtp.username",
+	"settings.smtp.tls_mode",
 	"from_address", "from_name", "reply_to", "contact_recipient_address",
 	"last_success_at", "last_error", "last_error_at", "updated_at", "updated_by",
 }

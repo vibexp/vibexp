@@ -331,7 +331,11 @@ func emailProviderAuditValues(provider *models.TeamEmailProvider) map[string]any
 	case union == nil:
 	case union.SMTP != nil:
 		values["host"], values["port"], values["username"] = union.SMTP.Host, union.SMTP.Port, union.SMTP.Username
-		values["tls_mode"] = union.SMTP.TLSMode
+		// The effective mode, so spelling out the default is not a change.
+		values["tls_mode"] = implementations.SMTPTLSModeOpportunistic
+		if union.SMTP.TLSMode != "" {
+			values["tls_mode"] = union.SMTP.TLSMode
+		}
 	case union.Mailgun != nil:
 		values["domain"], values["base_url"] = union.Mailgun.Domain, union.Mailgun.BaseURL
 	case union.Postmark != nil:
