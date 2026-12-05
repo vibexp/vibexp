@@ -112,74 +112,77 @@ func (r *tlsRelay) serveOne() {
 	defer func() { _ = conn.Close() }()                    //nolint:errcheck // close error is irrelevant to the fake relay
 	_ = conn.SetDeadline(time.Now().Add(10 * time.Second)) //nolint:errcheck // a stuck test fails on its own
 
-	encrypted := false
-	if r.implicit {
-		tlsConn := tls.Server(conn, r.config)
-		if tlsConn.Handshake() != nil {
-			return
-		}
-		conn, encrypted = tlsConn, true
+	session := &relaySession{relay: r, conn: conn}
+	if r.implicit && !session.upgrade() {
+		return
 	}
-	reader := bufio.NewReader(conn)
-	reply := func(line string) bool {
-		_, werr := conn.Write([]byte(line + "\r\n"))
-		return werr == nil
-	}
-	if !reply("220 relay.test ESMTP") {
+	session.reader = bufio.NewReader(session.conn)
+	if !session.reply("220 relay.test ESMTP") {
 		return
 	}
 	for {
-		line, rerr := reader.ReadString('\n')
-		if rerr != nil {
+		line, rerr := session.reader.ReadString('\n')
+		if rerr != nil || !session.handle(strings.ToUpper(strings.TrimSpace(line))) {
 			return
-		}
-		cmd := strings.ToUpper(strings.TrimSpace(line))
-		switch {
-		case strings.HasPrefix(cmd, "EHLO"):
-			if r.offerSTARTTLS && !encrypted {
-				if !reply("250-relay.test") || !reply("250 STARTTLS") {
-					return
-				}
-				continue
-			}
-			if !reply("250 relay.test") {
-				return
-			}
-		case strings.HasPrefix(cmd, "STARTTLS"):
-			if !reply("220 ready") {
-				return
-			}
-			tlsConn := tls.Server(conn, r.config)
-			if tlsConn.Handshake() != nil {
-				return
-			}
-			conn, encrypted, reader = tlsConn, true, bufio.NewReader(tlsConn)
-		case strings.HasPrefix(cmd, "MAIL"):
-			r.mu.Lock()
-			r.mailSeen, r.tlsAtMail = true, encrypted
-			r.mu.Unlock()
-			if !reply("250 ok") {
-				return
-			}
-		case strings.HasPrefix(cmd, "DATA"):
-			if !reply("354 go ahead") || !readData(reader) {
-				return
-			}
-			r.mu.Lock()
-			r.accepted = true
-			r.mu.Unlock()
-			if !reply("250 queued") {
-				return
-			}
-		case strings.HasPrefix(cmd, "QUIT"):
-			reply("221 bye")
-			return
-		default: // RCPT, RSET, NOOP
-			if !reply("250 ok") {
-				return
-			}
 		}
 	}
+}
+
+// relaySession is one client connection to a tlsRelay.
+type relaySession struct {
+	relay     *tlsRelay
+	conn      net.Conn
+	reader    *bufio.Reader
+	encrypted bool
+}
+
+func (s *relaySession) reply(line string) bool {
+	_, err := s.conn.Write([]byte(line + "\r\n"))
+	return err == nil
+}
+
+// upgrade switches the connection to TLS as the server side.
+func (s *relaySession) upgrade() bool {
+	tlsConn := tls.Server(s.conn, s.relay.config)
+	if tlsConn.Handshake() != nil {
+		return false
+	}
+	s.conn, s.encrypted, s.reader = tlsConn, true, bufio.NewReader(tlsConn)
+	return true
+}
+
+// handle answers one command; false ends the session.
+func (s *relaySession) handle(cmd string) bool {
+	switch {
+	case strings.HasPrefix(cmd, "EHLO"):
+		if s.relay.offerSTARTTLS && !s.encrypted {
+			return s.reply("250-relay.test") && s.reply("250 STARTTLS")
+		}
+		return s.reply("250 relay.test")
+	case strings.HasPrefix(cmd, "STARTTLS"):
+		return s.reply("220 ready") && s.upgrade()
+	case strings.HasPrefix(cmd, "MAIL"):
+		s.relay.record(func(r *tlsRelay) { r.mailSeen, r.tlsAtMail = true, s.encrypted })
+		return s.reply("250 ok")
+	case strings.HasPrefix(cmd, "DATA"):
+		if !s.reply("354 go ahead") || !readData(s.reader) {
+			return false
+		}
+		s.relay.record(func(r *tlsRelay) { r.accepted = true })
+		return s.reply("250 queued")
+	case strings.HasPrefix(cmd, "QUIT"):
+		s.reply("221 bye")
+		return false
+	default: // RCPT, RSET, NOOP
+		return s.reply("250 ok")
+	}
+}
+
+// record updates the relay's observations under its lock.
+func (r *tlsRelay) record(update func(*tlsRelay)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	update(r)
 }
 
 // readData consumes a DATA body up to its terminating dot line.
