@@ -262,8 +262,14 @@ Run the **published** image (pinned to the new version) in an isolated compose
 project (separate name + fresh volume so it never touches dev data), wait for
 health, curl the key surfaces, then hand the user a URL.
 
+0. Remove any smoke stack left over from an earlier release first:
+   `docker ps -a --filter name=vibexp-smoke --format '{{.Names}}'` must be empty;
+   for each leftover project, `docker compose -p <project> down -v`.
 1. Write `<scratchpad>/smoke-vX.Y.Z.yml` from the template below (bump the image
-   tag and the `pgdata`/project name to the version).
+   tag and the `pgdata`/project name to the version). Keep `127.0.0.1:` on the
+   port and `restart: "no"`: the stack runs in local mode with the dev-login
+   bypass on, so anyone who can reach the port is signed in, and it must not
+   come back after a reboot.
 2. `docker compose -f <scratchpad>/smoke-vX.Y.Z.yml up -d`
 3. Poll `docker inspect -f '{{.State.Health.Status}}' vibexp-smokeXYZ-app-1`
    until `healthy` (migrations run on boot); tail app logs to confirm
@@ -276,7 +282,11 @@ health, curl the key surfaces, then hand the user a URL.
 5. Report a results table and give the user **http://localhost:8080** to test.
    `FRONTEND_BASE_URL=http://localhost:8080` puts it in local mode (dev-login
    bypass on), so they can sign in without configuring a provider.
-6. Offer teardown: `docker compose -f <scratchpad>/smoke-vX.Y.Z.yml down -v`.
+6. **Tear it down before the release is reported done:**
+   `docker compose -f <scratchpad>/smoke-vX.Y.Z.yml down -v`, then confirm
+   `docker ps -a --filter name=vibexp-smoke` is empty. If the user is still
+   testing, ask, and tear it down as soon as they are finished; never end the
+   session with the stack running.
 
 #### Smoke compose template
 
@@ -285,7 +295,7 @@ name: vibexp-smokeXYZ            # replace XYZ, e.g. smoke030
 services:
   postgres:
     image: pgvector/pgvector:pg17
-    restart: unless-stopped
+    restart: "no"
     environment:
       POSTGRES_DB: vibexp
       POSTGRES_USER: vibexp
@@ -299,8 +309,8 @@ services:
       retries: 10
   app:
     image: ghcr.io/vibexp/vibexp:X.Y.Z     # pin to the released version
-    restart: unless-stopped
-    ports: ["8080:8080"]
+    restart: "no"                  # a smoke stack must not survive a reboot
+    ports: ["127.0.0.1:8080:8080"]   # loopback only: dev-login is on
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -551,6 +561,8 @@ the *fork* work and the branch CI as the gate for the release itself.
   not roll back the already-published platform release.
 - The isolated smoke project must use a version-specific name + its own volume;
   never reuse the self-host `docker-compose.yml` project or its data.
+- The smoke stack is temporary: published on `127.0.0.1` only, `restart: "no"`,
+  and torn down (`down -v`) before the release is reported complete.
 - Keep temp files (notes, smoke compose) in the scratchpad, not the repo.
 - The release is complete only after **all three** tracks are reported: the
   smoke-test URL (A), the docs PR URL / "already in sync" (B), and the CLI e2e
