@@ -7,7 +7,7 @@
 # combined image.
 #
 # Build context is the repo root (so it can see backend/).
-FROM golang:1.26.11-alpine AS build
+FROM golang:1.26-alpine AS build
 WORKDIR /app
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
