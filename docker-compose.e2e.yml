@@ -35,7 +35,7 @@ services:
   # GCS-compatible object storage emulator for attachment uploads. The Go GCS
   # client honors STORAGE_EMULATOR_HOST automatically (no credentials).
   gcs:
-    image: fsouza/fake-gcs-server:1.52.2
+    image: fsouza/fake-gcs-server:1.52.3
     command:
       [
         '-scheme',
@@ -124,7 +124,7 @@ services:
   # in the dev stack (backend/docker-compose.yml). Nothing is configured to use
   # it until the journey saves it, and the journey removes it again.
   mailpit:
-    image: axllent/mailpit:v1.30.2
+    image: axllent/mailpit:v1.30.7
     network_mode: 'service:app'
     depends_on:
       app:
