@@ -1,6 +1,6 @@
 module github.com/vibexp/vibexp
 
-go 1.26.11
+go 1.26.12
 
 require (
 	cloud.google.com/go/storage v1.71.1
@@ -67,7 +67,7 @@ require (
 
 require (
 	go.opentelemetry.io/contrib/instrumentation/runtime v0.72.0
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/term v0.48.0
 )
 
@@ -207,7 +207,7 @@ require (
 	go.opentelemetry.io/proto/otlp v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
 	golang.org/x/mod v0.43.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/tools v0.52.0 // indirect
@@ -224,3 +224,5 @@ tool (
 	github.com/google/wire/cmd/wire
 	github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
 )
+
+replace github.com/go-jose/go-jose/v3 => ./third_party/go-jose-v3
