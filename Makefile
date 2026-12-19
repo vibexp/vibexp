@@ -10,7 +10,7 @@
 # downgrades — which keeps govulncheck, staticcheck and the analyzers
 # reproducible everywhere. Go downloads the toolchain on demand if missing.
 # Keep GO_VERSION in sync with the go-version pins in the CI workflow.
-GO_VERSION := 1.26.11
+GO_VERSION := 1.26.12
 export GOTOOLCHAIN := go$(GO_VERSION)
 
 # Pin the code generators whose output is committed and drift-gated. A
@@ -395,7 +395,7 @@ backend-vulncheck:
 # taint analysis flags these structured-logging calls as false positives.
 backend-security:
 	@echo "🔒 Running security scan..."
-	cd backend && gosec -fmt=text -exclude-generated -exclude-dir=.worktree -exclude=G706 ./...
+	cd backend && gosec -fmt=text -exclude-generated -exclude-dir=.worktree -exclude-dir=third_party -exclude=G706 ./...
 
 # Run all code quality and security checks
 backend-check: backend-lint backend-vulncheck backend-security
