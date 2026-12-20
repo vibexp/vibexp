@@ -133,6 +133,9 @@ type projectWriteResponse struct {
 	FullURL string `json:"full_url"`
 }
 
+// mcpProjectCreateFailedPrefix starts every client-error message of vibexp_io_create_project.
+const mcpProjectCreateFailedPrefix = "Failed to create project: "
+
 // mcpProjectCreateDeniedMsg is returned to an agent whose role cannot create projects.
 const mcpProjectCreateDeniedMsg = "Only team owners and admins can create projects. Nothing was created."
 
@@ -199,18 +202,18 @@ func mcpCreateProjectError(userID, teamID string, err error) *mcp.CallToolResult
 	case errors.Is(err, services.ErrPermissionDenied):
 		msg = mcpProjectCreateDeniedMsg
 	case errors.Is(err, services.ErrProjectValidation):
-		msg = "Failed to create project: " + err.Error() + ". Nothing was created."
+		msg = mcpProjectCreateFailedPrefix + err.Error() + ". Nothing was created."
 	case errors.As(err, &conflict) && conflict.Field == "git_url":
-		msg = "Failed to create project: " + conflict.Error() + ". Use that project instead of creating another."
+		msg = mcpProjectCreateFailedPrefix + conflict.Error() + ". Use that project instead of creating another."
 	case errors.As(err, &conflict):
 		// A taken slug does not mean the same repository: the holder may be
 		// another repo's project, so do not steer the agent into it.
-		msg = "Failed to create project: " + conflict.Error() +
+		msg = mcpProjectCreateFailedPrefix + conflict.Error() +
 			". Choose a different slug, or use that project only if its git_url is this repository."
 	case errors.Is(err, repositories.ErrProjectSlugExists):
-		msg = "Failed to create project: a project with that slug already exists in this team."
+		msg = mcpProjectCreateFailedPrefix + "a project with that slug already exists in this team."
 	case errors.Is(err, repositories.ErrProjectGitURLExists):
-		msg = "Failed to create project: a project with that git_url already exists in this team."
+		msg = mcpProjectCreateFailedPrefix + "a project with that git_url already exists in this team."
 	default:
 		slog.Error("Failed to create project via MCP",
 			"tool", "vibexp_io_create_project", "user_id", userID, "team_id", teamID, "error", err)
