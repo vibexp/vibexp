@@ -13,6 +13,7 @@ import (
 
 	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services"
 )
 
@@ -47,10 +48,8 @@ func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.validateCreateProjectRequest(w, &req) {
-		return
-	}
-
+	// Field rules are enforced by ProjectService.CreateProject, so REST and MCP
+	// reject the same input; handleCreateProjectError maps them to 400.
 	project, err := s.container.ProjectService().CreateProject(r.Context(), userID, teamID, &req)
 	if err != nil {
 		s.handleCreateProjectError(w, r, userID, err)
@@ -263,19 +262,6 @@ func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 
 // Helper functions for project handlers
 
-// validateCreateProjectRequest validates the create project request
-func (s *Server) validateCreateProjectRequest(w http.ResponseWriter, req *models.CreateProjectRequest) bool {
-	if req.Name == "" {
-		writeErrorResponse(w, nil, "validation_error", "Name is required", http.StatusBadRequest)
-		return false
-	}
-	if req.Slug == "" {
-		writeErrorResponse(w, nil, "validation_error", "Slug is required", http.StatusBadRequest)
-		return false
-	}
-	return s.validateProjectFieldLengths(w, req.Name, req.Slug, req.Description, req.GitURL, req.Homepage)
-}
-
 // validateUpdateProjectRequest validates the update project request
 func (s *Server) validateUpdateProjectRequest(w http.ResponseWriter, req *models.UpdateProjectRequest) bool {
 	name := ""
@@ -364,6 +350,11 @@ func (s *Server) handleCreateProjectError(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	if errors.Is(err, services.ErrProjectValidation) {
+		writeErrorResponse(w, r, "validation_error", err.Error(), http.StatusBadRequest)
+		return
+	}
+
 	s.logger.With(
 		"service", serverLogServiceName,
 		"handler", "handleCreateProject",
@@ -371,8 +362,8 @@ func (s *Server) handleCreateProjectError(w http.ResponseWriter, r *http.Request
 		"error", fmt.Sprintf("%+v", err),
 	).Error("Failed to create project")
 
-	if strings.Contains(err.Error(), "already exists") {
-		writeErrorResponse(w, nil, "conflict", err.Error(), http.StatusConflict)
+	if errors.Is(err, repositories.ErrProjectSlugExists) || errors.Is(err, repositories.ErrProjectGitURLExists) {
+		writeErrorResponse(w, r, "conflict", err.Error(), http.StatusConflict)
 		return
 	}
 

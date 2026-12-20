@@ -123,6 +123,10 @@ func (s *ProjectService) CreateProject(
 		return nil, authzErr
 	}
 
+	if vErr := validateCreateProjectRequest(req); vErr != nil {
+		return nil, vErr
+	}
+
 	project := &models.Project{
 		UserID:      userID,
 		TeamID:      finalTeamID,
@@ -143,7 +147,7 @@ func (s *ProjectService) CreateProject(
 			"error", fmt.Sprintf("%+v", err),
 		).
 			Error("Failed to create project")
-		return nil, err
+		return nil, s.projectConflict(finalTeamID, userID, req, err)
 	}
 
 	// Publish project created event if event manager is available

@@ -27,7 +27,8 @@ const mcpServerInstructions = "VibeXP MCP server. Most tools are team-scoped and
 	"vibexp_io_get_resource returns the resource's typed neighborhood in its `related` array. To protect a " +
 	"prompt, blueprint or artifact your workflow depends on, lock it with vibexp_io_lock_resource and a " +
 	"comment saying why; a locked resource cannot be deleted, renamed or moved, its content stays editable, " +
-	"and only a human can unlock it."
+	"and only a human can unlock it. When a repository has no project yet, a team owner or admin can create " +
+	"one with vibexp_io_create_project (search first so you do not create a duplicate)."
 
 // MCPToolsManager manages all MCP tools and provides better organization
 type MCPToolsManager struct {
@@ -315,9 +316,19 @@ func (m *MCPToolsManager) addBlueprintTools(mcpServer *mcp.Server, userID string
 	})
 }
 
-// addProjectTools adds the deprecated project listing tool. Superseded by
-// vibexp_io_list_teams_and_projects (#814); kept for one release.
+// addProjectTools adds the project create tool and the deprecated project
+// listing tool (superseded by vibexp_io_list_teams_and_projects, #814; kept for
+// one release).
 func (m *MCPToolsManager) addProjectTools(mcpServer *mcp.Server, userID string) {
+	mcp.AddTool(mcpServer, &mcp.Tool{
+		Name:        "vibexp_io_create_project",
+		Description: createProjectToolDescription,
+	}, func(
+		ctx context.Context, req *mcp.CallToolRequest, params *CreateProjectParams,
+	) (*mcp.CallToolResult, any, error) {
+		return m.server.createProject(ctx, req, params, userID)
+	})
+
 	mcp.AddTool(mcpServer, &mcp.Tool{
 		Name:        "vibexp_io_list_projects",
 		Description: listProjectsToolDescription,

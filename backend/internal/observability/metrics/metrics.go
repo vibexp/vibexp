@@ -77,6 +77,7 @@ type Metrics struct {
 	MCPCreatePrompt    metric.Int64Counter
 	MCPUpdatePrompt    metric.Int64Counter
 	MCPCreateBlueprint metric.Int64Counter
+	MCPCreateProject   metric.Int64Counter
 	MCPUpdateBlueprint metric.Int64Counter
 	MCPDeleteResource  metric.Int64Counter
 	MCPDateTime        metric.Int64Counter
@@ -423,6 +424,7 @@ func (m *Metrics) initializeMetrics(meter metric.Meter) error {
 	r := &registrar{meter: meter}
 	m.registerCoreInstruments(r)
 	m.registerContentAndMCPInstruments(r)
+	m.registerMCPProjectInstruments(r)
 	m.registerEventBusAndNotificationInstruments(r)
 	m.AuditEventsDropped = r.int64Counter(instrumentSpec{
 		"vx_audit_events_dropped_total",
@@ -461,6 +463,13 @@ func (m *Metrics) registerCoreInstruments(r *registrar) {
 	m.APIKeyCreated = r.int64Counter(instrumentSpec{"vx_api_key_created", "Total number of API keys created", "1"})
 	m.DeprecatedEndpointCalls = r.int64Counter(instrumentSpec{
 		"vx_deprecated_endpoint_calls_total", "Total number of calls to deprecated API endpoints", "1",
+	})
+}
+
+// registerMCPProjectInstruments registers the MCP project tool counters.
+func (m *Metrics) registerMCPProjectInstruments(r *registrar) {
+	m.MCPCreateProject = r.int64Counter(instrumentSpec{
+		"vx_mcp_create_project", "Total number of MCP create project calls", "1",
 	})
 }
 
@@ -959,6 +968,15 @@ func (m *Metrics) RecordMCPCreateBlueprint(ctx context.Context) {
 	}
 	m.MCPCreateBlueprint.Add(ctx, 1)
 	m.emitEvent(ctx, "mcp.create_blueprint", eventCategoryMCP, nil)
+}
+
+// RecordMCPCreateProject increments the MCP create project counter
+func (m *Metrics) RecordMCPCreateProject(ctx context.Context) {
+	if m == nil || m.MCPCreateProject == nil {
+		return
+	}
+	m.MCPCreateProject.Add(ctx, 1)
+	m.emitEvent(ctx, "mcp.create_project", eventCategoryMCP, nil)
 }
 
 // RecordMCPUpdateBlueprint increments the MCP update blueprint counter
