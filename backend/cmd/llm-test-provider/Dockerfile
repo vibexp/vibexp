@@ -9,6 +9,7 @@
 FROM golang:1.26-alpine AS build
 WORKDIR /app
 COPY backend/go.mod backend/go.sum ./
+COPY backend/third_party/ ./third_party/
 RUN go mod download
 COPY backend/ ./
 RUN CGO_ENABLED=0 go build -o /llm-test-provider ./cmd/llm-test-provider

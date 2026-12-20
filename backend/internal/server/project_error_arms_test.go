@@ -8,6 +8,7 @@ package server
 
 import (
 	stderrors "errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services"
 )
 
@@ -32,7 +34,10 @@ func TestHandleCreateProjectError_Arms(t *testing.T) {
 		wantStatus int
 	}{
 		{"permission denied → 403", services.ErrPermissionDenied, http.StatusForbidden},
-		{"already exists → 409", stderrors.New("project already exists"), http.StatusConflict},
+		{"slug taken → 409", fmt.Errorf("project with slug 'a' already exists: %w", repositories.ErrProjectSlugExists),
+			http.StatusConflict},
+		{"git_url taken → 409", fmt.Errorf("wrapped: %w", repositories.ErrProjectGitURLExists), http.StatusConflict},
+		{"invalid field → 400", fmt.Errorf("%w: slug is required", services.ErrProjectValidation), http.StatusBadRequest},
 		{"not a team member → 403", stderrors.New("user is not a member of the specified team"), http.StatusForbidden},
 		{"unknown → 500", stderrors.New("boom"), http.StatusInternalServerError},
 	}

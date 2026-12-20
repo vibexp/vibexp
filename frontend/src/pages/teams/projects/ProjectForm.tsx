@@ -20,20 +20,46 @@ import type {
   UpdateProjectRequest,
 } from '@/services/projectService'
 
-const schema = z.object({
-  name: z.string().trim().min(1, 'Name is required').max(255),
-  slug: z
-    .string()
-    .trim()
-    .min(1, 'Slug is required')
-    .max(255)
-    .regex(/^[a-z0-9-]+$/, 'Lowercase letters, numbers, and dashes only'),
-  description: z.string().max(500).optional(),
-  git_url: z.url('Must be a valid URL').trim().optional().or(z.literal('')),
-  homepage: z.url('Must be a valid URL').trim().optional().or(z.literal('')),
-})
+// Create rules mirror the server's (ProjectService.CreateProject, #1700):
+// slug 1-100 chars in hyphen-separated lowercase groups, http(s) URLs. Edit
+// keeps the looser slug rule because existing projects may carry slugs that
+// predate it, and they must stay editable.
+const CREATE_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const LEGACY_SLUG_PATTERN = /^[a-z0-9-]+$/
+const URL_MAX = 500
 
-export type ProjectFormValues = z.infer<typeof schema>
+const optionalUrl = (protocol?: RegExp) =>
+  z
+    .url({ protocol, error: 'Must be a valid http(s) URL' })
+    .trim()
+    .max(URL_MAX)
+    .optional()
+    .or(z.literal(''))
+
+export function projectFormSchema(isCreate: boolean) {
+  const slug = z.string().trim().min(1, 'Slug is required')
+  return z.object({
+    name: z.string().trim().min(1, 'Name is required').max(255),
+    slug: isCreate
+      ? slug
+          .max(100)
+          .regex(
+            CREATE_SLUG_PATTERN,
+            'Lowercase letters and numbers, separated by single dashes'
+          )
+      : slug
+          .max(255)
+          .regex(
+            LEGACY_SLUG_PATTERN,
+            'Lowercase letters, numbers, and dashes only'
+          ),
+    description: z.string().max(1000).optional(),
+    git_url: optionalUrl(isCreate ? /^https?$/ : undefined),
+    homepage: optionalUrl(isCreate ? /^https?$/ : undefined),
+  })
+}
+
+export type ProjectFormValues = z.infer<ReturnType<typeof projectFormSchema>>
 
 export interface ProjectFormHandle {
   submit: () => void
@@ -50,7 +76,7 @@ export const ProjectForm = forwardRef<ProjectFormHandle, ProjectFormProps>(
     const formElRef = useRef<HTMLFormElement>(null)
 
     const form = useForm<ProjectFormValues>({
-      resolver: zodResolver(schema),
+      resolver: zodResolver(projectFormSchema(!project)),
       defaultValues: {
         name: project?.name ?? '',
         slug: project?.slug ?? '',

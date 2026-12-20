@@ -225,6 +225,7 @@ func TestSimpleBusinessEvents(t *testing.T) {
 		{"mcp create prompt", (*Metrics).RecordMCPCreatePrompt, "mcp.create_prompt", eventCategoryMCP},
 		{"mcp update prompt", (*Metrics).RecordMCPUpdatePrompt, "mcp.update_prompt", eventCategoryMCP},
 		{"mcp create blueprint", (*Metrics).RecordMCPCreateBlueprint, "mcp.create_blueprint", eventCategoryMCP},
+		{"mcp create project", (*Metrics).RecordMCPCreateProject, "mcp.create_project", eventCategoryMCP},
 		{"mcp update blueprint", (*Metrics).RecordMCPUpdateBlueprint, "mcp.update_blueprint", eventCategoryMCP},
 		{"mcp datetime", (*Metrics).RecordMCPDateTime, "mcp.datetime", eventCategoryMCP},
 		{"mcp get user", (*Metrics).RecordMCPGetUser, "mcp.get_user", eventCategoryMCP},

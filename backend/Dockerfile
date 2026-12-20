@@ -58,6 +58,7 @@ WORKDIR /app
 # recompiles only what changed instead of every package. ci-e2e.yml carries
 # them across CI runs (#1562); a fresh builder starts with them empty.
 COPY backend/go.mod backend/go.sum ./
+COPY backend/third_party/ ./third_party/
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 # Copy backend source.

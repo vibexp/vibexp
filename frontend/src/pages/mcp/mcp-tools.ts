@@ -190,6 +190,45 @@ export const mcpTools: MCPTool[] = [
     },
   },
   {
+    name: 'vibexp_io_create_project',
+    description:
+      "Create a project in a team. Only team owners and admins can create projects. Search with vibexp_io_list_teams_and_projects first (a `query` on the repository name or URL) and reuse an existing project instead of creating a duplicate. For a repository, pass git_url as https://host/owner/repo without a trailing .git: git_url is unique per team by exact match, so one spelling keeps it findable. Returns the new project's id, slug and full_url; pass the id as project_id to the other create tools.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        team_id: {
+          type: 'string',
+          description: TEAM_ID_DESCRIPTION,
+        },
+        name: {
+          type: 'string',
+          description: 'Project name, 1-255 characters.',
+        },
+        slug: {
+          type: 'string',
+          description:
+            'URL slug, 1-100 characters, lowercase letters and digits in hyphen-separated groups (e.g. my-project); unique in the team.',
+        },
+        description: {
+          type: 'string',
+          description: 'Optional description, at most 1000 characters.',
+        },
+        git_url: {
+          type: 'string',
+          description:
+            'Optional repository URL, http(s), at most 500 characters, e.g. https://github.com/owner/repo (no .git). Unique in the team.',
+        },
+        homepage: {
+          type: 'string',
+          description:
+            'Optional homepage URL, http(s), at most 500 characters.',
+        },
+      },
+      required: ['team_id', 'name', 'slug'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'vibexp_io_list_projects',
     description:
       'DEPRECATED — use vibexp_io_list_teams_and_projects instead, which returns a much smaller payload and can find a project across all your teams without knowing which team holds it. This tool will be removed in a future release. Lists projects within one team, with filtering and pagination support.',
