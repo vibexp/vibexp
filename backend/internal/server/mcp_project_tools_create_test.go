@@ -93,9 +93,10 @@ func TestCreateProjectTool_ErrorMessages(t *testing.T) {
 			want: []string{"git_url", createProjectTestID, `"app"`, "Use that project"},
 		},
 		{
-			name: "duplicate slug names the existing project and its git_url",
-			err:  &services.ProjectConflictError{Field: "slug", Existing: existing},
-			want: []string{"slug", createProjectTestID, "https://github.com/acme/app"},
+			name:    "duplicate slug names the existing project and its git_url",
+			err:     &services.ProjectConflictError{Field: "slug", Existing: existing},
+			want:    []string{"slug", createProjectTestID, "https://github.com/acme/app", "Choose a different slug"},
+			notWant: "instead of creating another",
 		},
 		{
 			name: "slug conflict without a lookup still says so",

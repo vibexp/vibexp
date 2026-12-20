@@ -200,8 +200,13 @@ func mcpCreateProjectError(userID, teamID string, err error) *mcp.CallToolResult
 		msg = mcpProjectCreateDeniedMsg
 	case errors.Is(err, services.ErrProjectValidation):
 		msg = "Failed to create project: " + err.Error() + ". Nothing was created."
-	case errors.As(err, &conflict):
+	case errors.As(err, &conflict) && conflict.Field == "git_url":
 		msg = "Failed to create project: " + conflict.Error() + ". Use that project instead of creating another."
+	case errors.As(err, &conflict):
+		// A taken slug does not mean the same repository: the holder may be
+		// another repo's project, so do not steer the agent into it.
+		msg = "Failed to create project: " + conflict.Error() +
+			". Choose a different slug, or use that project only if its git_url is this repository."
 	case errors.Is(err, repositories.ErrProjectSlugExists):
 		msg = "Failed to create project: a project with that slug already exists in this team."
 	case errors.Is(err, repositories.ErrProjectGitURLExists):
