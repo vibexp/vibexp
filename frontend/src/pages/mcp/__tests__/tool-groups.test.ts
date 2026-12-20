@@ -22,6 +22,7 @@ describe('getToolKind', () => {
     expect(getToolKind(makeTool('vibexp_io_post_to_feed'))).toBe('write')
     expect(getToolKind(makeTool('vibexp_io_reply_to_feed_item'))).toBe('write')
     expect(getToolKind(makeTool('vibexp_io_link_resources'))).toBe('write')
+    expect(getToolKind(makeTool('vibexp_io_create_project'))).toBe('write')
   })
 
   it('classifies the blueprint, prompt and attachment mutations as writes', () => {
@@ -152,6 +153,14 @@ describe('groupTools', () => {
       'vibexp_io_list_resource_metadata',
       'vibexp_io_link_resources',
     ])
+  })
+
+  it('files the create project tool under Projects & Feeds', () => {
+    const groups = groupTools(mcpTools)
+    const projectsFeeds = groups.find(g => g.id === 'projects-feeds')
+    expect(projectsFeeds?.tools.map(t => t.name)).toContain(
+      'vibexp_io_create_project'
+    )
   })
 
   it('omits groups with no matching tools', () => {

@@ -787,6 +787,20 @@ func auditMCPCases() []auditMCPCase {
 	user := testMemberUserID
 	return []auditMCPCase{
 		{
+			name: "create_project",
+			arrange: func(f *auditRouteFixture) {
+				f.projects.EXPECT().CreateProject(mock.Anything, user, mcpTeam, mock.Anything).
+					Return(&models.Project{ID: writeTestProjectID, TeamID: mcpTeam, Name: "Alpha", Slug: "alpha"}, nil)
+			},
+			call: func(f *auditRouteFixture, ctx context.Context) (*mcp.CallToolResult, error) {
+				res, _, err := f.srv.createProject(ctx, nil, &CreateProjectParams{
+					TeamID: mcpTeam, Name: "Alpha", Slug: "alpha",
+				}, user)
+				return res, err
+			},
+			op: models.AuditOpProjectCreate, resourceID: writeTestProjectID, resourceName: "Alpha",
+		},
+		{
 			name: "create_prompt",
 			arrange: func(f *auditRouteFixture) {
 				f.prompts.EXPECT().CreatePrompt(mock.Anything, user, mcpTeam, mock.Anything).

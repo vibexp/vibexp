@@ -26,6 +26,7 @@ const EXPECTED_TOOL_NAMES = new Set([
   'vibexp_io_list_attachments',
   'vibexp_io_delete_attachment',
   'vibexp_io_link_resources',
+  'vibexp_io_create_project',
   'vibexp_io_list_projects',
   'vibexp_io_list_feeds',
   'vibexp_io_list_feed_items',
@@ -39,7 +40,7 @@ const EXPECTED_TOOL_NAMES = new Set([
 ])
 
 describe('mcpTools catalog', () => {
-  it('contains exactly the 29 expected tool names', () => {
+  it('contains exactly the 30 expected tool names', () => {
     const actualNames = new Set(mcpTools.map(t => t.name))
     expect(actualNames).toEqual(EXPECTED_TOOL_NAMES)
   })

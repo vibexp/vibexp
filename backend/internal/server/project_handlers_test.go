@@ -407,59 +407,6 @@ func TestBuildProjectFilters_InvalidLimit(t *testing.T) {
 	}
 }
 
-// TestValidateCreateProjectRequest_Success tests successful validation
-func TestValidateCreateProjectRequest_Success(t *testing.T) {
-	cfg := &config.Config{}
-	logger := slog.New(slog.DiscardHandler)
-	srv := New("8080", nil, "test-api-key", cfg, logger)
-
-	rr := httptest.NewRecorder()
-
-	req := &models.CreateProjectRequest{
-		Name: "Test Project",
-		Slug: "test-project",
-	}
-
-	result := srv.validateCreateProjectRequest(rr, req)
-	assert.True(t, result)
-}
-
-// TestValidateCreateProjectRequest_EmptyName tests validation with empty name
-func TestValidateCreateProjectRequest_EmptyName(t *testing.T) {
-	cfg := &config.Config{}
-	logger := slog.New(slog.DiscardHandler)
-	srv := New("8080", nil, "test-api-key", cfg, logger)
-
-	rr := httptest.NewRecorder()
-
-	req := &models.CreateProjectRequest{
-		Name: "",
-		Slug: "test-project",
-	}
-
-	result := srv.validateCreateProjectRequest(rr, req)
-	assert.False(t, result)
-	assert.Equal(t, http.StatusBadRequest, rr.Code)
-}
-
-// TestValidateCreateProjectRequest_EmptySlug tests validation with empty slug
-func TestValidateCreateProjectRequest_EmptySlug(t *testing.T) {
-	cfg := &config.Config{}
-	logger := slog.New(slog.DiscardHandler)
-	srv := New("8080", nil, "test-api-key", cfg, logger)
-
-	rr := httptest.NewRecorder()
-
-	req := &models.CreateProjectRequest{
-		Name: "Test Project",
-		Slug: "",
-	}
-
-	result := srv.validateCreateProjectRequest(rr, req)
-	assert.False(t, result)
-	assert.Equal(t, http.StatusBadRequest, rr.Code)
-}
-
 // TestValidateProjectFieldLengths_TooLong tests validation with too long fields
 func TestValidateProjectFieldLengths_TooLong(t *testing.T) {
 	cfg := &config.Config{}

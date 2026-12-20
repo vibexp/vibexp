@@ -3,11 +3,16 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services"
 )
 
@@ -97,4 +102,117 @@ func (s *Server) listProjects(
 		},
 		StructuredContent: response,
 	}, response, nil
+}
+
+// createProjectToolDescription is the agent-facing description of the
+// vibexp_io_create_project tool.
+//
+//nolint:lll // verbatim agent-facing description
+const createProjectToolDescription = "Create a project in a team. Only team owners and admins can create projects. " +
+	"Search with vibexp_io_list_teams_and_projects first (a `query` on the repository name or URL) and reuse an " +
+	"existing project instead of creating a duplicate. For a repository, pass git_url as https://host/owner/repo " +
+	"without a trailing .git: git_url is unique per team by exact match, so one spelling keeps it findable. " +
+	"Returns the new project's id, slug and full_url; pass the id as project_id to the other create tools."
+
+// CreateProjectParams defines the parameters for creating a project.
+//
+//nolint:lll // struct tag values contain verbatim tool descriptions; cannot be shortened
+type CreateProjectParams struct {
+	TeamID      string `json:"team_id"               jsonschema:"REQUIRED. Team UUID or slug to operate within."`
+	Name        string `json:"name"                  jsonschema:"REQUIRED. Project name, 1-255 characters."`
+	Slug        string `json:"slug"                  jsonschema:"REQUIRED. URL slug, 1-100 characters, lowercase letters and digits in hyphen-separated groups (e.g. my-project); unique in the team."`
+	Description string `json:"description,omitempty" jsonschema:"Optional description, at most 1000 characters."`
+	GitURL      string `json:"git_url,omitempty"     jsonschema:"Optional repository URL, http(s), at most 500 characters, e.g. https://github.com/owner/repo (no .git). Unique in the team."`
+	Homepage    string `json:"homepage,omitempty"    jsonschema:"Optional homepage URL, http(s), at most 500 characters."`
+}
+
+// projectWriteResponse is the slim result of vibexp_io_create_project.
+type projectWriteResponse struct {
+	ID      string `json:"id"`
+	Slug    string `json:"slug"`
+	FullURL string `json:"full_url"`
+}
+
+// mcpProjectCreateDeniedMsg is returned to an agent whose role cannot create projects.
+const mcpProjectCreateDeniedMsg = "Only team owners and admins can create projects. Nothing was created."
+
+// buildProjectURL returns the web URL of a project page.
+func buildProjectURL(baseURL, teamID, slug string) string {
+	return fmt.Sprintf("%s/teams/%s/projects/%s",
+		strings.TrimRight(baseURL, "/"), url.PathEscape(teamID), url.PathEscape(slug))
+}
+
+// createProject implements the tool that creates a project in the resolved team.
+func (s *Server) createProject(
+	ctx context.Context, req *mcp.CallToolRequest, params *CreateProjectParams, userID string,
+) (*mcp.CallToolResult, any, error) {
+	ctx = withMCPWriteOrigin(ctx, req)
+	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	if errResult != nil {
+		return errResult, nil, nil
+	}
+
+	// TeamID stays nil: the team is already resolved and membership-checked.
+	createReq := &models.CreateProjectRequest{
+		Name:        params.Name,
+		Slug:        params.Slug,
+		Description: params.Description,
+		GitURL:      params.GitURL,
+		Homepage:    params.Homepage,
+	}
+
+	project, err := s.container.ProjectService().CreateProject(ctx, userID, teamID, createReq)
+	if err != nil {
+		return mcpCreateProjectError(userID, teamID, err), nil, nil
+	}
+
+	s.recordAuditWrite(ctx,
+		auditRecord(teamID, resourceTypeProject, auditVerbCreate, project.ID, projectAuditState(project)))
+
+	if s.metrics != nil {
+		s.metrics.RecordMCPCreateProject(ctx)
+	}
+
+	result := &projectWriteResponse{
+		ID:      project.ID,
+		Slug:    project.Slug,
+		FullURL: buildProjectURL(s.config.Frontend.BaseURL, teamID, project.Slug),
+	}
+	jsonData, err := json.MarshalIndent(result, "", "  ")
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to marshal response to JSON: %w", err)
+	}
+
+	return &mcp.CallToolResult{
+		Content:           []mcp.Content{&mcp.TextContent{Text: string(jsonData)}},
+		StructuredContent: result,
+	}, result, nil
+}
+
+// mcpCreateProjectError maps a CreateProject error to the text handed to the
+// agent. Known client errors carry their own message; anything else is logged
+// and reported generically, so internal details never reach the agent.
+func mcpCreateProjectError(userID, teamID string, err error) *mcp.CallToolResult {
+	var conflict *services.ProjectConflictError
+	var msg string
+	switch {
+	case errors.Is(err, services.ErrPermissionDenied):
+		msg = mcpProjectCreateDeniedMsg
+	case errors.Is(err, services.ErrProjectValidation):
+		msg = "Failed to create project: " + err.Error() + ". Nothing was created."
+	case errors.As(err, &conflict):
+		msg = "Failed to create project: " + conflict.Error() + ". Use that project instead of creating another."
+	case errors.Is(err, repositories.ErrProjectSlugExists):
+		msg = "Failed to create project: a project with that slug already exists in this team."
+	case errors.Is(err, repositories.ErrProjectGitURLExists):
+		msg = "Failed to create project: a project with that git_url already exists in this team."
+	default:
+		slog.Error("Failed to create project via MCP",
+			"tool", "vibexp_io_create_project", "user_id", userID, "team_id", teamID, "error", err)
+		msg = "Failed to create project due to an internal error. Nothing was created."
+	}
+	return &mcp.CallToolResult{
+		Content: []mcp.Content{&mcp.TextContent{Text: msg}},
+		IsError: true,
+	}
 }
