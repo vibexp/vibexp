@@ -37,6 +37,7 @@ linters:
     - funlen         # Checks function length (lines)
     - lll            # Checks line length
     - gocyclo        # Checks cyclomatic complexity
+    - goconst        # Finds repeated string literals that could be constants (matches Sonar S1192)
 
     # --- Performance & Efficiency ---
     - gocritic       # Provides diagnostics on style, performance, and bugs
@@ -80,6 +81,10 @@ linters:
     gocyclo:
       # Cyclomatic complexity. 10-15 is a common range
       min-complexity: 12
+    goconst:
+      # Match SonarCloud S1192: flag string literals (>= 5 chars) repeated 3+ times
+      min-len: 5
+      min-occurrences: 3
 
     # --- Other Settings ---
     revive:
@@ -119,6 +124,7 @@ linters:
           - lll
           - gosec
           - prealloc
+          - goconst
 
       # Exclude checks from mock directories
       - path: "internal/(services|repositories|external)/mocks/.*\\.go$"
@@ -156,3 +162,7 @@ issues:
   # Show all issues from all linters
   max-issues-per-linter: 0
   max-same-issues: 0
+  # Gate new/modified code after enabling goconst so pre-existing findings
+  # don't require a mass churn across ~180 files (all other linters were
+  # already green at this baseline). Requires fetch-depth: 0 in CI's lint job.
+  new-from-rev: f3b4af4e8748a8680b27eca598d8388d9c0da562
