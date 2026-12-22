@@ -167,7 +167,8 @@ func TestSeedRelations_BackfillKeepsRequestAttribution(t *testing.T) {
 		userID := testRelationsUserID
 		recorder.Record(ctx, audit.Event{
 			Operation: models.AuditOpAuthzDenied, Outcome: models.AuditOutcomeDenied,
-			Actor: &audit.Actor{UserID: &userID}, TeamID: testRelationsTeamID, TeamName: "Relations Team",
+			Actor: &audit.Actor{UserID: &userID}, OrganizationID: "org-1",
+			TeamID: testRelationsTeamID, TeamName: "Relations Team",
 		})
 		ran <- ctx.Err()
 	}}

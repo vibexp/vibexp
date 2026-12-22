@@ -127,6 +127,8 @@ func adminAuditExportColumns() []adminCSVColumn[models.AuditEvent] {
 		adminCSVText("user_agent", func(x e) string { return auditCell(x.UserAgent) }),
 		adminCSVText("request_id", func(x e) string { return auditCell(x.RequestID) }),
 		adminCSVText("metadata", func(x e) string { return compactAuditMetadata(x.Metadata) }),
+		// Last, so that the positions of the older columns do not move.
+		adminCSVText("organization_id", func(x e) string { return auditCell(x.OrganizationID) }),
 	}
 }
 

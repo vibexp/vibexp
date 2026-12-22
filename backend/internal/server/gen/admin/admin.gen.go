@@ -1765,6 +1765,11 @@ type AdminAuditEvent struct {
 	// equals the server's operation vocabulary.
 	Operation AdminAuditOperation `json:"operation"`
 
+	// OrganizationId The organization the event belongs to; null for an instance-level event,
+	// such as a sign-in or a change to an instance setting. An event with a
+	// team has the team's organization.
+	OrganizationId *string `json:"organization_id"`
+
 	// Outcome How an audited operation ended: `denied` is an authorization denial, `failure`
 	// any other failed attempt (e.g. a wrong password).
 	Outcome AdminAuditOutcome `json:"outcome"`
@@ -4471,6 +4476,9 @@ type ListAdminAuditEventsParams struct {
 	// ActorUserId Only events by this user.
 	ActorUserId *openapi_types.UUID `form:"actor_user_id,omitempty" json:"actor_user_id,omitempty"`
 
+	// OrganizationId Only events of this organization. Instance-level events have none.
+	OrganizationId *openapi_types.UUID `form:"organization_id,omitempty" json:"organization_id,omitempty"`
+
 	// TeamId Only events concerning this team.
 	TeamId *openapi_types.UUID `form:"team_id,omitempty" json:"team_id,omitempty"`
 
@@ -4504,6 +4512,9 @@ type ListAdminAuditEventsParams struct {
 type ExportAdminAuditEventsParams struct {
 	// ActorUserId Only events by this user.
 	ActorUserId *openapi_types.UUID `form:"actor_user_id,omitempty" json:"actor_user_id,omitempty"`
+
+	// OrganizationId Only events of this organization. Instance-level events have none.
+	OrganizationId *openapi_types.UUID `form:"organization_id,omitempty" json:"organization_id,omitempty"`
 
 	// TeamId Only events concerning this team.
 	TeamId *openapi_types.UUID `form:"team_id,omitempty" json:"team_id,omitempty"`
@@ -6255,6 +6266,19 @@ func (siw *ServerInterfaceWrapper) ListAdminAuditEvents(w http.ResponseWriter, r
 		return
 	}
 
+	// ------------- Optional query parameter "organization_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "organization_id", r.URL.Query(), &params.OrganizationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "organization_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "team_id" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "team_id", r.URL.Query(), &params.TeamId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
@@ -6409,6 +6433,19 @@ func (siw *ServerInterfaceWrapper) ExportAdminAuditEvents(w http.ResponseWriter,
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "actor_user_id"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "actor_user_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "organization_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "organization_id", r.URL.Query(), &params.OrganizationId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "organization_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
 		}
 		return
 	}

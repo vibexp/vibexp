@@ -70,27 +70,28 @@ func TestIntegrationAuditEvent_InsertRoundTrip(t *testing.T) {
 	ctx := context.Background()
 
 	full := &models.AuditEvent{
-		ActorUserID:   strp(uuid.NewString()),
-		ActorEmail:    "ada@example.com",
-		ActorName:     "Ada",
-		ActorType:     models.AuditActorUser,
-		TeamID:        strp(uuid.NewString()),
-		TeamName:      strp("Platform"),
-		ProjectID:     strp(uuid.NewString()),
-		ProjectName:   strp("vibexp"),
-		Operation:     models.AuditOpTeamMemberRoleChanged,
-		ResourceType:  strp("team_member"),
-		ResourceID:    strp("not-a-uuid-is-fine"),
-		ResourceName:  strp("Grace"),
-		Source:        models.AuditSourceMCP,
-		AssistantName: strp("Claude Code"),
-		APIKeyID:      strp(uuid.NewString()),
-		APIKeyName:    strp("laptop"),
-		Outcome:       models.AuditOutcomeSuccess,
-		IP:            strp("203.0.113.7"),
-		UserAgent:     strp("curl/8.0"),
-		RequestID:     strp("req-1"),
-		Metadata:      json.RawMessage(`{"role":{"old":"member","new":"admin"}}`),
+		ActorUserID:    strp(uuid.NewString()),
+		ActorEmail:     "ada@example.com",
+		ActorName:      "Ada",
+		ActorType:      models.AuditActorUser,
+		OrganizationID: strp(uuid.NewString()),
+		TeamID:         strp(uuid.NewString()),
+		TeamName:       strp("Platform"),
+		ProjectID:      strp(uuid.NewString()),
+		ProjectName:    strp("vibexp"),
+		Operation:      models.AuditOpTeamMemberRoleChanged,
+		ResourceType:   strp("team_member"),
+		ResourceID:     strp("not-a-uuid-is-fine"),
+		ResourceName:   strp("Grace"),
+		Source:         models.AuditSourceMCP,
+		AssistantName:  strp("Claude Code"),
+		APIKeyID:       strp(uuid.NewString()),
+		APIKeyName:     strp("laptop"),
+		Outcome:        models.AuditOutcomeSuccess,
+		IP:             strp("203.0.113.7"),
+		UserAgent:      strp("curl/8.0"),
+		RequestID:      strp("req-1"),
+		Metadata:       json.RawMessage(`{"role":{"old":"member","new":"admin"}}`),
 	}
 	before := time.Now().Add(-time.Second)
 	require.NoError(t, repo.Insert(ctx, full))
@@ -115,6 +116,7 @@ func TestIntegrationAuditEvent_InsertRoundTrip(t *testing.T) {
 	assert.Equal(t, full.ActorName, got.ActorName)
 	assert.Equal(t, full.ActorType, got.ActorType)
 	assert.Equal(t, full.TeamID, got.TeamID)
+	assert.Equal(t, full.OrganizationID, got.OrganizationID)
 	assert.Equal(t, full.TeamName, got.TeamName)
 	assert.Equal(t, full.ProjectID, got.ProjectID)
 	assert.Equal(t, full.ProjectName, got.ProjectName)
@@ -138,6 +140,7 @@ func TestIntegrationAuditEvent_InsertRoundTrip(t *testing.T) {
 	assert.Nil(t, empty.ActorUserID)
 	assert.Empty(t, empty.ActorEmail)
 	assert.Nil(t, empty.TeamID)
+	assert.Nil(t, empty.OrganizationID)
 	assert.Nil(t, empty.IP)
 	assert.JSONEq(t, `{}`, string(empty.Metadata), "absent metadata is stored as an empty object")
 }
@@ -221,7 +224,7 @@ func newAuditFilterFixture(t *testing.T) *auditFilterFixture {
 		}},
 		{"b-denied", 2 * time.Hour, func(e *models.AuditEvent) {
 			e.ActorUserID, e.ActorEmail = &f.userB, "grace@example.com"
-			e.TeamID = &f.teamB
+			e.TeamID, e.OrganizationID = &f.teamB, strp("org-b")
 			e.Operation, e.Outcome = models.AuditOpAuthzDenied, models.AuditOutcomeDenied
 			e.Source = models.AuditSourceAPI
 			e.IP = strp("198.51.100.20")
@@ -276,6 +279,7 @@ func TestIntegrationAuditEvent_ListFilters(t *testing.T) {
 		{"actor", models.AuditEventFilter{ActorUserID: &f.userA},
 			[]string{"a-mcp-memory", "a-web-prompt"}},
 		{"team", models.AuditEventFilter{TeamID: &f.teamB}, []string{"b-denied"}},
+		{"organization", models.AuditEventFilter{OrganizationID: strp("org-b")}, []string{"b-denied"}},
 		{"project", models.AuditEventFilter{ProjectID: &f.projectA}, []string{"a-web-prompt"}},
 		{"resource type", models.AuditEventFilter{ResourceType: strp("memory")}, []string{"a-mcp-memory"}},
 		{"operations (any of)", models.AuditEventFilter{

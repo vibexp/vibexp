@@ -41,6 +41,11 @@ type Event struct {
 	// The names are optional: a missing team or project name is looked up off
 	// the request path. Pass ResourceName on a delete, since it cannot be
 	// looked up afterwards (resource names are never looked up).
+	// OrganizationID is set by the caller for an event about an organization
+	// itself. For an event with a TeamID it may be left empty: the recorder fills
+	// in the team's, unless the team is gone by then.
+	OrganizationID string
+
 	TeamID, TeamName, ProjectID, ProjectName string
 	ResourceType, ResourceID, ResourceName   string
 
@@ -266,29 +271,30 @@ func (r *AsyncRecorder) snapshot(ctx context.Context, e Event) (*pending, bool) 
 
 	p := &pending{
 		row: models.AuditEvent{
-			ActorUserID:   actorUserID,
-			ActorEmail:    TruncateBytes(actorEmail, maxActorEmailBytes),
-			ActorName:     actorName,
-			ActorType:     actorType,
-			TeamID:        optional(e.TeamID),
-			TeamName:      optional(e.TeamName),
-			ProjectID:     optional(e.ProjectID),
-			ProjectName:   optional(e.ProjectName),
-			Operation:     e.Operation,
-			ResourceType:  optional(e.ResourceType),
-			ResourceID:    optional(e.ResourceID),
-			ResourceName:  optional(TruncateBytes(e.ResourceName, maxResourceNameBytes)),
-			Source:        source,
-			AssistantName: assistant,
-			APIKeyID:      optional(contextString(ctx, contextkeys.APIKeyID)),
-			Outcome:       outcome,
-			IP:            optional(contextString(ctx, contextkeys.ClientIP)),
-			UserAgent:     optional(TruncateBytes(userAgent, MaxUserAgentBytes)),
-			RequestID:     optional(TruncateBytes(contextkeys.GetRequestID(ctx), maxRequestIDBytes)),
-			Metadata:      r.marshalMetadata(e),
+			ActorUserID:    actorUserID,
+			ActorEmail:     TruncateBytes(actorEmail, maxActorEmailBytes),
+			ActorName:      actorName,
+			ActorType:      actorType,
+			OrganizationID: optional(e.OrganizationID),
+			TeamID:         optional(e.TeamID),
+			TeamName:       optional(e.TeamName),
+			ProjectID:      optional(e.ProjectID),
+			ProjectName:    optional(e.ProjectName),
+			Operation:      e.Operation,
+			ResourceType:   optional(e.ResourceType),
+			ResourceID:     optional(e.ResourceID),
+			ResourceName:   optional(TruncateBytes(e.ResourceName, maxResourceNameBytes)),
+			Source:         source,
+			AssistantName:  assistant,
+			APIKeyID:       optional(contextString(ctx, contextkeys.APIKeyID)),
+			Outcome:        outcome,
+			IP:             optional(contextString(ctx, contextkeys.ClientIP)),
+			UserAgent:      optional(TruncateBytes(userAgent, MaxUserAgentBytes)),
+			RequestID:      optional(TruncateBytes(contextkeys.GetRequestID(ctx), maxRequestIDBytes)),
+			Metadata:       r.marshalMetadata(e),
 		},
 		lookupActor:   actorUserID != nil && (actorEmail == "" || actorName == ""),
-		lookupTeam:    e.TeamID != "" && e.TeamName == "",
+		lookupTeam:    e.TeamID != "" && (e.TeamName == "" || e.OrganizationID == ""),
 		lookupProject: e.ProjectID != "" && e.ProjectName == "",
 	}
 	return p, true
@@ -457,15 +463,26 @@ func (r *AsyncRecorder) resolveAPIKey(ctx context.Context, p *pending) error {
 	return nil
 }
 
+// resolveTeam fills the team's name and organization, keeping what the event
+// already names. A team that no longer exists leaves them empty, so an event
+// about a deletion has to carry both itself.
 func (r *AsyncRecorder) resolveTeam(ctx context.Context, p *pending) error {
 	if !p.lookupTeam {
 		return nil
 	}
-	names, err := r.teams.GetNamesByIDs(ctx, []string{*p.row.TeamID})
+	team, err := r.teams.GetByID(ctx, *p.row.TeamID)
+	if errors.Is(err, repositories.ErrTeamNotFound) || (err == nil && team == nil) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	p.row.TeamName = optional(names[*p.row.TeamID])
+	if p.row.TeamName == nil {
+		p.row.TeamName = optional(team.Name)
+	}
+	if p.row.OrganizationID == nil {
+		p.row.OrganizationID = optional(team.OrganizationID)
+	}
 	return nil
 }
 

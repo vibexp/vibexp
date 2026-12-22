@@ -42,29 +42,30 @@ func auditStrPtr(s string) *string { return &s }
 // whole schema.
 func fullAuditEvent(id string, at time.Time) models.AuditEvent {
 	return models.AuditEvent{
-		ID:            id,
-		CreatedAt:     at,
-		ActorUserID:   auditStrPtr(auditActingAdmin),
-		ActorEmail:    "ada@example.com",
-		ActorName:     "Ada",
-		ActorType:     models.AuditActorUser,
-		TeamID:        auditStrPtr(uuid.NewString()),
-		TeamName:      auditStrPtr("Platform"),
-		ProjectID:     auditStrPtr(uuid.NewString()),
-		ProjectName:   auditStrPtr("Core"),
-		Operation:     models.AuditOpPromptUpdate,
-		ResourceType:  auditStrPtr("prompt"),
-		ResourceID:    auditStrPtr(uuid.NewString()),
-		ResourceName:  auditStrPtr("Release notes"),
-		Source:        models.AuditSourceMCP,
-		AssistantName: auditStrPtr("claude-code"),
-		APIKeyID:      auditStrPtr(uuid.NewString()),
-		APIKeyName:    auditStrPtr("laptop"),
-		Outcome:       models.AuditOutcomeSuccess,
-		IP:            auditStrPtr("203.0.113.7"),
-		UserAgent:     auditStrPtr("claude-code/1.0"),
-		RequestID:     auditStrPtr("req-1"),
-		Metadata:      json.RawMessage(`{"changed":["content"]}`),
+		ID:             id,
+		CreatedAt:      at,
+		ActorUserID:    auditStrPtr(auditActingAdmin),
+		ActorEmail:     "ada@example.com",
+		ActorName:      "Ada",
+		ActorType:      models.AuditActorUser,
+		OrganizationID: auditStrPtr(uuid.NewString()),
+		TeamID:         auditStrPtr(uuid.NewString()),
+		TeamName:       auditStrPtr("Platform"),
+		ProjectID:      auditStrPtr(uuid.NewString()),
+		ProjectName:    auditStrPtr("Core"),
+		Operation:      models.AuditOpPromptUpdate,
+		ResourceType:   auditStrPtr("prompt"),
+		ResourceID:     auditStrPtr(uuid.NewString()),
+		ResourceName:   auditStrPtr("Release notes"),
+		Source:         models.AuditSourceMCP,
+		AssistantName:  auditStrPtr("claude-code"),
+		APIKeyID:       auditStrPtr(uuid.NewString()),
+		APIKeyName:     auditStrPtr("laptop"),
+		Outcome:        models.AuditOutcomeSuccess,
+		IP:             auditStrPtr("203.0.113.7"),
+		UserAgent:      auditStrPtr("claude-code/1.0"),
+		RequestID:      auditStrPtr("req-1"),
+		Metadata:       json.RawMessage(`{"changed":["content"]}`),
 	}
 }
 
@@ -110,20 +111,22 @@ func serveAudit(t *testing.T, router http.Handler, path string) (*http.Request, 
 func TestListAdminAuditEvents_MapsEveryFilter(t *testing.T) {
 	svc := servicesmocks.NewMockAdminAuditServiceInterface(t)
 	actor, team, project := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	organization := uuid.NewString()
 	from := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	to := time.Date(2026, 10, 8, 0, 0, 0, 0, time.UTC)
 	want := models.AuditEventFilter{
-		ActorUserID:  &actor,
-		TeamID:       &team,
-		ProjectID:    &project,
-		ResourceType: auditStrPtr("prompt"),
-		Operations:   []models.AuditOperation{models.AuditOpPromptUpdate, models.AuditOpAuthLogin},
-		Sources:      []models.AuditSource{models.AuditSourceMCP, models.AuditSourceCLI},
-		Outcomes:     []models.AuditOutcome{models.AuditOutcomeDenied},
-		From:         &from,
-		To:           &to,
-		Query:        auditStrPtr("10%_off"),
-		Limit:        25,
+		ActorUserID:    &actor,
+		OrganizationID: &organization,
+		TeamID:         &team,
+		ProjectID:      &project,
+		ResourceType:   auditStrPtr("prompt"),
+		Operations:     []models.AuditOperation{models.AuditOpPromptUpdate, models.AuditOpAuthLogin},
+		Sources:        []models.AuditSource{models.AuditSourceMCP, models.AuditSourceCLI},
+		Outcomes:       []models.AuditOutcome{models.AuditOutcomeDenied},
+		From:           &from,
+		To:             &to,
+		Query:          auditStrPtr("10%_off"),
+		Limit:          25,
 	}
 	event := fullAuditEvent(uuid.NewString(), from.Add(time.Hour))
 	svc.EXPECT().List(mock.Anything, want).Return([]models.AuditEvent{event}, nil, nil)
@@ -132,6 +135,7 @@ func TestListAdminAuditEvents_MapsEveryFilter(t *testing.T) {
 	q.Set("limit", "25")
 	q.Set("actor_user_id", actor)
 	q.Set("team_id", team)
+	q.Set("organization_id", organization)
 	q.Set("project_id", project)
 	q.Set("resource_type", "prompt")
 	q.Add("operation", "prompt.update")
@@ -155,6 +159,7 @@ func TestListAdminAuditEvents_MapsEveryFilter(t *testing.T) {
 	assert.Equal(t, admingen.AdminAuditOperationPromptUpdate, got.Operation)
 	assert.Equal(t, admingen.AdminAuditSourceMcp, got.Source)
 	assert.Equal(t, "Release notes", *got.ResourceName)
+	assert.Equal(t, event.OrganizationID, got.OrganizationId)
 	assert.Equal(t, "claude-code", *got.AssistantName)
 	assert.Equal(t, "laptop", *got.ApiKeyName)
 	assert.Equal(t, "203.0.113.7", *got.Ip)
@@ -214,7 +219,7 @@ func TestListAdminAuditEvents_DefaultsAndEmptyShapes(t *testing.T) {
 		specconformance.AssertConformsToSpec(t, req, rr)
 		got := decodeJSONMap(t, rr)["items"].([]any)[0].(map[string]any)
 		assert.Equal(t, map[string]any{}, got["metadata"])
-		for _, k := range []string{"actor_user_id", "team_id", "ip", "user_agent", "request_id", "api_key_id"} {
+		for _, k := range []string{"actor_user_id", "organization_id", "team_id", "ip", "user_agent", "request_id", "api_key_id"} {
 			assert.Nil(t, got[k], k)
 		}
 	})

@@ -2858,6 +2858,7 @@ AdminAuditEvent:
     - actor_email
     - actor_name
     - actor_type
+    - organization_id
     - team_id
     - team_name
     - project_id
@@ -2896,6 +2897,13 @@ AdminAuditEvent:
       description: The actor's display name at the time; may be empty.
     actor_type:
       $ref: '#/AdminAuditActorType'
+    organization_id:
+      type: string
+      nullable: true
+      description: |
+        The organization the event belongs to; null for an instance-level event,
+        such as a sign-in or a change to an instance setting. An event with a
+        team has the team's organization.
     team_id:
       type: string
       nullable: true

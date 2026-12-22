@@ -25,11 +25,12 @@ import (
 )
 
 const (
-	testUserID    = "11111111-1111-1111-1111-111111111111"
-	testTeamID    = "22222222-2222-2222-2222-222222222222"
-	testProjectID = "33333333-3333-3333-3333-333333333333"
-	testKeyID     = "44444444-4444-4444-4444-444444444444"
-	testRequestID = "req-123"
+	testUserID         = "11111111-1111-1111-1111-111111111111"
+	testTeamID         = "22222222-2222-2222-2222-222222222222"
+	testOrganizationID = "org-1"
+	testProjectID      = "33333333-3333-3333-3333-333333333333"
+	testKeyID          = "44444444-4444-4444-4444-444444444444"
+	testRequestID      = "req-123"
 )
 
 var errLookup = errors.New("lookup failed")
@@ -358,8 +359,8 @@ func TestRecord_TeamAndProjectNames(t *testing.T) {
 	t.Run("missing names are looked up", func(t *testing.T) {
 		h := newHarness(t, nil)
 		h.expectUser("ada@example.com", "Ada")
-		h.teams.EXPECT().GetNamesByIDs(mock.Anything, []string{testTeamID}).
-			Return(map[string]string{testTeamID: "Platform"}, nil)
+		h.teams.EXPECT().GetByID(mock.Anything, testTeamID).
+			Return(&models.Team{ID: testTeamID, Name: "Platform", OrganizationID: testOrganizationID}, nil)
 		h.projects.EXPECT().GetNameByIDForAudit(mock.Anything, testProjectID).Return("vibexp", nil)
 		h.expectInsert()
 
@@ -372,6 +373,7 @@ func TestRecord_TeamAndProjectNames(t *testing.T) {
 		got := h.only(t)
 		assert.Equal(t, ptr(testTeamID), got.TeamID)
 		assert.Equal(t, ptr("Platform"), got.TeamName)
+		assert.Equal(t, ptr(testOrganizationID), got.OrganizationID)
 		assert.Equal(t, ptr(testProjectID), got.ProjectID)
 		assert.Equal(t, ptr("vibexp"), got.ProjectName)
 	})
@@ -382,15 +384,17 @@ func TestRecord_TeamAndProjectNames(t *testing.T) {
 		h.expectInsert()
 
 		h.recorder.Record(userRequestCtx("cookie"), Event{
-			Operation:   models.AuditOpProjectDelete,
-			TeamID:      testTeamID,
-			TeamName:    "Given team",
-			ProjectID:   testProjectID,
-			ProjectName: "Given project",
+			Operation:      models.AuditOpProjectDelete,
+			TeamID:         testTeamID,
+			TeamName:       "Given team",
+			OrganizationID: "given-org",
+			ProjectID:      testProjectID,
+			ProjectName:    "Given project",
 		})
 
 		got := h.only(t)
 		assert.Equal(t, ptr("Given team"), got.TeamName)
+		assert.Equal(t, ptr("given-org"), got.OrganizationID)
 		assert.Equal(t, ptr("Given project"), got.ProjectName)
 	})
 
@@ -409,7 +413,7 @@ func TestRecord_TeamAndProjectNames(t *testing.T) {
 
 	t.Run("a deleted team or project stores no name", func(t *testing.T) {
 		h := newHarness(t, nil)
-		h.teams.EXPECT().GetNamesByIDs(mock.Anything, []string{testTeamID}).Return(map[string]string{}, nil)
+		h.teams.EXPECT().GetByID(mock.Anything, testTeamID).Return(nil, repositories.ErrTeamNotFound)
 		h.projects.EXPECT().GetNameByIDForAudit(mock.Anything, testProjectID).Return("", nil)
 		h.expectInsert()
 
@@ -421,8 +425,46 @@ func TestRecord_TeamAndProjectNames(t *testing.T) {
 
 		got := h.only(t)
 		assert.Nil(t, got.TeamName)
+		assert.Nil(t, got.OrganizationID)
 		assert.Nil(t, got.ProjectName)
 		assert.Empty(t, h.drops.got())
+	})
+
+	t.Run("a given team name is kept while the organization is looked up", func(t *testing.T) {
+		h := newHarness(t, nil)
+		h.teams.EXPECT().GetByID(mock.Anything, testTeamID).
+			Return(&models.Team{ID: testTeamID, Name: "Renamed since", OrganizationID: testOrganizationID}, nil)
+		h.expectInsert()
+
+		h.recorder.Record(context.Background(), Event{
+			Operation: models.AuditOpTeamUpdated, TeamID: testTeamID, TeamName: "Name at the time",
+		})
+
+		got := h.only(t)
+		assert.Equal(t, ptr("Name at the time"), got.TeamName)
+		assert.Equal(t, ptr(testOrganizationID), got.OrganizationID)
+	})
+
+	t.Run("an organization event needs no team", func(t *testing.T) {
+		h := newHarness(t, nil)
+		h.expectInsert()
+
+		h.recorder.Record(context.Background(), Event{
+			Operation: models.AuditOpAdminUserCreated, OrganizationID: testOrganizationID,
+		})
+
+		got := h.only(t)
+		assert.Equal(t, ptr(testOrganizationID), got.OrganizationID)
+		assert.Nil(t, got.TeamID)
+	})
+
+	t.Run("an instance-level event has no organization", func(t *testing.T) {
+		h := newHarness(t, nil)
+		h.expectInsert()
+
+		h.recorder.Record(context.Background(), Event{Operation: models.AuditOpAuthLogin})
+
+		assert.Nil(t, h.only(t).OrganizationID)
 	})
 }
 
@@ -545,7 +587,7 @@ func TestRecord_FailuresAreLoggedCountedAndNeverReachTheCaller(t *testing.T) {
 		h := newHarness(t, nil)
 		h.users.EXPECT().GetByID(mock.Anything, testUserID).Return(nil, errLookup)
 		h.apiKeys.EXPECT().GetNamesByIDs(mock.Anything, testUserID, []string{testKeyID}).Return(nil, errLookup)
-		h.teams.EXPECT().GetNamesByIDs(mock.Anything, []string{testTeamID}).Return(nil, errLookup)
+		h.teams.EXPECT().GetByID(mock.Anything, testTeamID).Return(nil, errLookup)
 		h.projects.EXPECT().GetNameByIDForAudit(mock.Anything, testProjectID).Return("", errLookup)
 		h.expectInsert()
 
