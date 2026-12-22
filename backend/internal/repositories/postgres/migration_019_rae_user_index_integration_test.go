@@ -68,6 +68,12 @@ func TestMigration019_PerUserSeriesUsesTheIndex(t *testing.T) {
 
 			_, err = tx.ExecContext(ctx, "SET LOCAL enable_seqscan = off")
 			require.NoError(t, err)
+			// On a table this small the indexes cost nearly the same, and which one
+			// wins depends on when autovacuum last ran. Without the others (until
+			// the rollback) the plan says whether this one can serve the query.
+			_, err = tx.ExecContext(ctx,
+				"DROP INDEX idx_rae_created_at, idx_rae_resource_created, idx_rae_team_type_created")
+			require.NoError(t, err)
 
 			rows, err := tx.QueryContext(ctx, "EXPLAIN "+tc.query, tc.args...)
 			require.NoError(t, err)
