@@ -872,3 +872,51 @@ func TestPasswordLogin_OffersTheSignInToSetupMode(t *testing.T) {
 		assert.Empty(t, setup.consumedFor)
 	})
 }
+
+// orgRolesContainer has one root admin and a real organization role service.
+type orgRolesContainer struct {
+	*MockAuthContainer
+	rootEmail string
+	roles     *services.OrganizationRoleService
+}
+
+func (c *orgRolesContainer) InstanceAdminResolver() services.InstanceAdminResolver {
+	return services.NewInstanceAdminService([]string{c.rootEmail}, noInstanceAdminGrants{},
+		alwaysActiveUserRepository{}, slog.New(slog.DiscardHandler))
+}
+
+func (c *orgRolesContainer) OrganizationRoleService() *services.OrganizationRoleService {
+	return c.roles
+}
+
+// A root admin's sign-in makes them an owner of the default organization
+// (#1731): their account may not have existed at boot. Nobody else's does.
+func TestPasswordLogin_MakesARootAdminAnOrganizationOwner(t *testing.T) {
+	for _, tc := range []struct {
+		name, rootEmail string
+		wantAssigned    bool
+	}{
+		{"root admin", pwLoginEmail, true},
+		{"anyone else", "someone-else@example.com", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPwLoginFixture(t)
+			f.expectActivity(activities.ActivityTypeAuthLogin)
+			verified := time.Now()
+			f.user.EmailVerifiedAt = &verified
+			orgs := repomocks.NewMockOrganizationRepository(t)
+			if tc.wantAssigned {
+				orgs.On("GetDefault", mock.Anything).Return(&models.Organization{ID: "org-1"}, nil).Once()
+				orgs.On("AssignOwnersOnce", mock.Anything, "org-1", []string{pwLoginUserID}).
+					Return(nil, errors.New("db down")).Once()
+			}
+			f.srv.container = &orgRolesContainer{
+				MockAuthContainer: f.container, rootEmail: tc.rootEmail,
+				roles: services.NewOrganizationRoleService(orgs, nil, slog.New(slog.DiscardHandler)),
+			}
+
+			rec := f.post(t, pwLoginEmail, pwLoginPassword)
+			assert.Equal(t, http.StatusOK, rec.Code, "a failed assignment never fails the sign-in: %s", rec.Body.String())
+		})
+	}
+}

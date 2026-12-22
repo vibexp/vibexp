@@ -102,7 +102,9 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	instanceAuthAllowlistRepository := providers.ProvideInstanceAuthAllowlistRepository(db)
 	instanceAdminRepository := providers.ProvideInstanceAdminRepository(db)
 	instanceProviderAdminRepository := providers.ProvideInstanceProviderAdminRepository(db)
-	instanceAdminResolver := providers.ProvideInstanceAdminResolver(cfg, instanceAdminRepository, instanceProviderAdminRepository, userRepository, recorder, logger)
+	organizationRepository := providers.ProvideOrganizationRepository(db)
+	organizationRoleService := providers.ProvideOrganizationRoleService(organizationRepository, recorder, logger)
+	instanceAdminResolver := providers.ProvideInstanceAdminResolver(cfg, instanceAdminRepository, instanceProviderAdminRepository, userRepository, recorder, organizationRoleService, logger)
 	accessAllowlistResolver := providers.ProvideAccessAllowlistResolver(instanceAuthAllowlistRepository, instanceAuthSettingsVersionRepository, instanceAdminResolver, logger)
 	registrationGate := providers.ProvideRegistrationGate(authPolicyResolver, teamInvitationRepository, instanceAdminResolver, logger)
 	signInMethodRepository := providers.ProvideSignInMethodRepository(db)
@@ -123,7 +125,6 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	}
 	authServiceInterface := providers.ProvideAuthService(authServiceDeps)
 	apiKeyServiceInterface := providers.ProvideAPIKeyService(apiKeyRepository, logger)
-	organizationRepository := providers.ProvideOrganizationRepository(db)
 	teamAccessResolver := providers.ProvideTeamAccessResolver(teamMemberRepository)
 	authorizationServiceInterface := providers.ProvideAuthorizationService(teamAccessResolver, logger, recorder)
 	commentRepository := providers.ProvideCommentRepository(db)
@@ -454,6 +455,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 		Admins:       instanceAdminResolver,
 		Caches:       authSettingsInvalidator,
 		EventManager: eventManager,
+		Organization: organizationRoleService,
 		Logger:       logger,
 	}
 	rootAdminPasswordService := providers.ProvideRootAdminPasswordService(rootAdminPasswordServiceDeps)
@@ -608,6 +610,9 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 		instanceAuthProviderRepo:         instanceAuthProviderRepository,
 		instanceAuthAllowlistRepo:        instanceAuthAllowlistRepository,
 		instanceAdminResolver:            instanceAdminResolver,
+		instanceAdminRepo:                instanceAdminRepository,
+		instanceProviderAdminRepo:        instanceProviderAdminRepository,
+		organizationRoleService:          organizationRoleService,
 		accessAllowlistResolver:          accessAllowlistResolver,
 		authPolicyResolver:               authPolicyResolver,
 		passwordAuthService:              passwordAuthServiceInterface,
@@ -637,7 +642,7 @@ var ProviderSet = wire.NewSet(providers.ProvideMetrics, providers.ProvideEmailSe
 	new(*services.InstanceAuditSettingsService)), providers.ProvideInstanceSearchSettingsService, wire.Bind(new(services.InstanceSearchSettingsResolver),
 	new(*services.InstanceSearchSettingsService)), wire.Bind(new(services.InstanceSearchSettingsReader),
 	new(*services.InstanceSearchSettingsService)), wire.Bind(new(services.InstanceSearchSettingsServiceInterface),
-	new(*services.InstanceSearchSettingsService)), providers.ProvideSearchSettingsResolver, providers.ProvideTeamEmailProviderService, providers.ProvideEmailSenderResolver, providers.ProvideInstanceEmailProviderService, providers.ProvideInstanceAdminResolver, providers.ProvideAccessAllowlistResolver, providers.ProvideAuthPolicyResolver, providers.ProvideAuthSettingsInvalidator, providers.ProvidePasswordAuthService, wire.Struct(new(providers.AccountServiceDeps), "*"), providers.ProvideAccountService, wire.Struct(new(providers.AccountTokenServiceDeps), "*"), providers.ProvideAccountTokenService, providers.ProvideSessionStore, providers.ProvideAccountEmailRunners, providers.ProvideAccountEmailSender, providers.ProvideAccountNotifier, wire.Struct(new(providers.AccountLinkMailerDeps), "*"), providers.ProvideAccountLinkMailer, wire.Struct(new(providers.AdminAccountServiceDeps), "*"), providers.ProvideAdminAccountService, providers.ProvideAuthWayIn, wire.Struct(new(providers.RootAdminPasswordServiceDeps), "*"), providers.ProvideRootAdminPasswordService, wire.Struct(new(providers.InvitationRegistrationDeps), "*"), providers.ProvideInvitationRegistrationService, providers.ProvideSetupModeService, providers.ProvideIdentityProviderResolver, providers.ProvideInstanceAuthSettingsService, providers.ProvideTeamSearchSettingsService, providers.ProvideInstanceAISummarySettingsService, wire.Bind(new(services.InstanceAISummarySettingsResolver),
+	new(*services.InstanceSearchSettingsService)), providers.ProvideSearchSettingsResolver, providers.ProvideTeamEmailProviderService, providers.ProvideEmailSenderResolver, providers.ProvideInstanceEmailProviderService, providers.ProvideOrganizationRoleService, providers.ProvideInstanceAdminResolver, providers.ProvideAccessAllowlistResolver, providers.ProvideAuthPolicyResolver, providers.ProvideAuthSettingsInvalidator, providers.ProvidePasswordAuthService, wire.Struct(new(providers.AccountServiceDeps), "*"), providers.ProvideAccountService, wire.Struct(new(providers.AccountTokenServiceDeps), "*"), providers.ProvideAccountTokenService, providers.ProvideSessionStore, providers.ProvideAccountEmailRunners, providers.ProvideAccountEmailSender, providers.ProvideAccountNotifier, wire.Struct(new(providers.AccountLinkMailerDeps), "*"), providers.ProvideAccountLinkMailer, wire.Struct(new(providers.AdminAccountServiceDeps), "*"), providers.ProvideAdminAccountService, providers.ProvideAuthWayIn, wire.Struct(new(providers.RootAdminPasswordServiceDeps), "*"), providers.ProvideRootAdminPasswordService, wire.Struct(new(providers.InvitationRegistrationDeps), "*"), providers.ProvideInvitationRegistrationService, providers.ProvideSetupModeService, providers.ProvideIdentityProviderResolver, providers.ProvideInstanceAuthSettingsService, providers.ProvideTeamSearchSettingsService, providers.ProvideInstanceAISummarySettingsService, wire.Bind(new(services.InstanceAISummarySettingsResolver),
 	new(*services.InstanceAISummarySettingsService)), wire.Bind(new(services.InstanceAISummarySettingsReader),
 	new(*services.InstanceAISummarySettingsService)), wire.Bind(new(services.InstanceAISummarySettingsServiceInterface),
 	new(*services.InstanceAISummarySettingsService)), providers.ProvideTeamAISummarySettingsService, wire.Bind(new(services.TeamAISummarySettingsServiceInterface),

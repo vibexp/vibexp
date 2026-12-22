@@ -298,6 +298,9 @@ func (b *BaseMockContainer) TeamSettingsAuditRepository() repositories.TeamSetti
 	return nil
 }
 
+// OrganizationRoleService returns nil, which assigns nothing.
+func (b *BaseMockContainer) OrganizationRoleService() *services.OrganizationRoleService { return nil }
+
 // noInstanceAdminGrants is an InstanceAdminRepository holding no DB grants.
 type noInstanceAdminGrants struct {
 	repositories.InstanceAdminRepository

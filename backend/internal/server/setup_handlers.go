@@ -237,3 +237,12 @@ func (s *Server) consumeSetupOnRootLogin(ctx context.Context, user *models.User)
 			Error("Failed to consume the setup token on a root admin sign-in")
 	}
 }
+
+// assignRootAdminOwner makes a root admin who just signed in an owner of the
+// default organization, unless that happened before (#1731). At boot their
+// account may not have existed, or not been verified.
+func (s *Server) assignRootAdminOwner(ctx context.Context, user *models.User) {
+	if s.container.InstanceAdminResolver().IsVerifiedRootAdmin(user) {
+		s.container.OrganizationRoleService().AssignRootAdminOwner(ctx, user)
+	}
+}

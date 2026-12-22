@@ -65,3 +65,15 @@ type UserOrganization struct {
 	Organization
 	Role OrganizationRole `json:"role"`
 }
+
+// OrganizationRoleChange is one member's role before and after a write.
+type OrganizationRoleChange struct {
+	OrganizationID string
+	UserID         string
+	Email          string
+	OldRole        OrganizationRole
+	NewRole        OrganizationRole
+}
+
+// Changed reports whether the write changed the role.
+func (c OrganizationRoleChange) Changed() bool { return c.OldRole != c.NewRole }

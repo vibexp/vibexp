@@ -181,6 +181,9 @@ type InstanceAdminService struct {
 	// nothing.
 	audit  audit.Recorder
 	logger *slog.Logger
+	// organizationRoles makes a new instance admin an admin of the
+	// organization (#1731); nil does nothing.
+	organizationRoles *OrganizationRoleService
 }
 
 var _ InstanceAdminResolver = (*InstanceAdminService)(nil)
@@ -197,6 +200,12 @@ func WithProviderAdmins(
 		s.providerAdmins = repo
 		s.audit = recorder
 	}
+}
+
+// WithOrganizationRoles makes whoever becomes an instance admin an admin of the
+// organization too, while the instance has one (#1731).
+func WithOrganizationRoles(roles *OrganizationRoleService) InstanceAdminOption {
+	return func(s *InstanceAdminService) { s.organizationRoles = roles }
 }
 
 // NewInstanceAdminService creates the resolver. rootAdmins is
@@ -328,6 +337,7 @@ func (s *InstanceAdminService) GrantInstanceAdmin(
 	}
 	if granted {
 		s.logger.Info("Instance admin granted", "user_id", targetUserID, "granted_by", actingUserID)
+		s.organizationRoles.PromoteInstanceAdmin(ctx, targetUserID, auditActorID(actingUserID))
 	}
 	return granted, nil
 }
@@ -404,6 +414,7 @@ func (s *InstanceAdminService) SyncProviderAdmin(
 				"user_id", user.ID, "provider", providerSlug, "matched_value", *matched, "trigger", trigger)
 			s.recordProviderAdminChange(ctx, models.AuditOpAuthInstanceAdminPromoted, actor, user.ID, user.Email,
 				map[string]any{"provider_slug": providerSlug, "matched_value": *matched, "trigger": trigger})
+			s.promoteInOrganization(ctx, user, actor)
 		}
 		return nil
 	}
@@ -418,6 +429,33 @@ func (s *InstanceAdminService) SyncProviderAdmin(
 			map[string]any{"provider_slug": providerSlug, "reason": ProviderAdminDemotedNoMatch, "trigger": trigger})
 	}
 	return nil
+}
+
+// promoteInOrganization gives a user the mapping just recorded their
+// organization role, unless they already were an instance admin another way: then
+// nothing was granted, and a role they lost since must not come back.
+func (s *InstanceAdminService) promoteInOrganization(ctx context.Context, user *models.User, actor *audit.Actor) {
+	if s.IsVerifiedRootAdmin(user) {
+		return
+	}
+	granted, err := s.grants.IsGranted(ctx, user.ID)
+	if err != nil || granted {
+		s.logPromotionSkipped(user.ID, err)
+		return
+	}
+	rows, err := s.providerAdmins.ListByUser(ctx, user.ID)
+	if err != nil || len(rows) > 1 {
+		s.logPromotionSkipped(user.ID, err)
+		return
+	}
+	s.organizationRoles.PromoteInstanceAdmin(ctx, user.ID, actor)
+}
+
+func (s *InstanceAdminService) logPromotionSkipped(userID string, err error) {
+	if err != nil {
+		s.logger.Error("Could not make a new instance admin an admin of the organization",
+			"user_id", userID, "error", err)
+	}
 }
 
 // RemoveProviderAdmins implements InstanceAdminResolver.

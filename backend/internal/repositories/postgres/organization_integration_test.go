@@ -121,6 +121,7 @@ func TestIntegrationOrganization_OutsiderCannotJoinOrOwnATeam(t *testing.T) {
 		"INSERT INTO organization_members (organization_id, user_id, removed_at) VALUES ($1, $2, now())", org.ID, outsider.ID)
 	require.NoError(t, err)
 	assert.ErrorIs(t, members.Create(ctx, join), repositories.ErrOrganizationMemberNotFound)
+	assert.ErrorIs(t, teams.Create(ctx, newTeam(outsider.ID, "y")), repositories.ErrOrganizationMemberNotFound)
 }
 
 // Accepting an invitation puts the user into the team's organization first,
@@ -170,4 +171,92 @@ func TestIntegrationOrganization_AcceptingAnInvitationJoinsTheOrganization(t *te
 			assert.Nil(t, joined.PurgeAfter)
 		})
 	}
+}
+
+// orgRole reads a user's role in the default organization.
+func orgRole(t *testing.T, userID string) models.OrganizationRole {
+	t.Helper()
+	var role models.OrganizationRole
+	require.NoError(t, integrationDB.QueryRowContext(context.Background(),
+		"SELECT role FROM organization_members WHERE user_id = $1", userID).Scan(&role))
+	return role
+}
+
+func TestIntegrationOrganization_AssignOwnersOnce(t *testing.T) {
+	resetIntegrationTables(t)
+	ctx := context.Background()
+	orgs := NewOrganizationRepository(integrationDB)
+	org, err := orgs.GetDefault(ctx)
+	require.NoError(t, err)
+	first, second := createOrgTestUser(t, "first"), createOrgTestUser(t, "second")
+	bystander, removed := createOrgTestUser(t, "bystander"), createOrgTestUser(t, "removed")
+	_, err = integrationDB.ExecContext(ctx,
+		"UPDATE organization_members SET removed_at = now() WHERE user_id = $1", removed.ID)
+	require.NoError(t, err)
+
+	// Several servers booting at once: every member is reported exactly once.
+	ids := []string{first.ID, second.ID, removed.ID}
+	results := make(chan []models.OrganizationRoleChange, 4)
+	errs := make(chan error, 4)
+	for range 4 {
+		go func() {
+			changes, assignErr := orgs.AssignOwnersOnce(ctx, org.ID, ids)
+			results <- changes
+			errs <- assignErr
+		}()
+	}
+	var all []models.OrganizationRoleChange
+	for range 4 {
+		all = append(all, <-results...)
+		require.NoError(t, <-errs)
+	}
+	assert.ElementsMatch(t, []models.OrganizationRoleChange{
+		{OrganizationID: org.ID, UserID: first.ID, Email: first.Email, OldRole: "member", NewRole: "owner"},
+		{OrganizationID: org.ID, UserID: second.ID, Email: second.Email, OldRole: "member", NewRole: "owner"},
+	}, all)
+	assert.Equal(t, models.OrganizationRoleMember, orgRole(t, bystander.ID))
+	assert.Equal(t, models.OrganizationRoleMember, orgRole(t, removed.ID))
+
+	// A demoted owner stays demoted.
+	_, err = integrationDB.ExecContext(ctx,
+		"UPDATE organization_members SET role = 'member' WHERE user_id = $1", first.ID)
+	require.NoError(t, err)
+	changes, err := orgs.AssignOwnersOnce(ctx, org.ID, ids)
+	require.NoError(t, err)
+	assert.Empty(t, changes)
+	assert.Equal(t, models.OrganizationRoleMember, orgRole(t, first.ID))
+}
+
+func TestIntegrationOrganization_PromoteMemberToAdmin(t *testing.T) {
+	resetIntegrationTables(t)
+	ctx := context.Background()
+	orgs := NewOrganizationRepository(integrationDB)
+	org, err := orgs.GetDefault(ctx)
+	require.NoError(t, err)
+	count, err := orgs.Count(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+
+	user := createOrgTestUser(t, "user")
+	for _, tc := range []struct{ before, after models.OrganizationRole }{
+		{models.OrganizationRoleMember, models.OrganizationRoleAdmin},
+		{models.OrganizationRoleAdmin, models.OrganizationRoleAdmin},
+		{models.OrganizationRoleOwner, models.OrganizationRoleOwner},
+	} {
+		_, err = integrationDB.ExecContext(ctx,
+			"UPDATE organization_members SET role = $2 WHERE user_id = $1", user.ID, tc.before)
+		require.NoError(t, err)
+		change, promoteErr := orgs.PromoteMemberToAdmin(ctx, org.ID, user.ID)
+		require.NoError(t, promoteErr)
+		assert.Equal(t, &models.OrganizationRoleChange{
+			OrganizationID: org.ID, UserID: user.ID, Email: user.Email, OldRole: tc.before, NewRole: tc.after,
+		}, change)
+		assert.Equal(t, tc.after, orgRole(t, user.ID))
+	}
+
+	_, err = integrationDB.ExecContext(ctx,
+		"UPDATE organization_members SET removed_at = now() WHERE user_id = $1", user.ID)
+	require.NoError(t, err)
+	_, err = orgs.PromoteMemberToAdmin(ctx, org.ID, user.ID)
+	assert.ErrorIs(t, err, repositories.ErrOrganizationMemberNotFound)
 }

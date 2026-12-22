@@ -240,8 +240,9 @@ func closeContainer(c container.Container, logger *slog.Logger) {
 	}
 }
 
-// startupImportTimeout bounds the boot-time config.yaml imports: one primary-key
-// read and at most one insert and one audit append each.
+// startupImportTimeout bounds the boot-time config.yaml imports (one primary-key
+// read and at most one insert and one audit append each) and the seeding of the
+// default organization's owners (one read per instance admin).
 const startupImportTimeout = 30 * time.Second
 
 // startupImporter is the slice of container.Container runStartupImports needs,

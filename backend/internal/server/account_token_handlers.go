@@ -263,5 +263,6 @@ func (h *passwordAuthStrictServer) signInWithPassword(
 	// one, ends setup mode as a provider sign-in does: on a password-only
 	// instance nothing else ever would (#1438).
 	h.s.consumeSetupOnRootLogin(ctx, user)
+	h.s.assignRootAdminOwner(ctx, user)
 	return cookie.String(), nil
 }

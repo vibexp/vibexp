@@ -2698,6 +2698,7 @@ AdminAuditOperation:
     - team.member.removed
     - team.ownership.transferred
     - team.settings.updated
+    - organization.member.role_changed
     - instance.settings.updated
     - admin.user.created
     - admin.user.updated

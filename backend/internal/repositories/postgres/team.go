@@ -42,7 +42,10 @@ func (r *TeamRepository) Create(ctx context.Context, team *models.Team) error {
 	query := `
 		WITH new_team AS (
 			INSERT INTO teams (organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			SELECT om.organization_id, om.user_id, $3::varchar, $4::varchar, $5::text, $6::boolean,
+			       $7::timestamptz, $8::timestamptz
+			FROM organization_members om
+			WHERE om.organization_id = $1 AND om.user_id = $2 AND om.removed_at IS NULL
 			RETURNING id, organization_id, owner_id, is_personal, created_at, updated_at
 		), owner_membership AS (
 			INSERT INTO team_members (team_id, organization_id, user_id, role, created_at, updated_at)
@@ -56,7 +59,9 @@ func (r *TeamRepository) Create(ctx context.Context, team *models.Team) error {
 		team.CreatedAt, team.UpdatedAt, models.TeamMemberRoleOwner,
 	).Scan(&team.ID, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt)
 
-	if isFKViolationOf(err, teamMembersOrganizationMemberFK) {
+	// No row: the owner has no active membership. The foreign key catches one
+	// deleted while this statement ran.
+	if errors.Is(err, sql.ErrNoRows) || isFKViolationOf(err, teamMembersOrganizationMemberFK) {
 		return fmt.Errorf("failed to create team: %w", repositories.ErrOrganizationMemberNotFound)
 	}
 	if err != nil {

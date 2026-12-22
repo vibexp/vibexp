@@ -79,7 +79,10 @@ type RootAdminPasswordDeps struct {
 	// listeners, and a row created there would be an account with no
 	// workspace. Set then returns ErrRootAdminAccountMissing instead.
 	Events events.EventPublisher
-	Logger *slog.Logger
+	// Organizations makes the account an owner of the default organization
+	// (#1731). Nil in the recovery CLI; the sign-in that follows does it.
+	Organizations *OrganizationRoleService
+	Logger        *slog.Logger
 }
 
 // RootAdminPasswordService sets a root admin's password on the operator's
@@ -133,6 +136,7 @@ func (s *RootAdminPasswordService) Set(
 	if result.PasswordStored, err = s.replacePassword(ctx, user, created, plaintext); err != nil {
 		return partialResult(result, err)
 	}
+	s.deps.Organizations.AssignRootAdminOwner(ctx, user)
 	if enableLogin {
 		if result.LoginSwitchedOn, err = s.switchLoginOn(ctx); err != nil {
 			return partialResult(result, err)

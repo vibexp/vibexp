@@ -22,6 +22,122 @@ func (_m *MockOrganizationRepository) EXPECT() *MockOrganizationRepository_Expec
 	return &MockOrganizationRepository_Expecter{mock: &_m.Mock}
 }
 
+// AssignOwnersOnce provides a mock function with given fields: ctx, organizationID, userIDs
+func (_m *MockOrganizationRepository) AssignOwnersOnce(ctx context.Context, organizationID string, userIDs []string) ([]models.OrganizationRoleChange, error) {
+	ret := _m.Called(ctx, organizationID, userIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AssignOwnersOnce")
+	}
+
+	var r0 []models.OrganizationRoleChange
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, []string) ([]models.OrganizationRoleChange, error)); ok {
+		return rf(ctx, organizationID, userIDs)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, []string) []models.OrganizationRoleChange); ok {
+		r0 = rf(ctx, organizationID, userIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.OrganizationRoleChange)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, []string) error); ok {
+		r1 = rf(ctx, organizationID, userIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationRepository_AssignOwnersOnce_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AssignOwnersOnce'
+type MockOrganizationRepository_AssignOwnersOnce_Call struct {
+	*mock.Call
+}
+
+// AssignOwnersOnce is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - userIDs []string
+func (_e *MockOrganizationRepository_Expecter) AssignOwnersOnce(ctx interface{}, organizationID interface{}, userIDs interface{}) *MockOrganizationRepository_AssignOwnersOnce_Call {
+	return &MockOrganizationRepository_AssignOwnersOnce_Call{Call: _e.mock.On("AssignOwnersOnce", ctx, organizationID, userIDs)}
+}
+
+func (_c *MockOrganizationRepository_AssignOwnersOnce_Call) Run(run func(ctx context.Context, organizationID string, userIDs []string)) *MockOrganizationRepository_AssignOwnersOnce_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].([]string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_AssignOwnersOnce_Call) Return(_a0 []models.OrganizationRoleChange, _a1 error) *MockOrganizationRepository_AssignOwnersOnce_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_AssignOwnersOnce_Call) RunAndReturn(run func(context.Context, string, []string) ([]models.OrganizationRoleChange, error)) *MockOrganizationRepository_AssignOwnersOnce_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Count provides a mock function with given fields: ctx
+func (_m *MockOrganizationRepository) Count(ctx context.Context) (int, error) {
+	ret := _m.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Count")
+	}
+
+	var r0 int
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context) (int, error)); ok {
+		return rf(ctx)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context) int); ok {
+		r0 = rf(ctx)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = rf(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationRepository_Count_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Count'
+type MockOrganizationRepository_Count_Call struct {
+	*mock.Call
+}
+
+// Count is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockOrganizationRepository_Expecter) Count(ctx interface{}) *MockOrganizationRepository_Count_Call {
+	return &MockOrganizationRepository_Count_Call{Call: _e.mock.On("Count", ctx)}
+}
+
+func (_c *MockOrganizationRepository_Count_Call) Run(run func(ctx context.Context)) *MockOrganizationRepository_Count_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_Count_Call) Return(_a0 int, _a1 error) *MockOrganizationRepository_Count_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_Count_Call) RunAndReturn(run func(context.Context) (int, error)) *MockOrganizationRepository_Count_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByID provides a mock function with given fields: ctx, organizationID
 func (_m *MockOrganizationRepository) GetByID(ctx context.Context, organizationID string) (*models.Organization, error) {
 	ret := _m.Called(ctx, organizationID)
@@ -313,6 +429,66 @@ func (_c *MockOrganizationRepository_ListMembers_Call) Return(_a0 []models.Organ
 }
 
 func (_c *MockOrganizationRepository_ListMembers_Call) RunAndReturn(run func(context.Context, string) ([]models.OrganizationMember, error)) *MockOrganizationRepository_ListMembers_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PromoteMemberToAdmin provides a mock function with given fields: ctx, organizationID, userID
+func (_m *MockOrganizationRepository) PromoteMemberToAdmin(ctx context.Context, organizationID string, userID string) (*models.OrganizationRoleChange, error) {
+	ret := _m.Called(ctx, organizationID, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PromoteMemberToAdmin")
+	}
+
+	var r0 *models.OrganizationRoleChange
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.OrganizationRoleChange, error)); ok {
+		return rf(ctx, organizationID, userID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.OrganizationRoleChange); ok {
+		r0 = rf(ctx, organizationID, userID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.OrganizationRoleChange)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, organizationID, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationRepository_PromoteMemberToAdmin_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PromoteMemberToAdmin'
+type MockOrganizationRepository_PromoteMemberToAdmin_Call struct {
+	*mock.Call
+}
+
+// PromoteMemberToAdmin is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - userID string
+func (_e *MockOrganizationRepository_Expecter) PromoteMemberToAdmin(ctx interface{}, organizationID interface{}, userID interface{}) *MockOrganizationRepository_PromoteMemberToAdmin_Call {
+	return &MockOrganizationRepository_PromoteMemberToAdmin_Call{Call: _e.mock.On("PromoteMemberToAdmin", ctx, organizationID, userID)}
+}
+
+func (_c *MockOrganizationRepository_PromoteMemberToAdmin_Call) Run(run func(ctx context.Context, organizationID string, userID string)) *MockOrganizationRepository_PromoteMemberToAdmin_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_PromoteMemberToAdmin_Call) Return(_a0 *models.OrganizationRoleChange, _a1 error) *MockOrganizationRepository_PromoteMemberToAdmin_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_PromoteMemberToAdmin_Call) RunAndReturn(run func(context.Context, string, string) (*models.OrganizationRoleChange, error)) *MockOrganizationRepository_PromoteMemberToAdmin_Call {
 	_c.Call.Return(run)
 	return _c
 }

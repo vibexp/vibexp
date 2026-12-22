@@ -158,6 +158,13 @@ const (
 	AuditOpTeamSettingsUpdated AuditOperation = "team.settings.updated"
 )
 
+// Organization administration.
+const (
+	// AuditOpOrganizationMemberRoleChanged is a member's organization role
+	// changing (#1731). Its metadata names the organization and what caused it.
+	AuditOpOrganizationMemberRoleChanged AuditOperation = "organization.member.role_changed"
+)
+
 // Instance administration.
 const (
 	AuditOpInstanceSettingsUpdated AuditOperation = "instance.settings.updated"
@@ -202,6 +209,8 @@ var allAuditOperations = []AuditOperation{
 	AuditOpTeamInviteSent, AuditOpTeamInviteAccepted, AuditOpTeamInviteRejected, AuditOpTeamInviteRevoked,
 	AuditOpTeamMemberAdded, AuditOpTeamMemberRoleChanged, AuditOpTeamMemberRemoved,
 	AuditOpTeamOwnershipTransferred, AuditOpTeamSettingsUpdated,
+
+	AuditOpOrganizationMemberRoleChanged,
 
 	AuditOpInstanceSettingsUpdated,
 	AuditOpAdminUserCreated, AuditOpAdminUserUpdated, AuditOpAdminUserSuspended,
@@ -265,6 +274,9 @@ const (
 	// AuditResourceTypeTeamSettings is a team.settings.updated event; the
 	// resource name is the settings surface's label.
 	AuditResourceTypeTeamSettings = "team_settings"
+	// AuditResourceTypeOrganizationMember is a member of an organization; the
+	// resource id is the user's.
+	AuditResourceTypeOrganizationMember = "organization_member"
 )
 
 // AuditEvent is one row of the instance audit log (audit_events).
