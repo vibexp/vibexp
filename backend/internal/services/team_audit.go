@@ -42,7 +42,8 @@ func (s *TeamService) recordTeamEvent(
 	ctx context.Context, actorID string, team *models.Team, op models.AuditOperation, metadata map[string]any,
 ) {
 	audit.SafeRecord(ctx, s.audit, audit.Event{
-		Operation: op, Actor: auditActorID(actorID), TeamID: team.ID, TeamName: team.Name,
+		Operation: op, Actor: auditActorID(actorID), OrganizationID: team.OrganizationID,
+		TeamID: team.ID, TeamName: team.Name,
 		ResourceType: models.AuditResourceTypeTeam, ResourceID: team.ID, ResourceName: team.Name,
 		Metadata: metadata,
 	})
@@ -65,7 +66,8 @@ func (s *TeamService) recordMemberEvent(
 		metadata[k] = v
 	}
 	audit.SafeRecord(ctx, s.audit, audit.Event{
-		Operation: op, Actor: auditActorID(actorID), TeamID: team.ID, TeamName: team.Name,
+		Operation: op, Actor: auditActorID(actorID), OrganizationID: team.OrganizationID,
+		TeamID: team.ID, TeamName: team.Name,
 		ResourceType: models.AuditResourceTypeTeamMember, ResourceID: m.userID, ResourceName: m.email,
 		Metadata: metadata,
 	})

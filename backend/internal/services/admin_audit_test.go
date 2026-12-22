@@ -98,7 +98,7 @@ func TestAdminAuditService_ExportPagesThroughEveryEvent(t *testing.T) {
 		"created_at", "operation", "outcome", "source", "actor_type", "actor_email", "actor_name",
 		"actor_user_id", "team_name", "team_id", "project_name", "project_id", "resource_type",
 		"resource_name", "resource_id", "assistant_name", "api_key_name", "ip", "user_agent",
-		"request_id", "metadata",
+		"request_id", "metadata", "organization_id",
 	}, records[0])
 	require.Len(t, records, 1204)
 	assert.Equal(t, "u0@example.com", records[1][5])

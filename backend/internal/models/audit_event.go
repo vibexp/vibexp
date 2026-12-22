@@ -293,6 +293,10 @@ type AuditEvent struct {
 	ActorName  string
 	ActorType  AuditActorType
 
+	// OrganizationID is the organization the event belongs to, nil for an
+	// instance-level event. An event with a team has the team's organization.
+	OrganizationID *string
+
 	TeamID      *string
 	TeamName    *string
 	ProjectID   *string
@@ -331,10 +335,11 @@ type AuditCursor struct {
 // (AND); a slice matches any of its values (IN); a nil field or an empty slice
 // does not filter.
 type AuditEventFilter struct {
-	ActorUserID  *string
-	TeamID       *string
-	ProjectID    *string
-	ResourceType *string
+	ActorUserID    *string
+	OrganizationID *string
+	TeamID         *string
+	ProjectID      *string
+	ResourceType   *string
 
 	Operations []AuditOperation
 	Sources    []AuditSource

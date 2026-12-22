@@ -33,6 +33,8 @@ func NewAuditEventRepository(db *database.DB) *AuditEventRepository {
 // NOT NULL and the readers expect an object.
 var emptyAuditMetadata = []byte("{}")
 
+const auditOrganizationColumn = "organization_id"
+
 // auditEventColumns is the column list of every read, in the order
 // scanAuditEventDest scans it.
 var auditEventColumns = []string{
@@ -40,6 +42,7 @@ var auditEventColumns = []string{
 	"team_id", "team_name", "project_id", "project_name", "operation",
 	"resource_type", "resource_id", "resource_name", "source", "assistant_name",
 	"api_key_id", "api_key_name", "outcome", "ip", "user_agent", "request_id", "metadata",
+	auditOrganizationColumn,
 }
 
 // The ID and the timestamp fall back to the column defaults when the event
@@ -50,10 +53,12 @@ const insertAuditEventQuery = `
 		id, created_at, actor_user_id, actor_email, actor_name, actor_type,
 		team_id, team_name, project_id, project_name, operation,
 		resource_type, resource_id, resource_name, source, assistant_name,
-		api_key_id, api_key_name, outcome, ip, user_agent, request_id, metadata
+		api_key_id, api_key_name, outcome, ip, user_agent, request_id, metadata,
+		organization_id
 	) VALUES (
 		COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), COALESCE($2::timestamptz, now()),
-		$3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23
+		$3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
+		$24
 	)
 	RETURNING id, created_at`
 
@@ -79,7 +84,7 @@ func (r *AuditEventRepository) Insert(ctx context.Context, e *models.AuditEvent)
 		e.TeamID, e.TeamName, e.ProjectID, e.ProjectName, string(e.Operation),
 		e.ResourceType, e.ResourceID, e.ResourceName, string(e.Source), e.AssistantName,
 		e.APIKeyID, e.APIKeyName, string(e.Outcome), e.IP, e.UserAgent, e.RequestID,
-		auditMetadataParam(e.Metadata),
+		auditMetadataParam(e.Metadata), e.OrganizationID,
 	).Scan(&e.ID, &e.CreatedAt)
 	if err != nil {
 		return fmt.Errorf("failed to insert audit event: %w", err)
@@ -185,6 +190,7 @@ func buildAuditEventWhere(f models.AuditEventFilter) squirrel.And {
 		val *string
 	}{
 		{"actor_user_id", f.ActorUserID},
+		{auditOrganizationColumn, f.OrganizationID},
 		{"team_id", f.TeamID},
 		{"project_id", f.ProjectID},
 		{"resource_type", f.ResourceType},
@@ -255,6 +261,7 @@ func scanAuditEventDest(e *models.AuditEvent) []any {
 		&e.TeamID, &e.TeamName, &e.ProjectID, &e.ProjectName, &e.Operation,
 		&e.ResourceType, &e.ResourceID, &e.ResourceName, &e.Source, &e.AssistantName,
 		&e.APIKeyID, &e.APIKeyName, &e.Outcome, &e.IP, &e.UserAgent, &e.RequestID, (*[]byte)(&e.Metadata),
+		&e.OrganizationID,
 	}
 }
 

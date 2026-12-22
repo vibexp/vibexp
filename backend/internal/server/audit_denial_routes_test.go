@@ -116,8 +116,8 @@ func (f *denialFixture) recorderDeps(t *testing.T, logger *slog.Logger) audit.Re
 	apiKeys.EXPECT().GetNamesByIDs(mock.Anything, testMemberUserID, []string{denialTestAPIKeyID}).
 		Return(map[string]string{denialTestAPIKeyID: "laptop key"}, nil).Maybe()
 	teamRepo := repomocks.NewMockTeamRepository(t)
-	teamRepo.EXPECT().GetNamesByIDs(mock.Anything, []string{testTeamUUID}).
-		Return(map[string]string{testTeamUUID: "Acme Team"}, nil).Maybe()
+	teamRepo.EXPECT().GetByID(mock.Anything, testTeamUUID).
+		Return(&models.Team{ID: testTeamUUID, Name: "Acme Team"}, nil).Maybe()
 	return audit.RecorderDeps{Repo: repo, Users: users, APIKeys: apiKeys, Teams: teamRepo, Logger: logger}
 }
 

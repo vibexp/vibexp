@@ -3165,6 +3165,13 @@ api-v1-admin-audit-events:
         schema:
           type: string
           format: uuid
+      - name: organization_id
+        in: query
+        description: Only events of this organization. Instance-level events have none.
+        required: false
+        schema:
+          type: string
+          format: uuid
       - name: team_id
         in: query
         description: Only events concerning this team.
@@ -3278,7 +3285,8 @@ api-v1-admin-audit-events-export:
       `actor_type`, `actor_email`, `actor_name`, `actor_user_id`, `team_name`,
       `team_id`, `project_name`, `project_id`, `resource_type`,
       `resource_name`, `resource_id`, `assistant_name`, `api_key_name`, `ip`,
-      `user_agent`, `request_id`, `metadata`. `metadata` is compact JSON.
+      `user_agent`, `request_id`, `metadata`, `organization_id`. `metadata` is
+      compact JSON.
 
       The export accepts exactly the filter parameters of `listAdminAuditEvents`
       (no `cursor`/`limit`) and streams every matching event as RFC 4180 CSV
@@ -3295,7 +3303,7 @@ api-v1-admin-audit-events-export:
       Recorded-value cells (`actor_email`, `actor_name`, `actor_user_id`,
       `team_name`, `team_id`, `project_name`, `project_id`, `resource_type`,
       `resource_name`, `resource_id`, `assistant_name`, `api_key_name`, `ip`,
-      `user_agent`, `request_id`, `metadata`) that begin with `=`, `+`, `-`,
+      `user_agent`, `request_id`, `metadata`, `organization_id`) that begin with `=`, `+`, `-`,
       `@`, a tab or a carriage return are prefixed with a single quote (`'`)
       to defuse spreadsheet formula injection. Enum cells (`operation`,
       `outcome`, `source`, `actor_type`) and the timestamp (RFC 3339, UTC) are
@@ -3317,6 +3325,13 @@ api-v1-admin-audit-events-export:
       - name: actor_user_id
         in: query
         description: Only events by this user.
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: organization_id
+        in: query
+        description: Only events of this organization. Instance-level events have none.
         required: false
         schema:
           type: string

@@ -141,7 +141,8 @@ func (f *orgRolesFixture) changes(t *testing.T) []string {
 	out := []string{}
 	for _, e := range f.audit.got {
 		require.Equal(t, models.AuditOpOrganizationMemberRoleChanged, e.Operation)
-		require.Equal(t, testOrganizationID, e.Metadata["organization_id"])
+		require.Equal(t, testOrganizationID, e.OrganizationID)
+		require.NotContains(t, e.Metadata, "organization_id")
 		actor := string(e.Actor.Type)
 		if e.Actor.UserID != nil {
 			actor = *e.Actor.UserID

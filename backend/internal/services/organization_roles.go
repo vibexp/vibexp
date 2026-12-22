@@ -231,10 +231,11 @@ func (s *OrganizationRoleService) record(
 		"user_id", change.UserID, "old_role", change.OldRole, "new_role", change.NewRole, "trigger", trigger)
 	audit.SafeRecord(ctx, s.audit, audit.Event{
 		Operation: models.AuditOpOrganizationMemberRoleChanged, Actor: actor,
-		ResourceType: models.AuditResourceTypeOrganizationMember,
-		ResourceID:   change.UserID, ResourceName: change.Email,
+		OrganizationID: change.OrganizationID,
+		ResourceType:   models.AuditResourceTypeOrganizationMember,
+		ResourceID:     change.UserID, ResourceName: change.Email,
 		Metadata: map[string]any{
-			"organization_id": change.OrganizationID, auditMetaTrigger: trigger,
+			auditMetaTrigger:      trigger,
 			auditMetaTargetUserID: change.UserID, auditMetaTargetEmail: change.Email,
 			auditMetaOldRole: string(change.OldRole), auditMetaNewRole: string(change.NewRole),
 		},
