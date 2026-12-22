@@ -37,6 +37,10 @@ type mockTeamAnalyticsContainer struct {
 	resourceAccessService resourceaccess.ResourceAccessService
 }
 
+func (m *mockTeamAnalyticsContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: m.teamService}
+}
+
 func (m *mockTeamAnalyticsContainer) TeamService() services.TeamServiceInterface {
 	return m.teamService
 }

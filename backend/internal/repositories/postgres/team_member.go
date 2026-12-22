@@ -53,13 +53,15 @@ func (r *TeamMemberRepository) GetByTeamAndUser(
 	ctx context.Context, teamID, userID string,
 ) (*models.TeamMember, error) {
 	query := `
-		SELECT id, team_id, organization_id, user_id, role, created_at, updated_at
-		FROM team_members WHERE team_id = $1 AND user_id = $2
+		SELECT tm.id, tm.team_id, tm.organization_id, o.status, tm.user_id, tm.role, tm.created_at, tm.updated_at
+		FROM team_members tm
+		JOIN organizations o ON o.id = tm.organization_id
+		WHERE tm.team_id = $1 AND tm.user_id = $2
 	`
 
 	var member models.TeamMember
 	err := r.db.QueryRowContext(ctx, query, teamID, userID).Scan(
-		&member.ID, &member.TeamID, &member.OrganizationID, &member.UserID, &member.Role,
+		&member.ID, &member.TeamID, &member.OrganizationID, &member.OrganizationStatus, &member.UserID, &member.Role,
 		&member.CreatedAt, &member.UpdatedAt,
 	)
 

@@ -121,6 +121,10 @@ func (m *MockMemoryContainer) AuthService() services.AuthServiceInterface {
 	return m.authService
 }
 
+func (m *MockMemoryContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: m.teamService}
+}
+
 func (m *MockMemoryContainer) TeamService() services.TeamServiceInterface {
 	return m.teamService
 }

@@ -40,8 +40,10 @@ func TestCreateProjectRoute_RejectsInvalidInputWith400(t *testing.T) {
 			repo := repomocks.NewMockProjectRepository(t)
 			container, ok := f.srv.container.(*auditTestContainer)
 			require.True(t, ok)
+			teamAccess := services.NewTeamAccessResolver(members)
+			container.TeamAccessMock = teamAccess
 			container.ProjectServiceMock = services.NewProjectService(
-				repo, nil, services.NewAuthorizationService(members, logger), nil, logger)
+				repo, nil, services.NewAuthorizationService(teamAccess, logger), nil, logger)
 
 			w := httptest.NewRecorder()
 			f.router.ServeHTTP(w, auditRequest(http.MethodPost, "/api/v1/"+writeTestTeamID+"/projects/", tt.body))

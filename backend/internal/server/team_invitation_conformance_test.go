@@ -75,6 +75,10 @@ type invConfContainer struct {
 func (c *invConfContainer) TeamInvitationService() *services.TeamInvitationService {
 	return c.invitationSvc
 }
+func (c *invConfContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: c.teamSvc}
+}
+
 func (c *invConfContainer) TeamService() services.TeamServiceInterface  { return c.teamSvc }
 func (c *invConfContainer) UserRepository() repositories.UserRepository { return c.userRepo }
 func (c *invConfContainer) TeamRepository() repositories.TeamRepository { return c.teamRepo }

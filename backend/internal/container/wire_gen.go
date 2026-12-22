@@ -124,7 +124,8 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	authServiceInterface := providers.ProvideAuthService(authServiceDeps)
 	apiKeyServiceInterface := providers.ProvideAPIKeyService(apiKeyRepository, logger)
 	organizationRepository := providers.ProvideOrganizationRepository(db)
-	authorizationServiceInterface := providers.ProvideAuthorizationService(teamMemberRepository, logger, recorder)
+	teamAccessResolver := providers.ProvideTeamAccessResolver(teamMemberRepository)
+	authorizationServiceInterface := providers.ProvideAuthorizationService(teamAccessResolver, logger, recorder)
 	commentRepository := providers.ProvideCommentRepository(db)
 	teamServiceInterface := providers.ProvideTeamService(organizationRepository, teamRepository, teamMemberRepository, userRepository, authorizationServiceInterface, logger, commentRepository, recorder)
 	contentVersionRepository := providers.ProvideContentVersionRepository(db)
@@ -576,6 +577,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 		embeddingStatusService:           embeddingCoverageGetter,
 		userPreferencesService:           userPreferencesServiceInterface,
 		authorizationService:             authorizationServiceInterface,
+		teamAccessResolver:               teamAccessResolver,
 		teamService:                      teamServiceInterface,
 		teamInvitationService:            teamInvitationService,
 		projectService:                   projectServiceInterface,
@@ -641,5 +643,5 @@ var ProviderSet = wire.NewSet(providers.ProvideMetrics, providers.ProvideEmailSe
 	new(*services.InstanceAISummarySettingsService)), providers.ProvideTeamAISummarySettingsService, wire.Bind(new(services.TeamAISummarySettingsServiceInterface),
 	new(*services.TeamAISummarySettingsService)), wire.Bind(new(services.AISummarySettingsResolver),
 	new(*services.TeamAISummarySettingsService)), wire.Bind(new(services.AISummaryAvailabilityResolver),
-	new(*services.TeamAISummarySettingsService)), providers.ProvideTeamSettingsAuditService, providers.ProvideFreshnessService, providers.ProvideFreshnessEvaluator, providers.ProvideFreshnessClearer, wire.Bind(new(services.FreshnessClearer), new(*freshness.Clearer)), providers.ProvideMetadataCatalogService, providers.ProvideKnowledgePulseService, providers.ProvideSearchService, wire.Bind(new(services.Searcher), new(*services.SearchService)), wire.Bind(new(services.SourceDocumentSearcher), new(*services.SearchService)), providers.ProvideSearchSummaryService, providers.ProvideEnvironmentService, providers.ProvideEmbeddingProcessor, providers.ProvideBackofficeService, providers.ProvideAdminService, providers.ProvideEmbeddingBackfillService, providers.ProvideEmbeddingStatusService, providers.ProvideUserPreferencesService, providers.ProvideAuthorizationService, providers.ProvideTeamService, providers.ProvideTeamInvitationService, providers.ProvideProjectService, providers.ProvideProjectMigrationService, providers.ProvideGitHubAppClientResolver, providers.ProvideGitHubAppService, providers.ProvideFeedService, providers.ProvideFeedItemService, providers.ProvideFeedItemReplyService, providers.ProvideNotificationService, wire.Bind(new(notifications.NotificationServiceInterface), new(*notifications.NotificationService)), providers.ProvideDigestRunner, providers.ProvideSchedulerRegistry, providers.ProvideSchedulerReconcilers, providers.ProvideScheduler,
+	new(*services.TeamAISummarySettingsService)), providers.ProvideTeamSettingsAuditService, providers.ProvideFreshnessService, providers.ProvideFreshnessEvaluator, providers.ProvideFreshnessClearer, wire.Bind(new(services.FreshnessClearer), new(*freshness.Clearer)), providers.ProvideMetadataCatalogService, providers.ProvideKnowledgePulseService, providers.ProvideSearchService, wire.Bind(new(services.Searcher), new(*services.SearchService)), wire.Bind(new(services.SourceDocumentSearcher), new(*services.SearchService)), providers.ProvideSearchSummaryService, providers.ProvideEnvironmentService, providers.ProvideEmbeddingProcessor, providers.ProvideBackofficeService, providers.ProvideAdminService, providers.ProvideEmbeddingBackfillService, providers.ProvideEmbeddingStatusService, providers.ProvideUserPreferencesService, providers.ProvideTeamAccessResolver, providers.ProvideAuthorizationService, providers.ProvideTeamService, providers.ProvideTeamInvitationService, providers.ProvideProjectService, providers.ProvideProjectMigrationService, providers.ProvideGitHubAppClientResolver, providers.ProvideGitHubAppService, providers.ProvideFeedService, providers.ProvideFeedItemService, providers.ProvideFeedItemReplyService, providers.ProvideNotificationService, wire.Bind(new(notifications.NotificationServiceInterface), new(*notifications.NotificationService)), providers.ProvideDigestRunner, providers.ProvideSchedulerRegistry, providers.ProvideSchedulerReconcilers, providers.ProvideScheduler,
 )

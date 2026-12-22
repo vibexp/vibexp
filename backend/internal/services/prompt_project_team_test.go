@@ -67,7 +67,7 @@ func promptServiceWithProjects(t *testing.T, repo repositories.PromptRepository)
 		Repo:        repo,
 		RefRepo:     refRepo,
 		ProjectRepo: projectRepo,
-		Authz:       NewAuthorizationService(memberRepo, logger),
+		Authz:       NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger),
 		Logger:      logger,
 	})
 }

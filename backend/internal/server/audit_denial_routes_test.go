@@ -63,7 +63,8 @@ func newDenialFixture(t *testing.T) *denialFixture {
 	members.EXPECT().GetByTeamAndUser(mock.Anything, testTeamUUID, testMemberUserID).
 		Return(&models.TeamMember{TeamID: testTeamUUID, UserID: testMemberUserID, Role: models.TeamMemberRoleMember}, nil)
 
-	authzSvc := services.NewAuthorizationService(members, logger,
+	teamAccess := services.NewTeamAccessResolver(members)
+	authzSvc := services.NewAuthorizationService(teamAccess, logger,
 		services.WithAuthorizationAuditRecorder(audit.NewSyncRecorder(f.recorderDeps(t, logger))))
 
 	teams := mocks.NewMockTeamServiceInterface(t)
@@ -80,6 +81,7 @@ func newDenialFixture(t *testing.T) *denialFixture {
 				Repo: f.promptRepo, TeamService: teams, Authz: authzSvc, Logger: logger,
 			}),
 			TeamServiceMock:    teams,
+			TeamAccessMock:     teamAccess,
 			TeamRepositoryMock: stubTeamResolution(t, []models.Team{memberTeam()}),
 		},
 		recorder: &auditCapture{},

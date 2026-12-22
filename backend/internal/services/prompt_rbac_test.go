@@ -61,7 +61,7 @@ func promptServiceForRole(
 		UserRepo:          nil,
 		ProjectRepo:       projectRepo,
 		TeamService:       nil,
-		Authz:             NewAuthorizationService(memberRepo, logger),
+		Authz:             NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger),
 		EventManager:      nil,
 		Logger:            logger,
 		ContentVersionSvc: nil,

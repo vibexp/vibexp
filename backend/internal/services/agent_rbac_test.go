@@ -49,7 +49,7 @@ func agentServiceForRole(
 
 	return NewAgentServiceWithCardFetcher(
 		agentRepo, repoMocks.NewMockAgentExecutionRepository(t), &MockAgentCardFetcher{},
-		encryptionSvc, nil, NewAuthorizationService(memberRepo, logger), logger,
+		encryptionSvc, nil, NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger), logger,
 	)
 }
 

@@ -154,6 +154,10 @@ func (m *MockContainerForBackoffice) TeamRepository() repositories.TeamRepositor
 func (m *MockContainerForBackoffice) TeamMemberRepository() repositories.TeamMemberRepository {
 	return nil
 }
+func (m *MockContainerForBackoffice) TeamAccessResolver() services.TeamAccessResolver {
+	return nil
+}
+
 func (m *MockContainerForBackoffice) TeamService() services.TeamServiceInterface { return nil }
 func (m *MockContainerForBackoffice) TeamInvitationService() *services.TeamInvitationService {
 	return nil

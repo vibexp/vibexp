@@ -33,16 +33,15 @@ func mcpTextError(text string) *mcp.CallToolResult {
 }
 
 // resolveTeam resolves an untrusted per-call team identifier (a UUID or slug)
-// to the canonical team UUID, validating membership in the same pass.
+// to the canonical team UUID and checks the user's access to it.
 //
-// It delegates to TeamRepository.ResolveByIdentifier, which matches the
-// identifier against the team's ID (UUID) or slug while enforcing owner-OR-member
-// access in the SQL. Because the query only considers the user's own teams, a
-// successful match implicitly proves membership — there is no separate
-// IsUserMemberOfTeam call to forget. On no match it returns a generic
-// access-denied result that does not reveal whether the team exists.
+// TeamRepository.ResolveByIdentifier turns the identifier into a team; it only
+// considers the user's own teams, because a slug is not unique across the
+// instance. Whether the user has access is then decided by the shared
+// TeamAccessResolver (#1733), as it is for HTTP. Every refusal returns the same
+// generic result, which does not reveal whether the team exists.
 //
-// The lookup is a single query regardless of how many teams the user belongs to:
+// That is two queries regardless of how many teams the user belongs to:
 // this runs before every team-scoped MCP tool, so the previous implementation's
 // page-through-every-team cost was paid on every call (#812).
 //
@@ -74,6 +73,14 @@ func (s *Server) resolveTeam(
 				"error", fmt.Sprintf("%+v", err),
 			).Error("Failed to resolve team identifier for MCP tool")
 		}
+		return "", mcpTextError(teamAccessDeniedText)
+	}
+
+	if _, err := s.resolveTeamAccess(ctx, userID, team.ID); err != nil {
+		slog.With(
+			"user_id", userID,
+			"team_id", team.ID,
+		).Warn("MCP tool rejected: no access to the team")
 		return "", mcpTextError(teamAccessDeniedText)
 	}
 

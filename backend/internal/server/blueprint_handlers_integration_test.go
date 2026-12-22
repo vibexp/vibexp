@@ -56,6 +56,10 @@ func (m *MockBlueprintContainer) AuthService() services.AuthServiceInterface {
 func (m *MockBlueprintContainer) APIKeyService() services.APIKeyServiceInterface {
 	return m.APIKeyServiceMock
 }
+func (m *MockBlueprintContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: m.TeamServiceMock}
+}
+
 func (m *MockBlueprintContainer) TeamService() services.TeamServiceInterface {
 	return m.TeamServiceMock
 }

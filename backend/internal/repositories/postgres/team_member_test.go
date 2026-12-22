@@ -94,11 +94,14 @@ func TestTeamMemberRepository_GetByTeamAndUser(t *testing.T) {
 	now := time.Now()
 
 	mock.ExpectQuery(regexp.QuoteMeta(`
-		SELECT id, team_id, organization_id, user_id, role, created_at, updated_at
-		FROM team_members WHERE team_id = $1 AND user_id = $2
+		SELECT tm.id, tm.team_id, tm.organization_id, o.status, tm.user_id, tm.role, tm.created_at, tm.updated_at
+		FROM team_members tm
+		JOIN organizations o ON o.id = tm.organization_id
+		WHERE tm.team_id = $1 AND tm.user_id = $2
 	`)).WithArgs("team-123", "user-456").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "organization_id", "user_id", "role", "created_at", "updated_at"}).
-			AddRow("member-789", "team-123", "org-1", "user-456", "owner", now, now))
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "team_id", "organization_id", "status", "user_id", "role", "created_at", "updated_at",
+		}).AddRow("member-789", "team-123", "org-1", "active", "user-456", "owner", now, now))
 
 	member, err := repo.GetByTeamAndUser(context.Background(), "team-123", "user-456")
 	assert.NoError(t, err)
@@ -107,6 +110,7 @@ func TestTeamMemberRepository_GetByTeamAndUser(t *testing.T) {
 	assert.Equal(t, "team-123", member.TeamID)
 	assert.Equal(t, "user-456", member.UserID)
 	assert.Equal(t, models.TeamMemberRoleOwner, member.Role)
+	assert.Equal(t, models.OrganizationStatusActive, member.OrganizationStatus)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -121,8 +125,10 @@ func TestTeamMemberRepository_GetByTeamAndUser_NotFound(t *testing.T) {
 	repo := NewTeamMemberRepository(db)
 
 	mock.ExpectQuery(regexp.QuoteMeta(`
-		SELECT id, team_id, organization_id, user_id, role, created_at, updated_at
-		FROM team_members WHERE team_id = $1 AND user_id = $2
+		SELECT tm.id, tm.team_id, tm.organization_id, o.status, tm.user_id, tm.role, tm.created_at, tm.updated_at
+		FROM team_members tm
+		JOIN organizations o ON o.id = tm.organization_id
+		WHERE tm.team_id = $1 AND tm.user_id = $2
 	`)).WithArgs("team-123", "user-456").
 		WillReturnError(sql.ErrNoRows)
 
