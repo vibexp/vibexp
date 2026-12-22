@@ -1,6 +1,8 @@
 package authz
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -48,5 +50,26 @@ func TestRegistriesHoldOnlyKnownSurfaces(t *testing.T) {
 	}
 	for tool, surface := range mcpToolSurfaces {
 		assert.Contains(t, known, surface, tool)
+	}
+}
+
+// TestRegisteredListsMatchTheLookups pins that the lists the gates iterate name
+// exactly what the lookups answer for, in a stable order.
+func TestRegisteredListsMatchTheLookups(t *testing.T) {
+	operations := RegisteredOperations()
+	assert.Len(t, operations, len(operationSurfaces))
+	assert.True(t, slices.IsSorted(operations))
+	for _, op := range operations {
+		method, path, _ := strings.Cut(op, " ")
+		_, ok := OperationSurface(method, path)
+		assert.True(t, ok, op)
+	}
+
+	tools := RegisteredMCPTools()
+	assert.Len(t, tools, len(mcpToolSurfaces))
+	assert.True(t, slices.IsSorted(tools))
+	for _, tool := range tools {
+		_, ok := MCPToolSurface(tool)
+		assert.True(t, ok, tool)
 	}
 }
