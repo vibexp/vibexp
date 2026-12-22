@@ -156,6 +156,7 @@ var requiredArrayResponseRegistry = map[string]any{
 	"PromptVersionListResponse":      models.PromptVersionListResponse{},
 	"ResourceFreshnessState":         models.ResourceFreshnessState{},
 	"SearchResultsResponse":          models.SearchResultsResponse{},
+	"CurrentUserOrganization":        models.CurrentUserOrganization{},
 	"Team":                           models.Team{},
 	"TeamListResponse":               models.TeamListResponse{},
 	"TeamMembersListResponse":        models.TeamMembersListResponse{},
@@ -172,6 +173,8 @@ var requiredArrayResponseRegistry = map[string]any{
 var adHocRequiredArrayAllowlist = map[string]string{
 	"Account":                             "generated strict-server type (internal/server/gen/account); handler builds identities via make(...,0) — account_handlers.go toGenAccount",
 	"NotificationListResponse":            "generated strict-server type (internal/server/gen); handler builds via make(...,0) — handlers_notifications.go toGenNotifications",
+	"Organization":                        "generated strict-server type (internal/server/gen/organizations); handler builds permissions via make(...,0) — handlers_organizations.go toGenOrganization",
+	"OrganizationListResponse":            "generated strict-server type (internal/server/gen/organizations); handler builds organizations via make(...,0) — handlers_organizations.go ListOrganizations",
 	"TypeListResponse":                    "generated strict-server type (internal/server/gen/types); handler builds via make(...,0) — handlers_types.go toGenTypes",
 	"CopyTypesResponse":                   "generated strict-server type (internal/server/gen/types); handler builds added via make(...,0) — handlers_types.go toGenTypes, skipped via toGenSkippedTypes",
 	"StatusListResponse":                  "generated strict-server type (internal/server/gen/statuses); handler builds via make(...,0) — handlers_statuses.go ListStatuses",

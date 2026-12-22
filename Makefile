@@ -288,6 +288,8 @@ backend-generate-openapi-server: backend-bundle-openapi
 	@cd backend && mkdir -p internal/server/gen/statuses && go tool oapi-codegen -config oapi-codegen-statuses.yaml dist/openapi.bundled.yaml
 	@echo "🧬 Generating OpenAPI strict-server code (Team Roles)..."
 	@cd backend && mkdir -p internal/server/gen/teamroles && go tool oapi-codegen -config oapi-codegen-teamroles.yaml dist/openapi.bundled.yaml
+	@echo "🧬 Generating OpenAPI strict-server code (Organizations)..."
+	@cd backend && mkdir -p internal/server/gen/organizations && go tool oapi-codegen -config oapi-codegen-organizations.yaml dist/openapi.bundled.yaml
 	@echo "🧬 Generating OpenAPI strict-server code (Comments)..."
 	@cd backend && mkdir -p internal/server/gen/comments && go tool oapi-codegen -config oapi-codegen-comments.yaml dist/openapi.bundled.yaml
 	@echo "🧬 Generating OpenAPI strict-server code (Relations)..."

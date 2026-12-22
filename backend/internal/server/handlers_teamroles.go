@@ -173,6 +173,10 @@ func toGenTeam(t models.Team) (teamrolesgen.Team, error) {
 	if err != nil {
 		return teamrolesgen.Team{}, err
 	}
+	organizationID, err := uuid.Parse(t.OrganizationID)
+	if err != nil {
+		return teamrolesgen.Team{}, err
+	}
 
 	// permissions is a required array, so it must marshal as [] rather than
 	// null (#125 Layer C). The generated type cannot use the models.JSONArray
@@ -183,15 +187,16 @@ func toGenTeam(t models.Team) (teamrolesgen.Team, error) {
 	}
 
 	team := teamrolesgen.Team{
-		Id:          id,
-		OwnerId:     t.OwnerID,
-		Name:        t.Name,
-		Slug:        t.Slug,
-		Description: t.Description,
-		IsPersonal:  t.IsPersonal,
-		Permissions: permissions,
-		CreatedAt:   t.CreatedAt,
-		UpdatedAt:   t.UpdatedAt,
+		Id:             id,
+		OrganizationId: organizationID,
+		OwnerId:        t.OwnerID,
+		Name:           t.Name,
+		Slug:           t.Slug,
+		Description:    t.Description,
+		IsPersonal:     t.IsPersonal,
+		Permissions:    permissions,
+		CreatedAt:      t.CreatedAt,
+		UpdatedAt:      t.UpdatedAt,
 	}
 	if t.Role != "" {
 		role := t.Role

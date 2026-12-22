@@ -30,6 +30,13 @@ type getMeMockContainer struct {
 	authService services.AuthServiceInterface
 	resolver    services.InstanceAdminResolver
 	accessRepo  repositories.ResourceAccessRepository
+	orgs        services.OrganizationServiceInterface
+}
+
+// OrganizationService returns the injected service, or nil like the base
+// container when a test sets none.
+func (c *getMeMockContainer) OrganizationService() services.OrganizationServiceInterface {
+	return c.orgs
 }
 
 // ResourceAccessRepository returns the injected repository, or nil like the
@@ -210,4 +217,52 @@ func assertSameTime(t *testing.T, want, got *time.Time) {
 	}
 	require.NotNil(t, got)
 	assert.True(t, want.Equal(*got), "want %v, got %v", want, got)
+}
+
+// TestHandleGetMe_Organizations verifies GET /auth/me lists the user's
+// organizations, always as arrays, and that a failed lookup reports none
+// rather than failing /me (#1736).
+func TestHandleGetMe_Organizations(t *testing.T) {
+	const userID = "user-123"
+	tests := []struct {
+		name string
+		orgs []models.UserOrganization
+		err  error
+		want string
+	}{
+		{
+			name: "a member of one organization",
+			orgs: []models.UserOrganization{testUserOrganization()},
+			want: `[{"id":"` + orgTestID + `","name":"Acme","slug":"acme","role":"member","permissions":[]}]`,
+		},
+		{name: "none", want: `[]`},
+		{name: "lookup failure reports none", err: assert.AnError, want: `[]`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mockAuth := servicesmocks.NewMockAuthServiceInterface(t)
+			mockAuth.EXPECT().GetUserByID(mock.Anything, userID).Return(&models.User{
+				ID: userID, Email: "user@example.com", Name: "Test User", Status: models.UserStatusActive,
+				CreatedAt: time.Now(), UpdatedAt: time.Now(), Version: 1,
+			}, nil)
+			orgs := servicesmocks.NewMockOrganizationServiceInterface(t)
+			orgs.EXPECT().ListForUser(mock.Anything, userID).Return(tc.orgs, tc.err)
+			srv := New("8080", nil, "test-api-key", &config.Config{}, slog.New(slog.DiscardHandler))
+			srv.container = &getMeMockContainer{
+				authService: mockAuth, orgs: orgs,
+				resolver: services.NewInstanceAdminService(nil, noInstanceAdminGrants{},
+					alwaysActiveUserRepository{}, slog.New(slog.DiscardHandler)),
+			}
+			req := createAuthenticatedRequest("GET", "/api/v1/auth/me", "", userID)
+			rr := httptest.NewRecorder()
+
+			srv.handleGetMe(rr, req)
+
+			require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+			specconformance.AssertConformsToSpec(t, req, rr)
+			var body map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &body))
+			assert.JSONEq(t, tc.want, string(body["organizations"]))
+		})
+	}
 }

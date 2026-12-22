@@ -131,6 +131,10 @@
       "description": "AI Feed endpoints for team-scoped feed channels and AI-generated items (free-tier accessible)"
     },
     {
+      "name": "Organizations",
+      "description": "Organizations, the level above teams"
+    },
+    {
       "name": "Teams",
       "description": "Team (workspace) management — CRUD, members, and invitations"
     },
@@ -13714,6 +13718,138 @@
         },
         "tags": [
           "Teams"
+        ]
+      }
+    },
+    "/api/v1/organizations": {
+      "get": {
+        "summary": "List the caller's organizations",
+        "description": "Returns every organization the authenticated user belongs to, the instance's default organization first.",
+        "operationId": "listOrganizations",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The caller's organizations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}": {
+      "get": {
+        "summary": "Get an organization",
+        "description": "Returns one organization the authenticated user belongs to. An organization the user is not a member of answers 404, exactly like one that does not exist.",
+        "operationId": "getOrganization",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
         ]
       }
     },
@@ -33635,7 +33771,8 @@
             "required": [
               "is_instance_admin",
               "is_root_instance_admin",
-              "knowledge_loop"
+              "knowledge_loop",
+              "organizations"
             ],
             "properties": {
               "is_instance_admin": {
@@ -33650,6 +33787,13 @@
               },
               "knowledge_loop": {
                 "$ref": "#/components/schemas/KnowledgeLoop"
+              },
+              "organizations": {
+                "type": "array",
+                "description": "The organizations the user belongs to, the instance's default organization first.",
+                "items": {
+                  "$ref": "#/components/schemas/CurrentUserOrganization"
+                }
               }
             }
           }
@@ -41495,6 +41639,121 @@
           "count"
         ]
       },
+      "Organization": {
+        "type": "object",
+        "description": "An organization, the level above teams: every team belongs to exactly one.\n`role` and `permissions` describe the requesting user, not the organization.\n",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "status",
+          "role",
+          "permissions",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11"
+          },
+          "name": {
+            "type": "string",
+            "example": "Acme"
+          },
+          "slug": {
+            "type": "string",
+            "example": "acme"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "suspended"
+            ],
+            "description": "A suspended organization blocks access to all of its teams.",
+            "example": "active"
+          },
+          "role": {
+            "$ref": "#/components/schemas/OrganizationRole"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/OrganizationPermissions"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrganizationRole": {
+        "type": "string",
+        "enum": [
+          "owner",
+          "admin",
+          "member"
+        ],
+        "description": "The requesting user's role in the organization. It is separate from the role\nthe user has in any of the organization's teams.\n",
+        "example": "member"
+      },
+      "OrganizationPermissions": {
+        "type": "array",
+        "description": "What the requesting user may do in the organization. Clients gate their UI\non these strings and never on `role`. Always present; currently always\nempty, because no organization permission exists yet.\n",
+        "items": {
+          "type": "string"
+        }
+      },
+      "OrganizationListResponse": {
+        "type": "object",
+        "required": [
+          "organizations"
+        ],
+        "properties": {
+          "organizations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Organization"
+            }
+          }
+        }
+      },
+      "CurrentUserOrganization": {
+        "type": "object",
+        "description": "An organization the authenticated user belongs to, as listed by GET /api/v1/auth/me.",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "role",
+          "permissions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11"
+          },
+          "name": {
+            "type": "string",
+            "example": "Acme"
+          },
+          "slug": {
+            "type": "string",
+            "example": "acme"
+          },
+          "role": {
+            "$ref": "#/components/schemas/OrganizationRole"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/OrganizationPermissions"
+          }
+        }
+      },
       "Team": {
         "type": "object",
         "description": "A team (workspace) in the system. `role`, `permissions` and `member_count` are computed at read time for the requesting user.",
@@ -41503,6 +41762,12 @@
             "type": "string",
             "format": "uuid",
             "example": "550e8400-e29b-41d4-a716-446655440000"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The organization the team belongs to",
+            "example": "7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11"
           },
           "owner_id": {
             "type": "string",
@@ -41581,6 +41846,7 @@
         },
         "required": [
           "id",
+          "organization_id",
           "owner_id",
           "name",
           "slug",

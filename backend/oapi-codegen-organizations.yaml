@@ -1,0 +1,15 @@
+# oapi-codegen configuration for the Organizations domain (#1736): one
+# self-contained strict-server package per domain (friction-6 in
+# oapi-codegen-types.yaml).
+#
+# Regenerate with: make backend-generate-openapi-server
+# CI fails the PR if this output is stale relative to the spec.
+package: organizationsgen
+output: internal/server/gen/organizations/organizations.gen.go
+generate:
+  chi-server: true
+  strict-server: true
+  models: true
+output-options:
+  include-tags:
+    - Organizations

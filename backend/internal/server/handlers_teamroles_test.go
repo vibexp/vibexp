@@ -171,15 +171,16 @@ func TestTransferTeamOwnership_Success(t *testing.T) {
 	svc.EXPECT().TransferOwnership(
 		mock.Anything, teamRolesTestUserID, teamRolesTestTeamID, teamRolesTestTarget,
 	).Return(&models.Team{
-		ID:          teamRolesTestTeamID,
-		OwnerID:     teamRolesTestTarget,
-		Name:        "Team",
-		Slug:        "team",
-		Description: "desc",
-		Role:        string(models.TeamMemberRoleAdmin),
-		Permissions: authz.RolePermissionStrings(models.TeamMemberRoleAdmin),
-		CreatedAt:   time.Unix(0, 0).UTC(),
-		UpdatedAt:   time.Unix(0, 0).UTC(),
+		ID:             teamRolesTestTeamID,
+		OrganizationID: orgTestID,
+		OwnerID:        teamRolesTestTarget,
+		Name:           "Team",
+		Slug:           "team",
+		Description:    "desc",
+		Role:           string(models.TeamMemberRoleAdmin),
+		Permissions:    authz.RolePermissionStrings(models.TeamMemberRoleAdmin),
+		CreatedAt:      time.Unix(0, 0).UTC(),
+		UpdatedAt:      time.Unix(0, 0).UTC(),
 	}, nil).Once()
 
 	srv := createTestTeamRolesServer(svc)
@@ -191,6 +192,7 @@ func TestTransferTeamOwnership_Success(t *testing.T) {
 	specconformance.AssertConformsToSpec(t, req, w)
 	// The caller is demoted, and the response says so.
 	assert.Contains(t, w.Body.String(), `"owner_id":"`+teamRolesTestTarget+`"`)
+	assert.Contains(t, w.Body.String(), `"organization_id":"`+orgTestID+`"`)
 	assert.Contains(t, w.Body.String(), `"role":"admin"`)
 	// The demotion is reflected in permissions too, not just the role label:
 	// the ex-owner loses team.delete and team.transfer (#224).
@@ -208,12 +210,13 @@ func TestTransferTeamOwnership_PermissionsNeverNull(t *testing.T) {
 	svc.EXPECT().TransferOwnership(
 		mock.Anything, teamRolesTestUserID, teamRolesTestTeamID, teamRolesTestTarget,
 	).Return(&models.Team{
-		ID:        teamRolesTestTeamID,
-		OwnerID:   teamRolesTestTarget,
-		Name:      "Team",
-		Slug:      "team",
-		CreatedAt: time.Unix(0, 0).UTC(),
-		UpdatedAt: time.Unix(0, 0).UTC(),
+		ID:             teamRolesTestTeamID,
+		OrganizationID: orgTestID,
+		OwnerID:        teamRolesTestTarget,
+		Name:           "Team",
+		Slug:           "team",
+		CreatedAt:      time.Unix(0, 0).UTC(),
+		UpdatedAt:      time.Unix(0, 0).UTC(),
 	}, nil).Once()
 
 	srv := createTestTeamRolesServer(svc)

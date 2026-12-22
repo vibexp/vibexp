@@ -181,6 +181,7 @@ type Container interface {
 	UserPreferencesService() services.UserPreferencesServiceInterface
 	AuthorizationService() services.AuthorizationServiceInterface
 	TeamAccessResolver() services.TeamAccessResolver
+	OrganizationService() services.OrganizationServiceInterface
 	TeamService() services.TeamServiceInterface
 	TeamInvitationService() *services.TeamInvitationService
 	ProjectService() services.ProjectServiceInterface
