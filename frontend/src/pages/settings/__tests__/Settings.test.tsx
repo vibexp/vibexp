@@ -24,6 +24,7 @@ import { Settings } from '../Settings'
 
 const team: Team = {
   id: 'team-a',
+  organization_id: 'org-1',
   owner_id: 'owner-1',
   name: 'Engineering',
   slug: 'engineering',

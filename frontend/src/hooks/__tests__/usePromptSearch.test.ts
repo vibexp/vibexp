@@ -22,6 +22,7 @@ const mockGetPrompts = promptService.getPrompts as MockedFunction<
 // Mock TeamContext to provide immediate access to currentTeam
 const mockTeam = {
   id: 'team-123',
+  organization_id: 'org-1',
   owner_id: 'owner-1',
   name: 'Test Team',
   slug: 'test-team',

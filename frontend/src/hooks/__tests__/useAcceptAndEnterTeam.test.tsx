@@ -73,6 +73,7 @@ import { useAcceptAndEnterTeam } from '../useAcceptAndEnterTeam'
 
 const buildTeam = (overrides: Partial<Team> = {}): Team => ({
   id: 'team-123',
+  organization_id: 'org-1',
   owner_id: 'owner-1',
   name: 'Engineering',
   slug: 'engineering',

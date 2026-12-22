@@ -74,6 +74,7 @@ import { InvitationAcceptHandshake } from './InvitationAcceptHandshake'
 
 const buildTeam = (overrides: Partial<Team> = {}): Team => ({
   id: 'team-1',
+  organization_id: 'org-1',
   owner_id: 'owner-1',
   name: 'Engineering',
   slug: 'engineering',

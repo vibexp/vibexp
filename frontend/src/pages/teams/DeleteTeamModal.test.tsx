@@ -31,6 +31,7 @@ const mockedToastSuccess = toast.success as MockedFunction<typeof toast.success>
 
 const makeTeam = (overrides: Partial<Team> = {}): Team => ({
   id: 'team-1',
+  organization_id: 'org-1',
   owner_id: 'owner-1',
   name: 'Acme',
   slug: 'acme',

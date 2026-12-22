@@ -15,7 +15,13 @@ import type { components } from '@vibexp/api-client'
 export type AuditOperation = components['schemas']['AdminAuditOperation']
 
 export type AuditOperationGroupId =
-  'resources' | 'auth' | 'team' | 'instance' | 'authorization' | 'audit'
+  | 'resources'
+  | 'auth'
+  | 'team'
+  | 'organization'
+  | 'instance'
+  | 'authorization'
+  | 'audit'
 
 export interface AuditOperationInfo {
   label: string
@@ -117,6 +123,10 @@ export const AUDIT_OPERATIONS: Record<AuditOperation, AuditOperationInfo> = {
     group: 'team',
   },
   'team.settings.updated': { label: 'Team settings changed', group: 'team' },
+  'organization.member.role_changed': {
+    label: 'Organization role changed',
+    group: 'organization',
+  },
   'instance.settings.updated': {
     label: 'Instance settings updated',
     group: 'instance',
@@ -139,6 +149,7 @@ export const AUDIT_OPERATION_GROUPS: readonly {
   { id: 'resources', label: 'Resources' },
   { id: 'auth', label: 'Auth' },
   { id: 'team', label: 'Team' },
+  { id: 'organization', label: 'Organization' },
   { id: 'instance', label: 'Instance' },
   { id: 'authorization', label: 'Authorization' },
   { id: 'audit', label: 'Audit' },

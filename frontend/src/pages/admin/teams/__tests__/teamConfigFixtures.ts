@@ -203,7 +203,13 @@ export const emailConfig = (
   from_address: 'team@example.com',
   from_name: 'Team Mail',
   reply_to: 'reply@example.com',
-  settings: { smtp: { host: 'smtp.example.com', port: '587' } },
+  settings: {
+    smtp: {
+      host: 'smtp.example.com',
+      port: '587',
+      tls_mode: 'opportunistic',
+    },
+  },
   has_secret: true,
   last_success_at: '2026-09-20T10:00:00Z',
   last_error_at: null,

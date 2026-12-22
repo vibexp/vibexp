@@ -38,7 +38,11 @@ it('renders the team provider without secrets or error text', async () => {
     withSentinels(
       emailConfig({
         settings: withSentinels({
-          smtp: withSentinels({ host: 'smtp.example.com', port: '587' }),
+          smtp: withSentinels({
+            host: 'smtp.example.com',
+            port: '587',
+            tls_mode: 'opportunistic' as const,
+          }),
         }),
       })
     )

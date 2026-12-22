@@ -17,6 +17,7 @@ import { VibeXPMCP } from '../VibeXPMCP'
 
 const team: Team = {
   id: 'uuid-aaa',
+  organization_id: 'org-1',
   owner_id: 'owner-1',
   name: 'Acme Team',
   slug: 'acme-team',
