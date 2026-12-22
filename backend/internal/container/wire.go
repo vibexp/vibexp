@@ -200,6 +200,7 @@ var ProviderSet = wire.NewSet(
 	providers.ProvideTeamEmailProviderService,
 	providers.ProvideEmailSenderResolver,
 	providers.ProvideInstanceEmailProviderService,
+	providers.ProvideOrganizationRoleService,
 	providers.ProvideInstanceAdminResolver,
 	providers.ProvideAccessAllowlistResolver,
 	providers.ProvideAuthPolicyResolver,

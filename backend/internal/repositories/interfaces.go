@@ -745,6 +745,19 @@ type OrganizationRepository interface {
 	// ListMembers returns the organization's members, oldest first. Never nil on
 	// success.
 	ListMembers(ctx context.Context, organizationID string) ([]models.OrganizationMember, error)
+	// Count returns how many organizations the instance has.
+	Count(ctx context.Context) (int, error)
+	// AssignOwnersOnce makes each of userIDs an owner of the organization unless
+	// it did so before, in one statement, and returns the members it assigned
+	// now. Someone who is not a member, or who was assigned once and demoted
+	// since, is left alone. Concurrent calls assign each member once.
+	AssignOwnersOnce(
+		ctx context.Context, organizationID string, userIDs []string,
+	) ([]models.OrganizationRoleChange, error)
+	// PromoteMemberToAdmin gives a plain member the admin role and leaves an
+	// owner or admin unchanged; the result says which happened. Returns
+	// ErrOrganizationMemberNotFound when the user is not a member.
+	PromoteMemberToAdmin(ctx context.Context, organizationID, userID string) (*models.OrganizationRoleChange, error)
 }
 
 // TeamRepository defines the interface for team data access operations

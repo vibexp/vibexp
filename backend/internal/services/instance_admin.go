@@ -181,6 +181,9 @@ type InstanceAdminService struct {
 	// nothing.
 	audit  audit.Recorder
 	logger *slog.Logger
+	// organizationRoles makes a new instance admin an admin of the
+	// organization (#1731); nil does nothing.
+	organizationRoles *OrganizationRoleService
 }
 
 var _ InstanceAdminResolver = (*InstanceAdminService)(nil)
@@ -197,6 +200,12 @@ func WithProviderAdmins(
 		s.providerAdmins = repo
 		s.audit = recorder
 	}
+}
+
+// WithOrganizationRoles makes whoever becomes an instance admin an admin of the
+// organization too, while the instance has one (#1731).
+func WithOrganizationRoles(roles *OrganizationRoleService) InstanceAdminOption {
+	return func(s *InstanceAdminService) { s.organizationRoles = roles }
 }
 
 // NewInstanceAdminService creates the resolver. rootAdmins is
@@ -328,6 +337,7 @@ func (s *InstanceAdminService) GrantInstanceAdmin(
 	}
 	if granted {
 		s.logger.Info("Instance admin granted", "user_id", targetUserID, "granted_by", actingUserID)
+		s.organizationRoles.PromoteInstanceAdmin(ctx, targetUserID, auditActorID(actingUserID))
 	}
 	return granted, nil
 }
@@ -404,6 +414,7 @@ func (s *InstanceAdminService) SyncProviderAdmin(
 				"user_id", user.ID, "provider", providerSlug, "matched_value", *matched, "trigger", trigger)
 			s.recordProviderAdminChange(ctx, models.AuditOpAuthInstanceAdminPromoted, actor, user.ID, user.Email,
 				map[string]any{"provider_slug": providerSlug, "matched_value": *matched, "trigger": trigger})
+			s.organizationRoles.PromoteInstanceAdmin(ctx, user.ID, actor)
 		}
 		return nil
 	}

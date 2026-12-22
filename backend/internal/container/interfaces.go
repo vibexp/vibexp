@@ -109,6 +109,9 @@ type Container interface {
 	// InstanceAdminResolver answers who is an instance admin (root from
 	// auth.instance_admins, or DB-granted) and grants/revokes DB admins (#1233).
 	InstanceAdminResolver() services.InstanceAdminResolver
+	// OrganizationRoleService gives instance admins their role in the default
+	// organization (#1731).
+	OrganizationRoleService() *services.OrganizationRoleService
 	// AccessAllowlistResolver decides who may use the instance from the
 	// database-stored access allowlist; it is enforced at sign-in, at MCP
 	// consent and on every authenticated request (#1235).

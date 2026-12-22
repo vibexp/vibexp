@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/lib/pq"
+
 	"github.com/vibexp/vibexp/internal/database"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
@@ -132,4 +134,84 @@ func (r *OrganizationRepository) ListMembers(
 		return nil, fmt.Errorf("error iterating organization members: %w", err)
 	}
 	return members, nil
+}
+
+// Count implements repositories.OrganizationRepository.
+func (r *OrganizationRepository) Count(ctx context.Context) (int, error) {
+	var n int
+	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM organizations`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("failed to count organizations: %w", err)
+	}
+	return n, nil
+}
+
+// AssignOwnersOnce implements repositories.OrganizationRepository. The marker
+// is checked again on the row the UPDATE locks, so two servers booting at once
+// assign, and report, each member once.
+func (r *OrganizationRepository) AssignOwnersOnce(
+	ctx context.Context, organizationID string, userIDs []string,
+) ([]models.OrganizationRoleChange, error) {
+	const query = `
+		WITH before AS (
+			SELECT om.user_id, om.role, u.email
+			FROM organization_members om
+			JOIN users u ON u.id = om.user_id
+			WHERE om.organization_id = $1 AND om.user_id = ANY($2)
+			  AND om.removed_at IS NULL AND om.owner_assigned_at IS NULL
+			FOR UPDATE OF om
+		)
+		UPDATE organization_members om
+		SET (role, owner_assigned_at, updated_at) = ($3, now(), now())
+		FROM before
+		WHERE om.organization_id = $1 AND om.user_id = before.user_id AND om.owner_assigned_at IS NULL
+		RETURNING om.user_id, before.email, before.role, om.role`
+
+	rows, err := r.db.QueryContext(ctx, query, organizationID, pq.Array(userIDs), models.OrganizationRoleOwner)
+	if err != nil {
+		return nil, fmt.Errorf("failed to assign organization owners: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck
+
+	var changes []models.OrganizationRoleChange
+	for rows.Next() {
+		change := models.OrganizationRoleChange{OrganizationID: organizationID}
+		if err := rows.Scan(&change.UserID, &change.Email, &change.OldRole, &change.NewRole); err != nil {
+			return nil, fmt.Errorf("failed to scan assigned organization owner: %w", err)
+		}
+		changes = append(changes, change)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating assigned organization owners: %w", err)
+	}
+	return changes, nil
+}
+
+// PromoteMemberToAdmin implements repositories.OrganizationRepository. It is
+// one statement, so a member made an owner meanwhile is not lowered to admin.
+func (r *OrganizationRepository) PromoteMemberToAdmin(
+	ctx context.Context, organizationID, userID string,
+) (*models.OrganizationRoleChange, error) {
+	const query = `
+		WITH before AS (
+			SELECT om.user_id, om.role, u.email
+			FROM organization_members om
+			JOIN users u ON u.id = om.user_id
+			WHERE om.organization_id = $1 AND om.user_id = $2 AND om.removed_at IS NULL
+			FOR UPDATE OF om
+		)
+		UPDATE organization_members om
+		SET (role, updated_at) = (CASE before.role WHEN $3 THEN $4 ELSE before.role END, now())
+		FROM before
+		WHERE om.organization_id = $1 AND om.user_id = before.user_id
+		RETURNING before.email, before.role, om.role`
+
+	change := models.OrganizationRoleChange{OrganizationID: organizationID, UserID: userID}
+	err := r.db.QueryRowContext(ctx, query, organizationID, userID,
+		models.OrganizationRoleMember, models.OrganizationRoleAdmin,
+	).Scan(&change.Email, &change.OldRole, &change.NewRole)
+	if err != nil {
+		return nil, mapNoRows(
+			fmt.Errorf("failed to promote organization member: %w", err), repositories.ErrOrganizationMemberNotFound)
+	}
+	return &change, nil
 }

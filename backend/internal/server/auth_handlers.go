@@ -495,6 +495,7 @@ func (s *Server) handleCallbackSuccess(
 	// A root admin signing in through a provider proves sign-in works: it ends
 	// first-run setup (#1236). Dev login never reaches this path.
 	s.consumeSetupOnRootLogin(r.Context(), user)
+	s.assignRootAdminOwner(r.Context(), user)
 
 	ar := NewActivityRecorder(s.container.ActivityService())
 	sessionID := state
@@ -868,6 +869,7 @@ func (s *Server) handleDevLoginSuccess(w http.ResponseWriter, r *http.Request, u
 	}
 	ar.RecordAuthActivity(r.Context(), user.ID, activities.ActivityTypeAuthLogin, nil, metadata, r)
 	s.auditLoginSucceeded(r.Context(), user, auditLogin{method: auditAuthMethodDev})
+	s.assignRootAdminOwner(r.Context(), user)
 
 	// Build and write session cookie for dev login. The access token is
 	// a non-validating marker — middleware never sends it to an identity

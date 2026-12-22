@@ -7,6 +7,16 @@ import (
 	"github.com/vibexp/vibexp/internal/services/audit"
 )
 
+// Metadata keys of events about a member and their role. The trigger is what
+// caused a change nobody made directly.
+const (
+	auditMetaTargetUserID = "target_user_id"
+	auditMetaTargetEmail  = "target_email"
+	auditMetaOldRole      = "old_role"
+	auditMetaNewRole      = "new_role"
+	auditMetaTrigger      = "trigger"
+)
+
 // Team events in the audit log (#1515). They are recorded by the services
 // after the change succeeds; the actor is the user the service acted for.
 
@@ -50,7 +60,7 @@ type auditMember struct {
 func (s *TeamService) recordMemberEvent(
 	ctx context.Context, actorID string, team *models.Team, op models.AuditOperation, m auditMember,
 ) {
-	metadata := map[string]any{"target_user_id": m.userID, "target_email": m.email}
+	metadata := map[string]any{auditMetaTargetUserID: m.userID, auditMetaTargetEmail: m.email}
 	for k, v := range m.metadata {
 		metadata[k] = v
 	}
@@ -66,7 +76,7 @@ func (s *TeamService) recordMemberEvent(
 func roleChange(userID, email, oldRole string, newRole models.TeamMemberRole) auditMember {
 	return auditMember{
 		userID: userID, email: email,
-		metadata: map[string]any{"old_role": oldRole, "new_role": string(newRole)},
+		metadata: map[string]any{auditMetaOldRole: oldRole, auditMetaNewRole: string(newRole)},
 	}
 }
 

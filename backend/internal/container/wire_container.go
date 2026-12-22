@@ -159,7 +159,11 @@ type WireContainer struct {
 	instanceAuthAllowlistRepo repositories.InstanceAuthAllowlistRepository
 
 	// Instance admins: root (config) + DB-granted (#1233)
-	instanceAdminResolver services.InstanceAdminResolver
+	instanceAdminResolver     services.InstanceAdminResolver
+	instanceAdminRepo         repositories.InstanceAdminRepository
+	instanceProviderAdminRepo repositories.InstanceProviderAdminRepository
+	// Organization roles that follow from being an instance admin (#1731)
+	organizationRoleService *services.OrganizationRoleService
 
 	// Access allowlist resolved from the database at runtime (#1235)
 	accessAllowlistResolver services.AccessAllowlistResolver
@@ -322,6 +326,12 @@ func (c *WireContainer) TeamRepository() repositories.TeamRepository {
 // InstanceSettingsAuditRepository returns the instance settings audit log repository.
 func (c *WireContainer) InstanceSettingsAuditRepository() repositories.InstanceSettingsAuditRepository {
 	return c.instanceSettingsAuditRepo
+}
+
+// OrganizationRoleService returns the service that gives instance admins their
+// organization role (#1731).
+func (c *WireContainer) OrganizationRoleService() *services.OrganizationRoleService {
+	return c.organizationRoleService
 }
 
 // InstanceAdminResolver returns the instance admin resolver (#1233).
@@ -724,8 +734,9 @@ func (c *WireContainer) StartEventListeners() {
 // RunStartupImports imports the deprecated config.yaml email: (#1190),
 // search: and ai_summary: (#1201) sections, and the auth provider and
 // allowlist keys (#1232), into their instance settings tables when nothing is
-// stored, and logs the deprecation and ignored-section warnings. It never fails
-// boot.
+// stored, and logs the deprecation and ignored-section warnings. It then makes
+// the instance admins owners of a default organization without one (#1731).
+// It never fails boot.
 func (c *WireContainer) RunStartupImports(ctx context.Context) {
 	services.ImportLegacyEmailConfig(ctx, services.LegacyEmailImportDeps{
 		Repo:   c.instanceEmailProviderRepo,
@@ -742,6 +753,12 @@ func (c *WireContainer) RunStartupImports(ctx context.Context) {
 		Enc:           c.encryptionService,
 		Logger:        c.logger,
 	}, c.config.Auth)
+	c.organizationRoleService.SeedDefaultOrganizationOwners(ctx, services.InstanceAdminSources{
+		Admins:         c.instanceAdminResolver,
+		Users:          c.userRepo,
+		Grants:         c.instanceAdminRepo,
+		ProviderAdmins: c.instanceProviderAdminRepo,
+	})
 }
 
 // Close cleans up resources

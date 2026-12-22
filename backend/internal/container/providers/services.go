@@ -638,10 +638,19 @@ func ProvideInstanceAdminResolver(
 	providerAdmins repositories.InstanceProviderAdminRepository,
 	userRepo repositories.UserRepository,
 	recorder audit.Recorder,
+	organizationRoles *services.OrganizationRoleService,
 	logger *slog.Logger,
 ) services.InstanceAdminResolver {
 	return services.NewInstanceAdminService(cfg.Auth.InstanceAdmins, grants, userRepo, logger,
-		services.WithProviderAdmins(providerAdmins, recorder))
+		services.WithProviderAdmins(providerAdmins, recorder), services.WithOrganizationRoles(organizationRoles))
+}
+
+// ProvideOrganizationRoleService creates the service that gives instance admins
+// their role in the default organization (#1731).
+func ProvideOrganizationRoleService(
+	organizations repositories.OrganizationRepository, recorder audit.Recorder, logger *slog.Logger,
+) *services.OrganizationRoleService {
+	return services.NewOrganizationRoleService(organizations, recorder, logger)
 }
 
 // ProvideSetupModeService creates the authentication setup-mode service
@@ -692,6 +701,7 @@ type RootAdminPasswordServiceDeps struct {
 	Admins       services.InstanceAdminResolver
 	Caches       *services.AuthSettingsInvalidator
 	EventManager events.EventPublisher
+	Organization *services.OrganizationRoleService
 	Logger       *slog.Logger
 }
 
@@ -707,7 +717,9 @@ func ProvideRootAdminPasswordService(deps RootAdminPasswordServiceDeps) *service
 		IsRootAdmin: deps.Admins.IsRootAdmin,
 		Caches:      deps.Caches,
 		Events:      deps.EventManager,
-		Logger:      deps.Logger,
+
+		Organizations: deps.Organization,
+		Logger:        deps.Logger,
 	})
 }
 
