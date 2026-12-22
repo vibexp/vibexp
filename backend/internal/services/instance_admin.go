@@ -414,7 +414,7 @@ func (s *InstanceAdminService) SyncProviderAdmin(
 				"user_id", user.ID, "provider", providerSlug, "matched_value", *matched, "trigger", trigger)
 			s.recordProviderAdminChange(ctx, models.AuditOpAuthInstanceAdminPromoted, actor, user.ID, user.Email,
 				map[string]any{"provider_slug": providerSlug, "matched_value": *matched, "trigger": trigger})
-			s.organizationRoles.PromoteInstanceAdmin(ctx, user.ID, actor)
+			s.promoteInOrganization(ctx, user, actor)
 		}
 		return nil
 	}
@@ -429,6 +429,33 @@ func (s *InstanceAdminService) SyncProviderAdmin(
 			map[string]any{"provider_slug": providerSlug, "reason": ProviderAdminDemotedNoMatch, "trigger": trigger})
 	}
 	return nil
+}
+
+// promoteInOrganization gives a user the mapping just recorded their
+// organization role, unless they already were an instance admin another way: then
+// nothing was granted, and a role they lost since must not come back.
+func (s *InstanceAdminService) promoteInOrganization(ctx context.Context, user *models.User, actor *audit.Actor) {
+	if s.IsVerifiedRootAdmin(user) {
+		return
+	}
+	granted, err := s.grants.IsGranted(ctx, user.ID)
+	if err != nil || granted {
+		s.logPromotionSkipped(user.ID, err)
+		return
+	}
+	rows, err := s.providerAdmins.ListByUser(ctx, user.ID)
+	if err != nil || len(rows) > 1 {
+		s.logPromotionSkipped(user.ID, err)
+		return
+	}
+	s.organizationRoles.PromoteInstanceAdmin(ctx, user.ID, actor)
+}
+
+func (s *InstanceAdminService) logPromotionSkipped(userID string, err error) {
+	if err != nil {
+		s.logger.Error("Could not make a new instance admin an admin of the organization",
+			"user_id", userID, "error", err)
+	}
 }
 
 // RemoveProviderAdmins implements InstanceAdminResolver.

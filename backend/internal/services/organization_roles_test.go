@@ -226,6 +226,20 @@ func TestOrganizationRoles_BecomingInstanceAdminMakesAnOrganizationAdmin(t *test
 		f.promote(t, iaPlainID)
 		assert.Equal(t, []string{iaPlainID + ": member>admin (instance_admin_granted, " + iaPlainID + ")"}, f.changes(t))
 	})
+	t.Run("provider role mapping of someone who already is an instance admin", func(t *testing.T) {
+		f := newOrgRolesFixture(t, iaDBAdminID)
+		f.promote(t, iaRootID)
+		f.promote(t, iaDBAdminID)
+		f.promote(t, iaPlainID)
+		f.changes(t)
+		f.orgs.roles[iaPlainID] = models.OrganizationRoleMember
+		f.provider = f.addProvider(t, "second", true)
+		f.promote(t, iaPlainID)
+		assert.Empty(t, f.changes(t))
+		for _, id := range []string{iaRootID, iaDBAdminID, iaPlainID} {
+			assert.Equal(t, models.OrganizationRoleMember, f.orgs.roles[id], id)
+		}
+	})
 	t.Run("an owner stays an owner", func(t *testing.T) {
 		f := newOrgRolesFixture(t)
 		f.orgs.roles[iaPlainID] = models.OrganizationRoleOwner
