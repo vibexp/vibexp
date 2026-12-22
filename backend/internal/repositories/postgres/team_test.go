@@ -313,108 +313,6 @@ func TestTeamRepository_GetByOwnerID(t *testing.T) {
 }
 
 //nolint:funlen // table-driven test with multiple test cases
-func TestTeamRepository_GetByOwnerAndSlug(t *testing.T) {
-	repo, mock, mockDB := setupTeamTest(t)
-	defer func() {
-		if closeErr := mockDB.Close(); closeErr != nil {
-			t.Logf("Failed to close mock DB: %v", closeErr)
-		}
-	}()
-
-	ctx := context.Background()
-	now := time.Now()
-
-	tests := []struct {
-		name       string
-		ownerID    string
-		slug       string
-		setupMock  func()
-		expectErr  bool
-		expectNil  bool
-		validateFn func(*testing.T, *models.Team)
-	}{
-		{
-			name:    "successful retrieval",
-			ownerID: "user-123",
-			slug:    "private-workspace",
-			setupMock: func() {
-				rows := sqlmock.NewRows([]string{
-					"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
-				}).AddRow(
-					"team-123",
-					"org-1",
-					"user-123",
-					"Private Workspace",
-					"private-workspace",
-					"Your personal workspace for individual projects and resources",
-					true,
-					now,
-					now,
-				)
-
-				mock.ExpectQuery(`SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
-					WithArgs("user-123", "private-workspace").
-					WillReturnRows(rows)
-			},
-			expectErr: false,
-			expectNil: false,
-			validateFn: func(t *testing.T, team *models.Team) {
-				assert.Equal(t, "team-123", team.ID)
-				assert.Equal(t, "user-123", team.OwnerID)
-				assert.Equal(t, "Private Workspace", team.Name)
-				assert.Equal(t, "private-workspace", team.Slug)
-			},
-		},
-		{
-			name:    "not found returns error",
-			ownerID: "user-123",
-			slug:    "nonexistent",
-			setupMock: func() {
-				mock.ExpectQuery(`SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
-					WithArgs("user-123", "nonexistent").
-					WillReturnError(sql.ErrNoRows)
-			},
-			expectErr: true,
-			expectNil: true,
-		},
-		{
-			name:    "database error",
-			ownerID: "user-error",
-			slug:    "error-slug",
-			setupMock: func() {
-				mock.ExpectQuery(`SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
-					WithArgs("user-error", "error-slug").
-					WillReturnError(sql.ErrConnDone)
-			},
-			expectErr: true,
-			expectNil: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.setupMock()
-
-			result, err := repo.GetByOwnerAndSlug(ctx, tt.ownerID, tt.slug)
-
-			if tt.expectErr {
-				assert.Error(t, err)
-			} else {
-				assert.NoError(t, err)
-			}
-
-			if tt.expectNil {
-				assert.Nil(t, result)
-			} else if tt.validateFn != nil {
-				tt.validateFn(t, result)
-			}
-
-			assert.NoError(t, mock.ExpectationsWereMet())
-		})
-	}
-}
-
-//nolint:funlen // table-driven test with multiple test cases
 func TestTeamRepository_CountByOwnerID(t *testing.T) {
 	repo, mock, mockDB := setupTeamTest(t)
 	defer func() {
@@ -986,7 +884,8 @@ func TestTeamRepository_ResolveByIdentifier(t *testing.T) {
 	const teamUUID = "550e8400-e29b-41d4-a716-446655440000"
 
 	const queryRe = `SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal, t.created_at, t.updated_at\s+` +
-		`FROM teams t\s+WHERE \(\(\$3::uuid IS NOT NULL AND t.id = \$3::uuid\) OR t.slug = \$2\)\s+` +
+		`FROM teams t\s+WHERE \(\(\$3::uuid IS NOT NULL AND t.id = \$3::uuid\)\s+OR \(t.slug = \$2 AND NOT t.is_personal\)` +
+		`\s+OR \(t.is_personal AND t.owner_id = \$1 AND \$2 IN \(t.slug, 'private-workspace'\)\)\)\s+` +
 		`AND \(t.owner_id = \$1\s+OR EXISTS`
 
 	teamRow := func() *sqlmock.Rows {

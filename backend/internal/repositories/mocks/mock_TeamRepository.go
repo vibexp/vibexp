@@ -235,66 +235,6 @@ func (_c *MockTeamRepository_GetByID_Call) RunAndReturn(run func(context.Context
 	return _c
 }
 
-// GetByOwnerAndSlug provides a mock function with given fields: ctx, ownerID, slug
-func (_m *MockTeamRepository) GetByOwnerAndSlug(ctx context.Context, ownerID string, slug string) (*models.Team, error) {
-	ret := _m.Called(ctx, ownerID, slug)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetByOwnerAndSlug")
-	}
-
-	var r0 *models.Team
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.Team, error)); ok {
-		return rf(ctx, ownerID, slug)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.Team); ok {
-		r0 = rf(ctx, ownerID, slug)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*models.Team)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = rf(ctx, ownerID, slug)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockTeamRepository_GetByOwnerAndSlug_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByOwnerAndSlug'
-type MockTeamRepository_GetByOwnerAndSlug_Call struct {
-	*mock.Call
-}
-
-// GetByOwnerAndSlug is a helper method to define mock.On call
-//   - ctx context.Context
-//   - ownerID string
-//   - slug string
-func (_e *MockTeamRepository_Expecter) GetByOwnerAndSlug(ctx interface{}, ownerID interface{}, slug interface{}) *MockTeamRepository_GetByOwnerAndSlug_Call {
-	return &MockTeamRepository_GetByOwnerAndSlug_Call{Call: _e.mock.On("GetByOwnerAndSlug", ctx, ownerID, slug)}
-}
-
-func (_c *MockTeamRepository_GetByOwnerAndSlug_Call) Run(run func(ctx context.Context, ownerID string, slug string)) *MockTeamRepository_GetByOwnerAndSlug_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
-	})
-	return _c
-}
-
-func (_c *MockTeamRepository_GetByOwnerAndSlug_Call) Return(_a0 *models.Team, _a1 error) *MockTeamRepository_GetByOwnerAndSlug_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockTeamRepository_GetByOwnerAndSlug_Call) RunAndReturn(run func(context.Context, string, string) (*models.Team, error)) *MockTeamRepository_GetByOwnerAndSlug_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // GetByOwnerID provides a mock function with given fields: ctx, ownerID
 func (_m *MockTeamRepository) GetByOwnerID(ctx context.Context, ownerID string) (*models.Team, error) {
 	ret := _m.Called(ctx, ownerID)
@@ -588,6 +528,65 @@ func (_c *MockTeamRepository_GetTeamStats_Call) Return(_a0 *models.TeamStatsResp
 }
 
 func (_c *MockTeamRepository_GetTeamStats_Call) RunAndReturn(run func(context.Context, string) (*models.TeamStatsResponse, error)) *MockTeamRepository_GetTeamStats_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// IsSlugTaken provides a mock function with given fields: ctx, organizationID, slug, exceptTeamID
+func (_m *MockTeamRepository) IsSlugTaken(ctx context.Context, organizationID string, slug string, exceptTeamID string) (bool, error) {
+	ret := _m.Called(ctx, organizationID, slug, exceptTeamID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for IsSlugTaken")
+	}
+
+	var r0 bool
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) (bool, error)); ok {
+		return rf(ctx, organizationID, slug, exceptTeamID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) bool); ok {
+		r0 = rf(ctx, organizationID, slug, exceptTeamID)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = rf(ctx, organizationID, slug, exceptTeamID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockTeamRepository_IsSlugTaken_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'IsSlugTaken'
+type MockTeamRepository_IsSlugTaken_Call struct {
+	*mock.Call
+}
+
+// IsSlugTaken is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - slug string
+//   - exceptTeamID string
+func (_e *MockTeamRepository_Expecter) IsSlugTaken(ctx interface{}, organizationID interface{}, slug interface{}, exceptTeamID interface{}) *MockTeamRepository_IsSlugTaken_Call {
+	return &MockTeamRepository_IsSlugTaken_Call{Call: _e.mock.On("IsSlugTaken", ctx, organizationID, slug, exceptTeamID)}
+}
+
+func (_c *MockTeamRepository_IsSlugTaken_Call) Run(run func(ctx context.Context, organizationID string, slug string, exceptTeamID string)) *MockTeamRepository_IsSlugTaken_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
+	})
+	return _c
+}
+
+func (_c *MockTeamRepository_IsSlugTaken_Call) Return(_a0 bool, _a1 error) *MockTeamRepository_IsSlugTaken_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockTeamRepository_IsSlugTaken_Call) RunAndReturn(run func(context.Context, string, string, string) (bool, error)) *MockTeamRepository_IsSlugTaken_Call {
 	_c.Call.Return(run)
 	return _c
 }

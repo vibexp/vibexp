@@ -5,6 +5,7 @@ package postgres
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -184,5 +185,66 @@ func TestIntegrationTeam_ResolveByIdentifier_UsesAnIndex(t *testing.T) {
 			assert.Contains(t, plan, "idx_teams_slug",
 				"the slug arm must reach its index; plan was:\n%s", plan)
 		})
+	}
+}
+
+// Personal teams share a slug and may share it with nothing else, so a slug
+// lookup finds a shared team first, then the caller's own personal team, and
+// never anyone else's.
+func TestIntegrationTeam_ResolveByIdentifier_PrefersSharedThenOwnPersonal(t *testing.T) {
+	resetIntegrationTables(t)
+	ctx := context.Background()
+	repo, members := NewTeamRepository(integrationDB), NewTeamMemberRepository(integrationDB)
+	org, err := NewOrganizationRepository(integrationDB).GetDefault(ctx)
+	require.NoError(t, err)
+	alice, bob := createOrgTestUser(t, "alice"), createOrgTestUser(t, "bob")
+	now := time.Now()
+	create := func(owner, slug string, personal bool) *models.Team {
+		team := &models.Team{
+			OrganizationID: org.ID, OwnerID: owner, Name: slug, Slug: slug, IsPersonal: personal,
+			CreatedAt: now, UpdatedAt: now,
+		}
+		require.NoError(t, repo.Create(ctx, team))
+		return team
+	}
+	alicePersonal, bobPersonal := create(alice.ID, "private-workspace", true), create(bob.ID, "private-workspace", true)
+	shared := create(bob.ID, "engineering", false)
+	for _, team := range []*models.Team{bobPersonal, shared} {
+		require.NoError(t, members.Create(ctx, &models.TeamMember{
+			TeamID: team.ID, UserID: alice.ID, Role: models.TeamMemberRoleMember, CreatedAt: now, UpdatedAt: now,
+		}))
+	}
+
+	resolve := func(userID, identifier string) string {
+		t.Helper()
+		team, resolveErr := repo.ResolveByIdentifier(ctx, userID, identifier)
+		require.NoError(t, resolveErr)
+		return team.ID
+	}
+	assert.Equal(t, alicePersonal.ID, resolve(alice.ID, "private-workspace"), "not bob's, though alice is a member of it")
+	assert.Equal(t, bobPersonal.ID, resolve(bob.ID, "private-workspace"))
+	assert.Equal(t, bobPersonal.ID, resolve(alice.ID, bobPersonal.ID))
+
+	// Alice renames her personal team to the slug of a shared one.
+	alicePersonal.Slug = "engineering"
+	require.NoError(t, repo.Update(ctx, alicePersonal))
+	assert.Equal(t, shared.ID, resolve(alice.ID, "engineering"))
+	assert.Equal(t, alicePersonal.ID, resolve(alice.ID, "private-workspace"), "still answers to the personal slug")
+
+	// Shared slugs are unique in the organization, whoever owns the team.
+	err = repo.Create(ctx, &models.Team{
+		OrganizationID: org.ID, OwnerID: alice.ID, Name: "E", Slug: "engineering", CreatedAt: now, UpdatedAt: now,
+	})
+	assert.ErrorIs(t, err, repositories.ErrTeamSlugTaken)
+	other := create(alice.ID, "design", false)
+	other.Slug = "engineering"
+	assert.ErrorIs(t, repo.Update(ctx, other), repositories.ErrTeamSlugTaken)
+	for _, tc := range []struct {
+		slug, except string
+		want         bool
+	}{{"engineering", "", true}, {"engineering", shared.ID, false}, {"private-workspace", "", false}, {"free", "", false}} {
+		taken, takenErr := repo.IsSlugTaken(ctx, org.ID, tc.slug, tc.except)
+		require.NoError(t, takenErr)
+		assert.Equal(t, tc.want, taken, "%+v", tc)
 	}
 }
