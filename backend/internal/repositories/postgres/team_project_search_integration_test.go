@@ -42,7 +42,7 @@ func seedSearchFixture(t *testing.T) searchFixture {
 	insertTeam := func(ownerID, name, slug, description string) string {
 		id := uuid.New().String()
 		_, err := integrationDB.ExecContext(ctx,
-			"INSERT INTO teams (id, owner_id, name, slug, description) VALUES ($1, $2, $3, $4, $5)",
+			"INSERT INTO teams (id, owner_id, name, slug, description, organization_id) VALUES ($1, $2, $3, $4, $5, (SELECT id FROM organizations WHERE is_default))",
 			id, ownerID, name, slug+"-"+id[:8], description)
 		require.NoError(t, err)
 		t.Cleanup(func() {
@@ -66,7 +66,7 @@ func seedSearchFixture(t *testing.T) searchFixture {
 	f.foreignTeam = insertTeam(otherUser, "VibeXP Platform", "vibexp-platform-foreign", "The shared brain for AI tools")
 
 	_, err := integrationDB.ExecContext(ctx,
-		"INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)",
+		"INSERT INTO team_members (team_id, user_id, role, organization_id) VALUES ($1, $2, $3, (SELECT organization_id FROM teams WHERE id = $1))",
 		f.memberTeam, f.userID, models.TeamMemberRoleMember)
 	require.NoError(t, err)
 

@@ -22,7 +22,7 @@ func seedScheduleTeam(t *testing.T) string {
 	ownerID := insertTestUser(t)
 	teamID := uuid.New().String()
 	_, err := integrationDB.ExecContext(context.Background(),
-		"INSERT INTO teams (id, owner_id, name, slug) VALUES ($1, $2, $3, $4)",
+		"INSERT INTO teams (id, owner_id, name, slug, organization_id) VALUES ($1, $2, $3, $4, (SELECT id FROM organizations WHERE is_default))",
 		teamID, ownerID, "Schedule Team", "schedule-team-"+teamID[:8])
 	require.NoError(t, err)
 	return teamID

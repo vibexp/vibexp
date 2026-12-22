@@ -41,12 +41,10 @@ func TestTeamMemberRepository_Create(t *testing.T) {
 	}
 
 	mock.ExpectQuery(regexp.QuoteMeta(`
-		INSERT INTO team_members (team_id, user_id, role, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, created_at, updated_at
+		INSERT INTO team_members (team_id, organization_id, user_id, role, created_at, updated_at)
 	`)).WithArgs(member.TeamID, member.UserID, member.Role, member.CreatedAt, member.UpdatedAt).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).
-			AddRow("member-789", now, now))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "organization_id", "created_at", "updated_at"}).
+			AddRow("member-789", "org-1", now, now))
 
 	err := repo.Create(context.Background(), member)
 	assert.NoError(t, err)
@@ -74,9 +72,7 @@ func TestTeamMemberRepository_Create_Error(t *testing.T) {
 	}
 
 	mock.ExpectQuery(regexp.QuoteMeta(`
-		INSERT INTO team_members (team_id, user_id, role, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, created_at, updated_at
+		INSERT INTO team_members (team_id, organization_id, user_id, role, created_at, updated_at)
 	`)).WithArgs(member.TeamID, member.UserID, member.Role, member.CreatedAt, member.UpdatedAt).
 		WillReturnError(sql.ErrConnDone)
 
@@ -98,11 +94,11 @@ func TestTeamMemberRepository_GetByTeamAndUser(t *testing.T) {
 	now := time.Now()
 
 	mock.ExpectQuery(regexp.QuoteMeta(`
-		SELECT id, team_id, user_id, role, created_at, updated_at
+		SELECT id, team_id, organization_id, user_id, role, created_at, updated_at
 		FROM team_members WHERE team_id = $1 AND user_id = $2
 	`)).WithArgs("team-123", "user-456").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "user_id", "role", "created_at", "updated_at"}).
-			AddRow("member-789", "team-123", "user-456", "owner", now, now))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "organization_id", "user_id", "role", "created_at", "updated_at"}).
+			AddRow("member-789", "team-123", "org-1", "user-456", "owner", now, now))
 
 	member, err := repo.GetByTeamAndUser(context.Background(), "team-123", "user-456")
 	assert.NoError(t, err)
@@ -125,7 +121,7 @@ func TestTeamMemberRepository_GetByTeamAndUser_NotFound(t *testing.T) {
 	repo := NewTeamMemberRepository(db)
 
 	mock.ExpectQuery(regexp.QuoteMeta(`
-		SELECT id, team_id, user_id, role, created_at, updated_at
+		SELECT id, team_id, organization_id, user_id, role, created_at, updated_at
 		FROM team_members WHERE team_id = $1 AND user_id = $2
 	`)).WithArgs("team-123", "user-456").
 		WillReturnError(sql.ErrNoRows)
@@ -149,14 +145,14 @@ func TestTeamMemberRepository_GetByTeamID(t *testing.T) {
 	now := time.Now()
 
 	mock.ExpectQuery(regexp.QuoteMeta(`
-		SELECT id, team_id, user_id, role, created_at, updated_at
+		SELECT id, team_id, organization_id, user_id, role, created_at, updated_at
 		FROM team_members WHERE team_id = $1
 		ORDER BY created_at ASC
 	`)).WithArgs("team-123").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "user_id", "role", "created_at", "updated_at"}).
-			AddRow("member-1", "team-123", "user-1", "owner", now, now).
-			AddRow("member-2", "team-123", "user-2", "admin", now, now).
-			AddRow("member-3", "team-123", "user-3", "member", now, now))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "organization_id", "user_id", "role", "created_at", "updated_at"}).
+			AddRow("member-1", "team-123", "org-1", "user-1", "owner", now, now).
+			AddRow("member-2", "team-123", "org-1", "user-2", "admin", now, now).
+			AddRow("member-3", "team-123", "org-1", "user-3", "member", now, now))
 
 	members, err := repo.GetByTeamID(context.Background(), "team-123")
 	assert.NoError(t, err)
@@ -181,11 +177,11 @@ func TestTeamMemberRepository_GetByTeamID_Empty(t *testing.T) {
 	repo := NewTeamMemberRepository(db)
 
 	mock.ExpectQuery(regexp.QuoteMeta(`
-		SELECT id, team_id, user_id, role, created_at, updated_at
+		SELECT id, team_id, organization_id, user_id, role, created_at, updated_at
 		FROM team_members WHERE team_id = $1
 		ORDER BY created_at ASC
 	`)).WithArgs("team-123").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "user_id", "role", "created_at", "updated_at"}))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "organization_id", "user_id", "role", "created_at", "updated_at"}))
 
 	members, err := repo.GetByTeamID(context.Background(), "team-123")
 	assert.NoError(t, err)
@@ -205,13 +201,13 @@ func TestTeamMemberRepository_GetByUserID(t *testing.T) {
 	now := time.Now()
 
 	mock.ExpectQuery(regexp.QuoteMeta(`
-		SELECT id, team_id, user_id, role, created_at, updated_at
+		SELECT id, team_id, organization_id, user_id, role, created_at, updated_at
 		FROM team_members WHERE user_id = $1
 		ORDER BY created_at ASC
 	`)).WithArgs("user-456").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "user_id", "role", "created_at", "updated_at"}).
-			AddRow("member-1", "team-1", "user-456", "owner", now, now).
-			AddRow("member-2", "team-2", "user-456", "member", now, now))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "team_id", "organization_id", "user_id", "role", "created_at", "updated_at"}).
+			AddRow("member-1", "team-1", "org-1", "user-456", "owner", now, now).
+			AddRow("member-2", "team-2", "org-1", "user-456", "member", now, now))
 
 	members, err := repo.GetByUserID(context.Background(), "user-456")
 	assert.NoError(t, err)

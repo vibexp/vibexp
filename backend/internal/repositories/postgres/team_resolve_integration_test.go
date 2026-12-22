@@ -42,12 +42,12 @@ func seedResolveTeam(t *testing.T) (string, string, string, string, string) {
 	slug := "resolve-team-" + teamID[:8]
 
 	_, err := integrationDB.ExecContext(ctx,
-		"INSERT INTO teams (id, owner_id, name, slug) VALUES ($1, $2, $3, $4)",
+		"INSERT INTO teams (id, owner_id, name, slug, organization_id) VALUES ($1, $2, $3, $4, (SELECT id FROM organizations WHERE is_default))",
 		teamID, ownerID, "Resolve Team", slug)
 	require.NoError(t, err)
 
 	_, err = integrationDB.ExecContext(ctx,
-		"INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)",
+		"INSERT INTO team_members (team_id, user_id, role, organization_id) VALUES ($1, $2, $3, (SELECT organization_id FROM teams WHERE id = $1))",
 		teamID, memberID, models.TeamMemberRoleMember)
 	require.NoError(t, err)
 

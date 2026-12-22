@@ -121,8 +121,8 @@ func (r *UserRepository) CreateWithCredential(ctx context.Context, user *models.
 }
 
 // create inserts the user and what must exist with it from the first moment
-// the row is visible: its identities, and its password credential when
-// passwordHash is not nil.
+// the row is visible: its identities, its membership in the default
+// organization, and its password credential when passwordHash is not nil.
 func (r *UserRepository) create(ctx context.Context, user *models.User, passwordHash *string) error {
 	query := `
 		WITH new_user AS (
@@ -143,6 +143,11 @@ func (r *UserRepository) create(ctx context.Context, user *models.User, password
 			INSERT INTO user_credentials (user_id, password_hash)
 			SELECT id, $11 FROM new_user
 			WHERE $11::text IS NOT NULL
+		), organization_membership AS (
+			INSERT INTO organization_members (organization_id, user_id, role, created_at, updated_at)
+			SELECT o.id, new_user.id, $12, new_user.created_at, new_user.updated_at
+			FROM new_user CROSS JOIN organizations o
+			WHERE o.is_default
 		)
 		SELECT id, default_team_id,
 		       onboarding_completed, onboarding_completed_at, created_at, updated_at
@@ -154,6 +159,7 @@ func (r *UserRepository) create(ctx context.Context, user *models.User, password
 		user.GoogleID, user.IDPProvider, user.IDPSubject,
 		email, user.EmailVerifiedAt, user.Name, user.AvatarURL,
 		user.CreatedAt, user.UpdatedAt, models.LegacyGoogleIdentityProvider, passwordHash,
+		models.OrganizationRoleMember,
 	).Scan(&user.ID, &user.DefaultTeamID,
 		&user.OnboardingCompleted, &user.OnboardingCompletedAt, &user.CreatedAt, &user.UpdatedAt)
 
@@ -228,9 +234,16 @@ func (r *UserRepository) UpdateName(ctx context.Context, userID, name string) er
 	return nil
 }
 
-// UpdateDefaultTeamID updates a user's default team ID
+// UpdateDefaultTeamID updates a user's default team ID, and the default team of
+// the user's membership in that team's organization with it.
 func (r *UserRepository) UpdateDefaultTeamID(ctx context.Context, userID, teamID string) error {
 	query := `
+		WITH membership AS (
+			UPDATE organization_members om
+			SET default_team_id = t.id, updated_at = NOW()
+			FROM teams t
+			WHERE t.id = $2 AND om.organization_id = t.organization_id AND om.user_id = $1
+		)
 		UPDATE users
 		SET default_team_id = $2, updated_at = NOW()
 		WHERE id = $1

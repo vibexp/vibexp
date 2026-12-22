@@ -163,7 +163,7 @@ func TestIntegrationComment_UserDeleteCascadesViaFK(t *testing.T) {
 
 	stranger := insertTestUser(t)
 	_, err := integrationDB.ExecContext(ctx,
-		"INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)",
+		"INSERT INTO team_members (team_id, user_id, role, organization_id) VALUES ($1, $2, $3, (SELECT organization_id FROM teams WHERE id = $1))",
 		at.teamID, stranger, models.TeamMemberRoleMember)
 	require.NoError(t, err)
 	require.NoError(t, repo.Create(ctx, newComment(at.teamID, models.CommentResourceTypeArtifact, artifactID, stranger, "x")))

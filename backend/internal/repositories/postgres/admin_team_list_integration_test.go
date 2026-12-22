@@ -35,7 +35,7 @@ type adminTeamListFixture struct {
 func insertAdminTeamListTeam(t *testing.T, token, label, ownerID string, createdAt time.Time) string {
 	t.Helper()
 	id := uuid.New().String()
-	adminListExec(t, "INSERT INTO teams (id, owner_id, name, slug, created_at) VALUES ($1, $2, $3, $4, $5)",
+	adminListExec(t, "INSERT INTO teams (id, owner_id, name, slug, created_at, organization_id) VALUES ($1, $2, $3, $4, $5, (SELECT id FROM organizations WHERE is_default))",
 		id, ownerID, token+" "+label, token+"-"+label, createdAt)
 	return id
 }
@@ -69,7 +69,7 @@ func seedAdminTeamListFixture(t *testing.T) adminTeamListFixture {
 	f.light = insertAdminTeamListTeam(t, f.token, "light", lOwner, base.Add(time.Hour))
 	f.empty = insertAdminTeamListTeam(t, f.token, "empty", eOwner, base.Add(2*time.Hour))
 
-	membership := "INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)"
+	membership := "INSERT INTO team_members (team_id, user_id, role, organization_id) VALUES ($1, $2, $3, (SELECT organization_id FROM teams WHERE id = $1))"
 	adminListExec(t, membership, f.heavy, hOwner, "owner")
 	adminListExec(t, membership, f.heavy, admin1, "admin")
 	adminListExec(t, membership, f.heavy, admin2, "admin")

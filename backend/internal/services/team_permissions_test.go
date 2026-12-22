@@ -187,9 +187,6 @@ func TestTeamService_CreateTeam_PopulatesOwnerPermissions(t *testing.T) {
 	teamRepo.EXPECT().Create(mock.Anything, mock.Anything).Run(func(_ context.Context, team *models.Team) {
 		team.ID = "team-new"
 	}).Return(nil).Once()
-	memberRepo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(m *models.TeamMember) bool {
-		return m.Role == models.TeamMemberRoleOwner
-	})).Return(nil).Once()
 
 	svc := createTestTeamService(teamRepo, memberRepo, userRepo)
 

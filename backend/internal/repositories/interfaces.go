@@ -435,6 +435,15 @@ var (
 	// when the user is not a member of the given team.
 	ErrTeamMemberNotFound = errors.New("team member not found")
 
+	// ErrOrganizationNotFound is returned by OrganizationRepository lookups when
+	// no organization matches.
+	ErrOrganizationNotFound = errors.New("organization not found")
+
+	// ErrOrganizationMemberNotFound is returned when the user has no active
+	// membership in the organization. TeamMemberRepository.Create returns it for
+	// a user who is not a member of the team's organization.
+	ErrOrganizationMemberNotFound = errors.New("organization member not found")
+
 	// ErrWebhookEventNotFound is returned by WebhookEventRepository.GetByID when no
 	// webhook event row matches the given identifier.
 	ErrWebhookEventNotFound = errors.New("webhook event not found")
@@ -720,8 +729,30 @@ type APIAccessRepository interface {
 	RevokeAll(ctx context.Context, userID string) (*models.APIAccessRevocation, error)
 }
 
+// OrganizationRepository defines the interface for organization data access.
+// Membership lookups see active memberships only (removed_at IS NULL).
+type OrganizationRepository interface {
+	// GetByID returns ErrOrganizationNotFound when no organization has the ID.
+	GetByID(ctx context.Context, organizationID string) (*models.Organization, error)
+	// GetDefault returns the instance's default organization.
+	GetDefault(ctx context.Context) (*models.Organization, error)
+	// ListForUser returns the organizations the user belongs to with the user's
+	// role in each, the default organization first. Never nil on success.
+	ListForUser(ctx context.Context, userID string) ([]models.UserOrganization, error)
+	// GetMember returns ErrOrganizationMemberNotFound when the user is not a
+	// member of the organization.
+	GetMember(ctx context.Context, organizationID, userID string) (*models.OrganizationMember, error)
+	// ListMembers returns the organization's members, oldest first. Never nil on
+	// success.
+	ListMembers(ctx context.Context, organizationID string) ([]models.OrganizationMember, error)
+}
+
 // TeamRepository defines the interface for team data access operations
 type TeamRepository interface {
+	// Create inserts the team into team.OrganizationID, which must be set, and
+	// its owner as a team member with the owner role, in one statement. Returns
+	// ErrOrganizationMemberNotFound, writing nothing, when the owner is not a
+	// member of that organization.
 	Create(ctx context.Context, team *models.Team) error
 	GetByID(ctx context.Context, teamID string) (*models.Team, error)
 	GetByOwnerID(ctx context.Context, ownerID string) (*models.Team, error)
@@ -779,6 +810,9 @@ type TeamRepository interface {
 
 // TeamMemberRepository defines the interface for team member data access operations
 type TeamMemberRepository interface {
+	// Create adds the member and fills its OrganizationID from the team. Returns
+	// ErrOrganizationMemberNotFound, writing nothing, when the user is not a
+	// member of the team's organization (or the team does not exist).
 	Create(ctx context.Context, member *models.TeamMember) error
 	GetByTeamAndUser(ctx context.Context, teamID, userID string) (*models.TeamMember, error)
 	GetByTeamID(ctx context.Context, teamID string) ([]models.TeamMember, error)
@@ -801,7 +835,9 @@ type TeamInvitationRepository interface {
 	// invitation is flipped only while it is pending and unexpired, which also
 	// decides between two simultaneous accepts: the loser gets
 	// ErrTeamInvitationNotPending. A user who is already a member gets
-	// ErrTeamMemberExists. member's ID and timestamps are filled on success.
+	// ErrTeamMemberExists. A user who is not yet in the team's organization
+	// becomes a member of it in the same transaction. member's ID, organization
+	// and timestamps are filled on success.
 	Accept(ctx context.Context, invitationID string, member *models.TeamMember) error
 	Delete(ctx context.Context, invitationID string) error
 }

@@ -33,7 +33,7 @@ func seedTransferTeam(t *testing.T) (string, string, string) {
 	teamID := uuid.New().String()
 
 	_, err := integrationDB.ExecContext(ctx,
-		"INSERT INTO teams (id, owner_id, name, slug) VALUES ($1, $2, $3, $4)",
+		"INSERT INTO teams (id, owner_id, name, slug, organization_id) VALUES ($1, $2, $3, $4, (SELECT id FROM organizations WHERE is_default))",
 		teamID, ownerID, "Transfer Team", "transfer-team-"+teamID[:8])
 	require.NoError(t, err)
 
@@ -45,7 +45,7 @@ func seedTransferTeam(t *testing.T) (string, string, string) {
 		{otherID, models.TeamMemberRoleMember},
 	} {
 		_, err = integrationDB.ExecContext(ctx,
-			"INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)",
+			"INSERT INTO team_members (team_id, user_id, role, organization_id) VALUES ($1, $2, $3, (SELECT organization_id FROM teams WHERE id = $1))",
 			teamID, m.userID, m.role)
 		require.NoError(t, err)
 	}

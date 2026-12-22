@@ -73,7 +73,7 @@ func (c *teamAuthzContainer) TeamService() services.TeamServiceInterface { retur
 // AuthorizationService.
 func newTeamAuthzServer(m *teamAuthzMocks) *Server {
 	logger := slog.New(slog.DiscardHandler)
-	svc := services.NewTeamService(m.teamRepo, m.memberRepo, m.userRepo, m.authz, logger, nil)
+	svc := services.NewTeamService(nil, m.teamRepo, m.memberRepo, m.userRepo, m.authz, logger, nil)
 
 	r := chi.NewRouter()
 	srv := &Server{

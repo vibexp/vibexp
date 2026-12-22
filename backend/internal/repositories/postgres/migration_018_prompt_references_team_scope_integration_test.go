@@ -44,18 +44,14 @@ func newRefScopeFixture(t *testing.T, db *sql.DB) refScopeFixture {
 func refScopeInsertUser(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	id := uuid.New().String()
-	_, err := db.Exec("INSERT INTO users (id, email, name) VALUES ($1, $2, $3)",
-		id, "refscope-"+id[:8]+"@example.com", "Ref Scope")
-	require.NoError(t, err)
+	seedSchemaUser(t, db, id, "refscope-"+id[:8]+"@example.com", "Ref Scope")
 	return id
 }
 
 func refScopeInsertTeam(t *testing.T, db *sql.DB, ownerID string) string {
 	t.Helper()
 	id := uuid.New().String()
-	_, err := db.Exec("INSERT INTO teams (id, owner_id, name, slug) VALUES ($1, $2, $3, $4)",
-		id, ownerID, "Team "+id[:8], "team-"+id[:8])
-	require.NoError(t, err)
+	seedSchemaTeam(t, db, id, ownerID, "Team "+id[:8], "team-"+id[:8])
 	return id
 }
 

@@ -54,7 +54,7 @@ func newTeamAuditFixture(t *testing.T, rec audit.Recorder) *teamAuditFixture {
 		rec = f.events
 	}
 	logger, _ := logtest.New()
-	f.svc = NewTeamService(f.teams, f.members, f.users, ownerAuthz{}, logger, nil, WithTeamAuditRecorder(rec))
+	f.svc = NewTeamService(defaultOrganizationRepo(), f.teams, f.members, f.users, ownerAuthz{}, logger, nil, WithTeamAuditRecorder(rec))
 	f.teams.EXPECT().GetByID(mock.Anything, teamAuditTeamID).
 		RunAndReturn(func(context.Context, string) (*models.Team, error) { c := *f.team; return &c, nil }).Maybe()
 	return f
@@ -65,7 +65,6 @@ func TestTeamAudit_Created(t *testing.T) {
 	f.teams.EXPECT().GetByOwnerAndSlug(mock.Anything, teamAuditActor, "platform").Return(nil, errors.New("none"))
 	f.teams.EXPECT().Create(mock.Anything, mock.Anything).
 		Run(func(_ context.Context, team *models.Team) { team.ID = "team-new" }).Return(nil)
-	f.members.EXPECT().Create(mock.Anything, mock.Anything).Return(nil)
 
 	_, err := f.svc.CreateTeam(context.Background(), teamAuditActor, &models.CreateTeamRequest{Name: "Platform"})
 
@@ -175,7 +174,7 @@ func TestTeamAudit_NoRecorderSkipsThePreReads(t *testing.T) {
 	teams := mocks.NewMockTeamRepository(t)
 	members := mocks.NewMockTeamMemberRepository(t)
 	logger, _ := logtest.New()
-	svc := NewTeamService(teams, members, nil, ownerAuthz{}, logger, nil)
+	svc := NewTeamService(nil, teams, members, nil, ownerAuthz{}, logger, nil)
 	teams.EXPECT().GetByID(mock.Anything, teamAuditTeamID).
 		Return(&models.Team{ID: teamAuditTeamID, OwnerID: teamAuditOwner}, nil)
 	members.EXPECT().Delete(mock.Anything, teamAuditTeamID, teamAuditTarget).Return(nil)

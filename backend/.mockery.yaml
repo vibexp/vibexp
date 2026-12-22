@@ -190,6 +190,7 @@ packages:
       TeamEmailProviderRepository:
       TeamInvitationRepository:
       TeamFreshnessSettingsRepository:
+      OrganizationRepository:
       TeamMemberRepository:
       TeamRepository:
       TeamAISummarySettingsRepository:

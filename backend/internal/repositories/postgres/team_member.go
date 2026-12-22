@@ -24,19 +24,25 @@ func NewTeamMemberRepository(db *database.DB) repositories.TeamMemberRepository 
 
 // Create creates a new team member
 func (r *TeamMemberRepository) Create(ctx context.Context, member *models.TeamMember) error {
+	// The organization comes from the team, and only for a user who is an active
+	// member of it: otherwise the SELECT yields no row and nothing is inserted.
 	query := `
-		INSERT INTO team_members (team_id, user_id, role, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, created_at, updated_at
+		INSERT INTO team_members (team_id, organization_id, user_id, role, created_at, updated_at)
+		SELECT t.id, t.organization_id, om.user_id, $3, $4, $5
+		FROM teams t
+		JOIN organization_members om ON om.organization_id = t.organization_id
+		WHERE t.id = $1 AND om.user_id = $2 AND om.removed_at IS NULL
+		RETURNING id, organization_id, created_at, updated_at
 	`
 
 	err := r.db.QueryRowContext(ctx, query,
 		member.TeamID, member.UserID, member.Role,
 		member.CreatedAt, member.UpdatedAt,
-	).Scan(&member.ID, &member.CreatedAt, &member.UpdatedAt)
+	).Scan(&member.ID, &member.OrganizationID, &member.CreatedAt, &member.UpdatedAt)
 
 	if err != nil {
-		return fmt.Errorf("failed to create team member: %w", err)
+		return fmt.Errorf("failed to create team member: %w",
+			mapNoRows(err, repositories.ErrOrganizationMemberNotFound))
 	}
 
 	return nil
@@ -47,13 +53,13 @@ func (r *TeamMemberRepository) GetByTeamAndUser(
 	ctx context.Context, teamID, userID string,
 ) (*models.TeamMember, error) {
 	query := `
-		SELECT id, team_id, user_id, role, created_at, updated_at
+		SELECT id, team_id, organization_id, user_id, role, created_at, updated_at
 		FROM team_members WHERE team_id = $1 AND user_id = $2
 	`
 
 	var member models.TeamMember
 	err := r.db.QueryRowContext(ctx, query, teamID, userID).Scan(
-		&member.ID, &member.TeamID, &member.UserID, &member.Role,
+		&member.ID, &member.TeamID, &member.OrganizationID, &member.UserID, &member.Role,
 		&member.CreatedAt, &member.UpdatedAt,
 	)
 
@@ -67,7 +73,7 @@ func (r *TeamMemberRepository) GetByTeamAndUser(
 // GetByTeamID retrieves all members of a team
 func (r *TeamMemberRepository) GetByTeamID(ctx context.Context, teamID string) ([]models.TeamMember, error) {
 	query := `
-		SELECT id, team_id, user_id, role, created_at, updated_at
+		SELECT id, team_id, organization_id, user_id, role, created_at, updated_at
 		FROM team_members WHERE team_id = $1
 		ORDER BY created_at ASC
 	`
@@ -82,7 +88,7 @@ func (r *TeamMemberRepository) GetByTeamID(ctx context.Context, teamID string) (
 	for rows.Next() {
 		var member models.TeamMember
 		if err := rows.Scan(
-			&member.ID, &member.TeamID, &member.UserID, &member.Role,
+			&member.ID, &member.TeamID, &member.OrganizationID, &member.UserID, &member.Role,
 			&member.CreatedAt, &member.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("failed to scan team member: %w", err)
@@ -100,7 +106,7 @@ func (r *TeamMemberRepository) GetByTeamID(ctx context.Context, teamID string) (
 // GetByUserID retrieves all team memberships for a user
 func (r *TeamMemberRepository) GetByUserID(ctx context.Context, userID string) ([]models.TeamMember, error) {
 	query := `
-		SELECT id, team_id, user_id, role, created_at, updated_at
+		SELECT id, team_id, organization_id, user_id, role, created_at, updated_at
 		FROM team_members WHERE user_id = $1
 		ORDER BY created_at ASC
 	`
@@ -115,7 +121,7 @@ func (r *TeamMemberRepository) GetByUserID(ctx context.Context, userID string) (
 	for rows.Next() {
 		var member models.TeamMember
 		if err := rows.Scan(
-			&member.ID, &member.TeamID, &member.UserID, &member.Role,
+			&member.ID, &member.TeamID, &member.OrganizationID, &member.UserID, &member.Role,
 			&member.CreatedAt, &member.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("failed to scan team membership: %w", err)

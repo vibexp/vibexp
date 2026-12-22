@@ -153,7 +153,9 @@ func insertTestUser(t *testing.T) string {
 	t.Helper()
 	id := uuid.New().String()
 	_, err := integrationDB.ExecContext(context.Background(),
-		"INSERT INTO users (id, email, name) VALUES ($1, $2, $3)",
+		`WITH u AS (INSERT INTO users (id, email, name) VALUES ($1, $2, $3) RETURNING id)
+		 INSERT INTO organization_members (organization_id, user_id)
+		 SELECT o.id, u.id FROM u CROSS JOIN organizations o WHERE o.is_default`,
 		id, id+"@integration.test", "Integration Test User")
 	require.NoError(t, err)
 	return id
@@ -164,7 +166,7 @@ func insertTestTeam(t *testing.T, ownerID string) string {
 	t.Helper()
 	id := uuid.New().String()
 	_, err := integrationDB.ExecContext(context.Background(),
-		"INSERT INTO teams (id, owner_id, name, slug) VALUES ($1, $2, $3, $4)",
+		"INSERT INTO teams (id, owner_id, name, slug, organization_id) VALUES ($1, $2, $3, $4, (SELECT id FROM organizations WHERE is_default))",
 		id, ownerID, "Scheduler Team", "sched-team-"+id[:8])
 	require.NoError(t, err)
 	return id

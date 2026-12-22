@@ -46,17 +46,13 @@ func seedMigration016Fixtures(t *testing.T, db *sql.DB) migration016Fixtures {
 	t.Helper()
 
 	userID := uuid.New().String()
-	_, err := db.Exec("INSERT INTO users (id, email, name) VALUES ($1, $2, $3)",
-		userID, "labels-"+userID[:8]+"@example.com", "Labels Fixture")
-	require.NoError(t, err)
+	seedSchemaUser(t, db, userID, "labels-"+userID[:8]+"@example.com", "Labels Fixture")
 
 	fx := migration016Fixtures{
 		userID: userID, teamID: uuid.New().String(), projectID: uuid.New().String(),
 	}
-	_, err = db.Exec("INSERT INTO teams (id, owner_id, name, slug) VALUES ($1, $2, $3, $4)",
-		fx.teamID, userID, "Team "+fx.teamID[:8], "team-"+fx.teamID[:8])
-	require.NoError(t, err)
-	_, err = db.Exec(
+	seedSchemaTeam(t, db, fx.teamID, userID, "Team "+fx.teamID[:8], "team-"+fx.teamID[:8])
+	_, err := db.Exec(
 		"INSERT INTO projects (id, user_id, team_id, name, slug) VALUES ($1, $2, $3, $4, $5)",
 		fx.projectID, userID, fx.teamID, "Project", "project-"+fx.projectID[:8])
 	require.NoError(t, err)

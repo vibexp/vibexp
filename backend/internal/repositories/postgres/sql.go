@@ -64,6 +64,13 @@ func isFKViolation(err error) bool {
 	return errors.As(err, &pqErr) && pqErr.Code == fkViolationCode
 }
 
+// isFKViolationOf reports whether err is a violation of the named foreign-key
+// constraint, for statements that several constraints could reject.
+func isFKViolationOf(err error, constraint string) bool {
+	var pqErr *pq.Error
+	return errors.As(err, &pqErr) && pqErr.Code == fkViolationCode && pqErr.Constraint == constraint
+}
+
 // Team access-control predicate. This is the row-level tenant-isolation
 // boundary, and — since epic #220 decision D3 — it is ALL this package decides:
 // a user may touch a team's resources when they own the team or are a member of

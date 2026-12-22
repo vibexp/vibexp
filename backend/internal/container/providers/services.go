@@ -1354,6 +1354,7 @@ func ProvideAuthorizationService(
 
 // ProvideTeamService creates a new TeamService
 func ProvideTeamService(
+	orgRepo repositories.OrganizationRepository,
 	teamRepo repositories.TeamRepository,
 	teamMemberRepo repositories.TeamMemberRepository,
 	userRepo repositories.UserRepository,
@@ -1362,7 +1363,7 @@ func ProvideTeamService(
 	commentRepo repositories.CommentRepository,
 	recorder audit.Recorder,
 ) services.TeamServiceInterface {
-	return services.NewTeamService(teamRepo, teamMemberRepo, userRepo, authzService, logger, commentRepo,
+	return services.NewTeamService(orgRepo, teamRepo, teamMemberRepo, userRepo, authzService, logger, commentRepo,
 		services.WithTeamAuditRecorder(recorder))
 }
 
