@@ -78,7 +78,6 @@ func (s *TeamService) organizationForNewTeam(ctx context.Context) (string, error
 // The personal team every account gets.
 const (
 	personalTeamName        = "Private Workspace"
-	personalTeamSlug        = "private-workspace"
 	personalTeamDescription = "Your personal workspace for individual projects and resources"
 )
 
@@ -94,7 +93,7 @@ func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*mo
 		OrganizationID: organizationID,
 		OwnerID:        userID,
 		Name:           personalTeamName,
-		Slug:           personalTeamSlug,
+		Slug:           models.PersonalTeamSlug,
 		Description:    personalTeamDescription,
 		IsPersonal:     true, // Default teams are personal workspaces
 		CreatedAt:      now,
@@ -148,16 +147,6 @@ func (s *TeamService) GetTeamByOwnerID(ctx context.Context, ownerID string) (*mo
 func (s *TeamService) CreateTeam(
 	ctx context.Context, userID string, req *models.CreateTeamRequest,
 ) (*models.Team, error) {
-	// Generate slug from name
-	slug := generateSlug(req.Name)
-
-	// Check if slug already exists for this owner
-	existingTeam, err := s.teamRepo.GetByOwnerAndSlug(ctx, userID, slug)
-	if err == nil && existingTeam != nil {
-		// Slug exists, append a suffix to make it unique
-		slug = makeSlugUnique(ctx, s.teamRepo, userID, slug)
-	}
-
 	organizationID, err := s.organizationForNewTeam(ctx)
 	if err != nil {
 		return nil, err
@@ -168,14 +157,13 @@ func (s *TeamService) CreateTeam(
 		OrganizationID: organizationID,
 		OwnerID:        userID,
 		Name:           req.Name,
-		Slug:           slug,
 		Description:    req.Description,
 		IsPersonal:     false, // Manually created teams are not personal workspaces
 		CreatedAt:      now,
 		UpdatedAt:      now,
 	}
 
-	if err := s.teamRepo.Create(ctx, team); err != nil {
+	if err := s.writeWithUniqueSlug(ctx, team, s.teamRepo.Create); err != nil {
 		s.logger.With(
 			"service", logServiceVibeXPAPI,
 			"component", logComponentTeamService,
@@ -274,23 +262,21 @@ func (s *TeamService) UpdateTeam(
 		return nil, err
 	}
 	before := *team // the request below overwrites the loaded team in place
+	write := s.teamRepo.Update
 
 	// Update fields if provided
 	if req.Name != nil && *req.Name != "" {
 		team.Name = *req.Name
 
-		// Regenerate slug if name changed
-		newSlug := generateSlug(*req.Name)
-		if newSlug != team.Slug {
-			// Slugs are unique per OWNER, so uniqueness must be checked against
-			// team.OwnerID, not the caller: now that admins may update a team,
-			// the caller is often not the owner, and checking their namespace
-			// would both miss real collisions and invent phantom ones.
-			existingTeam, slugErr := s.teamRepo.GetByOwnerAndSlug(ctx, team.OwnerID, newSlug)
-			if slugErr == nil && existingTeam != nil && existingTeam.ID != team.ID {
-				newSlug = makeSlugUnique(ctx, s.teamRepo, team.OwnerID, newSlug)
-			}
+		// The slug follows the name. A personal team's needs no uniqueness: a
+		// lookup finds only the caller's own.
+		if newSlug := generateSlug(team.Name); newSlug != team.Slug {
 			team.Slug = newSlug
+			if !team.IsPersonal {
+				write = func(ctx context.Context, team *models.Team) error {
+					return s.writeWithUniqueSlug(ctx, team, s.teamRepo.Update)
+				}
+			}
 		}
 	}
 
@@ -300,7 +286,7 @@ func (s *TeamService) UpdateTeam(
 
 	team.UpdatedAt = time.Now()
 
-	if err := s.teamRepo.Update(ctx, team); err != nil {
+	if err := write(ctx, team); err != nil {
 		s.logger.With(
 			"service", logServiceVibeXPAPI,
 			"component", logComponentTeamService,
@@ -789,26 +775,62 @@ func generateSlug(name string) string {
 	}
 	// Trim leading and trailing hyphens
 	slug = strings.Trim(slug, "-")
+	slug = withSlugSuffix(slug, "")
 	if slug == "" {
 		slug = "team"
 	}
 	return slug
 }
 
-// makeSlugUnique appends a numeric suffix to make the slug unique
-func makeSlugUnique(
-	ctx context.Context, repo repositories.TeamRepository, ownerID, baseSlug string,
-) string {
-	for i := 1; i <= 100; i++ {
-		newSlug := fmt.Sprintf("%s-%d", baseSlug, i)
-		_, err := repo.GetByOwnerAndSlug(ctx, ownerID, newSlug)
-		if err != nil {
-			// Error means slug doesn't exist, we can use it
-			return newSlug
+// withSlugSuffix appends suffix to slug, shortening slug so the result fits.
+func withSlugSuffix(slug, suffix string) string {
+	if limit := models.MaxTeamSlugLength - len(suffix); len(slug) > limit {
+		slug = strings.TrimRight(slug[:limit], "-")
+	}
+	return slug + suffix
+}
+
+// slugWriteAttempts bounds how often a write is repeated when another request
+// takes the chosen slug first.
+const slugWriteAttempts = 5
+
+// writeWithUniqueSlug derives team's slug from its name, unique among the
+// organization's shared teams, and writes the team. The database has the last
+// word: if another request took the slug meanwhile, it picks the next one.
+func (s *TeamService) writeWithUniqueSlug(
+	ctx context.Context, team *models.Team, write func(context.Context, *models.Team) error,
+) error {
+	var err error
+	for range slugWriteAttempts {
+		if team.Slug, err = s.uniqueSlug(ctx, team); err != nil {
+			return err
+		}
+		if err = write(ctx, team); !errors.Is(err, repositories.ErrTeamSlugTaken) {
+			return err
 		}
 	}
-	// Fallback: append timestamp
-	return fmt.Sprintf("%s-%d", baseSlug, time.Now().Unix())
+	return err
+}
+
+// uniqueSlug returns the slug of team's name, with the first free numeric
+// suffix if another shared team of the organization has it or it is the one
+// reserved for personal teams.
+func (s *TeamService) uniqueSlug(ctx context.Context, team *models.Team) (string, error) {
+	base := generateSlug(team.Name)
+	slug := base
+	for i := 1; i <= 100; i++ {
+		if slug != models.PersonalTeamSlug {
+			taken, err := s.teamRepo.IsSlugTaken(ctx, team.OrganizationID, slug, team.ID)
+			if err != nil {
+				return "", err
+			}
+			if !taken {
+				return slug, nil
+			}
+		}
+		slug = withSlugSuffix(base, fmt.Sprintf("-%d", i))
+	}
+	return withSlugSuffix(base, fmt.Sprintf("-%d", time.Now().UnixNano())), nil
 }
 
 // GetTeamStats returns team-wide resource counts for the team analytics page.

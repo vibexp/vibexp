@@ -62,7 +62,7 @@ func newTeamAuditFixture(t *testing.T, rec audit.Recorder) *teamAuditFixture {
 
 func TestTeamAudit_Created(t *testing.T) {
 	f := newTeamAuditFixture(t, nil)
-	f.teams.EXPECT().GetByOwnerAndSlug(mock.Anything, teamAuditActor, "platform").Return(nil, errors.New("none"))
+	f.teams.EXPECT().IsSlugTaken(mock.Anything, mock.Anything, "platform", "").Return(false, nil)
 	f.teams.EXPECT().Create(mock.Anything, mock.Anything).
 		Run(func(_ context.Context, team *models.Team) { team.ID = "team-new" }).Return(nil)
 
@@ -78,7 +78,7 @@ func TestTeamAudit_Created(t *testing.T) {
 
 func TestTeamAudit_UpdatedRecordsOldAndNew(t *testing.T) {
 	f := newTeamAuditFixture(t, nil)
-	f.teams.EXPECT().GetByOwnerAndSlug(mock.Anything, teamAuditOwner, "core").Return(nil, errors.New("none"))
+	f.teams.EXPECT().IsSlugTaken(mock.Anything, mock.Anything, "core", teamAuditTeamID).Return(false, nil)
 	f.teams.EXPECT().Update(mock.Anything, mock.Anything).Return(nil)
 	name := "Core"
 

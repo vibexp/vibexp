@@ -430,6 +430,9 @@ var (
 	// team row matches the given identifier. Distinct from services.ErrTeamNotFound,
 	// which is the service-layer authorization-aware variant.
 	ErrTeamNotFound = errors.New("team not found")
+	// ErrTeamSlugTaken is returned by TeamRepository.Create and Update when
+	// another team that is not personal has the slug in the same organization.
+	ErrTeamSlugTaken = errors.New("team slug is already taken in the organization")
 
 	// ErrTeamMemberNotFound is returned by TeamMemberRepository lookups/updates/deletes
 	// when the user is not a member of the given team.
@@ -765,11 +768,13 @@ type TeamRepository interface {
 	// Create inserts the team into team.OrganizationID, which must be set, and
 	// its owner as a team member with the owner role, in one statement. Returns
 	// ErrOrganizationMemberNotFound, writing nothing, when the owner is not a
-	// member of that organization.
+	// member of that organization, and ErrTeamSlugTaken.
 	Create(ctx context.Context, team *models.Team) error
 	GetByID(ctx context.Context, teamID string) (*models.Team, error)
 	GetByOwnerID(ctx context.Context, ownerID string) (*models.Team, error)
-	GetByOwnerAndSlug(ctx context.Context, ownerID, slug string) (*models.Team, error)
+	// IsSlugTaken reports whether a team that is not personal, other than
+	// exceptTeamID (may be empty), has the slug in the organization.
+	IsSlugTaken(ctx context.Context, organizationID, slug, exceptTeamID string) (bool, error)
 	// GetNamesByIDs returns a map of teamID → team name for the given IDs.
 	// Unknown IDs are silently omitted, which is how a caller learns a team has
 	// been deleted. Not membership-filtered — see the implementation's doc.
@@ -799,6 +804,10 @@ type TeamRepository interface {
 	// membership and callers need no separate membership check. Returns
 	// ErrTeamNotFound when the identifier matches no team the user belongs to,
 	// without distinguishing "does not exist" from "not a member".
+	//
+	// An ID match wins, then a shared team's slug, then the caller's own personal
+	// team, which also answers to PersonalTeamSlug after a rename. Someone else's
+	// personal team is never found by slug.
 	ResolveByIdentifier(ctx context.Context, userID, identifier string) (*models.Team, error)
 	CountByOwnerID(ctx context.Context, ownerID string) (int, error)
 	// GetTeamStats returns team-wide resource counts (projects, prompts, artifacts,

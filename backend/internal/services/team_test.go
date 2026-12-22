@@ -2,11 +2,14 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/logging/logtest"
 	"github.com/vibexp/vibexp/internal/models"
@@ -221,9 +224,7 @@ func TestTeamService_CreateTeam(t *testing.T) {
 				mockTeamMemberRepo *mocks.MockTeamMemberRepository,
 				mockUserRepo *mocks.MockUserRepository,
 			) {
-				mockTeamRepo.EXPECT().GetByOwnerAndSlug(
-					mock.Anything, "user-123", "development-team",
-				).Return(nil, fmt.Errorf("team not found")).Once()
+				mockTeamRepo.EXPECT().IsSlugTaken(mock.Anything, testOrganizationID, "development-team", "").Return(false, nil).Once()
 
 				mockTeamRepo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(team *models.Team) bool {
 					return team.OrganizationID == testOrganizationID &&
@@ -250,14 +251,12 @@ func TestTeamService_CreateTeam(t *testing.T) {
 				mockUserRepo *mocks.MockUserRepository,
 			) {
 				// First slug exists
-				mockTeamRepo.EXPECT().GetByOwnerAndSlug(
-					mock.Anything, "user-123", "test-team",
-				).Return(&models.Team{ID: "existing-team"}, nil).Once()
+				mockTeamRepo.EXPECT().IsSlugTaken(
+					mock.Anything, mock.Anything, "test-team", "",
+				).Return(true, nil).Once()
 
 				// Checking for unique slugs
-				mockTeamRepo.EXPECT().GetByOwnerAndSlug(
-					mock.Anything, "user-123", "test-team-1",
-				).Return(nil, fmt.Errorf("team not found")).Once()
+				mockTeamRepo.EXPECT().IsSlugTaken(mock.Anything, testOrganizationID, "test-team-1", "").Return(false, nil).Once()
 
 				mockTeamRepo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(team *models.Team) bool {
 					return team.Slug == "test-team-1"
@@ -279,9 +278,7 @@ func TestTeamService_CreateTeam(t *testing.T) {
 				mockTeamMemberRepo *mocks.MockTeamMemberRepository,
 				mockUserRepo *mocks.MockUserRepository,
 			) {
-				mockTeamRepo.EXPECT().GetByOwnerAndSlug(
-					mock.Anything, "user-123", "test-team",
-				).Return(nil, fmt.Errorf("team not found")).Once()
+				mockTeamRepo.EXPECT().IsSlugTaken(mock.Anything, testOrganizationID, "test-team", "").Return(false, nil).Once()
 
 				mockTeamRepo.EXPECT().Create(mock.Anything, mock.Anything).Return(
 					fmt.Errorf("database error"),
@@ -446,9 +443,9 @@ func TestTeamService_UpdateTeam(t *testing.T) {
 					Description: "Old desc",
 				}, nil).Once()
 
-				mockTeamRepo.EXPECT().GetByOwnerAndSlug(
-					mock.Anything, "user-123", "updated-team-name",
-				).Return(nil, fmt.Errorf("team not found")).Once()
+				mockTeamRepo.EXPECT().IsSlugTaken(
+					mock.Anything, mock.Anything, "updated-team-name", "team-456",
+				).Return(false, nil).Once()
 
 				mockTeamRepo.EXPECT().Update(mock.Anything, mock.MatchedBy(func(team *models.Team) bool {
 					return team.Name == "Updated Team Name" && team.Slug == "updated-team-name"
@@ -933,8 +930,7 @@ func TestTeamService_CreateTeam_IsPersonalFlag(t *testing.T) {
 	}
 
 	// Mock: Check if slug exists (doesn't exist)
-	mockTeamRepo.EXPECT().GetByOwnerAndSlug(mock.Anything, userID, "my-collaborative-team").
-		Return(nil, fmt.Errorf("not found")).Once()
+	mockTeamRepo.EXPECT().IsSlugTaken(mock.Anything, testOrganizationID, "my-collaborative-team", "").Return(false, nil).Once()
 
 	// Mock: Create team - verify IsPersonal is false
 	mockTeamRepo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(team *models.Team) bool {
@@ -1110,11 +1106,63 @@ func TestTeamService_CreateWithoutAnOrganizationFails(t *testing.T) {
 	orgRepo := mocks.NewMockOrganizationRepository(t)
 	orgRepo.EXPECT().GetDefault(mock.Anything).Return(nil, repositories.ErrOrganizationNotFound).Twice()
 	teamRepo := mocks.NewMockTeamRepository(t)
-	teamRepo.EXPECT().GetByOwnerAndSlug(mock.Anything, "user-123", "t").Return(nil, repositories.ErrTeamNotFound)
 	service := NewTeamService(orgRepo, teamRepo, nil, nil, nil, logger, nil)
 
 	_, err := service.CreateDefaultTeam(context.Background(), "user-123")
 	assert.ErrorIs(t, err, repositories.ErrOrganizationNotFound)
 	_, err = service.CreateTeam(context.Background(), "user-123", &models.CreateTeamRequest{Name: "T"})
 	assert.ErrorIs(t, err, repositories.ErrOrganizationNotFound)
+}
+
+// The three ways a chosen slug is refused: another team has it, it is reserved
+// for personal teams, or another request takes it between the check and the write.
+func TestTeamService_CreateTeam_SlugIsUniqueInTheOrganization(t *testing.T) {
+	newService := func(t *testing.T, taken ...string) (*TeamService, *mocks.MockTeamRepository, map[string]bool) {
+		repo := mocks.NewMockTeamRepository(t)
+		used := map[string]bool{}
+		for _, slug := range taken {
+			used[slug] = true
+		}
+		repo.EXPECT().IsSlugTaken(mock.Anything, testOrganizationID, mock.Anything, "").
+			RunAndReturn(func(_ context.Context, _, slug, _ string) (bool, error) { return used[slug], nil }).Maybe()
+		return createTestTeamService(repo, mocks.NewMockTeamMemberRepository(t), mocks.NewMockUserRepository(t)), repo, used
+	}
+	create := func(s *TeamService, name string) (*models.Team, error) {
+		return s.CreateTeam(context.Background(), "user-123", &models.CreateTeamRequest{Name: name})
+	}
+
+	t.Run("taken and reserved", func(t *testing.T) {
+		long := strings.Repeat("x", 60)
+		for name, want := range map[string]string{
+			"Engineering":       "engineering-2",
+			"Private Workspace": "private-workspace-1",
+			long:                long[:48] + "-1",
+		} {
+			service, repo, _ := newService(t, "engineering", "engineering-1", long[:50])
+			repo.EXPECT().Create(mock.Anything, mock.Anything).Return(nil).Once()
+			team, err := create(service, name)
+			require.NoError(t, err)
+			assert.Equal(t, want, team.Slug)
+		}
+	})
+	t.Run("taken by a concurrent request", func(t *testing.T) {
+		service, repo, used := newService(t)
+		repo.EXPECT().Create(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, team *models.Team) error {
+			if team.Slug == "engineering" {
+				used["engineering"] = true
+				return fmt.Errorf("failed to create team: %w", repositories.ErrTeamSlugTaken)
+			}
+			return nil
+		}).Twice()
+		team, err := create(service, "Engineering")
+		require.NoError(t, err)
+		assert.Equal(t, "engineering-1", team.Slug)
+	})
+	t.Run("the check fails", func(t *testing.T) {
+		repo := mocks.NewMockTeamRepository(t)
+		repo.EXPECT().IsSlugTaken(mock.Anything, mock.Anything, mock.Anything, "").Return(false, errors.New("db down"))
+		service := createTestTeamService(repo, mocks.NewMockTeamMemberRepository(t), mocks.NewMockUserRepository(t))
+		_, err := create(service, "Engineering")
+		assert.Error(t, err)
+	})
 }

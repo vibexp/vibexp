@@ -183,7 +183,7 @@ func TestTeamService_CreateTeam_PopulatesOwnerPermissions(t *testing.T) {
 	memberRepo := mocks.NewMockTeamMemberRepository(t)
 	userRepo := mocks.NewMockUserRepository(t)
 
-	teamRepo.EXPECT().GetByOwnerAndSlug(mock.Anything, "user-123", "new-team").Return(nil, fmt.Errorf("not found")).Once()
+	teamRepo.EXPECT().IsSlugTaken(mock.Anything, mock.Anything, "new-team", "").Return(false, nil).Once()
 	teamRepo.EXPECT().Create(mock.Anything, mock.Anything).Run(func(_ context.Context, team *models.Team) {
 		team.ID = "team-new"
 	}).Return(nil).Once()

@@ -2,6 +2,13 @@ package models
 
 import "time"
 
+// PersonalTeamSlug is the slug personal teams are created with. No other team
+// can have it, so it always means the caller's own personal team.
+const PersonalTeamSlug = "private-workspace"
+
+// MaxTeamSlugLength is the width of teams.slug.
+const MaxTeamSlugLength = 50
+
 // Team represents a team in the system
 type Team struct {
 	ID string `json:"id" db:"id"`

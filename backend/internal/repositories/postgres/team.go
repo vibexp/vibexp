@@ -64,6 +64,9 @@ func (r *TeamRepository) Create(ctx context.Context, team *models.Team) error {
 	if errors.Is(err, sql.ErrNoRows) || isFKViolationOf(err, teamMembersOrganizationMemberFK) {
 		return fmt.Errorf("failed to create team: %w", repositories.ErrOrganizationMemberNotFound)
 	}
+	if isTeamSlugTaken(err) {
+		return fmt.Errorf("failed to create team: %w", repositories.ErrTeamSlugTaken)
+	}
 	if err != nil {
 		return fmt.Errorf("failed to create team: %w", err)
 	}
@@ -174,24 +177,25 @@ func (r *TeamRepository) GetByOwnerID(ctx context.Context, ownerID string) (*mod
 	return &team, nil
 }
 
-// GetByOwnerAndSlug retrieves a team by owner ID and slug
-func (r *TeamRepository) GetByOwnerAndSlug(ctx context.Context, ownerID, slug string) (*models.Team, error) {
-	query := `
-		SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at
-		FROM teams WHERE owner_id = $1 AND slug = $2
-	`
-
-	var team models.Team
-	err := r.db.QueryRowContext(ctx, query, ownerID, slug).Scan(
-		&team.ID, &team.OrganizationID, &team.OwnerID, &team.Name, &team.Slug,
-		&team.Description, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt,
-	)
-
+// IsSlugTaken implements repositories.TeamRepository.
+func (r *TeamRepository) IsSlugTaken(
+	ctx context.Context, organizationID, slug, exceptTeamID string,
+) (bool, error) {
+	const query = `SELECT count(*) > 0 FROM teams
+		WHERE organization_id = $1 AND slug = $2 AND NOT is_personal AND id IS DISTINCT FROM $3::uuid`
+	var taken bool
+	err := r.db.QueryRowContext(ctx, query, organizationID, slug, uuidOrNil(exceptTeamID)).Scan(&taken)
 	if err != nil {
-		return nil, mapNoRows(fmt.Errorf("failed to get team by owner and slug: %w", err), repositories.ErrTeamNotFound)
+		return false, fmt.Errorf("failed to check team slug: %w", err)
 	}
+	return taken, nil
+}
 
-	return &team, nil
+// isTeamSlugTaken reports whether err is a violation of the unique slug per
+// organization (migration 028).
+func isTeamSlugTaken(err error) bool {
+	pqErr := uniqueViolation(err)
+	return pqErr != nil && pqErr.Constraint == "teams_organization_slug_unique"
 }
 
 // TransferOwnership moves ownership of a team from fromUserID to toUserID.
@@ -293,6 +297,9 @@ func (r *TeamRepository) Update(ctx context.Context, team *models.Team) error {
 		team.ID, team.OwnerID,
 	).Scan(&team.UpdatedAt)
 
+	if isTeamSlugTaken(err) {
+		return fmt.Errorf("failed to update team: %w", repositories.ErrTeamSlugTaken)
+	}
 	if err != nil {
 		return mapNoRows(fmt.Errorf("failed to update team: %w", err), repositories.ErrTeamNotFound)
 	}
@@ -433,9 +440,12 @@ const resolveTeamByIdentifierQuery = `
 	SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal,
 		t.created_at, t.updated_at
 	FROM teams t
-	WHERE (($3::uuid IS NOT NULL AND t.id = $3::uuid) OR t.slug = $2)
+	WHERE (($3::uuid IS NOT NULL AND t.id = $3::uuid)
+			OR (t.slug = $2 AND NOT t.is_personal)
+			OR (t.is_personal AND t.owner_id = $1 AND $2 IN (t.slug, '` + models.PersonalTeamSlug + `')))
 		AND (t.owner_id = $1
 			OR EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1))
+	ORDER BY (t.id = $3::uuid) IS TRUE DESC, t.is_personal, t.created_at, t.id
 	LIMIT 1
 `
 
@@ -479,8 +489,12 @@ func (r *TeamRepository) ResolveByIdentifier(
 	//   table — measured 10.09ms over 50k teams versus 0.08ms here, plus a seq
 	//   scan of team_members as the correlated EXISTS degrades with it. Comparing
 	//   the column bare against a typed parameter keeps teams_pkey reachable:
-	//   a UUID identifier plans BitmapOr(teams_pkey, idx_teams_slug), and a slug
-	//   identifier prunes the NULL arm to a plain index scan on idx_teams_slug.
+	//   a UUID identifier plans a BitmapOr over teams_pkey and the slug index, and a slug
+	//   identifier prunes the NULL arm.
+	//
+	// The personal arm is served by the caller's own teams (owner_id). ORDER BY
+	// makes the choice the documented one, and the same on every call: a shared
+	// team's slug is unique per organization, not across several.
 	//
 	// Neither property is visible to sqlmock (it never type-checks arguments and
 	// never plans anything) — the integration suite proves both, which is why the
