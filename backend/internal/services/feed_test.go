@@ -1028,7 +1028,7 @@ func feedAuthzForRole(t *testing.T, role models.TeamMemberRole) services.Authori
 		memberRepo.EXPECT().GetByTeamAndUser(mock.Anything, feedRBACTeam, feedRBACCaller).
 			Return(&models.TeamMember{TeamID: feedRBACTeam, UserID: feedRBACCaller, Role: role}, nil).Maybe()
 	}
-	return services.NewAuthorizationService(memberRepo, newTestLogger())
+	return services.NewAuthorizationService(services.NewTeamAccessResolver(memberRepo), newTestLogger())
 }
 
 var feedModerationCases = []struct {

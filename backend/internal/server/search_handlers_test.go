@@ -46,6 +46,10 @@ func (m *MockSearchContainer) AuthService() services.AuthServiceInterface {
 	return m.authService
 }
 
+func (m *MockSearchContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: m.teamService}
+}
+
 func (m *MockSearchContainer) TeamService() services.TeamServiceInterface {
 	return m.teamService
 }

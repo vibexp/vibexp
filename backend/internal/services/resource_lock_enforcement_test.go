@@ -57,7 +57,7 @@ func lockAuthz(t *testing.T, role models.TeamMemberRole) services.AuthorizationS
 	} else {
 		lookup.Return(&models.TeamMember{TeamID: lockTeamID, UserID: lockCaller, Role: role}, nil).Maybe()
 	}
-	return services.NewAuthorizationService(members, logger)
+	return services.NewAuthorizationService(services.NewTeamAccessResolver(members), logger)
 }
 
 // requireLockRefusal asserts err is the lock refusal for resourceType naming

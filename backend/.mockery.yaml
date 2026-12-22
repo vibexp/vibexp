@@ -36,6 +36,7 @@ packages:
       AttachmentOwnerAuthorizer:
       AttachmentServiceInterface:
       AuthorizationServiceInterface:
+      TeamAccessResolver:
       AuthServiceInterface:
       BlueprintServiceInterface:
       CardFetcher:

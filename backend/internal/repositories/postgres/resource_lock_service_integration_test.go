@@ -30,7 +30,7 @@ func newIntegrationLockService() *services.ResourceLockService {
 		Blueprints: NewBlueprintRepository(integrationDB),
 		Artifacts:  NewArtifactRepository(integrationDB),
 		Events:     NewResourceLockEventRepository(integrationDB),
-		Authorizer: services.NewAuthorizationService(NewTeamMemberRepository(integrationDB), logger),
+		Authorizer: services.NewAuthorizationService(services.NewTeamAccessResolver(NewTeamMemberRepository(integrationDB)), logger),
 		Logger:     logger,
 	})
 }

@@ -46,7 +46,7 @@ func projectServiceForRole(
 			Return(&models.TeamMember{TeamID: projRBACTeamID, UserID: projRBACUserID, Role: role}, nil).Maybe()
 	}
 
-	return NewProjectService(repo, nil, NewAuthorizationService(memberRepo, logger), nil, logger)
+	return NewProjectService(repo, nil, NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger), nil, logger)
 }
 
 // projectRoleCases is the matrix: owner/admin allowed, member and non-member denied.
@@ -238,7 +238,7 @@ func TestProjectService_CreateProject_AuthorizesResolvedTeam(t *testing.T) {
 	teamSvc := &MockTeamService{}
 	teamSvc.On("IsUserMemberOfTeam", mock.Anything, projRBACUserID, targetTeamID).Return(true, nil)
 
-	svc := NewProjectService(repo, teamSvc, NewAuthorizationService(memberRepo, logger), nil, logger)
+	svc := NewProjectService(repo, teamSvc, NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger), nil, logger)
 
 	requested := targetTeamID
 	project, err := svc.CreateProject(context.Background(), projRBACUserID, urlTeamID, &models.CreateProjectRequest{

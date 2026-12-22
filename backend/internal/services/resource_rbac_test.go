@@ -53,7 +53,7 @@ func memberRepoForRole(t *testing.T, role models.TeamMemberRole) *mocks.MockTeam
 func authzForRole(t *testing.T, role models.TeamMemberRole) AuthorizationServiceInterface {
 	t.Helper()
 	logger, _ := logtest.New()
-	return NewAuthorizationService(memberRepoForRole(t, role), logger)
+	return NewAuthorizationService(NewTeamAccessResolver(memberRepoForRole(t, role)), logger)
 }
 
 // deleteOwnVsAnyCases is the shared delete matrix for all three domains.

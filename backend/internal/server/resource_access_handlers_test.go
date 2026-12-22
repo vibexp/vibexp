@@ -38,6 +38,10 @@ func (m *MockResourceAccessContainer) ResourceAccessService() resourceaccess.Res
 	return m.resourceAccessService
 }
 
+func (m *MockResourceAccessContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: m.teamService}
+}
+
 func (m *MockResourceAccessContainer) TeamService() services.TeamServiceInterface {
 	return m.teamService
 }

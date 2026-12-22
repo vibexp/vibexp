@@ -259,6 +259,7 @@ var ProviderSet = wire.NewSet(
 	providers.ProvideEmbeddingBackfillService,
 	providers.ProvideEmbeddingStatusService,
 	providers.ProvideUserPreferencesService,
+	providers.ProvideTeamAccessResolver,
 	providers.ProvideAuthorizationService,
 	providers.ProvideTeamService,
 	providers.ProvideTeamInvitationService,

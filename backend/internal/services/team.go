@@ -414,18 +414,14 @@ func (s *TeamService) DeleteTeam(ctx context.Context, userID, teamID string) err
 	return nil
 }
 
-// IsUserMemberOfTeam checks if a user is a member of a specific team
+// IsUserMemberOfTeam reports whether the user has member access to the team. It
+// asks AuthorizationService, so it gives the same answer as every other check.
 func (s *TeamService) IsUserMemberOfTeam(ctx context.Context, userID, teamID string) (bool, error) {
-	member, err := s.teamMemberRepo.GetByTeamAndUser(ctx, teamID, userID)
-	if err != nil {
-		// Only return false without error for "not found" case
-		if errors.Is(err, repositories.ErrTeamMemberNotFound) {
-			return false, nil
-		}
-		// Propagate actual database errors
-		return false, err
+	err := s.authz.IsMember(ctx, userID, teamID)
+	if errors.Is(err, ErrPermissionDenied) {
+		return false, nil
 	}
-	return member != nil, nil
+	return err == nil, err
 }
 
 // GetTeamMembers retrieves all members of a team with detailed user information

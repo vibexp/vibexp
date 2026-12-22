@@ -53,7 +53,7 @@ func newStatusManagementHarness(t *testing.T) *statusManagementHarness {
 		audits:  repomocks.NewMockTeamSettingsAuditRepository(t),
 	}
 	logger := slog.New(slog.NewTextHandler(&h.logs, nil))
-	authorizer := NewAuthorizationService(h.members, logger)
+	authorizer := NewAuthorizationService(NewTeamAccessResolver(h.members), logger)
 	audit := NewTeamSettingsAuditService(
 		h.audits, authorizer,
 		repomocks.NewMockUserRepository(t), repomocks.NewMockTeamRepository(t), logger,

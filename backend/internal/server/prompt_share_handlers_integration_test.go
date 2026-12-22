@@ -39,6 +39,10 @@ func (m *MockPromptShareContainer) UserRepository() repositories.UserRepository 
 	return m.userRepository
 }
 
+func (m *MockPromptShareContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: m.teamService}
+}
+
 func (m *MockPromptShareContainer) TeamService() services.TeamServiceInterface { return m.teamService }
 
 // mockUserRepository implements UserRepository for testing

@@ -9,7 +9,6 @@ import (
 	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/logging"
 	"github.com/vibexp/vibexp/internal/models"
-	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services/audit"
 )
 
@@ -58,11 +57,11 @@ type AuthorizationServiceInterface interface {
 	Allows(ctx context.Context, userID, teamID string, perm authz.Permission) (bool, error)
 }
 
-// AuthorizationService implements AuthorizationServiceInterface against the
-// team_members table, which is the source of truth for a user's role.
+// AuthorizationService implements AuthorizationServiceInterface. The caller's
+// role comes from the TeamAccessResolver, never from a query of its own.
 type AuthorizationService struct {
-	teamMemberRepo repositories.TeamMemberRepository
-	logger         *slog.Logger
+	teamAccess TeamAccessResolver
+	logger     *slog.Logger
 	// audit records denials (#1515); nil records nothing.
 	audit audit.Recorder
 }
@@ -79,7 +78,7 @@ func WithAuthorizationAuditRecorder(recorder audit.Recorder) AuthorizationServic
 
 // NewAuthorizationService creates a new AuthorizationService
 func NewAuthorizationService(
-	teamMemberRepo repositories.TeamMemberRepository,
+	teamAccess TeamAccessResolver,
 	logger *slog.Logger,
 	opts ...AuthorizationServiceOption,
 ) *AuthorizationService {
@@ -87,8 +86,8 @@ func NewAuthorizationService(
 		logger = logging.New(logging.Config{})
 	}
 	s := &AuthorizationService{
-		teamMemberRepo: teamMemberRepo,
-		logger:         logger,
+		teamAccess: teamAccess,
+		logger:     logger,
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -214,18 +213,15 @@ func (s *AuthorizationService) CanActOnResource(
 	return err
 }
 
-// roleOf resolves the user's role within the team.
+// roleOf resolves the user's role within the team through the shared
+// TeamAccessResolver.
 //
 // A non-member is a denial, not a lookup failure — but a real database error
 // must stay a database error, so the two are deliberately distinguished here
 // rather than collapsed into a single "false".
 func (s *AuthorizationService) roleOf(ctx context.Context, userID, teamID string) (models.TeamMemberRole, error) {
-	member, err := s.teamMemberRepo.GetByTeamAndUser(ctx, teamID, userID)
+	access, err := s.teamAccess.ResolveTeamAccess(ctx, userID, teamID)
 	if err != nil {
-		if errors.Is(err, repositories.ErrTeamMemberNotFound) {
-			return "", fmt.Errorf("%w: user is not a member of the team", ErrPermissionDenied)
-		}
-
 		s.logger.With(
 			"service", "vibexp-api",
 			"component", "authorization-service",
@@ -236,6 +232,8 @@ func (s *AuthorizationService) roleOf(ctx context.Context, userID, teamID string
 
 		return "", fmt.Errorf("failed to resolve team member role: %w", err)
 	}
-
-	return member.Role, nil
+	if !access.IsMember() {
+		return "", fmt.Errorf("%w: user is not a member of the team", ErrPermissionDenied)
+	}
+	return access.Role, nil
 }

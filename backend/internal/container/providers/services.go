@@ -1355,13 +1355,18 @@ func ProvideUserPreferencesService(
 	return services.NewUserPreferencesService(repo)
 }
 
+// ProvideTeamAccessResolver creates the resolver every team access check uses
+func ProvideTeamAccessResolver(teamMemberRepo repositories.TeamMemberRepository) services.TeamAccessResolver {
+	return services.NewTeamAccessResolver(teamMemberRepo)
+}
+
 // ProvideAuthorizationService creates a new AuthorizationService
 func ProvideAuthorizationService(
-	teamMemberRepo repositories.TeamMemberRepository,
+	teamAccess services.TeamAccessResolver,
 	logger *slog.Logger,
 	recorder audit.Recorder,
 ) services.AuthorizationServiceInterface {
-	return services.NewAuthorizationService(teamMemberRepo, logger, services.WithAuthorizationAuditRecorder(recorder))
+	return services.NewAuthorizationService(teamAccess, logger, services.WithAuthorizationAuditRecorder(recorder))
 }
 
 // ProvideTeamService creates a new TeamService

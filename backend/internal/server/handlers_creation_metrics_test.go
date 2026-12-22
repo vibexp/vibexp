@@ -42,6 +42,10 @@ type creationMetricsContainer struct {
 	writes   resourceaccess.ResourceWriteService
 }
 
+func (c *creationMetricsContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: c.teams}
+}
+
 func (c *creationMetricsContainer) TeamService() services.TeamServiceInterface { return c.teams }
 func (c *creationMetricsContainer) ProjectService() services.ProjectServiceInterface {
 	return c.projects

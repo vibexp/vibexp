@@ -113,6 +113,7 @@ type WireContainer struct {
 	embeddingStatusService        services.EmbeddingCoverageGetter
 	userPreferencesService        services.UserPreferencesServiceInterface
 	authorizationService          services.AuthorizationServiceInterface
+	teamAccessResolver            services.TeamAccessResolver
 	teamService                   services.TeamServiceInterface
 	teamInvitationService         *services.TeamInvitationService
 	projectService                services.ProjectServiceInterface
@@ -655,6 +656,11 @@ func (c *WireContainer) UserPreferencesService() services.UserPreferencesService
 
 func (c *WireContainer) AuthorizationService() services.AuthorizationServiceInterface {
 	return c.authorizationService
+}
+
+// TeamAccessResolver returns the resolver behind every team access check
+func (c *WireContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return c.teamAccessResolver
 }
 
 func (c *WireContainer) TeamService() services.TeamServiceInterface {

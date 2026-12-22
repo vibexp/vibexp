@@ -35,6 +35,10 @@ type MockTeamRolesContainer struct {
 	teamService services.TeamServiceInterface
 }
 
+func (c *MockTeamRolesContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: c.teamService}
+}
+
 func (c *MockTeamRolesContainer) TeamService() services.TeamServiceInterface {
 	return c.teamService
 }

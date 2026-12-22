@@ -35,9 +35,12 @@ type TeamMember struct {
 	TeamID string `json:"team_id" db:"team_id"`
 	// OrganizationID is the team's organization. The database keeps it equal to
 	// the team's and requires the user to be a member of it.
-	OrganizationID string         `json:"-" db:"organization_id"`
-	UserID         string         `json:"user_id" db:"user_id"`
-	Role           TeamMemberRole `json:"role" db:"role"`
-	CreatedAt      time.Time      `json:"created_at" db:"created_at"`
-	UpdatedAt      time.Time      `json:"updated_at" db:"updated_at"`
+	OrganizationID string `json:"-" db:"organization_id"`
+	// OrganizationStatus is set by TeamMemberRepository.GetByTeamAndUser only,
+	// for the TeamAccessResolver.
+	OrganizationStatus OrganizationStatus `json:"-"`
+	UserID             string             `json:"user_id" db:"user_id"`
+	Role               TeamMemberRole     `json:"role" db:"role"`
+	CreatedAt          time.Time          `json:"created_at" db:"created_at"`
+	UpdatedAt          time.Time          `json:"updated_at" db:"updated_at"`
 }

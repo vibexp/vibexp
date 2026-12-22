@@ -51,7 +51,7 @@ func newInvitationActionMocks() (*TeamInvitationService, *invitationActionMocks)
 		TeamMemberRepo: m.teamMemberRepo,
 		UserRepo:       m.userRepo,
 		EmailService:   &MockEmailService{},
-		Authz:          NewAuthorizationService(m.teamMemberRepo, nil),
+		Authz:          NewAuthorizationService(NewTeamAccessResolver(m.teamMemberRepo), nil),
 		Cfg:            &config.Config{},
 		Logger:         nil,
 	})

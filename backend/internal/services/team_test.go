@@ -30,7 +30,7 @@ func createTestTeamService(
 	userRepo *mocks.MockUserRepository,
 ) *TeamService {
 	logger, _ := logtest.New()
-	return NewTeamService(defaultOrganizationRepo(), teamRepo, teamMemberRepo, userRepo, NewAuthorizationService(teamMemberRepo, logger), logger, nil)
+	return NewTeamService(defaultOrganizationRepo(), teamRepo, teamMemberRepo, userRepo, NewAuthorizationService(NewTeamAccessResolver(teamMemberRepo), logger), logger, nil)
 }
 
 //nolint:funlen // table-driven test with multiple test cases
@@ -193,7 +193,7 @@ func TestNewTeamService_NilLogger(t *testing.T) {
 	mockTeamMemberRepo := mocks.NewMockTeamMemberRepository(t)
 	mockUserRepo := mocks.NewMockUserRepository(t)
 
-	service := NewTeamService(defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo, NewAuthorizationService(mockTeamMemberRepo, nil), nil, nil)
+	service := NewTeamService(defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo, NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil), nil, nil)
 
 	assert.NotNil(t, service)
 	assert.NotNil(t, service.logger)
@@ -722,7 +722,7 @@ func TestTeamService_DeleteTeam(t *testing.T) {
 			logger, _ := logtest.New()
 			service := NewTeamService(
 				defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo,
-				NewAuthorizationService(mockTeamMemberRepo, logger), logger,
+				NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger,
 				nil)
 			err := service.DeleteTeam(context.Background(), tt.userID, tt.teamID)
 
@@ -970,7 +970,7 @@ func TestTeamService_DeleteTeam_WithMultipleMembers(t *testing.T) {
 
 	service := NewTeamService(
 		defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo,
-		NewAuthorizationService(mockTeamMemberRepo, logger), logger,
+		NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger,
 		nil)
 
 	ctx := context.Background()
@@ -1021,7 +1021,7 @@ func TestTeamService_DeleteTeam_PersonalWorkspace(t *testing.T) {
 
 	service := NewTeamService(
 		defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo,
-		NewAuthorizationService(mockTeamMemberRepo, logger), logger,
+		NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger,
 		nil)
 
 	ctx := context.Background()
@@ -1060,7 +1060,7 @@ func TestTeamService_DeleteTeam_Success(t *testing.T) {
 
 	service := NewTeamService(
 		defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo,
-		NewAuthorizationService(mockTeamMemberRepo, logger), logger,
+		NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger,
 		nil)
 
 	ctx := context.Background()

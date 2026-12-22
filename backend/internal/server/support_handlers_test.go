@@ -140,6 +140,10 @@ func (m *MockContainerForSupport) TeamRepository() repositories.TeamRepository {
 func (m *MockContainerForSupport) TeamMemberRepository() repositories.TeamMemberRepository {
 	return nil
 }
+func (m *MockContainerForSupport) TeamAccessResolver() services.TeamAccessResolver {
+	return nil
+}
+
 func (m *MockContainerForSupport) TeamService() services.TeamServiceInterface             { return nil }
 func (m *MockContainerForSupport) TeamInvitationService() *services.TeamInvitationService { return nil }
 func (m *MockContainerForSupport) GitHubAppClient() external.GitHubAppClient              { return nil }

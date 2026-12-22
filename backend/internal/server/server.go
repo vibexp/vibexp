@@ -1708,7 +1708,8 @@ func (s *Server) setupFlexibleAuthRoutes() {
 
 // teamValidationMiddleware validates team_id from URL path and team access
 // This middleware extracts team_id from chi URL parameters, validates it's a valid UUID,
-// checks team access, and passes the validated team_id to downstream handlers
+// checks team access, and puts the resolved access in the request context so
+// permission checks further down do not look it up again
 func (s *Server) teamValidationMiddleware() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1722,12 +1723,13 @@ func (s *Server) teamValidationMiddleware() func(http.Handler) http.Handler {
 			}
 
 			// Validate team access
-			if err := s.validateTeamAccess(r.Context(), userID, teamID); err != nil {
+			access, err := s.resolveTeamAccess(r.Context(), userID, teamID)
+			if err != nil {
 				writeErrorResponse(w, r, "access_denied", "Access denied", http.StatusForbidden)
 				return
 			}
 
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, r.WithContext(services.WithTeamAccess(r.Context(), access)))
 		})
 	}
 }

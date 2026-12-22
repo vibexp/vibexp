@@ -24,7 +24,7 @@ func newAuditedAuthz(t *testing.T) (*AuthorizationService, *mocks.MockTeamMember
 	repo := mocks.NewMockTeamMemberRepository(t)
 	events := &auditEvents{}
 	logger, _ := logtest.New()
-	return NewAuthorizationService(repo, logger, WithAuthorizationAuditRecorder(events)), repo, events
+	return NewAuthorizationService(NewTeamAccessResolver(repo), logger, WithAuthorizationAuditRecorder(events)), repo, events
 }
 
 func nonMember(repo *mocks.MockTeamMemberRepository) {
@@ -167,7 +167,7 @@ func TestAuthorization_PanickingRecorderNeverChangesTheDecision(t *testing.T) {
 	repo := mocks.NewMockTeamMemberRepository(t)
 	memberWithRole(repo, models.TeamMemberRoleMember)
 	logger, _ := logtest.New()
-	svc := NewAuthorizationService(repo, logger, WithAuthorizationAuditRecorder(panickingAuditRecorder{}))
+	svc := NewAuthorizationService(NewTeamAccessResolver(repo), logger, WithAuthorizationAuditRecorder(panickingAuditRecorder{}))
 
 	var err error
 	assert.NotPanics(t, func() {
