@@ -13,6 +13,9 @@ repos:
 
       - id: golangci-lint
         name: golangci-lint
+        # In a linked worktree git exports GIT_DIR to hooks. The lint runs from
+        # backend/, which git would then take for the repository root, and
+        # `new-from-rev` would report every old finding as new.
         entry: bash -c 'unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE; make backend-lint'
         language: system
         files: ^backend/
