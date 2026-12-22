@@ -75,6 +75,13 @@ func (s *TeamService) organizationForNewTeam(ctx context.Context) (string, error
 	return org.ID, nil
 }
 
+// The personal team every account gets.
+const (
+	personalTeamName        = "Private Workspace"
+	personalTeamSlug        = "private-workspace"
+	personalTeamDescription = "Your personal workspace for individual projects and resources"
+)
+
 // CreateDefaultTeam creates a default team for a user
 func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error) {
 	organizationID, err := s.organizationForNewTeam(ctx)
@@ -86,9 +93,9 @@ func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*mo
 	team := &models.Team{
 		OrganizationID: organizationID,
 		OwnerID:        userID,
-		Name:           "Private Workspace",
-		Slug:           "private-workspace",
-		Description:    "Your personal workspace for individual projects and resources",
+		Name:           personalTeamName,
+		Slug:           personalTeamSlug,
+		Description:    personalTeamDescription,
 		IsPersonal:     true, // Default teams are personal workspaces
 		CreatedAt:      now,
 		UpdatedAt:      now,
