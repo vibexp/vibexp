@@ -1355,6 +1355,13 @@ func ProvideUserPreferencesService(
 	return services.NewUserPreferencesService(repo)
 }
 
+// ProvideOrganizationService creates a new OrganizationService
+func ProvideOrganizationService(
+	organizations repositories.OrganizationRepository,
+) services.OrganizationServiceInterface {
+	return services.NewOrganizationService(organizations)
+}
+
 // ProvideTeamAccessResolver creates the resolver every team access check uses
 func ProvideTeamAccessResolver(teamMemberRepo repositories.TeamMemberRepository) services.TeamAccessResolver {
 	return services.NewTeamAccessResolver(teamMemberRepo)

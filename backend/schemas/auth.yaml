@@ -78,6 +78,7 @@ CurrentUser:
         - is_instance_admin
         - is_root_instance_admin
         - knowledge_loop
+        - organizations
       properties:
         is_instance_admin:
           type: boolean
@@ -98,6 +99,11 @@ CurrentUser:
           example: false
         knowledge_loop:
           $ref: '#/KnowledgeLoop'
+        organizations:
+          type: array
+          description: The organizations the user belongs to, the instance's default organization first.
+          items:
+            $ref: './organizations.yaml#/CurrentUserOrganization'
 
 KnowledgeLoop:
   type: object

@@ -181,6 +181,9 @@ type Team struct {
 	MemberCount *int   `json:"member_count,omitempty"`
 	Name        string `json:"name"`
 
+	// OrganizationId The organization the team belongs to
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+
 	// OwnerId User ID of the team owner
 	OwnerId string `json:"owner_id"`
 

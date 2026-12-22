@@ -752,6 +752,7 @@ func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {
 		IsInstanceAdmin:     isAdmin,
 		IsRootInstanceAdmin: resolver.IsVerifiedRootAdmin(user),
 		KnowledgeLoop:       s.knowledgeLoop(r.Context(), userID),
+		Organizations:       s.currentUserOrganizations(r.Context(), userID),
 	}, s.logger)
 }
 

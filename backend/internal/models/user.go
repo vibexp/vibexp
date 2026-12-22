@@ -83,6 +83,18 @@ type CurrentUserResponse struct {
 	IsInstanceAdmin     bool          `json:"is_instance_admin"`
 	IsRootInstanceAdmin bool          `json:"is_root_instance_admin"`
 	KnowledgeLoop       KnowledgeLoop `json:"knowledge_loop"`
+	// Organizations are the ones the user belongs to, the default one first.
+	Organizations JSONArray[CurrentUserOrganization] `json:"organizations"`
+}
+
+// CurrentUserOrganization is an organization as /auth/me lists it.
+type CurrentUserOrganization struct {
+	ID   string           `json:"id"`
+	Name string           `json:"name"`
+	Slug string           `json:"slug"`
+	Role OrganizationRole `json:"role"`
+	// Permissions is what Role grants. Empty until organization permissions exist.
+	Permissions JSONArray[string] `json:"permissions"`
 }
 
 // KnowledgeLoop records when the user's AI tools first read from and first

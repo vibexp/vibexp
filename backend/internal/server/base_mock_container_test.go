@@ -592,6 +592,10 @@ func (b *BaseMockContainer) TeamAccessResolver() services.TeamAccessResolver {
 	return nil
 }
 
+func (b *BaseMockContainer) OrganizationService() services.OrganizationServiceInterface {
+	return nil
+}
+
 func (b *BaseMockContainer) TeamService() services.TeamServiceInterface {
 	return nil
 }

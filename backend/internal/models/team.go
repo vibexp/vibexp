@@ -5,9 +5,8 @@ import "time"
 // Team represents a team in the system
 type Team struct {
 	ID string `json:"id" db:"id"`
-	// OrganizationID is the organization the team belongs to. Not on the wire
-	// until the API spec documents it (#1736).
-	OrganizationID string `json:"-" db:"organization_id"`
+	// OrganizationID is the organization the team belongs to.
+	OrganizationID string `json:"organization_id" db:"organization_id"`
 	OwnerID        string `json:"owner_id" db:"owner_id"`
 	Name           string `json:"name" db:"name"`
 	Slug           string `json:"slug" db:"slug"`

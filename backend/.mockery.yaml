@@ -37,6 +37,7 @@ packages:
       AttachmentServiceInterface:
       AuthorizationServiceInterface:
       TeamAccessResolver:
+      OrganizationServiceInterface:
       AuthServiceInterface:
       BlueprintServiceInterface:
       CardFetcher:

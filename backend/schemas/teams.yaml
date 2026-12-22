@@ -8,6 +8,11 @@ Team:
       type: string
       format: uuid
       example: "550e8400-e29b-41d4-a716-446655440000"
+    organization_id:
+      type: string
+      format: uuid
+      description: The organization the team belongs to
+      example: "7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11"
     owner_id:
       type: string
       description: User ID of the team owner
@@ -105,6 +110,7 @@ Team:
       example: "2025-01-20T14:45:00Z"
   required:
     - id
+    - organization_id
     - owner_id
     - name
     - slug

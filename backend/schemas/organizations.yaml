@@ -1,0 +1,99 @@
+# Organization schemas (epic #1725)
+
+Organization:
+  type: object
+  description: |
+    An organization, the level above teams: every team belongs to exactly one.
+    `role` and `permissions` describe the requesting user, not the organization.
+  required:
+    - id
+    - name
+    - slug
+    - status
+    - role
+    - permissions
+    - created_at
+    - updated_at
+  properties:
+    id:
+      type: string
+      format: uuid
+      example: "7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11"
+    name:
+      type: string
+      example: "Acme"
+    slug:
+      type: string
+      example: "acme"
+    status:
+      type: string
+      enum:
+        - active
+        - suspended
+      description: A suspended organization blocks access to all of its teams.
+      example: active
+    role:
+      $ref: '#/OrganizationRole'
+    permissions:
+      $ref: '#/OrganizationPermissions'
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+
+OrganizationRole:
+  type: string
+  enum:
+    - owner
+    - admin
+    - member
+  description: |
+    The requesting user's role in the organization. It is separate from the role
+    the user has in any of the organization's teams.
+  example: member
+
+OrganizationPermissions:
+  type: array
+  description: |
+    What the requesting user may do in the organization. Clients gate their UI
+    on these strings and never on `role`. Always present; currently always
+    empty, because no organization permission exists yet.
+  items:
+    type: string
+
+OrganizationListResponse:
+  type: object
+  required:
+    - organizations
+  properties:
+    organizations:
+      type: array
+      items:
+        $ref: '#/Organization'
+
+CurrentUserOrganization:
+  type: object
+  description: An organization the authenticated user belongs to, as listed by GET /api/v1/auth/me.
+  required:
+    - id
+    - name
+    - slug
+    - role
+    - permissions
+  properties:
+    id:
+      type: string
+      format: uuid
+      example: "7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11"
+    name:
+      type: string
+      example: "Acme"
+    slug:
+      type: string
+      example: "acme"
+    role:
+      $ref: '#/OrganizationRole'
+    permissions:
+      $ref: '#/OrganizationPermissions'

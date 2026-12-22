@@ -731,6 +731,16 @@ components:
 
 
     # Import team schemas
+    Organization:
+      $ref: "./schemas/organizations.yaml#/Organization"
+    OrganizationRole:
+      $ref: "./schemas/organizations.yaml#/OrganizationRole"
+    OrganizationPermissions:
+      $ref: "./schemas/organizations.yaml#/OrganizationPermissions"
+    OrganizationListResponse:
+      $ref: "./schemas/organizations.yaml#/OrganizationListResponse"
+    CurrentUserOrganization:
+      $ref: "./schemas/organizations.yaml#/CurrentUserOrganization"
     Team:
       $ref: "./schemas/teams.yaml#/Team"
     CreateTeamRequest:
@@ -1530,6 +1540,10 @@ paths:
     $ref: "./paths/teams.yaml#/api-v1-teams-id-members"
   /api/v1/teams/{id}/members/{userId}:
     $ref: "./paths/teams.yaml#/api-v1-teams-id-members-userId"
+  /api/v1/organizations:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations"
+  /api/v1/organizations/{organization_id}:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id"
   /api/v1/teams/{id}/members/{userId}/role:
     $ref: "./paths/teams.yaml#/api-v1-teams-id-members-userId-role"
   /api/v1/teams/{id}/transfer-ownership:
@@ -1876,6 +1890,8 @@ tags:
     description: Administrative endpoints for platform-wide metrics and reporting (requires back office admin API key)
   - name: AI Feeds
     description: AI Feed endpoints for team-scoped feed channels and AI-generated items (free-tier accessible)
+  - name: Organizations
+    description: Organizations, the level above teams
   - name: Teams
     description: Team (workspace) management — CRUD, members, and invitations
   - name: Team Roles
