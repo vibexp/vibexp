@@ -24,6 +24,7 @@ const (
 
 // TeamService implements the TeamServiceInterface
 type TeamService struct {
+	orgRepo        repositories.OrganizationRepository
 	teamRepo       repositories.TeamRepository
 	teamMemberRepo repositories.TeamMemberRepository
 	userRepo       repositories.UserRepository
@@ -36,6 +37,7 @@ type TeamService struct {
 
 // NewTeamService creates a new TeamService
 func NewTeamService(
+	orgRepo repositories.OrganizationRepository,
 	teamRepo repositories.TeamRepository,
 	teamMemberRepo repositories.TeamMemberRepository,
 	userRepo repositories.UserRepository,
@@ -48,6 +50,7 @@ func NewTeamService(
 		logger = logging.New(logging.Config{})
 	}
 	s := &TeamService{
+		orgRepo:        orgRepo,
 		teamRepo:       teamRepo,
 		teamMemberRepo: teamMemberRepo,
 		userRepo:       userRepo,
@@ -61,17 +64,41 @@ func NewTeamService(
 	return s
 }
 
+// organizationForNewTeam returns the ID of the organization a new team belongs
+// to: the default one, because the instance holds only that. The repository
+// rejects a creator who is not a member of it.
+func (s *TeamService) organizationForNewTeam(ctx context.Context) (string, error) {
+	org, err := s.orgRepo.GetDefault(ctx)
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve the organization for a new team: %w", err)
+	}
+	return org.ID, nil
+}
+
+// The personal team every account gets.
+const (
+	personalTeamName        = "Private Workspace"
+	personalTeamSlug        = "private-workspace"
+	personalTeamDescription = "Your personal workspace for individual projects and resources"
+)
+
 // CreateDefaultTeam creates a default team for a user
 func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error) {
+	organizationID, err := s.organizationForNewTeam(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	now := time.Now()
 	team := &models.Team{
-		OwnerID:     userID,
-		Name:        "Private Workspace",
-		Slug:        "private-workspace",
-		Description: "Your personal workspace for individual projects and resources",
-		IsPersonal:  true, // Default teams are personal workspaces
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		OrganizationID: organizationID,
+		OwnerID:        userID,
+		Name:           personalTeamName,
+		Slug:           personalTeamSlug,
+		Description:    personalTeamDescription,
+		IsPersonal:     true, // Default teams are personal workspaces
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}
 
 	if err := s.teamRepo.Create(ctx, team); err != nil {
@@ -82,25 +109,6 @@ func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*mo
 			"error", fmt.Sprintf("%+v", err),
 		).Error("Failed to create default team")
 		return nil, fmt.Errorf("failed to create default team: %w", err)
-	}
-
-	// Add owner to team_members table
-	member := &models.TeamMember{
-		TeamID:    team.ID,
-		UserID:    userID,
-		Role:      models.TeamMemberRoleOwner,
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
-	if err := s.teamMemberRepo.Create(ctx, member); err != nil {
-		s.logger.With(
-			"service", logServiceVibeXPAPI,
-			"component", logComponentTeamService,
-			"user_id", userID,
-			"team_id", team.ID,
-			"error", fmt.Sprintf("%+v", err),
-		).Error("Failed to create team member")
-		return nil, fmt.Errorf("failed to create team member: %w", err)
 	}
 
 	// Update user's default_team_id
@@ -150,15 +158,21 @@ func (s *TeamService) CreateTeam(
 		slug = makeSlugUnique(ctx, s.teamRepo, userID, slug)
 	}
 
+	organizationID, err := s.organizationForNewTeam(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	now := time.Now()
 	team := &models.Team{
-		OwnerID:     userID,
-		Name:        req.Name,
-		Slug:        slug,
-		Description: req.Description,
-		IsPersonal:  false, // Manually created teams are not personal workspaces
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		OrganizationID: organizationID,
+		OwnerID:        userID,
+		Name:           req.Name,
+		Slug:           slug,
+		Description:    req.Description,
+		IsPersonal:     false, // Manually created teams are not personal workspaces
+		CreatedAt:      now,
+		UpdatedAt:      now,
 	}
 
 	if err := s.teamRepo.Create(ctx, team); err != nil {
@@ -169,25 +183,6 @@ func (s *TeamService) CreateTeam(
 			"error", fmt.Sprintf("%+v", err),
 		).Error("Failed to create team")
 		return nil, fmt.Errorf("failed to create team: %w", err)
-	}
-
-	// Add owner to team_members table
-	member := &models.TeamMember{
-		TeamID:    team.ID,
-		UserID:    userID,
-		Role:      models.TeamMemberRoleOwner,
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
-	if err := s.teamMemberRepo.Create(ctx, member); err != nil {
-		s.logger.With(
-			"service", logServiceVibeXPAPI,
-			"component", logComponentTeamService,
-			"user_id", userID,
-			"team_id", team.ID,
-			"error", fmt.Sprintf("%+v", err),
-		).Error("Failed to create team member")
-		return nil, fmt.Errorf("failed to create team member: %w", err)
 	}
 
 	s.logger.With(

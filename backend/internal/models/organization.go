@@ -1,0 +1,67 @@
+package models
+
+import (
+	"encoding/json"
+	"time"
+)
+
+// OrganizationStatus is the lifecycle state of an organization.
+type OrganizationStatus string
+
+const (
+	// OrganizationStatusActive is the normal state.
+	OrganizationStatusActive OrganizationStatus = "active"
+	// OrganizationStatusSuspended blocks access to every team of the organization.
+	OrganizationStatusSuspended OrganizationStatus = "suspended"
+)
+
+// OrganizationRole is a user's role in an organization. It is separate from the
+// role the user has in any of the organization's teams (TeamMemberRole).
+type OrganizationRole string
+
+const (
+	// OrganizationRoleOwner is the highest organization role.
+	OrganizationRoleOwner OrganizationRole = "owner"
+	// OrganizationRoleAdmin administers the organization.
+	OrganizationRoleAdmin OrganizationRole = "admin"
+	// OrganizationRoleMember belongs to the organization without administering it.
+	OrganizationRoleMember OrganizationRole = "member"
+)
+
+// Organization is the tenancy level above teams. Every team belongs to exactly
+// one, and an instance holds exactly one (IsDefault) for now.
+type Organization struct {
+	ID        string             `json:"id" db:"id"`
+	Name      string             `json:"name" db:"name"`
+	Slug      string             `json:"slug" db:"slug"`
+	Status    OrganizationStatus `json:"status" db:"status"`
+	IsDefault bool               `json:"is_default" db:"is_default"`
+	// AllowTeamOverrides records which organization-owned settings a team may
+	// override, as a JSON object keyed by setting name.
+	AllowTeamOverrides json.RawMessage `json:"allow_team_overrides" db:"allow_team_overrides"`
+	// CreatedBy is nil for the organization the migration created. It has no
+	// foreign key, so the user may no longer exist.
+	CreatedBy *string   `json:"created_by" db:"created_by"`
+	CreatedAt time.Time `json:"created_at" db:"created_at"`
+	UpdatedAt time.Time `json:"updated_at" db:"updated_at"`
+}
+
+// OrganizationMember is a user's membership in an organization.
+type OrganizationMember struct {
+	OrganizationID string           `json:"organization_id" db:"organization_id"`
+	UserID         string           `json:"user_id" db:"user_id"`
+	Role           OrganizationRole `json:"role" db:"role"`
+	DefaultTeamID  *string          `json:"default_team_id" db:"default_team_id"`
+	// RemovedAt is set when the member was removed. The repository's lookups
+	// return active memberships only.
+	RemovedAt  *time.Time `json:"removed_at" db:"removed_at"`
+	PurgeAfter *time.Time `json:"purge_after" db:"purge_after"`
+	CreatedAt  time.Time  `json:"created_at" db:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at" db:"updated_at"`
+}
+
+// UserOrganization is an organization together with the role one user has in it.
+type UserOrganization struct {
+	Organization
+	Role OrganizationRole `json:"role"`
+}

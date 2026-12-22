@@ -218,7 +218,7 @@ func TestIntegrationStatusManagement_EachWriteStoresExactlyOneAuditRow(t *testin
 	ctx := context.Background()
 	f := newTeamStatusesFixture(t, integrationDB.DB)
 	_, err := integrationDB.Exec(
-		"INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)",
+		"INSERT INTO team_members (team_id, user_id, role, organization_id) VALUES ($1, $2, $3, (SELECT organization_id FROM teams WHERE id = $1))",
 		f.teamID, f.userID, models.TeamMemberRoleOwner)
 	require.NoError(t, err)
 

@@ -39,7 +39,7 @@ func newIntegrationLockService() *services.ResourceLockService {
 func insertLockTeamMember(t *testing.T, teamID, userID string, role models.TeamMemberRole) {
 	t.Helper()
 	_, err := integrationDB.ExecContext(context.Background(),
-		"INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)", teamID, userID, string(role))
+		"INSERT INTO team_members (team_id, user_id, role, organization_id) VALUES ($1, $2, $3, (SELECT organization_id FROM teams WHERE id = $1))", teamID, userID, string(role))
 	require.NoError(t, err)
 }
 

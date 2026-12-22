@@ -249,12 +249,25 @@ func (r *TeamInvitationRepository) Accept(
 		return repositories.ErrTeamInvitationNotPending
 	}
 
+	// The organization membership comes first: team_members requires it. An
+	// existing membership keeps its role; a removed one is restored as a member.
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO organization_members (organization_id, user_id, role)
+		SELECT organization_id, $2, $3 FROM teams WHERE id = $1
+		ON CONFLICT (organization_id, user_id) DO UPDATE
+		SET (role, removed_at, purge_after, updated_at) = (EXCLUDED.role, NULL, NULL, NOW())
+		WHERE organization_members.removed_at IS NOT NULL`,
+		member.TeamID, member.UserID, models.OrganizationRoleMember)
+	if err != nil {
+		return fmt.Errorf("failed to create organization member: %w", err)
+	}
+
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO team_members (team_id, user_id, role, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, created_at, updated_at`,
+		INSERT INTO team_members (team_id, organization_id, user_id, role, created_at, updated_at)
+		SELECT id, organization_id, $2, $3, $4, $5 FROM teams WHERE id = $1
+		RETURNING id, organization_id, created_at, updated_at`,
 		member.TeamID, member.UserID, member.Role, member.CreatedAt, member.UpdatedAt,
-	).Scan(&member.ID, &member.CreatedAt, &member.UpdatedAt)
+	).Scan(&member.ID, &member.OrganizationID, &member.CreatedAt, &member.UpdatedAt)
 	if pqErr := uniqueViolation(err); pqErr != nil && pqErr.Constraint == "team_members_unique" {
 		return repositories.ErrTeamMemberExists
 	}

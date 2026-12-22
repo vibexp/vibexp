@@ -46,13 +46,14 @@ func TestTeamRepository_Create(t *testing.T) {
 		{
 			name: "successful create",
 			team: &models.Team{
-				OwnerID:     "user-123",
-				Name:        "Private Workspace",
-				Slug:        "private-workspace",
-				Description: "Your personal workspace for individual projects and resources",
-				IsPersonal:  true,
-				CreatedAt:   now,
-				UpdatedAt:   now,
+				OrganizationID: "org-1",
+				OwnerID:        "user-123",
+				Name:           "Private Workspace",
+				Slug:           "private-workspace",
+				Description:    "Your personal workspace for individual projects and resources",
+				IsPersonal:     true,
+				CreatedAt:      now,
+				UpdatedAt:      now,
 			},
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{"id", "is_personal", "created_at", "updated_at"}).
@@ -60,6 +61,7 @@ func TestTeamRepository_Create(t *testing.T) {
 
 				mock.ExpectQuery(`INSERT INTO teams`).
 					WithArgs(
+						"org-1",
 						"user-123",
 						"Private Workspace",
 						"private-workspace",
@@ -67,6 +69,7 @@ func TestTeamRepository_Create(t *testing.T) {
 						true, // is_personal
 						sqlmock.AnyArg(),
 						sqlmock.AnyArg(),
+						models.TeamMemberRoleOwner,
 					).
 					WillReturnRows(rows)
 			},
@@ -75,17 +78,19 @@ func TestTeamRepository_Create(t *testing.T) {
 		{
 			name: "database error",
 			team: &models.Team{
-				OwnerID:     "user-error",
-				Name:        "Error Team",
-				Slug:        "error-team",
-				Description: "Team that errors",
-				IsPersonal:  false,
-				CreatedAt:   now,
-				UpdatedAt:   now,
+				OrganizationID: "org-1",
+				OwnerID:        "user-error",
+				Name:           "Error Team",
+				Slug:           "error-team",
+				Description:    "Team that errors",
+				IsPersonal:     false,
+				CreatedAt:      now,
+				UpdatedAt:      now,
 			},
 			setupMock: func() {
 				mock.ExpectQuery(`INSERT INTO teams`).
-					WithArgs("user-error", "Error Team", "error-team", "Team that errors", false, sqlmock.AnyArg(), sqlmock.AnyArg()).
+					WithArgs("org-1", "user-error", "Error Team", "error-team", "Team that errors", false,
+						sqlmock.AnyArg(), sqlmock.AnyArg(), models.TeamMemberRoleOwner).
 					WillReturnError(sql.ErrConnDone)
 			},
 			expectErr: true,
@@ -135,9 +140,10 @@ func TestTeamRepository_GetByID(t *testing.T) {
 			teamID: "team-123",
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
-					"id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
+					"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
 				}).AddRow(
 					"team-123",
+					"org-1",
 					"user-123",
 					"Private Workspace",
 					"private-workspace",
@@ -147,7 +153,7 @@ func TestTeamRepository_GetByID(t *testing.T) {
 					now,
 				)
 
-				mock.ExpectQuery(`SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
+				mock.ExpectQuery(`SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
 					WithArgs("team-123").
 					WillReturnRows(rows)
 			},
@@ -166,7 +172,7 @@ func TestTeamRepository_GetByID(t *testing.T) {
 			name:   "not found returns error",
 			teamID: "team-notfound",
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
+				mock.ExpectQuery(`SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
 					WithArgs("team-notfound").
 					WillReturnError(sql.ErrNoRows)
 			},
@@ -177,7 +183,7 @@ func TestTeamRepository_GetByID(t *testing.T) {
 			name:   "database error",
 			teamID: "team-error",
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
+				mock.ExpectQuery(`SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
 					WithArgs("team-error").
 					WillReturnError(sql.ErrConnDone)
 			},
@@ -234,9 +240,10 @@ func TestTeamRepository_GetByOwnerID(t *testing.T) {
 			ownerID: "user-123",
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
-					"id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
+					"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
 				}).AddRow(
 					"team-123",
+					"org-1",
 					"user-123",
 					"Private Workspace",
 					"private-workspace",
@@ -246,7 +253,7 @@ func TestTeamRepository_GetByOwnerID(t *testing.T) {
 					now,
 				)
 
-				mock.ExpectQuery(`SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
+				mock.ExpectQuery(`SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
 					WithArgs("user-123").
 					WillReturnRows(rows)
 			},
@@ -262,7 +269,7 @@ func TestTeamRepository_GetByOwnerID(t *testing.T) {
 			name:    "not found returns error",
 			ownerID: "user-notfound",
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
+				mock.ExpectQuery(`SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
 					WithArgs("user-notfound").
 					WillReturnError(sql.ErrNoRows)
 			},
@@ -273,7 +280,7 @@ func TestTeamRepository_GetByOwnerID(t *testing.T) {
 			name:    "database error",
 			ownerID: "user-error",
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
+				mock.ExpectQuery(`SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
 					WithArgs("user-error").
 					WillReturnError(sql.ErrConnDone)
 			},
@@ -332,9 +339,10 @@ func TestTeamRepository_GetByOwnerAndSlug(t *testing.T) {
 			slug:    "private-workspace",
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
-					"id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
+					"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
 				}).AddRow(
 					"team-123",
+					"org-1",
 					"user-123",
 					"Private Workspace",
 					"private-workspace",
@@ -344,7 +352,7 @@ func TestTeamRepository_GetByOwnerAndSlug(t *testing.T) {
 					now,
 				)
 
-				mock.ExpectQuery(`SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
+				mock.ExpectQuery(`SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
 					WithArgs("user-123", "private-workspace").
 					WillReturnRows(rows)
 			},
@@ -362,7 +370,7 @@ func TestTeamRepository_GetByOwnerAndSlug(t *testing.T) {
 			ownerID: "user-123",
 			slug:    "nonexistent",
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
+				mock.ExpectQuery(`SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
 					WithArgs("user-123", "nonexistent").
 					WillReturnError(sql.ErrNoRows)
 			},
@@ -374,7 +382,7 @@ func TestTeamRepository_GetByOwnerAndSlug(t *testing.T) {
 			ownerID: "user-error",
 			slug:    "error-slug",
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
+				mock.ExpectQuery(`SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at`).
 					WithArgs("user-error", "error-slug").
 					WillReturnError(sql.ErrConnDone)
 			},
@@ -709,11 +717,11 @@ func TestTeamRepository_ListByOwnerID(t *testing.T) {
 
 				// List query
 				rows := sqlmock.NewRows([]string{
-					"id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
+					"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
 				}).AddRow(
-					"team-1", "user-123", "Team 1", "team-1", "Description 1", false, now, now,
+					"team-1", "org-1", "user-123", "Team 1", "team-1", "Description 1", false, now, now,
 				).AddRow(
-					"team-2", "user-123", "Team 2", "team-2", "Description 2", true, now, now,
+					"team-2", "org-1", "user-123", "Team 2", "team-2", "Description 2", true, now, now,
 				)
 
 				mock.ExpectQuery(`SELECT .+ FROM teams WHERE owner_id`).
@@ -736,7 +744,7 @@ func TestTeamRepository_ListByOwnerID(t *testing.T) {
 					WillReturnRows(countRows)
 
 				rows := sqlmock.NewRows([]string{
-					"id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
+					"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
 				})
 
 				mock.ExpectQuery(`SELECT .+ FROM teams WHERE owner_id`).
@@ -837,16 +845,16 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 
 				// List query - uses EXISTS subquery, no DISTINCT needed
 				rows := sqlmock.NewRows([]string{
-					"id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
+					"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
 				}).AddRow(
-					"team-1", "user-123", "Owned Team", "owned-team", "Team owned by user", true, now, now,
+					"team-1", "org-1", "user-123", "Owned Team", "owned-team", "Team owned by user", true, now, now,
 				).AddRow(
-					"team-2", "user-456", "Member Team 1", "member-team-1", "Team where user is member", false, now, now,
+					"team-2", "org-1", "user-456", "Member Team 1", "member-team-1", "Team where user is member", false, now, now,
 				).AddRow(
-					"team-3", "user-789", "Member Team 2", "member-team-2", "Another team", false, now, now,
+					"team-3", "org-1", "user-789", "Member Team 2", "member-team-2", "Another team", false, now, now,
 				)
 
-				mock.ExpectQuery(`SELECT t.id, t.owner_id, t.name, t.slug`).
+				mock.ExpectQuery(`SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug`).
 					WithArgs("user-123", 10, 0).
 					WillReturnRows(rows)
 			},
@@ -866,10 +874,10 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 					WillReturnRows(countRows)
 
 				rows := sqlmock.NewRows([]string{
-					"id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
+					"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
 				})
 
-				mock.ExpectQuery(`SELECT t.id, t.owner_id, t.name, t.slug`).
+				mock.ExpectQuery(`SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug`).
 					WithArgs("user-empty", 10, 0).
 					WillReturnRows(rows)
 			},
@@ -902,7 +910,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 					WithArgs("user-listerror").
 					WillReturnRows(countRows)
 
-				mock.ExpectQuery(`SELECT t.id, t.owner_id, t.name, t.slug`).
+				mock.ExpectQuery(`SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug`).
 					WithArgs("user-listerror", 10, 0).
 					WillReturnError(sql.ErrConnDone)
 			},
@@ -922,12 +930,12 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 					WillReturnRows(countRows)
 
 				rows := sqlmock.NewRows([]string{
-					"id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
+					"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
 				}).AddRow(
-					"team-11", "user-123", "Team 11", "team-11", "Description", false, now, now,
+					"team-11", "org-1", "user-123", "Team 11", "team-11", "Description", false, now, now,
 				)
 
-				mock.ExpectQuery(`SELECT t.id, t.owner_id, t.name, t.slug`).
+				mock.ExpectQuery(`SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug`).
 					WithArgs("user-123", 10, 10).
 					WillReturnRows(rows)
 			},
@@ -977,14 +985,14 @@ func TestTeamRepository_ResolveByIdentifier(t *testing.T) {
 	// whether $3 binds, so the fixture has to be parseable for the id arm to bind.
 	const teamUUID = "550e8400-e29b-41d4-a716-446655440000"
 
-	const queryRe = `SELECT t.id, t.owner_id, t.name, t.slug, t.description, t.is_personal, t.created_at, t.updated_at\s+` +
+	const queryRe = `SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal, t.created_at, t.updated_at\s+` +
 		`FROM teams t\s+WHERE \(\(\$3::uuid IS NOT NULL AND t.id = \$3::uuid\) OR t.slug = \$2\)\s+` +
 		`AND \(t.owner_id = \$1\s+OR EXISTS`
 
 	teamRow := func() *sqlmock.Rows {
 		return sqlmock.NewRows([]string{
-			"id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
-		}).AddRow(teamUUID, "user-123", "Acme Team", "acme-team", "desc", false, now, now)
+			"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at",
+		}).AddRow(teamUUID, "org-1", "user-123", "Acme Team", "acme-team", "desc", false, now, now)
 	}
 
 	tests := []struct {
@@ -1112,8 +1120,8 @@ func TestTeamRepository_SearchTeams(t *testing.T) {
 		mock.ExpectBegin()
 		mock.ExpectExec(`set_config`).WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectQuery(`SELECT t.id`).WillReturnRows(sqlmock.NewRows([]string{
-			"id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at", "score",
-		}).AddRow("team-1", "user-1", "Acme", "acme", "desc", false, now, now, 1.0))
+			"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at", "score",
+		}).AddRow("team-1", "org-1", "user-1", "Acme", "acme", "desc", false, now, now, 1.0))
 		mock.ExpectRollback()
 
 		results, err := repo.SearchTeams(ctx, "user-1", "acme", 10)

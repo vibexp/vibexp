@@ -33,7 +33,9 @@ func insertAdminListUser(t *testing.T, token, label string) string {
 	t.Helper()
 	id := uuid.New().String()
 	_, err := integrationDB.ExecContext(context.Background(),
-		"INSERT INTO users (id, email, name) VALUES ($1, $2, $3)",
+		`WITH u AS (INSERT INTO users (id, email, name) VALUES ($1, $2, $3) RETURNING id)
+		 INSERT INTO organization_members (organization_id, user_id)
+		 SELECT o.id, u.id FROM u CROSS JOIN organizations o WHERE o.is_default`,
 		id, token+"-"+label+"@admin-list.test", "Admin List "+label)
 	require.NoError(t, err)
 	return id
@@ -62,7 +64,7 @@ func seedAdminListFixture(t *testing.T) adminListFixture {
 
 	teamA := insertTestTeam(t, f.heavy)
 	teamB := insertTestTeam(t, f.light)
-	membership := "INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)"
+	membership := "INSERT INTO team_members (team_id, user_id, role, organization_id) VALUES ($1, $2, $3, (SELECT organization_id FROM teams WHERE id = $1))"
 	adminListExec(t, membership, teamA, f.heavy, "owner")
 	adminListExec(t, membership, teamB, f.heavy, "member")
 	adminListExec(t, membership, teamB, f.light, "owner")

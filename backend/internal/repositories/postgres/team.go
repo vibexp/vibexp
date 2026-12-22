@@ -28,19 +28,37 @@ func NewTeamRepository(db *database.DB) repositories.TeamRepository {
 	}
 }
 
-// Create creates a new team
+// teamMembersOrganizationMemberFK requires a team member to be a member of the
+// team's organization (migration 025).
+const teamMembersOrganizationMemberFK = "team_members_organization_member_fkey"
+
+// Create implements repositories.TeamRepository: the team and its owner's
+// membership in ONE statement, so no team exists without its owner in it.
 func (r *TeamRepository) Create(ctx context.Context, team *models.Team) error {
+	if team.OrganizationID == "" {
+		return errors.New("failed to create team: organization is required")
+	}
+
 	query := `
-		INSERT INTO teams (owner_id, name, slug, description, is_personal, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-		RETURNING id, is_personal, created_at, updated_at
+		WITH new_team AS (
+			INSERT INTO teams (organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			RETURNING id, organization_id, owner_id, is_personal, created_at, updated_at
+		), owner_membership AS (
+			INSERT INTO team_members (team_id, organization_id, user_id, role, created_at, updated_at)
+			SELECT id, organization_id, owner_id, $9, created_at, updated_at FROM new_team
+		)
+		SELECT id, is_personal, created_at, updated_at FROM new_team
 	`
 
 	err := r.db.QueryRowContext(ctx, query,
-		team.OwnerID, team.Name, team.Slug, team.Description, team.IsPersonal,
-		team.CreatedAt, team.UpdatedAt,
+		team.OrganizationID, team.OwnerID, team.Name, team.Slug, team.Description, team.IsPersonal,
+		team.CreatedAt, team.UpdatedAt, models.TeamMemberRoleOwner,
 	).Scan(&team.ID, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt)
 
+	if isFKViolationOf(err, teamMembersOrganizationMemberFK) {
+		return fmt.Errorf("failed to create team: %w", repositories.ErrOrganizationMemberNotFound)
+	}
 	if err != nil {
 		return fmt.Errorf("failed to create team: %w", err)
 	}
@@ -51,13 +69,13 @@ func (r *TeamRepository) Create(ctx context.Context, team *models.Team) error {
 // GetByID retrieves a team by its ID
 func (r *TeamRepository) GetByID(ctx context.Context, teamID string) (*models.Team, error) {
 	query := `
-		SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at
+		SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at
 		FROM teams WHERE id = $1
 	`
 
 	var team models.Team
 	err := r.db.QueryRowContext(ctx, query, teamID).Scan(
-		&team.ID, &team.OwnerID, &team.Name, &team.Slug,
+		&team.ID, &team.OrganizationID, &team.OwnerID, &team.Name, &team.Slug,
 		&team.Description, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt,
 	)
 
@@ -132,7 +150,7 @@ func scanTeamNameRows(rows interface {
 // GetByOwnerID retrieves the first team owned by a user
 func (r *TeamRepository) GetByOwnerID(ctx context.Context, ownerID string) (*models.Team, error) {
 	query := `
-		SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at
+		SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at
 		FROM teams WHERE owner_id = $1
 		ORDER BY created_at ASC
 		LIMIT 1
@@ -140,7 +158,7 @@ func (r *TeamRepository) GetByOwnerID(ctx context.Context, ownerID string) (*mod
 
 	var team models.Team
 	err := r.db.QueryRowContext(ctx, query, ownerID).Scan(
-		&team.ID, &team.OwnerID, &team.Name, &team.Slug,
+		&team.ID, &team.OrganizationID, &team.OwnerID, &team.Name, &team.Slug,
 		&team.Description, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt,
 	)
 
@@ -154,13 +172,13 @@ func (r *TeamRepository) GetByOwnerID(ctx context.Context, ownerID string) (*mod
 // GetByOwnerAndSlug retrieves a team by owner ID and slug
 func (r *TeamRepository) GetByOwnerAndSlug(ctx context.Context, ownerID, slug string) (*models.Team, error) {
 	query := `
-		SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at
+		SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at
 		FROM teams WHERE owner_id = $1 AND slug = $2
 	`
 
 	var team models.Team
 	err := r.db.QueryRowContext(ctx, query, ownerID, slug).Scan(
-		&team.ID, &team.OwnerID, &team.Name, &team.Slug,
+		&team.ID, &team.OrganizationID, &team.OwnerID, &team.Name, &team.Slug,
 		&team.Description, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt,
 	)
 
@@ -312,7 +330,7 @@ func (r *TeamRepository) ListByOwnerID(
 
 	// Get teams with pagination
 	query := `
-		SELECT id, owner_id, name, slug, description, is_personal, created_at, updated_at
+		SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at
 		FROM teams
 		WHERE owner_id = $1
 		ORDER BY created_at DESC
@@ -329,7 +347,7 @@ func (r *TeamRepository) ListByOwnerID(
 	for rows.Next() {
 		var team models.Team
 		err := rows.Scan(
-			&team.ID, &team.OwnerID, &team.Name, &team.Slug,
+			&team.ID, &team.OrganizationID, &team.OwnerID, &team.Name, &team.Slug,
 			&team.Description, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt,
 		)
 		if err != nil {
@@ -367,7 +385,8 @@ func (r *TeamRepository) ListByUserID(
 	// Get teams with pagination - include teams where user is owner OR member
 	// No DISTINCT needed since EXISTS subqueries eliminate duplicates
 	query := `
-		SELECT t.id, t.owner_id, t.name, t.slug, t.description, t.is_personal, t.created_at, t.updated_at
+		SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal,
+		t.created_at, t.updated_at
 		FROM teams t
 		WHERE t.owner_id = $1
 			OR EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
@@ -385,7 +404,7 @@ func (r *TeamRepository) ListByUserID(
 	for rows.Next() {
 		var team models.Team
 		err := rows.Scan(
-			&team.ID, &team.OwnerID, &team.Name, &team.Slug,
+			&team.ID, &team.OrganizationID, &team.OwnerID, &team.Name, &team.Slug,
 			&team.Description, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt,
 		)
 		if err != nil {
@@ -406,7 +425,8 @@ func (r *TeamRepository) ListByUserID(
 // the exact statement production runs (see ResolveByIdentifier for why each
 // binding is shaped the way it is).
 const resolveTeamByIdentifierQuery = `
-	SELECT t.id, t.owner_id, t.name, t.slug, t.description, t.is_personal, t.created_at, t.updated_at
+	SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal,
+		t.created_at, t.updated_at
 	FROM teams t
 	WHERE (($3::uuid IS NOT NULL AND t.id = $3::uuid) OR t.slug = $2)
 		AND (t.owner_id = $1
@@ -465,7 +485,7 @@ func (r *TeamRepository) ResolveByIdentifier(
 	err := r.db.QueryRowContext(
 		ctx, resolveTeamByIdentifierQuery, userID, identifier, uuidOrNil(identifier),
 	).Scan(
-		&team.ID, &team.OwnerID, &team.Name, &team.Slug,
+		&team.ID, &team.OrganizationID, &team.OwnerID, &team.Name, &team.Slug,
 		&team.Description, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt,
 	)
 	if err != nil {
@@ -653,8 +673,9 @@ func (r *TeamRepository) GetTeamFeedCreationMetrics(
 // the migration-016 index expressions.
 func teamSearchSpec() entitySearchSpec {
 	return entitySearchSpec{
-		table:    "teams t",
-		columns:  "t.id, t.owner_id, t.name, t.slug, t.description, t.is_personal, t.created_at, t.updated_at",
+		table: "teams t",
+		columns: "t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal, " +
+			"t.created_at, t.updated_at",
 		nameExpr: "t.name",
 		bodyExpr: "t.description",
 		slugExpr: "t.slug",
@@ -687,7 +708,7 @@ func (r *TeamRepository) SearchTeams(
 		for rows.Next() {
 			var hit models.TeamSearchResult
 			if err := rows.Scan(
-				&hit.ID, &hit.OwnerID, &hit.Name, &hit.Slug,
+				&hit.ID, &hit.OrganizationID, &hit.OwnerID, &hit.Name, &hit.Slug,
 				&hit.Description, &hit.IsPersonal, &hit.CreatedAt, &hit.UpdatedAt, &hit.Score,
 			); err != nil {
 				return 0, fmt.Errorf("failed to scan team search result: %w", err)

@@ -101,6 +101,7 @@ var ProviderSet = wire.NewSet(
 	providers.ProvideInstanceProviderAdminRepository,
 	providers.ProvideTeamAISummarySettingsRepository,
 	providers.ProvideMetadataCatalogRepository,
+	providers.ProvideOrganizationRepository,
 	providers.ProvideTeamRepository,
 	providers.ProvideTeamMemberRepository,
 	providers.ProvideTeamInvitationRepository,

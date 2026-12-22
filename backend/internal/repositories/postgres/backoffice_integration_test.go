@@ -32,7 +32,9 @@ func insertUserCreatedAt(t *testing.T, createdAt time.Time) string {
 	t.Helper()
 	id := uuid.New().String()
 	_, err := integrationDB.ExecContext(context.Background(),
-		"INSERT INTO users (id, email, name, created_at) VALUES ($1, $2, $3, $4)",
+		`WITH u AS (INSERT INTO users (id, email, name, created_at) VALUES ($1, $2, $3, $4) RETURNING id)
+		 INSERT INTO organization_members (organization_id, user_id)
+		 SELECT o.id, u.id FROM u CROSS JOIN organizations o WHERE o.is_default`,
 		id, id+"@backoffice.test", "Backoffice User "+id[:8], createdAt)
 	require.NoError(t, err)
 	return id

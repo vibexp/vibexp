@@ -22,7 +22,9 @@ import (
 func seedAllowlistImpactUser(t *testing.T, email, status string) {
 	t.Helper()
 	_, err := integrationDB.ExecContext(context.Background(),
-		"INSERT INTO users (id, email, name, status) VALUES ($1, $2, $3, $4)",
+		`WITH u AS (INSERT INTO users (id, email, name, status) VALUES ($1, $2, $3, $4) RETURNING id)
+		 INSERT INTO organization_members (organization_id, user_id)
+		 SELECT o.id, u.id FROM u CROSS JOIN organizations o WHERE o.is_default`,
 		uuid.New().String(), email, "Impact Fixture", status)
 	require.NoError(t, err)
 }
