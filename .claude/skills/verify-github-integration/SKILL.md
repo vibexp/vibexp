@@ -62,7 +62,7 @@ Stop and tell the user exactly what is missing rather than improvising:
   `default_team_id: null` — call it twice and use the second response. Capture
   the session cookie and `default_team_id` (the team for everything below).
 - Mint an API key with the cookie: `POST /api/v1/api-keys` with
-  `{"name":"github-verify","integration_codes":["cli","ai_tools"]}` →
+  `{"name":"github-verify","integration_codes":["cli","mcp_server"]}` →
   `full_key` is the bearer token for all later calls. Do not rely on any
   pre-existing key from the environment; stale keys fail with `AUTH_INVALID`.
 
