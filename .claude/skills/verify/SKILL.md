@@ -89,7 +89,7 @@ user exactly what is missing and how to move forward:
   scenarios (roles, invitations, authz boundaries) are easy: dev-login several
   emails and act as each in turn.
 - **API key**: with the session cookie, `POST /api/v1/api-keys` with
-  `{"name":"verify","integration_codes":["cli","ai_tools"]}` → use the
+  `{"name":"verify","integration_codes":["cli","mcp_server"]}` → use the
   returned `full_key` as `Authorization: Bearer` for everything. Mint fresh —
   keys from previous databases fail with `AUTH_INVALID`.
 - The user id / `default_team_id` from the login response are the team-scoped
