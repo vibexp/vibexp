@@ -55,7 +55,7 @@ func newInviteFixture(t *testing.T, allowedEmails []string) *inviteFixture {
 		TeamMemberRepo: members,
 		UserRepo:       f.users,
 		EmailService:   f.email,
-		Authz:          NewAuthorizationService(members, nil),
+		Authz:          NewAuthorizationService(NewTeamAccessResolver(members), nil),
 		Allowlist:      newStaticAllowlistResolver(logger, allowedEmails),
 		Cfg:            &config.Config{},
 		Logger:         logger,

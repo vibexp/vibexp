@@ -1374,6 +1374,10 @@ func (c *feedCrossTeamRouterContainer) APIKeyService() services.APIKeyServiceInt
 	return c.apiKeySvc
 }
 
+func (c *feedCrossTeamRouterContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: c.teamSvc}
+}
+
 func (c *feedCrossTeamRouterContainer) TeamService() services.TeamServiceInterface {
 	return c.teamSvc
 }

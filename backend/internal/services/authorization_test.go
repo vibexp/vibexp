@@ -23,7 +23,7 @@ const (
 
 func createTestAuthorizationService(teamMemberRepo *mocks.MockTeamMemberRepository) *AuthorizationService {
 	logger, _ := logtest.New()
-	return NewAuthorizationService(teamMemberRepo, logger)
+	return NewAuthorizationService(NewTeamAccessResolver(teamMemberRepo), logger)
 }
 
 // memberWithRole stubs GetByTeamAndUser to report the caller as a team member
@@ -191,7 +191,7 @@ func TestAuthorizationService_CanActOnResource_NonMemberIsDenied(t *testing.T) {
 // TestNewAuthorizationService_NilLoggerDefaults mirrors the constructor
 // contract shared by the other services.
 func TestNewAuthorizationService_NilLoggerDefaults(t *testing.T) {
-	svc := NewAuthorizationService(&mocks.MockTeamMemberRepository{}, nil)
+	svc := NewAuthorizationService(NewTeamAccessResolver(&mocks.MockTeamMemberRepository{}), nil)
 
 	require.NotNil(t, svc)
 	assert.NotNil(t, svc.logger)

@@ -56,7 +56,7 @@ func TestTeamInvitationService_InviteMembers_SingleDuplicate(t *testing.T) {
 		TeamMemberRepo: mockTeamMemberRepo,
 		UserRepo:       mockUserRepo,
 		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(mockTeamMemberRepo, nil),
+		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
 		Cfg:            &config.Config{},
 		Logger:         nil,
 	})
@@ -142,7 +142,7 @@ func TestTeamInvitationService_InviteMembers_MultipleDuplicates(t *testing.T) {
 		TeamMemberRepo: mockTeamMemberRepo,
 		UserRepo:       mockUserRepo,
 		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(mockTeamMemberRepo, nil),
+		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
 		Cfg:            &config.Config{},
 		Logger:         nil,
 	})
@@ -259,7 +259,7 @@ func TestTeamInvitationService_InviteMembers_NoDuplicatesSuccess(t *testing.T) {
 		TeamMemberRepo: mockTeamMemberRepo,
 		UserRepo:       mockUserRepo,
 		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(mockTeamMemberRepo, nil),
+		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
 		Cfg:            &config.Config{},
 		Logger:         nil,
 	})
@@ -344,7 +344,7 @@ func TestTeamInvitationService_InviteMembers_PendingInvitationExists(t *testing.
 		TeamMemberRepo: mockTeamMemberRepo,
 		UserRepo:       mockUserRepo,
 		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(mockTeamMemberRepo, nil),
+		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
 		Cfg:            &config.Config{},
 		Logger:         nil,
 	})
@@ -423,7 +423,7 @@ func TestTeamInvitationService_InviteMembers_NoPermission(t *testing.T) {
 		TeamMemberRepo: mockTeamMemberRepo,
 		UserRepo:       mockUserRepo,
 		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(mockTeamMemberRepo, nil),
+		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
 		Cfg:            &config.Config{},
 		Logger:         nil,
 	})
@@ -482,7 +482,7 @@ func TestTeamInvitationService_InviteMembers_PersonalWorkspace(t *testing.T) {
 		TeamMemberRepo: mockTeamMemberRepo,
 		UserRepo:       mockUserRepo,
 		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(mockTeamMemberRepo, nil),
+		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
 		Cfg:            &config.Config{},
 		Logger:         nil,
 	})
@@ -548,7 +548,7 @@ func TestTeamInvitationService_InviteMembers_NonPersonalWorkspace(t *testing.T) 
 		TeamMemberRepo: mockTeamMemberRepo,
 		UserRepo:       mockUserRepo,
 		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(mockTeamMemberRepo, nil),
+		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
 		Cfg:            &config.Config{},
 		Logger:         nil,
 	})
@@ -654,7 +654,7 @@ func newInviterNameTestMocks() (*TeamInvitationService, *inviterNameTestMocks) {
 		TeamMemberRepo: m.teamMemberRepo,
 		UserRepo:       m.userRepo,
 		EmailService:   m.emailService,
-		Authz:          NewAuthorizationService(m.teamMemberRepo, nil),
+		Authz:          NewAuthorizationService(NewTeamAccessResolver(m.teamMemberRepo), nil),
 		Cfg:            &config.Config{},
 		Logger:         nil,
 	})

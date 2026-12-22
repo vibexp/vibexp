@@ -672,7 +672,10 @@ type TestContainer struct {
 	MetadataCatalogMock       services.MetadataCatalogServiceInterface
 	StatusCatalogMock         services.StatusCatalogServiceInterface
 	TeamRepositoryMock        repositories.TeamRepository
-	ProjectRepositoryMock     repositories.ProjectRepository
+	// TeamAccessMock is set by tests that also wire a real AuthorizationService:
+	// both must resolve membership from the same place. Nil admits every user.
+	TeamAccessMock        services.TeamAccessResolver
+	ProjectRepositoryMock repositories.ProjectRepository
 }
 
 // ProjectRepository returns the configured project-repository mock, used by the
@@ -744,6 +747,13 @@ func (tc *TestContainer) AuthService() services.AuthServiceInterface {
 		return tc.AuthServiceMock
 	}
 	return nil
+}
+
+func (tc *TestContainer) TeamAccessResolver() services.TeamAccessResolver {
+	if tc.TeamAccessMock != nil {
+		return tc.TeamAccessMock
+	}
+	return mcpTeamAccess{}
 }
 
 func (tc *TestContainer) TeamService() services.TeamServiceInterface {

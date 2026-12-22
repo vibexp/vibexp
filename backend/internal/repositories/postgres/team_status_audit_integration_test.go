@@ -224,7 +224,7 @@ func TestIntegrationStatusManagement_EachWriteStoresExactlyOneAuditRow(t *testin
 
 	logger := slog.New(slog.DiscardHandler)
 	statuses := NewTeamStatusRepository(integrationDB)
-	authorizer := services.NewAuthorizationService(NewTeamMemberRepository(integrationDB), logger)
+	authorizer := services.NewAuthorizationService(services.NewTeamAccessResolver(NewTeamMemberRepository(integrationDB)), logger)
 	audit := services.NewTeamSettingsAuditService(
 		NewTeamSettingsAuditRepository(integrationDB), authorizer,
 		NewUserRepository(integrationDB), NewTeamRepository(integrationDB), logger)

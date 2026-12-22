@@ -10,6 +10,7 @@ import (
 	"github.com/go-playground/validator/v10"
 
 	apierrors "github.com/vibexp/vibexp/internal/errors"
+	"github.com/vibexp/vibexp/internal/services"
 )
 
 // handlerErrorParams bundles the log and response fields for logHandlerError,
@@ -48,23 +49,26 @@ func (s *Server) logHandlerError(w http.ResponseWriter, p handlerErrorParams) {
 // handler file, so removing a single feature never strands the shared singleton.
 var validate = validator.New()
 
-// validateTeamAccess validates that a user has access to a specific team
-// This function should be used for single-resource operations where team_id is provided
-// Returns error with generic message to prevent team enumeration attacks
+// errTeamAccessDenied is the one answer for every refusal: not a member, no such
+// team, suspended organization and failed lookup must look the same to a client,
+// or team ids could be probed.
+var errTeamAccessDenied = errors.New("access denied")
+
+// resolveTeamAccess resolves the user's access to a team, returning
+// errTeamAccessDenied unless they are a member.
+func (s *Server) resolveTeamAccess(ctx context.Context, userID, teamID string) (services.TeamAccess, error) {
+	access, err := s.container.TeamAccessResolver().ResolveTeamAccess(ctx, userID, teamID)
+	if err != nil || !access.IsMember() {
+		return services.TeamAccess{}, errTeamAccessDenied
+	}
+	return access, nil
+}
+
+// validateTeamAccess is resolveTeamAccess for handlers that authorize a team
+// themselves because teamValidationMiddleware cannot be mounted on their route.
 func (s *Server) validateTeamAccess(ctx context.Context, userID, teamID string) error {
-	// Validate team membership
-	isMember, err := s.container.TeamService().IsUserMemberOfTeam(ctx, userID, teamID)
-	if err != nil {
-		// Generic error message to prevent information leakage
-		return fmt.Errorf("access denied")
-	}
-
-	if !isMember {
-		// Generic error message - don't distinguish between "not a member" vs "team doesn't exist"
-		return fmt.Errorf("access denied")
-	}
-
-	return nil
+	_, err := s.resolveTeamAccess(ctx, userID, teamID)
+	return err
 }
 
 // PaginationParams holds validated pagination parameters

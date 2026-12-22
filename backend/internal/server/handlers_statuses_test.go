@@ -460,7 +460,7 @@ func TestStatusesWrites_RoleMatrixThroughTheRealServices(t *testing.T) {
 		members.EXPECT().GetByTeamAndUser(mock.Anything, testStatusesTeamID, testStatusesUserID).
 			Return(&models.TeamMember{Role: role}, nil)
 
-		authorizer := services.NewAuthorizationService(members, logger)
+		authorizer := services.NewAuthorizationService(services.NewTeamAccessResolver(members), logger)
 		audit := services.NewTeamSettingsAuditService(repomocks.NewMockTeamSettingsAuditRepository(t), authorizer,
 			repomocks.NewMockUserRepository(t), repomocks.NewMockTeamRepository(t), logger)
 		svc := services.NewStatusManagementService(

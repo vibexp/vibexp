@@ -66,6 +66,10 @@ type teamAuthzContainer struct {
 	teamSvc services.TeamServiceInterface
 }
 
+func (c *teamAuthzContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: c.teamSvc}
+}
+
 func (c *teamAuthzContainer) TeamService() services.TeamServiceInterface { return c.teamSvc }
 
 // newTeamAuthzServer routes the three team-scoped mutating endpoints at a

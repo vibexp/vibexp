@@ -44,6 +44,10 @@ func (m *MockTeamContainer) ProjectService() services.ProjectServiceInterface {
 	return m.projectService
 }
 
+func (m *MockTeamContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: m.teamService}
+}
+
 func (m *MockTeamContainer) TeamService() services.TeamServiceInterface {
 	return m.teamService
 }

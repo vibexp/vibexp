@@ -182,6 +182,10 @@ func (c *GitHubTestContainer) AdminService() services.AdminServiceInterface     
 func (c *GitHubTestContainer) EmbeddingBackfillService() services.EmbeddingBackfiller {
 	return nil
 }
+func (c *GitHubTestContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return nil
+}
+
 func (c *GitHubTestContainer) TeamService() services.TeamServiceInterface             { return nil }
 func (c *GitHubTestContainer) TeamInvitationService() *services.TeamInvitationService { return nil }
 func (c *GitHubTestContainer) ProjectService() services.ProjectServiceInterface       { return nil }

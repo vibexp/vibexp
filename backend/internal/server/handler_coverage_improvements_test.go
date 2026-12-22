@@ -60,6 +60,10 @@ func (c *CoverageTestContainer) AgentInvocationService() services.AgentInvocatio
 func (c *CoverageTestContainer) MemoryService() services.MemoryServiceInterface {
 	return c.memoryService
 }
+func (c *CoverageTestContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: c.teamService}
+}
+
 func (c *CoverageTestContainer) TeamService() services.TeamServiceInterface { return c.teamService }
 func (c *CoverageTestContainer) AuthService() services.AuthServiceInterface { return c.authService }
 func (c *CoverageTestContainer) EmbeddingProviderService() services.EmbeddingProviderServiceInterface {

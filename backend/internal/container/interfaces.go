@@ -177,6 +177,7 @@ type Container interface {
 	EmbeddingStatusService() services.EmbeddingCoverageGetter
 	UserPreferencesService() services.UserPreferencesServiceInterface
 	AuthorizationService() services.AuthorizationServiceInterface
+	TeamAccessResolver() services.TeamAccessResolver
 	TeamService() services.TeamServiceInterface
 	TeamInvitationService() *services.TeamInvitationService
 	ProjectService() services.ProjectServiceInterface

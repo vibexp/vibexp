@@ -69,7 +69,7 @@ func newIntegrationProjectService() *services.ProjectService {
 	logger := slog.New(slog.DiscardHandler)
 	return services.NewProjectService(
 		NewProjectRepository(integrationDB), nil,
-		services.NewAuthorizationService(NewTeamMemberRepository(integrationDB), logger), nil, logger,
+		services.NewAuthorizationService(services.NewTeamAccessResolver(NewTeamMemberRepository(integrationDB)), logger), nil, logger,
 	)
 }
 

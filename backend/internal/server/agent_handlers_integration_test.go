@@ -53,6 +53,10 @@ func (m *MockAgentContainer) AgentInvocationService() services.AgentInvocationSe
 	return m.agentInvocationService
 }
 
+func (m *MockAgentContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: m.teamService}
+}
+
 func (m *MockAgentContainer) TeamService() services.TeamServiceInterface {
 	return m.teamService
 }

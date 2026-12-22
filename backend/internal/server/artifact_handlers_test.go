@@ -666,6 +666,10 @@ func (m *MockArtifactContainer) ActivityService() activities.ActivityService {
 }
 
 // Implement all other container methods
+func (m *MockArtifactContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: m.TeamServiceMock}
+}
+
 func (m *MockArtifactContainer) TeamService() services.TeamServiceInterface {
 	return m.TeamServiceMock
 }

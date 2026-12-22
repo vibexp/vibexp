@@ -52,7 +52,7 @@ func newLockHarness(t *testing.T) *lockHarness {
 		Blueprints: h.blueprints,
 		Artifacts:  h.artifacts,
 		Events:     h.events,
-		Authorizer: NewAuthorizationService(h.members, logger),
+		Authorizer: NewAuthorizationService(NewTeamAccessResolver(h.members), logger),
 		Logger:     logger,
 	})
 	return h

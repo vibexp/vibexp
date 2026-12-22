@@ -69,6 +69,10 @@ func (m *MockPromptContainer) AuthService() services.AuthServiceInterface {
 	return m.authService
 }
 
+func (m *MockPromptContainer) TeamAccessResolver() services.TeamAccessResolver {
+	return teamServiceAccess{teams: m.teamService}
+}
+
 func (m *MockPromptContainer) TeamService() services.TeamServiceInterface {
 	return m.teamService
 }
