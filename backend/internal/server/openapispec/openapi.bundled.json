@@ -14192,6 +14192,449 @@
         ]
       }
     },
+    "/api/v1/organizations/{organization_id}/invitations": {
+      "get": {
+        "summary": "List pending organization invitations",
+        "description": "Requires `org.member.invite`. Returns the pending invitations, newest\nfirst. One past its `expires_at` stays listed: it cannot be accepted until\nit is resent.\n",
+        "operationId": "listOrganizationInvitations",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "1-based page number",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Items per page",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of pending invitations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationInvitationListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id or paging parameter",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not manage invitations",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "post": {
+        "summary": "Invite people to an organization",
+        "description": "Requires `org.member.invite`. Creates one invitation per address and emails\nit. The whole request is refused, creating nothing, when an address belongs\nto a member or is not permitted by the access allowlist, or when an\nassigned team is not a shared team of this organization. An address with a\npending invitation is left alone and returned in `already_invited`.\nAn expired invitation is replaced by the new one.\n",
+        "operationId": "createOrganizationInvitations",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrganizationInvitationsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The invitations created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateOrganizationInvitationsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, an address the access allowlist does not permit (field code `email_not_allowed`), or an unusable team (field code `invalid_team`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not manage invitations",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Some addresses already belong to members (listed in `duplicate_emails`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/invitations/{invitation_id}": {
+      "delete": {
+        "summary": "Revoke an organization invitation",
+        "description": "Requires `org.member.invite`. The link in the invitation stops working.",
+        "operationId": "revokeOrganizationInvitation",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "description": "Invitation identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The invitation was revoked"
+          },
+          "400": {
+            "description": "Invalid id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not manage invitations",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such invitation or organization, or the caller is not a member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The invitation was already accepted, rejected or revoked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/invitations/{invitation_id}/resend": {
+      "post": {
+        "summary": "Resend an organization invitation",
+        "description": "Requires `org.member.invite`. Emails a pending invitation again and gives it\na new expiry date. The invitation and its link stay the same. The address is\nchecked again, as when inviting.\n",
+        "operationId": "resendOrganizationInvitation",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "description": "Invitation identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The invitation with its new expiry date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationInvitation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id, or the access allowlist no longer permits the address (field code `email_not_allowed`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not manage invitations",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such invitation or organization, or the caller is not a member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The invitation is no longer pending, or the address now belongs to a member (listed in `duplicate_emails`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
     "/api/v1/teams/{id}/members/{userId}/role": {
       "patch": {
         "summary": "Change a team member's role",
@@ -42221,6 +42664,194 @@
           }
         }
       },
+      "OrganizationInvitationRole": {
+        "type": "string",
+        "description": "The organization role an invitation gives. Nobody is invited as an owner.",
+        "enum": [
+          "admin",
+          "member"
+        ],
+        "example": "member"
+      },
+      "OrganizationTeamAssignment": {
+        "type": "object",
+        "description": "A team the invitee joins on acceptance, and their role in it.",
+        "required": [
+          "team_id",
+          "role"
+        ],
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "7b0c5a7e-6f0e-4f43-9a53-0f3c1f4f1a10"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "member"
+            ],
+            "example": "member"
+          }
+        }
+      },
+      "OrganizationInvitation": {
+        "type": "object",
+        "required": [
+          "id",
+          "organization_id",
+          "inviter_id",
+          "invitee_email",
+          "role",
+          "team_assignments",
+          "token",
+          "status",
+          "expires_at",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "inviter_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "User ID of the person who sent the invitation"
+          },
+          "invitee_email": {
+            "type": "string",
+            "format": "email",
+            "example": "invitee@example.com"
+          },
+          "role": {
+            "$ref": "#/components/schemas/OrganizationInvitationRole"
+          },
+          "team_assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationTeamAssignment"
+            }
+          },
+          "token": {
+            "type": "string",
+            "description": "The secret in the invitation link, `/invitations/accept/{token}`, so the\nlink can be shared when the instance sends no email.\n"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "accepted",
+              "rejected",
+              "revoked"
+            ],
+            "example": "pending"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "OrganizationInvitationListResponse": {
+        "type": "object",
+        "required": [
+          "invitations",
+          "total_count",
+          "page",
+          "per_page",
+          "total_pages"
+        ],
+        "properties": {
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationInvitation"
+            }
+          },
+          "total_count": {
+            "type": "integer",
+            "example": 3
+          },
+          "page": {
+            "type": "integer",
+            "example": 1
+          },
+          "per_page": {
+            "type": "integer",
+            "example": 20
+          },
+          "total_pages": {
+            "type": "integer",
+            "example": 1
+          }
+        }
+      },
+      "CreateOrganizationInvitationsRequest": {
+        "type": "object",
+        "required": [
+          "emails",
+          "role"
+        ],
+        "properties": {
+          "emails": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "format": "email",
+              "maxLength": 255
+            },
+            "example": [
+              "invitee@example.com"
+            ]
+          },
+          "role": {
+            "$ref": "#/components/schemas/OrganizationInvitationRole"
+          },
+          "team_assignments": {
+            "type": "array",
+            "maxItems": 50,
+            "description": "Teams every invitee joins on acceptance. Each team at most once.",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationTeamAssignment"
+            }
+          }
+        }
+      },
+      "CreateOrganizationInvitationsResponse": {
+        "type": "object",
+        "required": [
+          "invitations",
+          "already_invited"
+        ],
+        "properties": {
+          "invitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationInvitation"
+            }
+          },
+          "already_invited": {
+            "type": "array",
+            "description": "Addresses left alone because they already have a pending invitation. Resend or revoke that one instead.",
+            "items": {
+              "type": "string",
+              "format": "email"
+            }
+          }
+        }
+      },
       "Team": {
         "type": "object",
         "description": "A team (workspace) in the system. `role`, `permissions` and `member_count` are computed at read time for the requesting user.",
@@ -48463,6 +49094,8 @@
           "team.ownership.transferred",
           "team.settings.updated",
           "organization.member.role_changed",
+          "organization.invite.sent",
+          "organization.invite.revoked",
           "instance.settings.updated",
           "admin.user.created",
           "admin.user.updated",

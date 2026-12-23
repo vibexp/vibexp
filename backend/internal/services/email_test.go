@@ -1026,3 +1026,36 @@ func TestEmailService_EmptyPrivacyURLOmitsTheFooterLink(t *testing.T) {
 	assert.NotContains(t, html, "Privacy Policy")
 	assert.NotContains(t, html, `href="?utm_source`)
 }
+
+func TestSendOrganizationInvitation(t *testing.T) {
+	provider := new(MockEmailProvider)
+	var sent []*external.OutgoingMessage
+	provider.On("SendEmail", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+		sent = append(sent, args.Get(1).(*external.OutgoingMessage))
+	}).Return(nil)
+	resolver := &recordingResolver{sender: &ResolvedEmailSender{Provider: provider, FromAddress: "from@example.com"}}
+	service := NewEmailService(resolver, fixedSiteInfo{},
+		&config.Config{Frontend: config.FrontendConfig{BaseURL: "https://app.example.com/"}})
+	invitation := &models.OrganizationInvitation{
+		InviteeEmail: "new@example.com", Token: "tok", Role: models.OrganizationRoleMember,
+		ExpiresAt: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
+	}
+
+	require.NoError(t, service.SendOrganizationInvitation(t.Context(), invitation, "Acme", "Ada", nil))
+	require.NoError(t, service.SendOrganizationInvitation(t.Context(), invitation, "Acme", "Ada",
+		[]string{"Platform", "Design"}))
+
+	assert.Equal(t, []string{"", ""}, resolver.teamIDs, "sent by the instance, not by a team")
+	require.Len(t, sent, 2)
+	assert.Equal(t, []string{"new@example.com"}, sent[0].Message.GetTo())
+	assert.Contains(t, sent[0].Message.GetSubject(), "join Acme")
+	for i, message := range sent {
+		for _, body := range []string{message.Message.GetHTML(), message.Message.GetText()} {
+			assert.Contains(t, body, "https://app.example.com/invitations/accept/tok")
+			assert.Contains(t, body, "November 1, 2026")
+			for _, team := range []string{"these teams", "Platform", "Design"} {
+				assert.Equal(t, i == 1, strings.Contains(body, team), team)
+			}
+		}
+	}
+}

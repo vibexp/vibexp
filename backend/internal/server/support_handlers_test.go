@@ -556,3 +556,9 @@ func (m *MockContainerForSupport) StatusManagementService() services.StatusManag
 }
 
 func (m *MockContainerForSupport) AttachmentService() services.AttachmentServiceInterface { return nil }
+
+func (m *MockEmailServiceForSupport) SendOrganizationInvitation(
+	context.Context, *models.OrganizationInvitation, string, string, []string,
+) error {
+	return nil
+}

@@ -350,6 +350,33 @@ func (es *EmailService) SendTeamInvitation(
 	return es.sendEmail(ctx, teamID, invitation.InviteeEmail, subject, htmlBody, textBody)
 }
 
+// SendOrganizationInvitation implements EmailServiceInterface.
+func (es *EmailService) SendOrganizationInvitation(
+	ctx context.Context, invitation *models.OrganizationInvitation,
+	organizationName, inviterName string, teamNames []string,
+) error {
+	layout := es.layoutData(ctx)
+	data := struct {
+		emailLayoutData
+		OrganizationName string
+		InviterName      string
+		Role             string
+		TeamNames        []string
+		AcceptURL        string
+		ExpiryDate       string
+	}{
+		emailLayoutData:  layout,
+		OrganizationName: organizationName,
+		InviterName:      inviterName,
+		Role:             string(invitation.Role),
+		TeamNames:        teamNames,
+		AcceptURL:        es.appBaseURL() + "/invitations/accept/" + invitation.Token,
+		ExpiryDate:       invitation.ExpiresAt.Format("January 2, 2006"),
+	}
+	subject := fmt.Sprintf("You have been invited to join %s on %s", organizationName, layout.Brand.DisplayName)
+	return es.sendAccountEmail(ctx, "templates/email/organization-invitation", invitation.InviteeEmail, subject, data)
+}
+
 // renderTemplateFromFS renders an HTML template from the embedded filesystem
 //
 //nolint:unparam // basePath is always the same but keeping parameter for potential future flexibility

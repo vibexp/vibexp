@@ -72,6 +72,56 @@ func (_c *MockEmailServiceInterface_SendNotificationEmail_Call) RunAndReturn(run
 	return _c
 }
 
+// SendOrganizationInvitation provides a mock function with given fields: ctx, invitation, organizationName, inviterName, teamNames
+func (_m *MockEmailServiceInterface) SendOrganizationInvitation(ctx context.Context, invitation *models.OrganizationInvitation, organizationName string, inviterName string, teamNames []string) error {
+	ret := _m.Called(ctx, invitation, organizationName, inviterName, teamNames)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SendOrganizationInvitation")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, *models.OrganizationInvitation, string, string, []string) error); ok {
+		r0 = rf(ctx, invitation, organizationName, inviterName, teamNames)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockEmailServiceInterface_SendOrganizationInvitation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SendOrganizationInvitation'
+type MockEmailServiceInterface_SendOrganizationInvitation_Call struct {
+	*mock.Call
+}
+
+// SendOrganizationInvitation is a helper method to define mock.On call
+//   - ctx context.Context
+//   - invitation *models.OrganizationInvitation
+//   - organizationName string
+//   - inviterName string
+//   - teamNames []string
+func (_e *MockEmailServiceInterface_Expecter) SendOrganizationInvitation(ctx interface{}, invitation interface{}, organizationName interface{}, inviterName interface{}, teamNames interface{}) *MockEmailServiceInterface_SendOrganizationInvitation_Call {
+	return &MockEmailServiceInterface_SendOrganizationInvitation_Call{Call: _e.mock.On("SendOrganizationInvitation", ctx, invitation, organizationName, inviterName, teamNames)}
+}
+
+func (_c *MockEmailServiceInterface_SendOrganizationInvitation_Call) Run(run func(ctx context.Context, invitation *models.OrganizationInvitation, organizationName string, inviterName string, teamNames []string)) *MockEmailServiceInterface_SendOrganizationInvitation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(*models.OrganizationInvitation), args[2].(string), args[3].(string), args[4].([]string))
+	})
+	return _c
+}
+
+func (_c *MockEmailServiceInterface_SendOrganizationInvitation_Call) Return(_a0 error) *MockEmailServiceInterface_SendOrganizationInvitation_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockEmailServiceInterface_SendOrganizationInvitation_Call) RunAndReturn(run func(context.Context, *models.OrganizationInvitation, string, string, []string) error) *MockEmailServiceInterface_SendOrganizationInvitation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SendSupportRequest provides a mock function with given fields: ctx, userName, userEmail, req
 func (_m *MockEmailServiceInterface) SendSupportRequest(ctx context.Context, userName string, userEmail string, req *models.SupportRequest) error {
 	ret := _m.Called(ctx, userName, userEmail, req)

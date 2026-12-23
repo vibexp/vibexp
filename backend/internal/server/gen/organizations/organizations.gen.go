@@ -40,6 +40,48 @@ func (e OrganizationStatus) Valid() bool {
 	}
 }
 
+// Defines values for OrganizationInvitationStatus.
+const (
+	Accepted OrganizationInvitationStatus = "accepted"
+	Pending  OrganizationInvitationStatus = "pending"
+	Rejected OrganizationInvitationStatus = "rejected"
+	Revoked  OrganizationInvitationStatus = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationInvitationStatus enum.
+func (e OrganizationInvitationStatus) Valid() bool {
+	switch e {
+	case Accepted:
+		return true
+	case Pending:
+		return true
+	case Rejected:
+		return true
+	case Revoked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrganizationInvitationRole.
+const (
+	OrganizationInvitationRoleAdmin  OrganizationInvitationRole = "admin"
+	OrganizationInvitationRoleMember OrganizationInvitationRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationInvitationRole enum.
+func (e OrganizationInvitationRole) Valid() bool {
+	switch e {
+	case OrganizationInvitationRoleAdmin:
+		return true
+	case OrganizationInvitationRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrganizationPermission.
 const (
 	OrgAuditRead        OrganizationPermission = "org.audit.read"
@@ -81,23 +123,59 @@ func (e OrganizationPermission) Valid() bool {
 
 // Defines values for OrganizationRole.
 const (
-	Admin  OrganizationRole = "admin"
-	Member OrganizationRole = "member"
-	Owner  OrganizationRole = "owner"
+	OrganizationRoleAdmin  OrganizationRole = "admin"
+	OrganizationRoleMember OrganizationRole = "member"
+	OrganizationRoleOwner  OrganizationRole = "owner"
 )
 
 // Valid indicates whether the value is a known member of the OrganizationRole enum.
 func (e OrganizationRole) Valid() bool {
 	switch e {
-	case Admin:
+	case OrganizationRoleAdmin:
 		return true
-	case Member:
+	case OrganizationRoleMember:
 		return true
-	case Owner:
+	case OrganizationRoleOwner:
 		return true
 	default:
 		return false
 	}
+}
+
+// Defines values for OrganizationTeamAssignmentRole.
+const (
+	Admin  OrganizationTeamAssignmentRole = "admin"
+	Member OrganizationTeamAssignmentRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationTeamAssignmentRole enum.
+func (e OrganizationTeamAssignmentRole) Valid() bool {
+	switch e {
+	case Admin:
+		return true
+	case Member:
+		return true
+	default:
+		return false
+	}
+}
+
+// CreateOrganizationInvitationsRequest defines model for CreateOrganizationInvitationsRequest.
+type CreateOrganizationInvitationsRequest struct {
+	Emails []openapi_types.Email `json:"emails"`
+
+	// Role The organization role an invitation gives. Nobody is invited as an owner.
+	Role OrganizationInvitationRole `json:"role"`
+
+	// TeamAssignments Teams every invitee joins on acceptance. Each team at most once.
+	TeamAssignments *[]OrganizationTeamAssignment `json:"team_assignments,omitempty"`
+}
+
+// CreateOrganizationInvitationsResponse defines model for CreateOrganizationInvitationsResponse.
+type CreateOrganizationInvitationsResponse struct {
+	// AlreadyInvited Addresses left alone because they already have a pending invitation. Resend or revoke that one instead.
+	AlreadyInvited []openapi_types.Email    `json:"already_invited"`
+	Invitations    []OrganizationInvitation `json:"invitations"`
 }
 
 // ErrorResponse RFC 9457 Problem Details for HTTP APIs
@@ -154,6 +232,42 @@ type Organization struct {
 
 // OrganizationStatus A suspended organization blocks access to all of its teams.
 type OrganizationStatus string
+
+// OrganizationInvitation defines model for OrganizationInvitation.
+type OrganizationInvitation struct {
+	CreatedAt    time.Time           `json:"created_at"`
+	ExpiresAt    time.Time           `json:"expires_at"`
+	Id           openapi_types.UUID  `json:"id"`
+	InviteeEmail openapi_types.Email `json:"invitee_email"`
+
+	// InviterId User ID of the person who sent the invitation
+	InviterId      openapi_types.UUID `json:"inviter_id"`
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+
+	// Role The organization role an invitation gives. Nobody is invited as an owner.
+	Role            OrganizationInvitationRole   `json:"role"`
+	Status          OrganizationInvitationStatus `json:"status"`
+	TeamAssignments []OrganizationTeamAssignment `json:"team_assignments"`
+
+	// Token The secret in the invitation link, `/invitations/accept/{token}`, so the
+	// link can be shared when the instance sends no email.
+	Token string `json:"token"`
+}
+
+// OrganizationInvitationStatus defines model for OrganizationInvitation.Status.
+type OrganizationInvitationStatus string
+
+// OrganizationInvitationListResponse defines model for OrganizationInvitationListResponse.
+type OrganizationInvitationListResponse struct {
+	Invitations []OrganizationInvitation `json:"invitations"`
+	Page        int                      `json:"page"`
+	PerPage     int                      `json:"per_page"`
+	TotalCount  int                      `json:"total_count"`
+	TotalPages  int                      `json:"total_pages"`
+}
+
+// OrganizationInvitationRole The organization role an invitation gives. Nobody is invited as an owner.
+type OrganizationInvitationRole string
 
 // OrganizationListResponse defines model for OrganizationListResponse.
 type OrganizationListResponse struct {
@@ -213,6 +327,15 @@ type OrganizationPermissions = []OrganizationPermission
 // in any of the organization's teams.
 type OrganizationRole string
 
+// OrganizationTeamAssignment A team the invitee joins on acceptance, and their role in it.
+type OrganizationTeamAssignment struct {
+	Role   OrganizationTeamAssignmentRole `json:"role"`
+	TeamId openapi_types.UUID             `json:"team_id"`
+}
+
+// OrganizationTeamAssignmentRole defines model for OrganizationTeamAssignment.Role.
+type OrganizationTeamAssignmentRole string
+
 // TransferOrganizationOwnershipRequest defines model for TransferOrganizationOwnershipRequest.
 type TransferOrganizationOwnershipRequest struct {
 	// NewOwnerId User ID of the member who becomes an owner
@@ -253,6 +376,15 @@ type bearerAuthContextKey string
 // cookieAuthContextKey is the context key for CookieAuth security scheme
 type cookieAuthContextKey string
 
+// ListOrganizationInvitationsParams defines parameters for ListOrganizationInvitations.
+type ListOrganizationInvitationsParams struct {
+	// Page 1-based page number
+	Page *int `form:"page,omitempty" json:"page,omitempty"`
+
+	// Limit Items per page
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListOrganizationMembersParams defines parameters for ListOrganizationMembers.
 type ListOrganizationMembersParams struct {
 	// Page 1-based page number
@@ -264,6 +396,9 @@ type ListOrganizationMembersParams struct {
 	// Search Case-insensitive substring match on the member's name and email.
 	Search *string `form:"search,omitempty" json:"search,omitempty"`
 }
+
+// CreateOrganizationInvitationsJSONRequestBody defines body for CreateOrganizationInvitations for application/json ContentType.
+type CreateOrganizationInvitationsJSONRequestBody = CreateOrganizationInvitationsRequest
 
 // UpdateOrganizationMemberRoleJSONRequestBody defines body for UpdateOrganizationMemberRole for application/json ContentType.
 type UpdateOrganizationMemberRoleJSONRequestBody = UpdateOrganizationMemberRoleRequest
@@ -279,6 +414,18 @@ type ServerInterface interface {
 	// Get an organization
 	// (GET /api/v1/organizations/{organization_id})
 	GetOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// List pending organization invitations
+	// (GET /api/v1/organizations/{organization_id}/invitations)
+	ListOrganizationInvitations(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params ListOrganizationInvitationsParams)
+	// Invite people to an organization
+	// (POST /api/v1/organizations/{organization_id}/invitations)
+	CreateOrganizationInvitations(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Revoke an organization invitation
+	// (DELETE /api/v1/organizations/{organization_id}/invitations/{invitation_id})
+	RevokeOrganizationInvitation(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, invitationId openapi_types.UUID)
+	// Resend an organization invitation
+	// (POST /api/v1/organizations/{organization_id}/invitations/{invitation_id}/resend)
+	ResendOrganizationInvitation(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, invitationId openapi_types.UUID)
 	// List an organization's members
 	// (GET /api/v1/organizations/{organization_id}/members)
 	ListOrganizationMembers(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params ListOrganizationMembersParams)
@@ -303,6 +450,30 @@ func (_ Unimplemented) ListOrganizations(w http.ResponseWriter, r *http.Request)
 // Get an organization
 // (GET /api/v1/organizations/{organization_id})
 func (_ Unimplemented) GetOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// List pending organization invitations
+// (GET /api/v1/organizations/{organization_id}/invitations)
+func (_ Unimplemented) ListOrganizationInvitations(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params ListOrganizationInvitationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Invite people to an organization
+// (POST /api/v1/organizations/{organization_id}/invitations)
+func (_ Unimplemented) CreateOrganizationInvitations(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Revoke an organization invitation
+// (DELETE /api/v1/organizations/{organization_id}/invitations/{invitation_id})
+func (_ Unimplemented) RevokeOrganizationInvitation(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, invitationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Resend an organization invitation
+// (POST /api/v1/organizations/{organization_id}/invitations/{invitation_id}/resend)
+func (_ Unimplemented) ResendOrganizationInvitation(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, invitationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -380,6 +551,189 @@ func (siw *ServerInterfaceWrapper) GetOrganization(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetOrganization(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOrganizationInvitations operation middleware
+func (siw *ServerInterfaceWrapper) ListOrganizationInvitations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOrganizationInvitationsParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrganizationInvitations(w, r, organizationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateOrganizationInvitations operation middleware
+func (siw *ServerInterfaceWrapper) CreateOrganizationInvitations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateOrganizationInvitations(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeOrganizationInvitation operation middleware
+func (siw *ServerInterfaceWrapper) RevokeOrganizationInvitation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "invitation_id" -------------
+	var invitationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invitation_id", chi.URLParam(r, "invitation_id"), &invitationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invitation_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeOrganizationInvitation(w, r, organizationId, invitationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResendOrganizationInvitation operation middleware
+func (siw *ServerInterfaceWrapper) ResendOrganizationInvitation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "invitation_id" -------------
+	var invitationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invitation_id", chi.URLParam(r, "invitation_id"), &invitationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invitation_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResendOrganizationInvitation(w, r, organizationId, invitationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -662,6 +1016,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}", wrapper.GetOrganization)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/invitations", wrapper.ListOrganizationInvitations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/invitations", wrapper.CreateOrganizationInvitations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/invitations/{invitation_id}", wrapper.RevokeOrganizationInvitation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/invitations/{invitation_id}/resend", wrapper.ResendOrganizationInvitation)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/members", wrapper.ListOrganizationMembers)
 	})
 	r.Group(func(r chi.Router) {
@@ -790,6 +1156,414 @@ func (response GetOrganization404ApplicationProblemPlusJSONResponse) VisitGetOrg
 type GetOrganization500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response GetOrganization500ApplicationProblemPlusJSONResponse) VisitGetOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationInvitationsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Params         ListOrganizationInvitationsParams
+}
+
+type ListOrganizationInvitationsResponseObject interface {
+	VisitListOrganizationInvitationsResponse(w http.ResponseWriter) error
+}
+
+type ListOrganizationInvitations200JSONResponse OrganizationInvitationListResponse
+
+func (response ListOrganizationInvitations200JSONResponse) VisitListOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationInvitations400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationInvitations400ApplicationProblemPlusJSONResponse) VisitListOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationInvitations401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationInvitations401ApplicationProblemPlusJSONResponse) VisitListOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationInvitations403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationInvitations403ApplicationProblemPlusJSONResponse) VisitListOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationInvitations404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationInvitations404ApplicationProblemPlusJSONResponse) VisitListOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationInvitations500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationInvitations500ApplicationProblemPlusJSONResponse) VisitListOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationInvitationsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *CreateOrganizationInvitationsJSONRequestBody
+}
+
+type CreateOrganizationInvitationsResponseObject interface {
+	VisitCreateOrganizationInvitationsResponse(w http.ResponseWriter) error
+}
+
+type CreateOrganizationInvitations201JSONResponse CreateOrganizationInvitationsResponse
+
+func (response CreateOrganizationInvitations201JSONResponse) VisitCreateOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationInvitations400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationInvitations400ApplicationProblemPlusJSONResponse) VisitCreateOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationInvitations401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationInvitations401ApplicationProblemPlusJSONResponse) VisitCreateOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationInvitations403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationInvitations403ApplicationProblemPlusJSONResponse) VisitCreateOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationInvitations404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationInvitations404ApplicationProblemPlusJSONResponse) VisitCreateOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationInvitations409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationInvitations409ApplicationProblemPlusJSONResponse) VisitCreateOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationInvitations500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationInvitations500ApplicationProblemPlusJSONResponse) VisitCreateOrganizationInvitationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOrganizationInvitationRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	InvitationId   openapi_types.UUID `json:"invitation_id"`
+}
+
+type RevokeOrganizationInvitationResponseObject interface {
+	VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error
+}
+
+type RevokeOrganizationInvitation204Response struct {
+}
+
+func (response RevokeOrganizationInvitation204Response) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeOrganizationInvitation400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RevokeOrganizationInvitation400ApplicationProblemPlusJSONResponse) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOrganizationInvitation401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RevokeOrganizationInvitation401ApplicationProblemPlusJSONResponse) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOrganizationInvitation403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RevokeOrganizationInvitation403ApplicationProblemPlusJSONResponse) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOrganizationInvitation404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RevokeOrganizationInvitation404ApplicationProblemPlusJSONResponse) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOrganizationInvitation409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RevokeOrganizationInvitation409ApplicationProblemPlusJSONResponse) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeOrganizationInvitation500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RevokeOrganizationInvitation500ApplicationProblemPlusJSONResponse) VisitRevokeOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendOrganizationInvitationRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	InvitationId   openapi_types.UUID `json:"invitation_id"`
+}
+
+type ResendOrganizationInvitationResponseObject interface {
+	VisitResendOrganizationInvitationResponse(w http.ResponseWriter) error
+}
+
+type ResendOrganizationInvitation200JSONResponse OrganizationInvitation
+
+func (response ResendOrganizationInvitation200JSONResponse) VisitResendOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendOrganizationInvitation400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResendOrganizationInvitation400ApplicationProblemPlusJSONResponse) VisitResendOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendOrganizationInvitation401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResendOrganizationInvitation401ApplicationProblemPlusJSONResponse) VisitResendOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendOrganizationInvitation403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResendOrganizationInvitation403ApplicationProblemPlusJSONResponse) VisitResendOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendOrganizationInvitation404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResendOrganizationInvitation404ApplicationProblemPlusJSONResponse) VisitResendOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendOrganizationInvitation409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResendOrganizationInvitation409ApplicationProblemPlusJSONResponse) VisitResendOrganizationInvitationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendOrganizationInvitation500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResendOrganizationInvitation500ApplicationProblemPlusJSONResponse) VisitResendOrganizationInvitationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -1089,6 +1863,18 @@ type StrictServerInterface interface {
 	// Get an organization
 	// (GET /api/v1/organizations/{organization_id})
 	GetOrganization(ctx context.Context, request GetOrganizationRequestObject) (GetOrganizationResponseObject, error)
+	// List pending organization invitations
+	// (GET /api/v1/organizations/{organization_id}/invitations)
+	ListOrganizationInvitations(ctx context.Context, request ListOrganizationInvitationsRequestObject) (ListOrganizationInvitationsResponseObject, error)
+	// Invite people to an organization
+	// (POST /api/v1/organizations/{organization_id}/invitations)
+	CreateOrganizationInvitations(ctx context.Context, request CreateOrganizationInvitationsRequestObject) (CreateOrganizationInvitationsResponseObject, error)
+	// Revoke an organization invitation
+	// (DELETE /api/v1/organizations/{organization_id}/invitations/{invitation_id})
+	RevokeOrganizationInvitation(ctx context.Context, request RevokeOrganizationInvitationRequestObject) (RevokeOrganizationInvitationResponseObject, error)
+	// Resend an organization invitation
+	// (POST /api/v1/organizations/{organization_id}/invitations/{invitation_id}/resend)
+	ResendOrganizationInvitation(ctx context.Context, request ResendOrganizationInvitationRequestObject) (ResendOrganizationInvitationResponseObject, error)
 	// List an organization's members
 	// (GET /api/v1/organizations/{organization_id}/members)
 	ListOrganizationMembers(ctx context.Context, request ListOrganizationMembersRequestObject) (ListOrganizationMembersResponseObject, error)
@@ -1172,6 +1958,120 @@ func (sh *strictHandler) GetOrganization(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOrganizationResponseObject); ok {
 		if err := validResponse.VisitGetOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListOrganizationInvitations operation middleware
+func (sh *strictHandler) ListOrganizationInvitations(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params ListOrganizationInvitationsParams) {
+	var request ListOrganizationInvitationsRequestObject
+
+	request.OrganizationId = organizationId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListOrganizationInvitations(ctx, request.(ListOrganizationInvitationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrganizationInvitations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOrganizationInvitationsResponseObject); ok {
+		if err := validResponse.VisitListOrganizationInvitationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateOrganizationInvitations operation middleware
+func (sh *strictHandler) CreateOrganizationInvitations(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request CreateOrganizationInvitationsRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body CreateOrganizationInvitationsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateOrganizationInvitations(ctx, request.(CreateOrganizationInvitationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateOrganizationInvitations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateOrganizationInvitationsResponseObject); ok {
+		if err := validResponse.VisitCreateOrganizationInvitationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeOrganizationInvitation operation middleware
+func (sh *strictHandler) RevokeOrganizationInvitation(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, invitationId openapi_types.UUID) {
+	var request RevokeOrganizationInvitationRequestObject
+
+	request.OrganizationId = organizationId
+	request.InvitationId = invitationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RevokeOrganizationInvitation(ctx, request.(RevokeOrganizationInvitationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeOrganizationInvitation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeOrganizationInvitationResponseObject); ok {
+		if err := validResponse.VisitRevokeOrganizationInvitationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResendOrganizationInvitation operation middleware
+func (sh *strictHandler) ResendOrganizationInvitation(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, invitationId openapi_types.UUID) {
+	var request ResendOrganizationInvitationRequestObject
+
+	request.OrganizationId = organizationId
+	request.InvitationId = invitationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResendOrganizationInvitation(ctx, request.(ResendOrganizationInvitationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResendOrganizationInvitation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResendOrganizationInvitationResponseObject); ok {
+		if err := validResponse.VisitResendOrganizationInvitationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

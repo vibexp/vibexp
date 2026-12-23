@@ -27,6 +27,13 @@ func (m *MockEmailService) SendTeamInvitation(
 	return args.Error(0)
 }
 
+func (m *MockEmailService) SendOrganizationInvitation(
+	ctx context.Context, invitation *models.OrganizationInvitation,
+	organizationName, inviterName string, teamNames []string,
+) error {
+	return m.Called(ctx, invitation, organizationName, inviterName, teamNames).Error(0)
+}
+
 func (m *MockEmailService) SendSupportRequest(
 	ctx context.Context, userName, userEmail string, req *models.SupportRequest,
 ) error {
@@ -859,7 +866,7 @@ func TestTeamInvitationService_InviteMembers_ResolvesInviterNameOncePerBatch(t *
 	m.emailService.AssertExpectations(t)
 }
 
-// resolveInviterCase describes one scenario for the resolveInviterDisplayName
+// resolveInviterCase describes one scenario for the inviterDisplayName
 // helper test below.
 type resolveInviterCase struct {
 	name     string
@@ -894,9 +901,9 @@ func resolveInviterCases(userID string) []resolveInviterCase {
 	}
 }
 
-// TestTeamInvitationService_resolveInviterDisplayName tests the helper directly
+// TestTeamInvitationService_inviterDisplayName tests the helper directly
 // across the full fallback chain.
-func TestTeamInvitationService_resolveInviterDisplayName(t *testing.T) {
+func TestTeamInvitationService_inviterDisplayName(t *testing.T) {
 	ctx := context.Background()
 	const userID = "user-uuid-abc"
 
@@ -906,7 +913,7 @@ func TestTeamInvitationService_resolveInviterDisplayName(t *testing.T) {
 			service, m := newInviterNameTestMocks()
 			m.userRepo.On("GetByID", ctx, userID).Return(tc.user, tc.userErr)
 
-			got := service.resolveInviterDisplayName(ctx, userID)
+			got := inviterDisplayName(ctx, service.userRepo, service.logger, userID)
 
 			assert.Equal(t, tc.expected, got)
 			assert.NotEqual(t, userID, got, "must never return the raw user ID")
