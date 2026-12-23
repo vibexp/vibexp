@@ -1384,6 +1384,16 @@ func ProvideOrganizationAuthorizationService(
 	return services.NewOrganizationAuthorizationService(organizations, recorder)
 }
 
+// ProvideOrganizationMemberService creates the service behind the member
+// directory and organization roles
+func ProvideOrganizationMemberService(
+	organizations repositories.OrganizationRepository,
+	authorizer services.OrganizationAuthorizationServiceInterface,
+	recorder audit.Recorder, logger *slog.Logger,
+) services.OrganizationMemberServiceInterface {
+	return services.NewOrganizationMemberService(organizations, authorizer, recorder, logger)
+}
+
 // ProvideTeamService creates a new TeamService
 func ProvideTeamService(
 	orgRepo repositories.OrganizationRepository,

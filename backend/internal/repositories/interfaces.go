@@ -761,7 +761,35 @@ type OrganizationRepository interface {
 	// owner or admin unchanged; the result says which happened. Returns
 	// ErrOrganizationMemberNotFound when the user is not a member.
 	PromoteMemberToAdmin(ctx context.Context, organizationID, userID string) (*models.OrganizationRoleChange, error)
+	// GetMemberDetail returns one directory entry, or
+	// ErrOrganizationMemberNotFound.
+	GetMemberDetail(ctx context.Context, organizationID, userID string) (*models.OrganizationMemberDetail, error)
+	// ListMemberDetails returns a page of the member directory, by name, and how
+	// many members match the filter. Never nil on success.
+	ListMemberDetails(
+		ctx context.Context, organizationID string, filter OrganizationMemberFilter,
+	) ([]models.OrganizationMemberDetail, int, error)
+	// UpdateMemberRoles writes the roles plan decides, in one transaction, and
+	// returns those that changed. Calls for one organization take turns, so what
+	// plan is told still holds when its decision is written.
+	UpdateMemberRoles(
+		ctx context.Context, organizationID string, userIDs []string, plan OrganizationRolePlan,
+	) ([]models.OrganizationRoleChange, error)
 }
+
+// OrganizationMemberFilter selects a page of an organization's members. Search
+// matches a part of the name or email; empty matches everyone.
+type OrganizationMemberFilter struct {
+	Search        string
+	Limit, Offset int
+}
+
+// OrganizationRolePlan decides role changes from the current role of each
+// requested user who is a member and the number of owners. It returns the new
+// role by user ID; an error is passed through and nothing is written.
+type OrganizationRolePlan func(
+	current map[string]models.OrganizationRole, owners int,
+) (map[string]models.OrganizationRole, error)
 
 // TeamRepository defines the interface for team data access operations
 type TeamRepository interface {

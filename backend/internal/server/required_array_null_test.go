@@ -174,6 +174,7 @@ var adHocRequiredArrayAllowlist = map[string]string{
 	"Account":                             "generated strict-server type (internal/server/gen/account); handler builds identities via make(...,0) — account_handlers.go toGenAccount",
 	"NotificationListResponse":            "generated strict-server type (internal/server/gen); handler builds via make(...,0) — handlers_notifications.go toGenNotifications",
 	"Organization":                        "generated strict-server type (internal/server/gen/organizations); handler builds permissions via make(...,0) — handlers_organizations.go toGenOrganization",
+	"OrganizationMemberListResponse":      "generated strict-server type (internal/server/gen/organizations); handler builds members via make(...,0) — handlers_organization_members.go ListOrganizationMembers",
 	"OrganizationListResponse":            "generated strict-server type (internal/server/gen/organizations); handler builds organizations via make(...,0) — handlers_organizations.go ListOrganizations",
 	"TypeListResponse":                    "generated strict-server type (internal/server/gen/types); handler builds via make(...,0) — handlers_types.go toGenTypes",
 	"CopyTypesResponse":                   "generated strict-server type (internal/server/gen/types); handler builds added via make(...,0) — handlers_types.go toGenTypes, skipped via toGenSkippedTypes",

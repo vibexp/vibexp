@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -23,9 +24,9 @@ type organizationsStrictServer struct {
 
 var _ organizationsgen.StrictServerInterface = (*organizationsStrictServer)(nil)
 
-// setupOrganizationsRoutes registers the organization read operations. They
-// have no team in the path, so no team middleware applies: the service only
-// ever returns organizations the caller is a member of.
+// setupOrganizationsRoutes registers the organization operations. They have no
+// team in the path, so no team middleware applies: the services answer a caller
+// who is not a member of the organization as if it did not exist.
 func (s *Server) setupOrganizationsRoutes(r chi.Router) {
 	strict := organizationsgen.NewStrictHandlerWithOptions(
 		&organizationsStrictServer{s: s},
@@ -135,9 +136,17 @@ func (s *Server) currentUserOrganizations(ctx context.Context, userID string) []
 }
 
 // organizationsBindErrorHandler renders request-binding failures as RFC 9457
-// 400s. The path id is the only parameter these operations bind.
-func (s *Server) organizationsBindErrorHandler(w http.ResponseWriter, r *http.Request, _ error) {
-	apierrors.WriteJSONError(w, r, apierrors.NewBadRequestError("organization_id must be a valid UUID"))
+// 400s: a parameter of the wrong format, or a body that does not decode.
+func (s *Server) organizationsBindErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
+	msg := msgInvalidRequestBody
+	var param *organizationsgen.InvalidParamFormatError
+	if errors.As(err, &param) {
+		msg = param.ParamName + " is invalid"
+		if strings.HasSuffix(param.ParamName, "_id") {
+			msg = param.ParamName + " must be a valid UUID"
+		}
+	}
+	apierrors.WriteJSONError(w, r, apierrors.NewBadRequestError(msg))
 }
 
 // organizationsResponseErrorHandler renders an *apierrors.APIError as is and

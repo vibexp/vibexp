@@ -50,8 +50,8 @@ OrganizationRole:
     - admin
     - member
   description: |
-    The requesting user's role in the organization. It is separate from the role
-    the user has in any of the organization's teams.
+    A user's role in the organization. It is separate from the role the user has
+    in any of the organization's teams.
   example: member
 
 OrganizationPermissions:
@@ -123,3 +123,88 @@ CurrentUserOrganization:
       $ref: '#/OrganizationRole'
     permissions:
       $ref: '#/OrganizationPermissions'
+
+OrganizationMember:
+  type: object
+  description: A member of an organization, as the directory lists them.
+  required:
+    - user_id
+    - email
+    - name
+    - avatar_url
+    - role
+    - team_count
+    - joined_at
+  properties:
+    user_id:
+      type: string
+      format: uuid
+      example: "3f1c9a52-0a7e-4d0e-9a55-3f5a7a0c1d22"
+    email:
+      type: string
+      format: email
+      example: "member@example.com"
+    name:
+      type: string
+      example: "Jane Doe"
+    avatar_url:
+      type: string
+      nullable: true
+      description: The member's avatar URL, if any
+      example: "https://example.com/avatar.png"
+    role:
+      $ref: '#/OrganizationRole'
+    team_count:
+      type: integer
+      description: How many of the organization's teams the member is in. Private workspaces are not counted.
+      example: 3
+    joined_at:
+      type: string
+      format: date-time
+      description: When the member joined the organization
+
+OrganizationMemberListResponse:
+  type: object
+  required:
+    - members
+    - total_count
+    - page
+    - per_page
+    - total_pages
+  properties:
+    members:
+      type: array
+      items:
+        $ref: '#/OrganizationMember'
+    total_count:
+      type: integer
+      description: Number of members that match the search
+      example: 42
+    page:
+      type: integer
+      example: 1
+    per_page:
+      type: integer
+      example: 20
+    total_pages:
+      type: integer
+      example: 3
+
+UpdateOrganizationMemberRoleRequest:
+  type: object
+  required:
+    - role
+  properties:
+    role:
+      $ref: '#/OrganizationRole'
+
+TransferOrganizationOwnershipRequest:
+  type: object
+  required:
+    - new_owner_id
+  properties:
+    new_owner_id:
+      type: string
+      format: uuid
+      description: User ID of the member who becomes an owner
+      example: "3f1c9a52-0a7e-4d0e-9a55-3f5a7a0c1d22"

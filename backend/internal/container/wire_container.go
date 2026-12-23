@@ -115,6 +115,7 @@ type WireContainer struct {
 	authorizationService          services.AuthorizationServiceInterface
 	teamAccessResolver            services.TeamAccessResolver
 	organizationService           services.OrganizationServiceInterface
+	organizationMemberService     services.OrganizationMemberServiceInterface
 	teamService                   services.TeamServiceInterface
 	teamInvitationService         *services.TeamInvitationService
 	projectService                services.ProjectServiceInterface
@@ -667,6 +668,12 @@ func (c *WireContainer) TeamAccessResolver() services.TeamAccessResolver {
 // OrganizationService returns the service that reads a user's organizations
 func (c *WireContainer) OrganizationService() services.OrganizationServiceInterface {
 	return c.organizationService
+}
+
+// OrganizationMemberService returns the service behind the member directory and
+// organization roles
+func (c *WireContainer) OrganizationMemberService() services.OrganizationMemberServiceInterface {
+	return c.organizationMemberService
 }
 
 func (c *WireContainer) TeamService() services.TeamServiceInterface {
