@@ -588,6 +588,13 @@ func NewLockoutRiskError(reason, detail string) *APIError {
 	return err
 }
 
+// NewLastOrganizationOwnerError reports a role change that would leave an
+// organization without an owner (#1739).
+func NewLastOrganizationOwnerError() *APIError {
+	return NewAPIError(CodeLastOrganizationOwner, GetErrorTitle(CodeLastOrganizationOwner),
+		"An organization needs at least one owner. Make someone else an owner first.", http.StatusConflict)
+}
+
 // Search summary errors (#1073)
 
 // NewAISummaryError builds one of the classified search summary errors. The

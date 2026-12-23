@@ -219,25 +219,37 @@ func (s *OrganizationRoleService) promote(ctx context.Context, userID string, ac
 	return nil
 }
 
-// record logs and audits one role change; a write that left the role as it was
-// is not a change.
+// record logs and audits one role change.
 func (s *OrganizationRoleService) record(
 	ctx context.Context, change models.OrganizationRoleChange, actor *audit.Actor, trigger string,
+) {
+	recordOrganizationRoleChange(ctx, s.audit, s.logger, change, actor, trigger)
+}
+
+// recordOrganizationRoleChange logs and audits one role change; a write that
+// left the role as it was is not a change. The trigger is empty when the actor
+// asked for exactly this change.
+func recordOrganizationRoleChange(
+	ctx context.Context, recorder audit.Recorder, logger *slog.Logger,
+	change models.OrganizationRoleChange, actor *audit.Actor, trigger string,
 ) {
 	if !change.Changed() {
 		return
 	}
-	s.logger.Info("Organization role assigned", "organization_id", change.OrganizationID,
+	logger.Info("Organization role assigned", "organization_id", change.OrganizationID,
 		"user_id", change.UserID, "old_role", change.OldRole, "new_role", change.NewRole, "trigger", trigger)
-	audit.SafeRecord(ctx, s.audit, audit.Event{
+	metadata := map[string]any{
+		auditMetaTargetUserID: change.UserID, auditMetaTargetEmail: change.Email,
+		auditMetaOldRole: string(change.OldRole), auditMetaNewRole: string(change.NewRole),
+	}
+	if trigger != "" {
+		metadata[auditMetaTrigger] = trigger
+	}
+	audit.SafeRecord(ctx, recorder, audit.Event{
 		Operation: models.AuditOpOrganizationMemberRoleChanged, Actor: actor,
 		OrganizationID: change.OrganizationID,
 		ResourceType:   models.AuditResourceTypeOrganizationMember,
 		ResourceID:     change.UserID, ResourceName: change.Email,
-		Metadata: map[string]any{
-			auditMetaTrigger:      trigger,
-			auditMetaTargetUserID: change.UserID, auditMetaTargetEmail: change.Email,
-			auditMetaOldRole: string(change.OldRole), auditMetaNewRole: string(change.NewRole),
-		},
+		Metadata: metadata,
 	})
 }

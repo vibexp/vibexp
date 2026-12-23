@@ -79,3 +79,221 @@ api-v1-organizations-organization_id:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     tags:
       - Organizations
+
+api-v1-organizations-organization_id-members:
+  get:
+    summary: List an organization's members
+    description: |
+      Returns the organization's member directory, sorted by name. Every member
+      may read it. An organization the caller is not a member of answers 404.
+    operationId: listOrganizationMembers
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        description: 1-based page number
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          default: 1
+      - name: limit
+        in: query
+        required: false
+        description: Items per page
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: search
+        in: query
+        required: false
+        description: Case-insensitive substring match on the member's name and email.
+        schema:
+          type: string
+    responses:
+      '200':
+        description: A page of the member directory
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationMemberListResponse'
+      '400':
+        description: Invalid organization id or paging parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-members-user_id:
+  patch:
+    summary: Change a member's organization role
+    description: |
+      Requires `org.member.role.update`. Only an owner may change another
+      owner's role or make someone an owner. The last owner cannot be demoted.
+      Setting the role the member already has changes nothing.
+    operationId: updateOrganizationMemberRole
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: user_id
+        in: path
+        required: true
+        description: User ID of the member whose role is changing
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/UpdateOrganizationMemberRoleRequest'
+    responses:
+      '200':
+        description: The member with the new role
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationMember'
+      '400':
+        description: Invalid id, request body or role
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change roles, or is not an owner and the change concerns one
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or the target user is not a member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The change would leave the organization without an owner (code `LAST_ORGANIZATION_OWNER`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-transfer-ownership:
+  post:
+    summary: Transfer ownership of an organization
+    description: |
+      Requires `org.transfer`. The named member becomes an owner and the caller
+      becomes an admin, in one step. Other owners stay owners.
+    operationId: transferOrganizationOwnership
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/TransferOrganizationOwnershipRequest'
+    responses:
+      '200':
+        description: The organization, with the caller's new role and permissions
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/Organization'
+      '400':
+        description: Invalid id or request body, or the caller named themselves
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller is not an owner of the organization
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or the new owner is not a member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

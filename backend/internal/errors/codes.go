@@ -152,6 +152,10 @@ const (
 	// the frontend, which re-sends the change with confirm_lockout_risk.
 	CodeLockoutRisk = "lockout_risk"
 
+	// CodeLastOrganizationOwner signals a role change refused because the
+	// organization would be left without an owner (#1739).
+	CodeLastOrganizationOwner = "LAST_ORGANIZATION_OWNER"
+
 	// Model provider errors
 	CodeModelProviderNotFound          = "MODEL_PROVIDER_NOT_FOUND"
 	CodeModelProviderAlreadyExists     = "MODEL_PROVIDER_ALREADY_EXISTS"
@@ -258,6 +262,7 @@ var errorTitles = map[string]string{
 	// Instance authentication settings errors (#1238)
 	CodeInstanceAuthProviderConflict: "Instance Auth Provider Conflict",
 	CodeLockoutRisk:                  "Lockout Risk",
+	CodeLastOrganizationOwner:        "Last Organization Owner",
 
 	// Resource lock errors (#1288)
 	CodeResourceLocked:    "Resource Locked",

@@ -741,6 +741,14 @@ components:
       $ref: "./schemas/organizations.yaml#/OrganizationListResponse"
     CurrentUserOrganization:
       $ref: "./schemas/organizations.yaml#/CurrentUserOrganization"
+    OrganizationMember:
+      $ref: "./schemas/organizations.yaml#/OrganizationMember"
+    OrganizationMemberListResponse:
+      $ref: "./schemas/organizations.yaml#/OrganizationMemberListResponse"
+    UpdateOrganizationMemberRoleRequest:
+      $ref: "./schemas/organizations.yaml#/UpdateOrganizationMemberRoleRequest"
+    TransferOrganizationOwnershipRequest:
+      $ref: "./schemas/organizations.yaml#/TransferOrganizationOwnershipRequest"
     Team:
       $ref: "./schemas/teams.yaml#/Team"
     CreateTeamRequest:
@@ -1544,6 +1552,12 @@ paths:
     $ref: "./paths/organizations.yaml#/api-v1-organizations"
   /api/v1/organizations/{organization_id}:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id"
+  /api/v1/organizations/{organization_id}/members:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members"
+  /api/v1/organizations/{organization_id}/members/{user_id}:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id"
+  /api/v1/organizations/{organization_id}/transfer-ownership:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-transfer-ownership"
   /api/v1/teams/{id}/members/{userId}/role:
     $ref: "./paths/teams.yaml#/api-v1-teams-id-members-userId-role"
   /api/v1/teams/{id}/transfer-ownership:

@@ -38,6 +38,7 @@ packages:
       AuthorizationServiceInterface:
       TeamAccessResolver:
       OrganizationServiceInterface:
+      OrganizationMemberServiceInterface:
       OrganizationAuthorizationServiceInterface:
       AuthServiceInterface:
       BlueprintServiceInterface:

@@ -60,6 +60,18 @@ type OrganizationMember struct {
 	UpdatedAt  time.Time  `json:"updated_at" db:"updated_at"`
 }
 
+// OrganizationMemberDetail is a member as the directory lists them.
+type OrganizationMemberDetail struct {
+	UserID    string
+	Email     string
+	Name      string
+	AvatarURL *string
+	Role      OrganizationRole
+	// TeamCount leaves out private workspaces.
+	TeamCount int
+	JoinedAt  time.Time
+}
+
 // UserOrganization is an organization together with the role one user has in it.
 type UserOrganization struct {
 	Organization
