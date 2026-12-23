@@ -29,6 +29,7 @@ const (
 // invitationActionMocks bundles every mock the invitation-action tests touch.
 type invitationActionMocks struct {
 	invitationRepo *mocks.MockTeamInvitationRepository
+	orgInvitations *mocks.MockOrganizationInvitationRepository
 	teamRepo       *mocks.MockTeamRepository
 	teamMemberRepo *mocks.MockTeamMemberRepository
 	userRepo       *mocks.MockUserRepository
@@ -41,19 +42,21 @@ type invitationActionMocks struct {
 func newInvitationActionMocks() (*TeamInvitationService, *invitationActionMocks) {
 	m := &invitationActionMocks{
 		invitationRepo: &mocks.MockTeamInvitationRepository{},
+		orgInvitations: &mocks.MockOrganizationInvitationRepository{},
 		teamRepo:       &mocks.MockTeamRepository{},
 		teamMemberRepo: &mocks.MockTeamMemberRepository{},
 		userRepo:       &mocks.MockUserRepository{},
 	}
 	svc := NewTeamInvitationService(TeamInvitationServiceDeps{
-		InvitationRepo: m.invitationRepo,
-		TeamRepo:       m.teamRepo,
-		TeamMemberRepo: m.teamMemberRepo,
-		UserRepo:       m.userRepo,
-		EmailService:   &MockEmailService{},
-		Authz:          NewAuthorizationService(NewTeamAccessResolver(m.teamMemberRepo), nil),
-		Cfg:            &config.Config{},
-		Logger:         nil,
+		InvitationRepo:             m.invitationRepo,
+		OrganizationInvitationRepo: m.orgInvitations,
+		TeamRepo:                   m.teamRepo,
+		TeamMemberRepo:             m.teamMemberRepo,
+		UserRepo:                   m.userRepo,
+		EmailService:               &MockEmailService{},
+		Authz:                      NewAuthorizationService(NewTeamAccessResolver(m.teamMemberRepo), nil),
+		Cfg:                        &config.Config{},
+		Logger:                     nil,
 	})
 	return svc, m
 }
@@ -374,73 +377,177 @@ func stubRevokerRole(m *invitationActionMocks, role models.TeamMemberRole) {
 		Return(&models.TeamMember{TeamID: invActionTeamID, UserID: invActionUserID, Role: role}, nil)
 }
 
+// Revoke and list read organization invitations that assign the team (#1742).
+const (
+	invActionOrgID      = "org-100"
+	invActionOrgInvID   = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+	invActionOtherTeam  = "team-200"
+	invActionRevokeTeam = invActionTeamID
+)
+
+// stubActionTeam stubs the shared team the revoke and list tests act on.
+func stubActionTeam(m *invitationActionMocks) {
+	m.teamRepo.On("GetByID", mock.Anything, invActionTeamID).
+		Return(&models.Team{ID: invActionTeamID, OrganizationID: invActionOrgID, Name: "Acme"}, nil)
+}
+
+// orgInvitationFixture is a pending organization invitation assigning teams,
+// each with the admin role.
+func orgInvitationFixture(teamIDs ...string) *models.OrganizationInvitation {
+	assignments := make([]models.OrganizationTeamAssignment, 0, len(teamIDs))
+	for _, id := range teamIDs {
+		assignments = append(assignments, models.OrganizationTeamAssignment{TeamID: id, Role: models.TeamMemberRoleAdmin})
+	}
+	return &models.OrganizationInvitation{
+		ID: invActionOrgInvID, OrganizationID: invActionOrgID, InviterID: "user-inviter",
+		InviteeEmail: invActionEmail, Role: models.OrganizationRoleMember, TeamAssignments: assignments,
+		Token: invActionToken, Status: models.InvitationStatusPending, ExpiresAt: time.Now().Add(time.Hour),
+	}
+}
+
 func TestTeamInvitationService_RevokeInvitation_Success(t *testing.T) {
 	svc, m := newInvitationActionMocks()
-	m.invitationRepo.On("GetByID", mock.Anything, invActionInvID).Return(pendingInvitationFixture(), nil)
 	stubRevokerRole(m, models.TeamMemberRoleOwner)
-	m.invitationRepo.On("UpdateStatus", mock.Anything, invActionInvID, models.InvitationStatusRevoked).
-		Return(nil)
+	stubActionTeam(m)
+	m.orgInvitations.On("GetPending", mock.Anything, invActionOrgID, invActionOrgInvID).
+		Return(orgInvitationFixture(invActionRevokeTeam), nil)
+	m.orgInvitations.On("Revoke", mock.Anything, invActionOrgID, invActionOrgInvID).
+		Return(orgInvitationFixture(invActionRevokeTeam), nil)
 
-	err := svc.RevokeInvitation(context.Background(), invActionUserID, invActionInvID)
+	err := svc.RevokeInvitation(context.Background(), invActionUserID, invActionTeamID, invActionOrgInvID)
 
 	require.NoError(t, err)
-	m.invitationRepo.AssertCalled(t, "UpdateStatus", mock.Anything, invActionInvID, models.InvitationStatusRevoked)
+	m.orgInvitations.AssertCalled(t, "Revoke", mock.Anything, invActionOrgID, invActionOrgInvID)
+	m.invitationRepo.AssertNotCalled(t, "UpdateStatus", mock.Anything, mock.Anything, mock.Anything)
 }
 
 func TestTeamInvitationService_RevokeInvitation_PermissionDenied(t *testing.T) {
 	svc, m := newInvitationActionMocks()
-	m.invitationRepo.On("GetByID", mock.Anything, invActionInvID).Return(pendingInvitationFixture(), nil)
 	// A plain member lacks authz.MemberInvite; the matrix decides, this test
 	// only stubs the membership row that feeds it.
 	stubRevokerRole(m, models.TeamMemberRoleMember)
 
-	err := svc.RevokeInvitation(context.Background(), invActionUserID, invActionInvID)
+	err := svc.RevokeInvitation(context.Background(), invActionUserID, invActionTeamID, invActionOrgInvID)
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrPermissionDenied)
-	m.invitationRepo.AssertNotCalled(t, "UpdateStatus", mock.Anything, mock.Anything, mock.Anything)
+	m.orgInvitations.AssertNotCalled(t, "GetPending", mock.Anything, mock.Anything, mock.Anything)
+	m.orgInvitations.AssertNotCalled(t, "Revoke", mock.Anything, mock.Anything, mock.Anything)
 }
 
+// Everything that is not a pending invitation of this team reads as not found,
+// so the deprecated endpoint never reveals invitations of other teams.
 func TestTeamInvitationService_RevokeInvitation_NotFound(t *testing.T) {
-	svc, m := newInvitationActionMocks()
-	m.invitationRepo.On("GetByID", mock.Anything, "missing-inv").
-		Return((*models.TeamInvitation)(nil), repositories.ErrTeamInvitationNotFound)
+	cases := []struct {
+		name         string
+		invitationID string
+		stored       *models.OrganizationInvitation
+		lookupErr    error
+	}{
+		{name: "not a uuid", invitationID: "missing-inv"},
+		{name: "unknown", invitationID: invActionOrgInvID, lookupErr: repositories.ErrOrganizationInvitationNotFound},
+		{name: "no longer pending", invitationID: invActionOrgInvID,
+			lookupErr: repositories.ErrOrganizationInvitationNotPending},
+		{name: "another team's", invitationID: invActionOrgInvID, stored: orgInvitationFixture(invActionOtherTeam)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, m := newInvitationActionMocks()
+			stubRevokerRole(m, models.TeamMemberRoleAdmin)
+			stubActionTeam(m)
+			if tc.stored != nil || tc.lookupErr != nil {
+				m.orgInvitations.On("GetPending", mock.Anything, invActionOrgID, tc.invitationID).
+					Return(tc.stored, tc.lookupErr)
+			}
 
-	err := svc.RevokeInvitation(context.Background(), invActionUserID, "missing-inv")
+			err := svc.RevokeInvitation(context.Background(), invActionUserID, invActionTeamID, tc.invitationID)
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "invitation not found")
-	m.invitationRepo.AssertNotCalled(t, "UpdateStatus", mock.Anything, mock.Anything, mock.Anything)
-	m.teamMemberRepo.AssertNotCalled(t, "GetByTeamAndUser", mock.Anything, mock.Anything, mock.Anything)
+			var notFound *InvitationNotFoundError
+			require.ErrorAs(t, err, &notFound)
+			assert.Contains(t, err.Error(), "invitation not found")
+			m.orgInvitations.AssertNotCalled(t, "Revoke", mock.Anything, mock.Anything, mock.Anything)
+		})
+	}
 }
 
-func TestTeamInvitationService_RevokeInvitation_UpdateStatusFails(t *testing.T) {
+// An invitation that also assigns other teams is left to the organization
+// endpoint (decision 4 of #1742).
+func TestTeamInvitationService_RevokeInvitation_SpansTeams(t *testing.T) {
 	svc, m := newInvitationActionMocks()
-	m.invitationRepo.On("GetByID", mock.Anything, invActionInvID).Return(pendingInvitationFixture(), nil)
 	stubRevokerRole(m, models.TeamMemberRoleAdmin)
-	m.invitationRepo.On("UpdateStatus", mock.Anything, invActionInvID, models.InvitationStatusRevoked).
-		Return(stderrors.New("update failed"))
+	stubActionTeam(m)
+	m.orgInvitations.On("GetPending", mock.Anything, invActionOrgID, invActionOrgInvID).
+		Return(orgInvitationFixture(invActionTeamID, invActionOtherTeam), nil)
 
-	err := svc.RevokeInvitation(context.Background(), invActionUserID, invActionInvID)
+	err := svc.RevokeInvitation(context.Background(), invActionUserID, invActionTeamID, invActionOrgInvID)
+
+	var spans *TeamInvitationSpansTeamsError
+	require.ErrorAs(t, err, &spans)
+	assert.Equal(t, "/api/v1/organizations/"+invActionOrgID+"/invitations/"+invActionOrgInvID, spans.ReplacementPath())
+	assert.Contains(t, err.Error(), spans.ReplacementPath())
+	m.orgInvitations.AssertNotCalled(t, "Revoke", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestTeamInvitationService_RevokeInvitation_TeamLookupFails(t *testing.T) {
+	svc, m := newInvitationActionMocks()
+	stubRevokerRole(m, models.TeamMemberRoleAdmin)
+	m.teamRepo.On("GetByID", mock.Anything, invActionTeamID).Return((*models.Team)(nil), stderrors.New("db down"))
+
+	err := svc.RevokeInvitation(context.Background(), invActionUserID, invActionTeamID, invActionOrgInvID)
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to revoke invitation")
+	assert.Contains(t, err.Error(), "failed to get team")
+}
+
+func TestTeamInvitationService_RevokeInvitation_RevokeFails(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		want string
+	}{
+		"database":         {err: stderrors.New("update failed"), want: "failed to revoke invitation"},
+		"revoked meantime": {err: repositories.ErrOrganizationInvitationNotPending, want: "invitation not found"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			svc, m := newInvitationActionMocks()
+			stubRevokerRole(m, models.TeamMemberRoleAdmin)
+			stubActionTeam(m)
+			m.orgInvitations.On("GetPending", mock.Anything, invActionOrgID, invActionOrgInvID).
+				Return(orgInvitationFixture(invActionTeamID), nil)
+			m.orgInvitations.On("Revoke", mock.Anything, invActionOrgID, invActionOrgInvID).Return(nil, tc.err)
+
+			err := svc.RevokeInvitation(context.Background(), invActionUserID, invActionTeamID, invActionOrgInvID)
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+		})
+	}
 }
 
 func TestTeamInvitationService_GetTeamInvitations_Success(t *testing.T) {
 	svc, m := newInvitationActionMocks()
 	stubRevokerRole(m, models.TeamMemberRoleAdmin)
-	stored := []models.TeamInvitation{
-		{ID: "inv-1", TeamID: invActionTeamID, Status: models.InvitationStatusPending},
-		{ID: "inv-2", TeamID: invActionTeamID, Status: models.InvitationStatusAccepted},
-	}
-	m.invitationRepo.On("GetByTeamID", mock.Anything, invActionTeamID).Return(stored, nil)
+	stubActionTeam(m)
+	multi := *orgInvitationFixture(invActionOtherTeam, invActionTeamID)
+	multi.ID = "inv-2"
+	multi.TeamAssignments[1].Role = models.TeamMemberRoleMember
+	stored := []models.OrganizationInvitation{*orgInvitationFixture(invActionTeamID), multi}
+	m.orgInvitations.On("ListPendingForTeam", mock.Anything, invActionOrgID, invActionTeamID).Return(stored, nil)
 
 	invitations, err := svc.GetTeamInvitations(context.Background(), invActionUserID, invActionTeamID)
 
 	require.NoError(t, err)
-	// Returned as-is: no filtering by status — the team view shows all of them.
-	assert.Equal(t, stored, invitations)
+	require.Len(t, invitations, 2)
+	// Each in the team invitation shape, with the role it grants in this team.
+	assert.Equal(t, models.TeamInvitation{
+		ID: invActionOrgInvID, TeamID: invActionTeamID, InviterID: "user-inviter", InviteeEmail: invActionEmail,
+		Role: models.TeamMemberRoleAdmin, Token: invActionToken, Status: models.InvitationStatusPending,
+		ExpiresAt: stored[0].ExpiresAt,
+	}, invitations[0])
+	assert.Equal(t, "inv-2", invitations[1].ID)
+	assert.Equal(t, invActionTeamID, invitations[1].TeamID)
+	assert.Equal(t, models.TeamMemberRoleMember, invitations[1].Role)
+	m.invitationRepo.AssertNotCalled(t, "GetByTeamID", mock.Anything, mock.Anything)
 }
 
 func TestTeamInvitationService_GetTeamInvitations_PermissionDenied(t *testing.T) {
@@ -455,20 +562,32 @@ func TestTeamInvitationService_GetTeamInvitations_PermissionDenied(t *testing.T)
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrPermissionDenied)
 	assert.Nil(t, invitations)
-	m.invitationRepo.AssertNotCalled(t, "GetByTeamID", mock.Anything, mock.Anything)
+	m.orgInvitations.AssertNotCalled(t, "ListPendingForTeam", mock.Anything, mock.Anything, mock.Anything)
 }
 
 func TestTeamInvitationService_GetTeamInvitations_RepoError(t *testing.T) {
 	svc, m := newInvitationActionMocks()
 	stubRevokerRole(m, models.TeamMemberRoleOwner)
-	m.invitationRepo.On("GetByTeamID", mock.Anything, invActionTeamID).
-		Return([]models.TeamInvitation(nil), stderrors.New("database unavailable"))
+	stubActionTeam(m)
+	m.orgInvitations.On("ListPendingForTeam", mock.Anything, invActionOrgID, invActionTeamID).
+		Return([]models.OrganizationInvitation(nil), stderrors.New("database unavailable"))
 
 	invitations, err := svc.GetTeamInvitations(context.Background(), invActionUserID, invActionTeamID)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to get team invitations")
 	assert.Nil(t, invitations)
+}
+
+func TestTeamInvitationService_GetTeamInvitations_TeamLookupFails(t *testing.T) {
+	svc, m := newInvitationActionMocks()
+	stubRevokerRole(m, models.TeamMemberRoleOwner)
+	m.teamRepo.On("GetByID", mock.Anything, invActionTeamID).Return((*models.Team)(nil), stderrors.New("db down"))
+
+	_, err := svc.GetTeamInvitations(context.Background(), invActionUserID, invActionTeamID)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to get team")
 }
 
 func TestTeamInvitationService_GetPendingInvitations_Success(t *testing.T) {

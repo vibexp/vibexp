@@ -15219,7 +15219,8 @@
     "/api/v1/teams/{id}/invitations": {
       "post": {
         "summary": "Send team invitations",
-        "description": "Sends invitations to join the team to up to 50 email addresses with the given\nrole. Requires an eligible team (not a personal workspace). Team membership is\nunlimited.\n\nInviting users who are already team members returns `409` with code\n`DUPLICATE_MEMBERS` and a top-level `duplicate_emails` string array.\n\nAddresses are stored trimmed and lower-cased, and a repeated address is\ninvited once.\n\nWhen the instance has an active access allowlist, every address must be\nadmitted by it (root instance admins are exempt): such an invitation could\nnever be accepted. If any address is not admitted, the WHOLE request is\nrefused with `400`, code `VALIDATION_FAILED`, and one `validation_errors`\nentry per rejected address (`field` `emails`, `code` `email_not_allowed`,\nthe address in `message`); no invitation is created or sent, including for\nthe addresses that were admitted.\n",
+        "deprecated": true,
+        "description": "**Deprecated** — use `createOrganizationInvitations`\n(`POST /api/v1/organizations/{organization_id}/invitations`) with this team\nas a `team_assignments` entry. This operation will be removed in a later\nrelease.\n\nSends invitations to join the team to up to 50 email addresses with the given\nrole. Requires an eligible team (not a personal workspace). Team membership is\nunlimited.\n\nEach invitation is stored as an organization invitation with the\norganization role `member` and this team, with the given role, as its only\nteam assignment, so it shows up among the organization's invitations too.\nSomeone who already belongs to the organization can be invited; accepting\nnever lowers their organization role. An address that already has a\npending, unexpired invitation to this team is skipped.\n\nInviting users who are already team members returns `409` with code\n`DUPLICATE_MEMBERS` and a top-level `duplicate_emails` string array.\n\nAddresses are stored trimmed and lower-cased, and a repeated address is\ninvited once.\n\nWhen the instance has an active access allowlist, every address must be\nadmitted by it (root instance admins are exempt): such an invitation could\nnever be accepted. If any address is not admitted, the WHOLE request is\nrefused with `400`, code `VALIDATION_FAILED`, and one `validation_errors`\nentry per rejected address (`field` `emails`, `code` `email_not_allowed`,\nthe address in `message`); no invitation is created or sent, including for\nthe addresses that were admitted.\n",
         "operationId": "sendTeamInvitations",
         "security": [
           {
@@ -15329,7 +15330,8 @@
       },
       "get": {
         "summary": "List team invitations",
-        "description": "Returns all invitations for the team, each with its `token` populated so\nan admin or owner can copy the accept link and share it out of band. The\n`team_name` and `invited_by` fields are not populated on this listing.\n",
+        "deprecated": true,
+        "description": "**Deprecated** — use `listOrganizationInvitations`\n(`GET /api/v1/organizations/{organization_id}/invitations`). This operation\nwill be removed in a later release.\n\nReturns the pending invitations to the team, newest first and expired ones\nincluded: every pending organization invitation that assigns this team, with\n`role` the team role it grants. Each has its `token` populated so an admin\nor owner can copy the accept link and share it out of band. The\n`team_name` and `invited_by` fields are not populated on this listing.\n",
         "operationId": "listTeamInvitations",
         "security": [
           {
@@ -15401,7 +15403,8 @@
     "/api/v1/teams/{id}/invitations/{invitationId}": {
       "delete": {
         "summary": "Revoke a team invitation",
-        "description": "Revokes a pending team invitation so its token can no longer be accepted.",
+        "deprecated": true,
+        "description": "**Deprecated** — use `revokeOrganizationInvitation`\n(`DELETE /api/v1/organizations/{organization_id}/invitations/{invitation_id}`).\nThis operation will be removed in a later release.\n\nRevokes a pending invitation to the team so its token can no longer be\naccepted. Only an invitation whose single team assignment is this team can\nbe revoked here: one that also assigns other teams returns `409`, naming\nthe organization endpoint to use. An invitation that does not assign this\nteam, or is no longer pending, returns `404`.\n",
         "operationId": "revokeTeamInvitation",
         "security": [
           {
@@ -15458,6 +15461,16 @@
           },
           "404": {
             "description": "Invitation not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The invitation also assigns other teams; revoke it through the organization endpoint",
             "content": {
               "application/problem+json": {
                 "schema": {

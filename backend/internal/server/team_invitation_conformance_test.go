@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -35,10 +36,12 @@ import (
 const (
 	confTeamID       = "550e8400-e29b-41d4-a716-446655440000"
 	confInvitationID = "660e8400-e29b-41d4-a716-446655440111"
+	confOrgID        = "770e8400-e29b-41d4-a716-446655440222"
 )
 
 type invConfMocks struct {
 	invRepo    *repomocks.MockTeamInvitationRepository
+	orgInvRepo *repomocks.MockOrganizationInvitationRepository
 	teamRepo   *repomocks.MockTeamRepository
 	userRepo   *repomocks.MockUserRepository
 	memberRepo *repomocks.MockTeamMemberRepository
@@ -53,6 +56,7 @@ type invConfMocks struct {
 func newInvConfMocks(t *testing.T) *invConfMocks {
 	return &invConfMocks{
 		invRepo:    repomocks.NewMockTeamInvitationRepository(t),
+		orgInvRepo: repomocks.NewMockOrganizationInvitationRepository(t),
 		teamRepo:   repomocks.NewMockTeamRepository(t),
 		userRepo:   repomocks.NewMockUserRepository(t),
 		memberRepo: repomocks.NewMockTeamMemberRepository(t),
@@ -86,15 +90,16 @@ func (c *invConfContainer) TeamRepository() repositories.TeamRepository { return
 func newInvConfServer(m *invConfMocks) *Server {
 	logger := slog.New(slog.DiscardHandler)
 	svc := services.NewTeamInvitationService(services.TeamInvitationServiceDeps{
-		InvitationRepo: m.invRepo,
-		TeamRepo:       m.teamRepo,
-		TeamMemberRepo: m.memberRepo,
-		UserRepo:       m.userRepo,
-		EmailService:   m.email,
-		Authz:          m.authz,
-		Allowlist:      m.allowlist,
-		Cfg:            &config.Config{},
-		Logger:         logger,
+		InvitationRepo:             m.invRepo,
+		OrganizationInvitationRepo: m.orgInvRepo,
+		TeamRepo:                   m.teamRepo,
+		TeamMemberRepo:             m.memberRepo,
+		UserRepo:                   m.userRepo,
+		EmailService:               m.email,
+		Authz:                      m.authz,
+		Allowlist:                  m.allowlist,
+		Cfg:                        &config.Config{},
+		Logger:                     logger,
 	})
 	return &Server{
 		port: "8080",
@@ -236,24 +241,30 @@ func TestHandleSendTeamInvitations_Conformance(t *testing.T) {
 	m := newInvConfMocks(t)
 
 	m.authz.On("Can", mock.Anything, "user-1", confTeamID, authz.MemberInvite).Return(nil).Once()
-	m.teamRepo.On("GetByID", mock.Anything, confTeamID).
-		Return(&models.Team{ID: confTeamID, Name: "Acme", IsPersonal: false}, nil).Once()
+	m.teamRepo.On("GetByID", mock.Anything, confTeamID).Return(confTeam(), nil).Once()
 	// Inviter display-name lookup.
 	m.userRepo.On("GetByID", mock.Anything, "user-1").
 		Return(&models.User{ID: "user-1", Name: "Boss", Email: "boss@example.com"}, nil).Once()
-	// New invitee: not an existing user, no prior pending invitation.
+	// New invitee: not an existing user. Stored as an organization invitation
+	// assigning the team (#1742); nothing reaches team_invitations.
 	m.userRepo.On("GetByEmail", mock.Anything, "new@example.com").
 		Return((*models.User)(nil), repositories.ErrUserNotFound).Once()
-	m.invRepo.On("GetPendingByEmail", mock.Anything, "new@example.com").
-		Return([]models.TeamInvitation{}, nil).Once()
-	m.invRepo.On("Create", mock.Anything, mock.AnythingOfType("*models.TeamInvitation")).
-		Return(nil).Once()
-	m.email.On("SendTeamInvitation", mock.Anything, mock.Anything,
+	m.orgInvRepo.On("CreateForTeam", mock.Anything, confOrgID, confTeamID, mock.Anything).
+		Return(func(
+			_ context.Context, _, _ string, invitations []*models.OrganizationInvitation,
+		) []*models.OrganizationInvitation {
+			for _, invitation := range invitations {
+				invitation.ID, invitation.OrganizationID = confInvitationID, confOrgID
+				invitation.Status, invitation.CreatedAt = models.InvitationStatusPending, time.Now()
+			}
+			return invitations
+		}, nil).Once()
+	m.email.On("SendTeamInvitation", mock.Anything, confTeamID,
 		mock.AnythingOfType("*models.TeamInvitation"), "Acme", "Boss").
 		Return(nil).Once()
 
 	srv := newInvConfServer(m)
-	body := `{"emails":["new@example.com"],"role":"member"}`
+	body := `{"emails":["new@example.com"],"role":"admin"}`
 	req := createAuthenticatedRequest("POST", "/api/v1/teams/"+confTeamID+"/invitations", body, "user-1")
 	req = addURLParams(req, map[string]string{"id": confTeamID})
 	rr := httptest.NewRecorder()
@@ -264,20 +275,44 @@ func TestHandleSendTeamInvitations_Conformance(t *testing.T) {
 	var resp []models.InvitationResponse
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 	require.Len(t, resp, 1)
+	assert.Equal(t, confInvitationID, resp[0].ID)
+	assert.Equal(t, confTeamID, resp[0].TeamID)
+	assert.Equal(t, "admin", resp[0].Role, "the team role, not the organization role")
+	assert.Equal(t, "pending", resp[0].Status)
 	assert.Equal(t, "new@example.com", resp[0].InviteeEmail)
 	assert.Empty(t, resp[0].Token, "the create response must not carry the token")
 	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
+// confTeam is the shared team of confOrgID the invitation handlers act on.
+func confTeam() *models.Team {
+	return &models.Team{ID: confTeamID, Name: "Acme", OrganizationID: confOrgID}
+}
+
+// confOrgInvitation is a pending organization invitation assigning teamIDs.
+func confOrgInvitation(teamIDs ...string) *models.OrganizationInvitation {
+	inv := &models.OrganizationInvitation{
+		ID: confInvitationID, OrganizationID: confOrgID, InviterID: "inviter-1",
+		InviteeEmail: "invitee@example.com", Role: models.OrganizationRoleMember, Token: "tok-abc-123",
+		Status: models.InvitationStatusPending, ExpiresAt: time.Now().Add(48 * time.Hour), CreatedAt: time.Now(),
+	}
+	for _, id := range teamIDs {
+		inv.TeamAssignments = append(inv.TeamAssignments,
+			models.OrganizationTeamAssignment{TeamID: id, Role: models.TeamMemberRoleMember})
+	}
+	return inv
+}
+
 // DELETE /api/v1/teams/{id}/invitations/{invitationId}
 func TestHandleRevokeInvitation_Conformance(t *testing.T) {
 	m := newInvConfMocks(t)
-	inv := pendingInvitation()
 
-	m.invRepo.On("GetByID", mock.Anything, confInvitationID).Return(&inv, nil).Once()
 	m.authz.On("Can", mock.Anything, "user-1", confTeamID, authz.MemberInvite).Return(nil).Once()
-	m.invRepo.On("UpdateStatus", mock.Anything, confInvitationID, models.InvitationStatusRevoked).
-		Return(nil).Once()
+	m.teamRepo.On("GetByID", mock.Anything, confTeamID).Return(confTeam(), nil).Once()
+	m.orgInvRepo.On("GetPending", mock.Anything, confOrgID, confInvitationID).
+		Return(confOrgInvitation(confTeamID), nil).Once()
+	m.orgInvRepo.On("Revoke", mock.Anything, confOrgID, confInvitationID).
+		Return(confOrgInvitation(confTeamID), nil).Once()
 
 	srv := newInvConfServer(m)
 	req := createAuthenticatedRequest("DELETE",

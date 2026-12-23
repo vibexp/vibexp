@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/logging"
@@ -30,6 +32,7 @@ const logComponentTeamInvitation = "team-invitation-service"
 // TeamInvitationService handles business logic for team invitations
 type TeamInvitationService struct {
 	invitationRepo repositories.TeamInvitationRepository
+	orgInvitations repositories.OrganizationInvitationRepository
 	teamRepo       repositories.TeamRepository
 	teamMemberRepo repositories.TeamMemberRepository
 	userRepo       repositories.UserRepository
@@ -43,12 +46,19 @@ type TeamInvitationService struct {
 
 // TeamInvitationServiceDeps groups the dependencies injected into TeamInvitationService.
 type TeamInvitationServiceDeps struct {
+	// InvitationRepo serves the team invitations still in use by their token:
+	// preview, accept and reject (#1775 removes them). Nothing new is written
+	// to it (#1742).
 	InvitationRepo repositories.TeamInvitationRepository
-	TeamRepo       repositories.TeamRepository
-	TeamMemberRepo repositories.TeamMemberRepository
-	UserRepo       repositories.UserRepository
-	EmailService   EmailServiceInterface
-	Authz          AuthorizationServiceInterface
+	// OrganizationInvitationRepo stores what the deprecated team invitation
+	// endpoints send, list and revoke: organization invitations that assign the
+	// team (#1742).
+	OrganizationInvitationRepo repositories.OrganizationInvitationRepository
+	TeamRepo                   repositories.TeamRepository
+	TeamMemberRepo             repositories.TeamMemberRepository
+	UserRepo                   repositories.UserRepository
+	EmailService               EmailServiceInterface
+	Authz                      AuthorizationServiceInterface
 	// Allowlist is the access allowlist an invited address must satisfy: an
 	// invitation to an address it rejects could never be accepted (#1434).
 	Allowlist AccessAllowlistResolver
@@ -67,6 +77,7 @@ func NewTeamInvitationService(deps TeamInvitationServiceDeps) *TeamInvitationSer
 	}
 	return &TeamInvitationService{
 		invitationRepo: deps.InvitationRepo,
+		orgInvitations: deps.OrganizationInvitationRepo,
 		teamRepo:       deps.TeamRepo,
 		teamMemberRepo: deps.TeamMemberRepo,
 		userRepo:       deps.UserRepo,
@@ -103,43 +114,22 @@ func (s *TeamInvitationService) InviteMembers(
 	// so a transient DB blip does not block onboarding.
 	inviterName := inviterDisplayName(ctx, s.userRepo, s.logger, userID)
 
-	// Create invitations
-	invitations := make([]*models.TeamInvitation, 0, len(emails))
+	invitees := make([]string, 0, len(emails))
 	duplicateEmails := make([]string, 0)
-	now := time.Now()
-	expiresAt := now.Add(7 * 24 * time.Hour) // 7 days
-
 	for _, email := range emails {
 		alreadyMember, skip := s.classifyInvitee(ctx, teamID, email)
 		if alreadyMember {
 			duplicateEmails = append(duplicateEmails, email)
 			continue
 		}
-		if skip {
-			continue
+		if !skip {
+			invitees = append(invitees, email)
 		}
+	}
 
-		if s.hasPendingInvitationForTeam(ctx, teamID, email) {
-			continue
-		}
-
-		invitation, err := s.createAndSendInvitation(ctx, invitationRequest{
-			team: team, inviterID: userID, inviterName: inviterName,
-			email: email, role: role, now: now, expiresAt: expiresAt,
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		invitations = append(invitations, invitation)
-
-		s.logger.With(
-			"service", logServiceVibeXPAPI,
-			"component", logComponentTeamInvitation,
-			"team_id", teamID,
-			"email", email,
-			"invitation_id", invitation.ID,
-		).Info("Team invitation created successfully")
+	invitations, err := s.createAndSendInvitations(ctx, team, userID, inviterName, invitees, role)
+	if err != nil {
+		return nil, err
 	}
 
 	// If there are duplicate emails, return an error
@@ -299,107 +289,114 @@ func (s *TeamInvitationService) classifyInvitee(
 	return false, false
 }
 
-// hasPendingInvitationForTeam reports whether the email must be skipped because a
-// pending invitation for this team already exists — or because the pending-invitation
-// lookup itself failed (both cases are logged).
-func (s *TeamInvitationService) hasPendingInvitationForTeam(ctx context.Context, teamID, email string) bool {
-	// Check for existing pending invitation
-	pendingInvitations, err := s.invitationRepo.GetPendingByEmail(ctx, email)
-	if err != nil {
-		// Database error when checking pending invitations
-		s.logger.With(
-			"service", logServiceVibeXPAPI,
-			"component", logComponentTeamInvitation,
-			"team_id", teamID,
-			"email", email,
-			"error", fmt.Sprintf("%+v", err),
-		).Error("Failed to check pending invitations, skipping invitation for this email")
-		return true
-	}
+// teamInvitationLifetime is how long an invitation sent through the team
+// endpoints can be accepted.
+const teamInvitationLifetime = 7 * 24 * time.Hour
 
-	// Check if pending invitation already exists for this team
-	for _, pending := range pendingInvitations {
-		if pending.TeamID == teamID {
-			s.logger.With(
-				"service", logServiceVibeXPAPI,
-				"component", logComponentTeamInvitation,
-				"team_id", teamID,
-				"email", email,
-			).Warn("Pending invitation already exists for this email and team")
-			return true
+// createAndSendInvitations stores one organization invitation per address,
+// with the organization role member and the team as its single assignment, and
+// emails each one as the team (#1742). An address that already has a pending,
+// unexpired invitation to this team is left out. An address of someone who
+// already belongs to the organization is invited all the same: accepting never
+// lowers their organization role and only adds the team. Token generation and
+// persistence failures abort the whole batch; an email that cannot be sent is
+// logged and does not.
+func (s *TeamInvitationService) createAndSendInvitations(
+	ctx context.Context, team *models.Team, inviterID, inviterName string,
+	emails []string, role models.TeamMemberRole,
+) ([]*models.TeamInvitation, error) {
+	if len(emails) == 0 {
+		return []*models.TeamInvitation{}, nil
+	}
+	expiresAt := time.Now().Add(teamInvitationLifetime)
+	pending := make([]*models.OrganizationInvitation, 0, len(emails))
+	for _, email := range emails {
+		token, err := newInvitationToken()
+		if err != nil {
+			return nil, fmt.Errorf("failed to generate token: %w", err)
 		}
+		pending = append(pending, &models.OrganizationInvitation{
+			InviterID: inviterID, InviteeEmail: email, Role: models.OrganizationRoleMember,
+			TeamAssignments: []models.OrganizationTeamAssignment{{TeamID: team.ID, Role: role}},
+			Token:           token, ExpiresAt: expiresAt,
+		})
 	}
-	return false
-}
 
-// invitationRequest carries the per-invitee parameters for one invitation in
-// an InviteMembers batch.
-type invitationRequest struct {
-	team        *models.Team
-	inviterID   string
-	inviterName string
-	email       string
-	role        models.TeamMemberRole
-	now         time.Time
-	expiresAt   time.Time
-}
-
-// createAndSendInvitation mints a token, persists the invitation, and sends the
-// invitation email (best-effort — a send failure is logged but does not fail the
-// invitation). Token generation and persistence failures abort the whole batch.
-func (s *TeamInvitationService) createAndSendInvitation(
-	ctx context.Context, req invitationRequest,
-) (*models.TeamInvitation, error) {
-	team, inviterID, email, role := req.team, req.inviterID, req.email, req.role
-	inviterName, now, expiresAt := req.inviterName, req.now, req.expiresAt
-	// Generate secure token
-	token, err := newInvitationToken()
+	created, err := s.orgInvitations.CreateForTeam(ctx, team.OrganizationID, team.ID, pending)
 	if err != nil {
-		return nil, fmt.Errorf("failed to generate token: %w", err)
-	}
-
-	invitation := &models.TeamInvitation{
-		TeamID:       team.ID,
-		InviterID:    inviterID,
-		InviteeEmail: email,
-		Role:         role,
-		Token:        token,
-		Status:       models.InvitationStatusPending,
-		ExpiresAt:    expiresAt,
-		CreatedAt:    now,
-		UpdatedAt:    now,
-	}
-
-	if err := s.invitationRepo.Create(ctx, invitation); err != nil {
 		s.logger.With(
 			"service", logServiceVibeXPAPI,
 			"component", logComponentTeamInvitation,
 			"team_id", team.ID,
-			"email", email,
 			"error", fmt.Sprintf("%+v", err),
-		).Error("Failed to create invitation")
+		).Error("Failed to create invitations")
 		return nil, fmt.Errorf("failed to create invitation: %w", err)
 	}
 
-	// Send invitation email as the inviting team: team.ID is already in scope here,
-	// so the invitation arrives from the team's own address when it has configured
-	// a provider.
-	if err := s.emailService.SendTeamInvitation(
-		ctx, team.ID, invitation, team.Name, inviterName); err != nil {
+	invitations := make([]*models.TeamInvitation, 0, len(created))
+	for _, orgInvitation := range created {
+		invitation := teamInvitationView(orgInvitation, team.ID)
+		// Sent as the inviting team, so the invitation arrives from the team's
+		// own address when it has configured a provider.
+		if err := s.emailService.SendTeamInvitation(
+			ctx, team.ID, invitation, team.Name, inviterName); err != nil {
+			s.logger.With(
+				"service", logServiceVibeXPAPI,
+				"component", logComponentTeamInvitation,
+				"team_id", team.ID,
+				"invitation_id", invitation.ID,
+				"error", fmt.Sprintf("%+v", err),
+			).Error("Failed to send invitation email")
+		}
+		s.recordOrganizationInvitationEvent(ctx, inviterID, orgInvitation, team, models.AuditOpOrganizationInviteSent)
 		s.logger.With(
 			"service", logServiceVibeXPAPI,
 			"component", logComponentTeamInvitation,
 			"team_id", team.ID,
-			"email", email,
-			"error", fmt.Sprintf("%+v", err),
-		).Error("Failed to send invitation email")
-
-		// Continue with other invitations even if email fails
+			"invitation_id", invitation.ID,
+		).Info("Team invitation created successfully")
+		invitations = append(invitations, invitation)
 	}
+	return invitations, nil
+}
 
-	s.recordInvitationEvent(ctx, inviterID, invitation, team.Name, models.AuditOpTeamInviteSent)
+// teamInvitationView presents an organization invitation that assigns teamID
+// in the shape of a team invitation, which is what the deprecated team
+// endpoints answer with.
+func teamInvitationView(invitation *models.OrganizationInvitation, teamID string) *models.TeamInvitation {
+	view := &models.TeamInvitation{
+		ID: invitation.ID, TeamID: teamID, InviterID: invitation.InviterID,
+		InviteeEmail: invitation.InviteeEmail, Role: models.TeamMemberRoleMember, Token: invitation.Token,
+		Status: invitation.Status, ExpiresAt: invitation.ExpiresAt,
+		CreatedAt: invitation.CreatedAt, UpdatedAt: invitation.UpdatedAt,
+	}
+	if assignment, ok := teamAssignment(invitation, teamID); ok {
+		view.Role = assignment.Role
+	}
+	return view
+}
 
-	return invitation, nil
+// teamAssignment returns the invitation's assignment to teamID.
+func teamAssignment(
+	invitation *models.OrganizationInvitation, teamID string,
+) (models.OrganizationTeamAssignment, bool) {
+	for _, assignment := range invitation.TeamAssignments {
+		if assignment.TeamID == teamID {
+			return assignment, true
+		}
+	}
+	return models.OrganizationTeamAssignment{}, false
+}
+
+// recordOrganizationInvitationEvent audits op on an invitation handled through
+// the team endpoints: an organization invitation event, attributed to the team.
+func (s *TeamInvitationService) recordOrganizationInvitationEvent(
+	ctx context.Context, actorID string, invitation *models.OrganizationInvitation,
+	team *models.Team, op models.AuditOperation,
+) {
+	event := organizationInvitationEvent(actorID, invitation, op, "")
+	event.TeamID, event.TeamName = team.ID, team.Name
+	audit.SafeRecord(ctx, s.audit, event)
 }
 
 // InvitationDetails carries an invitation enriched with the team name and inviter info,
@@ -627,40 +624,86 @@ func (s *TeamInvitationService) RejectInvitation(ctx context.Context, token, use
 	return nil
 }
 
-// RevokeInvitation revokes a team invitation
+// RevokeInvitation revokes a pending invitation to the team. It acts on an
+// organization invitation whose only assignment is this team: one that also
+// assigns other teams returns *TeamInvitationSpansTeamsError, so revoking it
+// stays with the organization's own endpoint. An invitation that does not
+// assign the team, or is no longer pending, is not found.
 func (s *TeamInvitationService) RevokeInvitation(
 	ctx context.Context,
-	userID, invitationID string,
+	userID, teamID, invitationID string,
 ) error {
-	// Get invitation
-	invitation, err := s.invitationRepo.GetByID(ctx, invitationID)
-	if err != nil {
-		return fmt.Errorf("invitation not found: %w", err)
-	}
-
-	// Verify user has permission to revoke
-	if err := s.canManageInvitations(ctx, userID, invitation.TeamID); err != nil {
+	if err := s.canManageInvitations(ctx, userID, teamID); err != nil {
 		return err
 	}
+	team, err := s.teamRepo.GetByID(ctx, teamID)
+	if err != nil {
+		return fmt.Errorf("failed to get team: %w", err)
+	}
+	if _, parseErr := uuid.Parse(invitationID); parseErr != nil {
+		return NewInvitationNotFoundError(invitationID)
+	}
 
-	// Update invitation status
-	if err := s.invitationRepo.UpdateStatus(ctx, invitationID, models.InvitationStatusRevoked); err != nil {
-		return fmt.Errorf("failed to revoke invitation: %w", err)
+	invitation, err := s.orgInvitations.GetPending(ctx, team.OrganizationID, invitationID)
+	if err != nil {
+		return revokeLookupError(invitationID, err)
+	}
+	if _, ok := teamAssignment(invitation, teamID); !ok {
+		return NewInvitationNotFoundError(invitationID)
+	}
+	if len(invitation.TeamAssignments) > 1 {
+		return &TeamInvitationSpansTeamsError{OrganizationID: team.OrganizationID, InvitationID: invitationID}
+	}
+
+	revoked, err := s.orgInvitations.Revoke(ctx, team.OrganizationID, invitationID)
+	if err != nil {
+		return revokeLookupError(invitationID, err)
 	}
 
 	s.logger.With(
 		"service", logServiceVibeXPAPI,
 		"component", logComponentTeamInvitation,
-		"team_id", invitation.TeamID,
+		"team_id", teamID,
 		"user_id", userID,
 		"invitation_id", invitationID,
 	).Info("Team invitation revoked")
-	s.recordInvitationEvent(ctx, userID, invitation, "", models.AuditOpTeamInviteRevoked)
+	s.recordOrganizationInvitationEvent(ctx, userID, revoked, team, models.AuditOpOrganizationInviteRevoked)
 
 	return nil
 }
 
-// GetTeamInvitations retrieves all invitations for a team
+// revokeLookupError maps a repository answer about an invitation that cannot
+// be revoked: one that is gone or no longer pending is not found.
+func revokeLookupError(invitationID string, err error) error {
+	if errors.Is(err, repositories.ErrOrganizationInvitationNotFound) ||
+		errors.Is(err, repositories.ErrOrganizationInvitationNotPending) {
+		return NewInvitationNotFoundError(invitationID)
+	}
+	return fmt.Errorf("failed to revoke invitation: %w", err)
+}
+
+// TeamInvitationSpansTeamsError is returned when the deprecated team endpoint
+// is asked to revoke an organization invitation that also places the person in
+// other teams. Revoking it would take that access away too, so it is left to
+// the organization's endpoint.
+type TeamInvitationSpansTeamsError struct {
+	OrganizationID string
+	InvitationID   string
+}
+
+// Error implements the error interface.
+func (e *TeamInvitationSpansTeamsError) Error() string {
+	return "the invitation also assigns other teams; revoke it through " + e.ReplacementPath()
+}
+
+// ReplacementPath is the organization endpoint that revokes the invitation.
+func (e *TeamInvitationSpansTeamsError) ReplacementPath() string {
+	return "/api/v1/organizations/" + e.OrganizationID + "/invitations/" + e.InvitationID
+}
+
+// GetTeamInvitations returns the pending invitations to the team: every
+// pending organization invitation that assigns it, expired ones included,
+// newest first (#1742).
 func (s *TeamInvitationService) GetTeamInvitations(
 	ctx context.Context,
 	userID, teamID string,
@@ -669,12 +712,19 @@ func (s *TeamInvitationService) GetTeamInvitations(
 	if err := s.canManageInvitations(ctx, userID, teamID); err != nil {
 		return nil, err
 	}
+	team, err := s.teamRepo.GetByID(ctx, teamID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get team: %w", err)
+	}
 
-	invitations, err := s.invitationRepo.GetByTeamID(ctx, teamID)
+	pending, err := s.orgInvitations.ListPendingForTeam(ctx, team.OrganizationID, teamID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get team invitations: %w", err)
 	}
-
+	invitations := make([]models.TeamInvitation, 0, len(pending))
+	for i := range pending {
+		invitations = append(invitations, *teamInvitationView(&pending[i], teamID))
+	}
 	return invitations, nil
 }
 

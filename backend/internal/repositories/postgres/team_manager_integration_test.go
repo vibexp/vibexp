@@ -46,6 +46,7 @@ func (invitationMail) SendTeamInvitation(
 type managedTeamFixture struct {
 	audit                  *managerAudit
 	invitations            *services.TeamInvitationService
+	orgInvitations         *services.OrganizationInvitationService
 	orgs                   repositories.OrganizationRepository
 	teams                  repositories.TeamRepository
 	members                repositories.TeamMemberRepository
@@ -75,10 +76,17 @@ func newManagedTeamFixture(t *testing.T) *managedTeamFixture {
 	f.audit = &managerAudit{}
 	f.service = services.NewTeamService(f.orgs, f.teams, f.members, users, authorizer, logger, nil,
 		services.WithTeamAuditRecorder(f.audit))
+	orgInvitationRepo := NewOrganizationInvitationRepository(integrationDB)
 	f.invitations = services.NewTeamInvitationService(services.TeamInvitationServiceDeps{
-		InvitationRepo: NewTeamInvitationRepository(integrationDB), TeamRepo: f.teams, TeamMemberRepo: f.members,
-		UserRepo: users, EmailService: invitationMail{}, Authz: authorizer, Cfg: &config.Config{}, Logger: logger,
-		Audit: f.audit,
+		InvitationRepo: NewTeamInvitationRepository(integrationDB), OrganizationInvitationRepo: orgInvitationRepo,
+		TeamRepo: f.teams, TeamMemberRepo: f.members, UserRepo: users, EmailService: invitationMail{},
+		Authz: authorizer, Cfg: &config.Config{}, Logger: logger, Audit: f.audit,
+	})
+	// What the invitation link endpoints use to accept what the team endpoint
+	// sent (#1742).
+	f.orgInvitations = services.NewOrganizationInvitationService(services.OrganizationInvitationServiceDeps{
+		Invitations: orgInvitationRepo, Organizations: f.orgs, Teams: f.teams, Users: users,
+		Audit: f.audit, Logger: logger,
 	})
 
 	var err error
@@ -174,13 +182,13 @@ func TestIntegrationTeamManager_StaffsTheTeam(t *testing.T) {
 		ctx, f.admin.ID, f.team.ID, []string{f.teammate.Email}, models.TeamMemberRoleMember)
 	require.NoError(t, err)
 	require.Len(t, sent, 1)
-	require.NoError(t, f.invitations.RevokeInvitation(ctx, f.admin.ID, sent[0].ID))
+	require.NoError(t, f.invitations.RevokeInvitation(ctx, f.admin.ID, f.team.ID, sent[0].ID))
 
 	require.ErrorIs(t, f.service.RemoveTeamMember(ctx, f.admin.ID, f.team.ID, f.owner.ID),
 		services.ErrCannotRemoveTeamOwner)
 	assert.Equal(t, []models.AuditOperation{
 		models.AuditOpTeamMemberRoleChanged, models.AuditOpTeamMemberRemoved,
-		models.AuditOpTeamInviteSent, models.AuditOpTeamInviteRevoked,
+		models.AuditOpOrganizationInviteSent, models.AuditOpOrganizationInviteRevoked,
 	}, f.audit.operations)
 }
 
@@ -195,7 +203,7 @@ func TestIntegrationTeamManager_JoiningMakesAnOrdinaryMember(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, sent, 1)
 	assert.True(t, f.level(t, f.admin.ID, f.team.ID).IsManager(), "inviting is not joining")
-	_, err = f.invitations.AcceptInvitation(ctx, sent[0].Token, f.admin.ID)
+	_, err = f.orgInvitations.Accept(ctx, f.admin.ID, sent[0].Token)
 	require.NoError(t, err)
 
 	access := f.level(t, f.admin.ID, f.team.ID)
@@ -203,7 +211,7 @@ func TestIntegrationTeamManager_JoiningMakesAnOrdinaryMember(t *testing.T) {
 	assert.Equal(t, models.TeamMemberRoleMember, access.Role)
 	require.ErrorIs(t, f.service.DeleteTeam(ctx, f.admin.ID, f.team.ID), services.ErrPermissionDenied)
 	assert.Equal(t, []models.AuditOperation{
-		models.AuditOpTeamInviteSent, models.AuditOpTeamInviteAccepted,
+		models.AuditOpOrganizationInviteSent, models.AuditOpOrganizationInviteAccepted,
 	}, f.audit.operations)
 }
 

@@ -335,16 +335,17 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	}
 	organizationInvitationServiceInterface := providers.ProvideOrganizationInvitationService(organizationInvitationServiceDeps)
 	teamInvitationServiceDeps := services.TeamInvitationServiceDeps{
-		InvitationRepo: teamInvitationRepository,
-		TeamRepo:       teamRepository,
-		TeamMemberRepo: teamMemberRepository,
-		UserRepo:       userRepository,
-		EmailService:   emailServiceInterface,
-		Authz:          authorizationServiceInterface,
-		Allowlist:      accessAllowlistResolver,
-		Cfg:            cfg,
-		Logger:         logger,
-		Audit:          recorder,
+		InvitationRepo:             teamInvitationRepository,
+		OrganizationInvitationRepo: organizationInvitationRepository,
+		TeamRepo:                   teamRepository,
+		TeamMemberRepo:             teamMemberRepository,
+		UserRepo:                   userRepository,
+		EmailService:               emailServiceInterface,
+		Authz:                      authorizationServiceInterface,
+		Allowlist:                  accessAllowlistResolver,
+		Cfg:                        cfg,
+		Logger:                     logger,
+		Audit:                      recorder,
 	}
 	teamInvitationService := providers.ProvideTeamInvitationService(teamInvitationServiceDeps)
 	projectServiceInterface := providers.ProvideProjectService(projectRepository, teamServiceInterface, authorizationServiceInterface, eventManager, logger)

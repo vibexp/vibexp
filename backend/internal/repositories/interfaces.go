@@ -840,6 +840,17 @@ type OrganizationInvitationRepository interface {
 	CreateBatch(
 		ctx context.Context, organizationID string, invitations []*models.OrganizationInvitation,
 	) (created, replaced []*models.OrganizationInvitation, err error)
+	// CreateForTeam stores invitations that assign teamID, in one transaction,
+	// and returns those it created. An address that already has a pending,
+	// unexpired invitation assigning that team is left out; one invited to the
+	// organization in some other way is not. It backs the deprecated team
+	// invitation endpoints (#1742). Returns ErrOrganizationNotFound.
+	CreateForTeam(
+		ctx context.Context, organizationID, teamID string, invitations []*models.OrganizationInvitation,
+	) ([]*models.OrganizationInvitation, error)
+	// ListPendingForTeam returns the pending invitations that assign teamID,
+	// newest first, expired ones included. Never nil on success.
+	ListPendingForTeam(ctx context.Context, organizationID, teamID string) ([]models.OrganizationInvitation, error)
 	// ListPending returns a page of the pending invitations, newest first,
 	// expired ones included, and how many there are. Never nil on success.
 	ListPending(
