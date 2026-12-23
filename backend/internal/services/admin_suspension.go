@@ -61,10 +61,11 @@ func isProtectedRootAdmin(isRootAdmin InstanceAdminPredicate, target *models.Adm
 //
 // Guards, in order:
 //  1. unknown id → (nil, nil), which the handler maps to 404;
-//  2. self-suspension → *ErrAdminSuspendSelf;
-//  3. root (config-listed, email verified) instance admin → *ErrAdminSuspendInstanceAdmin.
+//  2. retired account (status deleted, #1748) → *ErrAdminAccountRetired;
+//  3. self-suspension → *ErrAdminSuspendSelf;
+//  4. root (config-listed, email verified) instance admin → *ErrAdminSuspendInstanceAdmin.
 //
-// Because auth.instance_admins is CONFIG rather than data, guard 3 also means an
+// Because auth.instance_admins is CONFIG rather than data, guard 4 also means an
 // operator can always recover from a lockout by editing config — there is no
 // state in the database that can permanently remove admin access.
 //
@@ -97,7 +98,8 @@ func (s *AdminService) SuspendUser(
 // ReactivateUser restores a suspended account. There is no self/admin guard
 // here: granting access back can never lock an instance out, and an admin
 // reactivating themselves is exactly the recovery path an operator wants.
-// Reactivating an already-active account is a no-op (idempotent).
+// Reactivating an already-active account is a no-op (idempotent). A retired
+// account (status deleted, #1748) is refused with *ErrAdminAccountRetired.
 func (s *AdminService) ReactivateUser(
 	ctx context.Context, targetID string,
 ) (*models.AdminUserDetail, error) {

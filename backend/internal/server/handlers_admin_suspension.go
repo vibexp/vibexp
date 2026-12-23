@@ -78,7 +78,8 @@ func (a *adminStrictServer) actingAdminID(ctx context.Context) string {
 }
 
 // mapSuspensionError turns the service's guard errors into their HTTP shapes:
-// both lockout guards are 409 Conflict, anything else is a logged 500.
+// the guard errors (self, root admin, retired account) are 409 Conflict,
+// anything else is a logged 500.
 func (a *adminStrictServer) mapSuspensionError(err error, handler string) error {
 	var selfErr *services.ErrAdminSuspendSelf
 	if errors.As(err, &selfErr) {
@@ -107,7 +108,7 @@ func (a *adminStrictServer) logConversionFailure(handler string, err error) erro
 	return apierrors.NewInternalError(adminMsgInternalError)
 }
 
-// adminConflictError builds the 409 used by both lockout guards. There is no
+// adminConflictError builds the 409 used by the suspension guards. There is no
 // NewConflictError builder; CodeResourceConflict is the existing conflict code
 // and NewResourceExistsError would misreport this as a duplicate.
 func adminConflictError(detail string) *apierrors.APIError {
