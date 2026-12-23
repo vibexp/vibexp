@@ -57,7 +57,7 @@ func TestIntegrationTeamInvitations_ConvertedLinkStillWorks(t *testing.T) {
 	ctx := context.Background()
 	invitee := createOrgTestUser(t, "converted")
 	id, token := uuid.New().String(), "pre-upgrade-"+uuid.New().String()
-	// The row migration 030 writes for a pending team invitation.
+	// The row 029_consolidated writes for a pending team invitation.
 	_, err := integrationDB.Exec(`INSERT INTO organization_invitations
 		(id, organization_id, inviter_id, invitee_email, role, team_assignments, token, status, expires_at)
 		VALUES ($1, $2, $3, $4, 'member', jsonb_build_array(jsonb_build_object('team_id', $5::text, 'role', 'admin')),

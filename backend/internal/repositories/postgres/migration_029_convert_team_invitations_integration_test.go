@@ -12,22 +12,23 @@ import (
 )
 
 const (
-	migrationConvertTeamInvitationsBefore = 29
-	migrationConvertTeamInvitationsAfter  = 30
+	migrationConvertTeamInvitationsBefore = 28
+	migrationConvertTeamInvitationsAfter  = 29
 )
 
-// teamInvitationRow is the part of a team invitation migration 030 carries over.
+// teamInvitationRow is the part of a team invitation migration
+// 029_consolidated carries over.
 type teamInvitationRow struct {
 	ID, Token, Status, Role string
 	ExpiresAt               time.Time
 }
 
-// TestMigration030_ConvertsPendingTeamInvitations covers #1742: each pending
+// TestMigration029_ConvertsPendingTeamInvitations covers #1742: each pending
 // invitation to a shared team becomes an organization invitation with the same
 // id, token, inviter, expiry and team role, and its team row is revoked;
 // accepted, rejected and revoked rows and invitations to a private workspace
 // are left alone; down and up again give the same state.
-func TestMigration030_ConvertsPendingTeamInvitations(t *testing.T) {
+func TestMigration029_ConvertsPendingTeamInvitations(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
@@ -108,15 +109,15 @@ func TestMigration030_ConvertsPendingTeamInvitations(t *testing.T) {
 
 	require.NoError(t, m.Migrate(migrationConvertTeamInvitationsBefore), "migrate down")
 	assert.Equal(t, before, teamStatuses(), "the team rows are pending again")
-	assert.Zero(t, countRows(t, db, "SELECT count(*) FROM organization_invitations"))
+	assert.Zero(t, countRows(t, db, "SELECT count(*) FROM pg_class WHERE oid = to_regclass('organization_invitations')"))
 
 	require.NoError(t, m.Migrate(migrationConvertTeamInvitationsAfter), "and up again")
 	assertConverted(t)
 }
 
-// An invitation used as an organization invitation after the upgrade stays
-// one when migrating down: only the still pending ones go back.
-func TestMigration030_DownKeepsUsedInvitations(t *testing.T) {
+// An invitation used as an organization invitation after the upgrade does not
+// become pending again when migrating down: only the still pending ones go back.
+func TestMigration029_DownLeavesUsedInvitationsRevoked(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
@@ -134,6 +135,5 @@ func TestMigration030_DownKeepsUsedInvitations(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, m.Migrate(migrationConvertTeamInvitationsBefore))
 
-	assert.Equal(t, 1, countRows(t, db, "SELECT count(*) FROM organization_invitations WHERE id = $1 AND status = 'accepted'", id))
 	assert.Equal(t, 1, countRows(t, db, "SELECT count(*) FROM team_invitations WHERE id = $1 AND status = 'revoked'", id))
 }

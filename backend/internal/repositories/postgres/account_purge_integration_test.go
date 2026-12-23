@@ -255,13 +255,13 @@ func TestIntegrationAccountPurge_LockAndCount(t *testing.T) {
 }
 
 const (
-	migrationUserStatusDeletedBefore = 30
-	migrationUserStatusDeletedAfter  = 31
+	migrationUserStatusDeletedBefore = 28
+	migrationUserStatusDeletedAfter  = 29
 )
 
-// Migration 031 allows the 'deleted' status; going down turns it into
+// Migration 029_consolidated allows the 'deleted' status; going down turns it into
 // 'suspended', which the old check allows.
-func TestMigration031_UserStatusDeleted(t *testing.T) {
+func TestMigration029_UserStatusDeleted(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
