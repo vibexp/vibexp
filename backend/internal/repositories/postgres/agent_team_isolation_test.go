@@ -34,8 +34,8 @@ func TestAgentRepository_GetByID_CrossTeamIsolation(t *testing.T) {
 
 	// Scenario: Agent exists in Team A, user tries to access using Team B credentials
 	// Simulate that the query returns no rows when accessing from different team
-	// The query checks: WHERE id = $1 AND team_id = $2 AND (owner_id = $3 OR member_id = $3)
-	mock.ExpectQuery("SELECT (.+) FROM agents a.*EXISTS.*teams.*").
+	// The query checks: WHERE id = $1 AND team_id = $2 AND a membership of $3
+	mock.ExpectQuery("SELECT (.+) FROM agents a.*EXISTS.*team_members.*").
 		WithArgs(agentID, teamB, userID).
 		WillReturnRows(sqlmock.NewRows([]string{"id"})) // Empty result
 

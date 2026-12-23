@@ -110,8 +110,7 @@ func (r *ArtifactRepository) GetByID(ctx context.Context, userID, teamID, artifa
 		WHERE a.id = $1
 			AND a.team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -157,8 +156,7 @@ func (r *ArtifactRepository) GetByProjectIDAndSlug(
 			AND a.slug = $2
 			AND a.team_id = $3
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $3 AND owner_id = $4)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $3 AND user_id = $4)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $3 AND user_id = $4)
 			)
 	`
 
@@ -492,7 +490,7 @@ func (r *ArtifactRepository) ListCrossTeam(
 ) ([]models.Artifact, int, error) {
 	// Build WHERE clause using user_id ownership plus a team-membership guard so a
 	// stale/cross-team artifact row can only be returned to a user who is still an
-	// owner or member of the artifact's team (defense-in-depth on top of user_id).
+	// member of the artifact's team (defense-in-depth on top of user_id).
 	where := squirrel.And{
 		squirrel.Eq{"a.user_id": userID},
 		teamRowReadAccess(artifactTeamIDColumn, userID),
@@ -630,8 +628,7 @@ func (r *ArtifactRepository) Delete(ctx context.Context, userID, teamID, artifac
 		WHERE id = $1
 			AND team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -749,7 +746,7 @@ func (r *ArtifactRepository) CountAll(ctx context.Context, userID string) (int, 
 }
 
 // GetNamesByIDsCrossTeam returns a map of artifactID → title for the given IDs visible to userID
-// across all teams the user belongs to (owner or member).
+// across all teams the user belongs to.
 // Unknown or inaccessible IDs are omitted from the result map.
 func (r *ArtifactRepository) GetNamesByIDsCrossTeam(
 	ctx context.Context, userID string, ids []string,
@@ -773,8 +770,7 @@ func (r *ArtifactRepository) GetNamesByIDsCrossTeam(
 		`SELECT a.id, a.title FROM artifacts a
 		WHERE a.id IN (%s)
 			AND (
-				EXISTS (SELECT 1 FROM teams t WHERE t.id = a.team_id AND t.owner_id = $1)
-				OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = a.team_id AND tm.user_id = $1)
+				EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = a.team_id AND tm.user_id = $1)
 			)`,
 		strings.Join(placeholders, ", "),
 	)

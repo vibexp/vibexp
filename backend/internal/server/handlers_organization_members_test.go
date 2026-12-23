@@ -187,3 +187,38 @@ func TestOrganizationMembers_ErrorMapping(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 	})
 }
+
+func TestRemoveOrganizationMember(t *testing.T) {
+	const heir = "7f1c9a52-0a7e-4d0e-9a55-3f5a7a0c1d33"
+	tests := []struct {
+		name, query, wantHeir string
+		err                   error
+		wantStatus            int
+		wantBody              string
+	}{
+		{name: "removed", wantStatus: http.StatusNoContent},
+		{name: "teams to a named member", query: "?new_team_owner_id=" + heir, wantHeir: heir, wantStatus: http.StatusNoContent},
+		{name: "not allowed", err: services.ErrPermissionDenied, wantStatus: http.StatusForbidden},
+		{name: "an owner, by an admin", err: services.ErrOrganizationOwnerOnly, wantStatus: http.StatusForbidden, wantBody: "remove an owner"},
+		{name: "the last owner", err: services.ErrLastOrganizationOwner, wantStatus: http.StatusConflict, wantBody: "LAST_ORGANIZATION_OWNER"},
+		{name: "themselves", err: services.ErrOrganizationRemoveSelf, wantStatus: http.StatusBadRequest, wantBody: "remove yourself"},
+		{name: "bad team owner", err: services.ErrInvalidTeamOwner, wantStatus: http.StatusBadRequest, wantBody: "new_team_owner_id"},
+		{name: "not a member", err: repositories.ErrOrganizationMemberNotFound, wantStatus: http.StatusNotFound},
+		{name: "unknown organization", err: services.ErrOrganizationNotFound, wantStatus: http.StatusNotFound},
+		{name: "failure", err: errors.New("boom"), wantStatus: http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := mocks.NewMockOrganizationMemberServiceInterface(t)
+			svc.EXPECT().RemoveMember(mock.Anything, orgTestUserID, orgTestID, orgTestTargetID, tt.wantHeir).Return(tt.err)
+			rec := serveOrgMembers(t, svc, http.MethodDelete, orgMemberRolePath+tt.query, "")
+			assert.Equal(t, tt.wantStatus, rec.Code)
+			assert.Contains(t, rec.Body.String(), tt.wantBody)
+		})
+	}
+	t.Run("invalid team owner id", func(t *testing.T) {
+		rec := serveOrgMembers(t, mocks.NewMockOrganizationMemberServiceInterface(t),
+			http.MethodDelete, orgMemberRolePath+"?new_team_owner_id=x", "")
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+	})
+}

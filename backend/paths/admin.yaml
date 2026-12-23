@@ -579,7 +579,8 @@ api-v1-admin-users-id:
         description: |
           Conflict — the delete was refused and NOTHING was deleted. Either the
           user owns shared teams with other members (see `blockers`), or the
-          target is the acting admin or a config-listed instance admin.
+          target is the acting admin, a config-listed instance admin or the only
+          owner of an organization.
         content:
           application/json:
             schema:

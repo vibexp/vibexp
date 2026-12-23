@@ -97,6 +97,10 @@ func (a *adminStrictServer) mapDeleteError(err error) error {
 	if errors.As(err, &adminErr) {
 		return &adminDeleteBlockedError{detail: adminErr.Error()}
 	}
+	var ownerErr *services.ErrAdminDeleteOrganizationOwner
+	if errors.As(err, &ownerErr) {
+		return &adminDeleteBlockedError{detail: ownerErr.Error()}
+	}
 
 	a.s.logger.With(
 		"service", serverLogServiceName, "handler", "DeleteAdminUser", "error", err,

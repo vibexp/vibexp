@@ -41,7 +41,7 @@ func agentOneRow(now time.Time) *sqlmock.Rows {
 
 // TestAgentRepository_List_SquirrelMigration exercises the WHERE-clause binding,
 // optional filters, ORDER BY allowlist, and the defaulting pagination contract.
-// The team-access predicate binds (team_id, team, user, team, user) because
+// The team-access predicate binds (team_id, team, user) because
 // squirrel emits one positional placeholder per argument; LIMIT/OFFSET are
 // literals, never bound args.
 //
@@ -52,7 +52,7 @@ func TestAgentRepository_List_SquirrelMigration(t *testing.T) {
 
 	teamID := "team-123"
 	userID := "user-123"
-	base := []driver.Value{teamID, teamID, userID, teamID, userID}
+	base := []driver.Value{teamID, teamID, userID}
 
 	tests := []struct {
 		name        string
@@ -66,7 +66,7 @@ func TestAgentRepository_List_SquirrelMigration(t *testing.T) {
 			filters:   repositories.AgentFilters{TeamID: teamID, Page: 1, Limit: 10},
 			countArgs: base,
 			listMatcher: `FROM agents a WHERE \(a\.team_id = \$1 AND ` +
-				`\(EXISTS .*teams.*OR EXISTS .*team_members.*\)\) ` +
+				`EXISTS .*team_members.*\)\) ` +
 				`ORDER BY a\.updated_at DESC LIMIT 10 OFFSET 0`,
 			listArgs: base,
 		},
@@ -74,22 +74,22 @@ func TestAgentRepository_List_SquirrelMigration(t *testing.T) {
 			name:        "Status filter binds status equality",
 			filters:     repositories.AgentFilters{TeamID: teamID, Status: "active", Page: 1, Limit: 10},
 			countArgs:   append(append([]driver.Value{}, base...), "active"),
-			listMatcher: `FROM agents a WHERE \(.*AND a\.status = \$6\)`,
+			listMatcher: `FROM agents a WHERE \(.*AND a\.status = \$4\)`,
 			listArgs:    append(append([]driver.Value{}, base...), "active"),
 		},
 		{
 			name:        "Search filter binds the pattern twice for name and description",
 			filters:     repositories.AgentFilters{TeamID: teamID, Search: "rev", Page: 1, Limit: 10},
 			countArgs:   append(append([]driver.Value{}, base...), "%rev%", "%rev%"),
-			listMatcher: `FROM agents a WHERE \(.*AND \(a\.name ILIKE \$6 OR a\.description ILIKE \$7\)\)`,
+			listMatcher: `FROM agents a WHERE \(.*AND \(a\.name ILIKE \$4 OR a\.description ILIKE \$5\)\)`,
 			listArgs:    append(append([]driver.Value{}, base...), "%rev%", "%rev%"),
 		},
 		{
 			name:      "Status and Search combine in order base, status, search, search",
 			filters:   repositories.AgentFilters{TeamID: teamID, Status: "active", Search: "rev", Page: 1, Limit: 10},
 			countArgs: append(append([]driver.Value{}, base...), "active", "%rev%", "%rev%"),
-			listMatcher: `FROM agents a WHERE \(.*AND a\.status = \$6 ` +
-				`AND \(a\.name ILIKE \$7 OR a\.description ILIKE \$8\)\)`,
+			listMatcher: `FROM agents a WHERE \(.*AND a\.status = \$4 ` +
+				`AND \(a\.name ILIKE \$5 OR a\.description ILIKE \$6\)\)`,
 			listArgs: append(append([]driver.Value{}, base...), "active", "%rev%", "%rev%"),
 		},
 		{
@@ -175,7 +175,7 @@ func TestAgentRepository_List_ExplicitProjection(t *testing.T) {
 	filters := repositories.AgentFilters{TeamID: teamID, Page: 1, Limit: 10}
 
 	mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agents a`).
-		WithArgs(teamID, teamID, userID, teamID, userID).
+		WithArgs(teamID, teamID, userID).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	mock.ExpectQuery(
@@ -184,7 +184,7 @@ func TestAgentRepository_List_ExplicitProjection(t *testing.T) {
 			`a\.last_synced_at, a\.total_runs, a\.success_rate, `+
 			`a\.created_at, a\.updated_at FROM agents a WHERE`,
 	).
-		WithArgs(teamID, teamID, userID, teamID, userID).
+		WithArgs(teamID, teamID, userID).
 		WillReturnRows(agentOneRow(now))
 
 	agents, total, err := repo.List(ctx, userID, filters)
@@ -220,7 +220,7 @@ func TestAgentRepository_List_CardHandling(t *testing.T) {
 	teamID := "team-123"
 	userID := "user-123"
 	filters := repositories.AgentFilters{TeamID: teamID, Page: 1, Limit: 10}
-	baseArgs := []driver.Value{teamID, teamID, userID, teamID, userID}
+	baseArgs := []driver.Value{teamID, teamID, userID}
 
 	expectQueries := func(mock sqlmock.Sqlmock, row *sqlmock.Rows) {
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agents a`).
@@ -342,7 +342,7 @@ func TestAgentRepository_List_ErrorPaths(t *testing.T) {
 	teamID := "team-123"
 	userID := "user-123"
 	filters := repositories.AgentFilters{TeamID: teamID, Page: 1, Limit: 10}
-	baseArgs := []driver.Value{teamID, teamID, userID, teamID, userID}
+	baseArgs := []driver.Value{teamID, teamID, userID}
 
 	tests := []struct {
 		name      string

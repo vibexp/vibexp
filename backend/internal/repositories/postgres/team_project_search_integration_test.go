@@ -42,7 +42,10 @@ func seedSearchFixture(t *testing.T) searchFixture {
 	insertTeam := func(ownerID, name, slug, description string) string {
 		id := uuid.New().String()
 		_, err := integrationDB.ExecContext(ctx,
-			"INSERT INTO teams (id, owner_id, name, slug, description, organization_id) VALUES ($1, $2, $3, $4, $5, (SELECT id FROM organizations WHERE is_default))",
+			`WITH team AS (INSERT INTO teams (id, owner_id, name, slug, description, organization_id) VALUES ($1, $2, $3, $4, $5, (SELECT id FROM organizations WHERE is_default))
+			RETURNING id, organization_id, owner_id)
+		 INSERT INTO team_members (team_id, organization_id, user_id, role)
+		 SELECT id, organization_id, owner_id, 'owner' FROM team`,
 			id, ownerID, name, slug+"-"+id[:8], description)
 		require.NoError(t, err)
 		t.Cleanup(func() {
@@ -352,6 +355,13 @@ func TestIntegrationSearch_UsesTheMigration016Indexes(t *testing.T) {
 			defer func() { _ = tx.Rollback() }()
 
 			_, err = tx.ExecContext(ctx, "SET LOCAL enable_seqscan = off")
+			require.NoError(t, err)
+			// With these on, the planner starts from the user's few memberships or
+			// walks the primary key, and never needs a search index. A GIN index is
+			// only ever used by a bitmap scan, which stays on.
+			_, err = tx.ExecContext(ctx, "SET LOCAL enable_nestloop = off")
+			require.NoError(t, err)
+			_, err = tx.ExecContext(ctx, "SET LOCAL enable_indexscan = off")
 			require.NoError(t, err)
 			_, err = tx.ExecContext(ctx,
 				"SELECT set_config('pg_trgm.word_similarity_threshold', $1, true)", keywordTrgmThreshold)

@@ -181,8 +181,7 @@ func (r *BlueprintRepository) GetByID(
 		WHERE s.id = $1
 			AND s.team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -241,8 +240,7 @@ func (r *BlueprintRepository) GetByProjectIDAndPath(
 			AND s.path = $2
 			AND s.team_id = $3
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $3 AND owner_id = $4)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $3 AND user_id = $4)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $3 AND user_id = $4)
 			)
 	`
 
@@ -298,8 +296,7 @@ func (r *BlueprintRepository) GetByProjectIDAndSlug(
 			AND s.slug = $2
 			AND s.team_id = $3
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $3 AND owner_id = $4)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $3 AND user_id = $4)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $3 AND user_id = $4)
 			)
 	`
 
@@ -783,8 +780,7 @@ func (r *BlueprintRepository) Delete(ctx context.Context, userID, teamID, bluepr
 		WHERE id = $1
 			AND team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -896,7 +892,7 @@ func (r *BlueprintRepository) GetStats(ctx context.Context, userID string) (*mod
 }
 
 // GetNamesByIDsCrossTeam returns a map of blueprintID → title for the given IDs visible to userID
-// across all teams the user belongs to (owner or member).
+// across all teams the user belongs to.
 // Unknown or inaccessible IDs are omitted from the result map.
 func (r *BlueprintRepository) GetNamesByIDsCrossTeam(
 	ctx context.Context, userID string, ids []string,
@@ -920,8 +916,7 @@ func (r *BlueprintRepository) GetNamesByIDsCrossTeam(
 		`SELECT b.id, b.title FROM blueprints b
 		WHERE b.id IN (%s)
 			AND (
-				EXISTS (SELECT 1 FROM teams t WHERE t.id = b.team_id AND t.owner_id = $1)
-				OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = b.team_id AND tm.user_id = $1)
+				EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = b.team_id AND tm.user_id = $1)
 			)`,
 		strings.Join(placeholders, ", "),
 	)

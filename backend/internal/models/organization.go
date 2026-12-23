@@ -89,3 +89,23 @@ type OrganizationRoleChange struct {
 
 // Changed reports whether the write changed the role.
 func (c OrganizationRoleChange) Changed() bool { return c.OldRole != c.NewRole }
+
+// RemovedOrganizationMember is what removing a member did.
+type RemovedOrganizationMember struct {
+	OrganizationID string
+	UserID         string
+	Email          string
+	// Role is the role they had.
+	Role             OrganizationRole
+	TransferredTeams []TransferredTeam
+	// RevokedInvitationIDs are organization and team invitations.
+	RevokedInvitationIDs []string
+	APIAccessRevoked     bool
+	PurgeAfter           time.Time
+}
+
+// TransferredTeam is a team that changed owner. It is written to the audit log.
+type TransferredTeam struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}

@@ -34,9 +34,9 @@ func setupPromptListTest(t *testing.T) (*PromptRepository, sqlmock.Sqlmock, *sql
 
 // promptListBaseArgs is the base argument set squirrel binds for every List
 // query, regardless of optional filters: team_id, then the team/user pair
-// repeated per EXISTS clause.
+// of the membership check.
 func promptListBaseArgs() []driver.Value {
-	return []driver.Value{"team-123", "team-123", "user-123", "team-123", "user-123"}
+	return []driver.Value{"team-123", "team-123", "user-123"}
 }
 
 //nolint:funlen // table-driven test with multiple filter scenarios
@@ -93,10 +93,10 @@ func TestPromptRepository_List_SquirrelMigration(t *testing.T) {
 			},
 			setupMock: func() {
 				args := append(promptListBaseArgs(), "draft", true)
-				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM prompts p .* AND p\.status NOT IN \(\$6\) AND p\.mcp_expose = \$7`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM prompts p .* AND p\.status NOT IN \(\$4\) AND p\.mcp_expose = \$5`).
 					WithArgs(args...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-				mock.ExpectQuery(`FROM prompts p .* AND p\.status NOT IN \(\$6\) AND p\.mcp_expose = \$7`).
+				mock.ExpectQuery(`FROM prompts p .* AND p\.status NOT IN \(\$4\) AND p\.mcp_expose = \$5`).
 					WithArgs(args...).
 					WillReturnRows(oneRow())
 			},
@@ -155,13 +155,13 @@ func TestPromptRepository_List_SquirrelMigration(t *testing.T) {
 				args := append(promptListBaseArgs(), "%alpha%", "%alpha%", "%alpha%")
 				mock.ExpectQuery(
 					`SELECT COUNT\(\*\) FROM prompts p .* ` +
-						`AND \(p\.name ILIKE \$6 OR p\.description ILIKE \$7 OR p\.body ILIKE \$8\)`,
+						`AND \(p\.name ILIKE \$4 OR p\.description ILIKE \$5 OR p\.body ILIKE \$6\)`,
 				).
 					WithArgs(args...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 				mock.ExpectQuery(
 					`FROM prompts p .* ` +
-						`AND \(p\.name ILIKE \$6 OR p\.description ILIKE \$7 OR p\.body ILIKE \$8\)`,
+						`AND \(p\.name ILIKE \$4 OR p\.description ILIKE \$5 OR p\.body ILIKE \$6\)`,
 				).
 					WithArgs(args...).
 					WillReturnRows(oneRow())
@@ -175,10 +175,10 @@ func TestPromptRepository_List_SquirrelMigration(t *testing.T) {
 				TeamID: "team-123", Labels: []string{"go", "sql"}, Page: 1, Limit: 10,
 			},
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM prompts p .* AND p\.labels && \$6`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM prompts p .* AND p\.labels && \$4`).
 					WithArgs(append(promptListBaseArgs(), sqlmock.AnyArg())...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-				mock.ExpectQuery(`FROM prompts p .* AND p\.labels && \$6`).
+				mock.ExpectQuery(`FROM prompts p .* AND p\.labels && \$4`).
 					WithArgs(append(promptListBaseArgs(), sqlmock.AnyArg())...).
 					WillReturnRows(oneRow())
 			},
@@ -191,10 +191,10 @@ func TestPromptRepository_List_SquirrelMigration(t *testing.T) {
 				TeamID: "team-123", ProjectID: &projectID, Page: 1, Limit: 10,
 			},
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM prompts p .* AND p\.project_id = \$6`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM prompts p .* AND p\.project_id = \$4`).
 					WithArgs(append(promptListBaseArgs(), "project-x")...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-				mock.ExpectQuery(`FROM prompts p .* AND p\.project_id = \$6`).
+				mock.ExpectQuery(`FROM prompts p .* AND p\.project_id = \$4`).
 					WithArgs(append(promptListBaseArgs(), "project-x")...).
 					WillReturnRows(oneRow())
 			},

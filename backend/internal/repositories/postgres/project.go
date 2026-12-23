@@ -75,8 +75,7 @@ func (r *ProjectRepository) GetBySlug(ctx context.Context, teamID, userID, slug 
 		WHERE p.slug = $1
 			AND p.team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = p.team_id AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $3)
 			)
 	`
 
@@ -106,8 +105,7 @@ func (r *ProjectRepository) GetByGitURL(ctx context.Context, teamID, userID, git
 		FROM projects p
 		WHERE p.team_id = $1 AND p.git_url = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = p.team_id AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $3)
 			)
 	`
 
@@ -137,8 +135,7 @@ func (r *ProjectRepository) GetByID(ctx context.Context, userID, projectID strin
 		FROM projects p
 		WHERE p.id = $1
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = p.team_id AND owner_id = $2)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2)
 			)
 	`
 
@@ -331,8 +328,7 @@ func (r *ProjectRepository) Update(ctx context.Context, project *models.Project)
 			SELECT 1 FROM projects p
 			WHERE p.id = $1
 				AND (
-					EXISTS (SELECT 1 FROM teams WHERE id = p.team_id AND owner_id = $2)
-					OR EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2)
+					EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2)
 				)
 		)
 	`
@@ -357,8 +353,7 @@ func (r *ProjectRepository) Update(ctx context.Context, project *models.Project)
 		WHERE id = $1
 			AND version = $8
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = team_id AND owner_id = $9)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = projects.team_id AND user_id = $9)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = projects.team_id AND user_id = $9)
 			)
 		RETURNING updated_at, version
 	`
@@ -396,8 +391,7 @@ func (r *ProjectRepository) Delete(ctx context.Context, teamID, userID, slug str
 		WHERE slug = $1
 			AND team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -473,7 +467,7 @@ func (r *ProjectRepository) CountsByTeamIDs(ctx context.Context, teamIDs []strin
 }
 
 // GetNamesByIDs returns a map of projectID → name for the given IDs visible to userID
-// across all teams the user belongs to (owner or member).
+// across all teams the user belongs to.
 // Unknown or inaccessible IDs are omitted from the result map.
 func (r *ProjectRepository) GetNamesByIDs(
 	ctx context.Context, userID string, ids []string,
@@ -495,8 +489,7 @@ func (r *ProjectRepository) GetNamesByIDs(
 		`SELECT p.id, p.name FROM projects p
 		WHERE p.id IN (%s)
 			AND (
-				EXISTS (SELECT 1 FROM teams t WHERE t.id = p.team_id AND t.owner_id = $1)
-				OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = p.team_id AND tm.user_id = $1)
+				EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = p.team_id AND tm.user_id = $1)
 			)`,
 		strings.Join(placeholders, ", "),
 	)
@@ -544,8 +537,7 @@ func (r *ProjectRepository) GetProjectStats(
 			WHERE p.slug = $1
 				AND p.team_id = $2
 				AND (
-					EXISTS (SELECT 1 FROM teams WHERE id = p.team_id AND owner_id = $3)
-					OR EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $3)
+					EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $3)
 				)
 		)
 		SELECT
@@ -631,8 +623,7 @@ func (r *ProjectRepository) GetProjectResourceCreationMetrics(
 		WHERE p.slug = $1
 			AND p.team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = p.team_id AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $3)
 			)
 	`, projectSlug, teamID, userID).Scan(&projectID)
 	if err != nil {
@@ -677,8 +668,7 @@ const listGitURLToSlugQuery = `
 	WHERE p.team_id = $1
 		AND p.git_url <> ''
 		AND (
-			EXISTS (SELECT 1 FROM teams WHERE id = p.team_id AND owner_id = $2)
-			OR EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2)
+			EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2)
 		)
 `
 
@@ -811,8 +801,7 @@ func projectSearchSpec() entitySearchSpec {
 		extraExactExprs: []string{"p.git_url"},
 		// Row-correlated tenancy: this is what makes the cross-team search safe
 		// without a team_id. Tenancy-only, no role predicates (D3).
-		accessWhere: "(EXISTS (SELECT 1 FROM teams WHERE id = p.team_id AND owner_id = $2) " +
-			"OR EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2))",
+		accessWhere: "(EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2))",
 		// NULL = every team the caller can read; otherwise narrow to one.
 		// $T is rewritten to the real placeholder number, which differs between
 		// the exact pass (which also binds the uuid) and the rest.

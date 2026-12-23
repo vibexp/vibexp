@@ -35,7 +35,7 @@ func TestPromptRepository_GetByID_CrossTeamIsolation(t *testing.T) {
 	// Scenario: Prompt exists in Team A, user tries to access using Team B credentials
 	// Simulate that the query returns no rows when accessing from different team
 	// The query checks: WHERE id = $1 AND user_id = $2 AND team_id = $3
-	mock.ExpectQuery("SELECT (.+) FROM prompts p.*EXISTS.*teams.*").
+	mock.ExpectQuery("SELECT (.+) FROM prompts p.*EXISTS.*team_members.*").
 		WithArgs(promptID, teamB, userID).
 		WillReturnRows(sqlmock.NewRows([]string{"id"})) // Empty result
 
@@ -148,7 +148,7 @@ func TestPromptRepository_GetBySlug_CrossTeamIsolation(t *testing.T) {
 	// Scenario: Prompt exists in Team A, user tries to access by slug using Team B credentials
 	// Simulate that the query returns no rows when accessing from different team
 	// The query checks: WHERE slug = $1 AND user_id = $2 AND team_id = $3
-	mock.ExpectQuery("SELECT (.+) FROM prompts p.*EXISTS.*teams.*").
+	mock.ExpectQuery("SELECT (.+) FROM prompts p.*EXISTS.*team_members.*").
 		WithArgs(slug, teamB, userID).
 		WillReturnRows(sqlmock.NewRows([]string{"id"})) // Empty result
 

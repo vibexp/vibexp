@@ -176,6 +176,7 @@ func TestDeleteAdminUser_LockoutGuardsReturn409(t *testing.T) {
 			&services.ErrAdminDeleteInstanceAdmin{Email: "root@example.com"},
 			"configured instance admin",
 		},
+		{"only organization owner", &services.ErrAdminDeleteOrganizationOwner{}, "only owner of the organization"},
 	}
 
 	for _, tc := range tests {

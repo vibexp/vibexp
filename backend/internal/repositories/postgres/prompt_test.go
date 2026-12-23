@@ -119,7 +119,7 @@ func TestPromptRepository_GetByID_WithMCPExposeTrue(t *testing.T) {
 		"Test body", "user-123", "team-123", "project-123", "published", true, "{}", now, now, 1, false,
 	)...)
 
-	mock.ExpectQuery("SELECT (.+) FROM prompts p(.+)EXISTS.*teams").
+	mock.ExpectQuery("SELECT (.+) FROM prompts p(.+)EXISTS.*team_members").
 		WithArgs("prompt-123", "team-123", "user-123").
 		WillReturnRows(rows)
 
@@ -152,7 +152,7 @@ func TestPromptRepository_GetByID_WithMCPExposeFalse(t *testing.T) {
 		"Private body", "user-123", "team-123", "project-123", "published", false, "{}", now, now, 1, false,
 	)...)
 
-	mock.ExpectQuery("SELECT (.+) FROM prompts p(.+)EXISTS.*teams").
+	mock.ExpectQuery("SELECT (.+) FROM prompts p(.+)EXISTS.*team_members").
 		WithArgs("prompt-456", "team-123", "user-123").
 		WillReturnRows(rows)
 
@@ -281,10 +281,10 @@ func TestPromptRepository_List_FilterByMCPExposeTrue(t *testing.T) {
 	}
 
 	// squirrel binds each EXISTS placeholder individually, so the team/user
-	// pair appears as (team, team, user, team, user) and LIMIT/OFFSET are
+	// pair appears as (team, team, user) and LIMIT/OFFSET are
 	// inlined literals (not bound args).
-	mock.ExpectQuery("SELECT COUNT.*FROM prompts p.*EXISTS.*teams").
-		WithArgs("team-123", "team-123", "user-123", "team-123", "user-123", true).
+	mock.ExpectQuery("SELECT COUNT.*FROM prompts p.*EXISTS.*team_members").
+		WithArgs("team-123", "team-123", "user-123", true).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
 
 	rows := sqlmock.NewRows(withLockColumns(
@@ -300,8 +300,8 @@ func TestPromptRepository_List_FilterByMCPExposeTrue(t *testing.T) {
 			"project-123", "published", true, "{}", now, now, false,
 		)...)
 
-	mock.ExpectQuery("SELECT (.+) FROM prompts p.*EXISTS.*teams").
-		WithArgs("team-123", "team-123", "user-123", "team-123", "user-123", true).
+	mock.ExpectQuery("SELECT (.+) FROM prompts p.*EXISTS.*team_members").
+		WithArgs("team-123", "team-123", "user-123", true).
 		WillReturnRows(rows)
 
 	filters.TeamID = "team-123"
@@ -334,8 +334,8 @@ func TestPromptRepository_List_FilterByMCPExposeFalse(t *testing.T) {
 		Limit:     10,
 	}
 
-	mock.ExpectQuery("SELECT COUNT.*FROM prompts p.*EXISTS.*teams").
-		WithArgs("team-123", "team-123", "user-123", "team-123", "user-123", false).
+	mock.ExpectQuery("SELECT COUNT.*FROM prompts p.*EXISTS.*team_members").
+		WithArgs("team-123", "team-123", "user-123", false).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	rows := sqlmock.NewRows(withLockColumns(
@@ -347,8 +347,8 @@ func TestPromptRepository_List_FilterByMCPExposeFalse(t *testing.T) {
 			"project-123", "published", false, "{}", now, now, false,
 		)...)
 
-	mock.ExpectQuery("SELECT (.+) FROM prompts p.*EXISTS.*teams").
-		WithArgs("team-123", "team-123", "user-123", "team-123", "user-123", false).
+	mock.ExpectQuery("SELECT (.+) FROM prompts p.*EXISTS.*team_members").
+		WithArgs("team-123", "team-123", "user-123", false).
 		WillReturnRows(rows)
 
 	filters.TeamID = "team-123"
@@ -378,8 +378,8 @@ func TestPromptRepository_List_WithoutMCPExposeFilter(t *testing.T) {
 		Limit: 10,
 	}
 
-	mock.ExpectQuery("SELECT COUNT.*FROM prompts p.*EXISTS.*teams").
-		WithArgs("team-123", "team-123", "user-123", "team-123", "user-123").
+	mock.ExpectQuery("SELECT COUNT.*FROM prompts p.*EXISTS.*team_members").
+		WithArgs("team-123", "team-123", "user-123").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
 
 	rows := sqlmock.NewRows(withLockColumns(
@@ -399,8 +399,8 @@ func TestPromptRepository_List_WithoutMCPExposeFilter(t *testing.T) {
 			"project-123", "published", false, "{}", now, now, false,
 		)...)
 
-	mock.ExpectQuery("SELECT (.+) FROM prompts p.*EXISTS.*teams").
-		WithArgs("team-123", "team-123", "user-123", "team-123", "user-123").
+	mock.ExpectQuery("SELECT (.+) FROM prompts p.*EXISTS.*team_members").
+		WithArgs("team-123", "team-123", "user-123").
 		WillReturnRows(rows)
 
 	filters.TeamID = "team-123"
@@ -435,7 +435,7 @@ func TestPromptRepository_GetBySlug(t *testing.T) {
 			"project-123", "Test Project", "test-project",
 		)...)
 
-		mock.ExpectQuery("SELECT (.+) FROM prompts p.*EXISTS.*teams").
+		mock.ExpectQuery("SELECT (.+) FROM prompts p.*EXISTS.*team_members").
 			WithArgs("test-prompt", "team-123", "user-123").
 			WillReturnRows(rows)
 

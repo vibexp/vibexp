@@ -2699,6 +2699,7 @@ AdminAuditOperation:
     - team.ownership.transferred
     - team.settings.updated
     - organization.member.role_changed
+    - organization.member.removed
     - organization.invite.sent
     - organization.invite.revoked
     - organization.invite.accepted

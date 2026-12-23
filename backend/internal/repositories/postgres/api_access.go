@@ -27,11 +27,12 @@ func NewAPIAccessRepository(db *database.DB) repositories.APIAccessRepository {
 // text (subject) while users and api_keys key on uuid, and a placeholder can
 // have only one type.
 //
-// The cut-off is returned from the UPDATE, so no row means no such user; the
+// The cut-off is the actual time, not the start of the transaction: a member
+// removal runs this after waiting for locks. It is returned from the UPDATE, so no row means no such user; the
 // deletes then matched nothing either, a subject being a user id.
 const revokeAllAPIAccess = `
 	WITH cutoff AS (
-		UPDATE users SET api_tokens_valid_after = CURRENT_TIMESTAMP
+		UPDATE users SET api_tokens_valid_after = clock_timestamp()
 		WHERE id = $1
 		RETURNING api_tokens_valid_after
 	), keys AS (
@@ -57,11 +58,15 @@ const revokeAllAPIAccess = `
 
 // RevokeAll implements repositories.APIAccessRepository.
 func (r *APIAccessRepository) RevokeAll(ctx context.Context, userID string) (*models.APIAccessRevocation, error) {
+	return revokeAPIAccess(ctx, r.db, userID)
+}
+
+func revokeAPIAccess(ctx context.Context, db rowQuerier, userID string) (*models.APIAccessRevocation, error) {
 	var (
 		cutoff sql.NullTime
 		result models.APIAccessRevocation
 	)
-	err := r.db.QueryRowContext(ctx, revokeAllAPIAccess, userID, userID).
+	err := db.QueryRowContext(ctx, revokeAllAPIAccess, userID, userID).
 		Scan(&cutoff, &result.APIKeys, &result.OAuthGrants)
 	if err != nil {
 		return nil, fmt.Errorf("failed to revoke API access: %w", err)

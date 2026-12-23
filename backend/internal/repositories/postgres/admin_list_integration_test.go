@@ -65,9 +65,7 @@ func seedAdminListFixture(t *testing.T) adminListFixture {
 	teamA := insertTestTeam(t, f.heavy)
 	teamB := insertTestTeam(t, f.light)
 	membership := "INSERT INTO team_members (team_id, user_id, role, organization_id) VALUES ($1, $2, $3, (SELECT organization_id FROM teams WHERE id = $1))"
-	adminListExec(t, membership, teamA, f.heavy, "owner")
 	adminListExec(t, membership, teamB, f.heavy, "member")
-	adminListExec(t, membership, teamB, f.light, "owner")
 
 	projectA := insertTestProject(t, f.heavy, teamA)
 	insertTestProject(t, f.heavy, teamA)

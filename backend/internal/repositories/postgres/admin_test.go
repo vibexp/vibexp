@@ -1010,6 +1010,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_DeletesWhenClear(t *testing.T) {
 	mock.ExpectQuery(`FROM teams t`).
 		WithArgs("u1").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
+	expectNoOwnedOrganization(mock)
 	// One unlock event per lock the user holds, per lockable table, written
 	// before the delete on the same transaction (issue #1290): no actor, and
 	// scoped to the rows this user locked.
@@ -1044,6 +1045,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_UnknownUser(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectQuery(`FROM teams t`).WithArgs("gone").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
+	expectNoOwnedOrganization(mock)
 	expectAdminUserUnlockEvents(mock)
 	mock.ExpectExec(`DELETE FROM users`).WithArgs("gone").
 		WillReturnResult(sqlmock.NewResult(0, 0))
@@ -1077,11 +1079,22 @@ func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
 			},
 		},
 		{
+			name: "organization owner check fails",
+			setup: func(m sqlmock.Sqlmock) {
+				m.ExpectBegin()
+				m.ExpectQuery(`FROM teams t`).
+					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
+				m.ExpectQuery(`FROM organizations o`).WillReturnError(errors.New("boom"))
+				m.ExpectRollback()
+			},
+		},
+		{
 			name: "delete fails",
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectBegin()
 				m.ExpectQuery(`FROM teams t`).
 					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
+				expectNoOwnedOrganization(m)
 				expectAdminUserUnlockEvents(m)
 				m.ExpectExec(`DELETE FROM users`).WillReturnError(errors.New("boom"))
 				m.ExpectRollback()
@@ -1095,6 +1108,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
 				m.ExpectBegin()
 				m.ExpectQuery(`FROM teams t`).
 					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
+				expectNoOwnedOrganization(m)
 				m.ExpectExec(`INSERT INTO resource_lock_events`).WillReturnError(errors.New("boom"))
 				m.ExpectRollback()
 			},
@@ -1105,6 +1119,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
 				m.ExpectBegin()
 				m.ExpectQuery(`FROM teams t`).
 					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
+				expectNoOwnedOrganization(m)
 				expectAdminUserUnlockEvents(m)
 				m.ExpectExec(`DELETE FROM users`).WillReturnResult(sqlmock.NewResult(0, 1))
 				m.ExpectCommit().WillReturnError(errors.New("serialization failure"))
@@ -1191,4 +1206,10 @@ func TestAdminDeleteTxOptions_AreSerializable(t *testing.T) {
 	require.NotNil(t, adminDeleteTxOptions)
 	assert.Equal(t, sql.LevelSerializable, adminDeleteTxOptions.Isolation)
 	assert.False(t, adminDeleteTxOptions.ReadOnly, "the transaction must be able to DELETE")
+}
+
+// expectNoOwnedOrganization expects the only-owner check of a plain member.
+func expectNoOwnedOrganization(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery(`FROM organizations o JOIN organization_members om .* FOR NO KEY UPDATE OF o, om`).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "role"}).AddRow("org", "member"))
 }

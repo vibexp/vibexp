@@ -35,9 +35,9 @@ func setupMemoryListTest(t *testing.T) (*MemoryRepository, sqlmock.Sqlmock, *sql
 
 // memoryListBaseArgs is the base argument set squirrel binds for every List
 // query, regardless of optional filters: team_id, then the team/user pair
-// repeated per EXISTS clause.
+// of the membership check.
 func memoryListBaseArgs() []driver.Value {
-	return []driver.Value{"team-123", "team-123", "user-123", "team-123", "user-123"}
+	return []driver.Value{"team-123", "team-123", "user-123"}
 }
 
 // memoryListDefaultArgs adds the trailing status-visibility argument bound by the
@@ -114,10 +114,10 @@ func TestMemoryRepository_List_SquirrelMigration(t *testing.T) {
 				TeamID: "team-123", Page: 1, Limit: 10,
 			},
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM memories m .* AND m\.status <> \$6`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM memories m .* AND m\.status <> \$4`).
 					WithArgs(memoryListDefaultArgs()...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-				mock.ExpectQuery(`FROM memories m .* AND m\.status <> \$6`).
+				mock.ExpectQuery(`FROM memories m .* AND m\.status <> \$4`).
 					WithArgs(memoryListDefaultArgs()...).
 					WillReturnRows(oneRow())
 			},
@@ -131,10 +131,10 @@ func TestMemoryRepository_List_SquirrelMigration(t *testing.T) {
 			},
 			setupMock: func() {
 				args := append(memoryListBaseArgs(), "draft")
-				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM memories m .* AND m\.status = \$6`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM memories m .* AND m\.status = \$4`).
 					WithArgs(args...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-				mock.ExpectQuery(`FROM memories m .* AND m\.status = \$6`).
+				mock.ExpectQuery(`FROM memories m .* AND m\.status = \$4`).
 					WithArgs(args...).
 					WillReturnRows(oneRow())
 			},
@@ -148,10 +148,10 @@ func TestMemoryRepository_List_SquirrelMigration(t *testing.T) {
 			},
 			setupMock: func() {
 				args := append(memoryListBaseArgs(), "%alpha%", "draft", "archived")
-				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM memories m .* AND m\.text ILIKE \$6 AND m\.status NOT IN \(\$7,\$8\)`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM memories m .* AND m\.text ILIKE \$4 AND m\.status NOT IN \(\$5,\$6\)`).
 					WithArgs(args...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-				mock.ExpectQuery(`FROM memories m .* AND m\.text ILIKE \$6 AND m\.status NOT IN \(\$7,\$8\)`).
+				mock.ExpectQuery(`FROM memories m .* AND m\.text ILIKE \$4 AND m\.status NOT IN \(\$5,\$6\)`).
 					WithArgs(args...).
 					WillReturnRows(oneRow())
 			},
@@ -165,10 +165,10 @@ func TestMemoryRepository_List_SquirrelMigration(t *testing.T) {
 			},
 			setupMock: func() {
 				args := append(memoryListBaseArgs(), "project-x", "archived")
-				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM memories m .* AND m\.project_id = \$6 AND m\.status <> \$7`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM memories m .* AND m\.project_id = \$4 AND m\.status <> \$5`).
 					WithArgs(args...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-				mock.ExpectQuery(`FROM memories m .* AND m\.project_id = \$6 AND m\.status <> \$7`).
+				mock.ExpectQuery(`FROM memories m .* AND m\.project_id = \$4 AND m\.status <> \$5`).
 					WithArgs(args...).
 					WillReturnRows(oneRow())
 			},
@@ -195,10 +195,10 @@ func TestMemoryRepository_List_SquirrelMigration(t *testing.T) {
 				)
 				// The trailing \)\) is squirrel.And wrapping the whole containment
 				// conjunction in its own parentheses on top of the per-key group.
-				pattern := `m\.metadata @> \$6::jsonb OR m\.metadata @> \$7::jsonb ` +
-					`OR m\.metadata @> \$8::jsonb OR m\.metadata @> \$9::jsonb\) ` +
-					`AND \(m\.metadata @> \$10::jsonb OR m\.metadata @> \$11::jsonb\)\) ` +
-					`AND m\.status <> \$12`
+				pattern := `m\.metadata @> \$4::jsonb OR m\.metadata @> \$5::jsonb ` +
+					`OR m\.metadata @> \$6::jsonb OR m\.metadata @> \$7::jsonb\) ` +
+					`AND \(m\.metadata @> \$8::jsonb OR m\.metadata @> \$9::jsonb\)\) ` +
+					`AND m\.status <> \$10`
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM memories m .*` + pattern).
 					WithArgs(args...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
@@ -218,10 +218,10 @@ func TestMemoryRepository_List_SquirrelMigration(t *testing.T) {
 			},
 			setupMock: func() {
 				args := append(memoryListBaseArgs(), "env", "archived")
-				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM memories m .*jsonb_exists\(m\.metadata, \$6\)`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM memories m .*jsonb_exists\(m\.metadata, \$4\)`).
 					WithArgs(args...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-				mock.ExpectQuery(`FROM memories m .*jsonb_exists\(m\.metadata, \$6\)`).
+				mock.ExpectQuery(`FROM memories m .*jsonb_exists\(m\.metadata, \$4\)`).
 					WithArgs(args...).
 					WillReturnRows(oneRow())
 			},

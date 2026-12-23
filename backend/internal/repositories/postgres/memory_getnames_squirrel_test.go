@@ -37,9 +37,9 @@ func TestMemoryRepository_GetNamesByIDsCrossTeam_Success(t *testing.T) {
 		AddRow("mem-1", "first memory text").
 		AddRow("mem-2", "second memory text")
 
-	// IDs bind first ($1, $2), then user-1 binds twice for the two EXISTS clauses.
+	// IDs bind first ($1, $2), then user-1.
 	mock.ExpectQuery(`SELECT mem\.id, LEFT\(mem\.text, 60\) FROM memories mem WHERE mem\.id IN \(\$1,\$2\)`).
-		WithArgs("mem-1", "mem-2", "user-1", "user-1").
+		WithArgs("mem-1", "mem-2", "user-1").
 		WillReturnRows(rows)
 
 	result, err := repo.GetNamesByIDsCrossTeam(ctx, "user-1", []string{"mem-1", "mem-2"})
@@ -58,7 +58,7 @@ func TestMemoryRepository_GetNamesByIDsCrossTeam_DBError(t *testing.T) {
 	}()
 
 	mock.ExpectQuery(`SELECT mem\.id, LEFT\(mem\.text, 60\) FROM memories mem`).
-		WithArgs("mem-1", "user-1", "user-1").
+		WithArgs("mem-1", "user-1").
 		WillReturnError(errors.New("db error"))
 
 	_, err := repo.GetNamesByIDsCrossTeam(context.Background(), "user-1", []string{"mem-1"})

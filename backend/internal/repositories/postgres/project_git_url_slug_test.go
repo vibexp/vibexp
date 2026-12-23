@@ -18,8 +18,7 @@ import (
 // We anchor on the distinctive `git_url <> ”` filter and the EXISTS subqueries so
 // the regex stays robust to whitespace/formatting changes in project.go.
 const listGitURLToSlugQueryRegex = `SELECT p\.git_url, p\.slug.*FROM projects p.*` +
-	`p\.team_id = \$1.*p\.git_url <> ''.*EXISTS.*teams.*owner_id = \$2.*` +
-	`EXISTS.*team_members.*user_id = \$2`
+	`p\.team_id = \$1.*p\.git_url <> ''.*EXISTS.*team_members.*user_id = \$2`
 
 // TestProjectRepository_ListGitURLToSlugByTeam_MatchedSingleProject verifies the
 // happy path: a single project in the team with a non-empty git_url is returned.

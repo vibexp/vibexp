@@ -52,7 +52,7 @@ func TestAllAuditOperations_CoversTheEpic(t *testing.T) {
 		"team.invite.sent", "team.invite.accepted", "team.invite.rejected", "team.invite.revoked",
 		"team.member.added", "team.member.role_changed", "team.member.removed",
 		"team.ownership.transferred", "team.settings.updated",
-		"organization.member.role_changed",
+		"organization.member.role_changed", "organization.member.removed",
 		"organization.invite.sent", "organization.invite.revoked",
 		"organization.invite.accepted", "organization.invite.rejected",
 		"instance.settings.updated",

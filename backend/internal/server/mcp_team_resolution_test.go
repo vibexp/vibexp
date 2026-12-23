@@ -37,7 +37,7 @@ func newServerWithNullLogger(t *testing.T) *Server {
 }
 
 // stubTeamResolution builds the TeamRepository mock resolveTeam resolves team_id
-// through, standing in for the single owner-OR-member query: an identifier
+// through, standing in for the single membership query: an identifier
 // matching one of the given teams by UUID or slug resolves, anything else gets
 // ErrTeamNotFound exactly as the real query's no-rows path does. This is the
 // only dependency resolveTeam has, so it is enough to drive membership

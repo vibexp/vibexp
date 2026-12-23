@@ -38,14 +38,14 @@ func TestProjectRepository_List_TeamFiltering(t *testing.T) {
 	}
 
 	// Expect count query with team_id filter. The shared WHERE binds team_id
-	// once for the equality plus the team/user pair per EXISTS clause.
-	mock.ExpectQuery("SELECT COUNT.*FROM projects p.*EXISTS.*teams.*").
-		WithArgs(teamID, teamID, userID, teamID, userID).
+	// once for the equality plus the team/user pair of the membership check.
+	mock.ExpectQuery("SELECT COUNT.*FROM projects p.*EXISTS.*team_members.*").
+		WithArgs(teamID, teamID, userID).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
 	// Expect list query with team_id filter
-	mock.ExpectQuery("SELECT (.+) FROM projects p.*EXISTS.*teams.*").
-		WithArgs(teamID, teamID, userID, teamID, userID).
+	mock.ExpectQuery("SELECT (.+) FROM projects p.*EXISTS.*team_members.*").
+		WithArgs(teamID, teamID, userID).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "user_id", "team_id", "name", "slug", "description",
 			"git_url", "homepage", "created_at", "updated_at", "version",
@@ -86,13 +86,13 @@ func TestProjectRepository_List_CrossTeamIsolation(t *testing.T) {
 	// Should only return projects from Team B (none in this case)
 
 	// Expect count query for Team B - returns 0
-	mock.ExpectQuery("SELECT COUNT.*FROM projects p.*EXISTS.*teams.*").
-		WithArgs(teamB, teamB, userID, teamB, userID).
+	mock.ExpectQuery("SELECT COUNT.*FROM projects p.*EXISTS.*team_members.*").
+		WithArgs(teamB, teamB, userID).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
 	// Expect list query for Team B - returns empty
-	mock.ExpectQuery("SELECT (.+) FROM projects p.*EXISTS.*teams.*").
-		WithArgs(teamB, teamB, userID, teamB, userID).
+	mock.ExpectQuery("SELECT (.+) FROM projects p.*EXISTS.*team_members.*").
+		WithArgs(teamB, teamB, userID).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "user_id", "team_id", "name", "slug", "description",
 			"git_url", "homepage", "created_at", "updated_at", "version",
@@ -198,17 +198,17 @@ func TestProjectRepository_List_WithSearchAndTeamFilter(t *testing.T) {
 
 	// Expect count query with team_id AND search filter. The search term binds at
 	// $6 (after the five base args) and is repeated for each ILIKE column.
-	countQuery := "SELECT COUNT.*FROM projects p.*EXISTS.*teams.*AND " +
-		"\\(p.name ILIKE \\$6 OR p.description ILIKE \\$7 OR p.slug ILIKE \\$8\\)"
+	countQuery := "SELECT COUNT.*FROM projects p.*EXISTS.*team_members.*AND " +
+		"\\(p.name ILIKE \\$4 OR p.description ILIKE \\$5 OR p.slug ILIKE \\$6\\)"
 	mock.ExpectQuery(countQuery).
-		WithArgs(teamID, teamID, userID, teamID, userID, "%test%", "%test%", "%test%").
+		WithArgs(teamID, teamID, userID, "%test%", "%test%", "%test%").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
 	// Expect list query with team_id AND search filter
-	listQuery := "SELECT (.+) FROM projects p.*EXISTS.*teams.*AND " +
-		"\\(p.name ILIKE \\$6 OR p.description ILIKE \\$7 OR p.slug ILIKE \\$8\\)"
+	listQuery := "SELECT (.+) FROM projects p.*EXISTS.*team_members.*AND " +
+		"\\(p.name ILIKE \\$4 OR p.description ILIKE \\$5 OR p.slug ILIKE \\$6\\)"
 	mock.ExpectQuery(listQuery).
-		WithArgs(teamID, teamID, userID, teamID, userID, "%test%", "%test%", "%test%").
+		WithArgs(teamID, teamID, userID, "%test%", "%test%", "%test%").
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "user_id", "team_id", "name", "slug", "description",
 			"git_url", "homepage", "created_at", "updated_at", "version",

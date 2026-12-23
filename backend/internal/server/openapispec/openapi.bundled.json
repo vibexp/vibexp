@@ -14218,6 +14218,119 @@
         "tags": [
           "Organizations"
         ]
+      },
+      "delete": {
+        "summary": "Remove a member from an organization",
+        "description": "Requires `org.member.remove`. Only an owner may remove another owner, and\nthe last owner cannot be removed. Nobody can remove themselves.\n\nThe person loses access to every team of the organization on their next\nrequest. The teams they own pass to the caller, or to\n`new_team_owner_id`. What they wrote in teams stays, with them as the\nauthor. Nobody can open their private workspace any more; its content is\nkept for at least 30 days, and they get it back when they are invited\nagain and accept. Their pending invitations to the organization and its\nteams are revoked, and links they made to prompts of its teams stop\nworking. If they belong to no other organization, all their API\nkeys and access tokens are revoked.\n",
+        "operationId": "removeOrganizationMember",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID of the member to remove",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "new_team_owner_id",
+            "in": "query",
+            "required": false,
+            "description": "Member who takes over the teams the removed person owns. The caller when left out.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The member was removed"
+          },
+          "400": {
+            "description": "Invalid id, the caller named themselves, or the new team owner is not another member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not remove members, or is not an owner and the member is one",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member, or the target user is not a member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The organization would have no owner left (code `LAST_ORGANIZATION_OWNER`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
       }
     },
     "/api/v1/organizations/{organization_id}/teams": {
@@ -18057,7 +18170,7 @@
             }
           },
           "409": {
-            "description": "Conflict — the delete was refused and NOTHING was deleted. Either the\nuser owns shared teams with other members (see `blockers`), or the\ntarget is the acting admin or a config-listed instance admin.\n",
+            "description": "Conflict — the delete was refused and NOTHING was deleted. Either the\nuser owns shared teams with other members (see `blockers`), or the\ntarget is the acting admin, a config-listed instance admin or the only\nowner of an organization.\n",
             "content": {
               "application/json": {
                 "schema": {
@@ -49586,6 +49699,7 @@
           "team.ownership.transferred",
           "team.settings.updated",
           "organization.member.role_changed",
+          "organization.member.removed",
           "organization.invite.sent",
           "organization.invite.revoked",
           "organization.invite.accepted",

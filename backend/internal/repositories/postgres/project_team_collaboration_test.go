@@ -51,13 +51,13 @@ func TestProjectRepository_TeamMember_CanListOtherMembersProjects(t *testing.T) 
 	// Mock count query - no DISTINCT needed since EXISTS subqueries eliminate duplicates
 	countQuery := `SELECT COUNT\(\*\) FROM projects p`
 	mock.ExpectQuery(countQuery).
-		WithArgs(teamID, teamID, bobUserID, teamID, bobUserID).
+		WithArgs(teamID, teamID, bobUserID).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	// Mock list query - no DISTINCT needed since EXISTS subqueries eliminate duplicates
 	listQuery := `SELECT p\.id, p\.user_id, p\.team_id, p\.name, p\.slug, p\.description`
 	mock.ExpectQuery(listQuery).
-		WithArgs(teamID, teamID, bobUserID, teamID, bobUserID).
+		WithArgs(teamID, teamID, bobUserID).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "user_id", "team_id", "name", "slug", "description",
 			"git_url", "homepage", "created_at", "updated_at", "version",

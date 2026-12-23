@@ -46,6 +46,8 @@ func (r *TeamRepository) Create(ctx context.Context, team *models.Team) error {
 			       $7::timestamptz, $8::timestamptz
 			FROM organization_members om
 			WHERE om.organization_id = $1 AND om.user_id = $2 AND om.removed_at IS NULL
+			-- Waits for a removal of the owner that is under way (#1746).
+			FOR SHARE OF om
 			RETURNING id, organization_id, owner_id, is_personal, created_at, updated_at
 		), owner_membership AS (
 			INSERT INTO team_members (team_id, organization_id, user_id, role, created_at, updated_at)
@@ -375,18 +377,15 @@ func (r *TeamRepository) ListByOwnerID(
 	return teams, totalCount, nil
 }
 
-// ListByUserID retrieves all teams where user is owner OR member with pagination
+// ListByUserID retrieves all teams where the user is a member, with pagination
 // Uses EXISTS subqueries to avoid Cartesian product with multi-member teams
 func (r *TeamRepository) ListByUserID(
 	ctx context.Context, userID string, limit, offset int,
 ) ([]models.Team, int, error) {
-	// Get total count - teams where user is owner OR member
-	// No DISTINCT needed since EXISTS subqueries eliminate duplicates
 	countQuery := `
 		SELECT COUNT(*)
 		FROM teams t
-		WHERE t.owner_id = $1
-			OR EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
+		WHERE EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
 	`
 	var totalCount int
 	err := r.db.QueryRowContext(ctx, countQuery, userID).Scan(&totalCount)
@@ -394,14 +393,11 @@ func (r *TeamRepository) ListByUserID(
 		return nil, 0, fmt.Errorf("failed to count teams: %w", err)
 	}
 
-	// Get teams with pagination - include teams where user is owner OR member
-	// No DISTINCT needed since EXISTS subqueries eliminate duplicates
 	query := `
 		SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal,
 		t.created_at, t.updated_at
 		FROM teams t
-		WHERE t.owner_id = $1
-			OR EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
+		WHERE EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
 		ORDER BY t.created_at DESC
 		LIMIT $2 OFFSET $3
 	`
@@ -432,8 +428,8 @@ func (r *TeamRepository) ListByUserID(
 	return teams, totalCount, nil
 }
 
-// resolveTeamByIdentifierQuery resolves a team UUID or slug under an
-// owner-OR-member predicate. Package-level so the integration suite can EXPLAIN
+// resolveTeamByIdentifierQuery resolves a team UUID or slug under a
+// membership predicate. Package-level so the integration suite can EXPLAIN
 // the exact statement production runs (see ResolveByIdentifier for why each
 // binding is shaped the way it is).
 const resolveTeamByIdentifierQuery = `
@@ -443,8 +439,7 @@ const resolveTeamByIdentifierQuery = `
 	WHERE (($3::uuid IS NOT NULL AND t.id = $3::uuid)
 			OR (t.slug = $2 AND NOT t.is_personal)
 			OR (t.is_personal AND t.owner_id = $1 AND $2 IN (t.slug, '` + models.PersonalTeamSlug + `')))
-		AND (t.owner_id = $1
-			OR EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1))
+		AND EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
 	ORDER BY (t.id = $3::uuid) IS TRUE DESC, t.is_personal, t.created_at, t.id
 	LIMIT 1
 `
@@ -468,7 +463,7 @@ func uuidOrNil(identifier string) interface{} {
 }
 
 // ResolveByIdentifier resolves a team UUID or slug to the team in a single
-// query, enforcing owner-OR-member access in the SQL rather than post-filtering
+// query, enforcing membership in the SQL rather than post-filtering
 // in Go. Returns repositories.ErrTeamNotFound when nothing matches, whether the
 // team does not exist or the user simply does not belong to it — callers rely on
 // that indistinguishability for anti-enumeration.
@@ -488,9 +483,9 @@ func (r *TeamRepository) ResolveByIdentifier(
 	//   matches no index, and an OR with one unindexable arm seq-scans the whole
 	//   table — measured 10.09ms over 50k teams versus 0.08ms here, plus a seq
 	//   scan of team_members as the correlated EXISTS degrades with it. Comparing
-	//   the column bare against a typed parameter keeps teams_pkey reachable:
-	//   a UUID identifier plans a BitmapOr over teams_pkey and the slug index, and a slug
-	//   identifier prunes the NULL arm.
+	//   the column bare against a typed parameter keeps teams_pkey reachable, and
+	//   a slug identifier prunes the NULL arm. The planner may also start from
+	//   the user's memberships, which is as good: a user has few.
 	//
 	// The personal arm is served by the caller's own teams (owner_id). ORDER BY
 	// makes the choice the documented one, and the same on every call: a shared
@@ -699,10 +694,9 @@ func teamSearchSpec() entitySearchSpec {
 		bodyExpr: "t.description",
 		slugExpr: "t.slug",
 		idExpr:   "t.id",
-		// Tenancy-only, matching ListByUserID's owner-OR-member shape (D3: no
-		// role predicates in repository SQL).
-		accessWhere: "(t.owner_id = $2 " +
-			"OR EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $2))",
+		// Tenancy-only, the same membership check as ListByUserID (D3: no role
+		// predicates in repository SQL).
+		accessWhere:   "EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $2)",
 		orderTiebreak: "t.id ASC",
 	}
 }

@@ -737,7 +737,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 			setupMock: func() {
 				// Count query - uses EXISTS subquery, no DISTINCT needed
 				countRows := sqlmock.NewRows([]string{"count"}).AddRow(3)
-				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE t.owner_id = \$1\s+OR EXISTS`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE EXISTS`).
 					WithArgs("user-123").
 					WillReturnRows(countRows)
 
@@ -767,7 +767,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 			offset: 0,
 			setupMock: func() {
 				countRows := sqlmock.NewRows([]string{"count"}).AddRow(0)
-				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE t.owner_id = \$1\s+OR EXISTS`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE EXISTS`).
 					WithArgs("user-empty").
 					WillReturnRows(countRows)
 
@@ -789,7 +789,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 			limit:  10,
 			offset: 0,
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE t.owner_id = \$1\s+OR EXISTS`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE EXISTS`).
 					WithArgs("user-error").
 					WillReturnError(sql.ErrConnDone)
 			},
@@ -804,7 +804,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 			offset: 0,
 			setupMock: func() {
 				countRows := sqlmock.NewRows([]string{"count"}).AddRow(2)
-				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE t.owner_id = \$1\s+OR EXISTS`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE EXISTS`).
 					WithArgs("user-listerror").
 					WillReturnRows(countRows)
 
@@ -823,7 +823,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 			offset: 10,
 			setupMock: func() {
 				countRows := sqlmock.NewRows([]string{"count"}).AddRow(15)
-				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE t.owner_id = \$1\s+OR EXISTS`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE EXISTS`).
 					WithArgs("user-123").
 					WillReturnRows(countRows)
 
@@ -866,7 +866,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 // behind every team-scoped MCP call (#812). The regex pins the two properties the
 // query cannot be allowed to lose: the `::text` cast on t.id (without it the
 // statement fails against real Postgres for every identifier — see
-// team_resolve_integration_test.go) and the owner-OR-member predicate that makes
+// team_resolve_integration_test.go) and the membership predicate that makes
 // a successful match prove membership.
 func TestTeamRepository_ResolveByIdentifier(t *testing.T) {
 	repo, mock, mockDB := setupTeamTest(t)
@@ -886,7 +886,7 @@ func TestTeamRepository_ResolveByIdentifier(t *testing.T) {
 	const queryRe = `SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal, t.created_at, t.updated_at\s+` +
 		`FROM teams t\s+WHERE \(\(\$3::uuid IS NOT NULL AND t.id = \$3::uuid\)\s+OR \(t.slug = \$2 AND NOT t.is_personal\)` +
 		`\s+OR \(t.is_personal AND t.owner_id = \$1 AND \$2 IN \(t.slug, 'private-workspace'\)\)\)\s+` +
-		`AND \(t.owner_id = \$1\s+OR EXISTS`
+		`AND EXISTS`
 
 	teamRow := func() *sqlmock.Rows {
 		return sqlmock.NewRows([]string{

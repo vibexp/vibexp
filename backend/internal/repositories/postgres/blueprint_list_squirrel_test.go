@@ -38,10 +38,10 @@ func setupBlueprintListTest(t *testing.T) (*BlueprintRepository, sqlmock.Sqlmock
 }
 
 // blueprintListBaseArgs is the base argument set squirrel binds for every
-// team-scoped List query: team_id, then the team/user pair repeated per EXISTS
+// team-scoped List query: team_id, then the team/user pair of the membership
 // clause.
 func blueprintListBaseArgs() []driver.Value {
-	return []driver.Value{"team-123", "team-123", "user-123", "team-123", "user-123"}
+	return []driver.Value{"team-123", "team-123", "user-123"}
 }
 
 func blueprintListOneRow(now time.Time) *sqlmock.Rows {
@@ -170,9 +170,9 @@ func TestBlueprintRepository_ListSquirrel(t *testing.T) {
 					`{"env":"staging"}`, `{"env":["staging"]}`,
 					`{"team":"core"}`, `{"team":["core"]}`,
 				)
-				pattern := `s\.metadata @> \$6::jsonb OR s\.metadata @> \$7::jsonb ` +
-					`OR s\.metadata @> \$8::jsonb OR s\.metadata @> \$9::jsonb\) ` +
-					`AND \(s\.metadata @> \$10::jsonb OR s\.metadata @> \$11::jsonb\)`
+				pattern := `s\.metadata @> \$4::jsonb OR s\.metadata @> \$5::jsonb ` +
+					`OR s\.metadata @> \$6::jsonb OR s\.metadata @> \$7::jsonb\) ` +
+					`AND \(s\.metadata @> \$8::jsonb OR s\.metadata @> \$9::jsonb\)`
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM blueprints s .*` + pattern).
 					WithArgs(args...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
@@ -192,10 +192,10 @@ func TestBlueprintRepository_ListSquirrel(t *testing.T) {
 			},
 			setupMock: func(mock sqlmock.Sqlmock) {
 				args := append(blueprintListBaseArgs(), "env")
-				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM blueprints s .*jsonb_exists\(s\.metadata, \$6\)`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM blueprints s .*jsonb_exists\(s\.metadata, \$4\)`).
 					WithArgs(args...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-				mock.ExpectQuery(`FROM blueprints s .*jsonb_exists\(s\.metadata, \$6\)`).
+				mock.ExpectQuery(`FROM blueprints s .*jsonb_exists\(s\.metadata, \$4\)`).
 					WithArgs(args...).
 					WillReturnRows(blueprintListOneRow(now))
 			},

@@ -66,8 +66,7 @@ func (r *FeedRepository) GetByID(ctx context.Context, userID, teamID, feedID str
 		WHERE f.id = $1
 			AND f.team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -291,8 +290,7 @@ func (r *FeedRepository) Update(ctx context.Context, feed *models.Feed) error {
 		WHERE id = $1
 			AND team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $6)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $6)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $6)
 			)
 		RETURNING updated_at
 	`
@@ -318,8 +316,7 @@ func (r *FeedRepository) Delete(ctx context.Context, userID, teamID, feedID stri
 		WHERE id = $1
 			AND team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -346,8 +343,7 @@ func (r *FeedRepository) CountAll(ctx context.Context, userID string) (int, erro
 	query := `
 		SELECT COUNT(DISTINCT f.id) FROM feeds f
 		WHERE (
-			EXISTS (SELECT 1 FROM teams WHERE id = f.team_id AND owner_id = $1)
-			OR EXISTS (SELECT 1 FROM team_members WHERE team_id = f.team_id AND user_id = $1)
+			EXISTS (SELECT 1 FROM team_members WHERE team_id = f.team_id AND user_id = $1)
 		)
 	`
 
@@ -402,8 +398,7 @@ func (r *FeedItemRepository) GetByID(ctx context.Context, userID, teamID, itemID
 		WHERE fi.id = $1
 			AND fi.team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -595,8 +590,7 @@ func (r *FeedItemRepository) Archive(ctx context.Context, userID, teamID, itemID
 			AND team_id = $2
 			AND archived_at IS NULL
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -626,8 +620,7 @@ func (r *FeedItemRepository) Unarchive(ctx context.Context, userID, teamID, item
 			AND team_id = $2
 			AND archived_at IS NOT NULL
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -679,8 +672,7 @@ func (r *FeedItemRepository) Delete(ctx context.Context, userID, teamID, itemID 
 		WHERE id = $1
 			AND team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 	result, err := r.db.ExecContext(ctx, deleteQuery, itemID, teamID, userID)
@@ -708,8 +700,7 @@ func (r *FeedItemRepository) CountAll(ctx context.Context, userID string) (int, 
 	query := `
 		SELECT COUNT(DISTINCT fi.id) FROM feed_items fi
 		WHERE (
-			EXISTS (SELECT 1 FROM teams WHERE id = fi.team_id AND owner_id = $1)
-			OR EXISTS (SELECT 1 FROM team_members WHERE team_id = fi.team_id AND user_id = $1)
+			EXISTS (SELECT 1 FROM team_members WHERE team_id = fi.team_id AND user_id = $1)
 		)
 	`
 

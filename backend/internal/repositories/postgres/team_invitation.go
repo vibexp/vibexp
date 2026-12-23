@@ -233,6 +233,19 @@ func (r *TeamInvitationRepository) Accept(
 		}
 	}()
 
+	// The organization first, like every other change to who belongs to it: a
+	// removal under way revokes this invitation before it is looked at. A team
+	// that is gone took its invitations with it.
+	var organizationID string
+	err = tx.QueryRowContext(ctx, `
+		SELECT o.id FROM organizations o
+		JOIN teams t ON t.organization_id = o.id
+		WHERE t.id = $1
+		FOR NO KEY UPDATE OF o`, member.TeamID).Scan(&organizationID)
+	if err != nil {
+		return mapNoRows(fmt.Errorf("failed to lock organization: %w", err), repositories.ErrTeamInvitationNotPending)
+	}
+
 	result, err := tx.ExecContext(ctx, `
 		UPDATE team_invitations
 		SET status = $2, updated_at = NOW()
@@ -251,15 +264,24 @@ func (r *TeamInvitationRepository) Accept(
 
 	// The organization membership comes first: team_members requires it. An
 	// existing membership keeps its role; a removed one is restored as a member.
-	_, err = tx.ExecContext(ctx, `
+	result, err = tx.ExecContext(ctx, `
 		INSERT INTO organization_members (organization_id, user_id, role)
-		SELECT organization_id, $2, $3 FROM teams WHERE id = $1
+		VALUES ($1, $2, $3)
 		ON CONFLICT (organization_id, user_id) DO UPDATE
 		SET (role, removed_at, purge_after, updated_at) = (EXCLUDED.role, NULL, NULL, NOW())
 		WHERE organization_members.removed_at IS NOT NULL`,
-		member.TeamID, member.UserID, models.OrganizationRoleMember)
+		organizationID, member.UserID, models.OrganizationRoleMember)
 	if err != nil {
 		return fmt.Errorf("failed to create organization member: %w", err)
+	}
+	joined, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to create organization member: %w", err)
+	}
+	if joined > 0 {
+		if err = restoreWorkspaceAccess(ctx, tx, organizationID, member.UserID); err != nil {
+			return err
+		}
 	}
 
 	err = tx.QueryRowContext(ctx, `

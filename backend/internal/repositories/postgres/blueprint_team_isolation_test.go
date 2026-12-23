@@ -34,7 +34,7 @@ func TestBlueprintRepository_GetByID_CrossTeamIsolation(t *testing.T) {
 
 	// Scenario: Spec library exists in Team A, user tries to access using Team B credentials
 	// Simulate that the query returns no rows when accessing from different team
-	// The query checks: WHERE id = $1 AND team_id = $2 AND (owner_id = $3 OR member_id = $3)
+	// The query checks: WHERE id = $1 AND team_id = $2 AND a membership of $3
 	mock.ExpectQuery("SELECT (.+) FROM blueprints s.*").
 		WithArgs(blueprintID, teamB, userID).
 		WillReturnRows(sqlmock.NewRows([]string{"id"})) // Empty result
@@ -118,7 +118,7 @@ func TestBlueprintRepository_Delete_CrossTeamIsolation(t *testing.T) {
 	// Scenario: Spec library exists in Team A, user tries to delete using Team B credentials
 	// Simulate delete attempt with wrong team_id - returns 0 rows affected
 	// The query checks: WHERE id = $1 AND team_id = $2 AND (owner/admin permissions)
-	mock.ExpectExec("DELETE FROM blueprints.*EXISTS.*teams.*").
+	mock.ExpectExec("DELETE FROM blueprints.*EXISTS.*team_members.*").
 		WithArgs(blueprintID, teamB, userID).
 		WillReturnResult(sqlmock.NewResult(0, 0)) // 0 rows affected
 
@@ -150,7 +150,7 @@ func TestBlueprintRepository_GetByProjectIDAndSlug_CrossTeamIsolation(t *testing
 
 	// Scenario: Spec library exists in Team A, user tries to access by slug using Team B credentials
 	// Simulate that the query returns no rows when accessing from different team
-	// The query checks: WHERE project_id = $1 AND slug = $2 AND team_id = $3 AND (owner_id = $4 OR member_id = $4)
+	// The query checks: WHERE project_id = $1 AND slug = $2 AND team_id = $3 AND a membership of $4
 	mock.ExpectQuery("SELECT (.+) FROM blueprints s.*").
 		WithArgs(projectID, slug, teamB, userID).
 		WillReturnRows(sqlmock.NewRows([]string{"id"})) // Empty result

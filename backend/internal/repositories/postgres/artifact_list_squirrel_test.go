@@ -36,15 +36,15 @@ func setupArtifactListTest(t *testing.T) (*ArtifactRepository, sqlmock.Sqlmock, 
 }
 
 // artifactListBaseArgs is the base argument set squirrel binds for every team-scoped
-// List query: team_id, then the team/user pair repeated per EXISTS clause.
+// List query: team_id, then the team/user pair of the membership check.
 func artifactListBaseArgs() []driver.Value {
-	return []driver.Value{"team-123", "team-123", "user-123", "team-123", "user-123"}
+	return []driver.Value{"team-123", "team-123", "user-123"}
 }
 
 // artifactCrossTeamBaseArgs is the base argument set squirrel binds for every
-// ListCrossTeam query: user_id, then user_id repeated for each EXISTS clause.
+// ListCrossTeam query: user_id, then user_id for the membership check.
 func artifactCrossTeamBaseArgs() []driver.Value {
-	return []driver.Value{"user-123", "user-123", "user-123"}
+	return []driver.Value{"user-123", "user-123"}
 }
 
 // artifactListDefaultArgs and artifactCrossTeamDefaultArgs append the implicit
@@ -221,9 +221,9 @@ func TestArtifactRepository_ListSquirrel(t *testing.T) {
 					`{"env":"staging"}`, `{"env":["staging"]}`,
 					`{"team":"core"}`, `{"team":["core"]}`,
 				)
-				pattern := `a\.metadata @> \$7::jsonb OR a\.metadata @> \$8::jsonb ` +
-					`OR a\.metadata @> \$9::jsonb OR a\.metadata @> \$10::jsonb\) ` +
-					`AND \(a\.metadata @> \$11::jsonb OR a\.metadata @> \$12::jsonb\)`
+				pattern := `a\.metadata @> \$5::jsonb OR a\.metadata @> \$6::jsonb ` +
+					`OR a\.metadata @> \$7::jsonb OR a\.metadata @> \$8::jsonb\) ` +
+					`AND \(a\.metadata @> \$9::jsonb OR a\.metadata @> \$10::jsonb\)`
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM artifacts a .*` + pattern).
 					WithArgs(args...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
@@ -243,10 +243,10 @@ func TestArtifactRepository_ListSquirrel(t *testing.T) {
 			},
 			setupMock: func(mock sqlmock.Sqlmock) {
 				args := append(artifactListDefaultArgs(), "env")
-				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM artifacts a .*jsonb_exists\(a\.metadata, \$7\)`).
+				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM artifacts a .*jsonb_exists\(a\.metadata, \$5\)`).
 					WithArgs(args...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-				mock.ExpectQuery(`FROM artifacts a .*jsonb_exists\(a\.metadata, \$7\)`).
+				mock.ExpectQuery(`FROM artifacts a .*jsonb_exists\(a\.metadata, \$5\)`).
 					WithArgs(args...).
 					WillReturnRows(artifactListOneRow(now))
 			},

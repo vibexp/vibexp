@@ -88,8 +88,7 @@ func (r *MemoryRepository) GetByID(ctx context.Context, userID, teamID, memoryID
 		WHERE m.id = $1
 			AND m.team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -432,8 +431,7 @@ func (r *MemoryRepository) Delete(ctx context.Context, userID, teamID, memoryID 
 		WHERE id = $1
 			AND team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -455,7 +453,7 @@ func (r *MemoryRepository) Delete(ctx context.Context, userID, teamID, memoryID 
 }
 
 // GetNamesByIDsCrossTeam returns a map of memoryID → truncated text (first 60 chars) for the given
-// IDs visible to userID across all teams the user belongs to (owner or member).
+// IDs visible to userID across all teams the user belongs to.
 // Unknown or inaccessible IDs are omitted from the result map.
 func (r *MemoryRepository) GetNamesByIDsCrossTeam(
 	ctx context.Context, userID string, ids []string,
@@ -493,13 +491,12 @@ func (r *MemoryRepository) GetNamesByIDsCrossTeam(
 
 // CountAll counts all memories for a user across all teams they have access to
 func (r *MemoryRepository) CountAll(ctx context.Context, userID string) (int, error) {
-	// Count memories in teams where user is owner or member (same logic as List)
+	// Count memories in teams the user is a member of (same logic as List)
 	query := `
 		SELECT COUNT(DISTINCT m.id)
 		FROM memories m
 		WHERE (
-			EXISTS (SELECT 1 FROM teams WHERE id = m.team_id AND owner_id = $1)
-			OR EXISTS (SELECT 1 FROM team_members WHERE team_id = m.team_id AND user_id = $1)
+			EXISTS (SELECT 1 FROM team_members WHERE team_id = m.team_id AND user_id = $1)
 		)
 	`
 

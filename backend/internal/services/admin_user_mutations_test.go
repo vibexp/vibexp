@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 )
 
@@ -150,6 +151,21 @@ func TestDeleteUser_BlockedByOwnedSharedTeams(t *testing.T) {
 	assert.Contains(t, blockedErr.Error(), "Acme Engineering")
 	assert.Contains(t, blockedErr.Error(), "Beta Squad")
 	assert.Contains(t, blockedErr.Error(), "transfer ownership")
+}
+
+func TestDeleteUser_OnlyOrganizationOwner(t *testing.T) {
+	repo := repomocks.NewMockAdminRepository(t)
+	repo.On("GetUserDetail", mock.Anything, deleteTarget).
+		Return(deleteTargetDetail("target@example.com"), nil)
+	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget).
+		Return(nil, false, repositories.ErrOnlyOrganizationOwner)
+
+	_, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
+		context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
+	)
+	assert.False(t, deleted)
+	var ownerErr *ErrAdminDeleteOrganizationOwner
+	require.ErrorAs(t, err, &ownerErr)
 }
 
 // TestDeleteUser_UnverifiedRootAddressIsNotProtected pins #1467: an

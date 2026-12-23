@@ -82,7 +82,6 @@ func TestIntegrationProjectDelete_RefusedWhileLockedThenAllowed(t *testing.T) {
 	for _, target := range lockTargets() {
 		t.Run(target.resourceType, func(t *testing.T) {
 			s := newLockScope(t)
-			insertLockTeamMember(t, s.teamID, s.userID, models.TeamMemberRoleOwner)
 			slug := columnOf(t, "projects", "slug", s.projectID)
 
 			// A second project, so the last-project guard is not what refuses,
@@ -347,7 +346,6 @@ func TestIntegrationAdminDeleteUser_RefusedDeleteRecordsNothing(t *testing.T) {
 	ctx := context.Background()
 	admin := NewAdminRepository(integrationDB)
 	s := newLockScope(t)
-	insertLockTeamMember(t, s.teamID, s.userID, models.TeamMemberRoleOwner)
 	insertLockTeamMember(t, s.teamID, insertTestUser(t), models.TeamMemberRoleMember)
 
 	target := artifactLockTarget()
@@ -422,7 +420,6 @@ func TestIntegrationResourceLock_SurvivesTheLockerLeavingTheTeam(t *testing.T) {
 	for _, target := range lockTargets() {
 		t.Run(target.resourceType, func(t *testing.T) {
 			s := newLockScope(t)
-			insertLockTeamMember(t, s.teamID, s.userID, models.TeamMemberRoleOwner)
 			locker, admin := insertTestUser(t), insertTestUser(t)
 			insertLockTeamMember(t, s.teamID, locker, models.TeamMemberRoleMember)
 			insertLockTeamMember(t, s.teamID, admin, models.TeamMemberRoleAdmin)

@@ -125,7 +125,7 @@ func (cs *creationMetricsStrictServer) GetProjectResourceCreationMetrics(
 		return nil, err
 	}
 
-	// The project is resolved and authorized by this call (owner or member of
+	// The project is resolved and authorized by this call (a member of
 	// its team), so an unknown or inaccessible slug is a 404 before the
 	// per-channel queries run. They trust the slug for that reason.
 	userID, _ := ctx.Value(contextKeyUserID).(string)

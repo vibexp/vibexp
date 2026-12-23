@@ -35,11 +35,11 @@ func TestArtifactListCrossTeam_MembershipGuard(t *testing.T) {
 
 	userID := "user-123"
 
-	// squirrel binds userID individually for each EXISTS clause (3×), then the
+	// squirrel binds userID twice, for the owner column and the membership check, then the
 	// implicit "hide archived" default-status bind.
 	countRows := sqlmock.NewRows([]string{"count"}).AddRow(0)
 	mock.ExpectQuery(`SELECT COUNT\(\*\) FROM artifacts a.*EXISTS.*team_members`).
-		WithArgs(userID, userID, userID, "archived").
+		WithArgs(userID, userID, "archived").
 		WillReturnRows(countRows)
 
 	dataRows := sqlmock.NewRows(withLockColumns(

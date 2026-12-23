@@ -50,11 +50,11 @@ func TestArtifactRepository_TeamMember_CanListOtherMembersArtifacts(t *testing.T
 	}
 
 	// Mock count query - no JOINs needed with EXISTS subqueries.
-	// squirrel binds the team/user pair individually per EXISTS clause:
+	// squirrel binds the team/user pair of the membership check:
 	// team_id, then (team, user, team, user). LIMIT/OFFSET are literals.
 	countQuery := `SELECT COUNT\(\*\) FROM artifacts a WHERE`
 	mock.ExpectQuery(countQuery).
-		WithArgs(teamID, teamID, bobUserID, teamID, bobUserID, "archived").
+		WithArgs(teamID, teamID, bobUserID, "archived").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	// Mock list query - no DISTINCT needed with EXISTS subqueries; the only JOIN
@@ -64,7 +64,7 @@ func TestArtifactRepository_TeamMember_CanListOtherMembersArtifacts(t *testing.T
 		`a\.locked_by::text, a\.locked_at, a\.lock_comment, lock_u\.name,\s+lw\.source, lw\.assistant_name\s+` +
 		`FROM artifacts a\s+LEFT JOIN users lock_u ON lock_u\.id = a\.locked_by\s+LEFT JOIN LATERAL \(.*\) lw ON true\s+WHERE`
 	mock.ExpectQuery(listQuery).
-		WithArgs(teamID, teamID, bobUserID, teamID, bobUserID, "archived").
+		WithArgs(teamID, teamID, bobUserID, "archived").
 		WillReturnRows(sqlmock.NewRows(postgres.WithLockColumns(
 			"id", "project_id", "slug", "user_id", "team_id", "title", "description",
 			"status", "type", "metadata", "created_at", "updated_at", "labels",
@@ -336,11 +336,11 @@ func TestArtifactRepository_ListCrossTeam_ReturnsArtifactsFromMultipleTeams(t *t
 	}
 
 	// COUNT query must include a.user_id = $1 to prove user-ownership scoping.
-	// squirrel binds userID individually for each EXISTS clause (3×);
+	// squirrel binds userID twice, for the owner column and the membership check;
 	// LIMIT/OFFSET are literals.
 	countQuery := `SELECT COUNT\(\*\) FROM artifacts a WHERE.*a\.user_id = \$1`
 	mockDB.ExpectQuery(countQuery).
-		WithArgs(aliceUserID, aliceUserID, aliceUserID, "archived").
+		WithArgs(aliceUserID, aliceUserID, "archived").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
 
 	// LIST query must include a.user_id = $1 to prove creator-ownership scoping
@@ -350,7 +350,7 @@ func TestArtifactRepository_ListCrossTeam_ReturnsArtifactsFromMultipleTeams(t *t
 		`a\.locked_by::text, a\.locked_at, a\.lock_comment, lock_u\.name,\s+lw\.source, lw\.assistant_name\s+` +
 		`FROM artifacts a\s+LEFT JOIN users lock_u ON lock_u\.id = a\.locked_by\s+LEFT JOIN LATERAL \(.*\) lw ON true\s+WHERE.*a\.user_id = \$1`
 	mockDB.ExpectQuery(listQuery).
-		WithArgs(aliceUserID, aliceUserID, aliceUserID, "archived").
+		WithArgs(aliceUserID, aliceUserID, "archived").
 		WillReturnRows(sqlmock.NewRows(postgres.WithLockColumns(
 			"id", "project_id", "slug", "user_id", "team_id", "title", "description",
 			"status", "type", "metadata", "created_at", "updated_at", "labels",
@@ -401,10 +401,10 @@ func TestArtifactRepository_ListCrossTeam_ExcludesOtherUsersArtifacts(t *testing
 	}
 
 	// COUNT must scope to a.user_id = $1, proving Bob's artifacts are excluded at the SQL level.
-	// squirrel binds userID individually for each EXISTS clause (3×); LIMIT/OFFSET are literals.
+	// squirrel binds userID twice, for the owner column and the membership check; LIMIT/OFFSET are literals.
 	countQuery := `SELECT COUNT\(\*\) FROM artifacts a WHERE.*a\.user_id = \$1`
 	mockDB.ExpectQuery(countQuery).
-		WithArgs(aliceUserID, aliceUserID, aliceUserID, "archived").
+		WithArgs(aliceUserID, aliceUserID, "archived").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	listQuery := `SELECT a\.id, a\.project_id, a\.slug, a\.user_id, a\.team_id, a\.title, ` +
@@ -413,7 +413,7 @@ func TestArtifactRepository_ListCrossTeam_ExcludesOtherUsersArtifacts(t *testing
 		`a\.locked_by::text, a\.locked_at, a\.lock_comment, lock_u\.name,\s+lw\.source, lw\.assistant_name\s+` +
 		`FROM artifacts a\s+LEFT JOIN users lock_u ON lock_u\.id = a\.locked_by\s+LEFT JOIN LATERAL \(.*\) lw ON true\s+WHERE.*a\.user_id = \$1`
 	mockDB.ExpectQuery(listQuery).
-		WithArgs(aliceUserID, aliceUserID, aliceUserID, "archived").
+		WithArgs(aliceUserID, aliceUserID, "archived").
 		WillReturnRows(sqlmock.NewRows(postgres.WithLockColumns(
 			"id", "project_id", "slug", "user_id", "team_id", "title", "description",
 			"status", "type", "metadata", "created_at", "updated_at", "labels",
@@ -458,11 +458,11 @@ func TestArtifactRepository_ListCrossTeam_HonoursProjectFilter(t *testing.T) {
 		Limit:     20,
 	}
 
-	// squirrel binds userID 3× (one per EXISTS clause), then the project filter,
+	// squirrel binds userID twice, then the project filter,
 	// then the implicit "hide archived" default-status bind; LIMIT/OFFSET are literals.
 	countQuery := `SELECT COUNT\(\*\) FROM artifacts a WHERE.*a\.user_id = \$1`
 	mockDB.ExpectQuery(countQuery).
-		WithArgs(aliceUserID, aliceUserID, aliceUserID, projectID, "archived").
+		WithArgs(aliceUserID, aliceUserID, projectID, "archived").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	listQuery := `SELECT a\.id, a\.project_id, a\.slug, a\.user_id, a\.team_id, a\.title, ` +
@@ -471,7 +471,7 @@ func TestArtifactRepository_ListCrossTeam_HonoursProjectFilter(t *testing.T) {
 		`a\.locked_by::text, a\.locked_at, a\.lock_comment, lock_u\.name,\s+lw\.source, lw\.assistant_name\s+` +
 		`FROM artifacts a\s+LEFT JOIN users lock_u ON lock_u\.id = a\.locked_by\s+LEFT JOIN LATERAL \(.*\) lw ON true\s+WHERE.*a\.user_id = \$1`
 	mockDB.ExpectQuery(listQuery).
-		WithArgs(aliceUserID, aliceUserID, aliceUserID, projectID, "archived").
+		WithArgs(aliceUserID, aliceUserID, projectID, "archived").
 		WillReturnRows(sqlmock.NewRows(postgres.WithLockColumns(
 			"id", "project_id", "slug", "user_id", "team_id", "title", "description",
 			"status", "type", "metadata", "created_at", "updated_at", "labels",
@@ -516,11 +516,11 @@ func TestArtifactRepository_ListCrossTeam_HonoursStatusAndTypeFilter(t *testing.
 		Limit:  20,
 	}
 
-	// squirrel binds userID 3× (one per EXISTS clause), then type and the explicit
+	// squirrel binds userID twice, then type and the explicit
 	// status filter (type is appended before the status block); LIMIT/OFFSET are literals.
 	countQuery := `SELECT COUNT\(\*\) FROM artifacts a WHERE.*a\.user_id = \$1`
 	mockDB.ExpectQuery(countQuery).
-		WithArgs(aliceUserID, aliceUserID, aliceUserID, typeStr, statusStr).
+		WithArgs(aliceUserID, aliceUserID, typeStr, statusStr).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	listQuery := `SELECT a\.id, a\.project_id, a\.slug, a\.user_id, a\.team_id, a\.title, ` +
@@ -529,7 +529,7 @@ func TestArtifactRepository_ListCrossTeam_HonoursStatusAndTypeFilter(t *testing.
 		`a\.locked_by::text, a\.locked_at, a\.lock_comment, lock_u\.name,\s+lw\.source, lw\.assistant_name\s+` +
 		`FROM artifacts a\s+LEFT JOIN users lock_u ON lock_u\.id = a\.locked_by\s+LEFT JOIN LATERAL \(.*\) lw ON true\s+WHERE.*a\.user_id = \$1`
 	mockDB.ExpectQuery(listQuery).
-		WithArgs(aliceUserID, aliceUserID, aliceUserID, typeStr, statusStr).
+		WithArgs(aliceUserID, aliceUserID, typeStr, statusStr).
 		WillReturnRows(sqlmock.NewRows(postgres.WithLockColumns(
 			"id", "project_id", "slug", "user_id", "team_id", "title", "description",
 			"status", "type", "metadata", "created_at", "updated_at", "labels",
@@ -572,12 +572,12 @@ func TestArtifactRepository_ListCrossTeam_HonoursSearchFilter(t *testing.T) {
 		Limit:  20,
 	}
 
-	// squirrel binds userID 3× (one per EXISTS clause), then the two non-live
+	// squirrel binds userID twice, then the two non-live
 	// statuses the search excludes, then the search term 3× (title/description/content ILIKE);
 	// LIMIT/OFFSET are literals.
 	countQuery := `SELECT COUNT\(\*\) FROM artifacts a WHERE.*a\.user_id = \$1`
 	mockDB.ExpectQuery(countQuery).
-		WithArgs(aliceUserID, aliceUserID, aliceUserID, "draft", "archived", "%design%", "%design%", "%design%").
+		WithArgs(aliceUserID, aliceUserID, "draft", "archived", "%design%", "%design%", "%design%").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	listQuery := `SELECT a\.id, a\.project_id, a\.slug, a\.user_id, a\.team_id, a\.title, ` +
@@ -586,7 +586,7 @@ func TestArtifactRepository_ListCrossTeam_HonoursSearchFilter(t *testing.T) {
 		`a\.locked_by::text, a\.locked_at, a\.lock_comment, lock_u\.name,\s+lw\.source, lw\.assistant_name\s+` +
 		`FROM artifacts a\s+LEFT JOIN users lock_u ON lock_u\.id = a\.locked_by\s+LEFT JOIN LATERAL \(.*\) lw ON true\s+WHERE.*a\.user_id = \$1`
 	mockDB.ExpectQuery(listQuery).
-		WithArgs(aliceUserID, aliceUserID, aliceUserID, "draft", "archived", "%design%", "%design%", "%design%").
+		WithArgs(aliceUserID, aliceUserID, "draft", "archived", "%design%", "%design%", "%design%").
 		WillReturnRows(sqlmock.NewRows(postgres.WithLockColumns(
 			"id", "project_id", "slug", "user_id", "team_id", "title", "description",
 			"status", "type", "metadata", "created_at", "updated_at", "labels",
