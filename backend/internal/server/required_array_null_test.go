@@ -256,12 +256,14 @@ var adHocRequiredArrayAllowlist = map[string]string{
 	"APIKeyListResponse":                    "structural spec drift: GET /api-keys emits a top-level array, not an object (#122); slice always make(...,0)",
 	"PaginatedResponse":                     "orphan generic schema — not referenced by any operation; no Go type or endpoint",
 	"ResourceAccessMetricsData":             "component used only as the nested `data` of ResourceAccessMetricsResponse, not a top-level response array; counts built via make(...,0) — resource_access_handlers.go buildResourceAccessMetricsData",
+	"AddTeamMembersResponse":                "generated strict-server type (internal/server/gen/teamroles); handler builds members via make(...,0) — handlers_teamroles.go AddTeamMembers",
 }
 
 // requestOnlyRequiredArraySchemas are request-body schemas whose required
 // array fields are not response payloads and so are out of scope for #125.
 var requestOnlyRequiredArraySchemas = map[string]struct{}{
 	"CreateAPIKeyRequest":              {}, // integration_codes
+	"AddTeamMembersRequest":            {}, // user_ids
 	"SendInvitationsRequest":           {}, // emails
 	"CreateFreshnessRuleRequest":       {}, // resource_types
 	"UpdateFreshnessRuleRequest":       {}, // resource_types, mediums

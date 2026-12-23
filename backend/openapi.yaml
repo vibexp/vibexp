@@ -771,6 +771,10 @@ components:
       $ref: "./schemas/teams.yaml#/TeamListResponse"
     TeamMemberDetail:
       $ref: "./schemas/teams.yaml#/TeamMemberDetail"
+    AddTeamMembersRequest:
+      $ref: "./schemas/teams.yaml#/AddTeamMembersRequest"
+    AddTeamMembersResponse:
+      $ref: "./schemas/teams.yaml#/AddTeamMembersResponse"
     UpdateTeamMemberRoleRequest:
       $ref: "./schemas/teams.yaml#/UpdateTeamMemberRoleRequest"
     UpdateTeamMemberRoleResponse:
@@ -1928,7 +1932,7 @@ tags:
     description: Team (workspace) management — CRUD, members, and invitations
   - name: Team Roles
     description: |
-      Team role management — change a member's role and transfer ownership.
+      Team role management — add members, change a member's role and transfer ownership.
       Tagged separately from Teams because these operations are strict-server
       generated (one oapi-codegen package per domain), while the rest of the
       Teams domain is still hand-marshaled.

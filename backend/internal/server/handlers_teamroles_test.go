@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -74,6 +75,65 @@ func rolePath() string {
 
 func transferPath() string {
 	return "/api/v1/teams/" + teamRolesTestTeamID + "/transfer-ownership"
+}
+
+func addMembersPath() string {
+	return "/api/v1/teams/" + teamRolesTestTeamID + "/members"
+}
+
+func TestAddTeamMembers_Success(t *testing.T) {
+	const target = "7a04f1c9-250b-4aff-97c5-f2918004036b"
+	svc := mocks.NewMockTeamServiceInterface(t)
+	svc.EXPECT().AddTeamMembers(
+		mock.Anything, teamRolesTestUserID, teamRolesTestTeamID, []string{target}, models.TeamMemberRoleMember,
+	).Return([]models.TeamMemberDetail{{
+		UserID: target, Email: "target@example.com", Name: "Target User", Role: "member",
+		JoinedAt: time.Unix(0, 0).UTC().Format(time.RFC3339),
+	}}, nil).Once()
+
+	req := makeTeamRolesRequest(http.MethodPost, addMembersPath(), `{"user_ids":["`+target+`"],"role":"member"}`)
+	w := httptest.NewRecorder()
+	createTestTeamRolesServer(svc).ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	specconformance.AssertConformsToSpec(t, req, w)
+	assert.Contains(t, w.Body.String(), target)
+}
+
+func TestAddTeamMembers_ErrorMapping(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want int
+	}{
+		{services.ErrPermissionDenied, http.StatusForbidden},
+		{services.NewPersonalWorkspaceError(teamRolesTestTeamID), http.StatusForbidden},
+		{services.ErrInvalidMemberRole, http.StatusBadRequest},
+		{services.ErrInvalidTeamMemberCount, http.StatusBadRequest},
+		{repositories.ErrOrganizationMemberNotFound, http.StatusBadRequest},
+		{repositories.ErrTeamMemberExists, http.StatusConflict},
+		{services.ErrTeamNotFound, http.StatusNotFound},
+		{errors.New("database is down"), http.StatusInternalServerError},
+	} {
+		t.Run(tc.err.Error(), func(t *testing.T) {
+			svc := mocks.NewMockTeamServiceInterface(t)
+			svc.EXPECT().AddTeamMembers(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				Return(nil, tc.err).Once()
+			req := makeTeamRolesRequest(http.MethodPost, addMembersPath(), `{"user_ids":[],"role":"member"}`)
+			w := httptest.NewRecorder()
+			createTestTeamRolesServer(svc).ServeHTTP(w, req)
+
+			require.Equal(t, tc.want, w.Code, w.Body.String())
+			assert.Equal(t, "application/problem+json", w.Header().Get("Content-Type"))
+			specconformance.AssertConformsToSpec(t, req, w)
+		})
+	}
+}
+
+func TestAddTeamMembers_RejectsAMalformedUserID(t *testing.T) {
+	req := makeTeamRolesRequest(http.MethodPost, addMembersPath(), `{"user_ids":["nope"],"role":"member"}`)
+	w := httptest.NewRecorder()
+	createTestTeamRolesServer(mocks.NewMockTeamServiceInterface(t)).ServeHTTP(w, req)
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
 }
 
 func TestUpdateTeamMemberRole_Success(t *testing.T) {

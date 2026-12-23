@@ -2,7 +2,12 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/vibexp/vibexp/internal/database"
@@ -24,8 +29,45 @@ func NewTeamMemberRepository(db *database.DB) repositories.TeamMemberRepository 
 
 // Create creates a new team member
 func (r *TeamMemberRepository) Create(ctx context.Context, member *models.TeamMember) error {
-	// The organization comes from the team, and only for a user who is an active
-	// member of it: otherwise the SELECT yields no row and nothing is inserted.
+	return insertTeamMember(ctx, r.db, member)
+}
+
+// CreateAll creates all the members, or none of them.
+func (r *TeamMemberRepository) CreateAll(ctx context.Context, members []*models.TeamMember) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin adding team members: %w", err)
+	}
+	defer func() {
+		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			slog.Error("Failed to roll back adding team members", "error", rollbackErr)
+		}
+	}()
+
+	// One order for everyone: two overlapping calls that lock the same people in
+	// different orders would deadlock.
+	ordered := slices.SortedFunc(slices.Values(members), func(a, b *models.TeamMember) int {
+		return strings.Compare(a.UserID, b.UserID)
+	})
+	for _, member := range ordered {
+		err := insertTeamMember(ctx, tx, member)
+		if pqErr := uniqueViolation(err); pqErr != nil && pqErr.Constraint == "team_members_unique" {
+			return repositories.ErrTeamMemberExists
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit adding team members: %w", err)
+	}
+	return nil
+}
+
+// insertTeamMember takes the organization from the team, and only for a user who
+// is an active member of it: otherwise the SELECT yields no row and nothing is
+// inserted.
+func insertTeamMember(ctx context.Context, db rowQuerier, member *models.TeamMember) error {
 	query := `
 		INSERT INTO team_members (team_id, organization_id, user_id, role, created_at, updated_at)
 		SELECT t.id, t.organization_id, om.user_id, $3, $4, $5
@@ -35,11 +77,10 @@ func (r *TeamMemberRepository) Create(ctx context.Context, member *models.TeamMe
 		RETURNING id, organization_id, created_at, updated_at
 	`
 
-	err := r.db.QueryRowContext(ctx, query,
+	err := db.QueryRowContext(ctx, query,
 		member.TeamID, member.UserID, member.Role,
 		member.CreatedAt, member.UpdatedAt,
 	).Scan(&member.ID, &member.OrganizationID, &member.CreatedAt, &member.UpdatedAt)
-
 	if err != nil {
 		return fmt.Errorf("failed to create team member: %w",
 			mapNoRows(err, repositories.ErrOrganizationMemberNotFound))

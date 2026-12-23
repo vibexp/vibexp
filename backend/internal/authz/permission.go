@@ -35,7 +35,11 @@ const (
 	// configuration and identity diverge without a breaking rename.
 	TeamSettingsUpdate Permission = "team.settings.update"
 
-	// MemberInvite covers inviting new members (as member or admin).
+	// MemberAdd covers adding members of the team's organization to the team (as
+	// member or admin).
+	MemberAdd Permission = "member.add"
+	// MemberInvite covers inviting new members by email (as member or admin). It
+	// is deprecated in favor of MemberAdd (#1745).
 	MemberInvite Permission = "member.invite"
 	// MemberRemove covers removing members and admins from the team.
 	MemberRemove Permission = "member.remove"
@@ -77,6 +81,7 @@ var all = []Permission{
 	TeamDelete,
 	OwnershipTransfer,
 	TeamSettingsUpdate,
+	MemberAdd,
 	MemberInvite,
 	MemberRemove,
 	MemberRoleUpdate,

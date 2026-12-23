@@ -261,7 +261,10 @@ func TestNotificationService_ListForUser(t *testing.T) {
 	)
 
 	expectedNotifs := []*models.Notification{
-		{ID: "n1", RecipientUserID: "user-123", Title: "Test", CreatedAt: time.Now()},
+		{
+			ID: "n1", RecipientUserID: "user-123", Title: "Test", CreatedAt: time.Now(),
+			EntityRef: []byte(`{"entity_type":"team"}`),
+		},
 	}
 
 	notifRepo.On("ListForUser", ctx, "user-123", mock.AnythingOfType("repositories.NotificationListFilters")).
@@ -272,4 +275,5 @@ func TestNotificationService_ListForUser(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, items, 1)
 	assert.Equal(t, "n1", items[0].ID)
+	assert.Equal(t, map[string]any{"entity_type": "team"}, items[0].EntityRef)
 }

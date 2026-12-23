@@ -7,4 +7,5 @@ export const NOTIFICATION_TYPE_LABELS: Record<string, string> = {
   'feed.item.created': 'New feed items',
   'feed.reply.created': 'Replies to your feed posts',
   'team.invitation': 'Team invitations',
+  'team.membership.created': 'Being added to a team',
 }

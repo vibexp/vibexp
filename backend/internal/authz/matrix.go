@@ -43,6 +43,7 @@ var rolePermissions = map[models.TeamMemberRole]map[Permission]bool{
 		TeamDelete:         true,
 		OwnershipTransfer:  true,
 		TeamSettingsUpdate: true,
+		MemberAdd:          true,
 		MemberInvite:       true,
 		MemberRemove:       true,
 		MemberRoleUpdate:   true,
@@ -59,6 +60,7 @@ var rolePermissions = map[models.TeamMemberRole]map[Permission]bool{
 	models.TeamMemberRoleAdmin: {
 		TeamUpdate:         true,
 		TeamSettingsUpdate: true,
+		MemberAdd:          true,
 		MemberInvite:       true,
 		MemberRemove:       true,
 		MemberRoleUpdate:   true,
@@ -81,6 +83,7 @@ var rolePermissions = map[models.TeamMemberRole]map[Permission]bool{
 		TeamUpdate:         true,
 		TeamDelete:         true,
 		TeamSettingsUpdate: true,
+		MemberAdd:          true,
 		MemberInvite:       true,
 		MemberRemove:       true,
 		MemberRoleUpdate:   true,

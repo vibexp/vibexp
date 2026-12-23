@@ -1531,8 +1531,8 @@ func (s *Server) setupProjectsRoutes(r chi.Router) {
 	})
 }
 
-// setupTeamRolesRoutes registers the role-management operations (#222): change
-// a member's role and transfer ownership. They are spec-first strict-server
+// setupTeamRolesRoutes registers the role-management operations (#222, #1745):
+// add members, change a member's role and transfer ownership. They are spec-first strict-server
 // bound from their own `Team Roles` tag/package — see handlers_teamroles.go.
 //
 // Unlike setupTypesRoutes, no teamValidationMiddleware is mounted: it reads
