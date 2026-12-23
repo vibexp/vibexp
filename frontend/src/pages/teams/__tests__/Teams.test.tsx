@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import type { Mock } from 'vitest'
 
+import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions'
 import type { PendingTeamInvitation, Team } from '@/services/teamService'
 
 vi.mock('@/services/teamService', () => ({
@@ -38,29 +39,49 @@ vi.mock('@/components/invitations/invitationEvents', () => ({
   emitInvitationsChanged: vi.fn(),
 }))
 
-// CreateTeamModal has its own service wiring (create + refresh); probe it so
+// The create dialog has its own service wiring (create + refresh); probe it so
 // this suite only asserts the open/close/success plumbing from the page.
-vi.mock('../CreateTeamModal', () => ({
-  CreateTeamModal: ({
-    isOpen,
+vi.mock('@/pages/organization/CreateOrganizationTeamDialog', () => ({
+  CreateOrganizationTeamDialog: ({
+    open,
+    organizationId,
     onClose,
-    onSuccess,
+    onCreated,
   }: {
-    isOpen: boolean
+    open: boolean
+    organizationId: string
     onClose: () => void
-    onSuccess: () => void
+    onCreated: () => void
   }) =>
-    isOpen ? (
-      <div data-testid="create-team-modal">
+    open ? (
+      <div data-testid="create-team-modal" data-org={organizationId}>
         <button type="button" onClick={onClose}>
           probe-modal-close
         </button>
-        <button type="button" onClick={onSuccess}>
+        <button type="button" onClick={onCreated}>
           probe-modal-success
         </button>
       </div>
     ) : null,
 }))
+
+// The user's organization, whose `permissions` (never `role`) gate creating.
+const auth = vi.hoisted(() => ({
+  organizations: [] as CurrentUserOrganization[],
+}))
+vi.mock('@/contexts/useAuth', () => ({
+  useAuth: () => ({ user: { id: 'me', organizations: auth.organizations } }),
+}))
+
+function org(
+  role: CurrentUserOrganization['role'],
+  permissions: CurrentUserOrganization['permissions']
+): CurrentUserOrganization {
+  return { id: 'org-1', name: 'Acme', slug: 'acme', role, permissions }
+}
+
+/** An org admin: creates teams and manages all of them. */
+const ADMIN_ORG = org('member', ['org.team.create', 'org.team.manage'])
 
 import { emitInvitationsChanged } from '@/components/invitations/invitationEvents'
 import { toast } from '@/lib/toast'
@@ -119,6 +140,9 @@ function renderTeams() {
 describe('Teams page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    // Deliberately a `member` role holding the permissions: the gate must
+    // follow the permissions array, not the role.
+    auth.organizations = [ADMIN_ORG]
     ;(teamService.getTeams as Mock).mockResolvedValue([])
     ;(teamService.getPendingInvitations as Mock).mockResolvedValue([])
   })
@@ -172,9 +196,8 @@ describe('Teams page', () => {
       expect(within(designRow).getByText('Admin')).toBeInTheDocument()
       const docsRow = screen.getByText('Docs').closest('tr') as HTMLElement
       expect(within(docsRow).getByText('Member')).toBeInTheDocument()
-      // The page offers Create team unconditionally (creating a team needs no
-      // team-scoped permission); per-team management gating lives on the
-      // details page, keyed off the server permissions array — not here.
+      // Create team follows the organization's `org.team.create`; per-team
+      // management gating lives on the details page.
       expect(screen.getByTestId('create-team-button')).toBeInTheDocument()
     })
 
@@ -298,7 +321,57 @@ describe('Teams page', () => {
       expect(createButtons).toHaveLength(2)
       await user.click(createButtons[1])
 
-      expect(screen.getByTestId('create-team-modal')).toBeInTheDocument()
+      expect(screen.getByTestId('create-team-modal')).toHaveAttribute(
+        'data-org',
+        'org-1'
+      )
+    })
+
+    it('links an org admin to all of the organization’s teams from the empty state', async () => {
+      renderTeams()
+
+      await screen.findByText('No teams yet')
+      expect(
+        screen.getByRole('link', { name: 'All organization teams' })
+      ).toHaveAttribute('href', '/organization/teams')
+    })
+  })
+
+  describe('without org.team.create', () => {
+    it('shows a plain member no Create team, even with an admin role', async () => {
+      auth.organizations = [org('admin', [])]
+      renderTeams()
+
+      await screen.findByText('No teams yet')
+      expect(screen.queryByTestId('create-team-button')).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /Create team/ })
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'All organization teams' })
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByText('Ask an organization admin to add you to a team.')
+      ).toBeInTheDocument()
+    })
+
+    it('offers nothing to a user with no organization', async () => {
+      auth.organizations = []
+      renderTeams()
+
+      await screen.findByText('No teams yet')
+      expect(screen.queryByTestId('create-team-button')).not.toBeInTheDocument()
+    })
+
+    it('links a manager without create to the organization’s teams only', async () => {
+      auth.organizations = [org('owner', ['org.team.manage'])]
+      renderTeams()
+
+      await screen.findByText('No teams yet')
+      expect(screen.queryByTestId('create-team-button')).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('link', { name: 'All organization teams' })
+      ).toBeInTheDocument()
     })
   })
 

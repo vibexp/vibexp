@@ -19,7 +19,8 @@ import { teamService } from '@/services/teamService'
 
 interface EditTeamModalProps {
   isOpen: boolean
-  team: Team
+  /** Narrowed so the organization's team list (#1751) can pass its rows. */
+  team: Pick<Team, 'id' | 'name' | 'description'>
   onClose: () => void
   onSuccess: () => void
 }

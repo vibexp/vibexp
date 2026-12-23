@@ -138,8 +138,8 @@ test.describe('Journey 7: Team Collaboration Workflow', () => {
     })
 
     // The slug is derived server-side and the SPA never surfaces it:
-    // CreateTeamModal renders only name + description (`CreateTeamModal.tsx`),
-    // no teams route or page displays a slug, and `/teams/:id` routes on the
+    // the create-team dialog (`CreateOrganizationTeamDialog.tsx`) has no slug
+    // field, no teams route or page displays a slug, and `/teams/:id` routes on the
     // team id. So there is no selector this test could be pointed at — it was
     // passing purely because its `count() > 0` guard skipped the whole body
     // (#607). Skipped via the annotation form rather than `test.skip(title,
@@ -148,7 +148,7 @@ test.describe('Journey 7: Team Collaboration Workflow', () => {
     test('should auto-generate team slug', async ({ authenticatedPage }) => {
       test.skip(
         true,
-        'CreateTeamModal renders only name + description — the server-derived slug is never surfaced in the SPA (#607)'
+        'The create-team dialog has no slug field — the server-derived slug is never surfaced in the SPA (#607)'
       )
 
       await authenticatedPage.goto('/teams')

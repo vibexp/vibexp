@@ -118,4 +118,5 @@ export const STATIC_PAGE_LEAVES: ReadonlyMap<string, string> = new Map([
   ['/settings/api-keys', 'API keys'],
   ['/prompt-gallery', 'Prompt Gallery'],
   ['/organization/members', 'Members'],
+  ['/organization/teams', 'Teams'],
 ])

@@ -1,7 +1,7 @@
 import type { ColumnDef } from '@tanstack/react-table'
 import { AlertCircle, Calendar, Mail, Plus, Users } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 
 import { DataTable } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
@@ -14,11 +14,15 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAcceptAndEnterTeam } from '@/hooks/useAcceptAndEnterTeam'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import {
+  useCurrentOrganization,
+  useOrganizationPermissions,
+} from '@/hooks/useOrganizationPermissions'
 import { toast } from '@/lib/toast'
+import { CreateOrganizationTeamDialog } from '@/pages/organization/CreateOrganizationTeamDialog'
 import type { PendingTeamInvitation, Team } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
 
-import { CreateTeamModal } from './CreateTeamModal'
 import { PendingInvitationCard } from './PendingInvitationCard'
 
 const formatDate = (dateString: string) =>
@@ -114,6 +118,12 @@ export function Teams() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showCreateModal, setShowCreateModal] = useState(false)
+  // Creating a team is an organization permission (#1743), so a plain member
+  // sees no create action at all. Read from `permissions`, never `role`.
+  const organization = useCurrentOrganization()
+  const { can } = useOrganizationPermissions(organization)
+  const canCreateTeam = organization !== null && can('org.team.create')
+  const canManageTeams = organization !== null && can('org.team.manage')
 
   const loadData = useCallback(async () => {
     try {
@@ -183,15 +193,17 @@ export function Teams() {
         title="Teams"
         description="Manage your team memberships and collaborate with others."
         actions={
-          <Button
-            data-testid="create-team-button"
-            onClick={() => {
-              setShowCreateModal(true)
-            }}
-          >
-            <Plus className="mr-2 size-4" />
-            Create team
-          </Button>
+          canCreateTeam ? (
+            <Button
+              data-testid="create-team-button"
+              onClick={() => {
+                setShowCreateModal(true)
+              }}
+            >
+              <Plus className="mr-2 size-4" />
+              Create team
+            </Button>
+          ) : undefined
         }
       />
 
@@ -246,16 +258,33 @@ export function Teams() {
               <EmptyState
                 icon={Users}
                 title="No teams yet"
-                description="Create your first team or wait for an invitation to join an existing team."
+                description={
+                  canCreateTeam
+                    ? 'Create your first team or wait for an invitation to join an existing team.'
+                    : 'Ask an organization admin to add you to a team.'
+                }
                 actions={
-                  <Button
-                    onClick={() => {
-                      setShowCreateModal(true)
-                    }}
-                  >
-                    <Plus className="mr-2 size-4" />
-                    Create team
-                  </Button>
+                  canCreateTeam || canManageTeams ? (
+                    <>
+                      {canCreateTeam && (
+                        <Button
+                          onClick={() => {
+                            setShowCreateModal(true)
+                          }}
+                        >
+                          <Plus className="mr-2 size-4" />
+                          Create team
+                        </Button>
+                      )}
+                      {canManageTeams && (
+                        <Button variant="outline" asChild>
+                          <Link to="/organization/teams">
+                            All organization teams
+                          </Link>
+                        </Button>
+                      )}
+                    </>
+                  ) : undefined
                 }
               />
             ) : (
@@ -269,15 +298,18 @@ export function Teams() {
         </>
       )}
 
-      <CreateTeamModal
-        isOpen={showCreateModal}
-        onClose={() => {
-          setShowCreateModal(false)
-        }}
-        onSuccess={() => {
-          void loadData()
-        }}
-      />
+      {organization && canCreateTeam && (
+        <CreateOrganizationTeamDialog
+          open={showCreateModal}
+          organizationId={organization.id}
+          onClose={() => {
+            setShowCreateModal(false)
+          }}
+          onCreated={() => {
+            void loadData()
+          }}
+        />
+      )}
     </div>
   )
 }

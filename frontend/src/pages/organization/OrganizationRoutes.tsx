@@ -1,32 +1,68 @@
 import { Navigate, Route, Routes } from 'react-router'
 
-import { useCurrentOrganization } from '@/hooks/useOrganizationPermissions'
+import {
+  useCurrentOrganization,
+  useOrganizationPermissions,
+} from '@/hooks/useOrganizationPermissions'
 import { NotFound } from '@/pages/errors/NotFound'
 
 import { OrganizationMembers } from './OrganizationMembers'
+import type { OrganizationTab } from './OrganizationTabs'
+import { OrganizationTabs } from './OrganizationTabs'
+import { OrganizationTeams } from './OrganizationTeams'
 
 /**
  * The Organization area (`/organization/*`, #1749). There is no organization
  * switcher, so it always shows the user's organization (the instance's
  * default one) and carries no id in the URL.
+ *
+ * The Teams section (#1751) needs `org.team.manage`: without it there is no
+ * tab, and a direct visit is not found rather than a request that answers 403.
  */
 export function OrganizationRoutes() {
   const organization = useCurrentOrganization()
+  const { can } = useOrganizationPermissions(organization)
   if (!organization) return <NotFound />
+  const canManageTeams = can('org.team.manage')
+
+  const tabs: OrganizationTab[] = [
+    { label: 'Members', href: '/organization/members' },
+  ]
+  if (canManageTeams) {
+    tabs.push({ label: 'Teams', href: '/organization/teams' })
+  }
+
   return (
-    <Routes>
-      <Route index element={<Navigate to="members" replace />} />
-      <Route
-        path="members"
-        element={
-          // Keyed on the organization so nothing of one carries to another.
-          <OrganizationMembers
-            key={organization.id}
-            organization={organization}
-          />
-        }
-      />
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+    <div className="space-y-6">
+      {/* One section needs no tab bar. */}
+      {tabs.length > 1 && <OrganizationTabs tabs={tabs} />}
+      <Routes>
+        <Route index element={<Navigate to="members" replace />} />
+        <Route
+          path="members"
+          element={
+            // Keyed on the organization so nothing of one carries to another.
+            <OrganizationMembers
+              key={organization.id}
+              organization={organization}
+            />
+          }
+        />
+        <Route
+          path="teams"
+          element={
+            canManageTeams ? (
+              <OrganizationTeams
+                key={organization.id}
+                organization={organization}
+              />
+            ) : (
+              <NotFound />
+            )
+          }
+        />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </div>
   )
 }
