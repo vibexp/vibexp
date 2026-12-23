@@ -97,8 +97,7 @@ func (r *agentRepository) GetByID(ctx context.Context, userID, teamID, agentID s
 		WHERE a.id = $1
 			AND a.team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -321,8 +320,7 @@ func buildAgentListOrderByClause(filters repositories.AgentFilters) string {
 // buildAgentListWhereClause builds the shared WHERE conditions for the agent
 // list query. Count and page queries consume the same conditions, so they can
 // never diverge. EXISTS subqueries avoid a Cartesian product with multi-member
-// teams. The team-access predicate intentionally binds teamID/userID twice each
-// (one pair per EXISTS branch) — squirrel emits a positional placeholder per
+// teams. The team-access predicate intentionally binds teamID twice: squirrel emits a positional placeholder per
 // argument rather than reusing them.
 func buildAgentListWhereClause(userID string, filters repositories.AgentFilters) squirrel.Sqlizer {
 	teamID := filters.TeamID
@@ -657,8 +655,7 @@ func (r *agentRepository) Delete(ctx context.Context, userID, teamID, agentID st
 		WHERE id = $1
 			AND team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -750,7 +747,7 @@ func (r *agentRepository) GetStats(ctx context.Context, userID, teamID string) (
 }
 
 // GetNamesByIDsCrossTeam returns a map of agentID → name for the given IDs visible to userID
-// across all teams the user belongs to (owner or member).
+// across all teams the user belongs to.
 // Unknown or inaccessible IDs are omitted from the result map.
 func (r *agentRepository) GetNamesByIDsCrossTeam(
 	ctx context.Context, userID string, ids []string,
@@ -772,8 +769,7 @@ func (r *agentRepository) GetNamesByIDsCrossTeam(
 		`SELECT a.id, a.name FROM agents a
 		WHERE a.id IN (%s)
 			AND (
-				EXISTS (SELECT 1 FROM teams t WHERE t.id = a.team_id AND t.owner_id = $1)
-				OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = a.team_id AND tm.user_id = $1)
+				EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = a.team_id AND tm.user_id = $1)
 			)`,
 		strings.Join(placeholders, ", "),
 	)

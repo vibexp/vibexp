@@ -73,16 +73,20 @@ func isFKViolationOf(err error, constraint string) bool {
 
 // Team access-control predicate. This is the row-level tenant-isolation
 // boundary, and — since epic #220 decision D3 — it is ALL this package decides:
-// a user may touch a team's resources when they own the team or are a member of
-// it. The canonical form is:
+// a user may touch a team's resources when they are a member of it. The
+// canonical form is:
 //
-//	EXISTS (SELECT 1 FROM teams WHERE id = <team> AND owner_id = <user>)
-//	OR EXISTS (SELECT 1 FROM team_members WHERE team_id = <team> AND user_id = <user>)
+//	EXISTS (SELECT 1 FROM team_members WHERE team_id = <team> AND user_id = <user>)
 //
-// There is no longer a "write variant". Whether the caller's ROLE permits an
-// update or delete is decided in the service layer via internal/authz, so no
-// query here filters on the role column; team_access_guardrail_test.go now
-// forbids that outright. All dynamic (squirrel-built) queries must build the predicate
+// Owning the team is not a second way in (#1746): an owner has a membership row
+// like everyone else, written together with the team. A private workspace whose
+// owner was removed from the organization keeps its owner_id but has no
+// membership row, and that is what makes it unreadable.
+//
+// There is no "write variant". Whether the caller's ROLE permits an update or
+// delete is decided in the service layer via internal/authz, so no query here
+// filters on the role column; team_access_guardrail_test.go forbids that
+// outright. All dynamic (squirrel-built) queries must build the predicate
 // through the helpers below. The many raw static-SQL copies of the same
 // predicate across this package are not rewritten (see #1588 for the static-SQL
 // story); the guardrail extracts every EXISTS-on-teams/team_members
@@ -90,28 +94,20 @@ func isFKViolationOf(err error, constraint string) bool {
 // form.
 
 // teamReadAccess returns the canonical read-access predicate for a bound
-// team ID: the user owns the team or is a member of it.
+// team ID: the user is a member of the team.
 func teamReadAccess(teamID, userID string) squirrel.Sqlizer {
-	return squirrel.Expr(
-		"(EXISTS (SELECT 1 FROM teams WHERE id = ? AND owner_id = ?) "+
-			"OR EXISTS (SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ?))",
-		teamID, userID, teamID, userID,
-	)
+	return squirrel.Expr("EXISTS (SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ?)", teamID, userID)
 }
 
 // teamRowReadAccess is teamReadAccess for queries that check access per row:
 // teamIDColumn is a column reference of the surrounding query (for example
-// "a.team_id"), correlated into the EXISTS subqueries instead of a bound
+// "a.team_id"), correlated into the EXISTS subquery instead of a bound
 // team-ID parameter. teamIDColumn must be a compile-time constant column
 // reference, never user input — it is interpolated into the SQL text.
 func teamRowReadAccess(teamIDColumn, userID string) squirrel.Sqlizer {
 	return squirrel.Expr(
-		fmt.Sprintf(
-			"(EXISTS (SELECT 1 FROM teams t WHERE t.id = %s AND t.owner_id = ?) "+
-				"OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = %s AND tm.user_id = ?))",
-			teamIDColumn, teamIDColumn,
-		),
-		userID, userID,
+		fmt.Sprintf("EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = %s AND tm.user_id = ?)", teamIDColumn),
+		userID,
 	)
 }
 

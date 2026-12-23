@@ -156,7 +156,7 @@ func joinOrganization(
 		if err != nil {
 			return nil, fmt.Errorf("failed to create organization member: %w", err)
 		}
-		return nil, nil
+		return nil, restoreWorkspaceAccess(ctx, tx, invitation.OrganizationID, userID)
 	}
 	// An invitation offers admin or member, so only a plain member can gain.
 	if members[0].OldRole != models.OrganizationRoleMember {

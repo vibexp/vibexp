@@ -2,10 +2,12 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 )
 
 // Admin user edit + guarded hard delete (#455).
@@ -40,6 +42,14 @@ type ErrAdminDeleteBlocked struct {
 	Blockers []models.AdminDeleteBlocker
 }
 
+// ErrAdminDeleteOrganizationOwner is returned when the user is the only owner of
+// an organization. Nothing was deleted.
+type ErrAdminDeleteOrganizationOwner struct{}
+
+func (e *ErrAdminDeleteOrganizationOwner) Error() string {
+	return "user is the only owner of the organization; make someone else an owner before deleting"
+}
+
 func (e *ErrAdminDeleteBlocked) Error() string {
 	names := make([]string, 0, len(e.Blockers))
 	for _, b := range e.Blockers {
@@ -66,14 +76,15 @@ func (s *AdminService) UpdateUserName(
 	return s.adminRepo.GetUserDetail(ctx, targetID)
 }
 
-// DeleteUser hard-deletes a user after three guards, in order:
+// DeleteUser hard-deletes a user after these guards, in order:
 //
 //  1. unknown id → (nil, nil), which the handler maps to 404;
 //  2. self-deletion → *ErrAdminDeleteSelf;
 //  3. root (config-listed) instance admin → *ErrAdminDeleteInstanceAdmin;
-//  4. owns shared teams with other members → *ErrAdminDeleteBlocked.
+//  4. owns shared teams with other members → *ErrAdminDeleteBlocked;
+//  5. only owner of an organization → *ErrAdminDeleteOrganizationOwner.
 //
-// Guard 4 is evaluated by the repository INSIDE the delete transaction rather
+// Guards 4 and 5 are evaluated by the repository INSIDE the delete transaction rather
 // than here, so a member joining one of those teams between the check and the
 // delete cannot slip through — that race is exactly the case that would destroy
 // someone else's data.
@@ -101,6 +112,9 @@ func (s *AdminService) DeleteUser(
 	}
 
 	blockers, found, err := s.adminRepo.DeleteUserIfUnblocked(ctx, targetID)
+	if errors.Is(err, repositories.ErrOnlyOrganizationOwner) {
+		return "", false, &ErrAdminDeleteOrganizationOwner{}
+	}
 	if err != nil {
 		return "", false, err
 	}

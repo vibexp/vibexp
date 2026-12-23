@@ -276,3 +276,99 @@ func TestOrganizationMember_RepositoryFailuresAreReturned(t *testing.T) {
 	_, err = svc.TransferOwnership(context.Background(), "owner", "org", "member")
 	require.ErrorIs(t, err, errDB)
 }
+
+func TestOrganizationMember_RemoveMember(t *testing.T) {
+	tests := []struct {
+		name                     string
+		actor, target, teamOwner string
+		wantErr                  error
+	}{
+		{name: "an admin removes a member", actor: "admin", target: "member"},
+		{name: "an admin removes another admin", actor: "admin", target: "admin2"},
+		{name: "teams pass to a named member", actor: "admin", target: "admin2", teamOwner: "member"},
+		{name: "an owner removes another owner", actor: "owner", target: "owner2"},
+		{name: "an admin cannot remove an owner", actor: "admin", target: "owner", wantErr: ErrOrganizationOwnerOnly},
+		{name: "nobody removes themselves", actor: "admin", target: "admin", teamOwner: "member", wantErr: ErrOrganizationRemoveSelf},
+		{name: "a member removes nobody", actor: "member", target: "admin", wantErr: ErrPermissionDenied},
+		{name: "a non-member gets not found", actor: "stranger", target: "member", wantErr: ErrOrganizationNotFound},
+		{name: "a target who is not a member", actor: "owner", target: "stranger", wantErr: repositories.ErrOrganizationMemberNotFound},
+		{name: "teams cannot pass to the removed person", actor: "admin", target: "member", teamOwner: "member", wantErr: ErrInvalidTeamOwner},
+		{name: "teams cannot pass to a non-member", actor: "admin", target: "member", teamOwner: "stranger", wantErr: ErrInvalidTeamOwner},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newOrgMembers(t, map[string]models.OrganizationRole{
+				"owner": roleOwner, "owner2": roleOwner, "admin": roleAdmin, "admin2": roleAdmin, "member": roleMember,
+			})
+			wantOwner := tt.teamOwner
+			if wantOwner == "" {
+				wantOwner = tt.actor
+			}
+			f.repo.EXPECT().RemoveMember(mock.Anything, repositories.OrganizationMemberRemoval{
+				OrganizationID: "org", ActorID: tt.actor, UserID: tt.target, TeamOwnerID: wantOwner, RetentionDays: 30,
+			}, mock.Anything).RunAndReturn(f.remove).Maybe()
+
+			err := f.svc.RemoveMember(context.Background(), tt.actor, "org", tt.target, tt.teamOwner)
+
+			if tt.wantErr != nil {
+				require.ErrorIs(t, err, tt.wantErr)
+				assert.Empty(t, removalEvents(f.audit))
+				return
+			}
+			require.NoError(t, err)
+			assert.NotContains(t, f.roles, tt.target)
+			events := removalEvents(f.audit)
+			require.Len(t, events, 1)
+			assert.Equal(t, tt.actor, *events[0].Actor.UserID)
+			assert.Equal(t, "org", events[0].OrganizationID)
+			assert.Equal(t, tt.target, events[0].ResourceID)
+			assert.Equal(t, []models.TransferredTeam{{ID: "t1", Name: "Core"}}, events[0].Metadata["transferred_teams"])
+			assert.Equal(t, wantOwner, events[0].Metadata["new_team_owner_id"])
+			assert.Equal(t, []string{"inv"}, events[0].Metadata["revoked_invitation_ids"])
+			assert.Equal(t, true, events[0].Metadata["api_access_revoked"])
+		})
+	}
+}
+
+func (f *orgMembers) remove(
+	_ context.Context, removal repositories.OrganizationMemberRemoval, check repositories.OrganizationRemovalCheck,
+) (*models.RemovedOrganizationMember, error) {
+	owners := 0
+	for _, role := range f.roles {
+		if role == roleOwner {
+			owners++
+		}
+	}
+	if err := check(f.roles, owners); err != nil {
+		return nil, err
+	}
+	role := f.roles[removal.UserID]
+	delete(f.roles, removal.UserID)
+	return &models.RemovedOrganizationMember{
+		OrganizationID: removal.OrganizationID, UserID: removal.UserID, Email: "x@example.com", Role: role,
+		TransferredTeams:     []models.TransferredTeam{{ID: "t1", Name: "Core"}},
+		RevokedInvitationIDs: []string{"inv"}, APIAccessRevoked: true,
+	}, nil
+}
+
+// What the check reads under the lock can differ from what the first permission
+// check saw.
+func TestCheckRemoval_UnderTheLock(t *testing.T) {
+	check := checkRemoval(repositories.OrganizationMemberRemoval{ActorID: "a", UserID: "b", TeamOwnerID: "a"})
+	assert.ErrorIs(t, check(map[string]models.OrganizationRole{"a": roleMember, "b": roleMember}, 1), ErrPermissionDenied)
+	assert.ErrorIs(t, check(map[string]models.OrganizationRole{"b": roleMember}, 1), ErrPermissionDenied)
+	assert.NoError(t, check(map[string]models.OrganizationRole{"a": roleAdmin, "b": roleMember}, 1))
+
+	last := checkRemoval(repositories.OrganizationMemberRemoval{ActorID: "a", UserID: "a", TeamOwnerID: "a"})
+	assert.ErrorIs(t, last(map[string]models.OrganizationRole{"a": roleOwner}, 1), ErrLastOrganizationOwner)
+}
+
+func removalEvents(recorded *auditEvents) []audit.Event {
+	var events []audit.Event
+	for _, event := range recorded.got {
+		if event.Operation == models.AuditOpOrganizationMemberRemoved {
+			events = append(events, event)
+		}
+	}
+	return events
+}

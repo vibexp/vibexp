@@ -76,7 +76,6 @@ func TestIntegrationResourceLockService_ConcurrentLockHasExactlyOneWinner(t *tes
 	for _, target := range lockTargets() {
 		t.Run(target.resourceType, func(t *testing.T) {
 			s := newLockScope(t)
-			insertLockTeamMember(t, s.teamID, s.userID, models.TeamMemberRoleOwner)
 			second := insertTestUser(t)
 			insertLockTeamMember(t, s.teamID, second, models.TeamMemberRoleMember)
 			lockers := []string{s.userID, second}
@@ -133,7 +132,6 @@ func TestIntegrationResourceLockService_LockUnlockLifecycle(t *testing.T) {
 	for _, target := range lockTargets() {
 		t.Run(target.resourceType, func(t *testing.T) {
 			s := newLockScope(t)
-			insertLockTeamMember(t, s.teamID, s.userID, models.TeamMemberRoleOwner)
 			locker, otherMember, admin := insertTestUser(t), insertTestUser(t), insertTestUser(t)
 			insertLockTeamMember(t, s.teamID, locker, models.TeamMemberRoleMember)
 			insertLockTeamMember(t, s.teamID, otherMember, models.TeamMemberRoleMember)

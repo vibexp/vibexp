@@ -50,10 +50,10 @@ func TestAgentRepository_TeamMember_CanListOtherMembersAgents(t *testing.T) {
 
 	// Mock count query - no JOINs needed with EXISTS subqueries. squirrel binds a
 	// positional placeholder per argument, so the team-access predicate repeats
-	// teamID/userID once per EXISTS branch: (team_id, team, user, team, user).
+	// teamID/userID for the membership check: (team_id, team, user).
 	countQuery := `SELECT COUNT\(\*\) FROM agents a WHERE`
 	mock.ExpectQuery(countQuery).
-		WithArgs(teamID, teamID, bobUserID, teamID, bobUserID).
+		WithArgs(teamID, teamID, bobUserID).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	// Mock list query - no DISTINCT or JOINs needed with EXISTS subqueries.
@@ -62,7 +62,7 @@ func TestAgentRepository_TeamMember_CanListOtherMembersAgents(t *testing.T) {
 		`a\.card_url, a\.agent_card, a\.last_run, a\.last_synced_at, a\.total_runs, a\.success_rate, ` +
 		`a\.created_at, a\.updated_at FROM agents a WHERE`
 	mock.ExpectQuery(listQuery).
-		WithArgs(teamID, teamID, bobUserID, teamID, bobUserID).
+		WithArgs(teamID, teamID, bobUserID).
 		WillReturnRows(sqlmock.NewRows([]string{
 			"id", "user_id", "team_id", "name", "description", "status",
 			"card_url", "agent_card", "last_run", "last_synced_at",

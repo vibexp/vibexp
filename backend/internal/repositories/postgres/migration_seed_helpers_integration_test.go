@@ -34,8 +34,13 @@ func seedSchemaTeam(t *testing.T, db *sql.DB, id, ownerID, name, slug string) {
 	t.Helper()
 	query := "INSERT INTO teams (id, owner_id, name, slug) VALUES ($1, $2, $3, $4)"
 	if hasOrganizations(t, db) {
-		query = `INSERT INTO teams (id, owner_id, name, slug, organization_id)
-			SELECT $1, $2, $3, $4, id FROM organizations WHERE is_default`
+		// Since then every owner has a membership row, and access rests on it.
+		query = `WITH team AS (
+				INSERT INTO teams (id, owner_id, name, slug, organization_id)
+				SELECT $1, $2, $3, $4, id FROM organizations WHERE is_default
+				RETURNING id, organization_id, owner_id)
+			INSERT INTO team_members (team_id, organization_id, user_id, role)
+			SELECT id, organization_id, owner_id, 'owner' FROM team`
 	}
 	_, err := db.Exec(query, id, ownerID, name, slug)
 	require.NoError(t, err)

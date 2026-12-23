@@ -96,6 +96,27 @@ func (o *organizationsStrictServer) UpdateOrganizationMemberRole(
 	return organizationsgen.UpdateOrganizationMemberRole200JSONResponse(out), nil
 }
 
+// RemoveOrganizationMember handles
+// DELETE /api/v1/organizations/{organization_id}/members/{user_id}
+func (o *organizationsStrictServer) RemoveOrganizationMember(
+	ctx context.Context, request organizationsgen.RemoveOrganizationMemberRequestObject,
+) (organizationsgen.RemoveOrganizationMemberResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	teamOwnerID := ""
+	if request.Params.NewTeamOwnerId != nil {
+		teamOwnerID = request.Params.NewTeamOwnerId.String()
+	}
+	err = o.s.container.OrganizationMemberService().RemoveMember(ctx, userID,
+		request.OrganizationId.String(), request.UserId.String(), teamOwnerID)
+	if err != nil {
+		return nil, organizationMemberError(err)
+	}
+	return organizationsgen.RemoveOrganizationMember204Response{}, nil
+}
+
 // TransferOrganizationOwnership handles
 // POST /api/v1/organizations/{organization_id}/transfer-ownership
 func (o *organizationsStrictServer) TransferOrganizationOwnership(
@@ -132,9 +153,14 @@ func organizationMemberError(err error) error {
 	case errors.Is(err, services.ErrPermissionDenied):
 		return apierrors.NewForbiddenError("You do not have permission to perform this action on this organization")
 	case errors.Is(err, services.ErrOrganizationOwnerOnly):
-		return apierrors.NewForbiddenError("Only an organization owner can change an owner or make someone an owner")
+		return apierrors.NewForbiddenError(
+			"Only an organization owner can change or remove an owner, or make someone an owner")
 	case errors.Is(err, services.ErrLastOrganizationOwner):
 		return apierrors.NewLastOrganizationOwnerError()
+	case errors.Is(err, services.ErrOrganizationRemoveSelf):
+		return apierrors.NewBadRequestError("You cannot remove yourself from the organization")
+	case errors.Is(err, services.ErrInvalidTeamOwner):
+		return apierrors.NewBadRequestError("new_team_owner_id must be another member of this organization")
 	case errors.Is(err, services.ErrOrganizationTransferToSelf):
 		return apierrors.NewBadRequestError("You already own this organization")
 	}

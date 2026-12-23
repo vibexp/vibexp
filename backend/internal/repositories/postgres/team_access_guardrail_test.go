@@ -21,7 +21,7 @@ import (
 //     TestTeamAccessPredicatesAreCanonical extracts every
 //     `EXISTS (SELECT 1 FROM teams ...)` / `EXISTS (SELECT 1 FROM team_members ...)`
 //     subexpression from the package sources and asserts each one matches the
-//     canonical owner/member forms (see the helpers in sql.go).
+//     canonical member form (see the helpers in sql.go).
 //  2. Postgres error mapping goes through the sql.go helpers:
 //     no inline "23505"/"23503" SQLSTATE literals and no direct
 //     `== sql.ErrNoRows` comparisons outside sql.go.
@@ -32,17 +32,14 @@ import (
 //   - `%s` template slots normalize like bound placeholders, so it cannot
 //     detect string-interpolated values inside a predicate.
 //   - Predicates assembled by concatenating non-constant parts are invisible
-//     to extraction; the ≥100 predicate-count floor is the only backstop.
+//     to extraction; the predicate-count floor is the only backstop.
 //   - Raw write-context queries (UPDATE/DELETE) that use the read form are
 //     not distinguished from genuine read-access checks.
 
-// Canonical normalized forms of the tenant-isolation predicate. `:p` stands
+// Canonical normalized form of the tenant-isolation predicate. `:p` stands
 // for any bound parameter and `:team` for the team-ID comparand (a bound
 // parameter or a row-correlated column reference of the outer query).
-const (
-	canonicalOwnerExists  = "exists (select 1 from teams where id = :team and owner_id = :p)"
-	canonicalMemberExists = "exists (select 1 from team_members where team_id = :team and user_id = :p)"
-)
+const canonicalMemberExists = "exists (select 1 from team_members where team_id = :team and user_id = :p)"
 
 // teamAccessAllowlist lists normalized predicates, keyed by file name, that
 // are intentionally allowed to diverge from the canonical forms. Every entry
@@ -70,10 +67,10 @@ func TestTeamAccessPredicatesAreCanonical(t *testing.T) {
 	// The floor moves down as epic #220 lands: decision D3 deliberately removes
 	// role/ownership predicates from write queries, and where a whole
 	// authorization pre-check disappears its EXISTS subexpressions go with it.
-	// #235/#236/#237 have taken it from ~102 to just over 90. Lower it again when
-	// a slice legitimately removes more (#238 is the last); do NOT raise it to
-	// pin a number.
-	require.GreaterOrEqual(t, len(preds), 80,
+	// #235/#236/#237 took it from ~102 to just over 90, and dropping the ownership
+	// half of every predicate (#1746) to 48. Lower it again when a slice
+	// legitimately removes more; do NOT raise it to pin a number.
+	require.GreaterOrEqual(t, len(preds), 40,
 		"team-access predicate extraction found suspiciously few predicates; extraction is likely broken")
 
 	allowed := map[string]map[string]bool{}
@@ -88,22 +85,16 @@ func TestTeamAccessPredicatesAreCanonical(t *testing.T) {
 	for _, p := range preds {
 		normalized := normalizeTeamAccessPredicate(p.raw)
 
-		var ok bool
-		switch p.table {
-		case "teams":
-			ok = normalized == canonicalOwnerExists
-		case "team_members":
-			ok = normalized == canonicalMemberExists
-		}
+		// An EXISTS on teams is never canonical: ownership gives no access (#1746).
+		ok := normalized == canonicalMemberExists
 		if !ok && allowed[p.file][normalized] {
 			ok = true
 		}
 		if !ok {
 			t.Errorf(
 				"%s:%d: non-canonical team-access predicate on %s:\n  normalized: %s\n"+
-					"  canonical owner:  %s\n  canonical member: %s",
-				p.file, p.line, p.table, normalized,
-				canonicalOwnerExists, canonicalMemberExists,
+					"  canonical: %s",
+				p.file, p.line, p.table, normalized, canonicalMemberExists,
 			)
 			continue
 		}
@@ -333,12 +324,6 @@ func TestNormalizeTeamAccessPredicateSelfComparisons(t *testing.T) {
 			wantMatch: false,
 		},
 		{
-			name:      "owner self-comparison via own-table qualifier is rejected",
-			raw:       "EXISTS (SELECT 1 FROM teams WHERE id = teams.id AND owner_id = $1)",
-			canonical: canonicalOwnerExists,
-			wantMatch: false,
-		},
-		{
 			name:      "member comparand correlated to the outer query is accepted",
 			raw:       "EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $1)",
 			canonical: canonicalMemberExists,
@@ -351,10 +336,10 @@ func TestNormalizeTeamAccessPredicateSelfComparisons(t *testing.T) {
 			wantMatch: true,
 		},
 		{
-			name:      "owner comparand correlated to the outer query is accepted",
+			name:      "owning the team is not access",
 			raw:       "EXISTS (SELECT 1 FROM teams WHERE id = p.team_id AND owner_id = $1)",
-			canonical: canonicalOwnerExists,
-			wantMatch: true,
+			canonical: canonicalMemberExists,
+			wantMatch: false,
 		},
 	}
 

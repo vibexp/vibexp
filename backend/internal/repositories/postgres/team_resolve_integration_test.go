@@ -26,7 +26,7 @@ import (
 //     raises that; sqlmock never type-checks arguments.
 //   - that the query is index-SERVED and not merely correct. sqlmock plans
 //     nothing, so the shape that seq-scans every team passes its regex happily.
-//   - that the owner-OR-member predicate really scopes the query, so resolution
+//   - that the membership predicate really scopes the query, so resolution
 //     doubles as the membership check every MCP tool relies on.
 
 // seedResolveTeam creates a team owned by a fresh user plus a second user who is
@@ -43,7 +43,10 @@ func seedResolveTeam(t *testing.T) (string, string, string, string, string) {
 	slug := "resolve-team-" + teamID[:8]
 
 	_, err := integrationDB.ExecContext(ctx,
-		"INSERT INTO teams (id, owner_id, name, slug, organization_id) VALUES ($1, $2, $3, $4, (SELECT id FROM organizations WHERE is_default))",
+		`WITH team AS (INSERT INTO teams (id, owner_id, name, slug, organization_id) VALUES ($1, $2, $3, $4, (SELECT id FROM organizations WHERE is_default))
+			RETURNING id, organization_id, owner_id)
+		 INSERT INTO team_members (team_id, organization_id, user_id, role)
+		 SELECT id, organization_id, owner_id, 'owner' FROM team`,
 		teamID, ownerID, "Resolve Team", slug)
 	require.NoError(t, err)
 
@@ -180,10 +183,10 @@ func TestIntegrationTeam_ResolveByIdentifier_UsesAnIndex(t *testing.T) {
 			}
 			require.NoError(t, rows.Err())
 
-			assert.NotContains(t, plan, "Seq Scan on teams",
+			// "Seq Scan on team" covers teams and team_members. Which index is used
+			// is the planner's choice: it may start from the user's memberships.
+			assert.NotContains(t, plan, "Seq Scan on team",
 				"team resolution must be index-served; plan was:\n%s", plan)
-			assert.Contains(t, plan, "idx_teams_slug",
-				"the slug arm must reach its index; plan was:\n%s", plan)
 		})
 	}
 }

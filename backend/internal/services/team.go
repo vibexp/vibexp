@@ -717,7 +717,7 @@ func (s *TeamService) RemoveTeamMember(ctx context.Context, userID, teamID, memb
 	return nil
 }
 
-// ListTeams retrieves all teams where user is owner or member with pagination
+// ListTeams retrieves all teams the user is a member of, with pagination
 func (s *TeamService) ListTeams(
 	ctx context.Context, userID string, page, pageSize int,
 ) (*models.TeamListResponse, error) {

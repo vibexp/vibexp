@@ -36,10 +36,10 @@ var feedItemListColumnsTest = []string{
 }
 
 // feedListBaseArgs is the base argument set squirrel binds for every team-scoped
-// feed/feed-item List query: team_id, then the team/user pair repeated per EXISTS
+// feed/feed-item List query: team_id, then the team/user pair of the membership
 // clause.
 func feedListBaseArgs() []driver.Value {
-	return []driver.Value{"team-123", "team-123", "user-123", "team-123", "user-123"}
+	return []driver.Value{"team-123", "team-123", "user-123"}
 }
 
 func setupFeedListTest(t *testing.T) (*FeedRepository, sqlmock.Sqlmock, *sql.DB) {

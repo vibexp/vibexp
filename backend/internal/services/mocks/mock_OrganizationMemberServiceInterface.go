@@ -92,6 +92,56 @@ func (_c *MockOrganizationMemberServiceInterface_ListMembers_Call) RunAndReturn(
 	return _c
 }
 
+// RemoveMember provides a mock function with given fields: ctx, userID, organizationID, targetUserID, teamOwnerID
+func (_m *MockOrganizationMemberServiceInterface) RemoveMember(ctx context.Context, userID string, organizationID string, targetUserID string, teamOwnerID string) error {
+	ret := _m.Called(ctx, userID, organizationID, targetUserID, teamOwnerID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RemoveMember")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, string) error); ok {
+		r0 = rf(ctx, userID, organizationID, targetUserID, teamOwnerID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockOrganizationMemberServiceInterface_RemoveMember_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RemoveMember'
+type MockOrganizationMemberServiceInterface_RemoveMember_Call struct {
+	*mock.Call
+}
+
+// RemoveMember is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - targetUserID string
+//   - teamOwnerID string
+func (_e *MockOrganizationMemberServiceInterface_Expecter) RemoveMember(ctx interface{}, userID interface{}, organizationID interface{}, targetUserID interface{}, teamOwnerID interface{}) *MockOrganizationMemberServiceInterface_RemoveMember_Call {
+	return &MockOrganizationMemberServiceInterface_RemoveMember_Call{Call: _e.mock.On("RemoveMember", ctx, userID, organizationID, targetUserID, teamOwnerID)}
+}
+
+func (_c *MockOrganizationMemberServiceInterface_RemoveMember_Call) Run(run func(ctx context.Context, userID string, organizationID string, targetUserID string, teamOwnerID string)) *MockOrganizationMemberServiceInterface_RemoveMember_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationMemberServiceInterface_RemoveMember_Call) Return(_a0 error) *MockOrganizationMemberServiceInterface_RemoveMember_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockOrganizationMemberServiceInterface_RemoveMember_Call) RunAndReturn(run func(context.Context, string, string, string, string) error) *MockOrganizationMemberServiceInterface_RemoveMember_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // TransferOwnership provides a mock function with given fields: ctx, userID, organizationID, newOwnerID
 func (_m *MockOrganizationMemberServiceInterface) TransferOwnership(ctx context.Context, userID string, organizationID string, newOwnerID string) (*models.UserOrganization, error) {
 	ret := _m.Called(ctx, userID, organizationID, newOwnerID)

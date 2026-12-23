@@ -32,8 +32,7 @@ func (r *FeedItemReplyRepository) CreateReply(
 			(team_id, feed_item_id, content, posted_by_user_id, ai_assistant_name, posted_at)
 		SELECT $1, $2, $3, $4, $5, $6
 		WHERE (
-			EXISTS (SELECT 1 FROM teams WHERE id = $1 AND owner_id = $4)
-			OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $4)
+			EXISTS (SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $4)
 		)
 		RETURNING id, posted_at
 	`
@@ -66,8 +65,7 @@ func (r *FeedItemReplyRepository) GetReply(
 		FROM feed_item_replies
 		WHERE team_id = $1 AND id = $2
 		AND (
-			EXISTS (SELECT 1 FROM teams WHERE id = $1 AND owner_id = $3)
-			OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $3)
+			EXISTS (SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $3)
 		)
 	`
 	var reply models.FeedItemReply
@@ -245,8 +243,7 @@ func (r *FeedItemReplyRepository) CountAll(ctx context.Context, userID string) (
 	query := `
 		SELECT COUNT(DISTINCT fir.id) FROM feed_item_replies fir
 		WHERE (
-			EXISTS (SELECT 1 FROM teams WHERE id = fir.team_id AND owner_id = $1)
-			OR EXISTS (SELECT 1 FROM team_members WHERE team_id = fir.team_id AND user_id = $1)
+			EXISTS (SELECT 1 FROM team_members WHERE team_id = fir.team_id AND user_id = $1)
 		)
 	`
 

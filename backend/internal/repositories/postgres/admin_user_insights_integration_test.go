@@ -52,9 +52,7 @@ func seedAdminInsightsFixture(t *testing.T) adminInsightsFixture {
 	f.teamA = insertTestTeam(t, f.user)
 	f.teamB = insertTestTeam(t, f.teammate)
 	membership := "INSERT INTO team_members (team_id, user_id, role, organization_id) VALUES ($1, $2, $3, (SELECT organization_id FROM teams WHERE id = $1))"
-	adminListExec(t, membership, f.teamA, f.user, "owner")
 	adminListExec(t, membership, f.teamA, f.teammate, "member")
-	adminListExec(t, membership, f.teamB, f.teammate, "owner")
 
 	f.projectA1 = insertTestProject(t, f.user, f.teamA)
 	f.projectA2 = insertTestProject(t, f.user, f.teamA)

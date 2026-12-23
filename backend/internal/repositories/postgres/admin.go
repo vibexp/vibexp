@@ -748,6 +748,7 @@ var adminDeleteTxOptions = &sql.TxOptions{Isolation: sql.LevelSerializable}
 //   - (blockers, true, nil)  — refused; blockers is non-empty and NOTHING was deleted
 //   - (nil, true, nil)       — deleted
 //   - (nil, false, nil)      — no such user (the caller maps this to 404)
+//   - ErrOnlyOrganizationOwner — refused; an organization would lose its owner
 func (r *AdminRepository) DeleteUserIfUnblocked(
 	ctx context.Context, id string,
 ) ([]models.AdminDeleteBlocker, bool, error) {
@@ -768,6 +769,10 @@ func (r *AdminRepository) DeleteUserIfUnblocked(
 	if len(blockers) > 0 {
 		// Refuse and let the deferred rollback undo the (read-only) transaction.
 		return blockers, true, nil
+	}
+
+	if err = guardOnlyOrganizationOwner(ctx, tx, id); err != nil {
+		return nil, false, err
 	}
 
 	if err = recordUnlocksForDeletedUser(ctx, tx, id); err != nil {

@@ -453,6 +453,10 @@ var (
 	// a user who is not a member of the team's organization.
 	ErrOrganizationMemberNotFound = errors.New("organization member not found")
 
+	// ErrOnlyOrganizationOwner is returned by AdminRepository.DeleteUserIfUnblocked
+	// when an organization would be left without an owner.
+	ErrOnlyOrganizationOwner = errors.New("user is the only owner of an organization")
+
 	// ErrWebhookEventNotFound is returned by WebhookEventRepository.GetByID when no
 	// webhook event row matches the given identifier.
 	ErrWebhookEventNotFound = errors.New("webhook event not found")
@@ -781,7 +785,29 @@ type OrganizationRepository interface {
 	UpdateMemberRoles(
 		ctx context.Context, organizationID string, userIDs []string, plan OrganizationRolePlan,
 	) ([]models.OrganizationRoleChange, error)
+	// RemoveMember removes someone from the organization in one transaction, once
+	// check has agreed to it. They lose every team membership, the teams they own
+	// pass to removal.TeamOwnerID, their pending invitations are revoked and their
+	// links to prompts of shared teams end.
+	// Nobody can open their private workspace, whose content is kept. When they
+	// are in no other organization, all their API access is revoked. Returns
+	// ErrOrganizationNotFound or ErrOrganizationMemberNotFound.
+	RemoveMember(
+		ctx context.Context, removal OrganizationMemberRemoval, check OrganizationRemovalCheck,
+	) (*models.RemovedOrganizationMember, error)
 }
+
+// OrganizationMemberRemoval names who is removed, by whom, who gets the teams
+// they own, and for how many days what they left behind is kept.
+type OrganizationMemberRemoval struct {
+	OrganizationID, ActorID, UserID, TeamOwnerID string
+	RetentionDays                                int
+}
+
+// OrganizationRemovalCheck decides whether a removal may happen, from the
+// current roles of the people it names who are members and the number of owners.
+// An error is passed through and nothing is written.
+type OrganizationRemovalCheck func(current map[string]models.OrganizationRole, owners int) error
 
 // OrganizationMemberFilter selects a page of an organization's members. Search
 // matches a part of the name or email; empty matches everyone.
@@ -888,9 +914,8 @@ type TeamRepository interface {
 	// returns no results rather than every team.
 	SearchTeams(ctx context.Context, userID, query string, limit int) ([]models.TeamSearchResult, error)
 	// ResolveByIdentifier resolves a team identifier — either a team UUID or a
-	// team slug — to the team, in one query, for a user who must be its owner or
-	// a member. Membership is enforced in the SQL (the same owner-OR-member
-	// predicate ListByUserID uses), so a successful match implicitly proves
+	// team slug — to the team, in one query, for a user who must be a member.
+	// Membership is enforced in the SQL (the same predicate ListByUserID uses), so a successful match implicitly proves
 	// membership and callers need no separate membership check. Returns
 	// ErrTeamNotFound when the identifier matches no team the user belongs to,
 	// without distinguishing "does not exist" from "not a member".
@@ -2073,7 +2098,7 @@ type ProjectRepository interface {
 		ctx context.Context, teamID, userID, projectSlug string, since time.Time,
 	) ([]models.ProjectResourceCreationCount, error)
 	// ListGitURLToSlugByTeam returns a map of git_url → slug for every project in teamID
-	// that has a non-empty git_url and is accessible to userID (team owner or member).
+	// that has a non-empty git_url and is accessible to userID (team member).
 	// Used to enrich the GitHub repositories list with the slug of any already-imported
 	// project so the UI can link to the project instead of offering to import again.
 	ListGitURLToSlugByTeam(ctx context.Context, teamID, userID string) (map[string]string, error)

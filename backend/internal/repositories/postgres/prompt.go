@@ -70,7 +70,9 @@ func (r *PromptRepository) GetByID(ctx context.Context, userID, teamID, promptID
 	var args []interface{}
 
 	if userID == "" {
-		// For shared prompts, retrieve without user check
+		// For shared prompts, retrieve without user check. The owner's membership
+		// is missing only from the private workspace of someone removed from the
+		// organization, whose share links must not work (#1746).
 		query = `
 			SELECT
 				p.id, p.name, p.slug, p.description, p.body, p.user_id, p.team_id, p.project_id,
@@ -83,11 +85,14 @@ func (r *PromptRepository) GetByID(ctx context.Context, userID, teamID, promptID
 				AND (ps.expires_at IS NULL OR ps.expires_at > NOW())
 			LEFT JOIN users lock_u ON lock_u.id = p.locked_by
 			LEFT JOIN ` + resourceLastWriteLateral(models.RelationResourceTypePrompt, "p") + `
+			JOIN teams owned ON owned.id = p.team_id
+			JOIN team_members owner_member
+				ON owner_member.team_id = owned.id AND owner_member.user_id = owned.owner_id
 			WHERE p.id = $1
 		`
 		args = []interface{}{promptID}
 	} else {
-		// Normal case: check team membership (user is team owner OR member)
+		// Normal case: check team membership
 		// Use EXISTS subqueries to avoid Cartesian product with multi-member teams
 		query = `
 			SELECT
@@ -104,8 +109,7 @@ func (r *PromptRepository) GetByID(ctx context.Context, userID, teamID, promptID
 			WHERE p.id = $1
 				AND p.team_id = $2
 				AND (
-					EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-					OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+					EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 				)
 		`
 		args = []interface{}{promptID, teamID, userID}
@@ -150,8 +154,7 @@ func (r *PromptRepository) GetBySlug(ctx context.Context, userID, teamID, slug s
 		WHERE p.slug = $1
 			AND p.team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -574,8 +577,7 @@ func (r *PromptRepository) Delete(ctx context.Context, userID, teamID, promptID 
 		WHERE id = $1
 			AND team_id = $2
 			AND (
-				EXISTS (SELECT 1 FROM teams WHERE id = $2 AND owner_id = $3)
-				OR EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
 			)
 	`
 
@@ -645,7 +647,7 @@ func (r *PromptRepository) GetUserLabels(ctx context.Context, userID string) ([]
 }
 
 // GetNamesByIDsCrossTeam returns a map of promptID → name for the given IDs visible to userID
-// across all teams the user belongs to (owner or member).
+// across all teams the user belongs to.
 // Unknown or inaccessible IDs are omitted from the result map.
 func (r *PromptRepository) GetNamesByIDsCrossTeam(
 	ctx context.Context, userID string, ids []string,
@@ -667,8 +669,7 @@ func (r *PromptRepository) GetNamesByIDsCrossTeam(
 		`SELECT pr.id, pr.name FROM prompts pr
 		WHERE pr.id IN (%s)
 			AND (
-				EXISTS (SELECT 1 FROM teams t WHERE t.id = pr.team_id AND t.owner_id = $1)
-				OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = pr.team_id AND tm.user_id = $1)
+				EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = pr.team_id AND tm.user_id = $1)
 			)`,
 		strings.Join(placeholders, ", "),
 	)

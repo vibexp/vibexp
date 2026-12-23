@@ -622,6 +622,66 @@ func (_c *MockOrganizationRepository_PromoteMemberToAdmin_Call) RunAndReturn(run
 	return _c
 }
 
+// RemoveMember provides a mock function with given fields: ctx, removal, check
+func (_m *MockOrganizationRepository) RemoveMember(ctx context.Context, removal repositories.OrganizationMemberRemoval, check repositories.OrganizationRemovalCheck) (*models.RemovedOrganizationMember, error) {
+	ret := _m.Called(ctx, removal, check)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RemoveMember")
+	}
+
+	var r0 *models.RemovedOrganizationMember
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, repositories.OrganizationMemberRemoval, repositories.OrganizationRemovalCheck) (*models.RemovedOrganizationMember, error)); ok {
+		return rf(ctx, removal, check)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, repositories.OrganizationMemberRemoval, repositories.OrganizationRemovalCheck) *models.RemovedOrganizationMember); ok {
+		r0 = rf(ctx, removal, check)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.RemovedOrganizationMember)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, repositories.OrganizationMemberRemoval, repositories.OrganizationRemovalCheck) error); ok {
+		r1 = rf(ctx, removal, check)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationRepository_RemoveMember_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RemoveMember'
+type MockOrganizationRepository_RemoveMember_Call struct {
+	*mock.Call
+}
+
+// RemoveMember is a helper method to define mock.On call
+//   - ctx context.Context
+//   - removal repositories.OrganizationMemberRemoval
+//   - check repositories.OrganizationRemovalCheck
+func (_e *MockOrganizationRepository_Expecter) RemoveMember(ctx interface{}, removal interface{}, check interface{}) *MockOrganizationRepository_RemoveMember_Call {
+	return &MockOrganizationRepository_RemoveMember_Call{Call: _e.mock.On("RemoveMember", ctx, removal, check)}
+}
+
+func (_c *MockOrganizationRepository_RemoveMember_Call) Run(run func(ctx context.Context, removal repositories.OrganizationMemberRemoval, check repositories.OrganizationRemovalCheck)) *MockOrganizationRepository_RemoveMember_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(repositories.OrganizationMemberRemoval), args[2].(repositories.OrganizationRemovalCheck))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_RemoveMember_Call) Return(_a0 *models.RemovedOrganizationMember, _a1 error) *MockOrganizationRepository_RemoveMember_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_RemoveMember_Call) RunAndReturn(run func(context.Context, repositories.OrganizationMemberRemoval, repositories.OrganizationRemovalCheck) (*models.RemovedOrganizationMember, error)) *MockOrganizationRepository_RemoveMember_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // UpdateMemberRoles provides a mock function with given fields: ctx, organizationID, userIDs, plan
 func (_m *MockOrganizationRepository) UpdateMemberRoles(ctx context.Context, organizationID string, userIDs []string, plan repositories.OrganizationRolePlan) ([]models.OrganizationRoleChange, error) {
 	ret := _m.Called(ctx, organizationID, userIDs, plan)

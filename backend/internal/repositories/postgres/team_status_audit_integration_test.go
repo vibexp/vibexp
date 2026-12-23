@@ -217,11 +217,6 @@ func TestIntegrationTeamStatusRepository_RenameReadsThePreviousNameUnderTheLock(
 func TestIntegrationStatusManagement_EachWriteStoresExactlyOneAuditRow(t *testing.T) {
 	ctx := context.Background()
 	f := newTeamStatusesFixture(t, integrationDB.DB)
-	_, err := integrationDB.Exec(
-		"INSERT INTO team_members (team_id, user_id, role, organization_id) VALUES ($1, $2, $3, (SELECT organization_id FROM teams WHERE id = $1))",
-		f.teamID, f.userID, models.TeamMemberRoleOwner)
-	require.NoError(t, err)
-
 	logger := slog.New(slog.DiscardHandler)
 	statuses := NewTeamStatusRepository(integrationDB)
 	authorizer := services.NewAuthorizationService(services.NewTeamAccessResolver(NewTeamMemberRepository(integrationDB)), logger)

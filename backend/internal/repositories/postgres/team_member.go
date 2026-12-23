@@ -74,6 +74,8 @@ func insertTeamMember(ctx context.Context, db rowQuerier, member *models.TeamMem
 		FROM teams t
 		JOIN organization_members om ON om.organization_id = t.organization_id
 		WHERE t.id = $1 AND om.user_id = $2 AND om.removed_at IS NULL
+		-- Waits for a removal of the user that is under way (#1746).
+		FOR SHARE OF om
 		RETURNING id, organization_id, created_at, updated_at
 	`
 

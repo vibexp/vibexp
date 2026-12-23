@@ -428,6 +428,12 @@ type ListOrganizationMembersParams struct {
 	Search *string `form:"search,omitempty" json:"search,omitempty"`
 }
 
+// RemoveOrganizationMemberParams defines parameters for RemoveOrganizationMember.
+type RemoveOrganizationMemberParams struct {
+	// NewTeamOwnerId Member who takes over the teams the removed person owns. The caller when left out.
+	NewTeamOwnerId *openapi_types.UUID `form:"new_team_owner_id,omitempty" json:"new_team_owner_id,omitempty"`
+}
+
 // ListOrganizationTeamsParams defines parameters for ListOrganizationTeams.
 type ListOrganizationTeamsParams struct {
 	// Page 1-based page number
@@ -472,6 +478,9 @@ type ServerInterface interface {
 	// List an organization's members
 	// (GET /api/v1/organizations/{organization_id}/members)
 	ListOrganizationMembers(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params ListOrganizationMembersParams)
+	// Remove a member from an organization
+	// (DELETE /api/v1/organizations/{organization_id}/members/{user_id})
+	RemoveOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID, params RemoveOrganizationMemberParams)
 	// Change a member's organization role
 	// (PATCH /api/v1/organizations/{organization_id}/members/{user_id})
 	UpdateOrganizationMemberRole(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
@@ -526,6 +535,12 @@ func (_ Unimplemented) ResendOrganizationInvitation(w http.ResponseWriter, r *ht
 // List an organization's members
 // (GET /api/v1/organizations/{organization_id}/members)
 func (_ Unimplemented) ListOrganizationMembers(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params ListOrganizationMembersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Remove a member from an organization
+// (DELETE /api/v1/organizations/{organization_id}/members/{user_id})
+func (_ Unimplemented) RemoveOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID, params RemoveOrganizationMemberParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -871,6 +886,65 @@ func (siw *ServerInterfaceWrapper) ListOrganizationMembers(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// RemoveOrganizationMember operation middleware
+func (siw *ServerInterfaceWrapper) RemoveOrganizationMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveOrganizationMemberParams
+
+	// ------------- Optional query parameter "new_team_owner_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "new_team_owner_id", r.URL.Query(), &params.NewTeamOwnerId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "new_team_owner_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "new_team_owner_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveOrganizationMember(w, r, organizationId, userId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UpdateOrganizationMemberRole operation middleware
 func (siw *ServerInterfaceWrapper) UpdateOrganizationMemberRole(w http.ResponseWriter, r *http.Request) {
 
@@ -1157,6 +1231,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/members", wrapper.ListOrganizationMembers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}", wrapper.RemoveOrganizationMember)
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}", wrapper.UpdateOrganizationMemberRole)
@@ -1785,6 +1862,108 @@ func (response ListOrganizationMembers500ApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type RemoveOrganizationMemberRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	UserId         openapi_types.UUID `json:"user_id"`
+	Params         RemoveOrganizationMemberParams
+}
+
+type RemoveOrganizationMemberResponseObject interface {
+	VisitRemoveOrganizationMemberResponse(w http.ResponseWriter) error
+}
+
+type RemoveOrganizationMember204Response struct {
+}
+
+func (response RemoveOrganizationMember204Response) VisitRemoveOrganizationMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveOrganizationMember400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RemoveOrganizationMember400ApplicationProblemPlusJSONResponse) VisitRemoveOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveOrganizationMember401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RemoveOrganizationMember401ApplicationProblemPlusJSONResponse) VisitRemoveOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveOrganizationMember403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RemoveOrganizationMember403ApplicationProblemPlusJSONResponse) VisitRemoveOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveOrganizationMember404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RemoveOrganizationMember404ApplicationProblemPlusJSONResponse) VisitRemoveOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveOrganizationMember409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RemoveOrganizationMember409ApplicationProblemPlusJSONResponse) VisitRemoveOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveOrganizationMember500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RemoveOrganizationMember500ApplicationProblemPlusJSONResponse) VisitRemoveOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateOrganizationMemberRoleRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 	UserId         openapi_types.UUID `json:"user_id"`
@@ -2102,6 +2281,9 @@ type StrictServerInterface interface {
 	// List an organization's members
 	// (GET /api/v1/organizations/{organization_id}/members)
 	ListOrganizationMembers(ctx context.Context, request ListOrganizationMembersRequestObject) (ListOrganizationMembersResponseObject, error)
+	// Remove a member from an organization
+	// (DELETE /api/v1/organizations/{organization_id}/members/{user_id})
+	RemoveOrganizationMember(ctx context.Context, request RemoveOrganizationMemberRequestObject) (RemoveOrganizationMemberResponseObject, error)
 	// Change a member's organization role
 	// (PATCH /api/v1/organizations/{organization_id}/members/{user_id})
 	UpdateOrganizationMemberRole(ctx context.Context, request UpdateOrganizationMemberRoleRequestObject) (UpdateOrganizationMemberRoleResponseObject, error)
@@ -2326,6 +2508,34 @@ func (sh *strictHandler) ListOrganizationMembers(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListOrganizationMembersResponseObject); ok {
 		if err := validResponse.VisitListOrganizationMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveOrganizationMember operation middleware
+func (sh *strictHandler) RemoveOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID, params RemoveOrganizationMemberParams) {
+	var request RemoveOrganizationMemberRequestObject
+
+	request.OrganizationId = organizationId
+	request.UserId = userId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveOrganizationMember(ctx, request.(RemoveOrganizationMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveOrganizationMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveOrganizationMemberResponseObject); ok {
+		if err := validResponse.VisitRemoveOrganizationMemberResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

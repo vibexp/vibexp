@@ -20,25 +20,22 @@ func TestTeamAccessHelpers(t *testing.T) {
 		wantArgs []interface{}
 	}{
 		{
-			name:    "read access with bound team ID",
-			sqlizer: teamReadAccess("team-1", "user-1"),
-			wantSQL: "(EXISTS (SELECT 1 FROM teams WHERE id = ? AND owner_id = ?) " +
-				"OR EXISTS (SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ?))",
-			wantArgs: []interface{}{"team-1", "user-1", "team-1", "user-1"},
+			name:     "read access with bound team ID",
+			sqlizer:  teamReadAccess("team-1", "user-1"),
+			wantSQL:  "EXISTS (SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ?)",
+			wantArgs: []interface{}{"team-1", "user-1"},
 		},
 		{
-			name:    "row-correlated read access on a.team_id",
-			sqlizer: teamRowReadAccess("a.team_id", "user-1"),
-			wantSQL: "(EXISTS (SELECT 1 FROM teams t WHERE t.id = a.team_id AND t.owner_id = ?) " +
-				"OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = a.team_id AND tm.user_id = ?))",
-			wantArgs: []interface{}{"user-1", "user-1"},
+			name:     "row-correlated read access on a.team_id",
+			sqlizer:  teamRowReadAccess("a.team_id", "user-1"),
+			wantSQL:  "EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = a.team_id AND tm.user_id = ?)",
+			wantArgs: []interface{}{"user-1"},
 		},
 		{
-			name:    "row-correlated read access on mem.team_id",
-			sqlizer: teamRowReadAccess("mem.team_id", "user-2"),
-			wantSQL: "(EXISTS (SELECT 1 FROM teams t WHERE t.id = mem.team_id AND t.owner_id = ?) " +
-				"OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = mem.team_id AND tm.user_id = ?))",
-			wantArgs: []interface{}{"user-2", "user-2"},
+			name:     "row-correlated read access on mem.team_id",
+			sqlizer:  teamRowReadAccess("mem.team_id", "user-2"),
+			wantSQL:  "EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = mem.team_id AND tm.user_id = ?)",
+			wantArgs: []interface{}{"user-2"},
 		},
 	}
 

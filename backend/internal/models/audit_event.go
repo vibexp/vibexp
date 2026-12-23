@@ -163,6 +163,9 @@ const (
 	// AuditOpOrganizationMemberRoleChanged is a member's organization role
 	// changing (#1731). Its metadata names the organization and what caused it.
 	AuditOpOrganizationMemberRoleChanged AuditOperation = "organization.member.role_changed"
+	// AuditOpOrganizationMemberRemoved is a member removed (#1746). Its metadata
+	// lists the teams that changed owner.
+	AuditOpOrganizationMemberRemoved AuditOperation = "organization.member.removed"
 	// AuditOpOrganizationInviteSent is an invitation created or, with the
 	// trigger "resend", sent again (#1740).
 	AuditOpOrganizationInviteSent    AuditOperation = "organization.invite.sent"
@@ -217,7 +220,7 @@ var allAuditOperations = []AuditOperation{
 	AuditOpTeamMemberAdded, AuditOpTeamMemberRoleChanged, AuditOpTeamMemberRemoved,
 	AuditOpTeamOwnershipTransferred, AuditOpTeamSettingsUpdated,
 
-	AuditOpOrganizationMemberRoleChanged,
+	AuditOpOrganizationMemberRoleChanged, AuditOpOrganizationMemberRemoved,
 	AuditOpOrganizationInviteSent, AuditOpOrganizationInviteRevoked,
 	AuditOpOrganizationInviteAccepted, AuditOpOrganizationInviteRejected,
 

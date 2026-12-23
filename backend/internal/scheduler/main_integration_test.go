@@ -166,7 +166,10 @@ func insertTestTeam(t *testing.T, ownerID string) string {
 	t.Helper()
 	id := uuid.New().String()
 	_, err := integrationDB.ExecContext(context.Background(),
-		"INSERT INTO teams (id, owner_id, name, slug, organization_id) VALUES ($1, $2, $3, $4, (SELECT id FROM organizations WHERE is_default))",
+		`WITH team AS (INSERT INTO teams (id, owner_id, name, slug, organization_id) VALUES ($1, $2, $3, $4, (SELECT id FROM organizations WHERE is_default))
+			RETURNING id, organization_id, owner_id)
+		 INSERT INTO team_members (team_id, organization_id, user_id, role)
+		 SELECT id, organization_id, owner_id, 'owner' FROM team`,
 		id, ownerID, "Scheduler Team", "sched-team-"+id[:8])
 	require.NoError(t, err)
 	return id

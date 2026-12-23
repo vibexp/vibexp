@@ -65,7 +65,8 @@ type AdminServiceInterface interface {
 	UpdateUserName(ctx context.Context, targetID, name string) (*models.AdminUserDetail, error)
 	// DeleteUser hard-deletes a user after the self / root-admin / owned-shared-
 	// team guards. Returns (false, nil) for an unknown id (handler: 404), and
-	// *ErrAdminDeleteSelf, *ErrAdminDeleteInstanceAdmin or *ErrAdminDeleteBlocked
+	// *ErrAdminDeleteSelf, *ErrAdminDeleteInstanceAdmin, *ErrAdminDeleteBlocked
+	// or *ErrAdminDeleteOrganizationOwner
 	// (handler: 409) when refused — in every refusal case nothing is deleted.
 	DeleteUser(
 		ctx context.Context, actingAdminID, targetID string, isInstanceAdmin InstanceAdminPredicate,
