@@ -1,5 +1,7 @@
-// Package authz is the single source of truth for VibeXP's team permission
-// matrix (owner / admin / member).
+// Package authz is the single source of truth for VibeXP's permission
+// matrices: the team matrix, described here, and the organization matrix in
+// organization.go. Both have the roles owner, admin and member, but a role in
+// one grants nothing in the other.
 //
 // This package IS the permission spec: the table in matrix.go is a literal
 // transcription of the matrix in epic #220, and matrix_test.go asserts every
@@ -9,7 +11,8 @@
 //
 // The package is pure: it performs no I/O and knows nothing about the
 // database. Resolving a user's role and returning a typed error is the job of
-// services.AuthorizationService, which is the only intended caller.
+// services.AuthorizationService and services.OrganizationAuthorizationService,
+// the only intended callers.
 package authz
 
 // Permission identifies a single action a team member may attempt.

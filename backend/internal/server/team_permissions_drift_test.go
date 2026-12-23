@@ -40,3 +40,24 @@ func TestTeamPermissionsEnumMatchesAuthzConstants(t *testing.T) {
 			"constants in internal/authz/permission.go. These strings are published API "+
 			"surface (#224): update both together, and treat a rename as a breaking change.")
 }
+
+// TestOrganizationPermissionsEnumMatchesAuthzConstants is the same pin for the
+// organization permissions (#1738), on both payloads that carry them.
+func TestOrganizationPermissionsEnumMatchesAuthzConstants(t *testing.T) {
+	all := authz.AllOrganization()
+	constants := make([]string, 0, len(all))
+	for _, perm := range all {
+		constants = append(constants, perm.String())
+	}
+
+	for _, schema := range []string{"Organization", "CurrentUserOrganization"} {
+		t.Run(schema, func(t *testing.T) {
+			documented, err := specconformance.ArrayItemEnum(schema, "permissions")
+			require.NoError(t, err, "read the documented %s.permissions enum from the spec", schema)
+			assert.ElementsMatch(t, constants, documented,
+				"the OrganizationPermission enum in schemas/organizations.yaml has drifted from the "+
+					"constants in internal/authz/organization.go. Update both together, and treat a "+
+					"rename as a breaking change.")
+		})
+	}
+}

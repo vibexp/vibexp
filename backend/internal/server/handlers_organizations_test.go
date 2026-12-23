@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -87,6 +88,46 @@ func TestListOrganizations(t *testing.T) {
 		specconformance.AssertConformsToSpec(t, req, rec)
 		assert.JSONEq(t, `{"organizations":[]}`, rec.Body.String())
 	})
+}
+
+// organizationPermissionsByRole spells out the wire strings instead of asking
+// authz for them, so a wrong grant fails here too.
+var organizationPermissionsByRole = map[models.OrganizationRole]string{
+	models.OrganizationRoleOwner: `["org.update","org.settings.update","org.audit.read","org.member.invite",
+		"org.member.remove","org.member.role.update","org.team.create","org.team.manage","org.transfer"]`,
+	models.OrganizationRoleAdmin: `["org.update","org.settings.update","org.audit.read","org.member.invite",
+		"org.member.remove","org.member.role.update","org.team.create","org.team.manage"]`,
+	models.OrganizationRoleMember: `[]`,
+}
+
+func TestOrganizations_PermissionsPerRole(t *testing.T) {
+	type payload struct {
+		Permissions json.RawMessage `json:"permissions"`
+	}
+	for role, want := range organizationPermissionsByRole {
+		t.Run(string(role), func(t *testing.T) {
+			org := testUserOrganization()
+			org.Role = role
+			svc := mocks.NewMockOrganizationServiceInterface(t)
+			svc.EXPECT().ListForUser(mock.Anything, orgTestUserID).Return([]models.UserOrganization{org}, nil)
+			svc.EXPECT().GetForUser(mock.Anything, orgTestUserID, orgTestID).Return(&org, nil)
+
+			req, rec := serveOrganizations(t, svc, orgTestPath, orgTestUserID)
+			specconformance.AssertConformsToSpec(t, req, rec)
+			var list struct {
+				Organizations []payload `json:"organizations"`
+			}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
+			require.Len(t, list.Organizations, 1)
+			assert.JSONEq(t, want, string(list.Organizations[0].Permissions))
+
+			req, rec = serveOrganizations(t, svc, orgTestPath+"/"+orgTestID, orgTestUserID)
+			specconformance.AssertConformsToSpec(t, req, rec)
+			var got payload
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+			assert.JSONEq(t, want, string(got.Permissions))
+		})
+	}
 }
 
 func TestGetOrganization(t *testing.T) {

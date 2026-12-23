@@ -39,6 +39,45 @@ func (e OrganizationStatus) Valid() bool {
 	}
 }
 
+// Defines values for OrganizationPermission.
+const (
+	OrgAuditRead        OrganizationPermission = "org.audit.read"
+	OrgMemberInvite     OrganizationPermission = "org.member.invite"
+	OrgMemberRemove     OrganizationPermission = "org.member.remove"
+	OrgMemberRoleUpdate OrganizationPermission = "org.member.role.update"
+	OrgSettingsUpdate   OrganizationPermission = "org.settings.update"
+	OrgTeamCreate       OrganizationPermission = "org.team.create"
+	OrgTeamManage       OrganizationPermission = "org.team.manage"
+	OrgTransfer         OrganizationPermission = "org.transfer"
+	OrgUpdate           OrganizationPermission = "org.update"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationPermission enum.
+func (e OrganizationPermission) Valid() bool {
+	switch e {
+	case OrgAuditRead:
+		return true
+	case OrgMemberInvite:
+		return true
+	case OrgMemberRemove:
+		return true
+	case OrgMemberRoleUpdate:
+		return true
+	case OrgSettingsUpdate:
+		return true
+	case OrgTeamCreate:
+		return true
+	case OrgTeamManage:
+		return true
+	case OrgTransfer:
+		return true
+	case OrgUpdate:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrganizationRole.
 const (
 	Admin  OrganizationRole = "admin"
@@ -97,9 +136,9 @@ type Organization struct {
 	Id        openapi_types.UUID `json:"id"`
 	Name      string             `json:"name"`
 
-	// Permissions What the requesting user may do in the organization. Clients gate their UI
-	// on these strings and never on `role`. Always present; currently always
-	// empty, because no organization permission exists yet.
+	// Permissions Exactly what `role` permits the requesting user to do in the organization.
+	// Clients gate their UI on these strings and never on `role`. Always present;
+	// empty for a plain member, whose role grants none of them.
 	Permissions OrganizationPermissions `json:"permissions"`
 
 	// Role The requesting user's role in the organization. It is separate from the role
@@ -120,10 +159,24 @@ type OrganizationListResponse struct {
 	Organizations []Organization `json:"organizations"`
 }
 
-// OrganizationPermissions What the requesting user may do in the organization. Clients gate their UI
-// on these strings and never on `role`. Always present; currently always
-// empty, because no organization permission exists yet.
-type OrganizationPermissions = []string
+// OrganizationPermission An action on an organization. The values are stable API surface, and a test
+// keeps them identical to the constants in `internal/authz`:
+//
+// * `org.update`: change the organization's name or slug.
+// * `org.settings.update`: change organization-level configuration.
+// * `org.audit.read`: read the organization's audit log.
+// * `org.member.invite`: invite people to the organization.
+// * `org.member.remove`: remove people from the organization.
+// * `org.member.role.update`: change a member's organization role. Only an owner changes another owner.
+// * `org.team.create`: create a team in the organization.
+// * `org.team.manage`: manage any team of the organization, without reading its content. Private workspaces are never included.
+// * `org.transfer`: transfer ownership of the organization (owner only).
+type OrganizationPermission string
+
+// OrganizationPermissions Exactly what `role` permits the requesting user to do in the organization.
+// Clients gate their UI on these strings and never on `role`. Always present;
+// empty for a plain member, whose role grants none of them.
+type OrganizationPermissions = []OrganizationPermission
 
 // OrganizationRole The requesting user's role in the organization. It is separate from the role
 // the user has in any of the organization's teams.

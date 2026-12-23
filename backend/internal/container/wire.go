@@ -262,6 +262,7 @@ var ProviderSet = wire.NewSet(
 	providers.ProvideTeamAccessResolver,
 	providers.ProvideOrganizationService,
 	providers.ProvideAuthorizationService,
+	providers.ProvideOrganizationAuthorizationService,
 	providers.ProvideTeamService,
 	providers.ProvideTeamInvitationService,
 	providers.ProvideProjectService,

@@ -93,7 +93,7 @@ type CurrentUserOrganization struct {
 	Name string           `json:"name"`
 	Slug string           `json:"slug"`
 	Role OrganizationRole `json:"role"`
-	// Permissions is what Role grants. Empty until organization permissions exist.
+	// Permissions is what Role grants, empty for a plain member.
 	Permissions JSONArray[string] `json:"permissions"`
 }
 
