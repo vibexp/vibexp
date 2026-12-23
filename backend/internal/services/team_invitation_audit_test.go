@@ -20,6 +20,8 @@ import (
 type invitationAuditFixture struct {
 	svc         *TeamInvitationService
 	invitations *mocks.MockTeamInvitationRepository
+	orgInvites  *mocks.MockOrganizationInvitationRepository
+	teams       *mocks.MockTeamRepository
 	users       *mocks.MockUserRepository
 	members     *mocks.MockTeamMemberRepository
 	email       *MockEmailService
@@ -31,6 +33,8 @@ func newInvitationAuditFixture(t *testing.T) *invitationAuditFixture {
 	t.Helper()
 	f := &invitationAuditFixture{
 		invitations: mocks.NewMockTeamInvitationRepository(t),
+		orgInvites:  mocks.NewMockOrganizationInvitationRepository(t),
+		teams:       mocks.NewMockTeamRepository(t),
 		users:       mocks.NewMockUserRepository(t),
 		members:     mocks.NewMockTeamMemberRepository(t),
 		email:       &MockEmailService{},
@@ -41,7 +45,8 @@ func newInvitationAuditFixture(t *testing.T) *invitationAuditFixture {
 		},
 	}
 	f.svc = NewTeamInvitationService(TeamInvitationServiceDeps{
-		InvitationRepo: f.invitations, TeamMemberRepo: f.members, UserRepo: f.users,
+		InvitationRepo: f.invitations, OrganizationInvitationRepo: f.orgInvites, TeamRepo: f.teams,
+		TeamMemberRepo: f.members, UserRepo: f.users,
 		EmailService: f.email, Authz: allowAllAuthz{}, Cfg: &config.Config{}, Audit: f.events,
 	})
 	return f
@@ -64,25 +69,65 @@ func (f *invitationAuditFixture) assertInvitationEvent(t *testing.T, op models.A
 	assert.NotContains(t, string(doc), "SECRET-INVITE-TOKEN")
 }
 
-func TestInvitationAudit_Sent(t *testing.T) {
-	f := newInvitationAuditFixture(t)
-	f.invitations.EXPECT().Create(mock.Anything, mock.Anything).
-		Run(func(_ context.Context, inv *models.TeamInvitation) { inv.ID = "inv-1" }).Return(nil)
-	f.email.On("SendTeamInvitation", mock.Anything, teamAuditTeamID, mock.Anything, "Platform", "Ada").Return(nil)
+// auditTeam is the shared team the fixture invites to, in auditOrgID.
+func auditTeam() *models.Team {
+	return &models.Team{ID: teamAuditTeamID, Name: "Platform", OrganizationID: auditOrgID}
+}
 
-	_, err := f.svc.createAndSendInvitation(context.Background(), invitationRequest{
-		team: &models.Team{ID: teamAuditTeamID, Name: "Platform"}, inviterID: teamAuditActor, inviterName: "Ada",
-		email: "grace@example.com", role: models.TeamMemberRoleAdmin, now: time.Now(), expiresAt: time.Now().Add(time.Hour),
-	})
+const (
+	auditOrgID        = "0d9a4a52-5f3e-4f3b-9b0e-6f3c0c1d2e3f"
+	auditInvitationID = "3b7f8c2e-1a4d-4e5f-8a9b-0c1d2e3f4a5b"
+)
 
-	require.NoError(t, err)
+// auditOrgInvitation is a pending organization invitation whose only
+// assignment is the fixture team.
+func auditOrgInvitation() *models.OrganizationInvitation {
+	return &models.OrganizationInvitation{
+		ID: auditInvitationID, OrganizationID: auditOrgID, InviteeEmail: "grace@example.com",
+		Role: models.OrganizationRoleMember, Token: "SECRET-INVITE-TOKEN", Status: models.InvitationStatusPending,
+		TeamAssignments: []models.OrganizationTeamAssignment{{TeamID: teamAuditTeamID, Role: models.TeamMemberRoleAdmin}},
+		ExpiresAt:       time.Now().Add(time.Hour),
+	}
+}
+
+// assertOrganizationInvitationEvent checks op on the fixture's organization
+// invitation, attributed to the team, and that the token never reaches it.
+func (f *invitationAuditFixture) assertOrganizationInvitationEvent(t *testing.T, op models.AuditOperation) {
+	t.Helper()
 	e := f.events.only(t)
-	assert.Equal(t, models.AuditOpTeamInviteSent, e.Operation)
+	assert.Equal(t, op, e.Operation)
+	assert.Equal(t, teamAuditTeamID, e.TeamID)
 	assert.Equal(t, "Platform", e.TeamName)
-	assert.Equal(t, map[string]any{"invitee_email": "grace@example.com", "role": "admin"}, e.Metadata)
+	assert.Equal(t, auditOrgID, e.OrganizationID)
+	assert.Equal(t, models.AuditResourceTypeOrganizationInvitation, e.ResourceType)
+	assert.Equal(t, auditInvitationID, e.ResourceID)
+	assert.Equal(t, map[string]any{
+		"invitee_email": "grace@example.com", "role": "member", auditMetaTeamIDs: []string{teamAuditTeamID},
+	}, e.Metadata)
+	require.NotNil(t, e.Actor)
+	assert.Equal(t, teamAuditActor, *e.Actor.UserID)
 	doc, err := json.Marshal(e)
 	require.NoError(t, err)
-	assert.NotContains(t, string(doc), "token")
+	assert.NotContains(t, string(doc), "SECRET-INVITE-TOKEN")
+}
+
+// Sending through the team endpoint records an organization invitation event.
+func TestInvitationAudit_Sent(t *testing.T) {
+	f := newInvitationAuditFixture(t)
+	f.orgInvites.EXPECT().CreateForTeam(mock.Anything, auditOrgID, teamAuditTeamID, mock.Anything).
+		RunAndReturn(func(
+			_ context.Context, _, _ string, invs []*models.OrganizationInvitation,
+		) ([]*models.OrganizationInvitation, error) {
+			invs[0].ID, invs[0].OrganizationID, invs[0].Token = auditInvitationID, auditOrgID, "SECRET-INVITE-TOKEN"
+			return invs, nil
+		})
+	f.email.On("SendTeamInvitation", mock.Anything, teamAuditTeamID, mock.Anything, "Platform", "Ada").Return(nil)
+
+	_, err := f.svc.createAndSendInvitations(context.Background(), auditTeam(), teamAuditActor, "Ada",
+		[]string{"grace@example.com"}, models.TeamMemberRoleAdmin)
+
+	require.NoError(t, err)
+	f.assertOrganizationInvitationEvent(t, models.AuditOpOrganizationInviteSent)
 }
 
 func TestInvitationAudit_Accepted(t *testing.T) {
@@ -110,19 +155,23 @@ func TestInvitationAudit_Rejected(t *testing.T) {
 
 func TestInvitationAudit_Revoked(t *testing.T) {
 	f := newInvitationAuditFixture(t)
-	f.invitations.EXPECT().GetByID(mock.Anything, "inv-1").Return(f.invitation, nil)
-	f.invitations.EXPECT().UpdateStatus(mock.Anything, "inv-1", models.InvitationStatusRevoked).Return(nil)
+	f.teams.EXPECT().GetByID(mock.Anything, teamAuditTeamID).Return(auditTeam(), nil)
+	f.orgInvites.EXPECT().GetPending(mock.Anything, auditOrgID, auditInvitationID).Return(auditOrgInvitation(), nil)
+	revoked := auditOrgInvitation()
+	revoked.Status = models.InvitationStatusRevoked
+	f.orgInvites.EXPECT().Revoke(mock.Anything, auditOrgID, auditInvitationID).Return(revoked, nil)
 
-	require.NoError(t, f.svc.RevokeInvitation(context.Background(), teamAuditActor, "inv-1"))
-	f.assertInvitationEvent(t, models.AuditOpTeamInviteRevoked, teamAuditActor)
+	require.NoError(t, f.svc.RevokeInvitation(context.Background(), teamAuditActor, teamAuditTeamID, auditInvitationID))
+	f.assertOrganizationInvitationEvent(t, models.AuditOpOrganizationInviteRevoked)
 }
 
 func TestInvitationAudit_FailedRevokeRecordsNothing(t *testing.T) {
 	f := newInvitationAuditFixture(t)
-	f.invitations.EXPECT().GetByID(mock.Anything, "inv-1").Return(f.invitation, nil)
-	f.invitations.EXPECT().UpdateStatus(mock.Anything, "inv-1", models.InvitationStatusRevoked).Return(assert.AnError)
+	f.teams.EXPECT().GetByID(mock.Anything, teamAuditTeamID).Return(auditTeam(), nil)
+	f.orgInvites.EXPECT().GetPending(mock.Anything, auditOrgID, auditInvitationID).Return(auditOrgInvitation(), nil)
+	f.orgInvites.EXPECT().Revoke(mock.Anything, auditOrgID, auditInvitationID).Return(nil, assert.AnError)
 
-	require.Error(t, f.svc.RevokeInvitation(context.Background(), teamAuditActor, "inv-1"))
+	require.Error(t, f.svc.RevokeInvitation(context.Background(), teamAuditActor, teamAuditTeamID, auditInvitationID))
 	assert.Empty(t, f.events.got)
 }
 

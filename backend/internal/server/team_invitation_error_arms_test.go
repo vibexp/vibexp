@@ -322,9 +322,14 @@ func TestHandleGetInvitationByToken_ErrorArms(t *testing.T) {
 }
 
 // TestHandleRevokeInvitation_ErrorArms covers the revoke handler's error
-// mapping: 403 without member.invite, 404 unknown invitation, 500 repository
+// mapping: 403 without member.invite, 404 for an invitation that is unknown or
+// not this team's, 409 for one that also assigns other teams, 500 repository
 // failure.
 func TestHandleRevokeInvitation_ErrorArms(t *testing.T) {
+	allow := func(m *invConfMocks) {
+		m.authz.On("Can", mock.Anything, errArmsUserID, confTeamID, authz.MemberInvite).Return(nil).Once()
+		m.teamRepo.On("GetByID", mock.Anything, confTeamID).Return(confTeam(), nil).Once()
+	}
 	tests := []struct {
 		name           string
 		setup          func(m *invConfMocks)
@@ -334,8 +339,6 @@ func TestHandleRevokeInvitation_ErrorArms(t *testing.T) {
 		{
 			name: "permission denied → 403",
 			setup: func(m *invConfMocks) {
-				inv := pendingInvitation()
-				m.invRepo.On("GetByID", mock.Anything, confInvitationID).Return(&inv, nil).Once()
 				m.authz.On("Can", mock.Anything, errArmsUserID, confTeamID, authz.MemberInvite).
 					Return(services.ErrPermissionDenied).Once()
 			},
@@ -345,21 +348,41 @@ func TestHandleRevokeInvitation_ErrorArms(t *testing.T) {
 		{
 			name: "unknown invitation → 404",
 			setup: func(m *invConfMocks) {
-				m.invRepo.On("GetByID", mock.Anything, confInvitationID).
-					Return((*models.TeamInvitation)(nil), repositories.ErrTeamInvitationNotFound).Once()
+				allow(m)
+				m.orgInvRepo.On("GetPending", mock.Anything, confOrgID, confInvitationID).
+					Return(nil, repositories.ErrOrganizationInvitationNotFound).Once()
 			},
 			wantStatus:     http.StatusNotFound,
 			wantBodyPhrase: "Invitation not found",
 		},
 		{
+			name: "another team's invitation → 404",
+			setup: func(m *invConfMocks) {
+				allow(m)
+				m.orgInvRepo.On("GetPending", mock.Anything, confOrgID, confInvitationID).
+					Return(confOrgInvitation("880e8400-e29b-41d4-a716-446655440333"), nil).Once()
+			},
+			wantStatus:     http.StatusNotFound,
+			wantBodyPhrase: "Invitation not found",
+		},
+		{
+			name: "also assigns other teams → 409",
+			setup: func(m *invConfMocks) {
+				allow(m)
+				m.orgInvRepo.On("GetPending", mock.Anything, confOrgID, confInvitationID).
+					Return(confOrgInvitation(confTeamID, "880e8400-e29b-41d4-a716-446655440333"), nil).Once()
+			},
+			wantStatus:     http.StatusConflict,
+			wantBodyPhrase: "/api/v1/organizations/" + confOrgID + "/invitations/" + confInvitationID,
+		},
+		{
 			name: "status write failure → 500",
 			setup: func(m *invConfMocks) {
-				inv := pendingInvitation()
-				m.invRepo.On("GetByID", mock.Anything, confInvitationID).Return(&inv, nil).Once()
-				m.authz.On("Can", mock.Anything, errArmsUserID, confTeamID, authz.MemberInvite).
-					Return(nil).Once()
-				m.invRepo.On("UpdateStatus", mock.Anything, confInvitationID, models.InvitationStatusRevoked).
-					Return(stderrors.New("db write timeout")).Once()
+				allow(m)
+				m.orgInvRepo.On("GetPending", mock.Anything, confOrgID, confInvitationID).
+					Return(confOrgInvitation(confTeamID), nil).Once()
+				m.orgInvRepo.On("Revoke", mock.Anything, confOrgID, confInvitationID).
+					Return(nil, stderrors.New("db write timeout")).Once()
 			},
 			wantStatus:     http.StatusInternalServerError,
 			wantBodyPhrase: "Failed to revoke invitation",
@@ -393,8 +416,9 @@ func TestHandleListTeamInvitations_ServiceError(t *testing.T) {
 	m := newInvConfMocks(t)
 	m.authz.On("Can", mock.Anything, errArmsUserID, confTeamID, authz.MemberInvite).
 		Return(nil).Once()
-	m.invRepo.On("GetByTeamID", mock.Anything, confTeamID).
-		Return(([]models.TeamInvitation)(nil), stderrors.New("connection reset")).Once()
+	m.teamRepo.On("GetByID", mock.Anything, confTeamID).Return(confTeam(), nil).Once()
+	m.orgInvRepo.On("ListPendingForTeam", mock.Anything, confOrgID, confTeamID).
+		Return(([]models.OrganizationInvitation)(nil), stderrors.New("connection reset")).Once()
 
 	srv := newInvConfServer(m)
 	req := createAuthenticatedRequest(

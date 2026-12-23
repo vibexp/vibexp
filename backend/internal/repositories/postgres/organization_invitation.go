@@ -42,6 +42,10 @@ const (
 	listPendingInvitationsQuery = `SELECT ` + organizationInvitationColumns + `
 		FROM organization_invitations WHERE organization_id = $1 AND status = $2
 		ORDER BY created_at DESC, id LIMIT $3 OFFSET $4`
+	listPendingTeamInvitationsQuery = `SELECT ` + organizationInvitationColumns + `
+		FROM organization_invitations
+		WHERE organization_id = $1 AND status = $2 AND team_assignments @> $3::jsonb
+		ORDER BY created_at DESC, id`
 	getOrganizationInvitationQuery = `SELECT ` + organizationInvitationColumns + `
 		FROM organization_invitations WHERE organization_id = $1 AND id = $2`
 	revokeInvitationQuery = `
@@ -119,6 +123,130 @@ func (r *OrganizationInvitationRepository) CreateBatch(
 		return nil, nil, fmt.Errorf("failed to commit invitations: %w", err)
 	}
 	return created, replaced, nil
+}
+
+// CreateForTeam implements repositories.OrganizationInvitationRepository.
+func (r *OrganizationInvitationRepository) CreateForTeam(
+	ctx context.Context, organizationID, teamID string, invitations []*models.OrganizationInvitation,
+) ([]*models.OrganizationInvitation, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to begin creating invitations: %w", err)
+	}
+	defer func() {
+		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			slog.Error("Failed to roll back creating invitations", "error", rollbackErr)
+		}
+	}()
+
+	// The same lock as CreateBatch, so two sends for one organization take
+	// turns and cannot both find that an address has no pending invitation.
+	var locked string
+	err = tx.QueryRowContext(ctx, `SELECT id FROM organizations WHERE id = $1 FOR NO KEY UPDATE`, organizationID).
+		Scan(&locked)
+	if err != nil {
+		return nil, mapNoRows(fmt.Errorf("failed to lock organization: %w", err), repositories.ErrOrganizationNotFound)
+	}
+
+	emails := make([]string, 0, len(invitations))
+	for _, inv := range invitations {
+		inv.InviteeEmail = models.NormalizeEmail(inv.InviteeEmail)
+		emails = append(emails, inv.InviteeEmail)
+	}
+	pending, err := pendingTeamInvitees(ctx, tx, organizationID, teamID, emails)
+	if err != nil {
+		return nil, err
+	}
+	created := make([]*models.OrganizationInvitation, 0, len(invitations))
+	for _, inv := range invitations {
+		if pending[inv.InviteeEmail] {
+			continue
+		}
+		if err = insertOrganizationInvitation(ctx, tx, organizationID, inv); err != nil {
+			return nil, err
+		}
+		pending[inv.InviteeEmail] = true
+		created = append(created, inv)
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, fmt.Errorf("failed to commit invitations: %w", err)
+	}
+	return created, nil
+}
+
+// teamAssignmentFilter is the jsonb containment operand that matches an
+// invitation assigning teamID, whatever the role.
+func teamAssignmentFilter(teamID string) (string, error) {
+	type teamOnly struct {
+		TeamID string `json:"team_id"`
+	}
+	filter, err := json.Marshal([]teamOnly{{TeamID: teamID}})
+	if err != nil {
+		return "", fmt.Errorf("failed to encode team filter: %w", err)
+	}
+	return string(filter), nil
+}
+
+// pendingTeamInvitees returns which of emails have a pending, unexpired
+// invitation assigning teamID.
+func pendingTeamInvitees(
+	ctx context.Context, tx *sql.Tx, organizationID, teamID string, emails []string,
+) (map[string]bool, error) {
+	filter, err := teamAssignmentFilter(teamID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `
+		SELECT DISTINCT invitee_email FROM organization_invitations
+		WHERE organization_id = $1 AND invitee_email = ANY($2) AND status = $3 AND expires_at > now()
+			AND team_assignments @> $4::jsonb`,
+		organizationID, pq.Array(emails), models.InvitationStatusPending, filter)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query pending team invitations: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck
+
+	pending := make(map[string]bool)
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, fmt.Errorf("failed to scan pending team invitation: %w", err)
+		}
+		pending[email] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating pending team invitations: %w", err)
+	}
+	return pending, nil
+}
+
+// ListPendingForTeam implements repositories.OrganizationInvitationRepository.
+func (r *OrganizationInvitationRepository) ListPendingForTeam(
+	ctx context.Context, organizationID, teamID string,
+) ([]models.OrganizationInvitation, error) {
+	filter, err := teamAssignmentFilter(teamID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := r.db.QueryContext(ctx, listPendingTeamInvitationsQuery,
+		organizationID, models.InvitationStatusPending, filter)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query team invitations: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck
+
+	invitations := make([]models.OrganizationInvitation, 0)
+	for rows.Next() {
+		inv, err := scanOrganizationInvitation(rows.Scan)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan team invitation: %w", err)
+		}
+		invitations = append(invitations, *inv)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating team invitations: %w", err)
+	}
+	return invitations, nil
 }
 
 // pendingInvitees returns which of emails have a pending, unexpired invitation.

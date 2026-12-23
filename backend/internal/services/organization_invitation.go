@@ -29,6 +29,9 @@ const organizationInviteTriggerReplaced = "replaced"
 // auditMetaInviteeEmail is the audit metadata key of an invited address.
 const auditMetaInviteeEmail = "invitee_email"
 
+// auditMetaTeamIDs is the audit metadata key of the teams an invitation assigns.
+const auditMetaTeamIDs = "team_ids"
+
 // OrganizationMembersExistError names invited addresses that already belong to
 // members of the organization. Nothing was created.
 type OrganizationMembersExistError struct {
@@ -349,7 +352,7 @@ func organizationInvitationEvent(
 		teamIDs = append(teamIDs, assignment.TeamID)
 	}
 	metadata := map[string]any{
-		auditMetaInviteeEmail: invitation.InviteeEmail, "role": string(invitation.Role), "team_ids": teamIDs,
+		auditMetaInviteeEmail: invitation.InviteeEmail, "role": string(invitation.Role), auditMetaTeamIDs: teamIDs,
 	}
 	if trigger != "" {
 		metadata[auditMetaTrigger] = trigger

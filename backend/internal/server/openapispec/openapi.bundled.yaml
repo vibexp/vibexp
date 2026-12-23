@@ -10124,10 +10124,23 @@ paths:
   /api/v1/teams/{id}/invitations:
     post:
       summary: Send team invitations
+      deprecated: true
       description: |
+        **Deprecated** — use `createOrganizationInvitations`
+        (`POST /api/v1/organizations/{organization_id}/invitations`) with this team
+        as a `team_assignments` entry. This operation will be removed in a later
+        release.
+
         Sends invitations to join the team to up to 50 email addresses with the given
         role. Requires an eligible team (not a personal workspace). Team membership is
         unlimited.
+
+        Each invitation is stored as an organization invitation with the
+        organization role `member` and this team, with the given role, as its only
+        team assignment, so it shows up among the organization's invitations too.
+        Someone who already belongs to the organization can be invited; accepting
+        never lowers their organization role. An address that already has a
+        pending, unexpired invitation to this team is skipped.
 
         Inviting users who are already team members returns `409` with code
         `DUPLICATE_MEMBERS` and a top-level `duplicate_emails` string array.
@@ -10211,9 +10224,16 @@ paths:
         - Team Invitations
     get:
       summary: List team invitations
+      deprecated: true
       description: |
-        Returns all invitations for the team, each with its `token` populated so
-        an admin or owner can copy the accept link and share it out of band. The
+        **Deprecated** — use `listOrganizationInvitations`
+        (`GET /api/v1/organizations/{organization_id}/invitations`). This operation
+        will be removed in a later release.
+
+        Returns the pending invitations to the team, newest first and expired ones
+        included: every pending organization invitation that assigns this team, with
+        `role` the team role it grants. Each has its `token` populated so an admin
+        or owner can copy the accept link and share it out of band. The
         `team_name` and `invited_by` fields are not populated on this listing.
       operationId: listTeamInvitations
       security:
@@ -10257,7 +10277,17 @@ paths:
   /api/v1/teams/{id}/invitations/{invitationId}:
     delete:
       summary: Revoke a team invitation
-      description: Revokes a pending team invitation so its token can no longer be accepted.
+      deprecated: true
+      description: |
+        **Deprecated** — use `revokeOrganizationInvitation`
+        (`DELETE /api/v1/organizations/{organization_id}/invitations/{invitation_id}`).
+        This operation will be removed in a later release.
+
+        Revokes a pending invitation to the team so its token can no longer be
+        accepted. Only an invitation whose single team assignment is this team can
+        be revoked here: one that also assigns other teams returns `409`, naming
+        the organization endpoint to use. An invitation that does not assign this
+        team, or is no longer pending, returns `404`.
       operationId: revokeTeamInvitation
       security:
         - ApiKeyAuth: []
@@ -10293,6 +10323,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Invitation not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The invitation also assigns other teams; revoke it through the organization endpoint
           content:
             application/problem+json:
               schema:

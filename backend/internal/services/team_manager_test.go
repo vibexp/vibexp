@@ -264,34 +264,34 @@ func TestTeamService_ManagerCannotTransferOrTouchAPrivateWorkspace(t *testing.T)
 // TestTeamInvitations_ManagerNeverReachesAPrivateWorkspace covers the routes
 // gated on member.invite, which a manager holds on every other team.
 func TestTeamInvitations_ManagerNeverReachesAPrivateWorkspace(t *testing.T) {
-	newService := func(t *testing.T, personal bool) (*TeamInvitationService, *mocks.MockTeamInvitationRepository) {
+	newService := func(t *testing.T, personal bool) (*TeamInvitationService, *mocks.MockOrganizationInvitationRepository) {
 		t.Helper()
 		f := newManagerFixture(t)
 		f.team(personal)
 		f.organizationRole(models.OrganizationRoleOwner)
 		f.organizationStatus(models.OrganizationStatusActive)
-		invitations := mocks.NewMockTeamInvitationRepository(t)
+		invitations := mocks.NewMockOrganizationInvitationRepository(t)
 		return NewTeamInvitationService(TeamInvitationServiceDeps{
-			InvitationRepo: invitations, TeamRepo: f.teams, TeamMemberRepo: f.members, UserRepo: f.users, Authz: f.authz,
+			InvitationRepo: mocks.NewMockTeamInvitationRepository(t), OrganizationInvitationRepo: invitations,
+			TeamRepo: f.teams, TeamMemberRepo: f.members, UserRepo: f.users, Authz: f.authz,
 		}), invitations
 	}
 	ctx := context.Background()
 
 	t.Run("private workspace", func(t *testing.T) {
-		service, invitations := newService(t, true)
-		invitations.EXPECT().GetByID(mock.Anything, "invitation-1").
-			Return(&models.TeamInvitation{ID: "invitation-1", TeamID: testAuthzTeamID}, nil).Once()
+		service, _ := newService(t, true)
 
 		_, err := service.InviteMembers(
 			ctx, testAuthzUserID, testAuthzTeamID, []string{"a@example.com"}, models.TeamMemberRoleMember)
 		require.ErrorIs(t, err, ErrPermissionDenied)
 		_, err = service.GetTeamInvitations(ctx, testAuthzUserID, testAuthzTeamID)
 		require.ErrorIs(t, err, ErrPermissionDenied)
-		require.ErrorIs(t, service.RevokeInvitation(ctx, testAuthzUserID, "invitation-1"), ErrPermissionDenied)
+		require.ErrorIs(t, service.RevokeInvitation(ctx, testAuthzUserID, testAuthzTeamID, "invitation-1"), ErrPermissionDenied)
 	})
 	t.Run("shared team", func(t *testing.T) {
 		service, invitations := newService(t, false)
-		invitations.EXPECT().GetByTeamID(mock.Anything, testAuthzTeamID).Return(nil, nil).Once()
+		invitations.EXPECT().ListPendingForTeam(mock.Anything, testAuthzOrgID, testAuthzTeamID).
+			Return([]models.OrganizationInvitation{}, nil).Once()
 		_, err := service.GetTeamInvitations(ctx, testAuthzUserID, testAuthzTeamID)
 		require.NoError(t, err)
 	})

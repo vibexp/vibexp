@@ -27,16 +27,18 @@ const (
 // team, with an allowlist of exact emails (nil for an open instance).
 type inviteFixture struct {
 	svc         *TeamInvitationService
-	invitations *mocks.MockTeamInvitationRepository
+	invitations *mocks.MockOrganizationInvitationRepository
 	users       *mocks.MockUserRepository
 	email       *MockEmailService
+	// created collects the addresses invitations were created for.
+	created *[]string
 }
 
 func newInviteFixture(t *testing.T, allowedEmails []string) *inviteFixture {
 	t.Helper()
 	logger, _ := logtest.New()
 	f := &inviteFixture{
-		invitations: &mocks.MockTeamInvitationRepository{},
+		invitations: &mocks.MockOrganizationInvitationRepository{},
 		users:       &mocks.MockUserRepository{},
 		email:       &MockEmailService{},
 	}
@@ -50,15 +52,16 @@ func newInviteFixture(t *testing.T, allowedEmails []string) *inviteFixture {
 		Return(&models.User{ID: inviteOwnerID, Name: "Inviter", Email: "inviter@corp.example"}, nil).Maybe()
 
 	f.svc = NewTeamInvitationService(TeamInvitationServiceDeps{
-		InvitationRepo: f.invitations,
-		TeamRepo:       teams,
-		TeamMemberRepo: members,
-		UserRepo:       f.users,
-		EmailService:   f.email,
-		Authz:          NewAuthorizationService(NewTeamAccessResolver(members), nil),
-		Allowlist:      newStaticAllowlistResolver(logger, allowedEmails),
-		Cfg:            &config.Config{},
-		Logger:         logger,
+		InvitationRepo:             &mocks.MockTeamInvitationRepository{},
+		OrganizationInvitationRepo: f.invitations,
+		TeamRepo:                   teams,
+		TeamMemberRepo:             members,
+		UserRepo:                   f.users,
+		EmailService:               f.email,
+		Authz:                      NewAuthorizationService(NewTeamAccessResolver(members), nil),
+		Allowlist:                  newStaticAllowlistResolver(logger, allowedEmails),
+		Cfg:                        &config.Config{},
+		Logger:                     logger,
 	})
 	return f
 }
@@ -67,12 +70,18 @@ func newInviteFixture(t *testing.T, allowedEmails []string) *inviteFixture {
 // checks and records the invitation that gets created for it.
 func (f *inviteFixture) expectInvitable(email string, created *[]string) {
 	f.users.On("GetByEmail", mock.Anything, email).Return(nil, repositories.ErrUserNotFound)
-	f.invitations.On("GetPendingByEmail", mock.Anything, email).Return([]models.TeamInvitation{}, nil)
-	f.invitations.On("Create", mock.Anything, mock.MatchedBy(func(inv *models.TeamInvitation) bool {
-		return inv.InviteeEmail == email
-	})).Return(nil).Run(func(args mock.Arguments) {
-		*created = append(*created, args.Get(1).(*models.TeamInvitation).InviteeEmail)
-	})
+	f.created = created
+	if len(f.invitations.ExpectedCalls) == 0 {
+		f.invitations.On("CreateForTeam", mock.Anything, mock.Anything, inviteTeamID, mock.Anything).
+			Return(func(
+				_ context.Context, _, _ string, invitations []*models.OrganizationInvitation,
+			) []*models.OrganizationInvitation {
+				for _, invitation := range invitations {
+					*f.created = append(*f.created, invitation.InviteeEmail)
+				}
+				return invitations
+			}, nil)
+	}
 	f.email.On("SendTeamInvitation", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil).Maybe()
 }
@@ -96,7 +105,7 @@ func TestInviteMembers_RejectsAddressesOutsideTheAllowlist(t *testing.T) {
 			"every rejected address is named, normalized, in the order given")
 		assert.Contains(t, err.Error(), "mallory@elsewhere.test")
 		assert.Empty(t, invitations)
-		f.invitations.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		f.invitations.AssertNotCalled(t, "CreateForTeam", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 		f.email.AssertNotCalled(t, "SendTeamInvitation",
 			mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 		f.users.AssertNotCalled(t, "GetByEmail", mock.Anything, mock.Anything)
@@ -138,7 +147,7 @@ func TestInviteMembers_FailsWhenTheAllowlistCannotBeEvaluated(t *testing.T) {
 	require.ErrorIs(t, err, boom)
 	var notAllowed *InviteesNotAllowedError
 	assert.False(t, stderrors.As(err, &notAllowed), "an unreadable allowlist is a failure, not a rejection")
-	f.invitations.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+	f.invitations.AssertNotCalled(t, "CreateForTeam", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
 // failingAllowlist cannot be evaluated.
@@ -163,7 +172,7 @@ func TestInviteMembers_NormalizesAndDeduplicatesAddresses(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, invitations, 1)
 	assert.Equal(t, []string{"bob@example.com"}, created, "one invitation, in the stored form")
-	f.invitations.AssertNumberOfCalls(t, "Create", 1)
+	f.invitations.AssertNumberOfCalls(t, "CreateForTeam", 1)
 }
 
 func TestNormalizeInvitees(t *testing.T) {

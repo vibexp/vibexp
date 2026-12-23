@@ -273,7 +273,7 @@ func (s *Server) handleRevokeInvitation(w http.ResponseWriter, r *http.Request) 
 		"invitation_id", invitationID,
 	).Info("Revoke invitation request received")
 
-	err := s.container.TeamInvitationService().RevokeInvitation(r.Context(), userID, invitationID)
+	err := s.container.TeamInvitationService().RevokeInvitation(r.Context(), userID, teamID, invitationID)
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,
@@ -283,6 +283,14 @@ func (s *Server) handleRevokeInvitation(w http.ResponseWriter, r *http.Request) 
 			"invitation_id", invitationID,
 			"error", fmt.Sprintf("%+v", err),
 		).Error("Failed to revoke invitation")
+
+		var spansTeams *services.TeamInvitationSpansTeamsError
+		if errors.As(err, &spansTeams) {
+			writeErrorResponse(w, nil, "conflict",
+				"This invitation also adds the person to other teams. Revoke it through "+spansTeams.ReplacementPath(),
+				http.StatusConflict)
+			return
+		}
 
 		if strings.Contains(err.Error(), "permission") {
 			writeErrorResponse(w, nil, "forbidden", "You don't have permission to revoke invitations", http.StatusForbidden)

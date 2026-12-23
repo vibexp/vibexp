@@ -3,11 +3,12 @@ package services
 import (
 	"context"
 	stderrors "errors"
+	"fmt"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
@@ -52,20 +53,22 @@ func (m *MockEmailService) SendNotificationEmail(
 func TestTeamInvitationService_InviteMembers_SingleDuplicate(t *testing.T) {
 	// Setup mocks
 	mockInvitationRepo := &mocks.MockTeamInvitationRepository{}
+	mockOrgInvitations := &mocks.MockOrganizationInvitationRepository{}
 	mockTeamRepo := &mocks.MockTeamRepository{}
 	mockTeamMemberRepo := &mocks.MockTeamMemberRepository{}
 	mockUserRepo := &mocks.MockUserRepository{}
 	mockEmailService := &MockEmailService{}
 
 	service := NewTeamInvitationService(TeamInvitationServiceDeps{
-		InvitationRepo: mockInvitationRepo,
-		TeamRepo:       mockTeamRepo,
-		TeamMemberRepo: mockTeamMemberRepo,
-		UserRepo:       mockUserRepo,
-		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
-		Cfg:            &config.Config{},
-		Logger:         nil,
+		InvitationRepo:             mockInvitationRepo,
+		OrganizationInvitationRepo: mockOrgInvitations,
+		TeamRepo:                   mockTeamRepo,
+		TeamMemberRepo:             mockTeamMemberRepo,
+		UserRepo:                   mockUserRepo,
+		EmailService:               mockEmailService,
+		Authz:                      NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
+		Cfg:                        &config.Config{},
+		Logger:                     nil,
 	})
 
 	ctx := context.Background()
@@ -138,20 +141,22 @@ func TestTeamInvitationService_InviteMembers_SingleDuplicate(t *testing.T) {
 func TestTeamInvitationService_InviteMembers_MultipleDuplicates(t *testing.T) {
 	// Setup mocks
 	mockInvitationRepo := &mocks.MockTeamInvitationRepository{}
+	mockOrgInvitations := &mocks.MockOrganizationInvitationRepository{}
 	mockTeamRepo := &mocks.MockTeamRepository{}
 	mockTeamMemberRepo := &mocks.MockTeamMemberRepository{}
 	mockUserRepo := &mocks.MockUserRepository{}
 	mockEmailService := &MockEmailService{}
 
 	service := NewTeamInvitationService(TeamInvitationServiceDeps{
-		InvitationRepo: mockInvitationRepo,
-		TeamRepo:       mockTeamRepo,
-		TeamMemberRepo: mockTeamMemberRepo,
-		UserRepo:       mockUserRepo,
-		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
-		Cfg:            &config.Config{},
-		Logger:         nil,
+		InvitationRepo:             mockInvitationRepo,
+		OrganizationInvitationRepo: mockOrgInvitations,
+		TeamRepo:                   mockTeamRepo,
+		TeamMemberRepo:             mockTeamMemberRepo,
+		UserRepo:                   mockUserRepo,
+		EmailService:               mockEmailService,
+		Authz:                      NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
+		Cfg:                        &config.Config{},
+		Logger:                     nil,
 	})
 
 	ctx := context.Background()
@@ -214,14 +219,7 @@ func TestTeamInvitationService_InviteMembers_MultipleDuplicates(t *testing.T) {
 	mockUserRepo.On("GetByEmail", ctx, "new@example.com").
 		Return((*models.User)(nil), repositories.ErrUserNotFound)
 
-	// Mock: No pending invitation for new user
-	mockInvitationRepo.On("GetPendingByEmail", ctx, "new@example.com").
-		Return([]models.TeamInvitation{}, nil)
-
-	// Mock: Create invitation for new user
-	mockInvitationRepo.On("Create", ctx, mock.MatchedBy(func(inv *models.TeamInvitation) bool {
-		return inv.InviteeEmail == "new@example.com"
-	})).Return(nil)
+	echoCreateForTeam(mockOrgInvitations)
 
 	// Mock: Send email for new user — third arg must be the resolved name, not userID
 	mockEmailService.On("SendTeamInvitation", mock.Anything, mock.Anything,
@@ -255,20 +253,22 @@ func TestTeamInvitationService_InviteMembers_MultipleDuplicates(t *testing.T) {
 func TestTeamInvitationService_InviteMembers_NoDuplicatesSuccess(t *testing.T) {
 	// Setup mocks
 	mockInvitationRepo := &mocks.MockTeamInvitationRepository{}
+	mockOrgInvitations := &mocks.MockOrganizationInvitationRepository{}
 	mockTeamRepo := &mocks.MockTeamRepository{}
 	mockTeamMemberRepo := &mocks.MockTeamMemberRepository{}
 	mockUserRepo := &mocks.MockUserRepository{}
 	mockEmailService := &MockEmailService{}
 
 	service := NewTeamInvitationService(TeamInvitationServiceDeps{
-		InvitationRepo: mockInvitationRepo,
-		TeamRepo:       mockTeamRepo,
-		TeamMemberRepo: mockTeamMemberRepo,
-		UserRepo:       mockUserRepo,
-		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
-		Cfg:            &config.Config{},
-		Logger:         nil,
+		InvitationRepo:             mockInvitationRepo,
+		OrganizationInvitationRepo: mockOrgInvitations,
+		TeamRepo:                   mockTeamRepo,
+		TeamMemberRepo:             mockTeamMemberRepo,
+		UserRepo:                   mockUserRepo,
+		EmailService:               mockEmailService,
+		Authz:                      NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
+		Cfg:                        &config.Config{},
+		Logger:                     nil,
 	})
 
 	ctx := context.Background()
@@ -307,16 +307,7 @@ func TestTeamInvitationService_InviteMembers_NoDuplicatesSuccess(t *testing.T) {
 	mockUserRepo.On("GetByEmail", ctx, "new2@example.com").
 		Return((*models.User)(nil), repositories.ErrUserNotFound)
 
-	// Mock: No pending invitations
-	mockInvitationRepo.On("GetPendingByEmail", ctx, "new1@example.com").
-		Return([]models.TeamInvitation{}, nil)
-	mockInvitationRepo.On("GetPendingByEmail", ctx, "new2@example.com").
-		Return([]models.TeamInvitation{}, nil)
-
-	// Mock: Create invitations
-	mockInvitationRepo.On("Create", ctx, mock.MatchedBy(func(inv *models.TeamInvitation) bool {
-		return inv.InviteeEmail == "new1@example.com" || inv.InviteeEmail == "new2@example.com"
-	})).Return(nil)
+	echoCreateForTeam(mockOrgInvitations)
 
 	// Mock: Send emails — third arg must be the resolved name, not userID
 	mockEmailService.On("SendTeamInvitation", mock.Anything, mock.Anything,
@@ -340,20 +331,22 @@ func TestTeamInvitationService_InviteMembers_NoDuplicatesSuccess(t *testing.T) {
 func TestTeamInvitationService_InviteMembers_PendingInvitationExists(t *testing.T) {
 	// Setup mocks
 	mockInvitationRepo := &mocks.MockTeamInvitationRepository{}
+	mockOrgInvitations := &mocks.MockOrganizationInvitationRepository{}
 	mockTeamRepo := &mocks.MockTeamRepository{}
 	mockTeamMemberRepo := &mocks.MockTeamMemberRepository{}
 	mockUserRepo := &mocks.MockUserRepository{}
 	mockEmailService := &MockEmailService{}
 
 	service := NewTeamInvitationService(TeamInvitationServiceDeps{
-		InvitationRepo: mockInvitationRepo,
-		TeamRepo:       mockTeamRepo,
-		TeamMemberRepo: mockTeamMemberRepo,
-		UserRepo:       mockUserRepo,
-		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
-		Cfg:            &config.Config{},
-		Logger:         nil,
+		InvitationRepo:             mockInvitationRepo,
+		OrganizationInvitationRepo: mockOrgInvitations,
+		TeamRepo:                   mockTeamRepo,
+		TeamMemberRepo:             mockTeamMemberRepo,
+		UserRepo:                   mockUserRepo,
+		EmailService:               mockEmailService,
+		Authz:                      NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
+		Cfg:                        &config.Config{},
+		Logger:                     nil,
 	})
 
 	ctx := context.Background()
@@ -390,17 +383,10 @@ func TestTeamInvitationService_InviteMembers_PendingInvitationExists(t *testing.
 	mockUserRepo.On("GetByEmail", ctx, "pending@example.com").
 		Return((*models.User)(nil), repositories.ErrUserNotFound)
 
-	// Mock: Pending invitation already exists for this team
-	mockInvitationRepo.On("GetPendingByEmail", ctx, "pending@example.com").
-		Return([]models.TeamInvitation{
-			{
-				ID:           "inv-123",
-				TeamID:       teamID,
-				InviteeEmail: "pending@example.com",
-				Status:       models.InvitationStatusPending,
-				ExpiresAt:    time.Now().Add(24 * time.Hour),
-			},
-		}, nil)
+	// Mock: A pending invitation to this team already exists, so the
+	// repository creates nothing for the address.
+	mockOrgInvitations.On("CreateForTeam", ctx, "", teamID, mock.Anything).
+		Return([]*models.OrganizationInvitation{}, nil)
 
 	// Execute
 	invitations, err := service.InviteMembers(ctx, userID, teamID, emails, role)
@@ -419,20 +405,22 @@ func TestTeamInvitationService_InviteMembers_PendingInvitationExists(t *testing.
 func TestTeamInvitationService_InviteMembers_NoPermission(t *testing.T) {
 	// Setup mocks
 	mockInvitationRepo := &mocks.MockTeamInvitationRepository{}
+	mockOrgInvitations := &mocks.MockOrganizationInvitationRepository{}
 	mockTeamRepo := &mocks.MockTeamRepository{}
 	mockTeamMemberRepo := &mocks.MockTeamMemberRepository{}
 	mockUserRepo := &mocks.MockUserRepository{}
 	mockEmailService := &MockEmailService{}
 
 	service := NewTeamInvitationService(TeamInvitationServiceDeps{
-		InvitationRepo: mockInvitationRepo,
-		TeamRepo:       mockTeamRepo,
-		TeamMemberRepo: mockTeamMemberRepo,
-		UserRepo:       mockUserRepo,
-		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
-		Cfg:            &config.Config{},
-		Logger:         nil,
+		InvitationRepo:             mockInvitationRepo,
+		OrganizationInvitationRepo: mockOrgInvitations,
+		TeamRepo:                   mockTeamRepo,
+		TeamMemberRepo:             mockTeamMemberRepo,
+		UserRepo:                   mockUserRepo,
+		EmailService:               mockEmailService,
+		Authz:                      NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
+		Cfg:                        &config.Config{},
+		Logger:                     nil,
 	})
 
 	ctx := context.Background()
@@ -478,20 +466,22 @@ func TestDuplicateMembersError_ErrorMessage_Multiple(t *testing.T) {
 func TestTeamInvitationService_InviteMembers_PersonalWorkspace(t *testing.T) {
 	// Setup mocks
 	mockInvitationRepo := &mocks.MockTeamInvitationRepository{}
+	mockOrgInvitations := &mocks.MockOrganizationInvitationRepository{}
 	mockTeamRepo := &mocks.MockTeamRepository{}
 	mockTeamMemberRepo := &mocks.MockTeamMemberRepository{}
 	mockUserRepo := &mocks.MockUserRepository{}
 	mockEmailService := &MockEmailService{}
 
 	service := NewTeamInvitationService(TeamInvitationServiceDeps{
-		InvitationRepo: mockInvitationRepo,
-		TeamRepo:       mockTeamRepo,
-		TeamMemberRepo: mockTeamMemberRepo,
-		UserRepo:       mockUserRepo,
-		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
-		Cfg:            &config.Config{},
-		Logger:         nil,
+		InvitationRepo:             mockInvitationRepo,
+		OrganizationInvitationRepo: mockOrgInvitations,
+		TeamRepo:                   mockTeamRepo,
+		TeamMemberRepo:             mockTeamMemberRepo,
+		UserRepo:                   mockUserRepo,
+		EmailService:               mockEmailService,
+		Authz:                      NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
+		Cfg:                        &config.Config{},
+		Logger:                     nil,
 	})
 
 	ctx := context.Background()
@@ -534,7 +524,7 @@ func TestTeamInvitationService_InviteMembers_PersonalWorkspace(t *testing.T) {
 	mockTeamMemberRepo.AssertExpectations(t)
 	mockTeamRepo.AssertExpectations(t)
 	// No invitation should be created for personal workspaces
-	mockInvitationRepo.AssertNotCalled(t, "Create")
+	mockOrgInvitations.AssertNotCalled(t, "CreateForTeam")
 	mockEmailService.AssertNotCalled(t, "SendTeamInvitation")
 }
 
@@ -544,20 +534,22 @@ func TestTeamInvitationService_InviteMembers_PersonalWorkspace(t *testing.T) {
 func TestTeamInvitationService_InviteMembers_NonPersonalWorkspace(t *testing.T) {
 	// Setup mocks
 	mockInvitationRepo := &mocks.MockTeamInvitationRepository{}
+	mockOrgInvitations := &mocks.MockOrganizationInvitationRepository{}
 	mockTeamRepo := &mocks.MockTeamRepository{}
 	mockTeamMemberRepo := &mocks.MockTeamMemberRepository{}
 	mockUserRepo := &mocks.MockUserRepository{}
 	mockEmailService := &MockEmailService{}
 
 	service := NewTeamInvitationService(TeamInvitationServiceDeps{
-		InvitationRepo: mockInvitationRepo,
-		TeamRepo:       mockTeamRepo,
-		TeamMemberRepo: mockTeamMemberRepo,
-		UserRepo:       mockUserRepo,
-		EmailService:   mockEmailService,
-		Authz:          NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
-		Cfg:            &config.Config{},
-		Logger:         nil,
+		InvitationRepo:             mockInvitationRepo,
+		OrganizationInvitationRepo: mockOrgInvitations,
+		TeamRepo:                   mockTeamRepo,
+		TeamMemberRepo:             mockTeamMemberRepo,
+		UserRepo:                   mockUserRepo,
+		EmailService:               mockEmailService,
+		Authz:                      NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil),
+		Cfg:                        &config.Config{},
+		Logger:                     nil,
 	})
 
 	ctx := context.Background()
@@ -594,14 +586,7 @@ func TestTeamInvitationService_InviteMembers_NonPersonalWorkspace(t *testing.T) 
 	mockUserRepo.On("GetByEmail", ctx, "newuser@example.com").
 		Return((*models.User)(nil), repositories.ErrUserNotFound)
 
-	// Mock: No pending invitations
-	mockInvitationRepo.On("GetPendingByEmail", ctx, "newuser@example.com").
-		Return([]models.TeamInvitation{}, nil)
-
-	// Mock: Create invitation successfully
-	mockInvitationRepo.On("Create", ctx, mock.MatchedBy(func(inv *models.TeamInvitation) bool {
-		return inv.InviteeEmail == "newuser@example.com" && inv.TeamID == teamID
-	})).Return(nil)
+	echoCreateForTeam(mockOrgInvitations)
 
 	// Mock: Send email successfully — third arg must be the resolved name, not userID
 	mockEmailService.On("SendTeamInvitation", mock.Anything, mock.Anything,
@@ -639,6 +624,7 @@ func TestPersonalWorkspaceError_ErrorMessage(t *testing.T) {
 // the happy path so each new test below can focus on the inviter-name behavior.
 type inviterNameTestMocks struct {
 	invitationRepo *mocks.MockTeamInvitationRepository
+	orgInvitations *mocks.MockOrganizationInvitationRepository
 	teamRepo       *mocks.MockTeamRepository
 	teamMemberRepo *mocks.MockTeamMemberRepository
 	userRepo       *mocks.MockUserRepository
@@ -650,20 +636,22 @@ type inviterNameTestMocks struct {
 func newInviterNameTestMocks() (*TeamInvitationService, *inviterNameTestMocks) {
 	m := &inviterNameTestMocks{
 		invitationRepo: &mocks.MockTeamInvitationRepository{},
+		orgInvitations: &mocks.MockOrganizationInvitationRepository{},
 		teamRepo:       &mocks.MockTeamRepository{},
 		teamMemberRepo: &mocks.MockTeamMemberRepository{},
 		userRepo:       &mocks.MockUserRepository{},
 		emailService:   &MockEmailService{},
 	}
 	service := NewTeamInvitationService(TeamInvitationServiceDeps{
-		InvitationRepo: m.invitationRepo,
-		TeamRepo:       m.teamRepo,
-		TeamMemberRepo: m.teamMemberRepo,
-		UserRepo:       m.userRepo,
-		EmailService:   m.emailService,
-		Authz:          NewAuthorizationService(NewTeamAccessResolver(m.teamMemberRepo), nil),
-		Cfg:            &config.Config{},
-		Logger:         nil,
+		InvitationRepo:             m.invitationRepo,
+		OrganizationInvitationRepo: m.orgInvitations,
+		TeamRepo:                   m.teamRepo,
+		TeamMemberRepo:             m.teamMemberRepo,
+		UserRepo:                   m.userRepo,
+		EmailService:               m.emailService,
+		Authz:                      NewAuthorizationService(NewTeamAccessResolver(m.teamMemberRepo), nil),
+		Cfg:                        &config.Config{},
+		Logger:                     nil,
 	})
 	return service, m
 }
@@ -678,10 +666,7 @@ func wireInviteMembersHappyPath(ctx context.Context, m *inviterNameTestMocks, us
 		Return(&models.Team{ID: teamID, Name: "Test Team", IsPersonal: false}, nil)
 	m.userRepo.On("GetByEmail", ctx, inviteeEmail).
 		Return((*models.User)(nil), repositories.ErrUserNotFound)
-	m.invitationRepo.On("GetPendingByEmail", ctx, inviteeEmail).Return([]models.TeamInvitation{}, nil)
-	m.invitationRepo.On("Create", ctx, mock.MatchedBy(func(inv *models.TeamInvitation) bool {
-		return inv.InviteeEmail == inviteeEmail && inv.TeamID == teamID
-	})).Return(nil)
+	echoCreateForTeam(m.orgInvitations)
 }
 
 // setupInviteMembersHappyPath is the convenience shorthand used by every
@@ -837,11 +822,8 @@ func TestTeamInvitationService_InviteMembers_ResolvesInviterNameOncePerBatch(t *
 	for _, email := range emails {
 		m.userRepo.On("GetByEmail", ctx, email).
 			Return((*models.User)(nil), repositories.ErrUserNotFound)
-		m.invitationRepo.On("GetPendingByEmail", ctx, email).Return([]models.TeamInvitation{}, nil)
-		m.invitationRepo.On("Create", ctx, mock.MatchedBy(func(inv *models.TeamInvitation) bool {
-			return inv.InviteeEmail == email && inv.TeamID == teamID
-		})).Return(nil)
 	}
+	echoCreateForTeam(m.orgInvitations)
 
 	// Inviter resolution: must happen exactly ONCE for the whole batch.
 	m.userRepo.On("GetByID", ctx, userID).
@@ -920,4 +902,62 @@ func TestTeamInvitationService_inviterDisplayName(t *testing.T) {
 			m.userRepo.AssertExpectations(t)
 		})
 	}
+}
+
+// echoCreateForTeam lets the organization invitation repository create every
+// invitation it is given, numbering their ids.
+func echoCreateForTeam(repo *mocks.MockOrganizationInvitationRepository) {
+	repo.On("CreateForTeam", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(func(
+			_ context.Context, _, _ string, invitations []*models.OrganizationInvitation,
+		) []*models.OrganizationInvitation {
+			for i, invitation := range invitations {
+				invitation.ID = fmt.Sprintf("inv-%d", i+1)
+			}
+			return invitations
+		}, nil)
+}
+
+// Someone who already has an account, and so belongs to the organization, but
+// not to the team is invited through the team endpoint all the same (decision 3
+// of #1742): the organization invitation endpoint would refuse them, this one
+// must not, because accepting only adds the team.
+func TestTeamInvitationService_InviteMembers_InvitesAnExistingOrganizationMember(t *testing.T) {
+	ctx := context.Background()
+	const (
+		userID  = "user-123"
+		teamID  = "team-456"
+		orgID   = "org-789"
+		invitee = "colleague@example.com"
+	)
+	service, m := newInviterNameTestMocks()
+	m.teamMemberRepo.On("GetByTeamAndUser", ctx, teamID, userID).
+		Return(&models.TeamMember{TeamID: teamID, UserID: userID, Role: models.TeamMemberRoleOwner}, nil)
+	m.teamRepo.On("GetByID", ctx, teamID).
+		Return(&models.Team{ID: teamID, Name: "Test Team", OrganizationID: orgID}, nil)
+	m.userRepo.On("GetByID", ctx, userID).Return(&models.User{ID: userID, Name: "Ada"}, nil)
+	m.userRepo.On("GetByEmail", ctx, invitee).Return(&models.User{ID: "user-colleague", Email: invitee}, nil)
+	m.teamMemberRepo.On("GetByTeamAndUser", ctx, teamID, "user-colleague").
+		Return((*models.TeamMember)(nil), repositories.ErrTeamMemberNotFound)
+	var stored []*models.OrganizationInvitation
+	m.orgInvitations.On("CreateForTeam", ctx, orgID, teamID, mock.Anything).
+		Run(func(args mock.Arguments) { stored = args.Get(3).([]*models.OrganizationInvitation) }).
+		Return(func(
+			_ context.Context, _, _ string, invitations []*models.OrganizationInvitation,
+		) []*models.OrganizationInvitation {
+			return invitations
+		}, nil)
+	m.emailService.On("SendTeamInvitation", mock.Anything, teamID, mock.Anything, "Test Team", "Ada").Return(nil)
+
+	invitations, err := service.InviteMembers(ctx, userID, teamID, []string{invitee}, models.TeamMemberRoleAdmin)
+
+	require.NoError(t, err)
+	require.Len(t, invitations, 1)
+	assert.Equal(t, models.TeamMemberRoleAdmin, invitations[0].Role)
+	require.Len(t, stored, 1)
+	assert.Equal(t, models.OrganizationRoleMember, stored[0].Role, "the organization role is never raised here")
+	assert.Equal(t, []models.OrganizationTeamAssignment{{TeamID: teamID, Role: models.TeamMemberRoleAdmin}},
+		stored[0].TeamAssignments)
+	assert.NotEmpty(t, stored[0].Token)
+	m.invitationRepo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 }
