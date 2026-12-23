@@ -13,7 +13,7 @@ import { orgAdminTest as test, expect } from '../fixtures/auth'
  * 1. Navigate to Teams settings
  * 2. Create new team
  * 3. View team details
- * 4. Invite team members
+ * 4. Add organization members to a team
  * 5. Switch between teams
  * 6. Share resources within team
  * 7. Manage team members
@@ -37,7 +37,7 @@ import { orgAdminTest as test, expect } from '../fixtures/auth'
  *    an onClick — so the old `a[href*="/teams/"]` selector matched zero
  *    elements and its `count() > 0` guard was permanently false.
  *  - The `authenticatedPage` fixture mints a fresh user per test, so the only
- *    pre-existing team is the personal Private Workspace, which hides Invite
+ *    pre-existing team is the personal Private Workspace, which hides Add members
  *    and other team affordances. "The first team" is the wrong team.
  *
  * `teamName` must be unique per test — colliding names made a sibling spec
@@ -227,93 +227,34 @@ test.describe('Journey 7: Team Collaboration Workflow', () => {
     })
   })
 
-  test.describe('Team Member Invitation', () => {
-    test('should have invite members button', async ({ authenticatedPage }) => {
-      // Create team and navigate to details
-      await authenticatedPage.goto('/teams')
-      await authenticatedPage.click('[data-testid="create-team-button"]')
-      await expect(
-        authenticatedPage.locator('[data-testid="team-name-input"]')
-      ).toBeVisible({ timeout: 10000 })
-      await authenticatedPage.fill(
-        '[data-testid="team-name-input"]',
-        'Invitation Test Team'
-      )
-      await authenticatedPage.click('[data-testid="submit-create-team-button"]')
+  test.describe('Adding Team Members', () => {
+    test('should have add members button', async ({ authenticatedPage }) => {
+      await createTeamAndOpen(authenticatedPage, 'Add Members Test Team')
 
-      await authenticatedPage.click('text=Invitation Test Team')
-
-      // Should see invite button
       await expect(
-        authenticatedPage.getByRole('button', {
-          name: /invite|add member/i,
-        })
+        authenticatedPage.getByRole('button', { name: /add members/i })
       ).toBeVisible({ timeout: 10000 })
     })
 
-    test('should open invite dialog', async ({ authenticatedPage }) => {
-      // Create the team this test needs rather than depending on one existing.
-      // This used to be wrapped in `if (count() > 0)` guards, so a missing team
-      // or a missing Invite button made the test pass while asserting nothing —
-      // the same silent-pass class of gap that let #251 ship (#252).
-      await authenticatedPage.goto('/teams')
-      await authenticatedPage.click('[data-testid="create-team-button"]')
-      await authenticatedPage.fill(
-        '[data-testid="team-name-input"]',
-        'Invite Dialog Test Team'
-      )
-      await authenticatedPage.click('[data-testid="submit-create-team-button"]')
-
-      await authenticatedPage.click('text=Invite Dialog Test Team')
-
-      const inviteButton = authenticatedPage
-        .getByRole('button', { name: /invite|add member/i })
-        .first()
-      await expect(inviteButton).toBeVisible({ timeout: 15000 })
-      await inviteButton.click()
-
-      await expect(authenticatedPage.getByPlaceholder(/email/i)).toBeVisible({
-        timeout: 15000,
-      })
-    })
-
-    test('should require valid email for invitation', async ({
+    test('should open the add members dialog, with no email field', async ({
       authenticatedPage,
     }) => {
-      // Creates its own team, like `should open invite dialog` above. The
-      // previous version selected `a[href*="/teams/"]` — the list renders no
-      // anchor at all, so it matched nothing, the count() > 0 guard was always
-      // false, and this test asserted NOTHING while reporting green (#559).
-      //
-      // Clicking "the first team" would not fix it either: the authenticatedPage
-      // fixture mints a fresh user, whose only pre-existing team is the personal
-      // Private Workspace — and TeamScopeHeader hides Invite for a personal
-      // team. A first-row click would legitimately find no Invite button, which
-      // is what the second, nested guard was papering over.
-      await createTeamAndOpen(authenticatedPage, 'Invalid Email Test Team')
+      // Teams are staffed from the organization directory since #1816; the
+      // invite-by-email textarea is gone.
+      await createTeamAndOpen(authenticatedPage, 'Add Dialog Test Team')
 
       await authenticatedPage
-        .getByRole('button', { name: /invite|add member/i })
-        .first()
+        .getByRole('button', { name: /add members/i })
         .click()
 
-      // Located by label, not by `input[placeholder*="email"]` as before: the
-      // field is a <textarea>, so an `input[...]` selector never matches it —
-      // a second reason this test could not have worked even with a team open.
-      await authenticatedPage
-        .getByLabel(/email addresses/i)
-        .fill('invalid-email')
-
-      // "Send Invitations", plural — the old selector's singular substring
-      // happened to still match, but pin the real copy.
-      await authenticatedPage
-        .getByRole('button', { name: /send invitations/i })
-        .click()
-
-      // The modal reports `Invalid email at position 1: invalid-email`.
       await expect(
-        authenticatedPage.getByText(/invalid email at position/i)
-      ).toBeVisible({ timeout: 10000 })
+        authenticatedPage.getByTestId('add-members-search')
+      ).toBeVisible({ timeout: 15000 })
+      await expect(authenticatedPage.getByLabel(/email/i)).toHaveCount(0)
+      // Nothing is selected yet, so there is nothing to submit.
+      await expect(
+        authenticatedPage.getByTestId('add-members-submit')
+      ).toBeDisabled()
     })
   })
 

@@ -8,7 +8,6 @@ import type { Team } from '@/services/teamService'
 vi.mock('@/services/teamService', () => ({
   teamService: {
     getTeamMembers: vi.fn(),
-    inviteMembers: vi.fn(),
   },
 }))
 
@@ -28,15 +27,41 @@ vi.mock('../EditTeamModal', () => ({
 vi.mock('../DeleteTeamModal', () => ({
   DeleteTeamModal: () => <div data-testid="delete-team-modal" />,
 }))
-vi.mock('../InviteTeamMembersModal', () => ({
-  InviteTeamMembersModal: ({ isOpen }: { isOpen: boolean }) =>
-    isOpen ? <div data-testid="invite-members-modal" /> : null,
+vi.mock('../AddTeamMembersModal', () => ({
+  AddTeamMembersModal: ({
+    isOpen,
+    existingMemberIds,
+    onAdded,
+  }: {
+    isOpen: boolean
+    existingMemberIds: ReadonlySet<string>
+    onAdded: (count: number) => void
+  }) =>
+    isOpen ? (
+      <div data-testid="add-members-modal">
+        <span data-testid="existing-ids">
+          {[...existingMemberIds].join(',')}
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            onAdded(2)
+          }}
+        >
+          simulate added
+        </button>
+      </div>
+    ) : null,
+}))
+vi.mock('@/lib/toast', () => ({
+  toast: { success: vi.fn(), error: vi.fn() },
 }))
 vi.mock('../TransferOwnershipModal', () => ({
   TransferOwnershipModal: ({ isOpen }: { isOpen: boolean }) =>
     isOpen ? <div data-testid="transfer-ownership-modal" /> : null,
 }))
 
+import { toast } from '@/lib/toast'
 import { teamService } from '@/services/teamService'
 
 import { TeamScopeHeader } from '../TeamScopeHeader'
@@ -48,6 +73,7 @@ const ownerPermissions: Team['permissions'] = [
   'team.delete',
   'team.transfer',
   'member.invite',
+  'member.add',
 ]
 
 const makeTeam = (overrides: Partial<Team> = {}): Team => ({
@@ -127,7 +153,7 @@ describe('TeamScopeHeader — action gating (#666)', () => {
       screen.getByRole('button', { name: 'Edit team' })
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: /invite members/i })
+      screen.getByRole('button', { name: /add members/i })
     ).toBeInTheDocument()
 
     await user.click(screen.getByTestId('team-actions-menu'))
@@ -142,14 +168,14 @@ describe('TeamScopeHeader — action gating (#666)', () => {
       screen.queryByRole('button', { name: 'Edit team' })
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: /invite members/i })
+      screen.queryByRole('button', { name: /add members/i })
     ).not.toBeInTheDocument()
     // With neither delete nor transfer there is nothing to overflow into.
     expect(screen.queryByTestId('team-actions-menu')).not.toBeInTheDocument()
   })
 
-  it('hides invite, transfer and delete in a personal workspace', () => {
-    // A private workspace has nobody to invite or hand it to, and cannot be
+  it('hides add members, transfer and delete in a personal workspace', () => {
+    // A private workspace has nobody to add or hand it to, and cannot be
     // deleted — regardless of the (owner) permissions it reports.
     renderHeader(makeTeam({ is_personal: true }))
 
@@ -157,21 +183,73 @@ describe('TeamScopeHeader — action gating (#666)', () => {
       screen.getByRole('button', { name: 'Edit team' })
     ).toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: /invite members/i })
+      screen.queryByRole('button', { name: /add members/i })
     ).not.toBeInTheDocument()
     expect(screen.queryByTestId('team-actions-menu')).not.toBeInTheDocument()
   })
 })
 
 describe('TeamScopeHeader — actions (#666)', () => {
-  it('opens the invite dialog from the header', async () => {
+  it('gates Add members on member.add, not member.invite or role (#1816)', () => {
+    // An admin-role team whose permissions lack member.add: role is never
+    // what decides, and the deprecated member.invite no longer opens anything.
+    renderHeader(makeTeam({ role: 'admin', permissions: ['member.invite'] }))
+    expect(
+      screen.queryByRole('button', { name: /add members/i })
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows Add members to a plain member the server granted member.add', () => {
+    renderHeader(makeTeam({ role: 'member', permissions: ['member.add'] }))
+    expect(
+      screen.getByRole('button', { name: /add members/i })
+    ).toBeInTheDocument()
+  })
+
+  it('opens the add-members dialog with the current roster marked', async () => {
     const user = userEvent.setup()
+    mocked.getTeamMembers.mockResolvedValue([
+      { user_id: 'user-1' },
+      { user_id: 'user-2' },
+    ] as Awaited<ReturnType<typeof teamService.getTeamMembers>>)
     renderHeader()
 
-    expect(screen.queryByTestId('invite-members-modal')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /invite members/i }))
+    expect(screen.queryByTestId('add-members-modal')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /add members/i }))
 
-    expect(screen.getByTestId('invite-members-modal')).toBeInTheDocument()
+    expect(await screen.findByTestId('add-members-modal')).toBeInTheDocument()
+    expect(mocked.getTeamMembers).toHaveBeenCalledWith('team-1')
+    expect(screen.getByTestId('existing-ids')).toHaveTextContent(
+      'user-1,user-2'
+    )
+  })
+
+  it('toasts, closes and refreshes the team once members are added', async () => {
+    const user = userEvent.setup()
+    const { onTeamChanged } = renderHeader()
+
+    await user.click(screen.getByRole('button', { name: /add members/i }))
+    await user.click(
+      await screen.findByRole('button', { name: 'simulate added' })
+    )
+
+    expect(toast.success).toHaveBeenCalledWith('Added 2 members')
+    expect(onTeamChanged).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('add-members-modal')).not.toBeInTheDocument()
+  })
+
+  it('does not open the dialog when the roster cannot be loaded', async () => {
+    const user = userEvent.setup()
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    mocked.getTeamMembers.mockRejectedValue(new Error('boom'))
+    renderHeader()
+
+    await user.click(screen.getByRole('button', { name: /add members/i }))
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('Failed to load team members')
+    })
+    expect(screen.queryByTestId('add-members-modal')).not.toBeInTheDocument()
   })
 
   it('loads the roster only when ownership transfer is opened', async () => {
