@@ -40,6 +40,7 @@ describe('TeamContext', () => {
   const mockTeams: Team[] = [
     {
       id: 'team-1',
+      organization_id: 'org-1',
       owner_id: 'owner-1',
       name: 'Team Alpha',
       slug: 'team-alpha',
@@ -54,6 +55,7 @@ describe('TeamContext', () => {
     },
     {
       id: 'team-2',
+      organization_id: 'org-1',
       owner_id: 'owner-1',
       name: 'Team Beta',
       slug: 'team-beta',

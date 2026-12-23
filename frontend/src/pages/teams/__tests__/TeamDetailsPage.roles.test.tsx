@@ -46,6 +46,7 @@ beforeAll(() => {
 // The caller is an admin: they may update roles, but not delete or transfer.
 const adminTeam: Team = {
   id: 'team-1',
+  organization_id: 'org-1',
   owner_id: 'owner-1',
   name: 'Engineering',
   slug: 'engineering',

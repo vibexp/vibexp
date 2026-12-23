@@ -15,6 +15,7 @@ vi.mock('@/contexts/useAuth', () => ({
 const teamWith = (permissions: Team['permissions']) =>
   ({
     id: 'team-1',
+    organization_id: 'org-1',
     owner_id: 'owner-1',
     name: 'Team',
     slug: 'team',

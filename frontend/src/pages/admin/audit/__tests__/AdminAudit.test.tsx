@@ -66,6 +66,7 @@ function auditEvent(overrides: Partial<AdminAuditEvent> = {}): AdminAuditEvent {
     actor_email: 'ada@example.com',
     actor_name: 'Ada Lovelace',
     actor_type: 'user',
+    organization_id: 'org-1',
     team_id: 't-1',
     team_name: 'Platform',
     project_id: 'p-1',

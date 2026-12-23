@@ -52,6 +52,7 @@ const ownerPermissions: Team['permissions'] = [
 
 const makeTeam = (overrides: Partial<Team> = {}): Team => ({
   id: 'team-1',
+  organization_id: 'org-1',
   owner_id: 'user-1',
   name: 'Engineering',
   slug: 'engineering',

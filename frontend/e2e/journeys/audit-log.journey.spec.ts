@@ -39,7 +39,7 @@ const UI_TIMEOUT = 20_000
 /** Long enough for the async recorder under a loaded CI stack. */
 const EVENT_TIMEOUT = 30_000
 
-/** The export's columns, in the order #1516 documents them. */
+/** The export's columns, in order; #1737 appended `organization_id`. */
 const CSV_COLUMNS = [
   'created_at',
   'operation',
@@ -62,6 +62,7 @@ const CSV_COLUMNS = [
   'user_agent',
   'request_id',
   'metadata',
+  'organization_id',
 ]
 
 /**

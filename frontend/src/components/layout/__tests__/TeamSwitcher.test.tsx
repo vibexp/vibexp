@@ -26,6 +26,7 @@ import { TeamSwitcher } from '../TeamSwitcher'
 
 const makeTeam = (id: string, name: string): Team => ({
   id,
+  organization_id: 'org-1',
   owner_id: 'owner-1',
   name,
   slug: name.toLowerCase(),

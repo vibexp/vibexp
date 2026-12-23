@@ -71,6 +71,7 @@ import { Teams } from '../Teams'
 function buildTeam(overrides: Partial<Team> = {}): Team {
   return {
     id: 'team-1',
+    organization_id: 'org-1',
     owner_id: 'user-1',
     name: 'Engineering',
     slug: 'engineering',
