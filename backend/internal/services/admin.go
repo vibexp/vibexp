@@ -53,12 +53,14 @@ type AdminServiceInterface interface {
 	) (models.AdminTimeseries, error)
 	// SuspendUser blocks an account at every auth entry point. Returns
 	// (nil, nil) for an unknown id (handler: 404); *ErrAdminSuspendSelf or
-	// *ErrAdminSuspendInstanceAdmin for the two lockout guards (handler: 409).
+	// *ErrAdminSuspendInstanceAdmin for the two lockout guards, and
+	// *ErrAdminAccountRetired for a retired account (handler: 409).
 	SuspendUser(
 		ctx context.Context, actingAdminID, targetID string, isInstanceAdmin InstanceAdminPredicate,
 	) (*models.AdminUserDetail, error)
 	// ReactivateUser restores a suspended account. Returns (nil, nil) for an
-	// unknown id (handler: 404).
+	// unknown id (handler: 404) and *ErrAdminAccountRetired for a retired
+	// account (handler: 409).
 	ReactivateUser(ctx context.Context, targetID string) (*models.AdminUserDetail, error)
 	// UpdateUserName changes the only admin-editable user field and returns the
 	// refreshed detail. (nil, nil) for an unknown id (handler: 404).
