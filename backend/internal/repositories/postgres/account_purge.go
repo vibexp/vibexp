@@ -19,22 +19,32 @@ import (
 // unique among the advisory lock ids this application uses.
 const accountPurgeLockID int64 = 0x7662_6163_7072_6772 // "vbacprgr"
 
-// accountPurgeDue is the predicate an account must meet to be retired, on the
-// user row u: not retired yet, holding no instance admin grant or
-// provider-sourced admin row, owning no private workspace (the workspace purge
-// deletes that first), and having at least one organization membership, all
-// of them removed, the latest purge date passed.
+// accountsDueForPurgeQuery lists the accounts due to be retired, in purge
+// order: not retired yet, holding no instance admin grant or provider-sourced
+// admin row, owning no private workspace (the workspace purge deletes that
+// first), and having at least one organization membership, all of them
+// removed, the latest purge date passed. $1 holds users to leave out, $2 the
+// limit, and $3, when not NULL, the one user to check, which is how
+// RetireAccount checks again under its locks with the very same predicate.
 //
 // The admin rows are left out here as well as checked by the service, so an
 // account holding one is never retired, whatever its status.
-const accountPurgeDue = `
-	u.status <> 'deleted'
-	AND NOT EXISTS (SELECT 1 FROM instance_admins a WHERE a.user_id = u.id)
-	AND NOT EXISTS (SELECT 1 FROM instance_provider_admins p WHERE p.user_id = u.id)
-	AND NOT EXISTS (SELECT 1 FROM teams t WHERE t.owner_id = u.id AND t.is_personal)
-	AND EXISTS (SELECT 1 FROM organization_members om WHERE om.user_id = u.id)
-	AND NOT EXISTS (SELECT 1 FROM organization_members om WHERE om.user_id = u.id AND om.removed_at IS NULL)
-	AND (SELECT max(om.purge_after) FROM organization_members om WHERE om.user_id = u.id) <= now()`
+const accountsDueForPurgeQuery = `
+	SELECT u.id, u.email, u.email_verified_at, u.status, due.purge_after
+	FROM users u
+	CROSS JOIN LATERAL (
+		SELECT max(om.purge_after) AS purge_after, bool_and(om.removed_at IS NOT NULL) AS all_removed
+		FROM organization_members om WHERE om.user_id = u.id
+	) due
+	WHERE u.status <> 'deleted'
+	  AND due.all_removed AND due.purge_after <= now()
+	  AND NOT EXISTS (SELECT 1 FROM instance_admins a WHERE a.user_id = u.id)
+	  AND NOT EXISTS (SELECT 1 FROM instance_provider_admins p WHERE p.user_id = u.id)
+	  AND NOT EXISTS (SELECT 1 FROM teams t WHERE t.owner_id = u.id AND t.is_personal)
+	  AND NOT (u.id = ANY($1::uuid[]))
+	  AND ($3::uuid IS NULL OR u.id = $3::uuid)
+	ORDER BY due.purge_after, u.id
+	LIMIT $2`
 
 // accountRetirementDeletes are the rows that hold an account's personal data
 // or let it authenticate, deleted when it is retired. The API keys and the
@@ -94,13 +104,18 @@ func (r *AccountPurgeRepository) TryAccountPurgeLock(ctx context.Context) (bool,
 func (r *AccountPurgeRepository) ListAccountsDueForPurge(
 	ctx context.Context, except []string, limit int,
 ) ([]models.PurgeDueAccount, error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT u.id, u.email, u.email_verified_at, u.status,
-		       (SELECT max(om.purge_after) FROM organization_members om WHERE om.user_id = u.id)
-		FROM users u
-		WHERE `+accountPurgeDue+` AND NOT (u.id = ANY($1::uuid[]))
-		ORDER BY 5, u.id
-		LIMIT $2`, pq.Array(nonNilStrings(except)), limit)
+	return scanAccountsDue(ctx, r.db, accountsDueQueryArgs(except, limit, nil))
+}
+
+// accountsDueQueryArgs are the arguments of accountsDueForPurgeQuery; a nil
+// only lists every due account.
+func accountsDueQueryArgs(except []string, limit int, only *string) []any {
+	return []any{pq.Array(nonNilStrings(except)), limit, only}
+}
+
+// scanAccountsDue runs accountsDueForPurgeQuery on q.
+func scanAccountsDue(ctx context.Context, q rowsQuerier, args []any) ([]models.PurgeDueAccount, error) {
+	rows, err := q.QueryContext(ctx, accountsDueForPurgeQuery, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list accounts due for purge: %w", err)
 	}
@@ -198,13 +213,11 @@ func lockAccountDueForPurge(ctx context.Context, tx *sql.Tx, userID string) (boo
 	if err != nil {
 		return false, fmt.Errorf("failed to lock the memberships of an account due for purge: %w", err)
 	}
-	var due bool
-	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = $1 AND `+accountPurgeDue+`)`,
-		userID).Scan(&due)
+	due, err := scanAccountsDue(ctx, tx, accountsDueQueryArgs(nil, 1, &userID))
 	if err != nil {
-		return false, fmt.Errorf("failed to check an account due for purge: %w", err)
+		return false, err
 	}
-	return due, nil
+	return len(due) == 1, nil
 }
 
 // retireAccount removes the account's personal data and access on tx.
