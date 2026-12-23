@@ -423,6 +423,17 @@ func (s *Server) handleGetPendingInvitations(w http.ResponseWriter, r *http.Requ
 	inviters := s.fetchInvitersForInvitations(r.Context(), inviterIDs)
 	responses := s.buildInvitationResponses(invitations, teams, inviters)
 
+	organizationInvitations, err := s.container.OrganizationInvitationService().ListForInvitee(r.Context(), user)
+	if err != nil {
+		s.logger.With("service", serverLogServiceName, "handler", "handleGetPendingInvitations",
+			"user_id", userID, "error", err).Error("Failed to get pending organization invitations")
+		writeErrorResponse(w, nil, "internal_error", "Failed to get pending invitations", http.StatusInternalServerError)
+		return
+	}
+	for i := range organizationInvitations {
+		responses = append(responses, organizationInvitationResponse(&organizationInvitations[i]))
+	}
+
 	response := models.PendingInvitationsListResponse{
 		Invitations: responses,
 		TotalCount:  len(responses),
@@ -556,6 +567,18 @@ func (s *Server) handleGetInvitationByToken(w http.ResponseWriter, r *http.Reque
 		"token_digest", redactToken(token),
 	).Info("Get invitation by token request received")
 
+	// An organization invitation that cannot be used is looked up as a team
+	// invitation next, and so ends as an unknown token.
+	organization, err := s.container.OrganizationInvitationService().View(r.Context(), token)
+	if err == nil {
+		writeOK(w, models.InvitationDetailsResponse{Invitation: organizationInvitationResponse(organization)}, s.logger)
+		return
+	}
+	if !errors.Is(err, services.ErrInvitationUnusable) {
+		s.handleGetInvitationByTokenError(w, r, err)
+		return
+	}
+
 	details, err := s.container.TeamInvitationService().GetInvitationByToken(r.Context(), token)
 	if err != nil {
 		s.handleGetInvitationByTokenError(w, r, err)
@@ -639,6 +662,9 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 		"token_digest", redactToken(token),
 	).Info("Accept invitation request received")
 
+	if s.acceptOrganizationInvitation(w, r, userID, token) {
+		return
+	}
 	teamID, err := s.container.TeamInvitationService().AcceptInvitation(r.Context(), token, userID)
 	if err != nil {
 		s.logger.With(
@@ -703,6 +729,9 @@ func (s *Server) handleRejectInvitation(w http.ResponseWriter, r *http.Request) 
 		"token_digest", redactToken(token),
 	).Info("Reject invitation request received")
 
+	if s.rejectOrganizationInvitation(w, r, userID, token) {
+		return
+	}
 	if err := s.container.TeamInvitationService().RejectInvitation(r.Context(), token, userID); err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,

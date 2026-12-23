@@ -655,7 +655,10 @@ components:
 
     InvitationResponse:
       type: object
-      description: Team invitation enriched with team and inviter details
+      description: |
+        An invitation to a team or to an organization, enriched with names and inviter
+        details. `organization_id` is set only for an organization invitation; its
+        `role` is then the role in the organization.
       properties:
         id:
           type: string
@@ -666,9 +669,11 @@ components:
           example: "abc123def456..."
         team_id:
           type: string
+          description: The team. For an organization invitation, the first assigned team, or empty when it assigns none.
           example: "team_123"
         team_name:
           type: string
+          description: Name of that team. For an organization invitation without teams, the organization's name.
           example: "Acme Corp"
         invitee_email:
           type: string
@@ -692,6 +697,33 @@ components:
           example: "2025-09-22T12:00:00Z"
         invited_by:
           $ref: '#/components/schemas/InviterInfo'
+        organization_id:
+          type: string
+          format: uuid
+          description: The organization joined. Only set for an organization invitation.
+        organization_name:
+          type: string
+          description: Name of the organization. Only set for an organization invitation.
+          example: "Acme"
+        teams:
+          type: array
+          description: The teams an organization invitation assigns, in order. Omitted when there are none.
+          items:
+            $ref: '#/components/schemas/InvitationTeam'
+
+    InvitationTeam:
+      type: object
+      description: A team an organization invitation assigns.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "Platform"
+      required:
+        - id
+        - name
 
     InvitationResponseList:
       type: array
@@ -812,7 +844,7 @@ components:
     # InvitationResponse, which is itself defined inline in this file's components.
     PendingInvitationsListResponse:
       type: object
-      description: List of the current user's pending team invitations (page/page_size are fixed at 1/20; all pending invitations are returned)
+      description: List of the current user's pending team and organization invitations (page/page_size are fixed at 1/20; all pending invitations are returned)
       properties:
         invitations:
           type: array

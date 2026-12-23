@@ -10,7 +10,9 @@ api-v1-invitations-token:
       for the email-link landing page so the user can review the invitation before
       accepting or rejecting it.
 
-      Returns honest, distinct HTTP statuses for the lifecycle:
+      The token may belong to a team or an organization invitation. An
+      organization invitation that cannot be used is a `404` like an unknown
+      token, whatever the reason. A team invitation has distinct statuses:
       - `200` — valid pending invitation
       - `404` — unknown / not found token
       - `410 Gone` — invitation pending but past `expires_at`
@@ -69,10 +71,13 @@ api-v1-invitations-pending:
   get:
     summary: Get pending invitations for the current user
     description: |
-      Returns the current user's pending team invitations (matched by the user's
+      Returns the current user's pending team and organization invitations (matched by the user's
       email), enriched with team name and inviter details where available. The
       response is not actually paginated: all pending invitations are returned and
       `page`/`page_size` are fixed at `1`/`20`.
+
+      Organization invitations are listed only for an account whose email is
+      verified. Any other account accepts one through the link in its email.
     operationId: getPendingInvitations
     security:
       - ApiKeyAuth: []
@@ -101,10 +106,13 @@ api-v1-invitations-pending:
 
 api-v1-invitations-token-accept:
   post:
-    summary: Accept a team invitation
+    summary: Accept an invitation
     description: |
-      Accepts a pending team invitation by token and adds the current user to the
-      team. The invitation must have been sent to the authenticated user's email
+      Accepts a pending invitation by token. A team invitation adds the current
+      user to the team. An organization invitation adds them to the organization
+      and every assigned team that still exists, all or nothing; someone who is
+      already a member keeps a higher organization role and the roles they have in
+      teams. An organization invitation that cannot be used is a `404`. The invitation must have been sent to the authenticated user's email
       address.
     operationId: acceptInvitation
     security:
@@ -171,8 +179,8 @@ api-v1-invitations-token-accept:
 
 api-v1-invitations-token-reject:
   post:
-    summary: Reject a team invitation
-    description: Rejects a pending team invitation by token. Only the invited user can reject it.
+    summary: Reject an invitation
+    description: Rejects a pending team or organization invitation by token. Only the invited user can reject it.
     operationId: rejectInvitation
     security:
       - ApiKeyAuth: []
@@ -225,7 +233,7 @@ api-v1-invitations-token-preview:
     summary: Preview an invitation without signing in
     description: |
       Tells the holder of an invitation link what the invitation is, before
-      they have signed in or have an account at all: the team, who sent it,
+      they have signed in or have an account at all: the team or organization, who sent it,
       the invited email, the role, when it expires, whether an account already
       has that email, and whether an account can be created with a password
       through the link.
@@ -285,7 +293,8 @@ api-v1-invitations-token-register:
     description: |
       For a person who has an invitation link and no account. Creates the
       account for the invited email with the given password, provisions its
-      private workspace, joins the team with the invited role and signs the
+      private workspace, joins the team, or the organization and its assigned
+      teams, with the invited role and signs the
       person in by setting the session cookie (`vx_session`), in one request.
 
       Available only while an instance admin has switched password login on;

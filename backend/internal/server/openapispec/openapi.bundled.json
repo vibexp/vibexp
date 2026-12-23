@@ -11055,7 +11055,7 @@
     "/api/v1/invitations/{token}": {
       "get": {
         "summary": "Get invitation details by token",
-        "description": "Returns enriched invitation details (team name, inviter info, role, status, expiry)\nfor the email-link landing page so the user can review the invitation before\naccepting or rejecting it.\n\nReturns honest, distinct HTTP statuses for the lifecycle:\n- `200` — valid pending invitation\n- `404` — unknown / not found token\n- `410 Gone` — invitation pending but past `expires_at`\n- `409 Conflict` — invitation already accepted, rejected, or revoked\n",
+        "description": "Returns enriched invitation details (team name, inviter info, role, status, expiry)\nfor the email-link landing page so the user can review the invitation before\naccepting or rejecting it.\n\nThe token may belong to a team or an organization invitation. An\norganization invitation that cannot be used is a `404` like an unknown\ntoken, whatever the reason. A team invitation has distinct statuses:\n- `200` — valid pending invitation\n- `404` — unknown / not found token\n- `410 Gone` — invitation pending but past `expires_at`\n- `409 Conflict` — invitation already accepted, rejected, or revoked\n",
         "operationId": "getInvitationByToken",
         "security": [
           {
@@ -15833,7 +15833,7 @@
     "/api/v1/invitations/pending": {
       "get": {
         "summary": "Get pending invitations for the current user",
-        "description": "Returns the current user's pending team invitations (matched by the user's\nemail), enriched with team name and inviter details where available. The\nresponse is not actually paginated: all pending invitations are returned and\n`page`/`page_size` are fixed at `1`/`20`.\n",
+        "description": "Returns the current user's pending team and organization invitations (matched by the user's\nemail), enriched with team name and inviter details where available. The\nresponse is not actually paginated: all pending invitations are returned and\n`page`/`page_size` are fixed at `1`/`20`.\n\nOrganization invitations are listed only for an account whose email is\nverified. Any other account accepts one through the link in its email.\n",
         "operationId": "getPendingInvitations",
         "security": [
           {
@@ -15882,8 +15882,8 @@
     },
     "/api/v1/invitations/{token}/accept": {
       "post": {
-        "summary": "Accept a team invitation",
-        "description": "Accepts a pending team invitation by token and adds the current user to the\nteam. The invitation must have been sent to the authenticated user's email\naddress.\n",
+        "summary": "Accept an invitation",
+        "description": "Accepts a pending invitation by token. A team invitation adds the current\nuser to the team. An organization invitation adds them to the organization\nand every assigned team that still exists, all or nothing; someone who is\nalready a member keeps a higher organization role and the roles they have in\nteams. An organization invitation that cannot be used is a `404`. The invitation must have been sent to the authenticated user's email\naddress.\n",
         "operationId": "acceptInvitation",
         "security": [
           {
@@ -15993,8 +15993,8 @@
     },
     "/api/v1/invitations/{token}/reject": {
       "post": {
-        "summary": "Reject a team invitation",
-        "description": "Rejects a pending team invitation by token. Only the invited user can reject it.",
+        "summary": "Reject an invitation",
+        "description": "Rejects a pending team or organization invitation by token. Only the invited user can reject it.",
         "operationId": "rejectInvitation",
         "security": [
           {
@@ -16078,7 +16078,7 @@
     "/api/v1/invitations/{token}/preview": {
       "get": {
         "summary": "Preview an invitation without signing in",
-        "description": "Tells the holder of an invitation link what the invitation is, before\nthey have signed in or have an account at all: the team, who sent it,\nthe invited email, the role, when it expires, whether an account already\nhas that email, and whether an account can be created with a password\nthrough the link.\n\nPublic. It returns no identifier and no inviter email, and nothing that\nthe authenticated `GET /api/v1/invitations/{token}` does not.\n\nA link that cannot be used returns one and the same 404\n(`invitation_invalid`) whether the token is unknown or the invitation has\nexpired or was revoked, accepted or rejected. Rate-limited per client IP.\n",
+        "description": "Tells the holder of an invitation link what the invitation is, before\nthey have signed in or have an account at all: the team or organization, who sent it,\nthe invited email, the role, when it expires, whether an account already\nhas that email, and whether an account can be created with a password\nthrough the link.\n\nPublic. It returns no identifier and no inviter email, and nothing that\nthe authenticated `GET /api/v1/invitations/{token}` does not.\n\nA link that cannot be used returns one and the same 404\n(`invitation_invalid`) whether the token is unknown or the invitation has\nexpired or was revoked, accepted or rejected. Rate-limited per client IP.\n",
         "operationId": "previewInvitation",
         "security": [],
         "parameters": [
@@ -16152,7 +16152,7 @@
     "/api/v1/invitations/{token}/register": {
       "post": {
         "summary": "Create an account with a password through an invitation",
-        "description": "For a person who has an invitation link and no account. Creates the\naccount for the invited email with the given password, provisions its\nprivate workspace, joins the team with the invited role and signs the\nperson in by setting the session cookie (`vx_session`), in one request.\n\nAvailable only while an instance admin has switched password login on;\notherwise it returns 404. Refused, with nothing changed, when:\n\n- the link cannot be used: 404 `invitation_invalid`, the same response\n  for an unknown token and an expired, revoked, accepted or rejected\n  invitation;\n- an account already has the invited email: 409 `account_exists`. That\n  person signs in and accepts the invitation instead;\n- the invited email is a root instance admin (an address in the server's\n  `auth.instance_admins`): 403 `access_restricted`. Such an account is\n  created by the operator or by its owner signing in through a provider,\n  never from a link;\n- an active access allowlist does not admit the invited email: 403\n  `access_restricted`;\n- the password breaks the password policy: 400 with one\n  `validation_errors` entry per rule on `password`.\n\nThe new account's email is **not** marked verified: an invitation link\ncan be copied, so using it does not prove the mailbox. If the same\naddress later signs in through an identity provider that verifies it,\nthat sign-in takes the account over and this password is removed.\n\nThe body must be sent as `application/json`; any other `Content-Type` is\nrejected with 400. Rate-limited per client IP.\n",
+        "description": "For a person who has an invitation link and no account. Creates the\naccount for the invited email with the given password, provisions its\nprivate workspace, joins the team, or the organization and its assigned\nteams, with the invited role and signs the\nperson in by setting the session cookie (`vx_session`), in one request.\n\nAvailable only while an instance admin has switched password login on;\notherwise it returns 404. Refused, with nothing changed, when:\n\n- the link cannot be used: 404 `invitation_invalid`, the same response\n  for an unknown token and an expired, revoked, accepted or rejected\n  invitation;\n- an account already has the invited email: 409 `account_exists`. That\n  person signs in and accepts the invitation instead;\n- the invited email is a root instance admin (an address in the server's\n  `auth.instance_admins`): 403 `access_restricted`. Such an account is\n  created by the operator or by its owner signing in through a provider,\n  never from a link;\n- an active access allowlist does not admit the invited email: 403\n  `access_restricted`;\n- the password breaks the password policy: 400 with one\n  `validation_errors` entry per rule on `password`.\n\nThe new account's email is **not** marked verified: an invitation link\ncan be copied, so using it does not prove the mailbox. If the same\naddress later signs in through an identity provider that verifies it,\nthat sign-in takes the account over and this password is removed.\n\nThe body must be sent as `application/json`; any other `Content-Type` is\nrejected with 400. Rate-limited per client IP.\n",
         "operationId": "registerWithInvitation",
         "security": [],
         "parameters": [
@@ -35024,6 +35024,7 @@
         "additionalProperties": false,
         "required": [
           "team_name",
+          "team_names",
           "inviter_name",
           "email",
           "role",
@@ -35034,8 +35035,23 @@
         "properties": {
           "team_name": {
             "type": "string",
-            "description": "Name of the team the invitation is for.",
+            "description": "Name of the team the invitation is for. For an organization invitation,\nthe first assigned team, or the organization when none is assigned.\n",
             "example": "Acme Engineering"
+          },
+          "organization_name": {
+            "type": "string",
+            "description": "Name of the organization. Only set for an organization invitation.",
+            "example": "Acme"
+          },
+          "team_names": {
+            "type": "array",
+            "description": "Names of the teams the person joins. Empty for an organization invitation without teams.",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "Acme Engineering"
+            ]
           },
           "inviter_name": {
             "type": "string",
@@ -35055,7 +35071,7 @@
               "admin",
               "member"
             ],
-            "description": "The role the invitation grants in the team.",
+            "description": "The role the invitation grants, in the organization when `organization_name` is set, else in the team.",
             "example": "member"
           },
           "expires_at": {
@@ -35112,11 +35128,16 @@
           "team_id": {
             "type": "string",
             "format": "uuid",
-            "description": "The team the invitation is for."
+            "description": "The team to take the person to: the one the invitation is for, or for an\norganization invitation the first assigned team, else their private workspace.\n"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The organization the invitation is for. Only set for an organization invitation."
           },
           "invitation_accepted": {
             "type": "boolean",
-            "description": "Whether the account joined the team. False in the rare case that the\naccount was created but joining failed (for example the invitation was\nrevoked at that moment): the person is signed in, the invitation is\nstill pending when it can be, and they accept it in the app.\n"
+            "description": "Whether the account joined. False in the rare case that the\naccount was created but joining failed (for example the invitation was\nrevoked at that moment): the person is signed in, the invitation is\nstill pending when it can be, and they accept it by opening the link again.\n"
           }
         }
       },
@@ -42175,7 +42196,7 @@
       },
       "InvitationResponse": {
         "type": "object",
-        "description": "Team invitation enriched with team and inviter details",
+        "description": "An invitation to a team or to an organization, enriched with names and inviter\ndetails. `organization_id` is set only for an organization invitation; its\n`role` is then the role in the organization.\n",
         "properties": {
           "id": {
             "type": "string",
@@ -42188,10 +42209,12 @@
           },
           "team_id": {
             "type": "string",
+            "description": "The team. For an organization invitation, the first assigned team, or empty when it assigns none.",
             "example": "team_123"
           },
           "team_name": {
             "type": "string",
+            "description": "Name of that team. For an organization invitation without teams, the organization's name.",
             "example": "Acme Corp"
           },
           "invitee_email": {
@@ -42229,8 +42252,43 @@
           },
           "invited_by": {
             "$ref": "#/components/schemas/InviterInfo"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The organization joined. Only set for an organization invitation."
+          },
+          "organization_name": {
+            "type": "string",
+            "description": "Name of the organization. Only set for an organization invitation.",
+            "example": "Acme"
+          },
+          "teams": {
+            "type": "array",
+            "description": "The teams an organization invitation assigns, in order. Omitted when there are none.",
+            "items": {
+              "$ref": "#/components/schemas/InvitationTeam"
+            }
           }
         }
+      },
+      "InvitationTeam": {
+        "type": "object",
+        "description": "A team an organization invitation assigns.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Platform"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
       },
       "InvitationResponseList": {
         "type": "array",
@@ -43610,11 +43668,12 @@
       },
       "AcceptInvitationResponse": {
         "type": "object",
-        "description": "Response after successfully accepting a team invitation",
+        "description": "Response after successfully accepting a team or organization invitation",
         "properties": {
           "team_id": {
             "type": "string",
             "format": "uuid",
+            "description": "The team to take the person to: the one they were invited to, or for an\norganization invitation the first assigned team, else their own default team.\n",
             "example": "550e8400-e29b-41d4-a716-446655440000"
           },
           "team_name": {
@@ -43624,6 +43683,23 @@
           "message": {
             "type": "string",
             "example": "Successfully joined team Engineering Team"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The organization joined. Only set for an organization invitation."
+          },
+          "organization_name": {
+            "type": "string",
+            "description": "Name of the organization. Only set for an organization invitation.",
+            "example": "Acme"
+          },
+          "teams": {
+            "type": "array",
+            "description": "The teams joined through an organization invitation, in order. Omitted when there are none.",
+            "items": {
+              "$ref": "#/components/schemas/InvitationTeam"
+            }
           }
         },
         "required": [
@@ -43849,7 +43925,7 @@
       },
       "PendingInvitationsListResponse": {
         "type": "object",
-        "description": "List of the current user's pending team invitations (page/page_size are fixed at 1/20; all pending invitations are returned)",
+        "description": "List of the current user's pending team and organization invitations (page/page_size are fixed at 1/20; all pending invitations are returned)",
         "properties": {
           "invitations": {
             "type": "array",
@@ -49512,6 +49588,8 @@
           "organization.member.role_changed",
           "organization.invite.sent",
           "organization.invite.revoked",
+          "organization.invite.accepted",
+          "organization.invite.rejected",
           "instance.settings.updated",
           "admin.user.created",
           "admin.user.updated",

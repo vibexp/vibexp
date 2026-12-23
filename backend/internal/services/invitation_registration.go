@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/vibexp/vibexp/internal/auth/password"
 	"github.com/vibexp/vibexp/internal/models"
@@ -54,12 +53,19 @@ const InvitationNameMaxLength = 255
 // InvitationPreview is what a link holder may see before signing in. It holds
 // no identifier and no inviter email.
 type InvitationPreview struct {
+	// TeamName is the team joined first, or the organization's name when an
+	// organization invitation assigns none.
 	TeamName string
+	// OrganizationName is set for an organization invitation, whose role is
+	// then the one in the organization.
+	OrganizationName string
+	// TeamNames are the teams the person joins.
+	TeamNames []string
 	// InviterName is the inviter's display name; empty when the inviter no
 	// longer exists or has none.
 	InviterName string
 	Email       string
-	Role        models.TeamMemberRole
+	Role        string
 	ExpiresAt   time.Time
 	// AccountExists: an account already has the invited email.
 	AccountExists bool
@@ -70,11 +76,15 @@ type InvitationPreview struct {
 
 // InvitationRegistration is the outcome of Register.
 type InvitationRegistration struct {
-	User   *models.User
+	User *models.User
+	// TeamID is the team to take the person to: the invited one, or their
+	// private workspace when an organization invitation assigns none.
 	TeamID string
+	// OrganizationID is set for an organization invitation.
+	OrganizationID string
 	// InvitationAccepted is false when the account was created but joining the
 	// team failed. The invitation is then still pending and the person, now
-	// signed in, accepts it in the app.
+	// signed in, accepts it by opening the link again.
 	InvitationAccepted bool
 }
 
@@ -101,12 +111,14 @@ type InvitationPasswordHasher interface {
 
 // InvitationRegistrationDeps are the collaborators of the service.
 type InvitationRegistrationDeps struct {
-	Invitations repositories.TeamInvitationRepository
-	Teams       repositories.TeamRepository
-	Users       repositories.UserRepository
-	Passwords   InvitationPasswordHasher
-	Policy      AuthPolicyResolver
-	Allowlist   AccessAllowlistResolver
+	Invitations             repositories.TeamInvitationRepository
+	OrganizationInvitations repositories.OrganizationInvitationRepository
+	Organizations           repositories.OrganizationRepository
+	Teams                   repositories.TeamRepository
+	Users                   repositories.UserRepository
+	Passwords               InvitationPasswordHasher
+	Policy                  AuthPolicyResolver
+	Allowlist               AccessAllowlistResolver
 	// IsRootAdmin reports whether an email is in auth.instance_admins
 	// (InstanceAdminResolver.IsRootAdmin). Registration is refused for one.
 	IsRootAdmin func(email string) bool
@@ -135,9 +147,7 @@ func NewInvitationRegistrationService(deps InvitationRegistrationDeps) *Invitati
 // usable loads the invitation behind token when it is pending and unexpired.
 // Every other state, and an unknown token, is ErrInvitationUnusable.
 func (s *InvitationRegistrationService) usable(ctx context.Context, token string) (*models.TeamInvitation, error) {
-	// A token PostgreSQL cannot even compare (invalid UTF-8, a NUL byte) is an
-	// unknown token, not a server fault.
-	if token == "" || !utf8.ValidString(token) || strings.ContainsRune(token, 0) {
+	if !isLookupToken(token) {
 		return nil, ErrInvitationUnusable
 	}
 	invitation, err := s.deps.Invitations.GetByToken(ctx, token)
@@ -167,15 +177,15 @@ func (s *InvitationRegistrationService) accountExists(ctx context.Context, email
 
 // Preview implements InvitationRegistrationServiceInterface.
 func (s *InvitationRegistrationService) Preview(ctx context.Context, token string) (*InvitationPreview, error) {
-	invitation, err := s.usable(ctx, token)
+	link, err := s.open(ctx, token)
 	if err != nil {
 		return nil, err
 	}
-	team, err := s.deps.Teams.GetByID(ctx, invitation.TeamID)
+	preview, err := link.preview(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to load the invitation's team: %w", err)
+		return nil, err
 	}
-	exists, err := s.accountExists(ctx, invitation.InviteeEmail)
+	exists, err := s.accountExists(ctx, preview.Email)
 	if err != nil {
 		return nil, err
 	}
@@ -184,18 +194,12 @@ func (s *InvitationRegistrationService) Preview(ctx context.Context, token strin
 		return nil, fmt.Errorf("failed to read the authentication policy: %w", err)
 	}
 
-	preview := &InvitationPreview{
-		TeamName:      team.Name,
-		Email:         invitation.InviteeEmail,
-		Role:          invitation.Role,
-		ExpiresAt:     invitation.ExpiresAt,
-		AccountExists: exists,
-		PasswordRegistration: policy.PasswordLoginEnabled && !exists &&
-			!s.deps.IsRootAdmin(models.NormalizeEmail(invitation.InviteeEmail)),
-	}
+	preview.AccountExists = exists
+	preview.PasswordRegistration = policy.PasswordLoginEnabled && !exists &&
+		!s.deps.IsRootAdmin(models.NormalizeEmail(preview.Email))
 	// Best effort, as on the authenticated invitation page: a deleted inviter
 	// does not make the invitation unreadable.
-	if inviter, inviterErr := s.deps.Users.GetByID(ctx, invitation.InviterID); inviterErr == nil {
+	if inviter, inviterErr := s.deps.Users.GetByID(ctx, link.inviterID); inviterErr == nil {
 		preview.InviterName = inviter.Name
 	}
 	return preview, nil
@@ -212,11 +216,11 @@ func (s *InvitationRegistrationService) Preview(ctx context.Context, token strin
 func (s *InvitationRegistrationService) Register(
 	ctx context.Context, token, plaintext, name string,
 ) (*InvitationRegistration, error) {
-	invitation, err := s.usable(ctx, token)
+	link, err := s.open(ctx, token)
 	if err != nil {
 		return nil, err
 	}
-	email := models.NormalizeEmail(invitation.InviteeEmail)
+	email := models.NormalizeEmail(link.email)
 	if err = s.admit(ctx, email, plaintext); err != nil {
 		return nil, err
 	}
@@ -225,13 +229,9 @@ func (s *InvitationRegistrationService) Register(
 	if err != nil {
 		return nil, err
 	}
-	log := s.deps.Logger.With("user_id", created.ID, "invitation_id", invitation.ID, "team_id", invitation.TeamID)
+	log := s.deps.Logger.With("user_id", created.ID, "invitation_id", link.id)
 
-	now := s.now()
-	member := &models.TeamMember{
-		TeamID: invitation.TeamID, UserID: created.ID, Role: invitation.Role, CreatedAt: now, UpdatedAt: now,
-	}
-	acceptErr := s.deps.Invitations.Accept(ctx, invitation.ID, member)
+	acceptErr := link.accept(ctx, created.ID)
 
 	// The stored row, not the struct that was inserted: provisioning gave it a
 	// workspace, and the caller mints the session from its epoch.
@@ -255,18 +255,19 @@ func (s *InvitationRegistrationService) Register(
 		return nil, ErrInvitationAccountExists
 	}
 
-	result := &InvitationRegistration{User: user, TeamID: invitation.TeamID}
+	result := &InvitationRegistration{User: user, TeamID: link.teamID, OrganizationID: link.organizationID}
+	if result.TeamID == "" && user.DefaultTeamID != nil {
+		result.TeamID = *user.DefaultTeamID
+	}
 	if acceptErr != nil {
 		// The account stands. Someone revoking the invitation at this moment,
 		// or a storage failure, must not undo a registration that succeeded.
 		log.With("error", acceptErr.Error()).
-			Error("Account registered through an invitation, but joining the team failed; the invitation is still pending")
+			Error("Account registered through an invitation, but joining failed; the invitation is still pending")
 		return result, nil
 	}
 	result.InvitationAccepted = true
-	log.Info("Account registered through an invitation and joined the team")
-	// The registration route is public: the new account is the actor.
-	audit.SafeRecord(ctx, s.deps.Audit, invitationEvent(user.ID, invitation, "", models.AuditOpTeamInviteAccepted))
+	log.Info("Account registered through an invitation and joined")
 	return result, nil
 }
 

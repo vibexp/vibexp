@@ -143,11 +143,15 @@ func (h *invitationRegistrationStrictServer) PreviewInvitation(
 
 	resp := invitationgen.InvitationPreview{
 		TeamName:             preview.TeamName,
+		TeamNames:            append([]string{}, preview.TeamNames...),
 		Email:                openapi_types.Email(preview.Email),
 		Role:                 invitationgen.InvitationPreviewRole(preview.Role),
 		ExpiresAt:            preview.ExpiresAt,
 		AccountExists:        preview.AccountExists,
 		PasswordRegistration: preview.PasswordRegistration,
+	}
+	if preview.OrganizationName != "" {
+		resp.OrganizationName = &preview.OrganizationName
 	}
 	if preview.InviterName != "" {
 		resp.InviterName = &preview.InviterName
@@ -203,14 +207,30 @@ func (h *invitationRegistrationStrictServer) RegisterWithInvitation(
 			Error("Invitation registration produced a team id that is not a UUID")
 		return nil, apierrors.NewInternalError(invitationFailedDetail)
 	}
+	organizationID, err := optionalUUID(result.OrganizationID)
+	if err != nil {
+		h.s.logger.With("handler", invitationRegistrationHandler, "error", err.Error()).
+			Error("Invitation registration produced an organization id that is not a UUID")
+		return nil, apierrors.NewInternalError(invitationFailedDetail)
+	}
 	return invitationgen.RegisterWithInvitation200JSONResponse{
 		Body: invitationgen.InvitationRegistration{
 			User:               toGenInvitationUser(result.User),
 			TeamId:             teamID,
+			OrganizationId:     organizationID,
 			InvitationAccepted: result.InvitationAccepted,
 		},
 		Headers: invitationgen.RegisterWithInvitation200ResponseHeaders{SetCookie: &setCookie},
 	}, nil
+}
+
+// optionalUUID parses id, or returns nil when it is empty.
+func optionalUUID(id string) (*uuid.UUID, error) {
+	if id == "" {
+		return nil, nil
+	}
+	parsed, err := uuid.Parse(id)
+	return &parsed, err
 }
 
 // invitationInvalidProblem is the one 404 for a link that cannot be used.

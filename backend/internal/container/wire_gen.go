@@ -106,7 +106,8 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	organizationRoleService := providers.ProvideOrganizationRoleService(organizationRepository, recorder, logger)
 	instanceAdminResolver := providers.ProvideInstanceAdminResolver(cfg, instanceAdminRepository, instanceProviderAdminRepository, userRepository, recorder, organizationRoleService, logger)
 	accessAllowlistResolver := providers.ProvideAccessAllowlistResolver(instanceAuthAllowlistRepository, instanceAuthSettingsVersionRepository, instanceAdminResolver, logger)
-	registrationGate := providers.ProvideRegistrationGate(authPolicyResolver, teamInvitationRepository, instanceAdminResolver, logger)
+	organizationInvitationRepository := providers.ProvideOrganizationInvitationRepository(db)
+	registrationGate := providers.ProvideRegistrationGate(authPolicyResolver, teamInvitationRepository, organizationInvitationRepository, instanceAdminResolver, logger)
 	signInMethodRepository := providers.ProvideSignInMethodRepository(db)
 	authServiceDeps := providers.AuthServiceDeps{
 		UserRepo:      userRepository,
@@ -321,7 +322,6 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	userPreferencesServiceInterface := providers.ProvideUserPreferencesService(userPreferencesRepository)
 	organizationServiceInterface := providers.ProvideOrganizationService(organizationRepository)
 	organizationMemberServiceInterface := providers.ProvideOrganizationMemberService(organizationRepository, organizationAuthorizationServiceInterface, recorder, logger)
-	organizationInvitationRepository := providers.ProvideOrganizationInvitationRepository(db)
 	organizationInvitationServiceDeps := services.OrganizationInvitationServiceDeps{
 		Invitations:   organizationInvitationRepository,
 		Organizations: organizationRepository,
@@ -418,6 +418,8 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	accountTokenServiceInterface := providers.ProvideAccountTokenService(accountTokenServiceDeps)
 	invitationRegistrationDeps := providers.InvitationRegistrationDeps{
 		Invitations: teamInvitationRepository,
+		OrgInvites:  organizationInvitationRepository,
+		Orgs:        organizationRepository,
 		Teams:       teamRepository,
 		Users:       userRepository,
 		Passwords:   passwordAuthServiceInterface,

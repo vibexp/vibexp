@@ -68,9 +68,9 @@ func (e AdminAuditActorType) Valid() bool {
 // Defines values for AdminAuditOperation.
 const (
 	AdminAuditOperationAdminUserCreated                   AdminAuditOperation = "organization.invite.sent"
-	AdminAuditOperationAdminUserDeleted                   AdminAuditOperation = "admin.user.updated"
-	AdminAuditOperationAdminUserSuspended                 AdminAuditOperation = "instance.settings.updated"
-	AdminAuditOperationAdminUserUnsuspended               AdminAuditOperation = "admin.user.created"
+	AdminAuditOperationAdminUserDeleted                   AdminAuditOperation = "instance.settings.updated"
+	AdminAuditOperationAdminUserSuspended                 AdminAuditOperation = "organization.invite.accepted"
+	AdminAuditOperationAdminUserUnsuspended               AdminAuditOperation = "organization.invite.rejected"
 	AdminAuditOperationAdminUserUpdated                   AdminAuditOperation = "organization.invite.revoked"
 	AdminAuditOperationArtifactCreate                     AdminAuditOperation = "artifact.create"
 	AdminAuditOperationArtifactDelete                     AdminAuditOperation = "artifact.delete"
@@ -78,8 +78,8 @@ const (
 	AdminAuditOperationArtifactMove                       AdminAuditOperation = "artifact.move"
 	AdminAuditOperationArtifactUnlock                     AdminAuditOperation = "artifact.unlock"
 	AdminAuditOperationArtifactUpdate                     AdminAuditOperation = "artifact.update"
-	AdminAuditOperationAuditExport                        AdminAuditOperation = "admin.user.unsuspended"
-	AdminAuditOperationAuditSettingsUpdated               AdminAuditOperation = "admin.user.deleted"
+	AdminAuditOperationAuditExport                        AdminAuditOperation = "admin.user.updated"
+	AdminAuditOperationAuditSettingsUpdated               AdminAuditOperation = "admin.user.suspended"
 	AdminAuditOperationAuthAPIAccessRevoked               AdminAuditOperation = "auth.api_access.revoked"
 	AdminAuditOperationAuthAPIKeyCreated                  AdminAuditOperation = "auth.api_key.created"
 	AdminAuditOperationAuthAPIKeyRevoked                  AdminAuditOperation = "auth.api_key.revoked"
@@ -102,7 +102,7 @@ const (
 	AdminAuditOperationAuthSessionEndedByProvider         AdminAuditOperation = "auth.session.ended_by_provider"
 	AdminAuditOperationAuthSessionsRevoked                AdminAuditOperation = "auth.sessions.revoked"
 	AdminAuditOperationAuthSetupSessionStarted            AdminAuditOperation = "auth.setup_session.started"
-	AdminAuditOperationAuthzDenied                        AdminAuditOperation = "admin.user.suspended"
+	AdminAuditOperationAuthzDenied                        AdminAuditOperation = "admin.user.created"
 	AdminAuditOperationBlueprintCreate                    AdminAuditOperation = "blueprint.create"
 	AdminAuditOperationBlueprintDelete                    AdminAuditOperation = "blueprint.delete"
 	AdminAuditOperationBlueprintLock                      AdminAuditOperation = "blueprint.lock"
@@ -143,6 +143,8 @@ const (
 	AdminAuditOperationTeamOwnershipTransferred           AdminAuditOperation = "team.ownership.transferred"
 	AdminAuditOperationTeamSettingsUpdated                AdminAuditOperation = "team.settings.updated"
 	AdminAuditOperationTeamUpdated                        AdminAuditOperation = "team.updated"
+	AdminUserDeleted                                      AdminAuditOperation = "admin.user.deleted"
+	AdminUserUnsuspended                                  AdminAuditOperation = "admin.user.unsuspended"
 	AuditExport                                           AdminAuditOperation = "audit.export"
 	AuditSettingsUpdated                                  AdminAuditOperation = "audit.settings.updated"
 	AuthzDenied                                           AdminAuditOperation = "authz.denied"
@@ -302,6 +304,10 @@ func (e AdminAuditOperation) Valid() bool {
 	case AdminAuditOperationTeamSettingsUpdated:
 		return true
 	case AdminAuditOperationTeamUpdated:
+		return true
+	case AdminUserDeleted:
+		return true
+	case AdminUserUnsuspended:
 		return true
 	case AuditExport:
 		return true

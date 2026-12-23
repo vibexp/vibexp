@@ -24,6 +24,66 @@ func (_m *MockOrganizationInvitationRepository) EXPECT() *MockOrganizationInvita
 	return &MockOrganizationInvitationRepository_Expecter{mock: &_m.Mock}
 }
 
+// Accept provides a mock function with given fields: ctx, invitation, userID
+func (_m *MockOrganizationInvitationRepository) Accept(ctx context.Context, invitation *models.OrganizationInvitation, userID string) (*models.OrganizationInvitationAcceptance, error) {
+	ret := _m.Called(ctx, invitation, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Accept")
+	}
+
+	var r0 *models.OrganizationInvitationAcceptance
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, *models.OrganizationInvitation, string) (*models.OrganizationInvitationAcceptance, error)); ok {
+		return rf(ctx, invitation, userID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, *models.OrganizationInvitation, string) *models.OrganizationInvitationAcceptance); ok {
+		r0 = rf(ctx, invitation, userID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.OrganizationInvitationAcceptance)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, *models.OrganizationInvitation, string) error); ok {
+		r1 = rf(ctx, invitation, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationInvitationRepository_Accept_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Accept'
+type MockOrganizationInvitationRepository_Accept_Call struct {
+	*mock.Call
+}
+
+// Accept is a helper method to define mock.On call
+//   - ctx context.Context
+//   - invitation *models.OrganizationInvitation
+//   - userID string
+func (_e *MockOrganizationInvitationRepository_Expecter) Accept(ctx interface{}, invitation interface{}, userID interface{}) *MockOrganizationInvitationRepository_Accept_Call {
+	return &MockOrganizationInvitationRepository_Accept_Call{Call: _e.mock.On("Accept", ctx, invitation, userID)}
+}
+
+func (_c *MockOrganizationInvitationRepository_Accept_Call) Run(run func(ctx context.Context, invitation *models.OrganizationInvitation, userID string)) *MockOrganizationInvitationRepository_Accept_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(*models.OrganizationInvitation), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationInvitationRepository_Accept_Call) Return(_a0 *models.OrganizationInvitationAcceptance, _a1 error) *MockOrganizationInvitationRepository_Accept_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationInvitationRepository_Accept_Call) RunAndReturn(run func(context.Context, *models.OrganizationInvitation, string) (*models.OrganizationInvitationAcceptance, error)) *MockOrganizationInvitationRepository_Accept_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateBatch provides a mock function with given fields: ctx, organizationID, invitations
 func (_m *MockOrganizationInvitationRepository) CreateBatch(ctx context.Context, organizationID string, invitations []*models.OrganizationInvitation) ([]*models.OrganizationInvitation, []*models.OrganizationInvitation, error) {
 	ret := _m.Called(ctx, organizationID, invitations)
@@ -214,6 +274,65 @@ func (_c *MockOrganizationInvitationRepository_GetPending_Call) RunAndReturn(run
 	return _c
 }
 
+// GetUsableByToken provides a mock function with given fields: ctx, token
+func (_m *MockOrganizationInvitationRepository) GetUsableByToken(ctx context.Context, token string) (*models.OrganizationInvitation, error) {
+	ret := _m.Called(ctx, token)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetUsableByToken")
+	}
+
+	var r0 *models.OrganizationInvitation
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.OrganizationInvitation, error)); ok {
+		return rf(ctx, token)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.OrganizationInvitation); ok {
+		r0 = rf(ctx, token)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.OrganizationInvitation)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, token)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationInvitationRepository_GetUsableByToken_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetUsableByToken'
+type MockOrganizationInvitationRepository_GetUsableByToken_Call struct {
+	*mock.Call
+}
+
+// GetUsableByToken is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+func (_e *MockOrganizationInvitationRepository_Expecter) GetUsableByToken(ctx interface{}, token interface{}) *MockOrganizationInvitationRepository_GetUsableByToken_Call {
+	return &MockOrganizationInvitationRepository_GetUsableByToken_Call{Call: _e.mock.On("GetUsableByToken", ctx, token)}
+}
+
+func (_c *MockOrganizationInvitationRepository_GetUsableByToken_Call) Run(run func(ctx context.Context, token string)) *MockOrganizationInvitationRepository_GetUsableByToken_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationInvitationRepository_GetUsableByToken_Call) Return(_a0 *models.OrganizationInvitation, _a1 error) *MockOrganizationInvitationRepository_GetUsableByToken_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationInvitationRepository_GetUsableByToken_Call) RunAndReturn(run func(context.Context, string) (*models.OrganizationInvitation, error)) *MockOrganizationInvitationRepository_GetUsableByToken_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListPending provides a mock function with given fields: ctx, organizationID, limit, offset
 func (_m *MockOrganizationInvitationRepository) ListPending(ctx context.Context, organizationID string, limit int, offset int) ([]models.OrganizationInvitation, int, error) {
 	ret := _m.Called(ctx, organizationID, limit, offset)
@@ -278,6 +397,112 @@ func (_c *MockOrganizationInvitationRepository_ListPending_Call) Return(_a0 []mo
 }
 
 func (_c *MockOrganizationInvitationRepository_ListPending_Call) RunAndReturn(run func(context.Context, string, int, int) ([]models.OrganizationInvitation, int, error)) *MockOrganizationInvitationRepository_ListPending_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListUsableByEmail provides a mock function with given fields: ctx, email
+func (_m *MockOrganizationInvitationRepository) ListUsableByEmail(ctx context.Context, email string) ([]models.OrganizationInvitation, error) {
+	ret := _m.Called(ctx, email)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListUsableByEmail")
+	}
+
+	var r0 []models.OrganizationInvitation
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) ([]models.OrganizationInvitation, error)); ok {
+		return rf(ctx, email)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) []models.OrganizationInvitation); ok {
+		r0 = rf(ctx, email)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.OrganizationInvitation)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, email)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationInvitationRepository_ListUsableByEmail_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListUsableByEmail'
+type MockOrganizationInvitationRepository_ListUsableByEmail_Call struct {
+	*mock.Call
+}
+
+// ListUsableByEmail is a helper method to define mock.On call
+//   - ctx context.Context
+//   - email string
+func (_e *MockOrganizationInvitationRepository_Expecter) ListUsableByEmail(ctx interface{}, email interface{}) *MockOrganizationInvitationRepository_ListUsableByEmail_Call {
+	return &MockOrganizationInvitationRepository_ListUsableByEmail_Call{Call: _e.mock.On("ListUsableByEmail", ctx, email)}
+}
+
+func (_c *MockOrganizationInvitationRepository_ListUsableByEmail_Call) Run(run func(ctx context.Context, email string)) *MockOrganizationInvitationRepository_ListUsableByEmail_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationInvitationRepository_ListUsableByEmail_Call) Return(_a0 []models.OrganizationInvitation, _a1 error) *MockOrganizationInvitationRepository_ListUsableByEmail_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationInvitationRepository_ListUsableByEmail_Call) RunAndReturn(run func(context.Context, string) ([]models.OrganizationInvitation, error)) *MockOrganizationInvitationRepository_ListUsableByEmail_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Reject provides a mock function with given fields: ctx, invitationID
+func (_m *MockOrganizationInvitationRepository) Reject(ctx context.Context, invitationID string) error {
+	ret := _m.Called(ctx, invitationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Reject")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) error); ok {
+		r0 = rf(ctx, invitationID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockOrganizationInvitationRepository_Reject_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Reject'
+type MockOrganizationInvitationRepository_Reject_Call struct {
+	*mock.Call
+}
+
+// Reject is a helper method to define mock.On call
+//   - ctx context.Context
+//   - invitationID string
+func (_e *MockOrganizationInvitationRepository_Expecter) Reject(ctx interface{}, invitationID interface{}) *MockOrganizationInvitationRepository_Reject_Call {
+	return &MockOrganizationInvitationRepository_Reject_Call{Call: _e.mock.On("Reject", ctx, invitationID)}
+}
+
+func (_c *MockOrganizationInvitationRepository_Reject_Call) Run(run func(ctx context.Context, invitationID string)) *MockOrganizationInvitationRepository_Reject_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationInvitationRepository_Reject_Call) Return(_a0 error) *MockOrganizationInvitationRepository_Reject_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockOrganizationInvitationRepository_Reject_Call) RunAndReturn(run func(context.Context, string) error) *MockOrganizationInvitationRepository_Reject_Call {
 	_c.Call.Return(run)
 	return _c
 }

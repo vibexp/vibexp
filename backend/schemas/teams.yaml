@@ -356,11 +356,14 @@ SendInvitationsRequest:
 
 AcceptInvitationResponse:
   type: object
-  description: Response after successfully accepting a team invitation
+  description: Response after successfully accepting a team or organization invitation
   properties:
     team_id:
       type: string
       format: uuid
+      description: |
+        The team to take the person to: the one they were invited to, or for an
+        organization invitation the first assigned team, else their own default team.
       example: "550e8400-e29b-41d4-a716-446655440000"
     team_name:
       type: string
@@ -368,6 +371,19 @@ AcceptInvitationResponse:
     message:
       type: string
       example: "Successfully joined team Engineering Team"
+    organization_id:
+      type: string
+      format: uuid
+      description: The organization joined. Only set for an organization invitation.
+    organization_name:
+      type: string
+      description: Name of the organization. Only set for an organization invitation.
+      example: "Acme"
+    teams:
+      type: array
+      description: The teams joined through an organization invitation, in order. Omitted when there are none.
+      items:
+        $ref: '../openapi.yaml#/components/schemas/InvitationTeam'
   required:
     - team_id
     - team_name

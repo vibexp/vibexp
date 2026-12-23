@@ -72,11 +72,13 @@ func ProvideAuthService(deps AuthServiceDeps) services.AuthServiceInterface {
 func ProvideRegistrationGate(
 	policy services.AuthPolicyResolver,
 	invitations repositories.TeamInvitationRepository,
+	organizationInvitations repositories.OrganizationInvitationRepository,
 	rootAdmins services.InstanceAdminResolver,
 	logger *slog.Logger,
 ) services.RegistrationGate {
 	return services.NewRegistrationGate(services.RegistrationGateDeps{
-		Policy: policy, Invitations: invitations, RootAdmins: rootAdmins, Logger: logger,
+		Policy: policy, Invitations: invitations, OrganizationInvitations: organizationInvitations,
+		RootAdmins: rootAdmins, Logger: logger,
 	})
 }
 
@@ -1180,6 +1182,8 @@ func ProvideAccountTokenService(deps AccountTokenServiceDeps) services.AccountTo
 // container ProviderSet).
 type InvitationRegistrationDeps struct {
 	Invitations repositories.TeamInvitationRepository
+	OrgInvites  repositories.OrganizationInvitationRepository
+	Orgs        repositories.OrganizationRepository
 	Teams       repositories.TeamRepository
 	Users       repositories.UserRepository
 	Passwords   services.PasswordAuthServiceInterface
@@ -1200,7 +1204,7 @@ func ProvideInvitationRegistrationService(
 	deps InvitationRegistrationDeps,
 ) services.InvitationRegistrationServiceInterface {
 	return services.NewInvitationRegistrationService(services.InvitationRegistrationDeps{
-		Invitations: deps.Invitations,
+		Invitations: deps.Invitations, OrganizationInvitations: deps.OrgInvites, Organizations: deps.Orgs,
 		Teams:       deps.Teams,
 		Users:       deps.Users,
 		Passwords:   deps.Passwords,

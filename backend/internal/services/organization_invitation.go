@@ -68,9 +68,12 @@ type OrganizationInviteResult struct {
 }
 
 // OrganizationInvitationServiceInterface manages invitations to an organization
-// (#1740). Every method needs org.member.invite and returns
-// ErrOrganizationNotFound for a caller who is not a member.
+// (#1740) and lets the invited person use them (#1741).
 type OrganizationInvitationServiceInterface interface {
+	OrganizationInvitationLinks
+	// The methods below need org.member.invite and return
+	// ErrOrganizationNotFound for a caller who is not a member.
+
 	// Invite creates one invitation per address and emails it. Either the whole
 	// batch is admissible or nothing is created: it returns
 	// *InviteesNotAllowedError, *OrganizationMembersExistError or
@@ -172,14 +175,14 @@ func (s *OrganizationInvitationService) validate(
 	if err := s.checkInvitees(ctx, organizationID, emails); err != nil {
 		return nil, err
 	}
-	names, invalid, err := s.assignedTeams(ctx, organizationID, assignments)
+	teams, invalid, err := assignedTeams(ctx, s.deps.Teams, organizationID, assignments)
 	if err != nil {
 		return nil, err
 	}
 	if len(invalid) > 0 {
 		return nil, &InvalidTeamAssignmentsError{TeamIDs: invalid}
 	}
-	return names, nil
+	return invitationTeamNames(teams), nil
 }
 
 // checkInvitees returns *InviteesNotAllowedError or *OrganizationMembersExistError
@@ -225,12 +228,13 @@ func (s *OrganizationInvitationService) isMember(ctx context.Context, organizati
 	return err == nil, err
 }
 
-// assignedTeams returns the names of the usable teams and the ids of the others.
-func (s *OrganizationInvitationService) assignedTeams(
-	ctx context.Context, organizationID string, assignments []models.OrganizationTeamAssignment,
-) (names, invalid []string, err error) {
+// assignedTeams returns the usable teams, in order, and the ids of the others.
+func assignedTeams(
+	ctx context.Context, repo repositories.TeamRepository, organizationID string,
+	assignments []models.OrganizationTeamAssignment,
+) (teams []models.OrganizationInvitationTeam, invalid []string, err error) {
 	for _, assignment := range assignments {
-		team, err := s.deps.Teams.GetByID(ctx, assignment.TeamID)
+		team, err := repo.GetByID(ctx, assignment.TeamID)
 		switch {
 		case errors.Is(err, repositories.ErrTeamNotFound):
 			invalid = append(invalid, assignment.TeamID)
@@ -239,10 +243,21 @@ func (s *OrganizationInvitationService) assignedTeams(
 		case team.OrganizationID != organizationID || team.IsPersonal:
 			invalid = append(invalid, assignment.TeamID)
 		default:
-			names = append(names, team.Name)
+			teams = append(teams, models.OrganizationInvitationTeam{ID: team.ID, Name: team.Name})
 		}
 	}
-	return names, invalid, nil
+	return teams, invalid, nil
+}
+
+func invitationTeamNames(teams []models.OrganizationInvitationTeam) []string {
+	if len(teams) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(teams))
+	for _, team := range teams {
+		names = append(names, team.Name)
+	}
+	return names
 }
 
 // ListPending implements OrganizationInvitationServiceInterface.
@@ -296,11 +311,12 @@ func (s *OrganizationInvitationService) Resend(
 	}
 	s.record(ctx, userID, invitation, models.AuditOpOrganizationInviteSent, organizationInviteTriggerResend)
 	// A team deleted since the invitation was made is left out of the email.
-	teamNames, _, err := s.assignedTeams(ctx, organizationID, invitation.TeamAssignments)
+	teams, _, err := assignedTeams(ctx, s.deps.Teams, organizationID, invitation.TeamAssignments)
 	if err != nil {
 		s.deps.Logger.Warn("Resending an invitation without its team names", "invitation_id", invitation.ID, "error", err)
 	}
-	s.send(ctx, invitation, organization.Name, inviterDisplayName(ctx, s.deps.Users, s.deps.Logger, userID), teamNames)
+	s.send(ctx, invitation, organization.Name, inviterDisplayName(ctx, s.deps.Users, s.deps.Logger, userID),
+		invitationTeamNames(teams))
 	return invitation, nil
 }
 
@@ -322,6 +338,12 @@ func (s *OrganizationInvitationService) record(
 	ctx context.Context, actorID string, invitation *models.OrganizationInvitation,
 	op models.AuditOperation, trigger string,
 ) {
+	audit.SafeRecord(ctx, s.deps.Audit, organizationInvitationEvent(actorID, invitation, op, trigger))
+}
+
+func organizationInvitationEvent(
+	actorID string, invitation *models.OrganizationInvitation, op models.AuditOperation, trigger string,
+) audit.Event {
 	teamIDs := make([]string, 0, len(invitation.TeamAssignments))
 	for _, assignment := range invitation.TeamAssignments {
 		teamIDs = append(teamIDs, assignment.TeamID)
@@ -332,11 +354,11 @@ func (s *OrganizationInvitationService) record(
 	if trigger != "" {
 		metadata[auditMetaTrigger] = trigger
 	}
-	audit.SafeRecord(ctx, s.deps.Audit, audit.Event{
+	return audit.Event{
 		Operation: op, Actor: auditActorID(actorID), OrganizationID: invitation.OrganizationID,
 		ResourceType: models.AuditResourceTypeOrganizationInvitation,
 		ResourceID:   invitation.ID, ResourceName: invitation.InviteeEmail, Metadata: metadata,
-	})
+	}
 }
 
 func notCreated(emails []string, created []*models.OrganizationInvitation) []string {

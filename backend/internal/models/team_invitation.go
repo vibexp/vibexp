@@ -74,6 +74,16 @@ type InvitationResponse struct {
 	ExpiresAt    string       `json:"expires_at"`
 	CreatedAt    string       `json:"created_at"`
 	InvitedBy    *InviterInfo `json:"invited_by,omitempty"`
+	// The rest is set for an organization invitation only.
+	OrganizationID   string           `json:"organization_id,omitempty"`
+	OrganizationName string           `json:"organization_name,omitempty"`
+	Teams            []InvitationTeam `json:"teams,omitempty"`
+}
+
+// InvitationTeam is a team an organization invitation assigns.
+type InvitationTeam struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // PendingInvitationsListResponse represents the response for listing pending invitations
@@ -94,4 +104,8 @@ type AcceptInvitationResponse struct {
 	TeamID   string `json:"team_id"`
 	TeamName string `json:"team_name"`
 	Message  string `json:"message"`
+	// The rest is set for an organization invitation only.
+	OrganizationID   string           `json:"organization_id,omitempty"`
+	OrganizationName string           `json:"organization_name,omitempty"`
+	Teams            []InvitationTeam `json:"teams,omitempty"`
 }

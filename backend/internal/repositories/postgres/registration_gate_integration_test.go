@@ -34,10 +34,11 @@ func (inviteOnlyPolicy) Policy(context.Context) (models.InstanceAuthPolicy, erro
 func newInviteOnlyAuthService() *services.AuthService {
 	logger := slog.New(slog.DiscardHandler)
 	gate := services.NewRegistrationGate(services.RegistrationGateDeps{
-		Policy:      inviteOnlyPolicy{},
-		Invitations: NewTeamInvitationRepository(integrationDB),
-		RootAdmins:  services.NewInstanceAdminService([]string{gateTestRootAdmin}, nil, nil, logger),
-		Logger:      logger,
+		Policy:                  inviteOnlyPolicy{},
+		Invitations:             NewTeamInvitationRepository(integrationDB),
+		OrganizationInvitations: NewOrganizationInvitationRepository(integrationDB),
+		RootAdmins:              services.NewInstanceAdminService([]string{gateTestRootAdmin}, nil, nil, logger),
+		Logger:                  logger,
 	})
 	return services.NewAuthService(
 		NewUserRepository(integrationDB), NewUserIdentityRepository(integrationDB),

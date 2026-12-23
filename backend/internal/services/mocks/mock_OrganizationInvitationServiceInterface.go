@@ -24,6 +24,66 @@ func (_m *MockOrganizationInvitationServiceInterface) EXPECT() *MockOrganization
 	return &MockOrganizationInvitationServiceInterface_Expecter{mock: &_m.Mock}
 }
 
+// Accept provides a mock function with given fields: ctx, userID, token
+func (_m *MockOrganizationInvitationServiceInterface) Accept(ctx context.Context, userID string, token string) (*services.OrganizationInvitationJoin, error) {
+	ret := _m.Called(ctx, userID, token)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Accept")
+	}
+
+	var r0 *services.OrganizationInvitationJoin
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*services.OrganizationInvitationJoin, error)); ok {
+		return rf(ctx, userID, token)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *services.OrganizationInvitationJoin); ok {
+		r0 = rf(ctx, userID, token)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*services.OrganizationInvitationJoin)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, userID, token)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationInvitationServiceInterface_Accept_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Accept'
+type MockOrganizationInvitationServiceInterface_Accept_Call struct {
+	*mock.Call
+}
+
+// Accept is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - token string
+func (_e *MockOrganizationInvitationServiceInterface_Expecter) Accept(ctx interface{}, userID interface{}, token interface{}) *MockOrganizationInvitationServiceInterface_Accept_Call {
+	return &MockOrganizationInvitationServiceInterface_Accept_Call{Call: _e.mock.On("Accept", ctx, userID, token)}
+}
+
+func (_c *MockOrganizationInvitationServiceInterface_Accept_Call) Run(run func(ctx context.Context, userID string, token string)) *MockOrganizationInvitationServiceInterface_Accept_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationInvitationServiceInterface_Accept_Call) Return(_a0 *services.OrganizationInvitationJoin, _a1 error) *MockOrganizationInvitationServiceInterface_Accept_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationInvitationServiceInterface_Accept_Call) RunAndReturn(run func(context.Context, string, string) (*services.OrganizationInvitationJoin, error)) *MockOrganizationInvitationServiceInterface_Accept_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Invite provides a mock function with given fields: ctx, userID, organizationID, req
 func (_m *MockOrganizationInvitationServiceInterface) Invite(ctx context.Context, userID string, organizationID string, req services.OrganizationInviteRequest) (*services.OrganizationInviteResult, error) {
 	ret := _m.Called(ctx, userID, organizationID, req)
@@ -81,6 +141,65 @@ func (_c *MockOrganizationInvitationServiceInterface_Invite_Call) Return(_a0 *se
 }
 
 func (_c *MockOrganizationInvitationServiceInterface_Invite_Call) RunAndReturn(run func(context.Context, string, string, services.OrganizationInviteRequest) (*services.OrganizationInviteResult, error)) *MockOrganizationInvitationServiceInterface_Invite_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListForInvitee provides a mock function with given fields: ctx, user
+func (_m *MockOrganizationInvitationServiceInterface) ListForInvitee(ctx context.Context, user *models.User) ([]services.OrganizationInvitationDetails, error) {
+	ret := _m.Called(ctx, user)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListForInvitee")
+	}
+
+	var r0 []services.OrganizationInvitationDetails
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, *models.User) ([]services.OrganizationInvitationDetails, error)); ok {
+		return rf(ctx, user)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, *models.User) []services.OrganizationInvitationDetails); ok {
+		r0 = rf(ctx, user)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]services.OrganizationInvitationDetails)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, *models.User) error); ok {
+		r1 = rf(ctx, user)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationInvitationServiceInterface_ListForInvitee_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListForInvitee'
+type MockOrganizationInvitationServiceInterface_ListForInvitee_Call struct {
+	*mock.Call
+}
+
+// ListForInvitee is a helper method to define mock.On call
+//   - ctx context.Context
+//   - user *models.User
+func (_e *MockOrganizationInvitationServiceInterface_Expecter) ListForInvitee(ctx interface{}, user interface{}) *MockOrganizationInvitationServiceInterface_ListForInvitee_Call {
+	return &MockOrganizationInvitationServiceInterface_ListForInvitee_Call{Call: _e.mock.On("ListForInvitee", ctx, user)}
+}
+
+func (_c *MockOrganizationInvitationServiceInterface_ListForInvitee_Call) Run(run func(ctx context.Context, user *models.User)) *MockOrganizationInvitationServiceInterface_ListForInvitee_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(*models.User))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationInvitationServiceInterface_ListForInvitee_Call) Return(_a0 []services.OrganizationInvitationDetails, _a1 error) *MockOrganizationInvitationServiceInterface_ListForInvitee_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationInvitationServiceInterface_ListForInvitee_Call) RunAndReturn(run func(context.Context, *models.User) ([]services.OrganizationInvitationDetails, error)) *MockOrganizationInvitationServiceInterface_ListForInvitee_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -150,6 +269,54 @@ func (_c *MockOrganizationInvitationServiceInterface_ListPending_Call) Return(_a
 }
 
 func (_c *MockOrganizationInvitationServiceInterface_ListPending_Call) RunAndReturn(run func(context.Context, string, string, int, int) ([]models.OrganizationInvitation, int, error)) *MockOrganizationInvitationServiceInterface_ListPending_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Reject provides a mock function with given fields: ctx, userID, token
+func (_m *MockOrganizationInvitationServiceInterface) Reject(ctx context.Context, userID string, token string) error {
+	ret := _m.Called(ctx, userID, token)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Reject")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = rf(ctx, userID, token)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockOrganizationInvitationServiceInterface_Reject_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Reject'
+type MockOrganizationInvitationServiceInterface_Reject_Call struct {
+	*mock.Call
+}
+
+// Reject is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - token string
+func (_e *MockOrganizationInvitationServiceInterface_Expecter) Reject(ctx interface{}, userID interface{}, token interface{}) *MockOrganizationInvitationServiceInterface_Reject_Call {
+	return &MockOrganizationInvitationServiceInterface_Reject_Call{Call: _e.mock.On("Reject", ctx, userID, token)}
+}
+
+func (_c *MockOrganizationInvitationServiceInterface_Reject_Call) Run(run func(ctx context.Context, userID string, token string)) *MockOrganizationInvitationServiceInterface_Reject_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationInvitationServiceInterface_Reject_Call) Return(_a0 error) *MockOrganizationInvitationServiceInterface_Reject_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockOrganizationInvitationServiceInterface_Reject_Call) RunAndReturn(run func(context.Context, string, string) error) *MockOrganizationInvitationServiceInterface_Reject_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -260,6 +427,65 @@ func (_c *MockOrganizationInvitationServiceInterface_Revoke_Call) Return(_a0 err
 }
 
 func (_c *MockOrganizationInvitationServiceInterface_Revoke_Call) RunAndReturn(run func(context.Context, string, string, string) error) *MockOrganizationInvitationServiceInterface_Revoke_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// View provides a mock function with given fields: ctx, token
+func (_m *MockOrganizationInvitationServiceInterface) View(ctx context.Context, token string) (*services.OrganizationInvitationDetails, error) {
+	ret := _m.Called(ctx, token)
+
+	if len(ret) == 0 {
+		panic("no return value specified for View")
+	}
+
+	var r0 *services.OrganizationInvitationDetails
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*services.OrganizationInvitationDetails, error)); ok {
+		return rf(ctx, token)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) *services.OrganizationInvitationDetails); ok {
+		r0 = rf(ctx, token)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*services.OrganizationInvitationDetails)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, token)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationInvitationServiceInterface_View_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'View'
+type MockOrganizationInvitationServiceInterface_View_Call struct {
+	*mock.Call
+}
+
+// View is a helper method to define mock.On call
+//   - ctx context.Context
+//   - token string
+func (_e *MockOrganizationInvitationServiceInterface_Expecter) View(ctx interface{}, token interface{}) *MockOrganizationInvitationServiceInterface_View_Call {
+	return &MockOrganizationInvitationServiceInterface_View_Call{Call: _e.mock.On("View", ctx, token)}
+}
+
+func (_c *MockOrganizationInvitationServiceInterface_View_Call) Run(run func(ctx context.Context, token string)) *MockOrganizationInvitationServiceInterface_View_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationInvitationServiceInterface_View_Call) Return(_a0 *services.OrganizationInvitationDetails, _a1 error) *MockOrganizationInvitationServiceInterface_View_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationInvitationServiceInterface_View_Call) RunAndReturn(run func(context.Context, string) (*services.OrganizationInvitationDetails, error)) *MockOrganizationInvitationServiceInterface_View_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -95,7 +95,9 @@ func newInvitationRegistrationStack(t *testing.T, allowlist services.AccessAllow
 	stack.teamID, stack.ownerID = gateTeam(t)
 	stack.svc = services.NewInvitationRegistrationService(services.InvitationRegistrationDeps{
 		Invitations: NewTeamInvitationRepository(integrationDB), Teams: NewTeamRepository(integrationDB),
-		Users: users, Passwords: passwords, Policy: invitedOnlyPasswordPolicy{}, Allowlist: allowlist,
+		OrganizationInvitations: NewOrganizationInvitationRepository(integrationDB),
+		Organizations:           NewOrganizationRepository(integrationDB),
+		Users:                   users, Passwords: passwords, Policy: invitedOnlyPasswordPolicy{}, Allowlist: allowlist,
 		IsRootAdmin: func(email string) bool { return email == invitationRootAdmin },
 		Events:      stack.events, Logger: logger,
 	})
@@ -354,4 +356,84 @@ func TestIntegrationUser_CreateWithCredential(t *testing.T) {
 		_, err := NewUserCredentialRepository(integrationDB).Get(ctx, plain.ID)
 		require.ErrorIs(t, err, repositories.ErrUserCredentialNotFound)
 	})
+}
+
+// A new person with only an organization invitation, on an invite-only
+// instance: the organization role, every assigned team, and the link spent.
+func TestIntegrationInvitationRegistration_JoinsTheOrganizationAndTeams(t *testing.T) {
+	ctx := context.Background()
+	stack := newInvitationRegistrationStack(t, openAllowlist{})
+	org, err := NewOrganizationRepository(integrationDB).GetDefault(ctx)
+	require.NoError(t, err)
+	invites := NewOrganizationInvitationRepository(integrationDB)
+	created, _, err := invites.CreateBatch(ctx, org.ID, []*models.OrganizationInvitation{{
+		InviterID: stack.ownerID, InviteeEmail: "grace@integration.test", Role: models.OrganizationRoleAdmin,
+		TeamAssignments: []models.OrganizationTeamAssignment{{TeamID: stack.teamID, Role: models.TeamMemberRoleMember}},
+		Token:           uuid.NewString(), ExpiresAt: time.Now().Add(time.Hour),
+	}})
+	require.NoError(t, err)
+	token := created[0].Token
+
+	preview, err := stack.svc.Preview(ctx, token)
+	require.NoError(t, err)
+	assert.Equal(t, org.Name, preview.OrganizationName)
+	assert.Len(t, preview.TeamNames, 1)
+	assert.True(t, preview.PasswordRegistration)
+
+	gate := services.NewRegistrationGate(services.RegistrationGateDeps{
+		Policy: invitedOnlyPasswordPolicy{}, Invitations: NewTeamInvitationRepository(integrationDB),
+		OrganizationInvitations: invites,
+		RootAdmins:              services.NewInstanceAdminService(nil, nil, nil, slog.New(slog.DiscardHandler)),
+		Logger:                  slog.New(slog.DiscardHandler),
+	})
+	require.NoError(t, gate.AllowNewAccount(ctx, "grace@integration.test", true), "a provider sign-up is admitted as well")
+
+	result, err := stack.svc.Register(ctx, token, invitedPassphrase, "Grace")
+
+	require.NoError(t, err)
+	assert.True(t, result.InvitationAccepted)
+	assert.Equal(t, stack.teamID, result.TeamID)
+	assert.Equal(t, org.ID, result.OrganizationID)
+	member, err := NewOrganizationRepository(integrationDB).GetMember(ctx, org.ID, result.User.ID)
+	require.NoError(t, err)
+	assert.Equal(t, models.OrganizationRoleAdmin, member.Role)
+	assert.Equal(t, 1, stack.count("SELECT count(*) FROM team_members WHERE team_id = $1 AND user_id = $2 AND role = 'member'",
+		stack.teamID, result.User.ID))
+	assert.Equal(t, 1, stack.events.published, "user.created provisions the private workspace")
+	_, err = stack.svc.Preview(ctx, token)
+	require.ErrorIs(t, err, services.ErrInvitationUnusable)
+	require.ErrorIs(t, gate.AllowNewAccount(ctx, "grace@integration.test", true), services.ErrRegistrationClosed)
+}
+
+// A team admin invites the address of a pending organization admin to their own
+// team, copies that link and registers with it. The account has the address but
+// never proved it, so it must not be shown the organization invitation.
+func TestIntegrationInvitationRegistration_TeamLinkDoesNotRevealOrganizationInvitation(t *testing.T) {
+	ctx := context.Background()
+	stack := newInvitationRegistrationStack(t, openAllowlist{})
+	orgs, invites := NewOrganizationRepository(integrationDB), NewOrganizationInvitationRepository(integrationDB)
+	org, err := orgs.GetDefault(ctx)
+	require.NoError(t, err)
+	_, _, err = invites.CreateBatch(ctx, org.ID, []*models.OrganizationInvitation{{
+		InviterID: stack.ownerID, InviteeEmail: "victim@integration.test", Role: models.OrganizationRoleAdmin,
+		Token: uuid.NewString(), ExpiresAt: time.Now().Add(time.Hour),
+	}})
+	require.NoError(t, err)
+
+	registered, err := stack.svc.Register(ctx, stack.invite("victim@integration.test"), invitedPassphrase, "Attacker")
+	require.NoError(t, err)
+
+	links := services.NewOrganizationInvitationService(services.OrganizationInvitationServiceDeps{
+		Invitations: invites, Organizations: orgs, Teams: NewTeamRepository(integrationDB),
+		Users: NewUserRepository(integrationDB), Logger: slog.New(slog.DiscardHandler),
+	})
+	listed, err := links.ListForInvitee(ctx, registered.User)
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+
+	verified := time.Now()
+	registered.User.EmailVerifiedAt = &verified
+	listed, err = links.ListForInvitee(ctx, registered.User)
+	require.NoError(t, err)
+	assert.Len(t, listed, 1, "the address's proven owner sees it")
 }

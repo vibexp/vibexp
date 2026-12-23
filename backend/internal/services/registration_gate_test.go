@@ -39,22 +39,25 @@ const gateRootAdmin = "root@corp.example"
 type gateFixture struct {
 	gate        RegistrationGate
 	invitations *repo_mocks.MockTeamInvitationRepository
-	logs        *logtest.Recorder
+	// organizations has no invitation unless a test says so.
+	organizations *repo_mocks.MockOrganizationInvitationRepository
+	logs          *logtest.Recorder
 }
 
 func newGateFixture(t *testing.T, policy stubAuthPolicy) *gateFixture {
 	t.Helper()
 	logger, recorder := logtest.New()
 	invitations := repo_mocks.NewMockTeamInvitationRepository(t)
+	organizations := repo_mocks.NewMockOrganizationInvitationRepository(t)
 	return &gateFixture{
 		gate: NewRegistrationGate(RegistrationGateDeps{
 			Policy:      policy,
-			Invitations: invitations,
-			RootAdmins:  NewInstanceAdminService([]string{gateRootAdmin}, nil, nil, logger),
-			Logger:      logger,
+			Invitations: invitations, OrganizationInvitations: organizations,
+			RootAdmins: NewInstanceAdminService([]string{gateRootAdmin}, nil, nil, logger),
+			Logger:     logger,
 		}),
-		invitations: invitations,
-		logs:        recorder,
+		invitations: invitations, organizations: organizations,
+		logs: recorder,
 	}
 }
 
@@ -121,6 +124,7 @@ func TestRegistrationGate_InviteOnly(t *testing.T) {
 		// also what a revoked, declined, accepted or expired one looks like.
 		f := newGateFixture(t, stubAuthPolicy{mode: models.RegistrationModeInviteOnly})
 		f.invitations.On("GetPendingByEmail", ctx, "stranger@example.com").Return([]models.TeamInvitation{}, nil)
+		f.organizations.On("ListUsableByEmail", ctx, "stranger@example.com").Return([]models.OrganizationInvitation{}, nil)
 
 		err := f.gate.AllowNewAccount(ctx, "stranger@example.com", true)
 
@@ -189,4 +193,25 @@ func TestRegistrationGate_DefaultIsOpen(t *testing.T) {
 
 	require.NotNil(t, svc.registrationGate)
 	require.NoError(t, svc.registrationGate.AllowNewAccount(context.Background(), "anyone@example.com", false))
+}
+
+func TestRegistrationGate_InviteOnlyOrganizationInvitation(t *testing.T) {
+	ctx := context.Background()
+	boom := errors.New("db down")
+	for name, tc := range map[string]struct {
+		pending []models.OrganizationInvitation
+		err     error
+		want    error
+	}{
+		"admits the invited person":                 {pending: []models.OrganizationInvitation{{ID: "inv"}}},
+		"refuses when it cannot be determined, too": {err: boom, want: boom},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newGateFixture(t, stubAuthPolicy{mode: models.RegistrationModeInviteOnly})
+			f.invitations.On("GetPendingByEmail", ctx, "ada@example.com").Return([]models.TeamInvitation{}, nil)
+			f.organizations.On("ListUsableByEmail", ctx, "ada@example.com").Return(tc.pending, tc.err)
+
+			require.ErrorIs(t, f.gate.AllowNewAccount(ctx, "ada@example.com", true), tc.want)
+		})
+	}
 }

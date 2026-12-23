@@ -104,8 +104,8 @@ func TestPreviewInvitation(t *testing.T) {
 		f := newInvRegHandlerFixture(t, false) // works while password login is off
 		expires := time.Date(2026, 10, 21, 9, 0, 0, 0, time.UTC)
 		f.registration.EXPECT().Preview(mock.Anything, invRegTestToken).Return(&services.InvitationPreview{
-			TeamName: "Acme", InviterName: "Ada Lovelace", Email: "grace@example.com",
-			Role: models.TeamMemberRoleAdmin, ExpiresAt: expires, AccountExists: true,
+			TeamName: "Acme", TeamNames: []string{"Acme"}, InviterName: "Ada Lovelace", Email: "grace@example.com",
+			Role: "admin", ExpiresAt: expires, AccountExists: true,
 		}, nil).Once()
 
 		rec := f.send(t, http.MethodGet, invRegPreviewURL, "", "")
@@ -114,7 +114,7 @@ func TestPreviewInvitation(t *testing.T) {
 		var got map[string]any
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 		assert.Equal(t, map[string]any{
-			"team_name": "Acme", "inviter_name": "Ada Lovelace", "email": "grace@example.com", "role": "admin",
+			"team_name": "Acme", "team_names": []any{"Acme"}, "inviter_name": "Ada Lovelace", "email": "grace@example.com", "role": "admin",
 			"expires_at": "2026-10-21T09:00:00Z", "account_exists": true, "password_registration": false,
 		}, got, "no id, no inviter email, no status")
 	})
@@ -122,7 +122,7 @@ func TestPreviewInvitation(t *testing.T) {
 	t.Run("an inviter with no name is null", func(t *testing.T) {
 		f := newInvRegHandlerFixture(t, true)
 		f.registration.EXPECT().Preview(mock.Anything, invRegTestToken).Return(&services.InvitationPreview{
-			TeamName: "Acme", Email: "grace@example.com", Role: models.TeamMemberRoleMember,
+			TeamName: "Acme", Email: "grace@example.com", Role: "member",
 			ExpiresAt: time.Now().Add(time.Hour), PasswordRegistration: true,
 		}, nil).Once()
 
