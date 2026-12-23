@@ -1,5 +1,6 @@
 import { PageHeader } from '@/components/PageHeader'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { hasTeamContentAccess } from '@/hooks/usePermissions'
 import type { Team } from '@/services/teamService'
 
 import { FreshnessAnalytics } from './FreshnessAnalytics'
@@ -23,8 +24,13 @@ import { FreshnessRulesTab } from './FreshnessRulesTab'
  * The tabs are lazy by construction — Radix unmounts inactive `TabsContent`, so
  * the analytics and audit requests only fire once their tab is opened, and the
  * page costs one settings + one rules call on arrival.
+ *
+ * Analytics and Audit read the team's resources, so they are content
+ * (`surface_registry.go`). An organization admin managing a team they are not
+ * in (#1817) gets the Settings tab only.
  */
 export function FreshnessSettings({ team }: Readonly<{ team: Team }>) {
+  const content = hasTeamContentAccess(team)
   return (
     <div className="space-y-6">
       <PageHeader
@@ -35,21 +41,29 @@ export function FreshnessSettings({ team }: Readonly<{ team: Team }>) {
       <Tabs defaultValue="settings" className="space-y-6">
         <TabsList>
           <TabsTrigger value="settings">Settings</TabsTrigger>
-          <TabsTrigger value="analytics">Analytics</TabsTrigger>
-          <TabsTrigger value="audit">Audit</TabsTrigger>
+          {content && (
+            <>
+              <TabsTrigger value="analytics">Analytics</TabsTrigger>
+              <TabsTrigger value="audit">Audit</TabsTrigger>
+            </>
+          )}
         </TabsList>
 
         <TabsContent value="settings">
           <FreshnessRulesTab team={team} />
         </TabsContent>
 
-        <TabsContent value="analytics">
-          <FreshnessAnalytics teamId={team.id} />
-        </TabsContent>
+        {content && (
+          <>
+            <TabsContent value="analytics">
+              <FreshnessAnalytics teamId={team.id} />
+            </TabsContent>
 
-        <TabsContent value="audit">
-          <FreshnessAudit teamId={team.id} />
-        </TabsContent>
+            <TabsContent value="audit">
+              <FreshnessAudit teamId={team.id} />
+            </TabsContent>
+          </>
+        )}
       </Tabs>
     </div>
   )

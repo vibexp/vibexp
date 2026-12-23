@@ -174,7 +174,9 @@ export function TeamScopeHeader({
               <h1 className="truncate text-3xl font-bold tracking-tight">
                 {team.name}
               </h1>
-              {role && (
+              {/* "Managing" stands in for the role a manager would otherwise
+                  show as "Manager": one badge, not two. */}
+              {role && !managing && (
                 <Badge
                   variant="outline"
                   className="text-muted-foreground border-border"

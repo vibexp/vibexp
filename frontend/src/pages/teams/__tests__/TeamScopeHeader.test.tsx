@@ -155,6 +155,8 @@ describe('TeamScopeHeader — identity (#666)', () => {
     expect(screen.getByTestId('team-managing-badge')).toHaveTextContent(
       'Managing'
     )
+    // It replaces the role badge: no "Manager" beside "Managing".
+    expect(screen.queryByText('Manager')).not.toBeInTheDocument()
     // The management controls follow `permissions` as before.
     expect(
       screen.getByRole('button', { name: /edit team/i })

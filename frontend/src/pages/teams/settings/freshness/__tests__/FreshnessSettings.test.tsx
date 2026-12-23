@@ -49,10 +49,10 @@ beforeEach(() => {
   })
 })
 
-const renderPage = () =>
+const renderPage = (pageTeam: Team = team) =>
   render(
     <MemoryRouter>
-      <FreshnessSettings team={team} />
+      <FreshnessSettings team={pageTeam} />
     </MemoryRouter>
   )
 
@@ -113,5 +113,19 @@ describe('FreshnessSettings tab shell', () => {
     await waitFor(() => {
       expect(screen.getByTestId('audit-tab')).toBeInTheDocument()
     })
+  })
+})
+
+describe('FreshnessSettings — a team the user only manages (#1817)', () => {
+  it('offers the Settings tab only: analytics and audit are content', () => {
+    renderPage({
+      ...team,
+      permissions: ['team.settings.update', 'team.update'],
+    } as unknown as Team)
+
+    expect(screen.getByTestId('rules-tab')).toBeInTheDocument()
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
+      'Settings',
+    ])
   })
 })

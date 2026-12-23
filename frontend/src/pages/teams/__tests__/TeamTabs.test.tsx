@@ -61,7 +61,7 @@ describe('TeamTabs', () => {
     ])
   })
 
-  it('gates on permissions, never role: a manager-role fixture with content access keeps every tab', () => {
+  it('keeps every tab for a team that grants content access', () => {
     renderAt('/teams/team-a', ['resource.create'])
     expect(screen.getAllByRole('link')).toHaveLength(4)
   })
