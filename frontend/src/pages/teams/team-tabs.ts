@@ -1,3 +1,6 @@
+import { hasTeamContentAccess } from '@/hooks/usePermissions'
+import type { Team } from '@/services/teamService'
+
 /**
  * Secondary navigation for the `/teams/:id/**` scope (#539).
  *
@@ -18,19 +21,32 @@ export interface TeamTab {
   end?: boolean
 }
 
+/** The fields of a team the tab bar reads. */
+export type TeamTabsSource = Pick<Team, 'id' | 'permissions'>
+
 /**
  * The tabs for one team.
  *
  * Projects joined in #542, together with the routes it points at - #539
  * deliberately shipped without it rather than link to a route that did not
  * exist yet.
+ *
+ * Projects and Analytics are content, so a team that grants no content access
+ * (an organization admin managing a team they are not in, #1817) gets Overview
+ * and Settings only.
  */
-export function teamTabsFor(teamId: string): TeamTab[] {
+export function teamTabsFor(team: TeamTabsSource): TeamTab[] {
+  const base = `/teams/${team.id}`
+  const content = hasTeamContentAccess(team)
   return [
-    { label: 'Overview', href: `/teams/${teamId}`, end: true },
-    { label: 'Projects', href: `/teams/${teamId}/projects` },
-    { label: 'Analytics', href: `/teams/${teamId}/analytics` },
-    { label: 'Settings', href: `/teams/${teamId}/settings` },
+    { label: 'Overview', href: base, end: true },
+    ...(content
+      ? [
+          { label: 'Projects', href: `${base}/projects` },
+          { label: 'Analytics', href: `${base}/analytics` },
+        ]
+      : []),
+    { label: 'Settings', href: `${base}/settings` },
   ]
 }
 
@@ -40,10 +56,10 @@ export function teamTabsFor(teamId: string): TeamTab[] {
  * no tab covers.
  */
 export function activeTeamTab(
-  teamId: string,
+  team: TeamTabsSource,
   pathname: string
 ): TeamTab | undefined {
-  return teamTabsFor(teamId).find(
+  return teamTabsFor(team).find(
     tab =>
       !tab.end && (pathname === tab.href || pathname.startsWith(`${tab.href}/`))
   )

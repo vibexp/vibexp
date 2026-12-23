@@ -1,12 +1,17 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 
+import type { TeamPermission } from '@/hooks/usePermissions'
+
 import { TeamTabs } from '../TeamTabs'
 
-function renderAt(path: string) {
+function renderAt(
+  path: string,
+  permissions: TeamPermission[] = ['resource.create']
+) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <TeamTabs teamId="team-a" />
+      <TeamTabs team={{ id: 'team-a', permissions }} />
     </MemoryRouter>
   )
 }
@@ -46,5 +51,18 @@ describe('TeamTabs', () => {
   it('keeps Settings active on a nested settings path (#540/#541 children)', () => {
     renderAt('/teams/team-a/settings/search')
     expect(current(/^settings$/i)).toBe('page')
+  })
+
+  it('shows only Overview and Settings for a team the user manages (#1817)', () => {
+    renderAt('/teams/team-a', ['team.update', 'member.add'])
+    expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual([
+      'Overview',
+      'Settings',
+    ])
+  })
+
+  it('gates on permissions, never role: a manager-role fixture with content access keeps every tab', () => {
+    renderAt('/teams/team-a', ['resource.create'])
+    expect(screen.getAllByRole('link')).toHaveLength(4)
   })
 })

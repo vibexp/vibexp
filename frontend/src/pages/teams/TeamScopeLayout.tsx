@@ -5,6 +5,7 @@ import { useBreadcrumbLeaf } from '@/components/layout/ShellContext'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTeam } from '@/contexts/TeamContext'
+import { hasTeamContentAccess } from '@/hooks/usePermissions'
 import { activeTeamTab } from '@/pages/teams/team-tabs'
 import { TeamRoutes } from '@/pages/teams/TeamRoutes'
 import { TeamScopeHeader } from '@/pages/teams/TeamScopeHeader'
@@ -22,7 +23,8 @@ type FallbackState = 'idle' | 'loading' | 'unavailable'
  *  1. Resolve the team named by the URL — **not** the ambient current team.
  *  2. Fail closed if the user is not a member, or the id does not exist.
  *  3. Sync `TeamContext.currentTeam` to the URL's team, so the rest of the app
- *     (header switcher, project scope) agrees with the address bar.
+ *     (header switcher, project scope) agrees with the address bar — unless
+ *     the user only manages the team and cannot read its content (#1817).
  *  4. Render the team chrome (page header + tab bar) around the nested routes.
  *
  * Mirrors the `AdminShell` + `AdminRoutes` pairing rather than using
@@ -61,7 +63,7 @@ export function TeamScopeLayout() {
   // "VibeXP / Teams / <team> / Projects": the team, then the tab on screen
   // (the Overview tab is the team's own page, so it adds no crumb).
   const { pathname } = useLocation()
-  const activeTab = team ? activeTeamTab(team.id, pathname) : undefined
+  const activeTab = team ? activeTeamTab(team, pathname) : undefined
   useBreadcrumbLeaf(team ? [team.name, activeTab?.label] : null)
 
   // A stale list (team joined in another tab) must not read as "forbidden", so
@@ -102,8 +104,12 @@ export function TeamScopeLayout() {
   // this persists, so leaving the subtree leaves you in that team). Comparing
   // ids first is what stops the effect re-running on the context change it
   // just caused.
+  //
+  // Not for a team the user only manages (#1817): the ambient team drives the
+  // sidebar's resource navigation and the project scope, which are content and
+  // answer 403 to a manager. The user's previous current team stays.
   useEffect(() => {
-    if (team && currentTeam?.id !== team.id) {
+    if (team && hasTeamContentAccess(team) && currentTeam?.id !== team.id) {
       setCurrentTeam(team)
     }
   }, [team, currentTeam?.id, setCurrentTeam])
@@ -142,7 +148,7 @@ export function TeamScopeLayout() {
           owning the container and nothing overflows. */}
       <div className="border-border -mx-4 border-b md:-mx-6 lg:-mx-8">
         <div className="px-4 md:px-6 lg:px-8">
-          <TeamTabs teamId={team.id} />
+          <TeamTabs team={team} />
         </div>
       </div>
       <div className="pt-6">

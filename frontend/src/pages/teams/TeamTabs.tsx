@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router'
 
 import { cn } from '@/lib/utils'
-import { teamTabsFor } from '@/pages/teams/team-tabs'
+import { teamTabsFor, type TeamTabsSource } from '@/pages/teams/team-tabs'
 
 /**
  * Horizontal tab bar shown across `/teams/:id/**` (#539).
@@ -21,11 +21,11 @@ import { teamTabsFor } from '@/pages/teams/team-tabs'
  * `--border` — that is the rule's own grey, so it would read as the rule
  * thickening rather than as a state.
  */
-export function TeamTabs({ teamId }: Readonly<{ teamId: string }>) {
+export function TeamTabs({ team }: Readonly<{ team: TeamTabsSource }>) {
   return (
     <nav aria-label="Team sections" className="-mb-px">
       <ul className="flex gap-6">
-        {teamTabsFor(teamId).map(tab => (
+        {teamTabsFor(team).map(tab => (
           <li key={tab.href}>
             <NavLink
               to={tab.href}

@@ -107,3 +107,25 @@ export function usePermissions(team?: Team | null): UsePermissionsResult {
 
   return { can, canDeleteResource, canDeleteFeedContent, canUnlockResource }
 }
+
+/**
+ * Whether `team` lets the current user read and write its content: projects,
+ * resources, feeds, analytics (#1817).
+ *
+ * An organization owner or admin who is not in a team still resolves it, at
+ * the server's `manager` access level (#1744), which carries the management
+ * permissions (`team.*`, `member.*`) and none of the content ones. The team
+ * permission enum publishes no read permission, so `resource.create` stands in
+ * for "is a member": every member role (owner, admin, member) holds it, and the
+ * manager level does not. If the matrix ever gives a member role no
+ * `resource.create`, the fix is a published content-read permission on the
+ * backend, not a check on `role` here.
+ *
+ * Reads the server's `permissions` array like every other gate in the SPA,
+ * never `role`. Fails closed: no team, no content access.
+ */
+export function hasTeamContentAccess(
+  team: Pick<Team, 'permissions'> | null | undefined
+): boolean {
+  return team?.permissions.includes('resource.create') ?? false
+}

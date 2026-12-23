@@ -17,7 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { usePermissions } from '@/hooks/usePermissions'
+import { hasTeamContentAccess, usePermissions } from '@/hooks/usePermissions'
 import { toast } from '@/lib/toast'
 import type { Team, TeamMember } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
@@ -143,6 +143,9 @@ export function TeamScopeHeader({
   }
 
   const role = roleLabel(team.role)
+  // An organization admin managing a team they are not in (#1817): the server
+  // grants management permissions and no content, so say so beside the name.
+  const managing = !hasTeamContentAccess(team)
 
   return (
     <header className="pb-6">
@@ -177,6 +180,11 @@ export function TeamScopeHeader({
                   className="text-muted-foreground border-border"
                 >
                   {role}
+                </Badge>
+              )}
+              {managing && (
+                <Badge variant="secondary" data-testid="team-managing-badge">
+                  Managing
                 </Badge>
               )}
             </div>

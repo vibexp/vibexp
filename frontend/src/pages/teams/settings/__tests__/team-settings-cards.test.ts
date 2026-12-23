@@ -64,4 +64,28 @@ describe('teamSettingsCardsFor', () => {
     const icons = teamSettingsCardsFor('team-a').map(c => c.icon)
     expect(new Set(icons).size).toBe(icons.length)
   })
+
+  it('shows a manager every card: each one is a management surface (#1817)', () => {
+    // An organization admin who is not in the team gets the management
+    // permissions and no content ones (#1744). Every page behind these cards
+    // calls only operations `internal/authz/surface_registry.go` classifies
+    // `management` (search, freshness rules, model/embedding/email providers,
+    // the GitHub App, artifact types, statuses, settings/audit), so the hub
+    // needs no content gate. A new card that reads content must gate itself
+    // and update this test.
+    const managerPermissions: string[] = [
+      'team.update',
+      'team.delete',
+      'team.settings.update',
+      'member.add',
+      'member.remove',
+      'member.role.update',
+    ]
+    const cards = teamSettingsCardsFor('team-a')
+    const visible = cards.filter(
+      c => !c.permission || managerPermissions.includes(c.permission)
+    )
+
+    expect(visible).toEqual(cards)
+  })
 })

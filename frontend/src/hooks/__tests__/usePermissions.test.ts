@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react'
 
-import { usePermissions } from '@/hooks/usePermissions'
+import { hasTeamContentAccess, usePermissions } from '@/hooks/usePermissions'
 import type { Team } from '@/services/teamService'
 
 const mockUseTeam = vi.hoisted(() => vi.fn())
@@ -255,5 +255,42 @@ describe('usePermissions', () => {
         )
       ).toBe(false)
     })
+  })
+})
+
+describe('hasTeamContentAccess (#1817)', () => {
+  it('is true for every member role: each holds resource.create', () => {
+    expect(hasTeamContentAccess(makeTeam(MEMBER_PERMISSIONS))).toBe(true)
+  })
+
+  it('is false for the manager level: management permissions only', () => {
+    expect(
+      hasTeamContentAccess(
+        makeTeam([
+          'team.update',
+          'team.delete',
+          'team.settings.update',
+          'member.add',
+          'member.remove',
+          'member.role.update',
+        ])
+      )
+    ).toBe(false)
+  })
+
+  it('reads permissions, never role', () => {
+    const managerWithContent: Team = {
+      ...makeTeam(['resource.create']),
+      role: 'manager',
+    }
+    const memberWithNothing: Team = { ...makeTeam([]), role: 'member' }
+
+    expect(hasTeamContentAccess(managerWithContent)).toBe(true)
+    expect(hasTeamContentAccess(memberWithNothing)).toBe(false)
+  })
+
+  it('fails closed without a team', () => {
+    expect(hasTeamContentAccess(null)).toBe(false)
+    expect(hasTeamContentAccess(undefined)).toBe(false)
   })
 })

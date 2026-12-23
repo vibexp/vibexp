@@ -1,5 +1,7 @@
+import type { ReactNode } from 'react'
 import { Route, Routes } from 'react-router'
 
+import { hasTeamContentAccess } from '@/hooks/usePermissions'
 import { ProjectCreate } from '@/pages/teams/projects/ProjectCreate'
 import { ProjectDetails } from '@/pages/teams/projects/ProjectDetails'
 import { ProjectEdit } from '@/pages/teams/projects/ProjectEdit'
@@ -41,18 +43,27 @@ export function TeamRoutes({
   team,
   reloadToken = 0,
 }: Readonly<{ team: Team; reloadToken?: number }>) {
+  // Projects and analytics are content. A team the user only manages (#1817)
+  // renders a panel in their place, so a deep link never mounts the page and
+  // never fires a request the server would refuse.
+  const content = (page: ReactNode) =>
+    hasTeamContentAccess(team) ? page : <TeamContentUnavailable />
+
   return (
     <Routes>
       <Route index element={<TeamDetailsPage reloadToken={reloadToken} />} />
-      <Route path="analytics" element={<TeamAnalyticsPage />} />
+      <Route path="analytics" element={content(<TeamAnalyticsPage />)} />
       {/* Projects sit beside analytics, NOT under settings/ (#542). `create`
           before `:slug` for legibility; `:slug/edit` matches every other
           resource in the app rather than the old `edit/:slug`. */}
-      <Route path="projects" element={<Projects />} />
-      <Route path="projects/create" element={<ProjectCreate />} />
-      <Route path="projects/:slug" element={<ProjectDetails />} />
-      <Route path="projects/:slug/edit" element={<ProjectEdit />} />
-      <Route path="projects/:slug/migrate" element={<ProjectMigrate />} />
+      <Route path="projects" element={content(<Projects />)} />
+      <Route path="projects/create" element={content(<ProjectCreate />)} />
+      <Route path="projects/:slug" element={content(<ProjectDetails />)} />
+      <Route path="projects/:slug/edit" element={content(<ProjectEdit />)} />
+      <Route
+        path="projects/:slug/migrate"
+        element={content(<ProjectMigrate />)}
+      />
       <Route path="settings" element={<TeamSettings team={team} />} />
       {/* The team-scoped configuration pages, relocated in #540 and extended
           with the email provider in #506. Each one takes the team the layout
@@ -93,6 +104,23 @@ export function TeamRoutes({
       <Route path="settings/audit" element={<SettingsAudit team={team} />} />
       <Route path="*" element={<TeamNotFound />} />
     </Routes>
+  )
+}
+
+/**
+ * Shown on a content route (projects, analytics) of a team the user manages
+ * but is not a member of (#1817). It keeps the team chrome and tab bar, like
+ * the in-shell 404 below.
+ */
+function TeamContentUnavailable() {
+  return (
+    <div className="space-y-2" data-testid="team-content-unavailable">
+      <h1 className="text-xl font-semibold">Content not available</h1>
+      <p className="text-muted-foreground text-sm">
+        You manage this team but are not a member of it, so its content is not
+        available.
+      </p>
+    </div>
   )
 }
 
