@@ -1,5 +1,5 @@
-import { Search, UserPlus, Users, UserX } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { UserPlus, Users, UserX } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -10,7 +10,6 @@ import {
   ListTable,
 } from '@/components/patterns/list-page'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/contexts/useAuth'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
@@ -31,11 +30,10 @@ import type {
 } from './organizationMembersService'
 import { organizationMembersService } from './organizationMembersService'
 import { RemoveOrganizationMemberDialog } from './RemoveOrganizationMemberDialog'
+import { SearchBox } from './SearchBox'
 import { TransferWorkspaceDialog } from './TransferWorkspaceDialog'
 import { useOrganizationMemberList } from './useOrganizationMemberList'
 import { useOrganizationTeams } from './useOrganizationTeams'
-
-const SEARCH_DEBOUNCE_MS = 400
 
 function parsePage(value: string | null): number {
   const page = Number(value)
@@ -81,48 +79,6 @@ function useMembersQuery(canSeeRemoved: boolean) {
       update({ search: value, page: null })
     },
   }
-}
-
-function SearchBox({
-  value,
-  onChange,
-}: Readonly<{ value: string; onChange: (value: string) => void }>) {
-  const [input, setInput] = useState(value)
-  // The latest callback, so a re-render (the list loading) does not restart
-  // the debounce.
-  const onChangeRef = useRef(onChange)
-  useEffect(() => {
-    onChangeRef.current = onChange
-  })
-
-  useEffect(() => {
-    setInput(value)
-  }, [value])
-
-  useEffect(() => {
-    if (input === value) return
-    const timer = setTimeout(() => {
-      onChangeRef.current(input)
-    }, SEARCH_DEBOUNCE_MS)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [input, value])
-
-  return (
-    <div className="relative max-w-[420px]">
-      <Search className="text-muted-foreground absolute left-2.5 top-1/2 size-4 -translate-y-1/2" />
-      <Input
-        value={input}
-        onChange={event => {
-          setInput(event.target.value)
-        }}
-        placeholder="Search name or email…"
-        aria-label="Search members"
-        className="pl-8"
-      />
-    </div>
-  )
 }
 
 interface OrganizationMembersProps {
@@ -256,7 +212,12 @@ export function OrganizationMembers({
       <ListPage.Container>
         <ListPage.Filters>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <SearchBox value={query.search} onChange={query.setSearch} />
+            <SearchBox
+              value={query.search}
+              onChange={query.setSearch}
+              placeholder="Search name or email…"
+              label="Search members"
+            />
             {canRemove && (
               <Tabs
                 value={query.tab}

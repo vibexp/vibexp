@@ -18,7 +18,8 @@ import { ApiError } from '@/types/errors'
 
 interface DeleteTeamModalProps {
   isOpen: boolean
-  team: Team
+  /** Narrowed so the organization's team list (#1751) can pass its rows. */
+  team: Pick<Team, 'id' | 'name' | 'description' | 'member_count'>
   onClose: () => void
   onSuccess: () => void
 }
