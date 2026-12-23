@@ -146,6 +146,7 @@ func TestOrganizationMember_RestoreMember(t *testing.T) {
 			assert.Equal(t, "org", events[0].OrganizationID)
 			assert.Equal(t, tt.target, events[0].ResourceID)
 			assert.Equal(t, tt.wantCreated, events[0].Metadata["workspace_created"])
+			assert.Equal(t, "ws", events[0].Metadata["workspace_id"])
 		})
 	}
 }
@@ -235,4 +236,13 @@ func TestRemovedMemberChecks_UnderTheLock(t *testing.T) {
 	assert.ErrorIs(t, transfer(map[string]models.OrganizationRole{"b": roleOwner}, roleMember), ErrPermissionDenied)
 	assert.ErrorIs(t, transfer(map[string]models.OrganizationRole{"a": roleAdmin}, roleMember), ErrInvalidTeamOwner)
 	assert.NoError(t, transfer(map[string]models.OrganizationRole{"a": roleAdmin, "b": roleMember}, roleMember))
+}
+
+// A member with no private workspace in the organization is restored without
+// one, and the audit event names none.
+func TestRestoreMetadata_WithoutAWorkspace(t *testing.T) {
+	metadata := restoreMetadata("u", &models.RestoredOrganizationMember{Email: "u@example.com", Role: roleMember})
+	assert.NotContains(t, metadata, "workspace_id")
+	assert.Equal(t, false, metadata["workspace_created"])
+	assert.Equal(t, "u@example.com", metadata[auditMetaTargetEmail])
 }

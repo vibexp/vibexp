@@ -33,9 +33,12 @@ func (r *OrganizationRepository) inTx(ctx context.Context, what string, fn func(
 }
 
 // removedMember is a removed member, as lockRemovedMember found them.
+// defaultOrganization tells whether their organization is the default one, the
+// only one where every account has a private workspace.
 type removedMember struct {
-	email string
-	role  models.OrganizationRole
+	email               string
+	role                models.OrganizationRole
+	defaultOrganization bool
 }
 
 // lockRemovedMember locks the organization, the removed member and the active
@@ -46,14 +49,13 @@ func lockRemovedMember(
 	ctx context.Context, tx *sql.Tx, organizationID, userID string, actorIDs []string,
 	check repositories.OrganizationRemovedMemberCheck,
 ) (*removedMember, error) {
-	var locked string
-	err := tx.QueryRowContext(ctx, `SELECT id FROM organizations WHERE id = $1 FOR NO KEY UPDATE`,
-		organizationID).Scan(&locked)
+	var member removedMember
+	err := tx.QueryRowContext(ctx, `SELECT is_default FROM organizations WHERE id = $1 FOR NO KEY UPDATE`,
+		organizationID).Scan(&member.defaultOrganization)
 	if err != nil {
 		return nil, mapNoRows(fmt.Errorf("failed to lock organization: %w", err), repositories.ErrOrganizationNotFound)
 	}
 
-	var member removedMember
 	var removed, retained bool
 	err = tx.QueryRowContext(ctx, `
 		SELECT u.email, om.role, om.removed_at IS NOT NULL, COALESCE(om.purge_after > now(), false)
@@ -122,24 +124,38 @@ func (r *OrganizationRepository) RestoreMember(
 		if err != nil {
 			return fmt.Errorf("failed to restore an organization member: %w", err)
 		}
-		if restored.WorkspaceID, err = lockPrivateWorkspace(ctx, tx, restore.OrganizationID, restore.UserID); err != nil {
-			return err
-		}
-		if restored.WorkspaceID == "" {
-			if restored.WorkspaceID, err = createPrivateWorkspace(ctx, tx, restore); err != nil {
-				return err
-			}
-			restored.WorkspaceCreated = true
-		}
-		if err := restoreWorkspaceAccess(ctx, tx, restore.OrganizationID, restore.UserID); err != nil {
-			return err
-		}
-		return defaultToWorkspace(ctx, tx, restore.OrganizationID, restore.UserID, restored.WorkspaceID)
+		return restoreWorkspace(ctx, tx, restore, member.defaultOrganization, restored)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return restored, nil
+}
+
+// restoreWorkspace gives a restored member their private workspace back and
+// records it in restored. Without one, in the default organization it was
+// transferred and they get a new one; anywhere else they never had one.
+func restoreWorkspace(
+	ctx context.Context, tx *sql.Tx, restore repositories.OrganizationMemberRestore, defaultOrganization bool,
+	restored *models.RestoredOrganizationMember,
+) error {
+	var err error
+	if restored.WorkspaceID, err = lockPrivateWorkspace(ctx, tx, restore.OrganizationID, restore.UserID); err != nil {
+		return err
+	}
+	if restored.WorkspaceID == "" && defaultOrganization {
+		if restored.WorkspaceID, err = createPrivateWorkspace(ctx, tx, restore); err != nil {
+			return err
+		}
+		restored.WorkspaceCreated = true
+	}
+	if restored.WorkspaceID == "" {
+		return nil
+	}
+	if err := restoreWorkspaceAccess(ctx, tx, restore.OrganizationID, restore.UserID); err != nil {
+		return err
+	}
+	return defaultToWorkspace(ctx, tx, restore.OrganizationID, restore.UserID, restored.WorkspaceID)
 }
 
 // createPrivateWorkspace gives a restored member whose workspace was
@@ -188,7 +204,7 @@ func (r *OrganizationRepository) TransferMemberWorkspace(
 ) (*models.OrganizationTeam, error) {
 	var team *models.OrganizationTeam
 	err := r.inTx(ctx, "transferring a private workspace", func(tx *sql.Tx) error {
-		_, err := lockRemovedMember(ctx, tx, transfer.OrganizationID, transfer.UserID,
+		member, err := lockRemovedMember(ctx, tx, transfer.OrganizationID, transfer.UserID,
 			[]string{transfer.ActorID, transfer.OwnerID}, check)
 		if err != nil {
 			return err
@@ -197,8 +213,12 @@ func (r *OrganizationRepository) TransferMemberWorkspace(
 		if err != nil {
 			return err
 		}
-		if teamID == "" {
+		switch {
+		case teamID != "":
+		case member.defaultOrganization:
 			return repositories.ErrOrganizationWorkspaceTransferred
+		default:
+			return repositories.ErrOrganizationMemberHasNoWorkspace
 		}
 		if err = convertWorkspace(ctx, tx, teamID, transfer); err != nil {
 			return err
@@ -219,7 +239,7 @@ func convertWorkspace(
 	ctx context.Context, tx *sql.Tx, teamID string, transfer repositories.OrganizationWorkspaceTransfer,
 ) error {
 	_, err := tx.ExecContext(ctx, `
-		UPDATE teams SET is_personal = false, owner_id = $2, name = $3, slug = $4, updated_at = now()
+		UPDATE teams SET is_personal = false, owner_id = $2, name = $3, slug = $4, description = '', updated_at = now()
 		WHERE id = $1`, teamID, transfer.OwnerID, transfer.Name, transfer.Slug)
 	if isTeamSlugTaken(err) {
 		return repositories.ErrTeamSlugTaken

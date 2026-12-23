@@ -465,6 +465,11 @@ var (
 	// no private workspace left to transfer.
 	ErrOrganizationWorkspaceTransferred = errors.New("private workspace was already transferred")
 
+	// ErrOrganizationMemberHasNoWorkspace is returned when a removed member of
+	// an organization other than the default one is asked for a private
+	// workspace: only the default organization gives every account one.
+	ErrOrganizationMemberHasNoWorkspace = errors.New("organization member has no private workspace")
+
 	// ErrOnlyOrganizationOwner is returned by AdminRepository.DeleteUserIfUnblocked
 	// when an organization would be left without an owner.
 	ErrOnlyOrganizationOwner = errors.New("user is the only owner of an organization")
@@ -808,8 +813,9 @@ type OrganizationRepository interface {
 		ctx context.Context, removal OrganizationMemberRemoval, check OrganizationRemovalCheck,
 	) (*models.RemovedOrganizationMember, error)
 	// RestoreMember makes a removed member active again, with the role they had,
-	// and gives them their private workspace back; workspace is created for them
-	// when theirs was transferred. Returns ErrOrganizationNotFound,
+	// and gives them their private workspace back. In the default organization,
+	// restore.Workspace is created for them when theirs was transferred; in
+	// another one, where they never had one, they get none. Returns ErrOrganizationNotFound,
 	// ErrOrganizationMemberNotFound, ErrOrganizationMemberActive or
 	// ErrOrganizationMemberPurgeDue, and whatever check returns.
 	RestoreMember(
@@ -817,7 +823,8 @@ type OrganizationRepository interface {
 	) (*models.RestoredOrganizationMember, error)
 	// TransferMemberWorkspace turns a removed member's private workspace into a
 	// team of the organization owned by transfer.OwnerID. Returns the errors of
-	// RestoreMember, ErrOrganizationWorkspaceTransferred and ErrTeamSlugTaken.
+	// RestoreMember, ErrOrganizationWorkspaceTransferred,
+	// ErrOrganizationMemberHasNoWorkspace and ErrTeamSlugTaken.
 	TransferMemberWorkspace(
 		ctx context.Context, transfer OrganizationWorkspaceTransfer, check OrganizationRemovedMemberCheck,
 	) (*models.OrganizationTeam, error)

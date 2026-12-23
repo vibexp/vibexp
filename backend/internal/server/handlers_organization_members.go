@@ -231,6 +231,14 @@ func organizationMemberError(err error) error {
 		return apierrors.NewBadRequestError("new_team_owner_id must be another member of this organization")
 	case errors.Is(err, services.ErrOrganizationTransferToSelf):
 		return apierrors.NewBadRequestError("You already own this organization")
+	}
+	return removedMemberError(err)
+}
+
+// removedMemberError maps the errors about the state of a removed member
+// (#1747), and returns anything else as is.
+func removedMemberError(err error) error {
+	switch {
 	case errors.Is(err, repositories.ErrOrganizationMemberActive):
 		return organizationMemberConflict("The user is an active member of this organization")
 	case errors.Is(err, repositories.ErrOrganizationMemberPurgeDue):
@@ -238,6 +246,8 @@ func organizationMemberError(err error) error {
 			"The user was removed more than 30 days ago; their private workspace can no longer be restored")
 	case errors.Is(err, repositories.ErrOrganizationWorkspaceTransferred):
 		return organizationMemberConflict("The user's private workspace was already transferred")
+	case errors.Is(err, repositories.ErrOrganizationMemberHasNoWorkspace):
+		return organizationMemberConflict("The user has no private workspace in this organization")
 	}
 	return err
 }

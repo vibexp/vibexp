@@ -142,6 +142,7 @@ func TestIntegrationOrganizationTransfer_ConvertsTheWorkspaceInPlace(t *testing.
 	assert.Equal(t, heir, team.OwnerID)
 	assert.Equal(t, "heir@example.com", team.OwnerEmail)
 	assert.Equal(t, 1, team.MemberCount)
+	assert.Empty(t, team.Description, "the personal-workspace description does not carry over")
 	stored, err := NewTeamRepository(integrationDB).GetByID(ctx, f.workspace)
 	require.NoError(t, err)
 	assert.False(t, stored.IsPersonal)
@@ -180,4 +181,27 @@ func TestIntegrationOrganizationTransfer_TakenSlug(t *testing.T) {
 	stored, err := NewTeamRepository(integrationDB).GetByID(context.Background(), f.workspace)
 	require.NoError(t, err)
 	assert.True(t, stored.IsPersonal, "a refused transfer changes nothing")
+}
+
+// Outside the default organization nobody has a private workspace: a restore
+// creates none, and a transfer has nothing to transfer.
+func TestIntegrationOrganizationRestore_OutsideTheDefaultOrganization(t *testing.T) {
+	f := newRemovalFixture(t)
+	ctx := context.Background()
+	f.exec(t, `DELETE FROM teams WHERE id = $1`, f.workspace)
+	f.remove(t)
+	f.exec(t, `UPDATE organizations SET is_default = false WHERE id = $1`, f.orgID)
+	t.Cleanup(func() { f.exec(t, `UPDATE organizations SET is_default = true WHERE id = $1`, f.orgID) })
+
+	_, err := f.transfer(t, f.inviter, "notes")
+	require.ErrorIs(t, err, repositories.ErrOrganizationMemberHasNoWorkspace)
+
+	restored, err := f.restore(t)
+	require.NoError(t, err)
+	assert.Empty(t, restored.WorkspaceID)
+	assert.False(t, restored.WorkspaceCreated)
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM teams WHERE owner_id = $1 AND is_personal`, f.member))
+	member, err := f.orgs.GetMember(ctx, f.orgID, f.member)
+	require.NoError(t, err)
+	assert.Nil(t, member.PurgeAfter)
 }

@@ -100,6 +100,7 @@ func removedMemberErrorCases() []removedMemberErrorCase {
 		{"an active member", repositories.ErrOrganizationMemberActive, http.StatusConflict, "RESOURCE_CONFLICT"},
 		{"past the purge date", repositories.ErrOrganizationMemberPurgeDue, http.StatusConflict, "more than 30 days"},
 		{"already transferred", repositories.ErrOrganizationWorkspaceTransferred, http.StatusConflict, "already transferred"},
+		{"no workspace", repositories.ErrOrganizationMemberHasNoWorkspace, http.StatusConflict, "no private workspace"},
 		{"no permission", services.ErrPermissionDenied, http.StatusForbidden, "FORBIDDEN"},
 		{"a former owner, by an admin", services.ErrOrganizationOwnerOnly, http.StatusForbidden, "owner"},
 		{"never a member", repositories.ErrOrganizationMemberNotFound, http.StatusNotFound, "not a member"},

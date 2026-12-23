@@ -116,7 +116,9 @@ type TransferredTeam struct {
 type RestoredOrganizationMember struct {
 	Email string
 	Role  OrganizationRole
-	// WorkspaceID is their private workspace; WorkspaceCreated is true when it
+	// WorkspaceID is their private workspace, empty when they have none in the
+	// organization (only the default one gives every account one).
+	// WorkspaceCreated is true when it
 	// is a new one because theirs had been transferred.
 	WorkspaceID      string
 	WorkspaceCreated bool

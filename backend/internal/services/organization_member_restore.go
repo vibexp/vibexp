@@ -32,13 +32,22 @@ func (s *OrganizationMemberService) RestoreMember(
 		OrganizationID: organizationID,
 		ResourceType:   models.AuditResourceTypeOrganizationMember,
 		ResourceID:     targetUserID, ResourceName: restored.Email,
-		Metadata: map[string]any{
-			auditMetaTargetUserID: targetUserID, auditMetaTargetEmail: restored.Email,
-			auditMetaNewRole: string(restored.Role), "workspace_id": restored.WorkspaceID,
-			"workspace_created": restored.WorkspaceCreated,
-		},
+		Metadata: restoreMetadata(targetUserID, restored),
 	})
 	return s.organizations.GetMemberDetail(ctx, organizationID, targetUserID)
+}
+
+// restoreMetadata is the audit metadata of a restore; workspace_id is left out
+// for a member who has no private workspace in the organization.
+func restoreMetadata(targetUserID string, restored *models.RestoredOrganizationMember) map[string]any {
+	metadata := map[string]any{
+		auditMetaTargetUserID: targetUserID, auditMetaTargetEmail: restored.Email,
+		auditMetaNewRole: string(restored.Role), "workspace_created": restored.WorkspaceCreated,
+	}
+	if restored.WorkspaceID != "" {
+		metadata["workspace_id"] = restored.WorkspaceID
+	}
+	return metadata
 }
 
 // checkRestore decides a restore from the roles read under the lock, the
