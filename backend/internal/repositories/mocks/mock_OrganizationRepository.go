@@ -562,6 +562,66 @@ func (_c *MockOrganizationRepository_ListMembers_Call) RunAndReturn(run func(con
 	return _c
 }
 
+// ListWorkspacesDueForPurge provides a mock function with given fields: ctx, except, limit
+func (_m *MockOrganizationRepository) ListWorkspacesDueForPurge(ctx context.Context, except []string, limit int) ([]models.PurgeDueWorkspace, error) {
+	ret := _m.Called(ctx, except, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListWorkspacesDueForPurge")
+	}
+
+	var r0 []models.PurgeDueWorkspace
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, []string, int) ([]models.PurgeDueWorkspace, error)); ok {
+		return rf(ctx, except, limit)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, []string, int) []models.PurgeDueWorkspace); ok {
+		r0 = rf(ctx, except, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.PurgeDueWorkspace)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, []string, int) error); ok {
+		r1 = rf(ctx, except, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationRepository_ListWorkspacesDueForPurge_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListWorkspacesDueForPurge'
+type MockOrganizationRepository_ListWorkspacesDueForPurge_Call struct {
+	*mock.Call
+}
+
+// ListWorkspacesDueForPurge is a helper method to define mock.On call
+//   - ctx context.Context
+//   - except []string
+//   - limit int
+func (_e *MockOrganizationRepository_Expecter) ListWorkspacesDueForPurge(ctx interface{}, except interface{}, limit interface{}) *MockOrganizationRepository_ListWorkspacesDueForPurge_Call {
+	return &MockOrganizationRepository_ListWorkspacesDueForPurge_Call{Call: _e.mock.On("ListWorkspacesDueForPurge", ctx, except, limit)}
+}
+
+func (_c *MockOrganizationRepository_ListWorkspacesDueForPurge_Call) Run(run func(ctx context.Context, except []string, limit int)) *MockOrganizationRepository_ListWorkspacesDueForPurge_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].([]string), args[2].(int))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_ListWorkspacesDueForPurge_Call) Return(_a0 []models.PurgeDueWorkspace, _a1 error) *MockOrganizationRepository_ListWorkspacesDueForPurge_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_ListWorkspacesDueForPurge_Call) RunAndReturn(run func(context.Context, []string, int) ([]models.PurgeDueWorkspace, error)) *MockOrganizationRepository_ListWorkspacesDueForPurge_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // PromoteMemberToAdmin provides a mock function with given fields: ctx, organizationID, userID
 func (_m *MockOrganizationRepository) PromoteMemberToAdmin(ctx context.Context, organizationID string, userID string) (*models.OrganizationRoleChange, error) {
 	ret := _m.Called(ctx, organizationID, userID)
@@ -618,6 +678,64 @@ func (_c *MockOrganizationRepository_PromoteMemberToAdmin_Call) Return(_a0 *mode
 }
 
 func (_c *MockOrganizationRepository_PromoteMemberToAdmin_Call) RunAndReturn(run func(context.Context, string, string) (*models.OrganizationRoleChange, error)) *MockOrganizationRepository_PromoteMemberToAdmin_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PurgeWorkspace provides a mock function with given fields: ctx, workspace, deleteObjects
+func (_m *MockOrganizationRepository) PurgeWorkspace(ctx context.Context, workspace models.PurgeDueWorkspace, deleteObjects func([]string) error) (bool, error) {
+	ret := _m.Called(ctx, workspace, deleteObjects)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PurgeWorkspace")
+	}
+
+	var r0 bool
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, models.PurgeDueWorkspace, func([]string) error) (bool, error)); ok {
+		return rf(ctx, workspace, deleteObjects)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, models.PurgeDueWorkspace, func([]string) error) bool); ok {
+		r0 = rf(ctx, workspace, deleteObjects)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, models.PurgeDueWorkspace, func([]string) error) error); ok {
+		r1 = rf(ctx, workspace, deleteObjects)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationRepository_PurgeWorkspace_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PurgeWorkspace'
+type MockOrganizationRepository_PurgeWorkspace_Call struct {
+	*mock.Call
+}
+
+// PurgeWorkspace is a helper method to define mock.On call
+//   - ctx context.Context
+//   - workspace models.PurgeDueWorkspace
+//   - deleteObjects func([]string) error
+func (_e *MockOrganizationRepository_Expecter) PurgeWorkspace(ctx interface{}, workspace interface{}, deleteObjects interface{}) *MockOrganizationRepository_PurgeWorkspace_Call {
+	return &MockOrganizationRepository_PurgeWorkspace_Call{Call: _e.mock.On("PurgeWorkspace", ctx, workspace, deleteObjects)}
+}
+
+func (_c *MockOrganizationRepository_PurgeWorkspace_Call) Run(run func(ctx context.Context, workspace models.PurgeDueWorkspace, deleteObjects func([]string) error)) *MockOrganizationRepository_PurgeWorkspace_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(models.PurgeDueWorkspace), args[2].(func([]string) error))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_PurgeWorkspace_Call) Return(purged bool, err error) *MockOrganizationRepository_PurgeWorkspace_Call {
+	_c.Call.Return(purged, err)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_PurgeWorkspace_Call) RunAndReturn(run func(context.Context, models.PurgeDueWorkspace, func([]string) error) (bool, error)) *MockOrganizationRepository_PurgeWorkspace_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -798,6 +916,71 @@ func (_c *MockOrganizationRepository_TransferMemberWorkspace_Call) Return(_a0 *m
 }
 
 func (_c *MockOrganizationRepository_TransferMemberWorkspace_Call) RunAndReturn(run func(context.Context, repositories.OrganizationWorkspaceTransfer, repositories.OrganizationRemovedMemberCheck) (*models.OrganizationTeam, error)) *MockOrganizationRepository_TransferMemberWorkspace_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TryWorkspacePurgeLock provides a mock function with given fields: ctx
+func (_m *MockOrganizationRepository) TryWorkspacePurgeLock(ctx context.Context) (bool, func() error, error) {
+	ret := _m.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TryWorkspacePurgeLock")
+	}
+
+	var r0 bool
+	var r1 func() error
+	var r2 error
+	if rf, ok := ret.Get(0).(func(context.Context) (bool, func() error, error)); ok {
+		return rf(ctx)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context) bool); ok {
+		r0 = rf(ctx)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context) func() error); ok {
+		r1 = rf(ctx)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(func() error)
+		}
+	}
+
+	if rf, ok := ret.Get(2).(func(context.Context) error); ok {
+		r2 = rf(ctx)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
+}
+
+// MockOrganizationRepository_TryWorkspacePurgeLock_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TryWorkspacePurgeLock'
+type MockOrganizationRepository_TryWorkspacePurgeLock_Call struct {
+	*mock.Call
+}
+
+// TryWorkspacePurgeLock is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockOrganizationRepository_Expecter) TryWorkspacePurgeLock(ctx interface{}) *MockOrganizationRepository_TryWorkspacePurgeLock_Call {
+	return &MockOrganizationRepository_TryWorkspacePurgeLock_Call{Call: _e.mock.On("TryWorkspacePurgeLock", ctx)}
+}
+
+func (_c *MockOrganizationRepository_TryWorkspacePurgeLock_Call) Run(run func(ctx context.Context)) *MockOrganizationRepository_TryWorkspacePurgeLock_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_TryWorkspacePurgeLock_Call) Return(acquired bool, release func() error, err error) *MockOrganizationRepository_TryWorkspacePurgeLock_Call {
+	_c.Call.Return(acquired, release, err)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_TryWorkspacePurgeLock_Call) RunAndReturn(run func(context.Context) (bool, func() error, error)) *MockOrganizationRepository_TryWorkspacePurgeLock_Call {
 	_c.Call.Return(run)
 	return _c
 }

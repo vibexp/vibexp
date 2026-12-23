@@ -205,3 +205,95 @@ func TestIntegrationOrganizationRestore_OutsideTheDefaultOrganization(t *testing
 	require.NoError(t, err)
 	assert.Nil(t, member.PurgeAfter)
 }
+
+func TestIntegrationWorkspacePurge(t *testing.T) {
+	f := newRemovalFixture(t)
+	ctx := context.Background()
+	key := f.addWorkspaceContent(t)
+	f.remove(t)
+
+	due, err := f.orgs.ListWorkspacesDueForPurge(ctx, nil, 10)
+	require.NoError(t, err)
+	assert.Empty(t, due, "inside the window nothing is due")
+
+	f.expire(t)
+	due, err = f.orgs.ListWorkspacesDueForPurge(ctx, nil, 10)
+	require.NoError(t, err)
+	require.Equal(t, []models.PurgeDueWorkspace{{
+		OrganizationID: f.orgID, UserID: f.member, TeamID: f.workspace, TeamName: "workspace",
+	}}, due)
+	excepted, err := f.orgs.ListWorkspacesDueForPurge(ctx, []string{f.workspace}, 10)
+	require.NoError(t, err)
+	assert.Empty(t, excepted)
+
+	failed := errors.New("store down")
+	purged, err := f.orgs.PurgeWorkspace(ctx, due[0], func([]string) error { return failed })
+	require.ErrorIs(t, err, failed)
+	assert.False(t, purged)
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE id = $1`, f.workspace), "kept for the next run")
+
+	var deleted []string
+	purged, err = f.orgs.PurgeWorkspace(ctx, due[0], func(keys []string) error { deleted = keys; return nil })
+	require.NoError(t, err)
+	assert.True(t, purged)
+	assert.Equal(t, []string{key}, deleted)
+	for table, query := range map[string]string{
+		"teams":       `SELECT count(*) FROM teams WHERE id = $1`,
+		"prompts":     `SELECT count(*) FROM prompts WHERE team_id = $1`,
+		"embeddings":  `SELECT count(*) FROM embeddings WHERE team_id = $1`,
+		"attachments": `SELECT count(*) FROM attachments WHERE team_id = $1`,
+	} {
+		assert.Zero(t, f.count(t, query, f.workspace), table)
+	}
+
+	_, err = f.restore(t)
+	assert.ErrorIs(t, err, repositories.ErrOrganizationMemberPurgeDue, "restore is refused after the purge")
+	purged, err = f.orgs.PurgeWorkspace(ctx, due[0], func([]string) error { return nil })
+	require.NoError(t, err)
+	assert.False(t, purged, "a second purge finds nothing")
+}
+
+// A member invited back after the purge date is never purged: the invitation
+// cleared removed_at.
+func TestIntegrationWorkspacePurge_SkipsAMemberInvitedBack(t *testing.T) {
+	f := newRemovalFixture(t)
+	ctx := context.Background()
+	f.remove(t)
+	f.expire(t)
+	due, err := f.orgs.ListWorkspacesDueForPurge(ctx, nil, 10)
+	require.NoError(t, err)
+	require.Len(t, due, 1)
+
+	_, err = f.repo.Accept(ctx, f.offer(t, models.OrganizationRoleMember), f.member)
+	require.NoError(t, err)
+
+	again, err := f.orgs.ListWorkspacesDueForPurge(ctx, nil, 10)
+	require.NoError(t, err)
+	assert.Empty(t, again)
+	purged, err := f.orgs.PurgeWorkspace(ctx, due[0], func([]string) error {
+		t.Fatal("no object of a workspace that is not due is deleted")
+		return nil
+	})
+	require.NoError(t, err)
+	assert.False(t, purged)
+	f.requireWorkspaceOpen(t, true)
+}
+
+func TestIntegrationWorkspacePurgeLock(t *testing.T) {
+	orgs := NewOrganizationRepository(integrationDB)
+	ctx := context.Background()
+	acquired, release, err := orgs.TryWorkspacePurgeLock(ctx)
+	require.NoError(t, err)
+	require.True(t, acquired)
+
+	again, releaseAgain, err := orgs.TryWorkspacePurgeLock(ctx)
+	require.NoError(t, err)
+	assert.False(t, again, "another session cannot take it")
+	require.NoError(t, releaseAgain())
+
+	require.NoError(t, release())
+	acquired, release, err = orgs.TryWorkspacePurgeLock(ctx)
+	require.NoError(t, err)
+	assert.True(t, acquired, "free again after release")
+	require.NoError(t, release())
+}

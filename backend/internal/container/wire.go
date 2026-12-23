@@ -168,6 +168,7 @@ var ProviderSet = wire.NewSet(
 	providers.ProvideAuditClientInfoCapture,
 	wire.Bind(new(audit.ClientInfoCapturer), new(*services.AuditClientInfoCapture)),
 	providers.ProvideAuditPurgeService,
+	providers.ProvideWorkspacePurgeService,
 	wire.Bind(new(audit.DropCounter), new(*metrics.Metrics)),
 	wire.Struct(new(audit.RecorderDeps), "*"),
 	providers.ProvideAuditRecorder,

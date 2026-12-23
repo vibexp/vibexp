@@ -1392,6 +1392,15 @@ func ProvideOrganizationAuthorizationService(
 	return services.NewOrganizationAuthorizationService(organizations, recorder)
 }
 
+// ProvideWorkspacePurgeService creates the purge of removed members' private
+// workspaces (#1747). A nil store means no attachment store is configured.
+func ProvideWorkspacePurgeService(
+	organizations repositories.OrganizationRepository, store storage.ObjectStore, recorder audit.Recorder,
+	logger *slog.Logger,
+) services.WorkspacePurger {
+	return services.NewWorkspacePurgeService(organizations, store, recorder, logger)
+}
+
 // ProvideOrganizationMemberService creates the service behind the member
 // directory and organization roles
 func ProvideOrganizationMemberService(

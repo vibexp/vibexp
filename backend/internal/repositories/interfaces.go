@@ -828,6 +828,20 @@ type OrganizationRepository interface {
 	TransferMemberWorkspace(
 		ctx context.Context, transfer OrganizationWorkspaceTransfer, check OrganizationRemovedMemberCheck,
 	) (*models.OrganizationTeam, error)
+	// ListWorkspacesDueForPurge returns up to limit private workspaces of
+	// removed members whose retention has ended, leaving out the teams in except.
+	ListWorkspacesDueForPurge(ctx context.Context, except []string, limit int) ([]models.PurgeDueWorkspace, error)
+	// PurgeWorkspace deletes a workspace ListWorkspacesDueForPurge returned,
+	// with everything in it, after deleteObjects has deleted the stored objects
+	// of its attachments. It checks again, under the membership's lock, that the
+	// workspace is still due, and returns false without deleting anything when
+	// it is not: the person may have been invited back.
+	PurgeWorkspace(
+		ctx context.Context, workspace models.PurgeDueWorkspace, deleteObjects func(keys []string) error,
+	) (purged bool, err error)
+	// TryWorkspacePurgeLock takes the workspace purge's advisory lock without
+	// waiting. When acquired is false another replica holds it.
+	TryWorkspacePurgeLock(ctx context.Context) (acquired bool, release func() error, err error)
 }
 
 // OrganizationMemberRestore names who is restored and by whom. Workspace is the
