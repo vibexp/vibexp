@@ -1005,7 +1005,7 @@ func TestHandleUpdateTeam_NonOwner_Returns403(t *testing.T) {
 	srv.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.Contains(t, w.Body.String(), "Only team owners and admins can update a team")
+	assert.Contains(t, w.Body.String(), "You do not have permission to update this team")
 
 	mockContainer.teamService.AssertExpectations(t)
 }
@@ -1025,7 +1025,7 @@ func TestHandleDeleteTeam_NonOwner_Returns403(t *testing.T) {
 	srv.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.Contains(t, w.Body.String(), "Only the team owner can delete a team")
+	assert.Contains(t, w.Body.String(), "You do not have permission to delete this team")
 
 	mockContainer.teamService.AssertExpectations(t)
 }
@@ -1046,7 +1046,7 @@ func TestHandleRemoveTeamMember_NonOwner_Returns403(t *testing.T) {
 	srv.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusForbidden, w.Code)
-	assert.Contains(t, w.Body.String(), "Only team owners and admins can remove members")
+	assert.Contains(t, w.Body.String(), "You do not have permission to remove members from this team")
 
 	mockContainer.teamService.AssertExpectations(t)
 }

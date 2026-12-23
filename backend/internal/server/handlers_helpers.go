@@ -10,7 +10,6 @@ import (
 	"github.com/go-playground/validator/v10"
 
 	apierrors "github.com/vibexp/vibexp/internal/errors"
-	"github.com/vibexp/vibexp/internal/services"
 )
 
 // handlerErrorParams bundles the log and response fields for logHandlerError,
@@ -54,21 +53,16 @@ var validate = validator.New()
 // or team ids could be probed.
 var errTeamAccessDenied = errors.New("access denied")
 
-// resolveTeamAccess resolves the user's access to a team, returning
-// errTeamAccessDenied unless they are a member.
-func (s *Server) resolveTeamAccess(ctx context.Context, userID, teamID string) (services.TeamAccess, error) {
+// validateTeamAccess returns errTeamAccessDenied unless the user is a member of
+// the team. It refuses a manager, so it is safe in front of a team's content;
+// teamValidationMiddleware is what admits managers to the management surface.
+// It is for callers that middleware cannot be mounted on.
+func (s *Server) validateTeamAccess(ctx context.Context, userID, teamID string) error {
 	access, err := s.container.TeamAccessResolver().ResolveTeamAccess(ctx, userID, teamID)
 	if err != nil || !access.IsMember() {
-		return services.TeamAccess{}, errTeamAccessDenied
+		return errTeamAccessDenied
 	}
-	return access, nil
-}
-
-// validateTeamAccess is resolveTeamAccess for handlers that authorize a team
-// themselves because teamValidationMiddleware cannot be mounted on their route.
-func (s *Server) validateTeamAccess(ctx context.Context, userID, teamID string) error {
-	_, err := s.resolveTeamAccess(ctx, userID, teamID)
-	return err
+	return nil
 }
 
 // PaginationParams holds validated pagination parameters

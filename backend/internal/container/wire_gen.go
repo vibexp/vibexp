@@ -125,7 +125,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	}
 	authServiceInterface := providers.ProvideAuthService(authServiceDeps)
 	apiKeyServiceInterface := providers.ProvideAPIKeyService(apiKeyRepository, logger)
-	teamAccessResolver := providers.ProvideTeamAccessResolver(teamMemberRepository)
+	teamAccessResolver := providers.ProvideTeamAccessResolver(teamMemberRepository, teamRepository, organizationRepository)
 	authorizationServiceInterface := providers.ProvideAuthorizationService(teamAccessResolver, logger, recorder)
 	commentRepository := providers.ProvideCommentRepository(db)
 	teamServiceInterface := providers.ProvideTeamService(organizationRepository, teamRepository, teamMemberRepository, userRepository, authorizationServiceInterface, logger, commentRepository, recorder)

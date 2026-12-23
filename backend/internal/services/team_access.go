@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 )
@@ -20,6 +21,10 @@ const (
 	TeamAccessNone TeamAccessLevel = "none"
 	// TeamAccessMember is team membership, in any role.
 	TeamAccessMember TeamAccessLevel = "member"
+	// TeamAccessManager is an organization owner or admin who is not in the
+	// team. They run it without seeing what it wrote: only operations classified
+	// authz.SurfaceManagement admit them. Nobody manages a personal team.
+	TeamAccessManager TeamAccessLevel = "manager"
 )
 
 // TeamAccess is the resolved access of one user to one team.
@@ -27,12 +32,16 @@ type TeamAccess struct {
 	UserID string
 	TeamID string
 	Level  TeamAccessLevel
-	// Role is the team role, "" unless Level is TeamAccessMember.
+	// Role is the team role of a member, authz.RoleManager for a manager, and ""
+	// without access.
 	Role models.TeamMemberRole
 }
 
-// IsMember reports whether the user is a member of the team.
+// IsMember reports whether the user is a member of the team. A manager is not.
 func (a TeamAccess) IsMember() bool { return a.Level == TeamAccessMember }
+
+// IsManager reports whether the user manages the team without being in it.
+func (a TeamAccess) IsManager() bool { return a.Level == TeamAccessManager }
 
 // TeamAccessResolver answers "what is this user to this team" for every caller
 // that has to know: the HTTP middleware, AuthorizationService and MCP. It is the
@@ -44,16 +53,38 @@ type TeamAccessResolver interface {
 	ResolveTeamAccess(ctx context.Context, userID, teamID string) (TeamAccess, error)
 }
 
-// MembershipTeamAccessResolver resolves access from the team_members row.
+// MembershipTeamAccessResolver resolves access from the team_members row and,
+// for someone without one, from their role in the team's organization.
 type MembershipTeamAccessResolver struct {
 	members repositories.TeamMemberRepository
+	// teams and organizations are nil unless WithTeamManagers was given; then
+	// nobody is a manager.
+	teams         repositories.TeamRepository
+	organizations repositories.OrganizationRepository
 }
 
 var _ TeamAccessResolver = (*MembershipTeamAccessResolver)(nil)
 
+// TeamAccessResolverOption customizes a MembershipTeamAccessResolver.
+type TeamAccessResolverOption func(*MembershipTeamAccessResolver)
+
+// WithTeamManagers makes the resolver recognize managers. Without it only
+// members have access.
+func WithTeamManagers(
+	teams repositories.TeamRepository, organizations repositories.OrganizationRepository,
+) TeamAccessResolverOption {
+	return func(r *MembershipTeamAccessResolver) { r.teams, r.organizations = teams, organizations }
+}
+
 // NewTeamAccessResolver creates a MembershipTeamAccessResolver.
-func NewTeamAccessResolver(members repositories.TeamMemberRepository) *MembershipTeamAccessResolver {
-	return &MembershipTeamAccessResolver{members: members}
+func NewTeamAccessResolver(
+	members repositories.TeamMemberRepository, opts ...TeamAccessResolverOption,
+) *MembershipTeamAccessResolver {
+	r := &MembershipTeamAccessResolver{members: members}
+	for _, opt := range opts {
+		opt(r)
+	}
+	return r
 }
 
 // ResolveTeamAccess implements TeamAccessResolver. Access already resolved for
@@ -68,7 +99,11 @@ func (r *MembershipTeamAccessResolver) ResolveTeamAccess(
 	none := TeamAccess{UserID: userID, TeamID: teamID, Level: TeamAccessNone}
 	member, err := r.members.GetByTeamAndUser(ctx, teamID, userID)
 	if errors.Is(err, repositories.ErrTeamMemberNotFound) {
-		return none, nil
+		manager, managerErr := r.isManager(ctx, userID, teamID)
+		if managerErr != nil || !manager {
+			return none, managerErr
+		}
+		return TeamAccess{UserID: userID, TeamID: teamID, Level: TeamAccessManager, Role: authz.RoleManager}, nil
 	}
 	if err != nil {
 		return none, fmt.Errorf("failed to resolve team access: %w", err)
@@ -77,6 +112,40 @@ func (r *MembershipTeamAccessResolver) ResolveTeamAccess(
 		return none, nil
 	}
 	return TeamAccess{UserID: userID, TeamID: teamID, Level: TeamAccessMember, Role: member.Role}, nil
+}
+
+// isManager reports whether a user who is not a member of the team manages it.
+func (r *MembershipTeamAccessResolver) isManager(ctx context.Context, userID, teamID string) (bool, error) {
+	if r.teams == nil || r.organizations == nil {
+		return false, nil
+	}
+	team, err := r.teams.GetByID(ctx, teamID)
+	if errors.Is(err, repositories.ErrTeamNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to resolve team access: %w", err)
+	}
+	if team.IsPersonal {
+		return false, nil
+	}
+
+	member, err := r.organizations.GetMember(ctx, team.OrganizationID, userID)
+	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to resolve team access: %w", err)
+	}
+	if !authz.OrganizationAllowed(member.Role, authz.OrganizationTeamManage) {
+		return false, nil
+	}
+
+	organization, err := r.organizations.GetByID(ctx, team.OrganizationID)
+	if err != nil {
+		return false, fmt.Errorf("failed to resolve team access: %w", err)
+	}
+	return organization.Status != models.OrganizationStatusSuspended, nil
 }
 
 type teamAccessContextKey struct{}

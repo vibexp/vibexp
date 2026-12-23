@@ -127,7 +127,7 @@ func TestTeamMutations_MemberForbiddenViaAuthzMatrix(t *testing.T) {
 			path:           "/api/v1/teams/" + authzTeamID,
 			body:           `{"name":"Renamed"}`,
 			perm:           authz.TeamUpdate,
-			wantBodyPhrase: "Only team owners and admins can update a team",
+			wantBodyPhrase: "You do not have permission to update this team",
 			assertNoWrite: func(t *testing.T, m *teamAuthzMocks) {
 				m.teamRepo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 			},
@@ -137,7 +137,7 @@ func TestTeamMutations_MemberForbiddenViaAuthzMatrix(t *testing.T) {
 			method:         "DELETE",
 			path:           "/api/v1/teams/" + authzTeamID,
 			perm:           authz.TeamDelete,
-			wantBodyPhrase: "Only the team owner can delete a team",
+			wantBodyPhrase: "You do not have permission to delete this team",
 			assertNoWrite: func(t *testing.T, m *teamAuthzMocks) {
 				m.teamRepo.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 			},
@@ -147,7 +147,7 @@ func TestTeamMutations_MemberForbiddenViaAuthzMatrix(t *testing.T) {
 			method:         "DELETE",
 			path:           "/api/v1/teams/" + authzTeamID + "/members/some-other-member",
 			perm:           authz.MemberRemove,
-			wantBodyPhrase: "Only team owners and admins can remove members",
+			wantBodyPhrase: "You do not have permission to remove members from this team",
 			assertNoWrite: func(t *testing.T, m *teamAuthzMocks) {
 				m.memberRepo.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 			},

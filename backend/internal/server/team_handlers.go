@@ -200,7 +200,7 @@ func (s *Server) handleUpdateTeam(w http.ResponseWriter, r *http.Request) {
 			).Warn(teamMsgForbiddenWrite)
 			writeErrorResponse(
 				w, r, "forbidden",
-				"Only team owners and admins can update a team", http.StatusForbidden,
+				"You do not have permission to update this team", http.StatusForbidden,
 			)
 			return
 		}
@@ -245,7 +245,7 @@ func (s *Server) handleDeleteTeam(w http.ResponseWriter, r *http.Request) {
 				"user_id", userID,
 				"team_id", teamID,
 			).Warn(teamMsgForbiddenWrite)
-			writeErrorResponse(w, r, "forbidden", "Only the team owner can delete a team", http.StatusForbidden)
+			writeErrorResponse(w, r, "forbidden", "You do not have permission to delete this team", http.StatusForbidden)
 			return
 		}
 
@@ -449,7 +449,7 @@ func (s *Server) handleRemoveTeamMember(w http.ResponseWriter, r *http.Request) 
 			).Warn(teamMsgForbiddenWrite)
 			writeErrorResponse(
 				w, r, "forbidden",
-				"Only team owners and admins can remove members", http.StatusForbidden,
+				"You do not have permission to remove members from this team", http.StatusForbidden,
 			)
 			return
 		}

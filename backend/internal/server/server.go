@@ -20,6 +20,7 @@ import (
 	"github.com/vibexp/vibexp/internal/auth/authkit"
 	"github.com/vibexp/vibexp/internal/auth/oauthserver"
 	"github.com/vibexp/vibexp/internal/auth/session"
+	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/container"
 	"github.com/vibexp/vibexp/internal/contextkeys"
@@ -326,6 +327,7 @@ func New(port string, db *database.DB, apiKey string, cfg *config.Config, logger
 	r.Use(userAgentMiddleware) // User-Agent in context for the audit log (#1511)
 	r.Use(middleware.Timeout(60 * time.Second))
 	r.Use(maxBodySize(cfg.Server.MaxBodySizeBytes)) // Global request-body cap (configurable, 1MiB default)
+	r.Use(recordRoutedPath)                         // Keep last: see its comment
 
 	c, err := container.InitializeContainer(db, cfg, logger)
 	if err != nil {
@@ -1710,7 +1712,10 @@ func (s *Server) setupFlexibleAuthRoutes() {
 // teamValidationMiddleware validates team_id from URL path and team access
 // This middleware extracts team_id from chi URL parameters, validates it's a valid UUID,
 // checks team access, and puts the resolved access in the request context so
-// permission checks further down do not look it up again
+// permission checks further down do not look it up again.
+// A member passes on every route. A manager passes only where the route is
+// classified authz.SurfaceManagement, and is refused elsewhere like anyone who
+// is not in the team.
 func (s *Server) teamValidationMiddleware() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1724,8 +1729,9 @@ func (s *Server) teamValidationMiddleware() func(http.Handler) http.Handler {
 			}
 
 			// Validate team access
-			access, err := s.resolveTeamAccess(r.Context(), userID, teamID)
-			if err != nil {
+			access, err := s.container.TeamAccessResolver().ResolveTeamAccess(r.Context(), userID, teamID)
+			admitted := access.IsMember() || (access.IsManager() && routeSurface(r) == authz.SurfaceManagement)
+			if err != nil || !admitted {
 				writeErrorResponse(w, r, "access_denied", "Access denied", http.StatusForbidden)
 				return
 			}
@@ -1733,6 +1739,52 @@ func (s *Server) teamValidationMiddleware() func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(services.WithTeamAccess(r.Context(), access)))
 		})
 	}
+}
+
+type routedPathContextKey struct{}
+
+// recordRoutedPath puts the path the root router is about to route on in the
+// request context, for routeSurface. It must be the root router's last
+// middleware: an earlier one may change that path (stripAPITrailingSlash), and
+// chi overwrites it while descending.
+func recordRoutedPath(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The same choice chi makes in Mux.routeHTTP.
+		path := r.URL.Path
+		if r.URL.RawPath != "" {
+			path = r.URL.RawPath
+		}
+		if current := chi.RouteContext(r.Context()); current != nil && current.RoutePath != "" {
+			path = current.RoutePath
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), routedPathContextKey{}, path)))
+	})
+}
+
+// routeSurface returns the surface of the operation the request is for, or ""
+// when it is not a classified team operation, which callers must refuse.
+//
+// It matches the routed path against the whole router again: chi fills in the
+// route pattern as it descends, so a middleware mounted on a prefix sees only
+// that prefix.
+func routeSurface(r *http.Request) authz.Surface {
+	current := chi.RouteContext(r.Context())
+	path, recorded := r.Context().Value(routedPathContextKey{}).(string)
+	if !recorded || current == nil || current.Routes == nil {
+		return ""
+	}
+	matched := chi.NewRouteContext()
+	if !current.Routes.Match(matched, r.Method, path) {
+		return ""
+	}
+	pattern := matched.RoutePattern()
+	// What chi is serving has to agree. If the two ever differ, the answer would
+	// be about another route.
+	if !strings.HasPrefix(pattern, strings.TrimSuffix(current.RoutePattern(), "/*")) {
+		return ""
+	}
+	surface, _ := authz.OperationSurface(r.Method, pattern)
+	return surface
 }
 
 func (s *Server) handlePing(w http.ResponseWriter, r *http.Request) {

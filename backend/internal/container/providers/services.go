@@ -1363,8 +1363,12 @@ func ProvideOrganizationService(
 }
 
 // ProvideTeamAccessResolver creates the resolver every team access check uses
-func ProvideTeamAccessResolver(teamMemberRepo repositories.TeamMemberRepository) services.TeamAccessResolver {
-	return services.NewTeamAccessResolver(teamMemberRepo)
+func ProvideTeamAccessResolver(
+	teamMemberRepo repositories.TeamMemberRepository,
+	teamRepo repositories.TeamRepository,
+	organizationRepo repositories.OrganizationRepository,
+) services.TeamAccessResolver {
+	return services.NewTeamAccessResolver(teamMemberRepo, services.WithTeamManagers(teamRepo, organizationRepo))
 }
 
 // ProvideAuthorizationService creates a new AuthorizationService

@@ -49,7 +49,8 @@ const CrossTeamCopyMembershipOnly authz.Permission = ""
 //     to — including whether it exists.
 //   - perm == CrossTeamCopyMembershipOnly checks membership on both teams
 //     without consulting the matrix, for surfaces that authorize on membership
-//     alone.
+//     alone. Someone who manages a team without being in it passes too: what is
+//     copied is the team's configuration.
 //
 // A denial wraps ErrPermissionDenied; a storage failure is propagated
 // unchanged, so an unreachable database surfaces as 500 rather than 403.
@@ -68,7 +69,7 @@ func AuthorizeCrossTeamCopy(
 
 	check := func(teamID string) error {
 		if perm == CrossTeamCopyMembershipOnly {
-			return authorizer.IsMember(ctx, userID, teamID)
+			return memberOrManager(ctx, authorizer, userID, teamID)
 		}
 		return authorizer.Can(ctx, userID, teamID, perm)
 	}
@@ -87,6 +88,25 @@ func AuthorizeCrossTeamCopy(
 			return fmt.Errorf("%w: cross-team copy requires access to both teams", ErrPermissionDenied)
 		}
 		return err
+	}
+	return nil
+}
+
+// memberOrManager returns nil for a member of the team in any role and for its
+// manager.
+func memberOrManager(ctx context.Context, authorizer AuthorizationServiceInterface, userID, teamID string) error {
+	denied := authorizer.IsMember(ctx, userID, teamID)
+	if !errors.Is(denied, ErrPermissionDenied) {
+		return denied
+	}
+	// Not a member, so only a manager can hold this. Allows, not Can: the
+	// answer picks a branch and must not record a denial.
+	manager, err := authorizer.Allows(ctx, userID, teamID, authz.TeamSettingsUpdate)
+	if err != nil {
+		return err
+	}
+	if !manager {
+		return denied
 	}
 	return nil
 }

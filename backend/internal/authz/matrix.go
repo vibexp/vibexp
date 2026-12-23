@@ -2,6 +2,14 @@ package authz
 
 import "github.com/vibexp/vibexp/internal/models"
 
+// RoleManager is what an organization owner or admin is to a team they are not a
+// member of (epic #1726). It is resolved per request and never stored: no
+// team_members row has it, and it cannot be assigned.
+//
+// It is a column of the matrix rather than a rule beside it, so everything that
+// asks what a role may do covers it too.
+const RoleManager models.TeamMemberRole = "manager"
+
 // rolePermissions IS the permission matrix from epic #220 — a literal
 // transcription of the PRD table. Every grant is listed explicitly; a role
 // holds exactly the permissions named under it and nothing else.
@@ -22,6 +30,9 @@ import "github.com/vibexp/vibexp/internal/models"
 //   - Member has no TeamSettingsUpdate: changing team-level configuration
 //     (e.g. search ranking) affects everyone in the team, so it stays with
 //     owner and admin.
+//   - Manager holds only permissions on the team itself, never one on projects,
+//     resources or feeds: managing a team does not include its content. It has
+//     no OwnershipTransfer, which stays with the team's owner.
 //
 // Viewing the team, its members and its stats is not represented here: it
 // carries no role dimension (every member may view), and tenancy is enforced
@@ -65,6 +76,14 @@ var rolePermissions = map[models.TeamMemberRole]map[Permission]bool{
 		ResourceCreate:    true,
 		ResourceUpdateAny: true,
 		ResourceDeleteOwn: true,
+	},
+	RoleManager: {
+		TeamUpdate:         true,
+		TeamDelete:         true,
+		TeamSettingsUpdate: true,
+		MemberInvite:       true,
+		MemberRemove:       true,
+		MemberRoleUpdate:   true,
 	},
 }
 

@@ -41,6 +41,9 @@ func mcpTextError(text string) *mcp.CallToolResult {
 // TeamAccessResolver (#1733), as it is for HTTP. Every refusal returns the same
 // generic result, which does not reveal whether the team exists.
 //
+// A manager (services.TeamAccessManager) is refused on every tool: managing a
+// team one is not in is done over REST.
+//
 // That is two queries regardless of how many teams the user belongs to:
 // this runs before every team-scoped MCP tool, so the previous implementation's
 // page-through-every-team cost was paid on every call (#812).
@@ -76,7 +79,7 @@ func (s *Server) resolveTeam(
 		return "", mcpTextError(teamAccessDeniedText)
 	}
 
-	if _, err := s.resolveTeamAccess(ctx, userID, team.ID); err != nil {
+	if err := s.validateTeamAccess(ctx, userID, team.ID); err != nil {
 		slog.With(
 			"user_id", userID,
 			"team_id", team.ID,
