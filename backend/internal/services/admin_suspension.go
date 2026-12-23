@@ -21,6 +21,16 @@ func (e *ErrAdminSuspendSelf) Error() string {
 	return "an instance admin cannot suspend their own account"
 }
 
+// ErrAdminAccountRetired is returned when the target was retired by the
+// account purge (#1748). A retired account is final: changing its status would
+// make the purge retire and record it a second time. The handler maps it to
+// 409, so no status change is recorded either.
+type ErrAdminAccountRetired struct{}
+
+func (e *ErrAdminAccountRetired) Error() string {
+	return "the account was retired after 30 days without an organization; its status cannot change"
+}
+
 // ErrAdminSuspendInstanceAdmin is returned when the target is a ROOT instance
 // admin (in the auth.instance_admins config allowlist). A DB-granted admin is
 // not protected. The handler maps it to 409.
@@ -71,9 +81,7 @@ func (s *AdminService) SuspendUser(
 		return nil, nil
 	}
 	if target.Status == models.UserStatusDeleted {
-		// A retired account is final (#1748): changing its status would make
-		// the account purge retire and record it a second time.
-		return target, nil
+		return nil, &ErrAdminAccountRetired{}
 	}
 
 	if targetID == actingAdminID {
@@ -101,7 +109,7 @@ func (s *AdminService) ReactivateUser(
 		return nil, nil
 	}
 	if target.Status == models.UserStatusDeleted {
-		return target, nil // a retired account is final, as in SuspendUser
+		return nil, &ErrAdminAccountRetired{}
 	}
 
 	return s.setUserStatus(ctx, targetID, models.UserStatusActive)

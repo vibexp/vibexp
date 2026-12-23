@@ -119,6 +119,38 @@ func TestSuspendAdminUser_LockoutGuardsReturn409(t *testing.T) {
 	}
 }
 
+// A retired account (#1748) is refused with 409 on both operations, before
+// any activity or audit event is recorded.
+func TestAdminSuspension_RetiredAccountReturns409(t *testing.T) {
+	for name, tc := range map[string]struct {
+		path   string
+		expect func(*servicesmocks.MockAdminServiceInterface, string)
+	}{
+		"suspend": {path: "suspend", expect: func(m *servicesmocks.MockAdminServiceInterface, id string) {
+			m.On("SuspendUser", mock.Anything, mock.Anything, id, mock.Anything).
+				Return(nil, &services.ErrAdminAccountRetired{})
+		}},
+		"reactivate": {path: "reactivate", expect: func(m *servicesmocks.MockAdminServiceInterface, id string) {
+			m.On("ReactivateUser", mock.Anything, id).Return(nil, &services.ErrAdminAccountRetired{})
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			id := uuid.NewString()
+			mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
+			tc.expect(mockAdmin, id)
+			srv := newAdminTestServer(&config.Config{}, &adminMockContainer{adminService: mockAdmin})
+
+			req := httptest.NewRequest("POST", "/api/v1/admin/users/"+id+"/"+tc.path, nil)
+			rr := httptest.NewRecorder()
+			mountAdminStrictRouter(srv).ServeHTTP(rr, req)
+
+			require.Equal(t, http.StatusConflict, rr.Code)
+			assert.Contains(t, rr.Body.String(), "retired")
+			specconformance.AssertConformsToSpec(t, req, rr)
+		})
+	}
+}
+
 // TestAdminSuspension_UnknownIDReturns404 covers both operations: a nil detail
 // from the service is an unknown id, not a 500.
 func TestAdminSuspension_UnknownIDReturns404(t *testing.T) {

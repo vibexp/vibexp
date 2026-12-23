@@ -17020,6 +17020,20 @@ func (response ReactivateAdminUser404ApplicationProblemPlusJSONResponse) VisitRe
 	return err
 }
 
+type ReactivateAdminUser409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ReactivateAdminUser409ApplicationProblemPlusJSONResponse) VisitReactivateAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReactivateAdminUser500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response ReactivateAdminUser500ApplicationProblemPlusJSONResponse) VisitReactivateAdminUserResponse(w http.ResponseWriter) error {

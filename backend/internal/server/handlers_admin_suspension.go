@@ -88,6 +88,10 @@ func (a *adminStrictServer) mapSuspensionError(err error, handler string) error 
 	if errors.As(err, &adminErr) {
 		return adminConflictError(adminErr.Error())
 	}
+	var retiredErr *services.ErrAdminAccountRetired
+	if errors.As(err, &retiredErr) {
+		return adminConflictError(retiredErr.Error())
+	}
 
 	a.s.logger.With(
 		"service", serverLogServiceName, "handler", handler, "error", err,

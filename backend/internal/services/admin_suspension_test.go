@@ -255,19 +255,21 @@ func TestSuspendGuardErrorMessages(t *testing.T) {
 	assert.Contains(t, adminErr.Error(), "configured instance admin")
 }
 
-// A retired (deleted) account is final: neither suspending nor reactivating it
-// writes anything, so the account purge never retires it twice (#1748).
-func TestAdminStatusChanges_LeaveARetiredAccountAlone(t *testing.T) {
+// A retired (deleted) account is final: suspending and reactivating it are
+// refused and write nothing, so the account purge never retires it twice
+// (#1748).
+func TestAdminStatusChanges_RefuseARetiredAccount(t *testing.T) {
 	retired := suspensionTarget(suspendTarget, "deleted-x@deleted.invalid", models.UserStatusDeleted)
 	repo := repomocks.NewMockAdminRepository(t)
 	repo.On("GetUserDetail", mock.Anything, suspendTarget).Return(retired, nil).Twice()
 	svc := newReadOnlyAdminService(repo)
+	var retiredErr *ErrAdminAccountRetired
 
 	got, err := svc.SuspendUser(context.Background(), suspendActingAdmin, suspendTarget, noInstanceAdmins)
-	require.NoError(t, err)
-	assert.Equal(t, models.UserStatusDeleted, got.Status)
+	require.ErrorAs(t, err, &retiredErr)
+	assert.Nil(t, got)
 	got, err = svc.ReactivateUser(context.Background(), suspendTarget)
-	require.NoError(t, err)
-	assert.Equal(t, models.UserStatusDeleted, got.Status)
+	require.ErrorAs(t, err, &retiredErr)
+	assert.Nil(t, got)
 	repo.AssertNotCalled(t, "UpdateUserStatus", mock.Anything, mock.Anything, mock.Anything)
 }
