@@ -33348,11 +33348,15 @@ components:
           enum:
             - active
             - suspended
+            - deleted
           description: |
             Account lifecycle. A suspended account is rejected at every
             authentication entry point — existing sessions, API keys and MCP/OAuth
             tokens stop working immediately, not at expiry. Instance-local: it does
-            not disable the account at the upstream identity provider.
+            not disable the account at the upstream identity provider. A deleted
+            account was retired after 30 days without an organization membership:
+            its personal data is gone, it is refused like a suspended one, and the
+            row stays only so the content it wrote keeps its author.
           example: active
         created_at:
           type: string
@@ -33545,11 +33549,15 @@ components:
           enum:
             - active
             - suspended
+            - deleted
           description: |
             Account lifecycle. A suspended account is rejected at every
             authentication entry point — existing sessions, API keys and MCP/OAuth
             tokens stop working immediately, not at expiry. Instance-local: it does
-            not disable the account at the upstream identity provider.
+            not disable the account at the upstream identity provider. A deleted
+            account was retired after 30 days without an organization membership:
+            its personal data is gone, it is refused like a suspended one, and the
+            row stays only so the content it wrote keeps its author.
           example: active
         created_at:
           type: string
@@ -35826,6 +35834,7 @@ components:
         - organization.workspace.transferred
         - organization.workspace.purged
         - instance.settings.updated
+        - instance.user.purged
         - admin.user.created
         - admin.user.updated
         - admin.user.suspended
@@ -35912,6 +35921,7 @@ components:
         - AdminAuditOperationOrganizationWorkspaceTransferred
         - AdminAuditOperationOrganizationWorkspacePurged
         - AdminAuditOperationInstanceSettingsUpdated
+        - AdminAuditOperationInstanceUserPurged
         - AdminAuditOperationAdminUserCreated
         - AdminAuditOperationAdminUserUpdated
         - AdminAuditOperationAdminUserSuspended

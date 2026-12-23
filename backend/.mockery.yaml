@@ -195,6 +195,7 @@ packages:
       TeamEmailProviderRepository:
       TeamInvitationRepository:
       TeamFreshnessSettingsRepository:
+      AccountPurgeRepository:
       OrganizationRepository:
       OrganizationInvitationRepository:
       TeamMemberRepository:

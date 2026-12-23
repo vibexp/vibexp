@@ -1392,6 +1392,15 @@ func ProvideOrganizationAuthorizationService(
 	return services.NewOrganizationAuthorizationService(organizations, recorder)
 }
 
+// ProvideAccountPurgeService creates the purge of accounts that have had no
+// organization membership for 30 days (#1748).
+func ProvideAccountPurgeService(
+	accounts repositories.AccountPurgeRepository, admins services.InstanceAdminResolver, recorder audit.Recorder,
+	logger *slog.Logger,
+) services.AccountPurger {
+	return services.NewAccountPurgeService(accounts, admins, recorder, logger)
+}
+
 // ProvideWorkspacePurgeService creates the purge of removed members' private
 // workspaces (#1747). A nil store means no attachment store is configured.
 func ProvideWorkspacePurgeService(

@@ -1842,6 +1842,9 @@ func (s *Server) startBackgroundWork(ctx context.Context) error {
 	go s.runAuditPurge(ctx, auditPurgeInterval)
 	// Delete removed members' private workspaces past their purge date daily (#1747).
 	go s.runWorkspacePurge(ctx, workspacePurgeInterval)
+	// Retire accounts with no organization membership past their purge date
+	// daily (#1748).
+	go s.runAccountPurge(ctx, accountPurgeInterval)
 	return nil
 }
 

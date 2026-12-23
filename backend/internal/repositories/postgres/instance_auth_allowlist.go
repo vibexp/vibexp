@@ -144,13 +144,13 @@ func (r *InstanceAuthAllowlistRepository) InsertIfAbsent(
 // matching of services.AccessAllowlistResolver: the trimmed, lower-cased email
 // is compared with the listed emails ($1), and its domain, the part after the
 // LAST "@", with the listed domains ($2). An email with no "@" has no domain
-// and matches none. $3 holds the exempt (root admin) emails. Suspended users
-// cannot authenticate, so they are not counted.
+// and matches none. $3 holds the exempt (root admin) emails. Suspended and
+// retired (deleted, #1748) users cannot authenticate, so they are not counted.
 const instanceAuthAllowlistUsersOutside = `SELECT u.email, COUNT(*) OVER () AS total
 	FROM (
 		SELECT email, lower(btrim(email)) AS normalized
 		FROM users
-		WHERE status IS DISTINCT FROM 'suspended'
+		WHERE status IS DISTINCT FROM 'suspended' AND status IS DISTINCT FROM 'deleted'
 	) u
 	WHERE NOT (u.normalized = ANY($1))
 		AND NOT COALESCE(substring(u.normalized from '@([^@]*)$') = ANY($2), false)

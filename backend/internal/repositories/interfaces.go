@@ -844,6 +844,33 @@ type OrganizationRepository interface {
 	TryWorkspacePurgeLock(ctx context.Context) (acquired bool, release func() error, err error)
 }
 
+// AccountPurgeRepository retires the accounts that have had no organization
+// membership for 30 days (#1748). Repositories stay tenancy-only: the
+// instance admin check is the service's.
+type AccountPurgeRepository interface {
+	// TryAccountPurgeLock takes the account purge's advisory lock without
+	// waiting. When acquired is false another replica holds it.
+	TryAccountPurgeLock(ctx context.Context) (acquired bool, release func() error, err error)
+	// ListAccountsDueForPurge returns up to limit accounts whose memberships
+	// are all removed with the latest purge date passed, leaving out retired
+	// accounts, accounts holding an instance admin grant or provider-sourced
+	// admin row, accounts that still own a private workspace, and the users in
+	// except.
+	ListAccountsDueForPurge(ctx context.Context, except []string, limit int) ([]models.PurgeDueAccount, error)
+	// CountAccountsWithoutMembership counts the accounts, retired ones aside,
+	// that have no organization membership at all. Every account was given one
+	// by migration 025, so these are left alone and only reported.
+	CountAccountsWithoutMembership(ctx context.Context) (int, error)
+	// RetireAccount anonymises an account ListAccountsDueForPurge returned:
+	// it deletes its identities, credentials, sessions, tokens, API keys, OAuth
+	// grants, preferences and notifications, releases its resource locks, and
+	// replaces its email, name and avatar, setting status 'deleted'. It checks
+	// again, under the account's and its memberships' locks, that the account
+	// is still due, and returns false without changing anything when it is
+	// not: the person may have been invited back.
+	RetireAccount(ctx context.Context, userID string) (retired bool, err error)
+}
+
 // OrganizationMemberRestore names who is restored and by whom. Workspace is the
 // private workspace created when theirs was transferred.
 type OrganizationMemberRestore struct {

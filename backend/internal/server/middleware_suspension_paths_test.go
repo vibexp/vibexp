@@ -115,6 +115,7 @@ func TestAuthenticateWithSession_RejectsSuspended(t *testing.T) {
 	}{
 		{"active session still works", models.UserStatusActive, http.StatusOK, true},
 		{"suspended session is refused", models.UserStatusSuspended, http.StatusUnauthorized, false},
+		{"retired (deleted) session is refused", models.UserStatusDeleted, http.StatusUnauthorized, false},
 	}
 
 	for _, tc := range tests {
@@ -154,6 +155,7 @@ func TestOptionalSessionContext_SuspendedIsAnonymous(t *testing.T) {
 	}{
 		{"active attaches the user", models.UserStatusActive, true, suspendedPathUserID},
 		{"suspended proceeds anonymous", models.UserStatusSuspended, false, ""},
+		{"retired (deleted) proceeds anonymous", models.UserStatusDeleted, false, ""},
 	}
 
 	for _, tc := range tests {
@@ -187,6 +189,7 @@ func TestAuthenticateWithAPIKey_RejectsSuspended(t *testing.T) {
 	}{
 		{"active key works", models.UserStatusActive, http.StatusOK, true},
 		{"suspended key is refused", models.UserStatusSuspended, http.StatusUnauthorized, false},
+		{"retired (deleted) key is refused", models.UserStatusDeleted, http.StatusUnauthorized, false},
 	}
 
 	for _, tc := range tests {
@@ -224,6 +227,7 @@ func TestOptionalAPIKeyContext_SuspendedIsAnonymous(t *testing.T) {
 	}{
 		{"active attaches the user", models.UserStatusActive, true},
 		{"suspended proceeds anonymous", models.UserStatusSuspended, false},
+		{"retired (deleted) proceeds anonymous", models.UserStatusDeleted, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			keySvc := servicesmocks.NewMockAPIKeyServiceInterface(t)
