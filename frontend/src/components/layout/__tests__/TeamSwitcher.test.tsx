@@ -86,6 +86,8 @@ describe('TeamSwitcher', () => {
       '/settings/activities',
       '/settings/notifications',
       '/notifications',
+      '/organization',
+      '/organization/members',
     ])('is disabled on %s', path => {
       renderAt(path)
       expect(switcher()).toBeDisabled()

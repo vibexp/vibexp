@@ -101,7 +101,9 @@ test.describe('Organization members', () => {
     await expect(row).toBeVisible({ timeout: 10000 })
     await expect(row).toContainText('Member')
 
-    await expect(page.getByRole('combobox')).toHaveCount(0)
+    // The role select specifically: the sidebar's team switcher is a combobox
+    // too.
+    await expect(page.getByTestId('org-member-role-select')).toHaveCount(0)
     await expect(page.getByTestId('org-member-remove')).toHaveCount(0)
     await expect(page.getByRole('tab', { name: 'Removed' })).toHaveCount(0)
   })

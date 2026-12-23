@@ -133,7 +133,7 @@ interface OrganizationMembersProps {
 export function OrganizationMembers({
   organization,
 }: Readonly<OrganizationMembersProps>) {
-  const { user } = useAuth()
+  const { user, refreshUser } = useAuth()
   const { handleError } = useErrorHandler()
   const { can } = useOrganizationPermissions(organization)
   const canUpdateRoles = can('org.member.role.update')
@@ -174,7 +174,12 @@ export function OrganizationMembers({
       replaceMember({ ...member, role })
       organizationMembersService
         .updateRole(organization.id, member.user_id, role)
-        .then(replaceMember)
+        .then(updated => {
+          replaceMember(updated)
+          // A change to your own role changes your permissions: re-read them
+          // so the controls on this page and in the nav follow at once.
+          if (updated.user_id === user?.id) void refreshUser()
+        })
         .catch((error: unknown) => {
           replaceMember(member)
           handleError(error, 'Failed to change the role')
@@ -193,6 +198,7 @@ export function OrganizationMembers({
     canRemove,
     replaceMember,
     handleError,
+    refreshUser,
   ])
 
   const handleRestore = async () => {

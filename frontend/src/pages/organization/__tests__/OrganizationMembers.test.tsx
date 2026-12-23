@@ -33,8 +33,9 @@ vi.mock('@/hooks/useErrorHandler', () => ({
 vi.mock('@/lib/toast', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
+const refreshUser = vi.hoisted(() => vi.fn(() => Promise.resolve()))
 vi.mock('@/contexts/useAuth', () => ({
-  useAuth: () => ({ user: { id: ME, organizations: [] } }),
+  useAuth: () => ({ user: { id: ME, organizations: [] }, refreshUser }),
 }))
 
 const service = vi.mocked(organizationMembersService)
@@ -203,6 +204,36 @@ describe('OrganizationMembers — changing a role', () => {
       expect(within(rowOf('Ada')).getByText('5')).toBeInTheDocument()
     })
     expect(within(rowOf('Ada')).getByRole('combobox')).toHaveValue('admin')
+  })
+
+  it('re-reads /auth/me after a change to the caller’s own role', async () => {
+    service.updateRole.mockResolvedValue({ ...SELF, role: 'admin' })
+    const user = userEvent.setup()
+    renderPage(organization({ permissions: ['org.member.role.update'] }))
+    await screen.findByText('Me')
+
+    await user.selectOptions(within(rowOf('Me')).getByRole('combobox'), 'admin')
+
+    await waitFor(() => {
+      expect(refreshUser).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('does not re-read /auth/me for someone else’s role', async () => {
+    service.updateRole.mockResolvedValue({ ...ADA, role: 'admin' })
+    const user = userEvent.setup()
+    renderPage(organization({ permissions: ['org.member.role.update'] }))
+    await screen.findByText('Ada')
+
+    await user.selectOptions(
+      within(rowOf('Ada')).getByRole('combobox'),
+      'admin'
+    )
+
+    await waitFor(() => {
+      expect(within(rowOf('Ada')).getByRole('combobox')).toHaveValue('admin')
+    })
+    expect(refreshUser).not.toHaveBeenCalled()
   })
 
   it('reverts the row and reports a rejected change (409)', async () => {

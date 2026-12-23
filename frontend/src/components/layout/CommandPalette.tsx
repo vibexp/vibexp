@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { NAV_ITEMS } from '@/components/layout/nav-items'
+import { useNavItems } from '@/components/layout/useNavGroups'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -112,6 +113,8 @@ const isMac = (): boolean =>
  * what happens to be loaded. The AI summary stays on the full search page.
  */
 export function CommandPalette() {
+  // Filtered like the sidebar: no Organization entry without an organization.
+  const navItems = useNavItems()
   const navigate = useNavigate()
   const { currentTeam } = useTeam()
   const [open, setOpen] = useState(false)
@@ -196,7 +199,7 @@ export function CommandPalette() {
             <CommandList className="max-h-[min(60dvh,26rem)]">
               {query.length < MIN_QUERY_LENGTH ? (
                 <CommandGroup heading="Go to">
-                  {NAV_ITEMS.map(item => (
+                  {navItems.map(item => (
                     <CommandItem
                       key={item.href}
                       value={navValue(item.href)}
