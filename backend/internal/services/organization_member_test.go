@@ -170,6 +170,22 @@ func TestOrganizationMember_SameRoleIsNotAChange(t *testing.T) {
 	assert.Empty(t, f.audit.got)
 }
 
+// An admin demoted or removed between the permission check and the lock must not
+// give themselves the role back.
+func TestOrganizationMember_PermissionIsCheckedUnderTheLock(t *testing.T) {
+	plan := planRoleUpdate("actor", "actor", roleAdmin)
+	for name, current := range map[string]map[string]models.OrganizationRole{
+		"demoted": {"actor": roleMember},
+		"removed": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			planned, err := plan(current, 1)
+			require.ErrorIs(t, err, ErrPermissionDenied)
+			assert.Nil(t, planned)
+		})
+	}
+}
+
 // An owner demoted between the permission check and the lock must not act as one.
 func TestOrganizationMember_OwnerRulesUseTheLockedRole(t *testing.T) {
 	current := map[string]models.OrganizationRole{"actor": roleAdmin, "target": roleOwner}

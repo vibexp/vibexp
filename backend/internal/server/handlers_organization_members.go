@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
@@ -58,20 +59,17 @@ func (o *organizationsStrictServer) ListOrganizationMembers(
 		out = append(out, member)
 	}
 	return organizationsgen.ListOrganizationMembers200JSONResponse{
-		Members: out, TotalCount: total, Page: page, PerPage: limit, TotalPages: (total + limit - 1) / limit,
+		Members: out, TotalCount: total, Page: page, PerPage: limit, TotalPages: totalPagesFor(total, limit),
 	}, nil
 }
 
-// boundedParam returns an optional paging parameter, or a 400 when it is
-// outside 1..maximum.
+// boundedParam returns an optional paging parameter, or a 400 naming the range
+// when it is outside 1..maximum.
 func boundedParam(name string, value *int, fallback, maximum int) (int, error) {
 	if value == nil {
 		return fallback, nil
 	}
-	if *value < 1 || *value > maximum {
-		return 0, apierrors.NewBadRequestError(name + " is out of range")
-	}
-	return *value, nil
+	return checkBounded(*value, maximum, fmt.Sprintf("%s must be between 1 and %d", name, maximum))
 }
 
 // UpdateOrganizationMemberRole handles

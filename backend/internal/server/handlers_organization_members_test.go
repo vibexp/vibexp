@@ -88,7 +88,7 @@ func TestListOrganizationMembers(t *testing.T) {
 
 		rec := serveOrgMembers(t, svc, http.MethodGet, orgMembersPath, "")
 
-		assert.JSONEq(t, `{"members":[],"total_count":0,"page":1,"per_page":20,"total_pages":0}`, rec.Body.String())
+		assert.JSONEq(t, `{"members":[],"total_count":0,"page":1,"per_page":20,"total_pages":1}`, rec.Body.String())
 	})
 	for _, query := range []string{"page=0", "page=1000001", "limit=0", "limit=101", "page=x"} {
 		t.Run("rejects "+query, func(t *testing.T) {

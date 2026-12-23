@@ -101,10 +101,14 @@ func (s *OrganizationMemberService) UpdateRole(
 	return member, nil
 }
 
-// planRoleUpdate decides a role change from the roles read under the lock, so a
-// concurrent change cannot slip past the owner rules.
+// planRoleUpdate decides a role change from the roles read under the lock. The
+// actor's permission is checked again there: someone demoted while waiting for
+// the lock could otherwise give themselves the role back.
 func planRoleUpdate(actorID, targetID string, role models.OrganizationRole) repositories.OrganizationRolePlan {
 	return func(current map[string]models.OrganizationRole, owners int) (map[string]models.OrganizationRole, error) {
+		if !authz.OrganizationAllowed(current[actorID], authz.OrganizationMemberRoleUpdate) {
+			return nil, ErrPermissionDenied
+		}
 		old, ok := current[targetID]
 		if !ok {
 			return nil, repositories.ErrOrganizationMemberNotFound
