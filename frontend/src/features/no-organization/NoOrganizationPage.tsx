@@ -11,6 +11,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { STORAGE_KEYS } from '@/constants/storageKeys'
 import { useAuth } from '@/contexts/useAuth'
 import { PublicPageBrand } from '@/features/site-info/PublicPageBrand'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
@@ -20,6 +21,7 @@ import type { PendingTeamInvitation } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
 import { mapInvitationError } from '@/utils/invitationErrors'
 import { hardRedirect } from '@/utils/navigation'
+import { sessionStore } from '@/utils/storage'
 
 /**
  * The page a signed-in user with no organization sees instead of the
@@ -27,8 +29,8 @@ import { hardRedirect } from '@/utils/navigation'
  * is the way back in, and offers sign-out, plus the admin portal to an
  * instance admin (who needs no organization to run the instance).
  *
- * Accepting loads `/` afresh: `/auth/me` then lists the organization, and
- * `RequireOrganization` renders the workspace.
+ * Accepting loads the workspace afresh: `/auth/me` then lists the
+ * organization, and `RequireOrganization` renders the workspace.
  */
 export function NoOrganizationPage() {
   const { user, logout } = useAuth()
@@ -53,17 +55,28 @@ export function NoOrganizationPage() {
   }, [load])
 
   const accept = async (invitation: PendingTeamInvitation) => {
+    let joined: { team_id: string; team_name: string }
     try {
-      await teamService.acceptInvitation(invitation.token)
+      joined = await teamService.acceptInvitation(invitation.token)
     } catch (error) {
       const view = mapInvitationError(error)
       toast.error(view.title, { description: view.description })
       return
     }
-    toast.success(`You joined ${invitation.team_name}.`)
-    // A full load into the workspace, not an in-app navigation: it reads
-    // /auth/me afresh and RequireOrganization confirms the membership again,
-    // so a refresh that fails here cannot leave the user on this page.
+    // A full load, not an in-app navigation: it reads /auth/me afresh and
+    // RequireOrganization confirms the membership again, so a refresh that
+    // fails cannot leave the user on this page. The joined team goes through
+    // the same handoff AcceptInvitation uses: InvitationAcceptHandshake
+    // selects it and welcomes the user after the load. An organization
+    // invitation that assigns no team just lands on the workspace.
+    if (joined.team_id) {
+      sessionStore.set(STORAGE_KEYS.INVITATION_JUST_ACCEPTED, {
+        team_id: joined.team_id,
+        team_name: joined.team_name,
+      })
+      hardRedirect(`/teams/${joined.team_id}`)
+      return
+    }
     hardRedirect('/')
   }
 

@@ -6,6 +6,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 
+import { STORAGE_KEYS } from '@/constants/storageKeys'
+import { sessionStore } from '@/utils/storage'
+
 import { NoOrganizationPage } from '../NoOrganizationPage'
 
 const {
@@ -72,6 +75,7 @@ function setup({ admin = false, invitations = [invitation] } = {}) {
 
 afterEach(() => {
   vi.clearAllMocks()
+  sessionStore.remove(STORAGE_KEYS.INVITATION_JUST_ACCEPTED)
 })
 
 it('explains the state and lists the pending invitations', async () => {
@@ -84,17 +88,40 @@ it('explains the state and lists the pending invitations', async () => {
   expect(await screen.findByText('Acme')).toBeInTheDocument()
 })
 
-it('accepting loads the workspace afresh', async () => {
+it('accepting hands the joined team over and loads the workspace afresh', async () => {
   setup()
-  mockTeamService.acceptInvitation.mockResolvedValue({})
+  mockTeamService.acceptInvitation.mockResolvedValue({
+    message: 'ok',
+    team_id: 't1',
+    team_name: 'Platform',
+  })
+
+  fireEvent.click(await screen.findByRole('button', { name: /Accept/ }))
+
+  await waitFor(() => {
+    expect(mockRedirect).toHaveBeenCalledWith('/teams/t1')
+  })
+  expect(mockTeamService.acceptInvitation).toHaveBeenCalledWith('tok-1')
+  expect(sessionStore.getJSON(STORAGE_KEYS.INVITATION_JUST_ACCEPTED)).toEqual({
+    team_id: 't1',
+    team_name: 'Platform',
+  })
+})
+
+it('an organization invitation with no team lands on the workspace', async () => {
+  setup()
+  mockTeamService.acceptInvitation.mockResolvedValue({
+    message: 'ok',
+    team_id: '',
+    team_name: 'Acme',
+  })
 
   fireEvent.click(await screen.findByRole('button', { name: /Accept/ }))
 
   await waitFor(() => {
     expect(mockRedirect).toHaveBeenCalledWith('/')
   })
-  expect(mockTeamService.acceptInvitation).toHaveBeenCalledWith('tok-1')
-  expect(mockToast.success).toHaveBeenCalledWith('You joined Acme.')
+  expect(sessionStore.getJSON(STORAGE_KEYS.INVITATION_JUST_ACCEPTED)).toBeNull()
 })
 
 it('a failed accept says why and stays on the page', async () => {
