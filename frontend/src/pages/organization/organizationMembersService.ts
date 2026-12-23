@@ -125,16 +125,11 @@ export const organizationMembersService = {
   },
 
   /**
-   * The organization's teams that `userId` owns, which change owner when that
-   * person is removed. Pages through the whole team list (it needs
-   * `org.team.manage`) and filters on the owner client-side, since the
-   * endpoint has no owner filter.
+   * Every shared team of the organization (it needs `org.team.manage`),
+   * paging through the whole list.
    */
-  async listOwnedTeams(
-    organizationId: string,
-    userId: string
-  ): Promise<OrganizationTeam[]> {
-    const owned: OrganizationTeam[] = []
+  async listTeams(organizationId: string): Promise<OrganizationTeam[]> {
+    const teams: OrganizationTeam[] = []
     for (let page = 1; ; page++) {
       const response = await unwrap(
         generatedClient.GET('/api/v1/organizations/{organization_id}/teams', {
@@ -144,10 +139,23 @@ export const organizationMembersService = {
           },
         })
       )
-      owned.push(...response.teams.filter(t => t.owner.user_id === userId))
+      teams.push(...response.teams)
       if (page >= response.total_pages || response.teams.length === 0) {
-        return owned
+        return teams
       }
     }
+  },
+
+  /**
+   * The organization's teams that `userId` owns, which change owner when that
+   * person is removed. Filters the whole team list on the owner client-side,
+   * since the endpoint has no owner filter.
+   */
+  async listOwnedTeams(
+    organizationId: string,
+    userId: string
+  ): Promise<OrganizationTeam[]> {
+    const teams = await organizationMembersService.listTeams(organizationId)
+    return teams.filter(t => t.owner.user_id === userId)
   },
 }

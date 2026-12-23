@@ -133,6 +133,26 @@ describe('InvitationAcceptHandshake', () => {
     )
   })
 
+  it('greets the organization when the stash names one (#1750)', async () => {
+    const team = buildTeam({ id: 'team-1', name: 'Engineering' })
+    mockTeams = [team]
+    sessionState.set(
+      'vx_invitation_just_accepted',
+      JSON.stringify({
+        team_id: 'team-1',
+        team_name: 'Engineering',
+        welcome_name: 'Acme',
+      })
+    )
+
+    render(<InvitationAcceptHandshake />)
+
+    await waitFor(() => {
+      expect(mockToastSuccess).toHaveBeenCalledWith('Welcome to Acme!')
+    })
+    expect(mockSetCurrentTeam).toHaveBeenCalledWith(team)
+  })
+
   it('refreshes teams when the joined team is missing', async () => {
     const team = buildTeam({ id: 'team-2', name: 'Marketing' })
     mockRefreshTeams.mockResolvedValueOnce([team])

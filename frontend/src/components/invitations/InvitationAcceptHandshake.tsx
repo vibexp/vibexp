@@ -12,6 +12,11 @@ import { emitInvitationsChanged } from './invitationEvents'
 interface JustAcceptedStash {
   team_id: string
   team_name: string
+  /**
+   * Who the welcome toast greets: the organization for an organization
+   * invitation (#1750). Absent on older stashes, which greet the team.
+   */
+  welcome_name?: string
 }
 
 function readStash(): JustAcceptedStash | null {
@@ -79,7 +84,7 @@ export function InvitationAcceptHandshake() {
         setCurrentTeam(team)
       }
 
-      toast.success(`Welcome to ${stash.team_name}!`)
+      toast.success(`Welcome to ${stash.welcome_name ?? stash.team_name}!`)
       emitInvitationsChanged()
     }
 

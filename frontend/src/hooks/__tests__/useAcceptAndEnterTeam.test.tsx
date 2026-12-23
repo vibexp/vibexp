@@ -139,6 +139,27 @@ describe('useAcceptAndEnterTeam', () => {
     })
   })
 
+  it('welcomes to the organization after accepting an organization invitation', async () => {
+    const joinedTeam = buildTeam()
+    mockAcceptInvitation.mockResolvedValueOnce({
+      team_id: 'team-123',
+      team_name: 'Engineering',
+      message: 'Successfully joined Acme',
+      organization_id: 'org-1',
+      organization_name: 'Acme',
+      teams: [{ id: 'team-123', name: 'Engineering' }],
+    })
+    mockRefreshTeams.mockResolvedValueOnce([joinedTeam])
+
+    const { result } = renderHook(() => useAcceptAndEnterTeam(), { wrapper })
+    await act(async () => {
+      await result.current('token-abc')
+    })
+
+    expect(mockNavigate).toHaveBeenCalledWith('/teams/team-123')
+    expect(mockToastSuccess).toHaveBeenCalledWith('Welcome to Acme!')
+  })
+
   it('falls back to getTeamDetails when refreshed list is missing the team', async () => {
     const joinedTeam = buildTeam({ id: 'team-999', name: 'Late Team' })
     mockAcceptInvitation.mockResolvedValueOnce({

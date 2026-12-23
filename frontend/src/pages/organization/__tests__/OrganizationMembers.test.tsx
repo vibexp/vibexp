@@ -4,10 +4,20 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions'
+import { organizationInvitationService } from '@/services/organizationInvitationService'
 
 import { OrganizationMembers } from '../OrganizationMembers'
 import { organizationMembersService } from '../organizationMembersService'
-import { ME, member, memberList, ORG_ID, organization, team } from './fixtures'
+import {
+  invitation,
+  invitationList,
+  ME,
+  member,
+  memberList,
+  ORG_ID,
+  organization,
+  team,
+} from './fixtures'
 
 vi.mock(
   '@/components/ui/select',
@@ -23,6 +33,15 @@ vi.mock('../organizationMembersService', async importActual => ({
     restoreMember: vi.fn(),
     transferWorkspace: vi.fn(),
     listOwnedTeams: vi.fn(),
+    listTeams: vi.fn(),
+  },
+}))
+vi.mock('@/services/organizationInvitationService', () => ({
+  organizationInvitationService: {
+    list: vi.fn(),
+    create: vi.fn(),
+    resend: vi.fn(),
+    revoke: vi.fn(),
   },
 }))
 
@@ -39,6 +58,7 @@ vi.mock('@/contexts/useAuth', () => ({
 }))
 
 const service = vi.mocked(organizationMembersService)
+const invitations = vi.mocked(organizationInvitationService)
 
 const ADA = member()
 const GRACE = member({
@@ -104,6 +124,8 @@ beforeEach(() => {
     )
   )
   service.listOwnedTeams.mockResolvedValue([])
+  service.listTeams.mockResolvedValue([])
+  invitations.list.mockResolvedValue(invitationList([]))
 })
 
 describe('OrganizationMembers — a member without org.member.* permissions', () => {
@@ -380,5 +402,93 @@ describe('OrganizationMembers — removing and the Removed tab', () => {
     expect(
       await screen.findByText('Failed to load the members')
     ).toBeInTheDocument()
+  })
+})
+
+describe('OrganizationMembers — invitations (#1750)', () => {
+  it('shows no invite control and no pending list without org.member.invite', async () => {
+    renderPage(
+      organization({
+        role: 'admin',
+        permissions: ['org.member.role.update', 'org.team.manage'],
+      })
+    )
+
+    expect(await screen.findByText('Ada')).toBeInTheDocument()
+    expect(screen.queryByTestId('org-invite-button')).toBeNull()
+    expect(screen.queryByTestId('org-invitations')).toBeNull()
+    expect(invitations.list).not.toHaveBeenCalled()
+    expect(service.listTeams).not.toHaveBeenCalled()
+  })
+
+  it('invites two people to two teams, and both appear in the pending list', async () => {
+    const user = userEvent.setup()
+    service.listTeams.mockResolvedValue([
+      team({ id: 'team-1', name: 'Platform' }),
+      team({ id: 'team-2', name: 'Design' }),
+    ])
+    const assignments = [
+      { team_id: 'team-1', role: 'admin' as const },
+      { team_id: 'team-2', role: 'member' as const },
+    ]
+    const created = [
+      invitation({
+        id: 'inv-1',
+        invitee_email: 'ada2@example.com',
+        team_assignments: assignments,
+      }),
+      invitation({
+        id: 'inv-2',
+        invitee_email: 'grace2@example.com',
+        team_assignments: assignments,
+      }),
+    ]
+    invitations.create.mockResolvedValue({
+      invitations: created,
+      already_invited: [],
+    })
+    renderPage(
+      organization({
+        role: 'admin',
+        permissions: ['org.member.invite', 'org.team.manage'],
+      })
+    )
+
+    expect(
+      await screen.findByText('No pending invitations')
+    ).toBeInTheDocument()
+    await waitFor(() => {
+      expect(service.listTeams).toHaveBeenCalledWith(ORG_ID)
+    })
+    await user.click(screen.getByTestId('org-invite-button'))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(
+      within(dialog).getByLabelText('Email addresses'),
+      'ada2@example.com, grace2@example.com'
+    )
+    await user.click(within(dialog).getByTestId('invite-add-team'))
+    await user.click(within(dialog).getByTestId('invite-add-team'))
+    const [, firstTeam, firstRole, secondTeam] =
+      within(dialog).getAllByRole('combobox')
+    await user.selectOptions(firstTeam, 'team-1')
+    await user.selectOptions(firstRole, 'admin')
+    await user.selectOptions(secondTeam, 'team-2')
+    invitations.list.mockResolvedValue(invitationList(created))
+    await user.click(within(dialog).getByTestId('org-invite-submit'))
+
+    await waitFor(() => {
+      expect(invitations.create).toHaveBeenCalledWith(ORG_ID, {
+        emails: ['ada2@example.com', 'grace2@example.com'],
+        role: 'member',
+        team_assignments: assignments,
+      })
+    })
+    const pending = screen.getByTestId('org-invitations')
+    expect(
+      await within(pending).findByText('ada2@example.com')
+    ).toBeInTheDocument()
+    expect(within(pending).getByText('grace2@example.com')).toBeInTheDocument()
+    expect(pending).toHaveTextContent('Platform (Admin)')
+    expect(pending).toHaveTextContent('Design (Member)')
   })
 })

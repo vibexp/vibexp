@@ -13,37 +13,13 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { parseEmails, validateEmails } from '@/utils/inviteEmails'
 
 interface InviteTeamMembersModalProps {
   isOpen: boolean
   teamName: string
   onClose: () => void
   onSubmit: (emails: string[]) => Promise<void>
-}
-
-function parseEmails(text: string): string[] {
-  return text
-    .split(/[,;\n]/)
-    .map(email => email.trim())
-    .filter(email => email.length > 0)
-}
-
-function validateEmails(emails: string[]): {
-  valid: boolean
-  errors: string[]
-} {
-  const errors: string[] = []
-  // The first domain label excludes dots so the regex is unambiguous (no
-  // super-linear backtracking on hostile input).
-  const emailRegex = /^[^\s@]+@[^\s@.]+\.[^\s@]+$/
-
-  emails.forEach((email, index) => {
-    if (!emailRegex.test(email)) {
-      errors.push(`Invalid email at position ${String(index + 1)}: ${email}`)
-    }
-  })
-
-  return { valid: errors.length === 0, errors }
 }
 
 export function InviteTeamMembersModal({

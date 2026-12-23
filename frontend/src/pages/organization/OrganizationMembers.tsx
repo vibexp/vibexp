@@ -1,4 +1,4 @@
-import { Search, Users, UserX } from 'lucide-react'
+import { Search, UserPlus, Users, UserX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
@@ -9,6 +9,7 @@ import {
   listPageStatus,
   ListTable,
 } from '@/components/patterns/list-page'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAuth } from '@/contexts/useAuth'
@@ -17,6 +18,8 @@ import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions
 import { useOrganizationPermissions } from '@/hooks/useOrganizationPermissions'
 import { toast } from '@/lib/toast'
 
+import { InviteOrganizationMembersModal } from './InviteOrganizationMembersModal'
+import { OrganizationInvitationsList } from './OrganizationInvitationsList'
 import {
   activeMemberColumns,
   removedMemberColumns,
@@ -30,6 +33,7 @@ import { organizationMembersService } from './organizationMembersService'
 import { RemoveOrganizationMemberDialog } from './RemoveOrganizationMemberDialog'
 import { TransferWorkspaceDialog } from './TransferWorkspaceDialog'
 import { useOrganizationMemberList } from './useOrganizationMemberList'
+import { useOrganizationTeams } from './useOrganizationTeams'
 
 const SEARCH_DEBOUNCE_MS = 400
 
@@ -139,6 +143,10 @@ export function OrganizationMembers({
   const canUpdateRoles = can('org.member.role.update')
   const canRemove = can('org.member.remove')
   const canListTeams = can('org.team.manage')
+  const canInvite = can('org.member.invite')
+  const teams = useOrganizationTeams(organization.id, canInvite && canListTeams)
+  const [inviting, setInviting] = useState(false)
+  const [invitationsReloadKey, setInvitationsReloadKey] = useState(0)
   const query = useMembersQuery(canRemove)
   const [reloadKey, setReloadKey] = useState(0)
   const reload = () => {
@@ -231,6 +239,19 @@ export function OrganizationMembers({
       <ListPage.Header
         title={organization.name}
         description="Everyone in your organization."
+        actions={
+          canInvite ? (
+            <Button
+              onClick={() => {
+                setInviting(true)
+              }}
+              data-testid="org-invite-button"
+            >
+              <UserPlus className="size-4" />
+              Invite people
+            </Button>
+          ) : undefined
+        }
       />
       <ListPage.Container>
         <ListPage.Filters>
@@ -284,6 +305,28 @@ export function OrganizationMembers({
         />
       </ListPage.Container>
 
+      {canInvite && (
+        <OrganizationInvitationsList
+          organizationId={organization.id}
+          teams={teams}
+          reloadKey={invitationsReloadKey}
+        />
+      )}
+
+      {canInvite && (
+        <InviteOrganizationMembersModal
+          open={inviting}
+          organizationId={organization.id}
+          organizationName={organization.name}
+          teams={teams}
+          onClose={() => {
+            setInviting(false)
+          }}
+          onInvited={() => {
+            setInvitationsReloadKey(key => key + 1)
+          }}
+        />
+      )}
       <RemoveOrganizationMemberDialog
         organizationId={organization.id}
         member={removing}

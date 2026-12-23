@@ -171,6 +171,94 @@ describe('AcceptInvitation', () => {
     expect(screen.getByText('invited@example.com')).toBeInTheDocument()
   })
 
+  it.each([
+    { teams: [], expected: ['None yet, you start in your private workspace'] },
+    { teams: [{ id: 'team-1', name: 'Platform' }], expected: ['Platform'] },
+    {
+      teams: [
+        { id: 'team-1', name: 'Platform' },
+        { id: 'team-2', name: 'Design' },
+      ],
+      expected: ['Platform', 'Design'],
+    },
+  ])(
+    'renders an organization invitation with $teams.length assigned teams',
+    async ({ teams, expected }) => {
+      mockGetInvitationByToken.mockResolvedValueOnce({
+        invitation: buildInvitation({
+          team_name: teams[0]?.name ?? 'Acme',
+          role: 'admin',
+          organization_id: 'org-1',
+          organization_name: 'Acme',
+          teams,
+        }),
+      })
+
+      renderPage()
+
+      expect(
+        await screen.findByText('Organization invitation')
+      ).toBeInTheDocument()
+      expect(screen.getByText('Organization')).toBeInTheDocument()
+      expect(screen.getByText('Acme')).toBeInTheDocument()
+      expect(screen.getByText('Admin in the organization')).toBeInTheDocument()
+      const list = screen.getByTestId('invitation-teams')
+      for (const name of expected) {
+        expect(list).toHaveTextContent(name)
+      }
+    }
+  )
+
+  it('renders a team invitation without organization details', async () => {
+    mockGetInvitationByToken.mockResolvedValueOnce({
+      invitation: buildInvitation(),
+    })
+
+    renderPage()
+
+    expect(await screen.findByText('Team invitation')).toBeInTheDocument()
+    expect(screen.getByText('Team')).toBeInTheDocument()
+    expect(screen.queryByTestId('invitation-teams')).not.toBeInTheDocument()
+    expect(screen.queryByText(/in the organization/)).not.toBeInTheDocument()
+  })
+
+  it('accepts a team invitation converted to an organization one (#1742) and welcomes to the organization', async () => {
+    const user = userEvent.setup()
+    // What #1742 makes of a pending team invitation: an organization
+    // invitation assigning the team it was for, reached through the old link.
+    mockGetInvitationByToken.mockResolvedValueOnce({
+      invitation: buildInvitation({
+        organization_id: 'org-1',
+        organization_name: 'Acme',
+        teams: [{ id: 'team-123', name: 'Engineering' }],
+      }),
+    })
+    mockAcceptInvitation.mockResolvedValueOnce({
+      team_id: 'team-123',
+      team_name: 'Engineering',
+      message: 'Successfully joined Acme',
+      organization_id: 'org-1',
+      organization_name: 'Acme',
+      teams: [{ id: 'team-123', name: 'Engineering' }],
+    })
+
+    renderPage()
+
+    expect(await screen.findByText('Acme')).toBeInTheDocument()
+    expect(screen.getByTestId('invitation-teams')).toHaveTextContent(
+      'Engineering'
+    )
+    await user.click(screen.getByRole('button', { name: /accept invitation/i }))
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('/teams/team-123')
+    })
+    expect(mockSessionStoreSet).toHaveBeenCalledWith(
+      'vx_invitation_just_accepted',
+      { team_id: 'team-123', team_name: 'Engineering', welcome_name: 'Acme' }
+    )
+  })
+
   it('renders "expired" alert on 410', async () => {
     mockGetInvitationByToken.mockRejectedValueOnce(
       buildApiError(410, {
@@ -410,7 +498,11 @@ describe('AcceptInvitation', () => {
     )
     expect(mockSessionStoreSet).toHaveBeenCalledWith(
       'vx_invitation_just_accepted',
-      { team_id: 'team-123', team_name: 'Engineering' }
+      {
+        team_id: 'team-123',
+        team_name: 'Engineering',
+        welcome_name: 'Engineering',
+      }
     )
     expect(mockNavigate).toHaveBeenCalledWith('/teams/team-123')
   })

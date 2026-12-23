@@ -138,6 +138,58 @@ describe('PendingInvitationsBanner', () => {
     expect(screen.getByRole('button', { name: /accept/i })).toBeInTheDocument()
   })
 
+  it('shows the organization, the role and every assigned team of an organization invitation', async () => {
+    mockGetPendingInvitations.mockResolvedValueOnce([
+      buildInvitation({
+        team_name: 'Platform',
+        role: 'admin',
+        organization_id: 'org-1',
+        organization_name: 'Acme',
+        teams: [
+          { id: 'team-1', name: 'Platform' },
+          { id: 'team-2', name: 'Design' },
+        ],
+      }),
+    ])
+
+    renderBanner()
+
+    expect(await screen.findByText('Acme')).toBeInTheDocument()
+    expect(screen.getByTestId('invitation-banner-details')).toHaveTextContent(
+      'Admin in the organization · Teams: Platform, Design'
+    )
+  })
+
+  it('says an organization invitation with no teams assigns none', async () => {
+    mockGetPendingInvitations.mockResolvedValueOnce([
+      buildInvitation({
+        team_name: 'Acme',
+        role: 'member',
+        organization_id: 'org-1',
+        organization_name: 'Acme',
+        teams: [],
+      }),
+    ])
+
+    renderBanner()
+
+    expect(await screen.findByText('Acme')).toBeInTheDocument()
+    expect(screen.getByTestId('invitation-banner-details')).toHaveTextContent(
+      'Member in the organization · No teams yet'
+    )
+  })
+
+  it('shows no organization details on a team invitation', async () => {
+    mockGetPendingInvitations.mockResolvedValueOnce([buildInvitation()])
+
+    renderBanner()
+
+    expect(await screen.findByText('Engineering')).toBeInTheDocument()
+    expect(
+      screen.queryByTestId('invitation-banner-details')
+    ).not.toBeInTheDocument()
+  })
+
   it('renders count and Review button when there are multiple invitations', async () => {
     mockGetPendingInvitations.mockResolvedValueOnce([
       buildInvitation({ id: 'inv-1' }),
@@ -147,7 +199,7 @@ describe('PendingInvitationsBanner', () => {
     renderBanner()
 
     expect(
-      await screen.findByText(/2 pending team invitations/i)
+      await screen.findByText(/2 pending invitations/i)
     ).toBeInTheDocument()
     const review = screen.getByRole('button', { name: /^review$/i })
     expect(review).toBeInTheDocument()
@@ -269,9 +321,7 @@ describe('PendingInvitationsBanner', () => {
     await user.click(dismissAll)
 
     await waitFor(() => {
-      expect(
-        screen.queryByText(/pending team invitations/i)
-      ).not.toBeInTheDocument()
+      expect(screen.queryByText(/pending invitations/i)).not.toBeInTheDocument()
     })
     const lastSet = mockSessionStore.set.mock.calls.at(-1)?.[1]
     expect(lastSet).toEqual(expect.arrayContaining(['a', 'b']))

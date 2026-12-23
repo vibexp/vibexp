@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { ChangeableTeamRole, TeamMember } from '@/services/teamService'
+import { invitationAcceptUrl } from '@/utils/invitationDisplay'
 
 import type { RosterMember } from './teamMemberMerge'
 
@@ -40,14 +41,6 @@ interface TeamMembersListProps {
   onRemoveMember?: (userId: string) => Promise<void>
   onChangeRole?: (userId: string, role: ChangeableTeamRole) => Promise<void>
 }
-
-/**
- * Build the shareable accept link for a pending invitation — the same
- * `/invitations/accept/:token` route the invitation email points at, made
- * absolute so an admin can hand it over out of band.
- */
-const inviteAcceptUrl = (token: string): string =>
-  `${window.location.origin}/invitations/accept/${encodeURIComponent(token)}`
 
 const formatDate = (dateString: string) =>
   new Date(dateString).toLocaleDateString('en-US', {
@@ -228,7 +221,7 @@ function buildColumns({
           return (
             <div className="flex justify-end">
               <CopyButton
-                value={inviteAcceptUrl(member.invitationToken)}
+                value={invitationAcceptUrl(member.invitationToken)}
                 size="sm"
                 variant="outline"
                 label="Copy invite link"
