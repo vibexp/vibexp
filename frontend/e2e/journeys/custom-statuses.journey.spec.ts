@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
 import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
+import { inviteToTeam } from '../helpers/organization'
 
 /**
  * Custom statuses, end to end (issue #1271, the ship gate for epic #1263).
@@ -225,10 +226,7 @@ test.describe.serial('Custom statuses journey', () => {
     // --- A plain member of the team, for the permission check. Invited and
     // accepted through the API: joining a team is not what is under test.
     const memberEmail = `e2e_status_member_${run}@example.com`
-    await api(ownerPage, 'POST', `/api/v1/teams/${teamId}/invitations`, {
-      emails: [memberEmail],
-      role: 'member',
-    })
+    await inviteToTeam(ownerPage, teamId, [memberEmail])
     memberCtx = await browser.newContext()
     memberPage = await memberCtx.newPage()
     await devLogin(memberPage, memberEmail, MEMBER_NAME)

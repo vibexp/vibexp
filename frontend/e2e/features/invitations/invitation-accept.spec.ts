@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
 
 import { becomeOrganizationAdmin, devLogin } from '../../fixtures/auth'
+import { inviteToTeam } from '../../helpers/organization'
 
 /**
  * Feature Test: Team Invitation Accept
@@ -66,18 +67,6 @@ async function createInviterWithTeam(
   return { page, teamId: teamId as string, close: () => context.close() }
 }
 
-/** Invites `email` to `teamId` as the already-signed-in inviter. */
-async function inviteToTeam(inviterPage: Page, teamId: string, email: string) {
-  const response = await inviterPage.request.post(
-    `/api/v1/teams/${teamId}/invitations`,
-    { data: { emails: [email], role: 'member' } }
-  )
-  expect(
-    response.ok(),
-    `send invitation failed: ${response.status()}`
-  ).toBeTruthy()
-}
-
 /** A signed-in invitee, in their own context so both sessions coexist. */
 async function signInInvitee(
   browser: Browser,
@@ -135,7 +124,7 @@ test.describe('Team Invitation Accept', () => {
     let invitee: Session | undefined
 
     try {
-      await inviteToTeam(inviter.page, inviter.teamId, inviteeEmail)
+      await inviteToTeam(inviter.page, inviter.teamId, [inviteeEmail])
       invitee = await signInInvitee(browser, inviteeEmail)
 
       // Baseline: not a member yet. Without this, the post-accept membership
@@ -193,7 +182,7 @@ test.describe('Team Invitation Accept', () => {
     let invitee: Session | undefined
 
     try {
-      await inviteToTeam(inviter.page, inviter.teamId, inviteeEmail)
+      await inviteToTeam(inviter.page, inviter.teamId, [inviteeEmail])
       invitee = await signInInvitee(browser, inviteeEmail)
 
       // Read the REAL token the emailed link would carry. This is the case that

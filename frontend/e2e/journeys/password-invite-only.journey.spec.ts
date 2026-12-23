@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { ADMIN_EMAIL, ADMIN_NAME } from '../features/admin/admin-emails'
 import { devLogin } from '../fixtures/auth'
+import { inviteToTeam } from '../helpers/organization'
 import { e2eAppAvailable } from '../helpers/e2eApp'
 import {
   createTeam,
@@ -101,13 +102,7 @@ test.describe.serial('Password journeys: invite only', () => {
     const team = `E2E Invite Only ${RUN_ID}`
     const teamId = await createTeam(page, team)
     const invitee = runEmail('inviteonly', 'invited')
-    const sent = await page.request.post(
-      `/api/v1/teams/${teamId}/invitations`,
-      {
-        data: { emails: [invitee], role: 'member' },
-      }
-    )
-    expect(sent.ok(), await sent.text()).toBeTruthy()
+    await inviteToTeam(page, teamId, [invitee])
 
     const person = await freshPage(browser)
     try {

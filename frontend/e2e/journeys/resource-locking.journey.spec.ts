@@ -9,6 +9,7 @@ import {
 } from '@playwright/test'
 
 import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
+import { inviteToTeam } from '../helpers/organization'
 import { closeMoreActions, openMoreActions } from '../helpers/readingPage'
 
 /**
@@ -144,10 +145,7 @@ async function joinAsMember(
   email: string,
   name: string
 ): Promise<{ ctx: BrowserContext; page: Page }> {
-  await api(ownerPage, 'POST', `/api/v1/teams/${teamId}/invitations`, {
-    emails: [email],
-    role: 'member',
-  })
+  await inviteToTeam(ownerPage, teamId, [email])
   const ctx = await browser.newContext()
   const page = await ctx.newPage()
   await devLogin(page, email, name)
