@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Building2,
   FileText,
   HardDrive,
   Home,
@@ -18,6 +19,8 @@ export interface NavItem {
   href: string
   icon: LucideIcon
   children?: { label: string; href: string }[]
+  /** Shown only to a user who belongs to an organization. */
+  requiresOrganization?: boolean
 }
 
 /**
@@ -69,10 +72,30 @@ export const NAV_GROUPS: NavGroup[] = [
       // and the collapsed icon rail (md-lg) shows icons only - two identical
       // glyphs would be indistinguishable there.
       { label: 'Teams', href: '/teams', icon: UsersRound },
+      // The organization area (#1749): the user's one organization, so no
+      // switcher and no id in the address.
+      {
+        label: 'Organization',
+        href: '/organization',
+        icon: Building2,
+        requiresOrganization: true,
+      },
       { label: 'Settings', href: '/settings', icon: SettingsIcon },
     ],
   },
 ]
+
+/**
+ * The groups as a given user sees them: entries that need an organization are
+ * dropped for a user with none, and a group left empty goes with them.
+ */
+export function navGroupsFor(hasOrganization: boolean): NavGroup[] {
+  if (hasOrganization) return NAV_GROUPS
+  return NAV_GROUPS.map(g => ({
+    ...g,
+    items: g.items.filter(i => !i.requiresOrganization),
+  })).filter(g => g.items.length > 0)
+}
 
 /**
  * Flattened list of all nav items, preserving group order. Kept for consumers
@@ -94,4 +117,5 @@ export const STATIC_PAGE_LEAVES: ReadonlyMap<string, string> = new Map([
   ['/settings/notifications', 'Notification preferences'],
   ['/settings/api-keys', 'API keys'],
   ['/prompt-gallery', 'Prompt Gallery'],
+  ['/organization/members', 'Members'],
 ])

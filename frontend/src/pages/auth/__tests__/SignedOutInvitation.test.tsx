@@ -33,6 +33,7 @@ const PASSPHRASE = 'a long invitee passphrase'
 
 const PREVIEW = {
   team_name: 'Invite Team',
+  team_names: ['Invite Team'],
   inviter_name: 'Test Admin',
   email: 'grace@example.com',
   role: 'member' as const,

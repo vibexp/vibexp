@@ -1,11 +1,12 @@
 import { ChevronRight } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router'
 
-import { NAV_GROUPS, type NavItem } from '@/components/layout/nav-items'
+import { type NavItem } from '@/components/layout/nav-items'
 import { useShell } from '@/components/layout/ShellContext'
 import { SidebarBrand } from '@/components/layout/SidebarBrand'
 import { SidebarProductMark } from '@/components/layout/SidebarProductMark'
 import { TeamSwitcher } from '@/components/layout/TeamSwitcher'
+import { useNavGroups } from '@/components/layout/useNavGroups'
 import { useNavLinkActive } from '@/components/layout/useNavLinkActive'
 import {
   Collapsible,
@@ -176,6 +177,7 @@ function ExpandedGroup({
 
 export function Sidebar() {
   const { pathname } = useLocation()
+  const navGroups = useNavGroups()
   const { navExpanded: expanded, isDesktop } = useShell()
   // The sidebar is only ever wide at `lg+`; below that it is the icon rail
   // whatever the stored preference says.
@@ -215,7 +217,7 @@ export function Sidebar() {
               expanded && 'lg:px-3.5'
             )}
           >
-            {NAV_GROUPS.map(group => (
+            {navGroups.map(group => (
               <div key={group.label} className="mt-[18px] first:mt-0">
                 <div
                   className={cn(

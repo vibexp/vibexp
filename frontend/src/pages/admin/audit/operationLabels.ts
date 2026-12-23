@@ -127,10 +127,43 @@ export const AUDIT_OPERATIONS: Record<AuditOperation, AuditOperationInfo> = {
     label: 'Organization role changed',
     group: 'organization',
   },
+  'organization.member.removed': {
+    label: 'Organization member removed',
+    group: 'organization',
+  },
+  'organization.member.restored': {
+    label: 'Organization member restored',
+    group: 'organization',
+  },
+  'organization.invite.sent': {
+    label: 'Organization invitation sent',
+    group: 'organization',
+  },
+  'organization.invite.revoked': {
+    label: 'Organization invitation revoked',
+    group: 'organization',
+  },
+  'organization.invite.accepted': {
+    label: 'Organization invitation accepted',
+    group: 'organization',
+  },
+  'organization.invite.rejected': {
+    label: 'Organization invitation rejected',
+    group: 'organization',
+  },
+  'organization.workspace.transferred': {
+    label: 'Workspace transferred',
+    group: 'organization',
+  },
+  'organization.workspace.purged': {
+    label: 'Workspace purged',
+    group: 'organization',
+  },
   'instance.settings.updated': {
     label: 'Instance settings updated',
     group: 'instance',
   },
+  'instance.user.purged': { label: 'User purged', group: 'instance' },
   'admin.user.created': { label: 'User created', group: 'instance' },
   'admin.user.updated': { label: 'User updated', group: 'instance' },
   'admin.user.suspended': { label: 'User suspended', group: 'instance' },
