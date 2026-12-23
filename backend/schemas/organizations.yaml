@@ -162,6 +162,26 @@ OrganizationMember:
       type: string
       format: date-time
       description: When the member joined the organization
+    removed_at:
+      type: string
+      format: date-time
+      nullable: true
+      description: When the member was removed. Set only in the list of removed members.
+    purge_after:
+      type: string
+      format: date-time
+      nullable: true
+      description: |
+        When the removed member's private workspace is deleted, and can no
+        longer be restored or transferred. Set only in the list of removed members.
+
+OrganizationMemberStatus:
+  type: string
+  description: Active members, or members removed in the last 30 days.
+  enum:
+    - active
+    - removed
+  default: active
 
 OrganizationMemberListResponse:
   type: object
@@ -197,6 +217,23 @@ UpdateOrganizationMemberRoleRequest:
   properties:
     role:
       $ref: '#/OrganizationRole'
+
+TransferOrganizationMemberWorkspaceRequest:
+  type: object
+  required:
+    - name
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: Name of the team the workspace becomes
+      example: "Jane's notes"
+    owner_user_id:
+      type: string
+      format: uuid
+      description: Active member who owns the team. The caller when left out.
+      example: "3f1c9a52-0a7e-4d0e-9a55-3f5a7a0c1d22"
 
 TransferOrganizationOwnershipRequest:
   type: object

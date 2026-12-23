@@ -827,9 +827,18 @@ const slugWriteAttempts = 5
 func (s *TeamService) writeWithUniqueSlug(
 	ctx context.Context, team *models.Team, write func(context.Context, *models.Team) error,
 ) error {
+	return writeTeamWithUniqueSlug(ctx, s.teamRepo, team, write)
+}
+
+// writeTeamWithUniqueSlug is TeamService.writeWithUniqueSlug over any team
+// repository, for the services that turn something else into a team (#1747).
+func writeTeamWithUniqueSlug(
+	ctx context.Context, teams repositories.TeamRepository, team *models.Team,
+	write func(context.Context, *models.Team) error,
+) error {
 	var err error
 	for range slugWriteAttempts {
-		if team.Slug, err = s.uniqueSlug(ctx, team); err != nil {
+		if team.Slug, err = uniqueTeamSlug(ctx, teams, team); err != nil {
 			return err
 		}
 		if err = write(ctx, team); !errors.Is(err, repositories.ErrTeamSlugTaken) {
@@ -839,15 +848,15 @@ func (s *TeamService) writeWithUniqueSlug(
 	return err
 }
 
-// uniqueSlug returns the slug of team's name, with the first free numeric
+// uniqueTeamSlug returns the slug of team's name, with the first free numeric
 // suffix if another shared team of the organization has it or it is the one
 // reserved for personal teams.
-func (s *TeamService) uniqueSlug(ctx context.Context, team *models.Team) (string, error) {
+func uniqueTeamSlug(ctx context.Context, teams repositories.TeamRepository, team *models.Team) (string, error) {
 	base := generateSlug(team.Name)
 	slug := base
 	for i := 1; i <= 100; i++ {
 		if slug != models.PersonalTeamSlug {
-			taken, err := s.teamRepo.IsSlugTaken(ctx, team.OrganizationID, slug, team.ID)
+			taken, err := teams.IsSlugTaken(ctx, team.OrganizationID, slug, team.ID)
 			if err != nil {
 				return "", err
 			}

@@ -43,7 +43,8 @@ const organizationRemovalRetentionDays = 30
 // repositories.ErrOrganizationMemberNotFound.
 type OrganizationMemberServiceInterface interface {
 	// ListMembers returns a page of the directory and the number of members that
-	// match. Any member may read it.
+	// match. Any member may read it; the removed members (filter.Removed) only
+	// holders of org.member.remove.
 	ListMembers(
 		ctx context.Context, userID, organizationID string, filter repositories.OrganizationMemberFilter,
 	) ([]models.OrganizationMemberDetail, int, error)
@@ -61,11 +62,28 @@ type OrganizationMemberServiceInterface interface {
 	// workspace. Besides the permission, it returns ErrOrganizationOwnerOnly,
 	// ErrLastOrganizationOwner, ErrOrganizationRemoveSelf and ErrInvalidTeamOwner.
 	RemoveMember(ctx context.Context, userID, organizationID, targetUserID, teamOwnerID string) error
+	// RestoreMember makes a member removed less than 30 days ago a member again,
+	// with their role and their private workspace (#1747). Their team
+	// memberships are not restored. Besides the permission, it returns
+	// ErrOrganizationOwnerOnly for a former owner, and the repository's
+	// ErrOrganizationMemberActive and ErrOrganizationMemberPurgeDue.
+	RestoreMember(
+		ctx context.Context, userID, organizationID, targetUserID string,
+	) (*models.OrganizationMemberDetail, error)
+	// TransferMemberWorkspace turns the private workspace of a member removed
+	// less than 30 days ago into a team named name, owned by ownerID or, when it
+	// is empty, the caller (#1747). Besides the errors of RestoreMember it
+	// returns ErrInvalidTeamOwner and the repository's
+	// ErrOrganizationWorkspaceTransferred.
+	TransferMemberWorkspace(
+		ctx context.Context, userID, organizationID, targetUserID, ownerID, name string,
+	) (*models.OrganizationTeam, error)
 }
 
 // OrganizationMemberService implements OrganizationMemberServiceInterface.
 type OrganizationMemberService struct {
 	organizations repositories.OrganizationRepository
+	teams         repositories.TeamRepository
 	authz         OrganizationAuthorizationServiceInterface
 	audit         audit.Recorder
 	logger        *slog.Logger
@@ -75,16 +93,24 @@ var _ OrganizationMemberServiceInterface = (*OrganizationMemberService)(nil)
 
 // NewOrganizationMemberService creates the service; a nil recorder audits nothing.
 func NewOrganizationMemberService(
-	organizations repositories.OrganizationRepository, authorizer OrganizationAuthorizationServiceInterface,
-	recorder audit.Recorder, logger *slog.Logger,
+	organizations repositories.OrganizationRepository, teams repositories.TeamRepository,
+	authorizer OrganizationAuthorizationServiceInterface, recorder audit.Recorder, logger *slog.Logger,
 ) *OrganizationMemberService {
-	return &OrganizationMemberService{organizations: organizations, authz: authorizer, audit: recorder, logger: logger}
+	return &OrganizationMemberService{
+		organizations: organizations, teams: teams, authz: authorizer, audit: recorder, logger: logger,
+	}
 }
 
 // ListMembers implements OrganizationMemberServiceInterface.
 func (s *OrganizationMemberService) ListMembers(
 	ctx context.Context, userID, organizationID string, filter repositories.OrganizationMemberFilter,
 ) ([]models.OrganizationMemberDetail, int, error) {
+	if filter.Removed {
+		if err := s.authz.Can(ctx, userID, organizationID, authz.OrganizationMemberRemove); err != nil {
+			return nil, 0, err
+		}
+		return s.organizations.ListMemberDetails(ctx, organizationID, filter)
+	}
 	_, err := s.organizations.GetMember(ctx, organizationID, userID)
 	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
 		return nil, 0, ErrOrganizationNotFound

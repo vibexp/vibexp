@@ -453,6 +453,18 @@ var (
 	// a user who is not a member of the team's organization.
 	ErrOrganizationMemberNotFound = errors.New("organization member not found")
 
+	// ErrOrganizationMemberActive is returned when a removed member was expected
+	// but the user is an active member (#1747).
+	ErrOrganizationMemberActive = errors.New("organization member is active")
+
+	// ErrOrganizationMemberPurgeDue is returned when a removed member's
+	// retention has ended: their private workspace is deleted or about to be.
+	ErrOrganizationMemberPurgeDue = errors.New("organization member was removed too long ago")
+
+	// ErrOrganizationWorkspaceTransferred is returned when a removed member has
+	// no private workspace left to transfer.
+	ErrOrganizationWorkspaceTransferred = errors.New("private workspace was already transferred")
+
 	// ErrOnlyOrganizationOwner is returned by AdminRepository.DeleteUserIfUnblocked
 	// when an organization would be left without an owner.
 	ErrOnlyOrganizationOwner = errors.New("user is the only owner of an organization")
@@ -795,7 +807,42 @@ type OrganizationRepository interface {
 	RemoveMember(
 		ctx context.Context, removal OrganizationMemberRemoval, check OrganizationRemovalCheck,
 	) (*models.RemovedOrganizationMember, error)
+	// RestoreMember makes a removed member active again, with the role they had,
+	// and gives them their private workspace back; workspace is created for them
+	// when theirs was transferred. Returns ErrOrganizationNotFound,
+	// ErrOrganizationMemberNotFound, ErrOrganizationMemberActive or
+	// ErrOrganizationMemberPurgeDue, and whatever check returns.
+	RestoreMember(
+		ctx context.Context, restore OrganizationMemberRestore, check OrganizationRemovedMemberCheck,
+	) (*models.RestoredOrganizationMember, error)
+	// TransferMemberWorkspace turns a removed member's private workspace into a
+	// team of the organization owned by transfer.OwnerID. Returns the errors of
+	// RestoreMember, ErrOrganizationWorkspaceTransferred and ErrTeamSlugTaken.
+	TransferMemberWorkspace(
+		ctx context.Context, transfer OrganizationWorkspaceTransfer, check OrganizationRemovedMemberCheck,
+	) (*models.OrganizationTeam, error)
 }
+
+// OrganizationMemberRestore names who is restored and by whom. Workspace is the
+// private workspace created when theirs was transferred.
+type OrganizationMemberRestore struct {
+	OrganizationID, ActorID, UserID string
+	Workspace                       models.Team
+}
+
+// OrganizationWorkspaceTransfer names whose workspace becomes a team, by whom,
+// who owns the team and its name and slug.
+type OrganizationWorkspaceTransfer struct {
+	OrganizationID, ActorID, UserID, OwnerID string
+	Name, Slug                               string
+}
+
+// OrganizationRemovedMemberCheck decides whether a restore or a transfer may
+// happen, from the current roles of the active members it names and the role
+// the removed member had. An error is passed through and nothing is written.
+type OrganizationRemovedMemberCheck func(
+	current map[string]models.OrganizationRole, removedRole models.OrganizationRole,
+) error
 
 // OrganizationMemberRemoval names who is removed, by whom, who gets the teams
 // they own, and for how many days what they left behind is kept.
@@ -814,6 +861,9 @@ type OrganizationRemovalCheck func(current map[string]models.OrganizationRole, o
 type OrganizationMemberFilter struct {
 	Search        string
 	Limit, Offset int
+	// Removed lists the members removed whose retention has not ended instead
+	// of the active ones (#1747).
+	Removed bool
 }
 
 // OrganizationTeamFilter selects a page of an organization's teams. Search

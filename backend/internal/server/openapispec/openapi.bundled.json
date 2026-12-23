@@ -13986,7 +13986,7 @@
     "/api/v1/organizations/{organization_id}/members": {
       "get": {
         "summary": "List an organization's members",
-        "description": "Returns the organization's member directory, sorted by name. Every member\nmay read it. An organization the caller is not a member of answers 404.\n",
+        "description": "Returns the organization's member directory, sorted by name. Every member\nmay read it. An organization the caller is not a member of answers 404.\n\nWith `status=removed` it lists the members removed in the last 30 days\ninstead, whose private workspace can still be restored or transferred,\neach with `removed_at` and `purge_after`. Only holders of\n`org.member.remove` may list them.\n",
         "operationId": "listOrganizationMembers",
         "security": [
           {
@@ -14039,6 +14039,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Active members, or members removed in the last 30 days.",
+            "schema": {
+              "$ref": "#/components/schemas/OrganizationMemberStatus"
+            }
           }
         ],
         "responses": {
@@ -14064,6 +14073,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller asked for removed members without `org.member.remove`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14309,6 +14328,240 @@
           },
           "409": {
             "description": "The organization would have no owner left (code `LAST_ORGANIZATION_OWNER`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/members/{user_id}/restore": {
+      "post": {
+        "summary": "Restore a removed member",
+        "description": "Requires `org.member.remove`; only an owner may restore a former owner.\nWithin 30 days of a removal, makes the person a member again with the\nrole they had, and gives them their private workspace back with its\ncontent. Their former team memberships are not restored. If their\nworkspace was transferred to the organization, they get a new, empty one.\n\nAnswers 409 (code `RESOURCE_CONFLICT`) when the person is an active\nmember, or when the 30 days have passed.\n",
+        "operationId": "restoreOrganizationMember",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID of the removed member",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The restored member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationMember"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not restore members, or is not an owner and the member was one",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member, or the user was never a member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person is an active member, or was removed more than 30 days ago",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace": {
+      "post": {
+        "summary": "Transfer a removed member's private workspace to the organization",
+        "description": "Requires `org.member.remove`. Within 30 days of a removal, turns the\nperson's private workspace into a team of the organization, with\neverything in it: resources, projects, statuses and attachments. The\nteam is owned by `owner_user_id`, or by the caller when it is left out.\nThe removed person has no access to it.\n\nAnswers 409 (code `RESOURCE_CONFLICT`) when the person is an active\nmember, when the 30 days have passed, or when the workspace was already\ntransferred.\n",
+        "operationId": "transferOrganizationMemberWorkspace",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID of the removed member",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferOrganizationMemberWorkspaceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The team the workspace became",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationTeam"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id or request body, or the owner is not an active member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not transfer workspaces",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member, or the user was never a member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person is an active member, was removed more than 30 days ago, or their workspace was already transferred",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -43040,6 +43293,18 @@
             "type": "string",
             "format": "date-time",
             "description": "When the member joined the organization"
+          },
+          "removed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the member was removed. Set only in the list of removed members."
+          },
+          "purge_after": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the removed member's private workspace is deleted, and can no\nlonger be restored or transferred. Set only in the list of removed members.\n"
           }
         }
       },
@@ -43077,6 +43342,15 @@
             "example": 3
           }
         }
+      },
+      "OrganizationMemberStatus": {
+        "type": "string",
+        "description": "Active members, or members removed in the last 30 days.",
+        "enum": [
+          "active",
+          "removed"
+        ],
+        "default": "active"
       },
       "OrganizationTeam": {
         "type": "object",
@@ -43200,6 +43474,27 @@
             "type": "string",
             "format": "uuid",
             "description": "User ID of the member who becomes an owner",
+            "example": "3f1c9a52-0a7e-4d0e-9a55-3f5a7a0c1d22"
+          }
+        }
+      },
+      "TransferOrganizationMemberWorkspaceRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Name of the team the workspace becomes",
+            "example": "Jane's notes"
+          },
+          "owner_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Active member who owns the team. The caller when left out.",
             "example": "3f1c9a52-0a7e-4d0e-9a55-3f5a7a0c1d22"
           }
         }
@@ -49717,6 +50012,9 @@
           "organization.invite.revoked",
           "organization.invite.accepted",
           "organization.invite.rejected",
+          "organization.member.restored",
+          "organization.workspace.transferred",
+          "organization.workspace.purged",
           "instance.settings.updated",
           "admin.user.created",
           "admin.user.updated",
@@ -49795,6 +50093,15 @@
           "AdminAuditOperationTeamMemberRemoved",
           "AdminAuditOperationTeamOwnershipTransferred",
           "AdminAuditOperationTeamSettingsUpdated",
+          "AdminAuditOperationOrganizationMemberRoleChanged",
+          "AdminAuditOperationOrganizationMemberRemoved",
+          "AdminAuditOperationOrganizationInviteSent",
+          "AdminAuditOperationOrganizationInviteRevoked",
+          "AdminAuditOperationOrganizationInviteAccepted",
+          "AdminAuditOperationOrganizationInviteRejected",
+          "AdminAuditOperationOrganizationMemberRestored",
+          "AdminAuditOperationOrganizationWorkspaceTransferred",
+          "AdminAuditOperationOrganizationWorkspacePurged",
           "AdminAuditOperationInstanceSettingsUpdated",
           "AdminAuditOperationAdminUserCreated",
           "AdminAuditOperationAdminUserUpdated",

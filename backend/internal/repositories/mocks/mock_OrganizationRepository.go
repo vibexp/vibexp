@@ -682,6 +682,126 @@ func (_c *MockOrganizationRepository_RemoveMember_Call) RunAndReturn(run func(co
 	return _c
 }
 
+// RestoreMember provides a mock function with given fields: ctx, restore, check
+func (_m *MockOrganizationRepository) RestoreMember(ctx context.Context, restore repositories.OrganizationMemberRestore, check repositories.OrganizationRemovedMemberCheck) (*models.RestoredOrganizationMember, error) {
+	ret := _m.Called(ctx, restore, check)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RestoreMember")
+	}
+
+	var r0 *models.RestoredOrganizationMember
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, repositories.OrganizationMemberRestore, repositories.OrganizationRemovedMemberCheck) (*models.RestoredOrganizationMember, error)); ok {
+		return rf(ctx, restore, check)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, repositories.OrganizationMemberRestore, repositories.OrganizationRemovedMemberCheck) *models.RestoredOrganizationMember); ok {
+		r0 = rf(ctx, restore, check)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.RestoredOrganizationMember)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, repositories.OrganizationMemberRestore, repositories.OrganizationRemovedMemberCheck) error); ok {
+		r1 = rf(ctx, restore, check)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationRepository_RestoreMember_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RestoreMember'
+type MockOrganizationRepository_RestoreMember_Call struct {
+	*mock.Call
+}
+
+// RestoreMember is a helper method to define mock.On call
+//   - ctx context.Context
+//   - restore repositories.OrganizationMemberRestore
+//   - check repositories.OrganizationRemovedMemberCheck
+func (_e *MockOrganizationRepository_Expecter) RestoreMember(ctx interface{}, restore interface{}, check interface{}) *MockOrganizationRepository_RestoreMember_Call {
+	return &MockOrganizationRepository_RestoreMember_Call{Call: _e.mock.On("RestoreMember", ctx, restore, check)}
+}
+
+func (_c *MockOrganizationRepository_RestoreMember_Call) Run(run func(ctx context.Context, restore repositories.OrganizationMemberRestore, check repositories.OrganizationRemovedMemberCheck)) *MockOrganizationRepository_RestoreMember_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(repositories.OrganizationMemberRestore), args[2].(repositories.OrganizationRemovedMemberCheck))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_RestoreMember_Call) Return(_a0 *models.RestoredOrganizationMember, _a1 error) *MockOrganizationRepository_RestoreMember_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_RestoreMember_Call) RunAndReturn(run func(context.Context, repositories.OrganizationMemberRestore, repositories.OrganizationRemovedMemberCheck) (*models.RestoredOrganizationMember, error)) *MockOrganizationRepository_RestoreMember_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TransferMemberWorkspace provides a mock function with given fields: ctx, transfer, check
+func (_m *MockOrganizationRepository) TransferMemberWorkspace(ctx context.Context, transfer repositories.OrganizationWorkspaceTransfer, check repositories.OrganizationRemovedMemberCheck) (*models.OrganizationTeam, error) {
+	ret := _m.Called(ctx, transfer, check)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TransferMemberWorkspace")
+	}
+
+	var r0 *models.OrganizationTeam
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, repositories.OrganizationWorkspaceTransfer, repositories.OrganizationRemovedMemberCheck) (*models.OrganizationTeam, error)); ok {
+		return rf(ctx, transfer, check)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, repositories.OrganizationWorkspaceTransfer, repositories.OrganizationRemovedMemberCheck) *models.OrganizationTeam); ok {
+		r0 = rf(ctx, transfer, check)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.OrganizationTeam)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, repositories.OrganizationWorkspaceTransfer, repositories.OrganizationRemovedMemberCheck) error); ok {
+		r1 = rf(ctx, transfer, check)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationRepository_TransferMemberWorkspace_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TransferMemberWorkspace'
+type MockOrganizationRepository_TransferMemberWorkspace_Call struct {
+	*mock.Call
+}
+
+// TransferMemberWorkspace is a helper method to define mock.On call
+//   - ctx context.Context
+//   - transfer repositories.OrganizationWorkspaceTransfer
+//   - check repositories.OrganizationRemovedMemberCheck
+func (_e *MockOrganizationRepository_Expecter) TransferMemberWorkspace(ctx interface{}, transfer interface{}, check interface{}) *MockOrganizationRepository_TransferMemberWorkspace_Call {
+	return &MockOrganizationRepository_TransferMemberWorkspace_Call{Call: _e.mock.On("TransferMemberWorkspace", ctx, transfer, check)}
+}
+
+func (_c *MockOrganizationRepository_TransferMemberWorkspace_Call) Run(run func(ctx context.Context, transfer repositories.OrganizationWorkspaceTransfer, check repositories.OrganizationRemovedMemberCheck)) *MockOrganizationRepository_TransferMemberWorkspace_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(repositories.OrganizationWorkspaceTransfer), args[2].(repositories.OrganizationRemovedMemberCheck))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_TransferMemberWorkspace_Call) Return(_a0 *models.OrganizationTeam, _a1 error) *MockOrganizationRepository_TransferMemberWorkspace_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_TransferMemberWorkspace_Call) RunAndReturn(run func(context.Context, repositories.OrganizationWorkspaceTransfer, repositories.OrganizationRemovedMemberCheck) (*models.OrganizationTeam, error)) *MockOrganizationRepository_TransferMemberWorkspace_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // UpdateMemberRoles provides a mock function with given fields: ctx, organizationID, userIDs, plan
 func (_m *MockOrganizationRepository) UpdateMemberRoles(ctx context.Context, organizationID string, userIDs []string, plan repositories.OrganizationRolePlan) ([]models.OrganizationRoleChange, error) {
 	ret := _m.Called(ctx, organizationID, userIDs, plan)

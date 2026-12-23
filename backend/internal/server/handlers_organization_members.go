@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -42,6 +44,12 @@ func (o *organizationsStrictServer) ListOrganizationMembers(
 	filter := repositories.OrganizationMemberFilter{Limit: limit, Offset: (page - 1) * limit}
 	if request.Params.Search != nil {
 		filter.Search = strings.TrimSpace(*request.Params.Search)
+	}
+	if status := request.Params.Status; status != nil {
+		if !status.Valid() {
+			return nil, apierrors.NewBadRequestError("status must be active or removed")
+		}
+		filter.Removed = *status == organizationsgen.OrganizationMemberStatusRemoved
 	}
 
 	members, total, err := o.s.container.OrganizationMemberService().
@@ -117,6 +125,66 @@ func (o *organizationsStrictServer) RemoveOrganizationMember(
 	return organizationsgen.RemoveOrganizationMember204Response{}, nil
 }
 
+// RestoreOrganizationMember handles
+// POST /api/v1/organizations/{organization_id}/members/{user_id}/restore
+func (o *organizationsStrictServer) RestoreOrganizationMember(
+	ctx context.Context, request organizationsgen.RestoreOrganizationMemberRequestObject,
+) (organizationsgen.RestoreOrganizationMemberResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	member, err := o.s.container.OrganizationMemberService().RestoreMember(ctx, userID,
+		request.OrganizationId.String(), request.UserId.String())
+	if err != nil {
+		return nil, organizationMemberError(err)
+	}
+	out, err := toGenOrganizationMember(member)
+	if err != nil {
+		return nil, err
+	}
+	return organizationsgen.RestoreOrganizationMember200JSONResponse(out), nil
+}
+
+// workspaceTeamNameMaxLength is the longest team name, as the spec documents it.
+const workspaceTeamNameMaxLength = 100
+
+// TransferOrganizationMemberWorkspace handles
+// POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace
+func (o *organizationsStrictServer) TransferOrganizationMemberWorkspace(
+	ctx context.Context, request organizationsgen.TransferOrganizationMemberWorkspaceRequestObject,
+) (organizationsgen.TransferOrganizationMemberWorkspaceResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, apierrors.NewBadRequestError("name is required")
+	}
+	name := strings.TrimSpace(request.Body.Name)
+	if name == "" || utf8.RuneCountInString(name) > workspaceTeamNameMaxLength {
+		return nil, apierrors.NewBadRequestError(
+			fmt.Sprintf("name is required and must be at most %d characters", workspaceTeamNameMaxLength))
+	}
+	ownerID := ""
+	if request.Body.OwnerUserId != nil {
+		ownerID = request.Body.OwnerUserId.String()
+	}
+	team, err := o.s.container.OrganizationMemberService().TransferMemberWorkspace(ctx, userID,
+		request.OrganizationId.String(), request.UserId.String(), ownerID, name)
+	if errors.Is(err, services.ErrInvalidTeamOwner) {
+		return nil, apierrors.NewBadRequestError("owner_user_id must be another active member of this organization")
+	}
+	if err != nil {
+		return nil, organizationMemberError(err)
+	}
+	out, err := toGenOrganizationTeam(team)
+	if err != nil {
+		return nil, err
+	}
+	return organizationsgen.TransferOrganizationMemberWorkspace200JSONResponse(out), nil
+}
+
 // TransferOrganizationOwnership handles
 // POST /api/v1/organizations/{organization_id}/transfer-ownership
 func (o *organizationsStrictServer) TransferOrganizationOwnership(
@@ -163,8 +231,21 @@ func organizationMemberError(err error) error {
 		return apierrors.NewBadRequestError("new_team_owner_id must be another member of this organization")
 	case errors.Is(err, services.ErrOrganizationTransferToSelf):
 		return apierrors.NewBadRequestError("You already own this organization")
+	case errors.Is(err, repositories.ErrOrganizationMemberActive):
+		return organizationMemberConflict("The user is an active member of this organization")
+	case errors.Is(err, repositories.ErrOrganizationMemberPurgeDue):
+		return organizationMemberConflict(
+			"The user was removed more than 30 days ago; their private workspace can no longer be restored")
+	case errors.Is(err, repositories.ErrOrganizationWorkspaceTransferred):
+		return organizationMemberConflict("The user's private workspace was already transferred")
 	}
 	return err
+}
+
+// organizationMemberConflict is a 409 about the state of a removed member.
+func organizationMemberConflict(detail string) error {
+	return apierrors.NewAPIError(apierrors.CodeResourceConflict,
+		apierrors.GetErrorTitle(apierrors.CodeResourceConflict), detail, http.StatusConflict)
 }
 
 func toGenOrganizationMember(m *models.OrganizationMemberDetail) (organizationsgen.OrganizationMember, error) {
@@ -173,12 +254,14 @@ func toGenOrganizationMember(m *models.OrganizationMemberDetail) (organizationsg
 		return organizationsgen.OrganizationMember{}, err
 	}
 	return organizationsgen.OrganizationMember{
-		UserId:    id,
-		Email:     openapi_types.Email(m.Email),
-		Name:      m.Name,
-		AvatarUrl: m.AvatarURL,
-		Role:      organizationsgen.OrganizationRole(m.Role),
-		TeamCount: m.TeamCount,
-		JoinedAt:  m.JoinedAt,
+		UserId:     id,
+		Email:      openapi_types.Email(m.Email),
+		Name:       m.Name,
+		AvatarUrl:  m.AvatarURL,
+		Role:       organizationsgen.OrganizationRole(m.Role),
+		TeamCount:  m.TeamCount,
+		JoinedAt:   m.JoinedAt,
+		RemovedAt:  m.RemovedAt,
+		PurgeAfter: m.PurgeAfter,
 	}, nil
 }

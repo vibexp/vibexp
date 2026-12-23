@@ -142,6 +142,130 @@ func (_c *MockOrganizationMemberServiceInterface_RemoveMember_Call) RunAndReturn
 	return _c
 }
 
+// RestoreMember provides a mock function with given fields: ctx, userID, organizationID, targetUserID
+func (_m *MockOrganizationMemberServiceInterface) RestoreMember(ctx context.Context, userID string, organizationID string, targetUserID string) (*models.OrganizationMemberDetail, error) {
+	ret := _m.Called(ctx, userID, organizationID, targetUserID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RestoreMember")
+	}
+
+	var r0 *models.OrganizationMemberDetail
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) (*models.OrganizationMemberDetail, error)); ok {
+		return rf(ctx, userID, organizationID, targetUserID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) *models.OrganizationMemberDetail); ok {
+		r0 = rf(ctx, userID, organizationID, targetUserID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.OrganizationMemberDetail)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = rf(ctx, userID, organizationID, targetUserID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationMemberServiceInterface_RestoreMember_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RestoreMember'
+type MockOrganizationMemberServiceInterface_RestoreMember_Call struct {
+	*mock.Call
+}
+
+// RestoreMember is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - targetUserID string
+func (_e *MockOrganizationMemberServiceInterface_Expecter) RestoreMember(ctx interface{}, userID interface{}, organizationID interface{}, targetUserID interface{}) *MockOrganizationMemberServiceInterface_RestoreMember_Call {
+	return &MockOrganizationMemberServiceInterface_RestoreMember_Call{Call: _e.mock.On("RestoreMember", ctx, userID, organizationID, targetUserID)}
+}
+
+func (_c *MockOrganizationMemberServiceInterface_RestoreMember_Call) Run(run func(ctx context.Context, userID string, organizationID string, targetUserID string)) *MockOrganizationMemberServiceInterface_RestoreMember_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationMemberServiceInterface_RestoreMember_Call) Return(_a0 *models.OrganizationMemberDetail, _a1 error) *MockOrganizationMemberServiceInterface_RestoreMember_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationMemberServiceInterface_RestoreMember_Call) RunAndReturn(run func(context.Context, string, string, string) (*models.OrganizationMemberDetail, error)) *MockOrganizationMemberServiceInterface_RestoreMember_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// TransferMemberWorkspace provides a mock function with given fields: ctx, userID, organizationID, targetUserID, ownerID, name
+func (_m *MockOrganizationMemberServiceInterface) TransferMemberWorkspace(ctx context.Context, userID string, organizationID string, targetUserID string, ownerID string, name string) (*models.OrganizationTeam, error) {
+	ret := _m.Called(ctx, userID, organizationID, targetUserID, ownerID, name)
+
+	if len(ret) == 0 {
+		panic("no return value specified for TransferMemberWorkspace")
+	}
+
+	var r0 *models.OrganizationTeam
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, string, string) (*models.OrganizationTeam, error)); ok {
+		return rf(ctx, userID, organizationID, targetUserID, ownerID, name)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, string, string) *models.OrganizationTeam); ok {
+		r0 = rf(ctx, userID, organizationID, targetUserID, ownerID, name)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.OrganizationTeam)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string, string, string) error); ok {
+		r1 = rf(ctx, userID, organizationID, targetUserID, ownerID, name)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationMemberServiceInterface_TransferMemberWorkspace_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'TransferMemberWorkspace'
+type MockOrganizationMemberServiceInterface_TransferMemberWorkspace_Call struct {
+	*mock.Call
+}
+
+// TransferMemberWorkspace is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - targetUserID string
+//   - ownerID string
+//   - name string
+func (_e *MockOrganizationMemberServiceInterface_Expecter) TransferMemberWorkspace(ctx interface{}, userID interface{}, organizationID interface{}, targetUserID interface{}, ownerID interface{}, name interface{}) *MockOrganizationMemberServiceInterface_TransferMemberWorkspace_Call {
+	return &MockOrganizationMemberServiceInterface_TransferMemberWorkspace_Call{Call: _e.mock.On("TransferMemberWorkspace", ctx, userID, organizationID, targetUserID, ownerID, name)}
+}
+
+func (_c *MockOrganizationMemberServiceInterface_TransferMemberWorkspace_Call) Run(run func(ctx context.Context, userID string, organizationID string, targetUserID string, ownerID string, name string)) *MockOrganizationMemberServiceInterface_TransferMemberWorkspace_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].(string), args[5].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationMemberServiceInterface_TransferMemberWorkspace_Call) Return(_a0 *models.OrganizationTeam, _a1 error) *MockOrganizationMemberServiceInterface_TransferMemberWorkspace_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationMemberServiceInterface_TransferMemberWorkspace_Call) RunAndReturn(run func(context.Context, string, string, string, string, string) (*models.OrganizationTeam, error)) *MockOrganizationMemberServiceInterface_TransferMemberWorkspace_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // TransferOwnership provides a mock function with given fields: ctx, userID, organizationID, newOwnerID
 func (_m *MockOrganizationMemberServiceInterface) TransferOwnership(ctx context.Context, userID string, organizationID string, newOwnerID string) (*models.UserOrganization, error) {
 	ret := _m.Called(ctx, userID, organizationID, newOwnerID)

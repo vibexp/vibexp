@@ -166,6 +166,14 @@ const (
 	// AuditOpOrganizationMemberRemoved is a member removed (#1746). Its metadata
 	// lists the teams that changed owner.
 	AuditOpOrganizationMemberRemoved AuditOperation = "organization.member.removed"
+	// AuditOpOrganizationMemberRestored is a removed member restored (#1747).
+	AuditOpOrganizationMemberRestored AuditOperation = "organization.member.restored"
+	// AuditOpOrganizationWorkspaceTransferred is a removed member's private
+	// workspace turned into a team of the organization (#1747).
+	AuditOpOrganizationWorkspaceTransferred AuditOperation = "organization.workspace.transferred"
+	// AuditOpOrganizationWorkspacePurged is a removed member's private
+	// workspace deleted after the retention. The system does it: no actor.
+	AuditOpOrganizationWorkspacePurged AuditOperation = "organization.workspace.purged"
 	// AuditOpOrganizationInviteSent is an invitation created or, with the
 	// trigger "resend", sent again (#1740).
 	AuditOpOrganizationInviteSent    AuditOperation = "organization.invite.sent"
@@ -223,6 +231,8 @@ var allAuditOperations = []AuditOperation{
 	AuditOpOrganizationMemberRoleChanged, AuditOpOrganizationMemberRemoved,
 	AuditOpOrganizationInviteSent, AuditOpOrganizationInviteRevoked,
 	AuditOpOrganizationInviteAccepted, AuditOpOrganizationInviteRejected,
+	AuditOpOrganizationMemberRestored, AuditOpOrganizationWorkspaceTransferred,
+	AuditOpOrganizationWorkspacePurged,
 
 	AuditOpInstanceSettingsUpdated,
 	AuditOpAdminUserCreated, AuditOpAdminUserUpdated, AuditOpAdminUserSuspended,

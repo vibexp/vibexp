@@ -2704,6 +2704,9 @@ AdminAuditOperation:
     - organization.invite.revoked
     - organization.invite.accepted
     - organization.invite.rejected
+    - organization.member.restored
+    - organization.workspace.transferred
+    - organization.workspace.purged
     - instance.settings.updated
     - admin.user.created
     - admin.user.updated
@@ -2783,6 +2786,15 @@ AdminAuditOperation:
     - AdminAuditOperationTeamMemberRemoved
     - AdminAuditOperationTeamOwnershipTransferred
     - AdminAuditOperationTeamSettingsUpdated
+    - AdminAuditOperationOrganizationMemberRoleChanged
+    - AdminAuditOperationOrganizationMemberRemoved
+    - AdminAuditOperationOrganizationInviteSent
+    - AdminAuditOperationOrganizationInviteRevoked
+    - AdminAuditOperationOrganizationInviteAccepted
+    - AdminAuditOperationOrganizationInviteRejected
+    - AdminAuditOperationOrganizationMemberRestored
+    - AdminAuditOperationOrganizationWorkspaceTransferred
+    - AdminAuditOperationOrganizationWorkspacePurged
     - AdminAuditOperationInstanceSettingsUpdated
     - AdminAuditOperationAdminUserCreated
     - AdminAuditOperationAdminUserUpdated
