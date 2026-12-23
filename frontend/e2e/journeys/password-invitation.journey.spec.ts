@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 import { ADMIN_EMAIL, ADMIN_NAME } from '../features/admin/admin-emails'
 import { devLogin } from '../fixtures/auth'
+import { inviteToTeam, organizationName } from '../helpers/organization'
 import { e2eAppAvailable } from '../helpers/e2eApp'
 import {
   createTeam,
@@ -22,7 +23,8 @@ import {
  * Journey 3 of #1444: a team invitation taken up with a password (#1435,
  * #1440).
  *
- * A team admin invites a new address. The invitee opens the emailed link in a
+ * An organization admin invites a new address to the organization with a team
+ * assigned (#1752). The invitee opens the emailed link in a
  * browser with no session, sees the invitation, creates an account with a
  * password, and lands in the team with the welcome toast.
  */
@@ -57,13 +59,7 @@ test.describe.serial('Password journeys: team invitation', () => {
     const team = `E2E Invite Team ${RUN_ID}`
     const teamId = await createTeam(page, team)
     const invitee = runEmail('invite', 'new')
-    const sent = await page.request.post(
-      `/api/v1/teams/${teamId}/invitations`,
-      {
-        data: { emails: [invitee], role: 'member' },
-      }
-    )
-    expect(sent.ok(), await sent.text()).toBeTruthy()
+    await inviteToTeam(page, teamId, [invitee])
 
     const link = await emailedInvitationLink(invitee)
     const { context, page: person } = await freshPage(browser)
@@ -85,7 +81,10 @@ test.describe.serial('Password journeys: team invitation', () => {
       await expect(person).toHaveURL(new RegExp(`/teams/${teamId}`), {
         timeout: UI_TIMEOUT,
       })
-      await expect(person.getByText(`Welcome to ${team}`)).toBeVisible({
+      // An organization invitation greets the organization (#1750).
+      await expect(
+        person.getByText(`Welcome to ${await organizationName(page)}`)
+      ).toBeVisible({
         timeout: UI_TIMEOUT,
       })
       expect(await whoAmI(person)).toBe(invitee)

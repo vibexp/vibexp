@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
 import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
+import { inviteToTeam } from '../helpers/organization'
 import { ApiRecorder } from '../helpers/apiRecorder'
 
 /**
@@ -257,12 +258,7 @@ test.describe.serial('Cross-team settings copy journey', () => {
 
     // --- A plain member of the destination team, for the permission check.
     const memberEmail = uniqueEmail('e2e_copy_member')
-    // Invitations are nested under /teams/ (unlike the team-scoped resources
-    // above, which are /api/v1/{teamId}/...).
-    await postJson(ownerPage, `/api/v1/teams/${destTeamId}/invitations`, {
-      emails: [memberEmail],
-      role: 'member',
-    })
+    await inviteToTeam(ownerPage, destTeamId, [memberEmail])
 
     memberCtx = await browser.newContext()
     recorder.attach(memberCtx)

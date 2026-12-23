@@ -15,6 +15,7 @@ const INSTANCE_JOURNEYS = [
   '**/journeys/admin-email-settings.journey.spec.ts',
   '**/journeys/audit-log.journey.spec.ts',
   '**/journeys/instance-settings.journey.spec.ts',
+  '**/journeys/organization-membership.journey.spec.ts',
   '**/journeys/site-info.journey.spec.ts',
   '**/journeys/sso-role-mapping.journey.spec.ts',
 ]

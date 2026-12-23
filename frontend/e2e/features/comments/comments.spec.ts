@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
 import { becomeOrganizationAdmin, devLogin } from '../../fixtures/auth'
+import { inviteToTeam } from '../../helpers/organization'
 
 /**
  * E2E happy-path coverage for resource comments (issue #278), exercising the
@@ -118,12 +119,7 @@ test.describe.serial('Resource comments happy path', () => {
 
     // MEMBER: fresh user invited into the shared team as a plain member.
     const memberEmail = uniqueEmail('e2e_comment_member')
-    // Invitations are nested under /teams/ (unlike projects/artifacts/comments,
-    // which are /api/v1/{teamId}/...).
-    await postJson(ownerPage, `/api/v1/teams/${teamId}/invitations`, {
-      emails: [memberEmail],
-      role: 'member',
-    })
+    await inviteToTeam(ownerPage, teamId, [memberEmail])
 
     memberCtx = await browser.newContext()
     memberPage = await memberCtx.newPage()

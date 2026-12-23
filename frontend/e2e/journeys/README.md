@@ -23,6 +23,7 @@ e2e/journeys/
 ├── site-info.journey.spec.ts                # Company branding: sign-in, app shell, VibeXP footer mark, admin Site info page
 ├── audit-log.journey.spec.ts                # Admin → Audit: a user's events, filters, drawer, CSV export
 ├── sso-role-mapping.journey.spec.ts         # Provider sign-in through the stack's fake OIDC issuer: role mapping, re-check
+├── organization-membership.journey.spec.ts  # Org admin: create a team, invite with a team, remove and restore
 ├── password-*.journey.spec.ts               # Password sign-in journeys (#1444), their own project, see below
 └── README.md                                # This file
 ```
@@ -387,6 +388,53 @@ It takes about a minute, most of it the two re-check waits.
 their own (the `fakeoidc` Go tests of #1641 and #1647), revocation at sign-out
 (#1649), Google and GitHub providers, and a provider sign-up refused by
 `invite_only`.
+
+## Organization membership (`organization-membership.journey.spec.ts`)
+
+The ship gate for issue #1752 (epic #1726): how people enter, staff and leave
+the instance, driven through the web app's Organization area (#1749, #1750,
+#1751) and the team page (#1816), with every step confirmed through the API.
+Four people, all per-run accounts: an organization **admin** (dev login, then
+`becomeOrganizationAdmin`, so the `admin` role is shown to be enough), a team
+**owner** and a plain **member** (dev login, plain organization members), and
+an **invitee** with no account yet. Six tests, run serially, sharing the
+sessions:
+
+| Test                      | What it proves                                                                                                                                                                                           |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| create a team for someone | Organization → Teams creates team X with the owner picked in the directory; the list and `GET /organizations/{id}/teams` show them as owner                                                              |
+| invite with a team        | Organization → Members invites the invitee as `member` with X assigned; the emailed link's preview names the organization, the role and X; registering with a password lands on X with the welcome toast |
+| staff from the directory  | X's owner adds the member through the "Add members" picker, which has no email field; the roster and the member's `GET /teams` show them in X                                                            |
+| a member creates no team  | `/teams` offers the member no "Create team" (the admin sees it), and `POST /api/v1/teams` from the member answers 403                                                                                    |
+| remove                    | The confirmation names X as a team that changes owner and the 30-day hold; the owner moves to Removed with a purge date, X passes to the admin, and the owner's open session shows the holding page      |
+| restore                   | The owner is active again and reaches the workspace, but is **not** back in X and X keeps the admin as owner, as `restoreOrganizationMember` documents                                                   |
+
+Every "is not offered" check has a positive check beside it (the admin's
+"Create team", the picker's search field, the holding page's heading), so a
+broken page cannot pass it.
+
+**It changes instance-wide settings**, so it is an instance journey (one at a
+time, after the parallel projects): registering through the link takes
+password sign-in with open registration and the stack's Mailpit as the
+instance email provider. Each test snapshots both first and puts them back
+after it, pass or fail (`snapshotInstanceAuth` / `restoreInstanceAuth`), then
+reads them back. Names and addresses carry the run and the retry
+(`orgjourney<run>r<retry>`), so a retry starts from new accounts and a new
+team; removing and restoring only ever touches those accounts.
+
+**Running it alone** against a running stack:
+`npx playwright test --project=instance-journeys --no-deps e2e/journeys/organization-membership.journey.spec.ts`.
+It takes about 20 seconds.
+
+**Not covered:** role changes through the UI, ownership and workspace transfer
+(#1747), the 30-day purge (#1748), resending and revoking invitations (#1750),
+and the manager view of a team the admin is not in (#1751); their own tests
+cover them.
+
+**Inviting in other specs.** Specs that need someone in a team invite them
+through `inviteToTeam` (`e2e/helpers/organization.ts`): an organization
+invitation with the team assigned, replacing the deprecated
+`POST /api/v1/teams/{id}/invitations`. The accept paths after it are unchanged.
 
 ## Admin panel v3 (`admin-panel-v3.journey.spec.ts`)
 

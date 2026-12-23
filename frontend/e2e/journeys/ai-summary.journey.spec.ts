@@ -8,6 +8,7 @@ import {
 
 import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
 import { e2eStackAvailable } from '../helpers/e2eDatabase'
+import { inviteToTeam } from '../helpers/organization'
 
 /**
  * AI Summary, end to end (issue #1080, the ship gate for epic #1068).
@@ -256,10 +257,7 @@ test.describe.serial('AI Summary journey', () => {
     expect(providerId).toBeTruthy()
 
     // A plain member of the provider-less team.
-    await send(setup.page, 'POST', `/api/v1/teams/${bareTeamId}/invitations`, {
-      emails: [memberEmail],
-      role: 'member',
-    })
+    await inviteToTeam(setup.page, bareTeamId, [memberEmail])
     await setup.context.close()
     summaryRequests.delete(setup.context)
 
