@@ -127,6 +127,26 @@ func TestOrganizationInvitationLink_PendingListsBothKinds(t *testing.T) {
 	assert.Equal(t, "Acme", got.Invitations[1].TeamName, "without teams, the organization's name")
 }
 
+// An account whose address is not verified sees neither kind of pending
+// invitation, and no token of either (#1810).
+func TestOrganizationInvitationLink_PendingHidesBothKindsFromAnUnverifiedAccount(t *testing.T) {
+	f := newOrgLinkFixture(t)
+	invitee := &models.User{ID: orgLinkUserID, Email: "invitee@example.com"}
+	f.teams.userRepo.On("GetByID", mock.Anything, orgLinkUserID).Return(invitee, nil)
+	f.svc.EXPECT().ListForInvitee(mock.Anything, invitee).
+		Return([]services.OrganizationInvitationDetails{}, nil).Once()
+
+	rec := f.send(t, http.MethodGet, "pending")
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var got models.PendingInvitationsListResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	assert.Empty(t, got.Invitations)
+	assert.Equal(t, 0, got.TotalCount)
+	assert.Contains(t, rec.Body.String(), `"invitations":[]`)
+	f.teams.invRepo.AssertNotCalled(t, "GetPendingByEmail", mock.Anything, mock.Anything)
+}
+
 func TestOrganizationInvitationLink_Accept(t *testing.T) {
 	f := newOrgLinkFixture(t)
 	f.svc.EXPECT().Accept(mock.Anything, orgLinkUserID, "tok").Return(&services.OrganizationInvitationJoin{

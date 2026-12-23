@@ -521,6 +521,10 @@ func (s *AccountTokenService) complete(
 	if err != nil {
 		return nil, fmt.Errorf("complete the account link: %w", err)
 	}
+	// This completion is the first proof of the mailbox when the account was
+	// unverified before it and the repository marked it verified. Only an
+	// emailed link verifies, so a copied one never counts.
+	firstVerification := user.EmailVerifiedAt == nil && done.EmailVerifiedAt != nil
 	user.SessionEpoch = done.SessionEpoch
 	user.Name = done.Name
 	user.EmailVerifiedAt = done.EmailVerifiedAt
@@ -539,7 +543,13 @@ func (s *AccountTokenService) complete(
 	}
 	s.notifier.PasswordChanged(ctx, user.ID, kind)
 
-	if c.revokeAPIAccess {
+	// The first verification revokes API access whatever the person chose,
+	// as a provider sign-in that first verifies an account does
+	// (UnverifiedAccountCleanup): every key was created before anyone proved
+	// the mailbox.
+	if c.revokeAPIAccess || firstVerification {
+		log.With("requested", c.revokeAPIAccess, "first_verification", firstVerification).
+			Info("Revoking the API access of an account whose link was completed")
 		revokeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), accountLinkCompletionTimeout)
 		defer cancel()
 		if _, err = s.apiAccess.RevokeAPIAccess(revokeCtx, user.ID); err != nil {

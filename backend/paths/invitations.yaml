@@ -76,8 +76,10 @@ api-v1-invitations-pending:
       response is not actually paginated: all pending invitations are returned and
       `page`/`page_size` are fixed at `1`/`20`.
 
-      Organization invitations are listed only for an account whose email is
-      verified. Any other account accepts one through the link in its email.
+      Team and organization invitations are listed only for an account whose
+      email is verified; any other account gets an empty list, and no
+      invitation tokens. It accepts an invitation through the link in its
+      email, which proves the mailbox.
     operationId: getPendingInvitations
     security:
       - ApiKeyAuth: []

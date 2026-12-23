@@ -792,7 +792,7 @@
     "/api/v1/auth/password/setup": {
       "post": {
         "summary": "Set the first password of an account from a setup link",
-        "description": "Completes a setup link: sets the account's password, optionally its\ndisplay name, and signs the person in by setting the session cookie.\n\nA setup link is issued when an administrator creates or invites a\nperson. It works once and for 7 days. Completing it ends every other\nbrowser session of the account. If the link was emailed to the account's\naddress, completing it also marks that address verified; a link an\nadministrator copied does not.\n\nThe token is sent in the body, never in the URL, and the body must be\n`application/json`; any other `Content-Type` is rejected with 400.\nAvailable only while password login is switched on; otherwise 404.\nRate-limited per client IP.\n",
+        "description": "Completes a setup link: sets the account's password, optionally its\ndisplay name, and signs the person in by setting the session cookie.\n\nA setup link is issued when an administrator creates or invites a\nperson. It works once and for 7 days. Completing it ends every other\nbrowser session of the account. If the link was emailed to the account's\naddress, completing it also marks that address verified; a link an\nadministrator copied does not. When that completion is the first\nverification of the address, the account's API keys and MCP and OAuth\ngrants are deleted, as when a sign-in provider first verifies an\naccount: they were created before anyone proved the mailbox.\n\nThe token is sent in the body, never in the URL, and the body must be\n`application/json`; any other `Content-Type` is rejected with 400.\nAvailable only while password login is switched on; otherwise 404.\nRate-limited per client IP.\n",
         "operationId": "completeAccountSetup",
         "security": [],
         "requestBody": {
@@ -903,7 +903,7 @@
     "/api/v1/auth/password/reset": {
       "post": {
         "summary": "Set a new password from a reset link",
-        "description": "Completes a reset link: replaces the account's password and signs the\nperson in by setting the session cookie.\n\nA reset link works once: for 1 hour when it was emailed, for 24 hours\nwhen an administrator generated it. Completing it ends every other\nbrowser session of the account. API keys and MCP and OAuth grants are\nkept unless `revoke_api_access` is true. If the link was emailed to the\naccount's address, completing it also marks that address verified.\n\nThe token is sent in the body, never in the URL, and the body must be\n`application/json`; any other `Content-Type` is rejected with 400.\nAvailable only while password login is switched on; otherwise 404.\nRate-limited per client IP.\n",
+        "description": "Completes a reset link: replaces the account's password and signs the\nperson in by setting the session cookie.\n\nA reset link works once: for 1 hour when it was emailed, for 24 hours\nwhen an administrator generated it. Completing it ends every other\nbrowser session of the account. API keys and MCP and OAuth grants are\nkept unless `revoke_api_access` is true. If the link was emailed to the\naccount's address, completing it also marks that address verified. When\nthat completion is the first verification of the address, the API keys\nand grants are deleted whatever `revoke_api_access` says, as when a\nsign-in provider first verifies an account: they were created before\nanyone proved the mailbox.\n\nThe token is sent in the body, never in the URL, and the body must be\n`application/json`; any other `Content-Type` is rejected with 400.\nAvailable only while password login is switched on; otherwise 404.\nRate-limited per client IP.\n",
         "operationId": "completeAccountReset",
         "security": [],
         "requestBody": {
@@ -15833,7 +15833,7 @@
     "/api/v1/invitations/pending": {
       "get": {
         "summary": "Get pending invitations for the current user",
-        "description": "Returns the current user's pending team and organization invitations (matched by the user's\nemail), enriched with team name and inviter details where available. The\nresponse is not actually paginated: all pending invitations are returned and\n`page`/`page_size` are fixed at `1`/`20`.\n\nOrganization invitations are listed only for an account whose email is\nverified. Any other account accepts one through the link in its email.\n",
+        "description": "Returns the current user's pending team and organization invitations (matched by the user's\nemail), enriched with team name and inviter details where available. The\nresponse is not actually paginated: all pending invitations are returned and\n`page`/`page_size` are fixed at `1`/`20`.\n\nTeam and organization invitations are listed only for an account whose\nemail is verified; any other account gets an empty list, and no\ninvitation tokens. It accepts an invitation through the link in its\nemail, which proves the mailbox.\n",
         "operationId": "getPendingInvitations",
         "security": [
           {
@@ -35441,7 +35441,7 @@
           "revoke_api_access": {
             "type": "boolean",
             "default": false,
-            "description": "Also delete the account's API keys and its MCP and OAuth grants. The\naccount's other browser sessions are ended either way.\n"
+            "description": "Also delete the account's API keys and its MCP and OAuth grants. The\naccount's other browser sessions are ended either way. Ignored when\nthe completion is the first verification of the account's address:\nthe keys and grants are deleted then.\n"
           }
         },
         "required": [

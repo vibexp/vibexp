@@ -646,7 +646,10 @@ paths:
         person. It works once and for 7 days. Completing it ends every other
         browser session of the account. If the link was emailed to the account's
         address, completing it also marks that address verified; a link an
-        administrator copied does not.
+        administrator copied does not. When that completion is the first
+        verification of the address, the account's API keys and MCP and OAuth
+        grants are deleted, as when a sign-in provider first verifies an
+        account: they were created before anyone proved the mailbox.
 
         The token is sent in the body, never in the URL, and the body must be
         `application/json`; any other `Content-Type` is rejected with 400.
@@ -746,7 +749,11 @@ paths:
         when an administrator generated it. Completing it ends every other
         browser session of the account. API keys and MCP and OAuth grants are
         kept unless `revoke_api_access` is true. If the link was emailed to the
-        account's address, completing it also marks that address verified.
+        account's address, completing it also marks that address verified. When
+        that completion is the first verification of the address, the API keys
+        and grants are deleted whatever `revoke_api_access` says, as when a
+        sign-in provider first verifies an account: they were created before
+        anyone proved the mailbox.
 
         The token is sent in the body, never in the URL, and the body must be
         `application/json`; any other `Content-Type` is rejected with 400.
@@ -10518,8 +10525,10 @@ paths:
         response is not actually paginated: all pending invitations are returned and
         `page`/`page_size` are fixed at `1`/`20`.
 
-        Organization invitations are listed only for an account whose email is
-        verified. Any other account accepts one through the link in its email.
+        Team and organization invitations are listed only for an account whose
+        email is verified; any other account gets an empty list, and no
+        invitation tokens. It accepts an invitation through the link in its
+        email, which proves the mailbox.
       operationId: getPendingInvitations
       security:
         - ApiKeyAuth: []
@@ -24301,7 +24310,9 @@ components:
           default: false
           description: |
             Also delete the account's API keys and its MCP and OAuth grants. The
-            account's other browser sessions are ended either way.
+            account's other browser sessions are ended either way. Ignored when
+            the completion is the first verification of the account's address:
+            the keys and grants are deleted then.
       required:
         - token
         - password

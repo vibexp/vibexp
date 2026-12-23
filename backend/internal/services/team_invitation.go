@@ -474,12 +474,20 @@ func (s *TeamInvitationService) GetInvitationByToken(
 	return details, nil
 }
 
-// GetPendingInvitations retrieves pending invitations for an email address
+// GetPendingInvitations retrieves the pending team invitations addressed to
+// the user's email. An account whose address is not verified yet gets none:
+// nothing has proven it owns that mailbox, so listing would hand it the
+// invitation tokens sent there. This is the rule organization invitations
+// follow (OrganizationInvitationService.ListForInvitee). Accepting by token
+// is unaffected, since holding the emailed link proves the mailbox.
 func (s *TeamInvitationService) GetPendingInvitations(
 	ctx context.Context,
-	email string,
+	user *models.User,
 ) ([]*models.TeamInvitation, error) {
-	invitations, err := s.invitationRepo.GetPendingByEmail(ctx, email)
+	if user.EmailVerifiedAt == nil {
+		return []*models.TeamInvitation{}, nil
+	}
+	invitations, err := s.invitationRepo.GetPendingByEmail(ctx, user.Email)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get pending invitations: %w", err)
 	}
