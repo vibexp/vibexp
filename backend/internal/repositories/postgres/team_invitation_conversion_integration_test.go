@@ -139,3 +139,24 @@ func TestIntegrationOrganizationInvitation_CreateAndListForTeam(t *testing.T) {
 		[]*models.OrganizationInvitation{f.invitation("x@example.com")})
 	require.ErrorIs(t, err, repositories.ErrOrganizationNotFound)
 }
+
+// A converted link can also be declined through the organization path.
+func TestIntegrationTeamInvitations_ConvertedLinkCanBeRejected(t *testing.T) {
+	f := newManagedTeamFixture(t)
+	ctx := context.Background()
+	invitee := createOrgTestUser(t, "decliner")
+	id, token := uuid.New().String(), "pre-upgrade-"+uuid.New().String()
+	_, err := integrationDB.Exec(`INSERT INTO organization_invitations
+		(id, organization_id, inviter_id, invitee_email, role, team_assignments, token, status, expires_at)
+		VALUES ($1, $2, $3, $4, 'member', jsonb_build_array(jsonb_build_object('team_id', $5::text, 'role', 'member')),
+			$6, 'pending', $7)`,
+		id, f.org.ID, f.owner.ID, invitee.Email, f.team.ID, token, time.Now().Add(time.Hour))
+	require.NoError(t, err)
+
+	require.NoError(t, f.orgInvitations.Reject(ctx, invitee.ID, token))
+
+	assert.Equal(t, 1, countRows(t, integrationDB.DB,
+		"SELECT count(*) FROM organization_invitations WHERE id = $1 AND status = 'rejected'", id))
+	_, err = f.members.GetByTeamAndUser(ctx, f.team.ID, invitee.ID)
+	require.ErrorIs(t, err, repositories.ErrTeamMemberNotFound)
+}

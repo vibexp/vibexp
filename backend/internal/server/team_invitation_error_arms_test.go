@@ -372,6 +372,17 @@ func TestHandleRevokeInvitation_ErrorArms(t *testing.T) {
 				m.orgInvRepo.On("GetPending", mock.Anything, confOrgID, confInvitationID).
 					Return(confOrgInvitation(confTeamID, "880e8400-e29b-41d4-a716-446655440333"), nil).Once()
 			},
+			wantStatus: http.StatusConflict,
+			// A state conflict (RESOURCE_CONFLICT), naming the replacement.
+			wantBodyPhrase: `"code":"RESOURCE_CONFLICT"`,
+		},
+		{
+			name: "also assigns other teams → 409 names the organization endpoint",
+			setup: func(m *invConfMocks) {
+				allow(m)
+				m.orgInvRepo.On("GetPending", mock.Anything, confOrgID, confInvitationID).
+					Return(confOrgInvitation(confTeamID, "880e8400-e29b-41d4-a716-446655440333"), nil).Once()
+			},
 			wantStatus:     http.StatusConflict,
 			wantBodyPhrase: "/api/v1/organizations/" + confOrgID + "/invitations/" + confInvitationID,
 		},

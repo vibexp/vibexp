@@ -286,9 +286,13 @@ func (s *Server) handleRevokeInvitation(w http.ResponseWriter, r *http.Request) 
 
 		var spansTeams *services.TeamInvitationSpansTeamsError
 		if errors.As(err, &spansTeams) {
-			writeErrorResponse(w, nil, "conflict",
+			// A state conflict, not something that already exists.
+			apiErr := apierrors.NewAPIError(apierrors.CodeResourceConflict,
+				apierrors.GetErrorTitle(apierrors.CodeResourceConflict),
 				"This invitation also adds the person to other teams. Revoke it through "+spansTeams.ReplacementPath(),
 				http.StatusConflict)
+			apiErr.Metadata = map[string]any{"replacement_path": spansTeams.ReplacementPath()}
+			apierrors.WriteJSONError(w, r, apiErr)
 			return
 		}
 
