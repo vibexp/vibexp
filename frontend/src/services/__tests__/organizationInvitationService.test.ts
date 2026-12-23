@@ -4,13 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { generatedClient } from '@/lib/apiClientGenerated'
 import { organizationInvitationService } from '@/services/organizationInvitationService'
 
-import { ORG_ID } from './fixtures'
-
 vi.mock('@/lib/apiClientGenerated', () => ({
   generatedClient: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() },
   unwrap: vi.fn(async (p: Promise<{ data: unknown }>) => (await p).data),
 }))
 
+const ORG_ID = 'org-1'
 const client = generatedClient as unknown as Record<string, Mock>
 const ok = (data: unknown) => Promise.resolve({ data })
 const LIST_PATH = '/api/v1/organizations/{organization_id}/invitations'

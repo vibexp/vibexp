@@ -172,18 +172,27 @@ describe('AcceptInvitation', () => {
   })
 
   it.each([
-    { teams: [], expected: ['None yet, you start in your private workspace'] },
-    { teams: [{ id: 'team-1', name: 'Platform' }], expected: ['Platform'] },
+    {
+      teams: [],
+      expected: ['None yet, you start in your private workspace'],
+      note: "By accepting, you'll join the organization.",
+    },
+    {
+      teams: [{ id: 'team-1', name: 'Platform' }],
+      expected: ['Platform'],
+      note: "By accepting, you'll join the organization and the teams listed above.",
+    },
     {
       teams: [
         { id: 'team-1', name: 'Platform' },
         { id: 'team-2', name: 'Design' },
       ],
       expected: ['Platform', 'Design'],
+      note: "By accepting, you'll join the organization and the teams listed above.",
     },
   ])(
     'renders an organization invitation with $teams.length assigned teams',
-    async ({ teams, expected }) => {
+    async ({ teams, expected, note }) => {
       mockGetInvitationByToken.mockResolvedValueOnce({
         invitation: buildInvitation({
           team_name: teams[0]?.name ?? 'Acme',
@@ -206,6 +215,7 @@ describe('AcceptInvitation', () => {
       for (const name of expected) {
         expect(list).toHaveTextContent(name)
       }
+      expect(screen.getByText(note)).toBeInTheDocument()
     }
   )
 

@@ -19,7 +19,11 @@ import { PublicCardPage } from '@/features/site-info/PublicPageBrand'
 import { useSiteInfo } from '@/features/site-info/useSiteInfo'
 import type { TeamInvitation } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
-import { invitationDisplay, welcomeName } from '@/utils/invitationDisplay'
+import {
+  type InvitationDisplay,
+  invitationDisplay,
+  welcomeName,
+} from '@/utils/invitationDisplay'
 import {
   GENERIC_ACCEPT_ERROR,
   INVALID_LINK_ERROR,
@@ -270,14 +274,21 @@ export function AcceptInvitation() {
           </div>
 
           <p className="text-muted-foreground text-center text-xs">
-            {isOrganization
-              ? "By accepting, you'll join the organization and the teams listed above."
-              : "By accepting, you'll be added to the team and gain access to shared resources."}
+            {acceptNote(display)}
           </p>
         </CardContent>
       </Card>
     </PublicCardPage>
   )
+}
+
+function acceptNote(display: InvitationDisplay): string {
+  if (display.kind === 'team') {
+    return "By accepting, you'll be added to the team and gain access to shared resources."
+  }
+  return display.teams.length > 0
+    ? "By accepting, you'll join the organization and the teams listed above."
+    : "By accepting, you'll join the organization."
 }
 
 function InfoRow({

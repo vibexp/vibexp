@@ -12,8 +12,9 @@ export function InvitationTeams({ teams }: Readonly<{ teams: string[] }>) {
   }
   return (
     <ul className="space-y-0.5 font-medium" data-testid="invitation-teams">
-      {teams.map(team => (
-        <li key={team}>{team}</li>
+      {teams.map((team, index) => (
+        // Two teams may share a name; the preview carries no ids.
+        <li key={`${String(index)}-${team}`}>{team}</li>
       ))}
     </ul>
   )
