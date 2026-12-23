@@ -1,6 +1,6 @@
 import { Building2, LogOut, Shield } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -18,6 +18,8 @@ import { toast } from '@/lib/toast'
 import { PendingInvitationCard } from '@/pages/teams/PendingInvitationCard'
 import type { PendingTeamInvitation } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
+import { mapInvitationError } from '@/utils/invitationErrors'
+import { hardRedirect } from '@/utils/navigation'
 
 /**
  * The page a signed-in user with no organization sees instead of the
@@ -25,12 +27,11 @@ import { teamService } from '@/services/teamService'
  * is the way back in, and offers sign-out, plus the admin portal to an
  * instance admin (who needs no organization to run the instance).
  *
- * Accepting refreshes `/auth/me`; with an organization in it,
- * `RequireOrganization` renders the workspace, and the user lands on `/`.
+ * Accepting loads `/` afresh: `/auth/me` then lists the organization, and
+ * `RequireOrganization` renders the workspace.
  */
 export function NoOrganizationPage() {
-  const { user, logout, refreshUser } = useAuth()
-  const navigate = useNavigate()
+  const { user, logout } = useAuth()
   const { handleError } = useErrorHandler()
   const [invitations, setInvitations] = useState<PendingTeamInvitation[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -55,12 +56,15 @@ export function NoOrganizationPage() {
     try {
       await teamService.acceptInvitation(invitation.token)
     } catch (error) {
-      handleError(error, 'Failed to accept the invitation')
+      const view = mapInvitationError(error)
+      toast.error(view.title, { description: view.description })
       return
     }
     toast.success(`You joined ${invitation.team_name}.`)
-    await refreshUser()
-    void navigate('/', { replace: true })
+    // A full load into the workspace, not an in-app navigation: it reads
+    // /auth/me afresh and RequireOrganization confirms the membership again,
+    // so a refresh that fails here cannot leave the user on this page.
+    hardRedirect('/')
   }
 
   const decline = async (invitation: PendingTeamInvitation) => {

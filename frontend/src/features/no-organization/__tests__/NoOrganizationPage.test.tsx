@@ -1,31 +1,37 @@
 /**
  * NoOrganizationPage (#1748): pending invitations with accept/decline, sign
- * out, and the admin portal link for instance admins only. Accepting refreshes
- * /auth/me and lands on the workspace.
+ * out, and the admin portal link for instance admins only. Accepting loads the
+ * workspace afresh, so /auth/me and the gate's check run again.
  */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 
 import { NoOrganizationPage } from '../NoOrganizationPage'
 
-const { mockUseAuth, mockTeamService, mockHandleError, mockToast } = vi.hoisted(
-  () => ({
-    mockUseAuth: vi.fn(),
-    mockTeamService: {
-      getPendingInvitations: vi.fn(),
-      acceptInvitation: vi.fn(),
-      rejectInvitation: vi.fn(),
-    },
-    mockHandleError: vi.fn(),
-    mockToast: { success: vi.fn(), info: vi.fn() },
-  })
-)
+const {
+  mockUseAuth,
+  mockTeamService,
+  mockHandleError,
+  mockToast,
+  mockRedirect,
+} = vi.hoisted(() => ({
+  mockUseAuth: vi.fn(),
+  mockTeamService: {
+    getPendingInvitations: vi.fn(),
+    acceptInvitation: vi.fn(),
+    rejectInvitation: vi.fn(),
+  },
+  mockHandleError: vi.fn(),
+  mockToast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
+  mockRedirect: vi.fn(),
+}))
 vi.mock('@/contexts/useAuth', () => ({ useAuth: () => mockUseAuth() }))
 vi.mock('@/services/teamService', () => ({ teamService: mockTeamService }))
 vi.mock('@/hooks/useErrorHandler', () => ({
   useErrorHandler: () => ({ handleError: mockHandleError }),
 }))
 vi.mock('@/lib/toast', () => ({ toast: mockToast }))
+vi.mock('@/utils/navigation', () => ({ hardRedirect: mockRedirect }))
 vi.mock('@/features/site-info/PublicPageBrand', () => ({
   PublicPageBrand: () => null,
 }))
@@ -49,7 +55,6 @@ function setup({ admin = false, invitations = [invitation] } = {}) {
   const auth = {
     user: { id: 'u1', email: 'me@example.com', is_instance_admin: admin },
     logout: vi.fn(),
-    refreshUser: vi.fn().mockResolvedValue(undefined),
   }
   mockUseAuth.mockReturnValue(auth)
   mockTeamService.getPendingInvitations.mockResolvedValue(invitations)
@@ -79,33 +84,32 @@ it('explains the state and lists the pending invitations', async () => {
   expect(await screen.findByText('Acme')).toBeInTheDocument()
 })
 
-it('accepting refreshes the user and lands in the workspace', async () => {
-  const auth = setup()
+it('accepting loads the workspace afresh', async () => {
+  setup()
   mockTeamService.acceptInvitation.mockResolvedValue({})
 
   fireEvent.click(await screen.findByRole('button', { name: /Accept/ }))
 
-  expect(await screen.findByText('workspace home')).toBeInTheDocument()
+  await waitFor(() => {
+    expect(mockRedirect).toHaveBeenCalledWith('/')
+  })
   expect(mockTeamService.acceptInvitation).toHaveBeenCalledWith('tok-1')
-  expect(auth.refreshUser).toHaveBeenCalledTimes(1)
   expect(mockToast.success).toHaveBeenCalledWith('You joined Acme.')
 })
 
-it('a failed accept reports the error and stays on the page', async () => {
-  const auth = setup()
-  const failure = new Error('expired')
-  mockTeamService.acceptInvitation.mockRejectedValue(failure)
+it('a failed accept says why and stays on the page', async () => {
+  setup()
+  mockTeamService.acceptInvitation.mockRejectedValue(new Error('network'))
 
   fireEvent.click(await screen.findByRole('button', { name: /Accept/ }))
 
   await waitFor(() => {
-    expect(mockHandleError).toHaveBeenCalledWith(
-      failure,
-      'Failed to accept the invitation'
-    )
+    expect(mockToast.error).toHaveBeenCalledTimes(1)
   })
-  expect(auth.refreshUser).not.toHaveBeenCalled()
-  expect(screen.queryByText('workspace home')).not.toBeInTheDocument()
+  expect(mockRedirect).not.toHaveBeenCalled()
+  expect(
+    screen.getByText('You are not a member of any organization')
+  ).toBeInTheDocument()
 })
 
 it('declining removes the invitation', async () => {
@@ -145,7 +149,6 @@ it('reports a failure to load the invitations', async () => {
   mockUseAuth.mockReturnValue({
     user: { id: 'u1', email: 'me@example.com', is_instance_admin: false },
     logout: vi.fn(),
-    refreshUser: vi.fn(),
   })
   mockTeamService.getPendingInvitations.mockRejectedValue(failure)
   render(
