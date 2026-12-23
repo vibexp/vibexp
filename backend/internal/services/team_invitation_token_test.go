@@ -21,12 +21,10 @@ import (
 // what keeps the padded tokens already in the database working; this test only
 // guards the shape of NEWLY minted ones.
 func TestGenerateInvitationToken_IsUnpaddedAndURLSafe(t *testing.T) {
-	s := &TeamInvitationService{}
-
 	// Generate several: padding depends on input length, and the reserved-character
 	// classes below should hold for every token, not just a lucky one.
 	for i := 0; i < 20; i++ {
-		token, err := s.generateInvitationToken()
+		token, err := newInvitationToken()
 		require.NoError(t, err)
 
 		assert.NotContains(t, token, "=", "token must not carry base64 padding (#251)")
@@ -53,11 +51,10 @@ func TestGenerateInvitationToken_IsUnpaddedAndURLSafe(t *testing.T) {
 // TestGenerateInvitationToken_IsUnique guards against a degenerate generator — the
 // token is the invitation's bearer credential and the column is UNIQUE.
 func TestGenerateInvitationToken_IsUnique(t *testing.T) {
-	s := &TeamInvitationService{}
 	seen := make(map[string]bool, 50)
 
 	for i := 0; i < 50; i++ {
-		token, err := s.generateInvitationToken()
+		token, err := newInvitationToken()
 		require.NoError(t, err)
 		assert.False(t, seen[token], "generated a duplicate token: %q", token)
 		seen[token] = true

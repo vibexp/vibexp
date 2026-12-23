@@ -163,6 +163,10 @@ const (
 	// AuditOpOrganizationMemberRoleChanged is a member's organization role
 	// changing (#1731). Its metadata names the organization and what caused it.
 	AuditOpOrganizationMemberRoleChanged AuditOperation = "organization.member.role_changed"
+	// AuditOpOrganizationInviteSent is an invitation created or, with the
+	// trigger "resend", sent again (#1740).
+	AuditOpOrganizationInviteSent    AuditOperation = "organization.invite.sent"
+	AuditOpOrganizationInviteRevoked AuditOperation = "organization.invite.revoked"
 )
 
 // Instance administration.
@@ -211,6 +215,7 @@ var allAuditOperations = []AuditOperation{
 	AuditOpTeamOwnershipTransferred, AuditOpTeamSettingsUpdated,
 
 	AuditOpOrganizationMemberRoleChanged,
+	AuditOpOrganizationInviteSent, AuditOpOrganizationInviteRevoked,
 
 	AuditOpInstanceSettingsUpdated,
 	AuditOpAdminUserCreated, AuditOpAdminUserUpdated, AuditOpAdminUserSuspended,
@@ -276,7 +281,8 @@ const (
 	AuditResourceTypeTeamSettings = "team_settings"
 	// AuditResourceTypeOrganizationMember is a member of an organization; the
 	// resource id is the user's.
-	AuditResourceTypeOrganizationMember = "organization_member"
+	AuditResourceTypeOrganizationMember     = "organization_member"
+	AuditResourceTypeOrganizationInvitation = "organization_invitation"
 )
 
 // AuditEvent is one row of the instance audit log (audit_events).

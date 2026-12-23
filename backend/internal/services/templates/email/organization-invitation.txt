@@ -1,0 +1,18 @@
+You've been invited to join {{.OrganizationName}}!
+
+Hello!
+
+{{.InviterName}} has invited you to join {{.OrganizationName}} on {{.Brand.DisplayName}} as {{if eq .Role "admin"}}an{{else}}a{{end}} {{.Role}}.
+{{if .TeamNames}}
+You will also join these teams:{{range .TeamNames}}
+- {{.}}{{end}}
+{{end}}
+To accept this invitation, visit:
+{{.AcceptURL}}
+
+This invitation will expire on {{.ExpiryDate}}.
+If you don't want to join, you can safely ignore this email.
+
+---
+© {{.Year}} {{.Brand.DisplayName}}. All rights reserved.
+Powered by {{.ProductName}} - {{.ProductURL}}

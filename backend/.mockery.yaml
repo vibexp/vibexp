@@ -39,6 +39,7 @@ packages:
       TeamAccessResolver:
       OrganizationServiceInterface:
       OrganizationMemberServiceInterface:
+      OrganizationInvitationServiceInterface:
       OrganizationAuthorizationServiceInterface:
       AuthServiceInterface:
       BlueprintServiceInterface:
@@ -195,6 +196,7 @@ packages:
       TeamInvitationRepository:
       TeamFreshnessSettingsRepository:
       OrganizationRepository:
+      OrganizationInvitationRepository:
       TeamMemberRepository:
       TeamRepository:
       TeamAISummarySettingsRepository:

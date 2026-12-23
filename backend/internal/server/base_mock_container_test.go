@@ -600,6 +600,10 @@ func (b *BaseMockContainer) OrganizationMemberService() services.OrganizationMem
 	return nil
 }
 
+func (b *BaseMockContainer) OrganizationInvitationService() services.OrganizationInvitationServiceInterface {
+	return nil
+}
+
 func (b *BaseMockContainer) TeamService() services.TeamServiceInterface {
 	return nil
 }

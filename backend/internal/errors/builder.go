@@ -588,6 +588,21 @@ func NewLockoutRiskError(reason, detail string) *APIError {
 	return err
 }
 
+// NewOrganizationMembersExistError reports invited addresses that already belong
+// to members of the organization (#1740).
+func NewOrganizationMembersExistError(emails []string) *APIError {
+	apiErr := NewDuplicateMembersError(emails)
+	apiErr.Detail = "Already members of this organization: " + strings.Join(emails, ", ")
+	return apiErr
+}
+
+// NewInvitationNotPendingError reports a change to an organization invitation
+// that was already accepted, rejected or revoked (#1740).
+func NewInvitationNotPendingError() *APIError {
+	return NewAPIError(CodeInvitationNotPending, GetErrorTitle(CodeInvitationNotPending),
+		"The invitation was already accepted, rejected or revoked", http.StatusConflict)
+}
+
 // NewLastOrganizationOwnerError reports a role change that would leave an
 // organization without an owner (#1739).
 func NewLastOrganizationOwnerError() *APIError {

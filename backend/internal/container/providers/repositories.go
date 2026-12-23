@@ -340,6 +340,11 @@ func ProvideMetadataCatalogRepository(db *database.DB) repositories.MetadataCata
 	return postgres.NewMetadataCatalogRepository(db)
 }
 
+// ProvideOrganizationInvitationRepository creates a new OrganizationInvitationRepository
+func ProvideOrganizationInvitationRepository(db *database.DB) repositories.OrganizationInvitationRepository {
+	return postgres.NewOrganizationInvitationRepository(db)
+}
+
 // ProvideOrganizationRepository creates a new OrganizationRepository
 func ProvideOrganizationRepository(db *database.DB) repositories.OrganizationRepository {
 	return postgres.NewOrganizationRepository(db)

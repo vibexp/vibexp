@@ -208,3 +208,150 @@ TransferOrganizationOwnershipRequest:
       format: uuid
       description: User ID of the member who becomes an owner
       example: "3f1c9a52-0a7e-4d0e-9a55-3f5a7a0c1d22"
+
+OrganizationInvitationRole:
+  type: string
+  description: The organization role an invitation gives. Nobody is invited as an owner.
+  enum:
+    - admin
+    - member
+  example: member
+
+OrganizationTeamAssignment:
+  type: object
+  description: A team the invitee joins on acceptance, and their role in it.
+  required:
+    - team_id
+    - role
+  properties:
+    team_id:
+      type: string
+      format: uuid
+      example: "7b0c5a7e-6f0e-4f43-9a53-0f3c1f4f1a10"
+    role:
+      type: string
+      enum:
+        - admin
+        - member
+      example: member
+
+OrganizationInvitation:
+  type: object
+  required:
+    - id
+    - organization_id
+    - inviter_id
+    - invitee_email
+    - role
+    - team_assignments
+    - token
+    - status
+    - expires_at
+    - created_at
+  properties:
+    id:
+      type: string
+      format: uuid
+    organization_id:
+      type: string
+      format: uuid
+    inviter_id:
+      type: string
+      format: uuid
+      description: User ID of the person who sent the invitation
+    invitee_email:
+      type: string
+      format: email
+      example: "invitee@example.com"
+    role:
+      $ref: '#/OrganizationInvitationRole'
+    team_assignments:
+      type: array
+      items:
+        $ref: '#/OrganizationTeamAssignment'
+    token:
+      type: string
+      description: |
+        The secret in the invitation link, `/invitations/accept/{token}`, so the
+        link can be shared when the instance sends no email.
+    status:
+      type: string
+      enum:
+        - pending
+        - accepted
+        - rejected
+        - revoked
+      example: pending
+    expires_at:
+      type: string
+      format: date-time
+    created_at:
+      type: string
+      format: date-time
+
+OrganizationInvitationListResponse:
+  type: object
+  required:
+    - invitations
+    - total_count
+    - page
+    - per_page
+    - total_pages
+  properties:
+    invitations:
+      type: array
+      items:
+        $ref: '#/OrganizationInvitation'
+    total_count:
+      type: integer
+      example: 3
+    page:
+      type: integer
+      example: 1
+    per_page:
+      type: integer
+      example: 20
+    total_pages:
+      type: integer
+      example: 1
+
+CreateOrganizationInvitationsRequest:
+  type: object
+  required:
+    - emails
+    - role
+  properties:
+    emails:
+      type: array
+      minItems: 1
+      maxItems: 50
+      items:
+        type: string
+        format: email
+        maxLength: 255
+      example: ["invitee@example.com"]
+    role:
+      $ref: '#/OrganizationInvitationRole'
+    team_assignments:
+      type: array
+      maxItems: 50
+      description: Teams every invitee joins on acceptance. Each team at most once.
+      items:
+        $ref: '#/OrganizationTeamAssignment'
+
+CreateOrganizationInvitationsResponse:
+  type: object
+  required:
+    - invitations
+    - already_invited
+  properties:
+    invitations:
+      type: array
+      items:
+        $ref: '#/OrganizationInvitation'
+    already_invited:
+      type: array
+      description: Addresses left alone because they already have a pending invitation. Resend or revoke that one instead.
+      items:
+        type: string
+        format: email

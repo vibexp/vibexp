@@ -155,6 +155,9 @@ const (
 	// CodeLastOrganizationOwner signals a role change refused because the
 	// organization would be left without an owner (#1739).
 	CodeLastOrganizationOwner = "LAST_ORGANIZATION_OWNER"
+	// CodeInvitationNotPending signals that an organization invitation can no
+	// longer be revoked or resent (#1740).
+	CodeInvitationNotPending = "INVITATION_NOT_PENDING"
 
 	// Model provider errors
 	CodeModelProviderNotFound          = "MODEL_PROVIDER_NOT_FOUND"
@@ -263,6 +266,7 @@ var errorTitles = map[string]string{
 	CodeInstanceAuthProviderConflict: "Instance Auth Provider Conflict",
 	CodeLockoutRisk:                  "Lockout Risk",
 	CodeLastOrganizationOwner:        "Last Organization Owner",
+	CodeInvitationNotPending:         "Invitation Not Pending",
 
 	// Resource lock errors (#1288)
 	CodeResourceLocked:    "Resource Locked",

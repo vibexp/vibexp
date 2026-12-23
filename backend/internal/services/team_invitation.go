@@ -101,7 +101,7 @@ func (s *TeamInvitationService) InviteMembers(
 	// in this batch, and the invitation email must show a human-readable name
 	// (never the raw user UUID). Lookup failures degrade to a fallback string
 	// so a transient DB blip does not block onboarding.
-	inviterName := s.resolveInviterDisplayName(ctx, userID)
+	inviterName := inviterDisplayName(ctx, s.userRepo, s.logger, userID)
 
 	// Create invitations
 	invitations := make([]*models.TeamInvitation, 0, len(emails))
@@ -193,18 +193,9 @@ func normalizeInvitees(emails []string) []string {
 func (s *TeamInvitationService) rejectInviteesOutsideAllowlist(
 	ctx context.Context, teamID string, emails []string,
 ) error {
-	if s.allowlist == nil {
-		return nil
-	}
-	var rejected []string
-	for _, email := range emails {
-		allowed, _, err := s.allowlist.IsEmailAllowed(ctx, email)
-		if err != nil {
-			return fmt.Errorf("failed to evaluate the access allowlist: %w", err)
-		}
-		if !allowed {
-			rejected = append(rejected, email)
-		}
+	rejected, err := inviteesOutsideAllowlist(ctx, s.allowlist, emails)
+	if err != nil {
+		return err
 	}
 	if len(rejected) == 0 {
 		return nil
@@ -216,6 +207,27 @@ func (s *TeamInvitationService) rejectInviteesOutsideAllowlist(
 		"rejected", len(rejected),
 	).Info("Invitations refused: addresses not permitted by the access allowlist")
 	return &InviteesNotAllowedError{Emails: rejected}
+}
+
+// inviteesOutsideAllowlist returns the addresses an active allowlist does not
+// admit; a nil allowlist admits everyone.
+func inviteesOutsideAllowlist(
+	ctx context.Context, allowlist AccessAllowlistResolver, emails []string,
+) ([]string, error) {
+	if allowlist == nil {
+		return nil, nil
+	}
+	var rejected []string
+	for _, email := range emails {
+		allowed, _, err := allowlist.IsEmailAllowed(ctx, email)
+		if err != nil {
+			return nil, fmt.Errorf("failed to evaluate the access allowlist: %w", err)
+		}
+		if !allowed {
+			rejected = append(rejected, email)
+		}
+	}
+	return rejected, nil
 }
 
 // validateInvitingTeam authorizes the inviter (owner/admin role) and loads the team,
@@ -341,7 +353,7 @@ func (s *TeamInvitationService) createAndSendInvitation(
 	team, inviterID, email, role := req.team, req.inviterID, req.email, req.role
 	inviterName, now, expiresAt := req.inviterName, req.now, req.expiresAt
 	// Generate secure token
-	token, err := s.generateInvitationToken()
+	token, err := newInvitationToken()
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate token: %w", err)
 	}
@@ -670,7 +682,7 @@ func (s *TeamInvitationService) canManageInvitations(ctx context.Context, userID
 	return s.authz.Can(ctx, userID, teamID, authz.MemberInvite)
 }
 
-// resolveInviterDisplayName looks up the inviter and returns a human-readable
+// inviterDisplayName looks up the inviter and returns a human-readable
 // name suitable for the invitation email. It falls back through:
 //  1. user.Name (trimmed) when set
 //  2. the local-part of user.Email (the segment before "@")
@@ -679,12 +691,13 @@ func (s *TeamInvitationService) canManageInvitations(ctx context.Context, userID
 // A failed lookup degrades to the constant fallback so a transient DB blip
 // never blocks an invitation — and never lets the raw user UUID reach the
 // recipient.
-func (s *TeamInvitationService) resolveInviterDisplayName(ctx context.Context, userID string) string {
-	user, err := s.userRepo.GetByID(ctx, userID)
+func inviterDisplayName(
+	ctx context.Context, users repositories.UserRepository, logger *slog.Logger, userID string,
+) string {
+	user, err := users.GetByID(ctx, userID)
 	if err != nil {
-		s.logger.With(
+		logger.With(
 			"service", logServiceVibeXPAPI,
-			"component", logComponentTeamInvitation,
 			"user_id", userID,
 			"error", fmt.Sprintf("%+v", err),
 		).Warn("Failed to resolve inviter display name; using fallback")
@@ -707,8 +720,8 @@ func (s *TeamInvitationService) resolveInviterDisplayName(ctx context.Context, u
 	return fallbackInviterName
 }
 
-// generateInvitationToken generates a secure random token for invitations
-func (s *TeamInvitationService) generateInvitationToken() (string, error) {
+// newInvitationToken generates a secure random token for invitations
+func newInvitationToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return "", fmt.Errorf("failed to generate random token: %w", err)
@@ -737,6 +750,6 @@ func invitationEvent(
 		Operation: op, Actor: auditActorID(actorID), TeamID: invitation.TeamID, TeamName: teamName,
 		ResourceType: models.AuditResourceTypeInvitation, ResourceID: invitation.ID,
 		ResourceName: invitation.InviteeEmail,
-		Metadata:     map[string]any{"invitee_email": invitation.InviteeEmail, "role": string(invitation.Role)},
+		Metadata:     map[string]any{auditMetaInviteeEmail: invitation.InviteeEmail, "role": string(invitation.Role)},
 	}
 }

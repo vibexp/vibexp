@@ -183,6 +183,7 @@ type Container interface {
 	TeamAccessResolver() services.TeamAccessResolver
 	OrganizationService() services.OrganizationServiceInterface
 	OrganizationMemberService() services.OrganizationMemberServiceInterface
+	OrganizationInvitationService() services.OrganizationInvitationServiceInterface
 	TeamService() services.TeamServiceInterface
 	TeamInvitationService() *services.TeamInvitationService
 	ProjectService() services.ProjectServiceInterface

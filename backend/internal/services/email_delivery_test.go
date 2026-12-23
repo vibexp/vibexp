@@ -40,6 +40,12 @@ func everyEmail() map[string]func(es *EmailService) error {
 				ExpiresAt: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
 			}, markupTeam, markupName)
 		},
+		"organization invitation": func(es *EmailService) error {
+			return es.SendOrganizationInvitation(ctx, &models.OrganizationInvitation{
+				InviteeEmail: "new@example.com", Token: "tok", Role: models.OrganizationRoleAdmin,
+				ExpiresAt: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
+			}, markupTeam, markupName, []string{markupTeam})
+		},
 		"support notification": func(es *EmailService) error {
 			return es.sendSupportNotificationToAdmin(ctx, markupName, "ada@example.com", &models.SupportRequest{
 				Text:           markupTeam,
@@ -72,7 +78,7 @@ func TestEmailsAreDeliveredWithTheirStyling(t *testing.T) {
 		})
 	}
 	// The button of an email that has one keeps its class.
-	for _, name := range []string{"team invitation", "account setup", "password reset"} {
+	for _, name := range []string{"team invitation", "organization invitation", "account setup", "password reset"} {
 		got := sendWith(t, acmeSiteInfo(), everyEmail()[name])
 		assert.Contains(t, got.html, `class="button"`, name)
 	}
@@ -166,6 +172,8 @@ func TestEmailSubjectsAreTextAndOneLine(t *testing.T) {
 
 	invitation := sendWith(t, acmeSiteInfo(), everyEmail()["team invitation"])
 	assert.Contains(t, invitation.subject, markupTeam, "a team name is printed as typed")
+	invitation = sendWith(t, acmeSiteInfo(), everyEmail()["organization invitation"])
+	assert.Contains(t, invitation.subject, markupTeam, "and so is an organization name")
 }
 
 func TestCleanEmailSubject(t *testing.T) {

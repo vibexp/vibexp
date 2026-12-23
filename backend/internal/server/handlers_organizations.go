@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/vibexp/vibexp/internal/authz"
 	apierrors "github.com/vibexp/vibexp/internal/errors"
@@ -139,6 +140,9 @@ func (s *Server) currentUserOrganizations(ctx context.Context, userID string) []
 // 400s: a parameter of the wrong format, or a body that does not decode.
 func (s *Server) organizationsBindErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
 	msg := msgInvalidRequestBody
+	if errors.Is(err, openapi_types.ErrValidationEmail) {
+		msg = "every address in emails must be a valid email address"
+	}
 	var param *organizationsgen.InvalidParamFormatError
 	if errors.As(err, &param) {
 		msg = param.ParamName + " is invalid"

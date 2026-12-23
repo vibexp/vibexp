@@ -557,6 +557,10 @@ type EmailServiceInterface interface {
 	// SendTeamInvitation sends as the inviting team when it has its own provider.
 	SendTeamInvitation(ctx context.Context, teamID string,
 		invitation *models.TeamInvitation, teamName, inviterName string) error
+	// SendOrganizationInvitation sends from the instance: an organization has no
+	// email provider of its own. teamNames are the teams the invitee joins.
+	SendOrganizationInvitation(ctx context.Context, invitation *models.OrganizationInvitation,
+		organizationName, inviterName string, teamNames []string) error
 	// SendNotificationEmail sends a transactional notification email on behalf of
 	// teamID; an empty teamID resolves to the instance sender.
 	SendNotificationEmail(ctx context.Context, teamID, to, subject, htmlBody string) error

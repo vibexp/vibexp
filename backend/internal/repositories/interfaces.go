@@ -133,6 +133,12 @@ var (
 	// when the invitation is no longer pending or has expired (including when
 	// another request accepted it first). Nothing is written.
 	ErrTeamInvitationNotPending = errors.New("team invitation is not pending")
+	// ErrOrganizationInvitationNotFound is returned when the organization has no
+	// invitation with the id.
+	ErrOrganizationInvitationNotFound = errors.New("organization invitation not found")
+	// ErrOrganizationInvitationNotPending is returned when the invitation was
+	// already accepted, rejected or revoked.
+	ErrOrganizationInvitationNotPending = errors.New("organization invitation is not pending")
 	// ErrTeamMemberExists is returned by TeamInvitationRepository.Accept when
 	// the user is already a member of the team. Nothing is written: the
 	// invitation stays pending.
@@ -790,6 +796,31 @@ type OrganizationMemberFilter struct {
 type OrganizationRolePlan func(
 	current map[string]models.OrganizationRole, owners int,
 ) (map[string]models.OrganizationRole, error)
+
+// OrganizationInvitationRepository stores invitations to join an organization.
+type OrganizationInvitationRepository interface {
+	// CreateBatch stores the invitations in one transaction and returns those it
+	// created, with their ids. An address that already has a pending, unexpired
+	// invitation is left out. Expired ones of the addresses are revoked, so that
+	// resending one cannot bring a second live link back, and returned as
+	// replaced. Returns ErrOrganizationNotFound.
+	CreateBatch(
+		ctx context.Context, organizationID string, invitations []*models.OrganizationInvitation,
+	) (created, replaced []*models.OrganizationInvitation, err error)
+	// ListPending returns a page of the pending invitations, newest first,
+	// expired ones included, and how many there are. Never nil on success.
+	ListPending(
+		ctx context.Context, organizationID string, limit, offset int,
+	) ([]models.OrganizationInvitation, int, error)
+	// GetPending returns a pending invitation, expired or not. Revoke and Extend
+	// change one and return it as stored. All three return ErrOrganizationInvitationNotFound or
+	// ErrOrganizationInvitationNotPending.
+	GetPending(ctx context.Context, organizationID, invitationID string) (*models.OrganizationInvitation, error)
+	Revoke(ctx context.Context, organizationID, invitationID string) (*models.OrganizationInvitation, error)
+	Extend(
+		ctx context.Context, organizationID, invitationID string, expiresAt time.Time,
+	) (*models.OrganizationInvitation, error)
+}
 
 // TeamRepository defines the interface for team data access operations
 type TeamRepository interface {

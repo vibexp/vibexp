@@ -435,3 +435,9 @@ func TestHandleSupportMessage_UserWithoutName(t *testing.T) {
 	mockContainer.authService.AssertExpectations(t)
 	mockContainer.emailService.AssertExpectations(t)
 }
+
+func (m *MockEmailServiceForSupportIntegration) SendOrganizationInvitation(
+	context.Context, *models.OrganizationInvitation, string, string, []string,
+) error {
+	return nil
+}

@@ -1413,6 +1413,14 @@ func ProvideTeamService(
 		services.WithTeamAuditRecorder(recorder))
 }
 
+// ProvideOrganizationInvitationService creates the service behind organization
+// invitations. Wire fills the deps struct.
+func ProvideOrganizationInvitationService(
+	deps services.OrganizationInvitationServiceDeps,
+) services.OrganizationInvitationServiceInterface {
+	return services.NewOrganizationInvitationService(deps)
+}
+
 // ProvideTeamInvitationService creates a new TeamInvitationService. Wire fills
 // the deps struct via wire.Struct (see the container ProviderSet).
 func ProvideTeamInvitationService(deps services.TeamInvitationServiceDeps) *services.TeamInvitationService {
