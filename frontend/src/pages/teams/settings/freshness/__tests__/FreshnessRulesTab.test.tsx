@@ -77,7 +77,7 @@ const adminTeam = {
   currentTeam: {
     id: 'team-1',
     name: 'Test Team',
-    permissions: ['team.settings.update'],
+    permissions: ['team.settings.update', 'resource.create'],
   },
   teams: [{ id: 'team-1', name: 'Test Team' }],
   isLoading: false,
@@ -610,5 +610,19 @@ describe('FreshnessRulesTab', () => {
     await waitFor(() => {
       expect(screen.getByText('Service down')).toBeInTheDocument()
     })
+  })
+})
+
+describe('FreshnessRulesTab — a team the user only manages (#1817)', () => {
+  it('edits the rules without reading the team’s projects', async () => {
+    renderPage({
+      id: 'team-1',
+      name: 'Test Team',
+      permissions: ['team.settings.update', 'team.update'],
+    } as unknown as Team)
+    await waitForLoaded()
+
+    // Projects are content, which the server refuses a manager.
+    expect(mockedProjects.getProjects).not.toHaveBeenCalled()
   })
 })

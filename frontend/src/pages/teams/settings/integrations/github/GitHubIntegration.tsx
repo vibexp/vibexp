@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { useAnalytics } from '@/hooks'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
-import { usePermissions } from '@/hooks/usePermissions'
+import { hasTeamContentAccess, usePermissions } from '@/hooks/usePermissions'
 import { toast } from '@/lib/toast'
 import type {
   GitHubInstallationStatus,
@@ -59,6 +59,10 @@ export function GitHubIntegration({ team }: Readonly<{ team: Team }>) {
   // never reflect the previous team's role.
   const { can } = usePermissions(team)
   const canManageApp = can('team.update')
+  // The repository list is content (`surface_registry.go`): an organization
+  // admin managing a team they are not in (#1817) configures the connection
+  // but never lists or imports repositories.
+  const canListRepositories = hasTeamContentAccess(team)
   const teamId = team.id
 
   const [status, setStatus] = useState<GitHubInstallationStatus | null>(null)
@@ -222,14 +226,19 @@ export function GitHubIntegration({ team }: Readonly<{ team: Team }>) {
 
   useEffect(() => {
     abortControllerRef.current = new AbortController()
-    if (status?.installed && !status.suspended) {
+    if (canListRepositories && status?.installed && !status.suspended) {
       void loadRepositories()
     }
     const controller = abortControllerRef.current
     return () => {
       controller.abort()
     }
-  }, [status?.installed, status?.suspended, loadRepositories])
+  }, [
+    canListRepositories,
+    status?.installed,
+    status?.suspended,
+    loadRepositories,
+  ])
 
   const installationIdStr = searchParams.get('installation_id')
   const setupAction = searchParams.get('setup_action')
@@ -335,7 +344,7 @@ export function GitHubIntegration({ team }: Readonly<{ team: Team }>) {
         />
       )}
 
-      {status?.installed && !status.suspended && (
+      {canListRepositories && status?.installed && !status.suspended && (
         <div className="space-y-3">
           <h2 className="text-lg font-semibold">Accessible Repositories</h2>
           <GitHubRepositoryList

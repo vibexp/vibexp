@@ -70,7 +70,7 @@ const makeTeam = (overrides: Partial<Team> = {}): Team => ({
   slug: 'engineering',
   description: '',
   is_personal: false,
-  permissions: [],
+  permissions: ['resource.create'],
   created_at: '2024-01-01T00:00:00Z',
   updated_at: '2024-01-01T00:00:00Z',
   ...overrides,
@@ -212,5 +212,42 @@ describe('TeamScopeLayout', () => {
     // Guarding on the id is what prevents an effect -> context change -> effect
     // loop. Without it this assertion fails by a large margin, not by one.
     expect(mockSetCurrentTeam).not.toHaveBeenCalled()
+  })
+
+  describe('a team the user only manages (#1817)', () => {
+    const managed = makeTeam({
+      id: 'team-b',
+      name: 'Design',
+      role: 'manager',
+      permissions: ['team.update', 'member.add'],
+    })
+
+    it('does not make it the ambient team: the sidebar keeps the previous one', async () => {
+      // Not in the user's own list, so the layout resolves it through the
+      // management read, exactly as for an org admin.
+      teamContext.teams = [makeTeam({ id: 'team-a' })]
+      teamContext.currentTeam = makeTeam({ id: 'team-a' })
+      mockGetTeamDetails.mockResolvedValue(managed)
+
+      renderAt('team-b')
+
+      expect(await screen.findByTestId('team-routes')).toHaveTextContent(
+        'Design'
+      )
+      expect(mockSetCurrentTeam).not.toHaveBeenCalled()
+    })
+
+    it('renders only the Overview and Settings tabs', async () => {
+      teamContext.teams = []
+      mockGetTeamDetails.mockResolvedValue(managed)
+
+      renderAt('team-b')
+
+      await screen.findByTestId('team-routes')
+      const tabs = screen.getByRole('navigation', { name: /team sections/i })
+      expect(
+        Array.from(tabs.querySelectorAll('a')).map(link => link.textContent)
+      ).toEqual(['Overview', 'Settings'])
+    })
   })
 })

@@ -77,7 +77,9 @@ const mockUsePermissions = vi.hoisted(() =>
     }
   })
 )
-vi.mock('@/hooks/usePermissions', () => ({
+vi.mock('@/hooks/usePermissions', async importOriginal => ({
+  // The content gate (#1817) is a pure function of the team: keep it real.
+  ...(await importOriginal<typeof import('@/hooks/usePermissions')>()),
   usePermissions: (...args: [unknown?]) => mockUsePermissions(...args),
 }))
 
@@ -178,7 +180,11 @@ function buildRepo(
 // The team TeamScopeLayout resolved from the URL (#584). Deliberately NOT the
 // same id as the ambient team the TeamContext mock reports, so any code path
 // that reaches for `useTeam()` again shows up as a wrong-id assertion failure.
-const urlTeam = { id: 'team-1', name: 'Test Team' } as unknown as Team
+const urlTeam = {
+  id: 'team-1',
+  name: 'Test Team',
+  permissions: ['resource.create'],
+} as unknown as Team
 
 function renderPage(
   initialEntry = '/settings/integrations/github',
@@ -549,6 +555,24 @@ describe('GitHubIntegration — installed', () => {
   })
 })
 
+describe('GitHubIntegration — a team the user only manages (#1817)', () => {
+  it('shows the connection but never lists the repositories, which are content', async () => {
+    ;(githubIntegrationService.getStatus as Mock).mockResolvedValue(installed)
+
+    renderPage('/settings/integrations/github', {
+      id: 'team-1',
+      name: 'Test Team',
+      permissions: ['team.update', 'team.settings.update'],
+    } as unknown as Team)
+
+    expect(await screen.findByText('my-org')).toBeInTheDocument()
+    expect(
+      screen.queryByText('Accessible Repositories')
+    ).not.toBeInTheDocument()
+    expect(githubIntegrationService.getRepositories).not.toHaveBeenCalled()
+  })
+})
+
 describe('GitHubIntegration — install callback via URL params', () => {
   const callbackUrl =
     '/settings/integrations/github?installation_id=12345678&setup_action=install&state=csrf-state&code=gh-oauth-code'
@@ -786,7 +810,11 @@ describe('GitHubIntegration — install callback via URL params', () => {
 // The TeamContext mock above reports team-1 as the ambient team, so rendering
 // with an explicit team-b prop reproduces exactly that divergence.
 describe('GitHubIntegration — install callback targets the URL team (#584)', () => {
-  const urlTeamB = { id: 'team-b', name: 'Team B' } as unknown as Team
+  const urlTeamB = {
+    id: 'team-b',
+    name: 'Team B',
+    permissions: ['resource.create'],
+  } as unknown as Team
   const callbackUrl =
     '/settings/integrations/github?installation_id=12345678&setup_action=install&state=csrf-state&code=gh-oauth-code'
 

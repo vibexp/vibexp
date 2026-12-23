@@ -74,6 +74,7 @@ const ownerPermissions: Team['permissions'] = [
   'team.transfer',
   'member.invite',
   'member.add',
+  'resource.create',
 ]
 
 const makeTeam = (overrides: Partial<Team> = {}): Team => ({
@@ -135,6 +136,32 @@ describe('TeamScopeHeader — identity (#666)', () => {
 
     expect(screen.getByText('created Jul 26, 2026')).toBeInTheDocument()
     expect(screen.queryByText(/\d+ members?/)).not.toBeInTheDocument()
+  })
+
+  it('shows no "Managing" badge for a member of the team', () => {
+    renderHeader()
+
+    expect(screen.queryByTestId('team-managing-badge')).not.toBeInTheDocument()
+  })
+
+  it('shows a "Managing" badge for a team the user only manages (#1817)', () => {
+    renderHeader(
+      makeTeam({
+        role: 'manager',
+        permissions: ['team.update', 'team.delete', 'member.add'],
+      })
+    )
+
+    expect(screen.getByTestId('team-managing-badge')).toHaveTextContent(
+      'Managing'
+    )
+    // It replaces the role badge: no "Manager" beside "Managing".
+    expect(screen.queryByText('Manager')).not.toBeInTheDocument()
+    // The management controls follow `permissions` as before.
+    expect(
+      screen.getByRole('button', { name: /edit team/i })
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('add-members-button')).toBeInTheDocument()
   })
 
   it('renders no role badge when the server omits the role', () => {

@@ -64,4 +64,27 @@ describe('teamSettingsCardsFor', () => {
     const icons = teamSettingsCardsFor('team-a').map(c => c.icon)
     expect(new Set(icons).size).toBe(icons.length)
   })
+
+  it('shows a manager every card (#1817)', () => {
+    // An organization admin who is not in the team gets the management
+    // permissions and no content ones (#1744). Each card's page is reachable
+    // by a manager: its own configuration operations are classified
+    // `management` in `internal/authz/surface_registry.go`, and the few
+    // content reads on them (freshness analytics/audit and project names, the
+    // GitHub repository list) gate themselves on `hasTeamContentAccess`.
+    const managerPermissions: string[] = [
+      'team.update',
+      'team.delete',
+      'team.settings.update',
+      'member.add',
+      'member.remove',
+      'member.role.update',
+    ]
+    const cards = teamSettingsCardsFor('team-a')
+    const visible = cards.filter(
+      c => !c.permission || managerPermissions.includes(c.permission)
+    )
+
+    expect(visible).toEqual(cards)
+  })
 })

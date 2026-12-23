@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { usePermissions } from '@/hooks/usePermissions'
+import { hasTeamContentAccess, usePermissions } from '@/hooks/usePermissions'
 import { toast } from '@/lib/toast'
 import type {
   FreshnessRule,
@@ -298,6 +298,10 @@ function RulesCard({
 export function FreshnessRulesTab({ team }: Readonly<{ team: Team }>) {
   const { can } = usePermissions(team)
   const canEdit = can('team.settings.update')
+  // Projects are content (`surface_registry.go`). An organization admin
+  // managing a team they are not in (#1817) still edits the rules, whose
+  // scope then reads "a project" rather than the project's name.
+  const canReadProjects = hasTeamContentAccess(team)
 
   const [settings, setSettings] = useState<TeamFreshnessSettings | null>(null)
   const [rules, setRules] = useState<FreshnessRule[]>([])
@@ -374,6 +378,7 @@ export function FreshnessRulesTab({ team }: Readonly<{ team: Team }>) {
   // Projects only name the rules' scope, so a failure here degrades the rule
   // sentences to "a project" rather than failing the page.
   useEffect(() => {
+    if (!canReadProjects) return
     let cancelled = false
     projectService
       .getProjects(teamId)
@@ -386,7 +391,7 @@ export function FreshnessRulesTab({ team }: Readonly<{ team: Team }>) {
     return () => {
       cancelled = true
     }
-  }, [teamId])
+  }, [teamId, canReadProjects])
 
   const handleSaveSettings = async () => {
     try {
