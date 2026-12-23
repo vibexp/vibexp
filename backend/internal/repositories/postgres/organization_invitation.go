@@ -30,6 +30,27 @@ func NewOrganizationInvitationRepository(db *database.DB) repositories.Organizat
 const organizationInvitationColumns = `id, organization_id, inviter_id, invitee_email, role, team_assignments,
 	token, status, expires_at, created_at, updated_at`
 
+// The statements that return whole invitations, built from constants only.
+const (
+	revokeExpiredInvitationsQuery = `
+		UPDATE organization_invitations SET status = $3, updated_at = now()
+		WHERE organization_id = $1 AND invitee_email = ANY($2) AND status = $4 AND expires_at <= now()
+		RETURNING ` + organizationInvitationColumns
+	listPendingInvitationsQuery = `SELECT ` + organizationInvitationColumns + `
+		FROM organization_invitations WHERE organization_id = $1 AND status = $2
+		ORDER BY created_at DESC, id LIMIT $3 OFFSET $4`
+	getOrganizationInvitationQuery = `SELECT ` + organizationInvitationColumns + `
+		FROM organization_invitations WHERE organization_id = $1 AND id = $2`
+	revokeInvitationQuery = `
+		UPDATE organization_invitations SET status = $4, updated_at = now()
+		WHERE organization_id = $1 AND id = $2 AND status = $3
+		RETURNING ` + organizationInvitationColumns
+	extendInvitationQuery = `
+		UPDATE organization_invitations SET expires_at = $4, updated_at = now()
+		WHERE organization_id = $1 AND id = $2 AND status = $3
+		RETURNING ` + organizationInvitationColumns
+)
+
 func scanOrganizationInvitation(scan func(...any) error) (*models.OrganizationInvitation, error) {
 	var inv models.OrganizationInvitation
 	var assignments []byte
@@ -127,10 +148,7 @@ func pendingInvitees(ctx context.Context, tx *sql.Tx, organizationID string, ema
 func revokeExpiredInvitations(
 	ctx context.Context, tx *sql.Tx, organizationID string, emails []string,
 ) ([]*models.OrganizationInvitation, error) {
-	rows, err := tx.QueryContext(ctx, `
-		UPDATE organization_invitations SET status = $3, updated_at = now()
-		WHERE organization_id = $1 AND invitee_email = ANY($2) AND status = $4 AND expires_at <= now()
-		RETURNING `+organizationInvitationColumns,
+	rows, err := tx.QueryContext(ctx, revokeExpiredInvitationsQuery,
 		organizationID, pq.Array(emails), models.InvitationStatusRevoked, models.InvitationStatusPending)
 	if err != nil {
 		return nil, fmt.Errorf("failed to revoke expired invitations: %w", err)
@@ -179,14 +197,14 @@ func insertOrganizationInvitation(
 func (r *OrganizationInvitationRepository) ListPending(
 	ctx context.Context, organizationID string, limit, offset int,
 ) ([]models.OrganizationInvitation, int, error) {
-	const where = ` FROM organization_invitations WHERE organization_id = $1 AND status = $2`
 	var total int
-	err := r.db.QueryRowContext(ctx, `SELECT count(*)`+where, organizationID, models.InvitationStatusPending).Scan(&total)
+	err := r.db.QueryRowContext(ctx,
+		`SELECT count(*) FROM organization_invitations WHERE organization_id = $1 AND status = $2`,
+		organizationID, models.InvitationStatusPending).Scan(&total)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to count organization invitations: %w", err)
 	}
-	rows, err := r.db.QueryContext(ctx, `SELECT `+organizationInvitationColumns+where+`
-		ORDER BY created_at DESC, id LIMIT $3 OFFSET $4`,
+	rows, err := r.db.QueryContext(ctx, listPendingInvitationsQuery,
 		organizationID, models.InvitationStatusPending, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to query organization invitations: %w", err)
@@ -211,8 +229,8 @@ func (r *OrganizationInvitationRepository) ListPending(
 func (r *OrganizationInvitationRepository) GetPending(
 	ctx context.Context, organizationID, invitationID string,
 ) (*models.OrganizationInvitation, error) {
-	inv, err := scanOrganizationInvitation(r.db.QueryRowContext(ctx, `SELECT `+organizationInvitationColumns+`
-		FROM organization_invitations WHERE organization_id = $1 AND id = $2`, organizationID, invitationID).Scan)
+	inv, err := scanOrganizationInvitation(r.db.QueryRowContext(
+		ctx, getOrganizationInvitationQuery, organizationID, invitationID).Scan)
 	if err != nil {
 		return nil, mapNoRows(fmt.Errorf("failed to get organization invitation: %w", err),
 			repositories.ErrOrganizationInvitationNotFound)
@@ -227,26 +245,23 @@ func (r *OrganizationInvitationRepository) GetPending(
 func (r *OrganizationInvitationRepository) Revoke(
 	ctx context.Context, organizationID, invitationID string,
 ) (*models.OrganizationInvitation, error) {
-	return r.updatePending(ctx, `status = $4`, organizationID, invitationID, models.InvitationStatusRevoked)
+	return r.updatePending(ctx, revokeInvitationQuery, organizationID, invitationID, models.InvitationStatusRevoked)
 }
 
 // Extend implements repositories.OrganizationInvitationRepository.
 func (r *OrganizationInvitationRepository) Extend(
 	ctx context.Context, organizationID, invitationID string, expiresAt time.Time,
 ) (*models.OrganizationInvitation, error) {
-	return r.updatePending(ctx, `expires_at = $4`, organizationID, invitationID, expiresAt)
+	return r.updatePending(ctx, extendInvitationQuery, organizationID, invitationID, expiresAt)
 }
 
-// updatePending applies set, whose value is $4, while the invitation is
-// pending. The condition is part of the update, so an acceptance or revocation
+// updatePending runs query, whose new value is $4, while the invitation is
+// pending. The condition is part of the query, so an acceptance or revocation
 // at the same moment cannot be overwritten.
 func (r *OrganizationInvitationRepository) updatePending(
-	ctx context.Context, set, organizationID, invitationID string, value any,
+	ctx context.Context, query, organizationID, invitationID string, value any,
 ) (*models.OrganizationInvitation, error) {
-	inv, err := scanOrganizationInvitation(r.db.QueryRowContext(ctx, `
-		UPDATE organization_invitations SET updated_at = now(), `+set+`
-		WHERE organization_id = $1 AND id = $2 AND status = $3
-		RETURNING `+organizationInvitationColumns,
+	inv, err := scanOrganizationInvitation(r.db.QueryRowContext(ctx, query,
 		organizationID, invitationID, models.InvitationStatusPending, value).Scan)
 	if err == nil {
 		return inv, nil
