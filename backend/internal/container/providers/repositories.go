@@ -350,6 +350,11 @@ func ProvideOrganizationRepository(db *database.DB) repositories.OrganizationRep
 	return postgres.NewOrganizationRepository(db)
 }
 
+// ProvideAccountPurgeRepository creates the account purge's repository (#1748).
+func ProvideAccountPurgeRepository(db *database.DB) repositories.AccountPurgeRepository {
+	return postgres.NewAccountPurgeRepository(db)
+}
+
 // ProvideTeamRepository creates a new TeamRepository
 func ProvideTeamRepository(db *database.DB) repositories.TeamRepository {
 	return postgres.NewTeamRepository(db)

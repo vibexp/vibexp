@@ -79,3 +79,20 @@ func TestNewUserBasicInfo_SensitiveFieldsAbsent(t *testing.T) {
 
 	assert.NotNil(t, info)
 }
+
+// A retired account is blocked like a suspended one; any other status,
+// unknown ones included, fails open (#454, #1748).
+func TestUser_IsSuspended(t *testing.T) {
+	for status, want := range map[string]bool{
+		UserStatusActive: false, UserStatusSuspended: true, UserStatusDeleted: true, "": false, "future": false,
+	} {
+		assert.Equal(t, want, (&User{Status: status}).IsSuspended(), status)
+	}
+}
+
+func TestPurgeDueAccount_User(t *testing.T) {
+	verified := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	a := PurgeDueAccount{UserID: "u1", Email: "a@example.com", EmailVerifiedAt: &verified, Status: UserStatusSuspended}
+	assert.Equal(t, &User{ID: "u1", Email: "a@example.com", EmailVerifiedAt: &verified, Status: UserStatusSuspended},
+		a.User())
+}

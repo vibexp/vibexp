@@ -105,7 +105,7 @@ func (s *AdminAccountService) resetLinkTarget(
 	if detail == nil {
 		return nil, ErrAdminUserNotFound
 	}
-	if detail.Status == models.UserStatusSuspended {
+	if models.IsBlockedUserStatus(detail.Status) {
 		return nil, ErrAdminAccountSuspended
 	}
 	return detail, nil

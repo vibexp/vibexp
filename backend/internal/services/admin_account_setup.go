@@ -57,9 +57,10 @@ var (
 	// ErrAdminAccountHasSignInMethod refuses a setup link for an account that
 	// can already sign in.
 	ErrAdminAccountHasSignInMethod = errors.New("the account can already sign in")
-	// ErrAdminAccountSuspended refuses a setup link for a suspended account:
-	// completing it would be refused, so the email would be a dead end.
-	ErrAdminAccountSuspended = errors.New("the account is suspended; reactivate it first")
+	// ErrAdminAccountSuspended refuses a setup link for a suspended or retired
+	// account: completing it would be refused, so the email would be a dead end.
+	ErrAdminAccountSuspended = errors.New(
+		"the account is suspended (reactivate it first) or retired (it can no longer sign in)")
 	// ErrAdminRootAdminLinkRefused refuses a link to share for a root instance
 	// admin's address.
 	ErrAdminRootAdminLinkRefused = errors.New(
@@ -264,7 +265,7 @@ func (s *AdminAccountService) setupLinkTarget(
 	if !detail.SignIn.PendingSetup {
 		return nil, ErrAdminAccountHasSignInMethod
 	}
-	if detail.Status == models.UserStatusSuspended {
+	if models.IsBlockedUserStatus(detail.Status) {
 		return nil, ErrAdminAccountSuspended
 	}
 	return detail, nil

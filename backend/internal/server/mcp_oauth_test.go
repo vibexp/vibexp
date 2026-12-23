@@ -279,22 +279,27 @@ func mcpContainerWithUser(t *testing.T, status string) container.Container {
 // bypass until it was routed through authenticateUser: an unexpired MCP bearer
 // token belonging to a suspended account must be refused on the very next
 // request, not at token expiry.
+// A retired (deleted, #1748) account is refused the same way.
 func TestMCPTokenContextBridge_RejectsSuspendedUser(t *testing.T) {
-	srv := newMCPOAuthTestServer(t, "")
-	srv.container = mcpContainerWithUser(t, models.UserStatusSuspended)
+	for _, status := range []string{models.UserStatusSuspended, models.UserStatusDeleted} {
+		t.Run(status, func(t *testing.T) {
+			srv := newMCPOAuthTestServer(t, "")
+			srv.container = mcpContainerWithUser(t, status)
 
-	reached := false
-	next := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) { reached = true })
+			reached := false
+			next := http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) { reached = true })
 
-	handler := mcpauth.RequireBearerToken(mcpFixedTokenVerifier, nil)(srv.mcpTokenContextMiddleware(next))
+			handler := mcpauth.RequireBearerToken(mcpFixedTokenVerifier, nil)(srv.mcpTokenContextMiddleware(next))
 
-	req := httptest.NewRequest(http.MethodGet, "/mcp/v1/common", nil)
-	req.Header.Set("Authorization", "Bearer valid-token")
-	rr := httptest.NewRecorder()
-	handler.ServeHTTP(rr, req)
+			req := httptest.NewRequest(http.MethodGet, "/mcp/v1/common", nil)
+			req.Header.Set("Authorization", "Bearer valid-token")
+			rr := httptest.NewRecorder()
+			handler.ServeHTTP(rr, req)
 
-	assert.False(t, reached, "the MCP tool layer must never run for a suspended account")
-	assert.Equal(t, http.StatusUnauthorized, rr.Code)
+			assert.False(t, reached, "the MCP tool layer must never run for a blocked account")
+			assert.Equal(t, http.StatusUnauthorized, rr.Code)
+		})
+	}
 }
 
 // TestUserResolverAdapter resolves a token subject to the internal user ID and

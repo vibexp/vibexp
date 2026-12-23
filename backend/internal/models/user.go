@@ -137,16 +137,44 @@ type UserOnboardingProgress struct {
 //
 // Suspension is instance-local: it does not disable the account at the upstream
 // identity provider.
+//
+// A deleted account was retired by the account purge (#1748): it had no
+// organization membership for 30 days, so its personal data was removed and the
+// row kept, as "Deleted user", only so the content it wrote keeps its author.
+// It is refused wherever a suspended account is.
 const (
 	UserStatusActive    = "active"
 	UserStatusSuspended = "suspended"
+	UserStatusDeleted   = "deleted"
 )
 
-// IsSuspended reports whether the account is blocked from authenticating.
-// Anything other than the explicit suspended value is treated as active, so a
-// row written before the status column existed (or by a future migration that
-// adds a new non-blocking state) fails OPEN for authentication rather than
-// locking users out.
+// IsSuspended reports whether the account is blocked from authenticating:
+// suspended, or deleted (retired). Anything else is treated as active, so a row
+// written before the status column existed (or by a future migration that adds
+// a new non-blocking state) fails OPEN for authentication rather than locking
+// users out.
 func (u *User) IsSuspended() bool {
-	return u.Status == UserStatusSuspended
+	return IsBlockedUserStatus(u.Status)
+}
+
+// IsBlockedUserStatus reports whether an account with status may not
+// authenticate: it is suspended or deleted (retired).
+func IsBlockedUserStatus(status string) bool {
+	return status == UserStatusSuspended || status == UserStatusDeleted
+}
+
+// PurgeDueAccount is an account due to be retired (#1748): every organization
+// membership it has is removed and the latest purge date has passed. Email,
+// EmailVerifiedAt and Status are what an instance admin check needs.
+type PurgeDueAccount struct {
+	UserID          string
+	Email           string
+	EmailVerifiedAt *time.Time
+	Status          string
+	PurgeAfter      time.Time
+}
+
+// User returns the account as a User, for the instance admin check.
+func (a PurgeDueAccount) User() *User {
+	return &User{ID: a.UserID, Email: a.Email, EmailVerifiedAt: a.EmailVerifiedAt, Status: a.Status}
 }

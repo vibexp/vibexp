@@ -46,7 +46,11 @@ const canonicalMemberExists = "exists (select 1 from team_members where team_id 
 // must carry a justification. Keep this list empty unless a predicate is
 // genuinely not a tenant-isolation check (or is a documented finding awaiting
 // its own fix).
-var teamAccessAllowlist = map[string][]string{}
+var teamAccessAllowlist = map[string][]string{
+	// Not an access check: the account purge (#1748) waits until the
+	// workspace purge has deleted the user's private workspace.
+	"account_purge.go": {"exists (select 1 from teams where owner_id = u.id and is_personal)"},
+}
 
 // extractedPredicate is one EXISTS-on-teams/team_members subexpression found
 // in a SQL string literal of a non-test package source file.

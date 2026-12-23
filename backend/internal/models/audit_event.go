@@ -186,11 +186,15 @@ const (
 // Instance administration.
 const (
 	AuditOpInstanceSettingsUpdated AuditOperation = "instance.settings.updated"
-	AuditOpAdminUserCreated        AuditOperation = "admin.user.created"
-	AuditOpAdminUserUpdated        AuditOperation = "admin.user.updated"
-	AuditOpAdminUserSuspended      AuditOperation = "admin.user.suspended"
-	AuditOpAdminUserUnsuspended    AuditOperation = "admin.user.unsuspended"
-	AuditOpAdminUserDeleted        AuditOperation = "admin.user.deleted"
+	// AuditOpInstanceUserPurged is an account retired after 30 days without an
+	// organization membership (#1748). The system does it: no actor, and no
+	// organization.
+	AuditOpInstanceUserPurged   AuditOperation = "instance.user.purged"
+	AuditOpAdminUserCreated     AuditOperation = "admin.user.created"
+	AuditOpAdminUserUpdated     AuditOperation = "admin.user.updated"
+	AuditOpAdminUserSuspended   AuditOperation = "admin.user.suspended"
+	AuditOpAdminUserUnsuspended AuditOperation = "admin.user.unsuspended"
+	AuditOpAdminUserDeleted     AuditOperation = "admin.user.deleted"
 )
 
 // Authorization and the audit log itself.
@@ -234,7 +238,7 @@ var allAuditOperations = []AuditOperation{
 	AuditOpOrganizationMemberRestored, AuditOpOrganizationWorkspaceTransferred,
 	AuditOpOrganizationWorkspacePurged,
 
-	AuditOpInstanceSettingsUpdated,
+	AuditOpInstanceSettingsUpdated, AuditOpInstanceUserPurged,
 	AuditOpAdminUserCreated, AuditOpAdminUserUpdated, AuditOpAdminUserSuspended,
 	AuditOpAdminUserUnsuspended, AuditOpAdminUserDeleted,
 

@@ -117,6 +117,7 @@ const (
 	AdminAuditOperationFeedItemUnarchive                  AdminAuditOperation = "feed_item.unarchive"
 	AdminAuditOperationFeedUpdate                         AdminAuditOperation = "feed.update"
 	AdminAuditOperationInstanceSettingsUpdated            AdminAuditOperation = "instance.settings.updated"
+	AdminAuditOperationInstanceUserPurged                 AdminAuditOperation = "instance.user.purged"
 	AdminAuditOperationMemoryCreate                       AdminAuditOperation = "memory.create"
 	AdminAuditOperationMemoryDelete                       AdminAuditOperation = "memory.delete"
 	AdminAuditOperationMemoryMove                         AdminAuditOperation = "memory.move"
@@ -256,6 +257,8 @@ func (e AdminAuditOperation) Valid() bool {
 	case AdminAuditOperationFeedUpdate:
 		return true
 	case AdminAuditOperationInstanceSettingsUpdated:
+		return true
+	case AdminAuditOperationInstanceUserPurged:
 		return true
 	case AdminAuditOperationMemoryCreate:
 		return true
@@ -827,6 +830,7 @@ func (e AdminUserAccessMetricsGranularity) Valid() bool {
 // Defines values for AdminUserCreatedStatus.
 const (
 	AdminUserCreatedStatusActive    AdminUserCreatedStatus = "active"
+	AdminUserCreatedStatusDeleted   AdminUserCreatedStatus = "deleted"
 	AdminUserCreatedStatusSuspended AdminUserCreatedStatus = "suspended"
 )
 
@@ -834,6 +838,8 @@ const (
 func (e AdminUserCreatedStatus) Valid() bool {
 	switch e {
 	case AdminUserCreatedStatusActive:
+		return true
+	case AdminUserCreatedStatusDeleted:
 		return true
 	case AdminUserCreatedStatusSuspended:
 		return true
@@ -845,6 +851,7 @@ func (e AdminUserCreatedStatus) Valid() bool {
 // Defines values for AdminUserDetailStatus.
 const (
 	AdminUserDetailStatusActive    AdminUserDetailStatus = "active"
+	AdminUserDetailStatusDeleted   AdminUserDetailStatus = "deleted"
 	AdminUserDetailStatusSuspended AdminUserDetailStatus = "suspended"
 )
 
@@ -852,6 +859,8 @@ const (
 func (e AdminUserDetailStatus) Valid() bool {
 	switch e {
 	case AdminUserDetailStatusActive:
+		return true
+	case AdminUserDetailStatusDeleted:
 		return true
 	case AdminUserDetailStatusSuspended:
 		return true
@@ -863,6 +872,7 @@ func (e AdminUserDetailStatus) Valid() bool {
 // Defines values for AdminUserListItemStatus.
 const (
 	AdminUserListItemStatusActive    AdminUserListItemStatus = "active"
+	AdminUserListItemStatusDeleted   AdminUserListItemStatus = "deleted"
 	AdminUserListItemStatusSuspended AdminUserListItemStatus = "suspended"
 )
 
@@ -870,6 +880,8 @@ const (
 func (e AdminUserListItemStatus) Valid() bool {
 	switch e {
 	case AdminUserListItemStatusActive:
+		return true
+	case AdminUserListItemStatusDeleted:
 		return true
 	case AdminUserListItemStatusSuspended:
 		return true
@@ -1487,6 +1499,7 @@ func (e ExportAdminTeamsParamsSortOrder) Valid() bool {
 // Defines values for ListAdminUsersParamsStatus.
 const (
 	ListAdminUsersParamsStatusActive    ListAdminUsersParamsStatus = "active"
+	ListAdminUsersParamsStatusDeleted   ListAdminUsersParamsStatus = "deleted"
 	ListAdminUsersParamsStatusSuspended ListAdminUsersParamsStatus = "suspended"
 )
 
@@ -1494,6 +1507,8 @@ const (
 func (e ListAdminUsersParamsStatus) Valid() bool {
 	switch e {
 	case ListAdminUsersParamsStatusActive:
+		return true
+	case ListAdminUsersParamsStatusDeleted:
 		return true
 	case ListAdminUsersParamsStatusSuspended:
 		return true
@@ -1583,6 +1598,7 @@ func (e ListAdminUsersParamsSortOrder) Valid() bool {
 // Defines values for ExportAdminUsersParamsStatus.
 const (
 	Active    ExportAdminUsersParamsStatus = "active"
+	Deleted   ExportAdminUsersParamsStatus = "deleted"
 	Suspended ExportAdminUsersParamsStatus = "suspended"
 )
 
@@ -1590,6 +1606,8 @@ const (
 func (e ExportAdminUsersParamsStatus) Valid() bool {
 	switch e {
 	case Active:
+		return true
+	case Deleted:
 		return true
 	case Suspended:
 		return true
@@ -3929,14 +3947,20 @@ type AdminUserCreated struct {
 	// Status Account lifecycle. A suspended account is rejected at every
 	// authentication entry point — existing sessions, API keys and MCP/OAuth
 	// tokens stop working immediately, not at expiry. Instance-local: it does
-	// not disable the account at the upstream identity provider.
+	// not disable the account at the upstream identity provider. A deleted
+	// account was retired after 30 days without an organization membership:
+	// its personal data is gone, it is refused like a suspended one, and the
+	// row stays only so the content it wrote keeps its author.
 	Status AdminUserCreatedStatus `json:"status"`
 }
 
 // AdminUserCreatedStatus Account lifecycle. A suspended account is rejected at every
 // authentication entry point — existing sessions, API keys and MCP/OAuth
 // tokens stop working immediately, not at expiry. Instance-local: it does
-// not disable the account at the upstream identity provider.
+// not disable the account at the upstream identity provider. A deleted
+// account was retired after 30 days without an organization membership:
+// its personal data is gone, it is refused like a suspended one, and the
+// row stays only so the content it wrote keeps its author.
 type AdminUserCreatedStatus string
 
 // AdminUserCreationPoint How many resources of each type the user created within one time bucket.
@@ -3996,14 +4020,20 @@ type AdminUserDetail struct {
 	// Status Account lifecycle. A suspended account is rejected at every
 	// authentication entry point — existing sessions, API keys and MCP/OAuth
 	// tokens stop working immediately, not at expiry. Instance-local: it does
-	// not disable the account at the upstream identity provider.
+	// not disable the account at the upstream identity provider. A deleted
+	// account was retired after 30 days without an organization membership:
+	// its personal data is gone, it is refused like a suspended one, and the
+	// row stays only so the content it wrote keeps its author.
 	Status AdminUserDetailStatus `json:"status"`
 }
 
 // AdminUserDetailStatus Account lifecycle. A suspended account is rejected at every
 // authentication entry point — existing sessions, API keys and MCP/OAuth
 // tokens stop working immediately, not at expiry. Instance-local: it does
-// not disable the account at the upstream identity provider.
+// not disable the account at the upstream identity provider. A deleted
+// account was retired after 30 days without an organization membership:
+// its personal data is gone, it is refused like a suspended one, and the
+// row stays only so the content it wrote keeps its author.
 type AdminUserDetailStatus string
 
 // AdminUserInsights Per-type counts of the resources one user authored, instance-wide, per team
@@ -4065,7 +4095,10 @@ type AdminUserListItem struct {
 	// Status Account lifecycle. A suspended account is rejected at every
 	// authentication entry point — existing sessions, API keys and MCP/OAuth
 	// tokens stop working immediately, not at expiry. Instance-local: it does
-	// not disable the account at the upstream identity provider.
+	// not disable the account at the upstream identity provider. A deleted
+	// account was retired after 30 days without an organization membership:
+	// its personal data is gone, it is refused like a suspended one, and the
+	// row stays only so the content it wrote keeps its author.
 	Status AdminUserListItemStatus `json:"status"`
 
 	// TeamCount Number of teams the user belongs to.
@@ -4075,7 +4108,10 @@ type AdminUserListItem struct {
 // AdminUserListItemStatus Account lifecycle. A suspended account is rejected at every
 // authentication entry point — existing sessions, API keys and MCP/OAuth
 // tokens stop working immediately, not at expiry. Instance-local: it does
-// not disable the account at the upstream identity provider.
+// not disable the account at the upstream identity provider. A deleted
+// account was retired after 30 days without an organization membership:
+// its personal data is gone, it is refused like a suspended one, and the
+// row stays only so the content it wrote keeps its author.
 type AdminUserListItemStatus string
 
 // AdminUserListResponse A page of the instance-wide user listing, newest first.
@@ -16980,6 +17016,20 @@ func (response ReactivateAdminUser404ApplicationProblemPlusJSONResponse) VisitRe
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReactivateAdminUser409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ReactivateAdminUser409ApplicationProblemPlusJSONResponse) VisitReactivateAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

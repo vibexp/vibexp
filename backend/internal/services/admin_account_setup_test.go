@@ -276,6 +276,10 @@ func TestAdminAccount_IssueSetupLink(t *testing.T) {
 			arrange:  func(f *adminSetupFixture) { f.status, f.policy.email = models.UserStatusSuspended, true },
 			delivery: AdminLinkByEmail, want: ErrAdminAccountSuspended,
 		},
+		"a retired account": {
+			arrange:  func(f *adminSetupFixture) { f.status = models.UserStatusDeleted },
+			delivery: AdminLinkByCopy, want: ErrAdminAccountSuspended,
+		},
 	}
 	for name, tc := range refusals {
 		t.Run("refuses "+name, func(t *testing.T) {
