@@ -7,9 +7,16 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/lib/pq"
+
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 )
+
+// workspacePurgeLockID is the advisory lock that keeps replicas from purging
+// the same workspaces at once (#1747). Like auditPurgeLockID it only has to be
+// unique among the advisory lock ids this application uses.
+const workspacePurgeLockID int64 = 0x7662_7773_7072_6772 // "vbwsprgr"
 
 // inTx runs fn in a transaction and commits when it returns nil; what names the
 // work in errors.
@@ -295,4 +302,125 @@ func getOrganizationTeam(ctx context.Context, tx *sql.Tx, teamID string) (*model
 		return nil, fmt.Errorf("failed to read a transferred workspace: %w", err)
 	}
 	return &team, nil
+}
+
+// ListWorkspacesDueForPurge implements repositories.OrganizationRepository. It
+// keys on removed_at, so a member invited back is never purged.
+func (r *OrganizationRepository) ListWorkspacesDueForPurge(
+	ctx context.Context, except []string, limit int,
+) ([]models.PurgeDueWorkspace, error) {
+	if except == nil {
+		except = []string{}
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT om.organization_id, om.user_id, t.id, t.name
+		FROM organization_members om
+		JOIN teams t ON t.organization_id = om.organization_id AND t.owner_id = om.user_id AND t.is_personal
+		WHERE om.removed_at IS NOT NULL AND om.purge_after <= now() AND NOT (t.id = ANY($1::uuid[]))
+		ORDER BY om.purge_after, t.id
+		LIMIT $2`, pq.Array(except), limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list workspaces due for purge: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck
+
+	var due []models.PurgeDueWorkspace
+	for rows.Next() {
+		var w models.PurgeDueWorkspace
+		if err := rows.Scan(&w.OrganizationID, &w.UserID, &w.TeamID, &w.TeamName); err != nil {
+			return nil, fmt.Errorf("failed to scan a workspace due for purge: %w", err)
+		}
+		due = append(due, w)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating workspaces due for purge: %w", err)
+	}
+	return due, nil
+}
+
+// PurgeWorkspace implements repositories.OrganizationRepository. Deleting the
+// team cascades to everything in it: resources, embeddings, attachment rows.
+func (r *OrganizationRepository) PurgeWorkspace(
+	ctx context.Context, workspace models.PurgeDueWorkspace, deleteObjects func(keys []string) error,
+) (bool, error) {
+	purged := false
+	err := r.inTx(ctx, "purging a private workspace", func(tx *sql.Tx) error {
+		due, err := lockDueWorkspace(ctx, tx, workspace)
+		if err != nil || !due {
+			return err
+		}
+		keys, err := attachmentObjectKeys(ctx, tx, workspace.TeamID)
+		if err != nil {
+			return err
+		}
+		if err := deleteObjects(keys); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM teams WHERE id = $1`, workspace.TeamID); err != nil {
+			return fmt.Errorf("failed to delete a private workspace: %w", err)
+		}
+		purged = true
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return purged, nil
+}
+
+// lockDueWorkspace locks the organization, the membership and the workspace,
+// and reports whether the workspace is still the private one of a member whose
+// retention has ended.
+func lockDueWorkspace(ctx context.Context, tx *sql.Tx, workspace models.PurgeDueWorkspace) (bool, error) {
+	var locked string
+	err := tx.QueryRowContext(ctx, `SELECT id FROM organizations WHERE id = $1 FOR NO KEY UPDATE`,
+		workspace.OrganizationID).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to lock organization: %w", err)
+	}
+	err = tx.QueryRowContext(ctx, `
+		SELECT om.user_id
+		FROM organization_members om
+		JOIN teams t ON t.organization_id = om.organization_id AND t.owner_id = om.user_id AND t.is_personal
+		WHERE om.organization_id = $1 AND om.user_id = $2 AND t.id = $3
+		  AND om.removed_at IS NOT NULL AND om.purge_after <= now()
+		FOR NO KEY UPDATE OF om, t`,
+		workspace.OrganizationID, workspace.UserID, workspace.TeamID).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to lock a workspace due for purge: %w", err)
+	}
+	return true, nil
+}
+
+// attachmentObjectKeys returns the stored objects of the team's attachments.
+func attachmentObjectKeys(ctx context.Context, tx *sql.Tx, teamID string) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT gcs_object_key FROM attachments WHERE team_id = $1 ORDER BY id`, teamID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the attachments of a workspace: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck
+
+	var keys []string
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, fmt.Errorf("failed to scan an attachment key: %w", err)
+		}
+		keys = append(keys, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating attachment keys: %w", err)
+	}
+	return keys, nil
+}
+
+// TryWorkspacePurgeLock implements repositories.OrganizationRepository.
+func (r *OrganizationRepository) TryWorkspacePurgeLock(ctx context.Context) (bool, func() error, error) {
+	return tryAdvisoryLock(ctx, r.db, workspacePurgeLockID, "workspace purge")
 }

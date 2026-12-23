@@ -157,6 +157,9 @@ type Container interface {
 	InstanceAuditSettingsService() services.InstanceAuditSettingsServiceInterface
 	// AuditPurgeService enforces the audit-log retention (#1512).
 	AuditPurgeService() services.AuditPurger
+	// WorkspacePurgeService deletes removed members' private workspaces past
+	// their purge date (#1747).
+	WorkspacePurgeService() services.WorkspacePurger
 	// AdminAuditService serves the instance audit log to instance admins
 	// (#1516).
 	AdminAuditService() services.AdminAuditServiceInterface

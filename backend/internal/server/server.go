@@ -1840,6 +1840,8 @@ func (s *Server) startBackgroundWork(ctx context.Context) error {
 	go s.runSessionSweep(ctx, sessionSweepInterval)
 	// Delete audit events past the retention daily (#1512).
 	go s.runAuditPurge(ctx, auditPurgeInterval)
+	// Delete removed members' private workspaces past their purge date daily (#1747).
+	go s.runWorkspacePurge(ctx, workspacePurgeInterval)
 	return nil
 }
 

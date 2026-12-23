@@ -55,6 +55,12 @@ type MockAuthContainer struct {
 	accountLinkMailer services.AccountLinkMailerInterface
 	// auditPurge is the audit retention purge, for the background-work suites.
 	auditPurge services.AuditPurger
+	// workspacePurge is the purge of removed members' workspaces.
+	workspacePurge services.WorkspacePurger
+}
+
+func (m *MockAuthContainer) WorkspacePurgeService() services.WorkspacePurger {
+	return m.workspacePurge
 }
 
 func (m *MockAuthContainer) AuditPurgeService() services.AuditPurger {

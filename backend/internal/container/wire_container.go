@@ -151,6 +151,7 @@ type WireContainer struct {
 	// Instance audit-log settings: retention and client-info capture (#1512)
 	instanceAuditSettingsService services.InstanceAuditSettingsServiceInterface
 	auditPurgeService            services.AuditPurger
+	workspacePurgeService        services.WorkspacePurger
 	// Instance audit log read side (#1516)
 	adminAuditService services.AdminAuditServiceInterface
 
@@ -556,6 +557,11 @@ func (c *WireContainer) InstanceSiteInfoService() services.InstanceSiteInfoServi
 // InstanceAuditSettingsService returns the instance audit-log settings service.
 func (c *WireContainer) InstanceAuditSettingsService() services.InstanceAuditSettingsServiceInterface {
 	return c.instanceAuditSettingsService
+}
+
+// WorkspacePurgeService returns the purge of removed members' workspaces.
+func (c *WireContainer) WorkspacePurgeService() services.WorkspacePurger {
+	return c.workspacePurgeService
 }
 
 // AuditPurgeService returns the audit retention purge service.

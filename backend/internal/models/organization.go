@@ -123,3 +123,9 @@ type RestoredOrganizationMember struct {
 	WorkspaceID      string
 	WorkspaceCreated bool
 }
+
+// PurgeDueWorkspace is the private workspace of a removed member whose
+// retention has ended.
+type PurgeDueWorkspace struct {
+	OrganizationID, UserID, TeamID, TeamName string
+}
