@@ -112,7 +112,7 @@ func (s *AuthorizationService) Authorize(
 	role, err := s.decide(ctx, userID, teamID, perm)
 	if err != nil {
 		if errors.Is(err, ErrPermissionDenied) {
-			s.recordDenial(ctx, denial{userID: userID, teamID: teamID, perm: perm, role: role})
+			recordDenial(ctx, s.audit, denial{userID: userID, teamID: teamID, perm: perm.String(), role: string(role)})
 		}
 		return "", err
 	}
@@ -150,35 +150,41 @@ func (s *AuthorizationService) decide(
 
 // denial is one refused check, as authz.denied records it.
 type denial struct {
-	userID, teamID string
-	perm           authz.Permission
-	// role is the caller's role, "" when they are not a member of the team.
-	role models.TeamMemberRole
+	userID string
+	// Exactly one of teamID and organizationID is set: what the check was about.
+	teamID, organizationID string
+	perm                   string
+	// role is the caller's role there, "" when they are not a member.
+	role string
 	// resourceOwnerID is set for an own-vs-any check (CanActOnResource).
 	resourceOwnerID string
 }
 
 // auditRoleNonMember is the role a denial names for a caller who is not a
-// member of the team.
+// member of the team or organization.
 const auditRoleNonMember = "non_member"
 
+// auditMetaPermission is the metadata key naming the permission a denial refused.
+const auditMetaPermission = "permission"
+
 // recordDenial records one denial: a single SafeRecord call on the hot path.
-// It does no I/O of its own; the recorder resolves the actor's and the team's
-// names off the request path. A database error is never a denial and never
-// reaches here.
-func (s *AuthorizationService) recordDenial(ctx context.Context, d denial) {
-	role := string(d.role)
+// Team and organization checks share it. It does no I/O of its own; the
+// recorder resolves the actor's and the team's names off the request path. A
+// database error is never a denial and never reaches here.
+func recordDenial(ctx context.Context, recorder audit.Recorder, d denial) {
+	role := d.role
 	if role == "" {
 		role = auditRoleNonMember
 	}
-	metadata := map[string]any{"permission": string(d.perm), "role": role}
+	metadata := map[string]any{auditMetaPermission: d.perm, "role": role}
 	if d.resourceOwnerID != "" {
 		metadata["resource_owner_id"] = d.resourceOwnerID
 	}
 	userID := d.userID
-	audit.SafeRecord(ctx, s.audit, audit.Event{
+	audit.SafeRecord(ctx, recorder, audit.Event{
 		Operation: models.AuditOpAuthzDenied, Outcome: models.AuditOutcomeDenied,
-		Actor: &audit.Actor{UserID: &userID}, TeamID: d.teamID, Metadata: metadata,
+		Actor:  &audit.Actor{UserID: &userID},
+		TeamID: d.teamID, OrganizationID: d.organizationID, Metadata: metadata,
 	})
 }
 
@@ -206,8 +212,8 @@ func (s *AuthorizationService) CanActOnResource(
 	}
 	role, err := s.decide(ctx, userID, teamID, perm)
 	if errors.Is(err, ErrPermissionDenied) {
-		s.recordDenial(ctx, denial{
-			userID: userID, teamID: teamID, perm: perm, role: role, resourceOwnerID: resourceOwnerID,
+		recordDenial(ctx, s.audit, denial{
+			userID: userID, teamID: teamID, perm: perm.String(), role: string(role), resourceOwnerID: resourceOwnerID,
 		})
 	}
 	return err

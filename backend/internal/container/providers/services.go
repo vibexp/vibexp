@@ -1376,6 +1376,14 @@ func ProvideAuthorizationService(
 	return services.NewAuthorizationService(teamAccess, logger, services.WithAuthorizationAuditRecorder(recorder))
 }
 
+// ProvideOrganizationAuthorizationService creates the service that checks
+// organization permissions
+func ProvideOrganizationAuthorizationService(
+	organizations repositories.OrganizationRepository, recorder audit.Recorder,
+) services.OrganizationAuthorizationServiceInterface {
+	return services.NewOrganizationAuthorizationService(organizations, recorder)
+}
+
 // ProvideTeamService creates a new TeamService
 func ProvideTeamService(
 	orgRepo repositories.OrganizationRepository,

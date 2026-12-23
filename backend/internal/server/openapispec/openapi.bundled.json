@@ -41723,9 +41723,9 @@
       },
       "OrganizationPermissions": {
         "type": "array",
-        "description": "What the requesting user may do in the organization. Clients gate their UI\non these strings and never on `role`. Always present; currently always\nempty, because no organization permission exists yet.\n",
+        "description": "Exactly what `role` permits the requesting user to do in the organization.\nClients gate their UI on these strings and never on `role`. Always present;\nempty for a plain member, whose role grants none of them.\n",
         "items": {
-          "type": "string"
+          "$ref": "#/components/schemas/OrganizationPermission"
         }
       },
       "OrganizationListResponse": {
@@ -50951,6 +50951,21 @@
         "maxLength": 256,
         "description": "The token of a one-time account link: the part after `#token=` in the link.\nIt is sent in request bodies only, never in a path or a query string.\n",
         "example": "q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c"
+      },
+      "OrganizationPermission": {
+        "type": "string",
+        "description": "An action on an organization. The values are stable API surface, and a test\nkeeps them identical to the constants in `internal/authz`:\n\n* `org.update`: change the organization's name or slug.\n* `org.settings.update`: change organization-level configuration.\n* `org.audit.read`: read the organization's audit log.\n* `org.member.invite`: invite people to the organization.\n* `org.member.remove`: remove people from the organization.\n* `org.member.role.update`: change a member's organization role. Only an owner changes another owner.\n* `org.team.create`: create a team in the organization.\n* `org.team.manage`: manage any team of the organization, without reading its content. Private workspaces are never included.\n* `org.transfer`: transfer ownership of the organization (owner only).\n",
+        "enum": [
+          "org.update",
+          "org.settings.update",
+          "org.audit.read",
+          "org.member.invite",
+          "org.member.remove",
+          "org.member.role.update",
+          "org.team.create",
+          "org.team.manage",
+          "org.transfer"
+        ]
       },
       "VersionAuthor": {
         "type": "object",

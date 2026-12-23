@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/vibexp/vibexp/internal/authz"
 	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
 	organizationsgen "github.com/vibexp/vibexp/internal/server/gen/organizations"
@@ -91,14 +92,19 @@ func toGenOrganization(o *models.UserOrganization) (organizationsgen.Organizatio
 	if err != nil {
 		return organizationsgen.Organization{}, err
 	}
+	// Required array: never null, also for a role that grants nothing.
+	granted := authz.OrganizationRolePermissions(o.Role)
+	permissions := make(organizationsgen.OrganizationPermissions, 0, len(granted))
+	for _, perm := range granted {
+		permissions = append(permissions, organizationsgen.OrganizationPermission(perm))
+	}
 	return organizationsgen.Organization{
-		Id:     id,
-		Name:   o.Name,
-		Slug:   o.Slug,
-		Status: organizationsgen.OrganizationStatus(o.Status),
-		Role:   organizationsgen.OrganizationRole(o.Role),
-		// Required array, empty until organization permissions exist: never null.
-		Permissions: make(organizationsgen.OrganizationPermissions, 0),
+		Id:          id,
+		Name:        o.Name,
+		Slug:        o.Slug,
+		Status:      organizationsgen.OrganizationStatus(o.Status),
+		Role:        organizationsgen.OrganizationRole(o.Role),
+		Permissions: permissions,
 		CreatedAt:   o.CreatedAt,
 		UpdatedAt:   o.UpdatedAt,
 	}, nil
@@ -122,6 +128,7 @@ func (s *Server) currentUserOrganizations(ctx context.Context, userID string) []
 	for i := range orgs {
 		out = append(out, models.CurrentUserOrganization{
 			ID: orgs[i].ID, Name: orgs[i].Name, Slug: orgs[i].Slug, Role: orgs[i].Role,
+			Permissions: authz.OrganizationRolePermissionStrings(orgs[i].Role),
 		})
 	}
 	return out

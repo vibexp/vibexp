@@ -219,6 +219,18 @@ func assertSameTime(t *testing.T, want, got *time.Time) {
 	assert.True(t, want.Equal(*got), "want %v, got %v", want, got)
 }
 
+func organizationWithRole(role models.OrganizationRole) models.UserOrganization {
+	org := testUserOrganization()
+	org.Role = role
+	return org
+}
+
+// organizationMeJSON is testUserOrganization as /auth/me lists it for role.
+func organizationMeJSON(role models.OrganizationRole) string {
+	return `[{"id":"` + orgTestID + `","name":"Acme","slug":"acme","role":"` + string(role) +
+		`","permissions":` + organizationPermissionsByRole[role] + `}]`
+}
+
 // TestHandleGetMe_Organizations verifies GET /auth/me lists the user's
 // organizations, always as arrays, and that a failed lookup reports none
 // rather than failing /me (#1736).
@@ -234,6 +246,16 @@ func TestHandleGetMe_Organizations(t *testing.T) {
 			name: "a member of one organization",
 			orgs: []models.UserOrganization{testUserOrganization()},
 			want: `[{"id":"` + orgTestID + `","name":"Acme","slug":"acme","role":"member","permissions":[]}]`,
+		},
+		{
+			name: "an admin",
+			orgs: []models.UserOrganization{organizationWithRole(models.OrganizationRoleAdmin)},
+			want: organizationMeJSON(models.OrganizationRoleAdmin),
+		},
+		{
+			name: "an owner",
+			orgs: []models.UserOrganization{organizationWithRole(models.OrganizationRoleOwner)},
+			want: organizationMeJSON(models.OrganizationRoleOwner),
 		},
 		{name: "none", want: `[]`},
 		{name: "lookup failure reports none", err: assert.AnError, want: `[]`},

@@ -29240,11 +29240,11 @@ components:
     OrganizationPermissions:
       type: array
       description: |
-        What the requesting user may do in the organization. Clients gate their UI
-        on these strings and never on `role`. Always present; currently always
-        empty, because no organization permission exists yet.
+        Exactly what `role` permits the requesting user to do in the organization.
+        Clients gate their UI on these strings and never on `role`. Always present;
+        empty for a plain member, whose role grants none of them.
       items:
-        type: string
+        $ref: '#/components/schemas/OrganizationPermission'
     OrganizationListResponse:
       type: object
       required:
@@ -37020,6 +37020,31 @@ components:
         The token of a one-time account link: the part after `#token=` in the link.
         It is sent in request bodies only, never in a path or a query string.
       example: q1w2e3r4t5y6u7i8o9p0a1s2d3f4g5h6j7k8l9z0x1c
+    OrganizationPermission:
+      type: string
+      description: |
+        An action on an organization. The values are stable API surface, and a test
+        keeps them identical to the constants in `internal/authz`:
+
+        * `org.update`: change the organization's name or slug.
+        * `org.settings.update`: change organization-level configuration.
+        * `org.audit.read`: read the organization's audit log.
+        * `org.member.invite`: invite people to the organization.
+        * `org.member.remove`: remove people from the organization.
+        * `org.member.role.update`: change a member's organization role. Only an owner changes another owner.
+        * `org.team.create`: create a team in the organization.
+        * `org.team.manage`: manage any team of the organization, without reading its content. Private workspaces are never included.
+        * `org.transfer`: transfer ownership of the organization (owner only).
+      enum:
+        - org.update
+        - org.settings.update
+        - org.audit.read
+        - org.member.invite
+        - org.member.remove
+        - org.member.role.update
+        - org.team.create
+        - org.team.manage
+        - org.transfer
     VersionAuthor:
       type: object
       nullable: true
