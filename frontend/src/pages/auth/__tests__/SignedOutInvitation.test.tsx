@@ -103,7 +103,7 @@ describe('SignedOutInvitation', () => {
       'Invite Team',
       'Test Admin',
       'grace@example.com',
-      'member',
+      'Member',
     ]) {
       expect(card).toHaveTextContent(text)
     }
@@ -134,7 +134,63 @@ describe('SignedOutInvitation', () => {
       name: 'Grace Hopper',
     })
     expect(sessionStore.getJSON(STORAGE_KEYS.INVITATION_JUST_ACCEPTED)).toEqual(
-      { team_id: 'team-1', team_name: 'Invite Team' }
+      {
+        team_id: 'team-1',
+        team_name: 'Invite Team',
+        welcome_name: 'Invite Team',
+      }
+    )
+  })
+
+  it.each([
+    {
+      team_names: [],
+      shown: ['None yet, you start in your private workspace'],
+    },
+    { team_names: ['Platform'], shown: ['Platform'] },
+    { team_names: ['Platform', 'Design'], shown: ['Platform', 'Design'] },
+  ])(
+    'shows the organization, its role and $team_names.length assigned teams',
+    async ({ team_names, shown }) => {
+      previews.preview.mockResolvedValue({
+        ...PREVIEW,
+        team_name: team_names[0] ?? 'Acme',
+        organization_name: 'Acme',
+        team_names,
+        role: 'admin',
+      })
+      renderView()
+
+      const card = await screen.findByTestId('invitation-preview')
+      expect(card).toHaveTextContent('Organization invitation')
+      expect(card).toHaveTextContent('Acme')
+      expect(card).toHaveTextContent('Admin in the organization')
+      const teams = within(card).getByTestId('invitation-teams')
+      for (const name of shown) expect(teams).toHaveTextContent(name)
+    }
+  )
+
+  it('registers through an organization invitation and welcomes to the organization', async () => {
+    previews.preview.mockResolvedValue({
+      ...PREVIEW,
+      team_name: 'Platform',
+      organization_name: 'Acme',
+      team_names: ['Platform'],
+    })
+    previews.register.mockResolvedValue({
+      user: { email: 'grace@example.com' },
+      team_id: 'team-1',
+      organization_id: 'org-1',
+      invitation_accepted: true,
+    } as never)
+    const user = renderView()
+    await register(user)
+
+    await waitFor(() => {
+      expect(go).toHaveBeenCalledWith('/teams/team-1')
+    })
+    expect(sessionStore.getJSON(STORAGE_KEYS.INVITATION_JUST_ACCEPTED)).toEqual(
+      { team_id: 'team-1', team_name: 'Platform', welcome_name: 'Acme' }
     )
   })
 

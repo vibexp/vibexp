@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
+import { InvitationTeams } from '@/components/invitations/InvitationTeams'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -38,6 +39,7 @@ import {
   publicInvitationService,
 } from '@/services/publicInvitationService'
 import { ApiError } from '@/types/errors'
+import { invitationDisplay, welcomeName } from '@/utils/invitationDisplay'
 import { sessionStore } from '@/utils/storage'
 
 import { ProviderChoices } from '../ProviderChoices'
@@ -246,6 +248,8 @@ function InvitationCard({
   onInvalid: () => void
 }>) {
   const { displayName } = useSiteInfo()
+  const display = invitationDisplay(preview)
+  const isOrganization = display.kind === 'organization'
 
   return (
     <PublicCardPage>
@@ -254,16 +258,24 @@ function InvitationCard({
           <div className="bg-primary text-primary-foreground mx-auto mb-2 flex size-12 items-center justify-center rounded-full">
             <UserPlus className="size-6" />
           </div>
-          <CardTitle as="h1">Team invitation</CardTitle>
+          <CardTitle as="h1">{display.title}</CardTitle>
           <CardDescription>
-            You&apos;ve been invited to join a team on {displayName}.
+            You&apos;ve been invited to join {display.noun} on {displayName}.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
           <dl className="bg-muted/40 space-y-3 rounded-lg border p-4 text-sm">
-            <InfoRow label="Team">
-              <span className="font-medium">{preview.team_name}</span>
+            <InfoRow label={isOrganization ? 'Organization' : 'Team'}>
+              <span className="font-medium">{display.name}</span>
             </InfoRow>
+            {isOrganization && (
+              <>
+                <Separator />
+                <InfoRow label="Teams">
+                  <InvitationTeams teams={display.teams} />
+                </InfoRow>
+              </>
+            )}
             {preview.inviter_name && (
               <>
                 <Separator />
@@ -273,9 +285,7 @@ function InvitationCard({
             <Separator />
             <InfoRow label="Invited email">{preview.email}</InfoRow>
             <Separator />
-            <InfoRow label="Role">
-              <span className="capitalize">{preview.role}</span>
-            </InfoRow>
+            <InfoRow label="Role">{display.roleLabel}</InfoRow>
             <Separator />
             <InfoRow label="Expires">{formatDate(preview.expires_at)}</InfoRow>
           </dl>
@@ -354,6 +364,7 @@ function CreateAccount({
         sessionStore.set(STORAGE_KEYS.INVITATION_JUST_ACCEPTED, {
           team_id: result.team_id,
           team_name: preview.team_name,
+          welcome_name: welcomeName(preview),
         })
         go(`/teams/${result.team_id}`)
         return

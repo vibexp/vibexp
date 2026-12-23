@@ -7,6 +7,7 @@ import { useTeam } from '@/contexts/TeamContext'
 import { toast } from '@/lib/toast'
 import type { Team } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
+import { welcomeName } from '@/utils/invitationDisplay'
 import { mapInvitationError } from '@/utils/invitationErrors'
 import { sessionStore } from '@/utils/storage'
 
@@ -76,7 +77,7 @@ export function useAcceptAndEnterTeam(): AcceptAndEnterTeamFn {
         }
 
         emitInvitationsChanged()
-        toast.success(`Welcome to ${response.team_name}!`)
+        toast.success(`Welcome to ${welcomeName(response)}!`)
         void navigate(`/teams/${response.team_id}`)
 
         return {

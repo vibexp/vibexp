@@ -8,6 +8,7 @@ import { STORAGE_KEYS } from '@/constants/storageKeys'
 import { useAcceptAndEnterTeam } from '@/hooks/useAcceptAndEnterTeam'
 import type { PendingTeamInvitation } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
+import { invitationDisplay } from '@/utils/invitationDisplay'
 import { sessionStore } from '@/utils/storage'
 
 import {
@@ -147,6 +148,7 @@ function SingleInvitationBanner({
   onDismiss,
 }: Readonly<SingleInvitationBannerProps>) {
   const inviterName = invitation.invited_by?.name ?? 'A teammate'
+  const display = invitationDisplay(invitation)
 
   return (
     <Card>
@@ -156,11 +158,25 @@ function SingleInvitationBanner({
             aria-hidden="true"
             className="text-primary mt-0.5 size-5 shrink-0"
           />
-          <p className="text-sm">
-            <span className="font-medium">{inviterName}</span>
-            {' invited you to '}
-            <span className="font-medium">{invitation.team_name}</span>.
-          </p>
+          <div className="space-y-0.5">
+            <p className="text-sm">
+              <span className="font-medium">{inviterName}</span>
+              {' invited you to '}
+              <span className="font-medium">{display.name}</span>.
+            </p>
+            {display.kind === 'organization' && (
+              <p
+                className="text-muted-foreground text-xs"
+                data-testid="invitation-banner-details"
+              >
+                {display.roleLabel}
+                {' · '}
+                {display.teams.length > 0
+                  ? `Teams: ${display.teams.join(', ')}`
+                  : 'No teams yet'}
+              </p>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2 self-end sm:self-auto">
           <Button size="sm" disabled={accepting} onClick={onAccept}>
@@ -202,9 +218,7 @@ function MultipleInvitationsBanner({
           />
           <p className="text-sm">
             You have{' '}
-            <span className="font-medium">
-              {count} pending team invitations
-            </span>
+            <span className="font-medium">{count} pending invitations</span>
             {'.'}
           </p>
         </div>

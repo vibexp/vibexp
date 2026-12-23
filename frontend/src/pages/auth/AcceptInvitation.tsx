@@ -2,6 +2,7 @@ import { AlertCircle, Check, Loader2, UserPlus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
+import { InvitationTeams } from '@/components/invitations/InvitationTeams'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -18,6 +19,11 @@ import { PublicCardPage } from '@/features/site-info/PublicPageBrand'
 import { useSiteInfo } from '@/features/site-info/useSiteInfo'
 import type { TeamInvitation } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
+import {
+  type InvitationDisplay,
+  invitationDisplay,
+  welcomeName,
+} from '@/utils/invitationDisplay'
 import {
   GENERIC_ACCEPT_ERROR,
   INVALID_LINK_ERROR,
@@ -106,6 +112,7 @@ export function AcceptInvitation() {
       sessionStore.set(STORAGE_KEYS.INVITATION_JUST_ACCEPTED, {
         team_id: response.team_id,
         team_name: response.team_name,
+        welcome_name: welcomeName(response),
       })
       void navigate(`/teams/${response.team_id}`)
     } catch (err) {
@@ -183,6 +190,9 @@ export function AcceptInvitation() {
     return null
   }
 
+  const display = invitationDisplay(invitation)
+  const isOrganization = display.kind === 'organization'
+
   return (
     <PublicCardPage>
       <Card className="w-full max-w-lg">
@@ -190,16 +200,26 @@ export function AcceptInvitation() {
           <div className="bg-primary text-primary-foreground mx-auto mb-2 flex size-12 items-center justify-center rounded-full">
             <UserPlus className="size-6" />
           </div>
-          <CardTitle>Team invitation</CardTitle>
+          <CardTitle>{display.title}</CardTitle>
           <CardDescription>
-            You&apos;ve been invited to join a team on {displayName}.
+            You&apos;ve been invited to join {display.noun} on {displayName}.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="bg-muted/40 space-y-3 rounded-lg border p-4">
-            <InfoRow label="Team">
-              <span className="font-medium">{invitation.team_name}</span>
+            <InfoRow label={isOrganization ? 'Organization' : 'Team'}>
+              <span className="font-medium">{display.name}</span>
             </InfoRow>
+            {isOrganization && (
+              <>
+                <Separator />
+                <InfoRow label="Role">{display.roleLabel}</InfoRow>
+                <Separator />
+                <InfoRow label="Teams">
+                  <InvitationTeams teams={display.teams} />
+                </InfoRow>
+              </>
+            )}
             {invitation.invited_by && (
               <>
                 <Separator />
@@ -254,13 +274,21 @@ export function AcceptInvitation() {
           </div>
 
           <p className="text-muted-foreground text-center text-xs">
-            By accepting, you&apos;ll be added to the team and gain access to
-            shared resources.
+            {acceptNote(display)}
           </p>
         </CardContent>
       </Card>
     </PublicCardPage>
   )
+}
+
+function acceptNote(display: InvitationDisplay): string {
+  if (display.kind === 'team') {
+    return "By accepting, you'll be added to the team and gain access to shared resources."
+  }
+  return display.teams.length > 0
+    ? "By accepting, you'll join the organization and the teams listed above."
+    : "By accepting, you'll join the organization."
 }
 
 function InfoRow({

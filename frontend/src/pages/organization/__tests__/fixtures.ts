@@ -1,4 +1,8 @@
 import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions'
+import type {
+  OrganizationInvitation,
+  OrganizationInvitationList,
+} from '@/services/organizationInvitationService'
 
 import type {
   OrganizationMember,
@@ -62,6 +66,38 @@ export function team(
     owner: { user_id: 'user-ada', name: 'Ada', email: 'ada@example.com' },
     member_count: 3,
     created_at: '2026-10-01T10:00:00Z',
+    ...overrides,
+  }
+}
+
+export function invitation(
+  overrides: Partial<OrganizationInvitation> = {}
+): OrganizationInvitation {
+  return {
+    id: 'inv-1',
+    organization_id: ORG_ID,
+    inviter_id: ME,
+    invitee_email: 'new@example.com',
+    role: 'member',
+    team_assignments: [],
+    token: 'tok-1',
+    status: 'pending',
+    expires_at: '2999-01-01T10:00:00Z',
+    created_at: '2026-12-01T10:00:00Z',
+    ...overrides,
+  }
+}
+
+export function invitationList(
+  invitations: OrganizationInvitation[],
+  overrides: Partial<OrganizationInvitationList> = {}
+): OrganizationInvitationList {
+  return {
+    invitations,
+    total_count: invitations.length,
+    page: 1,
+    per_page: 20,
+    total_pages: 1,
     ...overrides,
   }
 }
