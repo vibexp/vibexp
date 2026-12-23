@@ -24,16 +24,16 @@ const (
 
 // Defines values for OrganizationStatus.
 const (
-	Active    OrganizationStatus = "active"
-	Suspended OrganizationStatus = "suspended"
+	OrganizationStatusActive    OrganizationStatus = "active"
+	OrganizationStatusSuspended OrganizationStatus = "suspended"
 )
 
 // Valid indicates whether the value is a known member of the OrganizationStatus enum.
 func (e OrganizationStatus) Valid() bool {
 	switch e {
-	case Active:
+	case OrganizationStatusActive:
 		return true
-	case Suspended:
+	case OrganizationStatusSuspended:
 		return true
 	default:
 		return false
@@ -76,6 +76,24 @@ func (e OrganizationInvitationRole) Valid() bool {
 	case OrganizationInvitationRoleAdmin:
 		return true
 	case OrganizationInvitationRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrganizationMemberStatus.
+const (
+	OrganizationMemberStatusActive  OrganizationMemberStatus = "active"
+	OrganizationMemberStatusRemoved OrganizationMemberStatus = "removed"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationMemberStatus enum.
+func (e OrganizationMemberStatus) Valid() bool {
+	switch e {
+	case OrganizationMemberStatusActive:
+		return true
+	case OrganizationMemberStatusRemoved:
 		return true
 	default:
 		return false
@@ -284,6 +302,13 @@ type OrganizationMember struct {
 	JoinedAt time.Time `json:"joined_at"`
 	Name     string    `json:"name"`
 
+	// PurgeAfter When the removed member's private workspace is deleted, and can no
+	// longer be restored or transferred. Set only in the list of removed members.
+	PurgeAfter *time.Time `json:"purge_after,omitempty"`
+
+	// RemovedAt When the member was removed. Set only in the list of removed members.
+	RemovedAt *time.Time `json:"removed_at,omitempty"`
+
 	// Role A user's role in the organization. It is separate from the role the user has
 	// in any of the organization's teams.
 	Role OrganizationRole `json:"role"`
@@ -303,6 +328,9 @@ type OrganizationMemberListResponse struct {
 	TotalCount int `json:"total_count"`
 	TotalPages int `json:"total_pages"`
 }
+
+// OrganizationMemberStatus Active members, or members removed in the last 30 days.
+type OrganizationMemberStatus string
 
 // OrganizationPermission An action on an organization. The values are stable API surface, and a test
 // keeps them identical to the constants in `internal/authz`:
@@ -367,6 +395,15 @@ type OrganizationTeamOwner struct {
 	UserId openapi_types.UUID  `json:"user_id"`
 }
 
+// TransferOrganizationMemberWorkspaceRequest defines model for TransferOrganizationMemberWorkspaceRequest.
+type TransferOrganizationMemberWorkspaceRequest struct {
+	// Name Name of the team the workspace becomes
+	Name string `json:"name"`
+
+	// OwnerUserId Active member who owns the team. The caller when left out.
+	OwnerUserId *openapi_types.UUID `json:"owner_user_id,omitempty"`
+}
+
 // TransferOrganizationOwnershipRequest defines model for TransferOrganizationOwnershipRequest.
 type TransferOrganizationOwnershipRequest struct {
 	// NewOwnerId User ID of the member who becomes an owner
@@ -426,6 +463,9 @@ type ListOrganizationMembersParams struct {
 
 	// Search Case-insensitive substring match on the member's name and email.
 	Search *string `form:"search,omitempty" json:"search,omitempty"`
+
+	// Status Active members, or members removed in the last 30 days.
+	Status *OrganizationMemberStatus `form:"status,omitempty" json:"status,omitempty"`
 }
 
 // RemoveOrganizationMemberParams defines parameters for RemoveOrganizationMember.
@@ -451,6 +491,9 @@ type CreateOrganizationInvitationsJSONRequestBody = CreateOrganizationInvitation
 
 // UpdateOrganizationMemberRoleJSONRequestBody defines body for UpdateOrganizationMemberRole for application/json ContentType.
 type UpdateOrganizationMemberRoleJSONRequestBody = UpdateOrganizationMemberRoleRequest
+
+// TransferOrganizationMemberWorkspaceJSONRequestBody defines body for TransferOrganizationMemberWorkspace for application/json ContentType.
+type TransferOrganizationMemberWorkspaceJSONRequestBody = TransferOrganizationMemberWorkspaceRequest
 
 // TransferOrganizationOwnershipJSONRequestBody defines body for TransferOrganizationOwnership for application/json ContentType.
 type TransferOrganizationOwnershipJSONRequestBody = TransferOrganizationOwnershipRequest
@@ -484,6 +527,12 @@ type ServerInterface interface {
 	// Change a member's organization role
 	// (PATCH /api/v1/organizations/{organization_id}/members/{user_id})
 	UpdateOrganizationMemberRole(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
+	// Restore a removed member
+	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/restore)
+	RestoreOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
+	// Transfer a removed member's private workspace to the organization
+	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
+	TransferOrganizationMemberWorkspace(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
 	// List an organization's teams
 	// (GET /api/v1/organizations/{organization_id}/teams)
 	ListOrganizationTeams(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params ListOrganizationTeamsParams)
@@ -547,6 +596,18 @@ func (_ Unimplemented) RemoveOrganizationMember(w http.ResponseWriter, r *http.R
 // Change a member's organization role
 // (PATCH /api/v1/organizations/{organization_id}/members/{user_id})
 func (_ Unimplemented) UpdateOrganizationMemberRole(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Restore a removed member
+// (POST /api/v1/organizations/{organization_id}/members/{user_id}/restore)
+func (_ Unimplemented) RestoreOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Transfer a removed member's private workspace to the organization
+// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
+func (_ Unimplemented) TransferOrganizationMemberWorkspace(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -875,6 +936,19 @@ func (siw *ServerInterfaceWrapper) ListOrganizationMembers(w http.ResponseWriter
 		return
 	}
 
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListOrganizationMembers(w, r, organizationId, params)
 	}))
@@ -979,6 +1053,92 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationMemberRole(w http.ResponseW
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganizationMemberRole(w, r, organizationId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestoreOrganizationMember operation middleware
+func (siw *ServerInterfaceWrapper) RestoreOrganizationMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreOrganizationMember(w, r, organizationId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TransferOrganizationMemberWorkspace operation middleware
+func (siw *ServerInterfaceWrapper) TransferOrganizationMemberWorkspace(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TransferOrganizationMemberWorkspace(w, r, organizationId, userId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1237,6 +1397,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}", wrapper.UpdateOrganizationMemberRole)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/restore", wrapper.RestoreOrganizationMember)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace", wrapper.TransferOrganizationMemberWorkspace)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/teams", wrapper.ListOrganizationTeams)
@@ -1834,6 +2000,20 @@ func (response ListOrganizationMembers401ApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type ListOrganizationMembers403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationMembers403ApplicationProblemPlusJSONResponse) VisitListOrganizationMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationMembers404ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response ListOrganizationMembers404ApplicationProblemPlusJSONResponse) VisitListOrganizationMembersResponse(w http.ResponseWriter) error {
@@ -2072,6 +2252,221 @@ func (response UpdateOrganizationMemberRole500ApplicationProblemPlusJSONResponse
 	return err
 }
 
+type RestoreOrganizationMemberRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	UserId         openapi_types.UUID `json:"user_id"`
+}
+
+type RestoreOrganizationMemberResponseObject interface {
+	VisitRestoreOrganizationMemberResponse(w http.ResponseWriter) error
+}
+
+type RestoreOrganizationMember200JSONResponse OrganizationMember
+
+func (response RestoreOrganizationMember200JSONResponse) VisitRestoreOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreOrganizationMember400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RestoreOrganizationMember400ApplicationProblemPlusJSONResponse) VisitRestoreOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreOrganizationMember401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RestoreOrganizationMember401ApplicationProblemPlusJSONResponse) VisitRestoreOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreOrganizationMember403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RestoreOrganizationMember403ApplicationProblemPlusJSONResponse) VisitRestoreOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreOrganizationMember404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RestoreOrganizationMember404ApplicationProblemPlusJSONResponse) VisitRestoreOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreOrganizationMember409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RestoreOrganizationMember409ApplicationProblemPlusJSONResponse) VisitRestoreOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreOrganizationMember500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RestoreOrganizationMember500ApplicationProblemPlusJSONResponse) VisitRestoreOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferOrganizationMemberWorkspaceRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	UserId         openapi_types.UUID `json:"user_id"`
+	Body           *TransferOrganizationMemberWorkspaceJSONRequestBody
+}
+
+type TransferOrganizationMemberWorkspaceResponseObject interface {
+	VisitTransferOrganizationMemberWorkspaceResponse(w http.ResponseWriter) error
+}
+
+type TransferOrganizationMemberWorkspace200JSONResponse OrganizationTeam
+
+func (response TransferOrganizationMemberWorkspace200JSONResponse) VisitTransferOrganizationMemberWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferOrganizationMemberWorkspace400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response TransferOrganizationMemberWorkspace400ApplicationProblemPlusJSONResponse) VisitTransferOrganizationMemberWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferOrganizationMemberWorkspace401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response TransferOrganizationMemberWorkspace401ApplicationProblemPlusJSONResponse) VisitTransferOrganizationMemberWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferOrganizationMemberWorkspace403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response TransferOrganizationMemberWorkspace403ApplicationProblemPlusJSONResponse) VisitTransferOrganizationMemberWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferOrganizationMemberWorkspace404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response TransferOrganizationMemberWorkspace404ApplicationProblemPlusJSONResponse) VisitTransferOrganizationMemberWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferOrganizationMemberWorkspace409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response TransferOrganizationMemberWorkspace409ApplicationProblemPlusJSONResponse) VisitTransferOrganizationMemberWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TransferOrganizationMemberWorkspace500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response TransferOrganizationMemberWorkspace500ApplicationProblemPlusJSONResponse) VisitTransferOrganizationMemberWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationTeamsRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 	Params         ListOrganizationTeamsParams
@@ -2287,6 +2682,12 @@ type StrictServerInterface interface {
 	// Change a member's organization role
 	// (PATCH /api/v1/organizations/{organization_id}/members/{user_id})
 	UpdateOrganizationMemberRole(ctx context.Context, request UpdateOrganizationMemberRoleRequestObject) (UpdateOrganizationMemberRoleResponseObject, error)
+	// Restore a removed member
+	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/restore)
+	RestoreOrganizationMember(ctx context.Context, request RestoreOrganizationMemberRequestObject) (RestoreOrganizationMemberResponseObject, error)
+	// Transfer a removed member's private workspace to the organization
+	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
+	TransferOrganizationMemberWorkspace(ctx context.Context, request TransferOrganizationMemberWorkspaceRequestObject) (TransferOrganizationMemberWorkspaceResponseObject, error)
 	// List an organization's teams
 	// (GET /api/v1/organizations/{organization_id}/teams)
 	ListOrganizationTeams(ctx context.Context, request ListOrganizationTeamsRequestObject) (ListOrganizationTeamsResponseObject, error)
@@ -2570,6 +2971,67 @@ func (sh *strictHandler) UpdateOrganizationMemberRole(w http.ResponseWriter, r *
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationMemberRoleResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationMemberRoleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreOrganizationMember operation middleware
+func (sh *strictHandler) RestoreOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	var request RestoreOrganizationMemberRequestObject
+
+	request.OrganizationId = organizationId
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RestoreOrganizationMember(ctx, request.(RestoreOrganizationMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreOrganizationMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreOrganizationMemberResponseObject); ok {
+		if err := validResponse.VisitRestoreOrganizationMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TransferOrganizationMemberWorkspace operation middleware
+func (sh *strictHandler) TransferOrganizationMemberWorkspace(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	var request TransferOrganizationMemberWorkspaceRequestObject
+
+	request.OrganizationId = organizationId
+	request.UserId = userId
+
+	var body TransferOrganizationMemberWorkspaceJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TransferOrganizationMemberWorkspace(ctx, request.(TransferOrganizationMemberWorkspaceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TransferOrganizationMemberWorkspace")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TransferOrganizationMemberWorkspaceResponseObject); ok {
+		if err := validResponse.VisitTransferOrganizationMemberWorkspaceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

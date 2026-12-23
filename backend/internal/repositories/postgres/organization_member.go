@@ -13,20 +13,31 @@ import (
 	"github.com/vibexp/vibexp/internal/repositories"
 )
 
-// organizationMemberDetailQuery selects active members with their account. The
-// team count leaves out private workspaces: every account has one.
+// organizationMemberDetailQuery selects members with their account; a predicate
+// on their state follows. The team count leaves out private workspaces: every
+// account has one.
 const organizationMemberDetailQuery = `
 	SELECT om.user_id, u.email, u.name, u.avatar_url, om.role, om.created_at,
 		(SELECT count(*)
 		 FROM team_members tm
 		 JOIN teams t ON t.id = tm.team_id
-		 WHERE tm.organization_id = om.organization_id AND tm.user_id = om.user_id AND NOT t.is_personal)
+		 WHERE tm.organization_id = om.organization_id AND tm.user_id = om.user_id AND NOT t.is_personal),
+		om.removed_at, om.purge_after
 	FROM organization_members om
 	JOIN users u ON u.id = om.user_id
-	WHERE om.organization_id = $1 AND om.removed_at IS NULL`
+	WHERE om.organization_id = $1`
+
+// The two states a member is listed in: active, or removed and still within
+// the retention (#1747).
+const (
+	activeMemberPredicate  = ` AND om.removed_at IS NULL`
+	removedMemberPredicate = ` AND om.removed_at IS NOT NULL AND om.purge_after > now()`
+)
 
 func organizationMemberDetailFields(m *models.OrganizationMemberDetail) []any {
-	return []any{&m.UserID, &m.Email, &m.Name, &m.AvatarURL, &m.Role, &m.JoinedAt, &m.TeamCount}
+	return []any{
+		&m.UserID, &m.Email, &m.Name, &m.AvatarURL, &m.Role, &m.JoinedAt, &m.TeamCount, &m.RemovedAt, &m.PurgeAfter,
+	}
 }
 
 // GetMemberDetail implements repositories.OrganizationRepository.
@@ -34,7 +45,8 @@ func (r *OrganizationRepository) GetMemberDetail(
 	ctx context.Context, organizationID, userID string,
 ) (*models.OrganizationMemberDetail, error) {
 	var member models.OrganizationMemberDetail
-	err := r.db.QueryRowContext(ctx, organizationMemberDetailQuery+` AND om.user_id = $2`, organizationID, userID).
+	err := r.db.QueryRowContext(ctx,
+		organizationMemberDetailQuery+activeMemberPredicate+` AND om.user_id = $2`, organizationID, userID).
 		Scan(organizationMemberDetailFields(&member)...)
 	if err != nil {
 		return nil, mapNoRows(
@@ -50,17 +62,21 @@ func (r *OrganizationRepository) ListMemberDetails(
 	// An empty search is the pattern %%, which matches everyone.
 	const search = ` AND (u.name ILIKE $2 ESCAPE '\' OR u.email ILIKE $2 ESCAPE '\')`
 	term := "%" + escapeLikePattern(filter.Search) + "%"
+	state := activeMemberPredicate
+	if filter.Removed {
+		state = removedMemberPredicate
+	}
 
 	var total int
 	err := r.db.QueryRowContext(ctx, `SELECT count(*)
 		FROM organization_members om
 		JOIN users u ON u.id = om.user_id
-		WHERE om.organization_id = $1 AND om.removed_at IS NULL`+search, organizationID, term).Scan(&total)
+		WHERE om.organization_id = $1`+state+search, organizationID, term).Scan(&total)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to count organization members: %w", err)
 	}
 
-	rows, err := r.db.QueryContext(ctx, organizationMemberDetailQuery+search+`
+	rows, err := r.db.QueryContext(ctx, organizationMemberDetailQuery+state+search+`
 		ORDER BY lower(u.name), om.user_id LIMIT $3 OFFSET $4`, organizationID, term, filter.Limit, filter.Offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to list organization member details: %w", err)

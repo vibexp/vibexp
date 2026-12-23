@@ -321,7 +321,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	embeddingBackfiller := providers.ProvideEmbeddingBackfillService(embeddingBackfillRepository, eventManager, promptServiceInterface, embeddingCoverageGetter, logger)
 	userPreferencesServiceInterface := providers.ProvideUserPreferencesService(userPreferencesRepository)
 	organizationServiceInterface := providers.ProvideOrganizationService(organizationRepository)
-	organizationMemberServiceInterface := providers.ProvideOrganizationMemberService(organizationRepository, organizationAuthorizationServiceInterface, recorder, logger)
+	organizationMemberServiceInterface := providers.ProvideOrganizationMemberService(organizationRepository, teamRepository, organizationAuthorizationServiceInterface, recorder, logger)
 	organizationInvitationServiceDeps := services.OrganizationInvitationServiceDeps{
 		Invitations:   organizationInvitationRepository,
 		Organizations: organizationRepository,

@@ -27,6 +27,7 @@ const (
 // does.
 type orgMembers struct {
 	repo  *mocks.MockOrganizationRepository
+	teams *mocks.MockTeamRepository
 	roles map[string]models.OrganizationRole
 	audit *auditEvents
 	svc   *OrganizationMemberService
@@ -34,7 +35,10 @@ type orgMembers struct {
 
 func newOrgMembers(t *testing.T, roles map[string]models.OrganizationRole) *orgMembers {
 	t.Helper()
-	f := &orgMembers{repo: mocks.NewMockOrganizationRepository(t), roles: roles, audit: &auditEvents{}}
+	f := &orgMembers{
+		repo: mocks.NewMockOrganizationRepository(t), teams: mocks.NewMockTeamRepository(t),
+		roles: roles, audit: &auditEvents{},
+	}
 	f.repo.EXPECT().GetMember(mock.Anything, "org", mock.Anything).RunAndReturn(
 		func(_ context.Context, _, userID string) (*models.OrganizationMember, error) {
 			role, ok := f.roles[userID]
@@ -55,7 +59,8 @@ func newOrgMembers(t *testing.T, roles map[string]models.OrganizationRole) *orgM
 		Return(&models.Organization{ID: "org", Name: "Acme"}, nil).Maybe()
 	f.repo.EXPECT().UpdateMemberRoles(mock.Anything, "org", mock.Anything, mock.Anything).RunAndReturn(f.update).Maybe()
 	logger, _ := logtest.New()
-	f.svc = NewOrganizationMemberService(f.repo, NewOrganizationAuthorizationService(f.repo, f.audit), f.audit, logger)
+	f.svc = NewOrganizationMemberService(f.repo, f.teams, NewOrganizationAuthorizationService(f.repo, f.audit),
+		f.audit, logger)
 	return f
 }
 
@@ -267,7 +272,7 @@ func TestOrganizationMember_RepositoryFailuresAreReturned(t *testing.T) {
 	repo.EXPECT().GetByID(mock.Anything, "org").Return(nil, repositories.ErrOrganizationNotFound).Once()
 	repo.EXPECT().GetByID(mock.Anything, "org").Return(nil, errDB).Once()
 	logger, _ := logtest.New()
-	svc := NewOrganizationMemberService(repo, NewOrganizationAuthorizationService(repo, nil), nil, logger)
+	svc := NewOrganizationMemberService(repo, nil, NewOrganizationAuthorizationService(repo, nil), nil, logger)
 
 	_, _, err := svc.ListMembers(context.Background(), "owner", "org", repositories.OrganizationMemberFilter{})
 	require.ErrorIs(t, err, errDB)

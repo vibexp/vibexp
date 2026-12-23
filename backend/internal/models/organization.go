@@ -70,6 +70,8 @@ type OrganizationMemberDetail struct {
 	// TeamCount leaves out private workspaces.
 	TeamCount int
 	JoinedAt  time.Time
+	// RemovedAt and PurgeAfter are set for a removed member only.
+	RemovedAt, PurgeAfter *time.Time
 }
 
 // UserOrganization is an organization together with the role one user has in it.
@@ -108,4 +110,16 @@ type RemovedOrganizationMember struct {
 type TransferredTeam struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+}
+
+// RestoredOrganizationMember is what restoring a removed member did (#1747).
+type RestoredOrganizationMember struct {
+	Email string
+	Role  OrganizationRole
+	// WorkspaceID is their private workspace, empty when they have none in the
+	// organization (only the default one gives every account one).
+	// WorkspaceCreated is true when it
+	// is a new one because theirs had been transferred.
+	WorkspaceID      string
+	WorkspaceCreated bool
 }

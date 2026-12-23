@@ -777,6 +777,8 @@ components:
       $ref: "./schemas/organizations.yaml#/OrganizationMember"
     OrganizationMemberListResponse:
       $ref: "./schemas/organizations.yaml#/OrganizationMemberListResponse"
+    OrganizationMemberStatus:
+      $ref: "./schemas/organizations.yaml#/OrganizationMemberStatus"
     OrganizationTeam:
       $ref: "./schemas/organizations.yaml#/OrganizationTeam"
     OrganizationTeamOwner:
@@ -787,6 +789,8 @@ components:
       $ref: "./schemas/organizations.yaml#/UpdateOrganizationMemberRoleRequest"
     TransferOrganizationOwnershipRequest:
       $ref: "./schemas/organizations.yaml#/TransferOrganizationOwnershipRequest"
+    TransferOrganizationMemberWorkspaceRequest:
+      $ref: "./schemas/organizations.yaml#/TransferOrganizationMemberWorkspaceRequest"
     OrganizationInvitationRole:
       $ref: "./schemas/organizations.yaml#/OrganizationInvitationRole"
     OrganizationTeamAssignment:
@@ -1610,6 +1614,10 @@ paths:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members"
   /api/v1/organizations/{organization_id}/members/{user_id}:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id"
+  /api/v1/organizations/{organization_id}/members/{user_id}/restore:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id-restore"
+  /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id-transfer-workspace"
   /api/v1/organizations/{organization_id}/teams:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-teams"
   /api/v1/organizations/{organization_id}/transfer-ownership:
