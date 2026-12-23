@@ -33,6 +33,7 @@ import { MemoryEdit } from '@/pages/memories/MemoryEdit'
 import { MemoryVersions } from '@/pages/memories/MemoryVersions'
 import { MemoryView } from '@/pages/memories/MemoryView'
 import { Notifications } from '@/pages/notifications/Notifications'
+import { OrganizationRoutes } from '@/pages/organization/OrganizationRoutes'
 import { PromptGallery } from '@/pages/prompt-gallery/PromptGallery'
 import { PromptGalleryCategory } from '@/pages/prompt-gallery/PromptGalleryCategory'
 import { PromptGalleryDetail } from '@/pages/prompt-gallery/PromptGalleryDetail'
@@ -186,6 +187,9 @@ export function AppRoutes() {
       />
       <Route path="settings/api-keys" element={<APIKeys />} />
       <Route path="teams" element={<Teams />} />
+      {/* The organization area (#1749). The `/*` mounts its own nested
+          routes, as `teams/:id/*` does. */}
+      <Route path="organization/*" element={<OrganizationRoutes />} />
       {/* The `/*` is load-bearing: a bare `teams/:id` silently breaks every
           nested path. Mirrors App.tsx's `/admin/*` mount (#539). */}
       <Route path="teams/:id/*" element={<TeamScopeLayout />} />

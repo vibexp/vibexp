@@ -2,11 +2,12 @@ import { ChevronRight } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router'
 
 import { CommandPalette } from '@/components/layout/CommandPalette'
-import { NAV_GROUPS, type NavItem } from '@/components/layout/nav-items'
+import { type NavItem } from '@/components/layout/nav-items'
 import { ProjectSwitcher } from '@/components/layout/ProjectSwitcher'
 import { SidebarBrand } from '@/components/layout/SidebarBrand'
 import { SidebarProductMark } from '@/components/layout/SidebarProductMark'
 import { TeamSwitcher } from '@/components/layout/TeamSwitcher'
+import { useNavGroups } from '@/components/layout/useNavGroups'
 import { useNavLinkActive } from '@/components/layout/useNavLinkActive'
 import {
   Collapsible,
@@ -122,6 +123,7 @@ function MobileGroup({ item, pathname }: Readonly<MobileGroupProps>) {
  */
 export function MobileSidebar() {
   const { pathname } = useLocation()
+  const navGroups = useNavGroups()
 
   return (
     <div className="bg-sidebar text-sidebar-foreground flex h-full flex-col">
@@ -142,7 +144,7 @@ export function MobileSidebar() {
       </div>
       <ScrollArea className="flex-1">
         <nav className="flex flex-col gap-0.5 px-3.5 pb-2 pt-3">
-          {NAV_GROUPS.map(group => (
+          {navGroups.map(group => (
             <div key={group.label} className="mt-[18px] first:mt-0">
               <div className="text-muted-foreground px-2.5 pb-[7px] text-xs font-bold tracking-wider uppercase">
                 {group.label}

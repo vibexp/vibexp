@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import type { Mocked } from 'vitest'
 
+import { AuthContext, type AuthContextType } from '@/contexts/AuthContext'
 import type { SearchResultItem } from '@/services/searchService'
 
 vi.mock('@/contexts/TeamContext', () => ({
@@ -141,6 +142,34 @@ describe('CommandPalette', () => {
     await user.click(screen.getByRole('option', { name: 'Artifacts' }))
     expect(screen.getByTestId('where')).toHaveTextContent('/artifacts')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  // #1749: the palette filters like the sidebar.
+  it('offers Organization only to a user who belongs to one', async () => {
+    const user = userEvent.setup()
+    const auth = (organizations: unknown[]) =>
+      ({ user: { organizations } }) as unknown as AuthContextType
+    const { rerender } = render(
+      <AuthContext.Provider value={auth([])}>
+        <MemoryRouter initialEntries={['/']}>
+          <CommandPalette />
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    expect(screen.queryByRole('option', { name: 'Organization' })).toBeNull()
+    expect(screen.getByRole('option', { name: 'Teams' })).toBeInTheDocument()
+
+    rerender(
+      <AuthContext.Provider value={auth([{ id: 'org-1' }])}>
+        <MemoryRouter initialEntries={['/']}>
+          <CommandPalette />
+        </MemoryRouter>
+      </AuthContext.Provider>
+    )
+    expect(
+      screen.getByRole('option', { name: 'Organization' })
+    ).toBeInTheDocument()
   })
 
   it('offers the onboarding, where the user left off', async () => {

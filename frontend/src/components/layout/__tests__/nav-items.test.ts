@@ -1,4 +1,4 @@
-import { NAV_GROUPS, NAV_ITEMS } from '../nav-items'
+import { NAV_GROUPS, NAV_ITEMS, navGroupsFor } from '../nav-items'
 
 function group(label: string) {
   const found = NAV_GROUPS.find(g => g.label === label)
@@ -36,12 +36,21 @@ describe('NAV_GROUPS', () => {
     ])
   })
 
-  it('lists Connect, Teams and Settings under System', () => {
+  it('lists Connect, Teams, Organization and Settings under System', () => {
     expect(group('System').items.map(i => i.label)).toEqual([
       'Connect',
       'Teams',
+      'Organization',
       'Settings',
     ])
+  })
+
+  // #1749: the Organization area shows the user's one organization, so its
+  // entry needs one.
+  it('points Organization at /organization, for organization members only', () => {
+    const entry = NAV_ITEMS.find(i => i.label === 'Organization')
+    expect(entry?.href).toBe('/organization')
+    expect(entry?.requiresOrganization).toBe(true)
   })
 
   it('gives Teams an icon distinct from Agents', () => {
@@ -69,5 +78,21 @@ describe('NAV_GROUPS', () => {
     expect(NAV_ITEMS.map(i => i.href)).toEqual(
       NAV_GROUPS.flatMap(g => g.items.map(i => i.href))
     )
+  })
+})
+
+describe('navGroupsFor', () => {
+  const labels = (groups: ReturnType<typeof navGroupsFor>) =>
+    groups.flatMap(g => g.items.map(i => i.label))
+
+  it('keeps every entry for a user with an organization', () => {
+    expect(navGroupsFor(true)).toBe(NAV_GROUPS)
+  })
+
+  it('hides the Organization entry from a user with none', () => {
+    const groups = navGroupsFor(false)
+    expect(labels(groups)).not.toContain('Organization')
+    expect(labels(groups)).toContain('Teams')
+    expect(groups.map(g => g.label)).toEqual(['General', 'Workspace', 'System'])
   })
 })

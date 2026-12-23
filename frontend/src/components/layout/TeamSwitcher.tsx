@@ -38,7 +38,13 @@ import { cn } from '@/lib/utils'
  * own `AdminHeader` with no `TeamProvider` (#456), so this component does not
  * mount there at all. The entry stays as documentation of the intent.
  */
-const PERSONAL_PREFIXES = ['/settings', '/notifications', '/admin']
+const PERSONAL_PREFIXES = [
+  '/settings',
+  '/notifications',
+  '/admin',
+  // Organization-scoped (#1749): the selected team does not apply there.
+  '/organization',
+]
 
 function isPersonalPath(pathname: string): boolean {
   // `/teams` (the list) is EXACT-match only. As a prefix it would swallow
