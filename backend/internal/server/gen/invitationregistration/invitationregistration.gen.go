@@ -80,20 +80,27 @@ type InvitationPreview struct {
 	// InviterName Display name of the person who sent the invitation. Null when that account no longer exists or has no name.
 	InviterName *string `json:"inviter_name"`
 
+	// OrganizationName Name of the organization. Only set for an organization invitation.
+	OrganizationName *string `json:"organization_name,omitempty"`
+
 	// PasswordRegistration Whether `POST /api/v1/invitations/{token}/register` can create an
 	// account right now: email and password sign-in is switched on, no
 	// account has the invited email, and the address is not a root instance
 	// admin.
 	PasswordRegistration bool `json:"password_registration"`
 
-	// Role The role the invitation grants in the team.
+	// Role The role the invitation grants, in the organization when `organization_name` is set, else in the team.
 	Role InvitationPreviewRole `json:"role"`
 
-	// TeamName Name of the team the invitation is for.
+	// TeamName Name of the team the invitation is for. For an organization invitation,
+	// the first assigned team, or the organization when none is assigned.
 	TeamName string `json:"team_name"`
+
+	// TeamNames Names of the teams the person joins. Empty for an organization invitation without teams.
+	TeamNames []string `json:"team_names"`
 }
 
-// InvitationPreviewRole The role the invitation grants in the team.
+// InvitationPreviewRole The role the invitation grants, in the organization when `organization_name` is set, else in the team.
 type InvitationPreviewRole string
 
 // InvitationRegisterRequest Request body for POST /api/v1/invitations/{token}/register.
@@ -110,13 +117,17 @@ type InvitationRegisterRequest struct {
 
 // InvitationRegistration The account created through an invitation link. The session cookie is set on the same response.
 type InvitationRegistration struct {
-	// InvitationAccepted Whether the account joined the team. False in the rare case that the
+	// InvitationAccepted Whether the account joined. False in the rare case that the
 	// account was created but joining failed (for example the invitation was
 	// revoked at that moment): the person is signed in, the invitation is
-	// still pending when it can be, and they accept it in the app.
+	// still pending when it can be, and they accept it by opening the link again.
 	InvitationAccepted bool `json:"invitation_accepted"`
 
-	// TeamId The team the invitation is for.
+	// OrganizationId The organization the invitation is for. Only set for an organization invitation.
+	OrganizationId *openapi_types.UUID `json:"organization_id,omitempty"`
+
+	// TeamId The team to take the person to: the one the invitation is for, or for an
+	// organization invitation the first assigned team, else their private workspace.
 	TeamId openapi_types.UUID `json:"team_id"`
 	User   User               `json:"user"`
 }

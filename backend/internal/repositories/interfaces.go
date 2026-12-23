@@ -827,6 +827,24 @@ type OrganizationInvitationRepository interface {
 	Extend(
 		ctx context.Context, organizationID, invitationID string, expiresAt time.Time,
 	) (*models.OrganizationInvitation, error)
+	// GetUsableByToken returns the pending, unexpired invitation behind a link.
+	// Any other state is ErrOrganizationInvitationNotFound, like an unknown token.
+	GetUsableByToken(ctx context.Context, token string) (*models.OrganizationInvitation, error)
+	// ListUsableByEmail returns the pending, unexpired invitations of an address,
+	// newest first. Never nil on success.
+	ListUsableByEmail(ctx context.Context, email string) ([]models.OrganizationInvitation, error)
+	// Accept makes the user a member with the invited role and puts them in the
+	// assigned teams, in one transaction. Someone who is already a member keeps a
+	// higher organization role and the roles they have in teams; a removed member
+	// is restored. Returns ErrOrganizationInvitationNotPending when the
+	// invitation was used, withdrawn or has expired. The caller has checked that
+	// the invitation is the user's.
+	Accept(
+		ctx context.Context, invitation *models.OrganizationInvitation, userID string,
+	) (*models.OrganizationInvitationAcceptance, error)
+	// Reject marks a pending, unexpired invitation as declined, or returns
+	// ErrOrganizationInvitationNotPending.
+	Reject(ctx context.Context, invitationID string) error
 }
 
 // TeamRepository defines the interface for team data access operations

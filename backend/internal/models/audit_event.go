@@ -167,6 +167,9 @@ const (
 	// trigger "resend", sent again (#1740).
 	AuditOpOrganizationInviteSent    AuditOperation = "organization.invite.sent"
 	AuditOpOrganizationInviteRevoked AuditOperation = "organization.invite.revoked"
+	// The invited person is the actor of these two (#1741).
+	AuditOpOrganizationInviteAccepted AuditOperation = "organization.invite.accepted"
+	AuditOpOrganizationInviteRejected AuditOperation = "organization.invite.rejected"
 )
 
 // Instance administration.
@@ -216,6 +219,7 @@ var allAuditOperations = []AuditOperation{
 
 	AuditOpOrganizationMemberRoleChanged,
 	AuditOpOrganizationInviteSent, AuditOpOrganizationInviteRevoked,
+	AuditOpOrganizationInviteAccepted, AuditOpOrganizationInviteRejected,
 
 	AuditOpInstanceSettingsUpdated,
 	AuditOpAdminUserCreated, AuditOpAdminUserUpdated, AuditOpAdminUserSuspended,

@@ -43,17 +43,19 @@ func (openRegistrationGate) AllowNewAccount(context.Context, string, bool) error
 
 // RegistrationGateDeps are the collaborators of the policy-backed gate.
 type RegistrationGateDeps struct {
-	Policy      AuthPolicyResolver
-	Invitations repositories.TeamInvitationRepository
-	RootAdmins  InstanceAdminResolver
-	Logger      *slog.Logger
+	Policy                  AuthPolicyResolver
+	Invitations             repositories.TeamInvitationRepository
+	OrganizationInvitations repositories.OrganizationInvitationRepository
+	RootAdmins              InstanceAdminResolver
+	Logger                  *slog.Logger
 }
 
 type registrationGate struct {
-	policy      AuthPolicyResolver
-	invitations repositories.TeamInvitationRepository
-	rootAdmins  InstanceAdminResolver
-	logger      *slog.Logger
+	policy                  AuthPolicyResolver
+	invitations             repositories.TeamInvitationRepository
+	organizationInvitations repositories.OrganizationInvitationRepository
+	rootAdmins              InstanceAdminResolver
+	logger                  *slog.Logger
 }
 
 // NewRegistrationGate returns the gate that enforces the instance's
@@ -65,7 +67,7 @@ type registrationGate struct {
 //   - open: anyone else may create an account (the access allowlist, checked
 //     separately, is the only boundary);
 //   - invite_only: only someone whose provider-verified email has a pending,
-//     unexpired team invitation, or is a root instance admin
+//     unexpired team or organization invitation, or is a root instance admin
 //     (auth.instance_admins). The root exemption keeps an instance from locking
 //     out its own operator.
 //
@@ -73,10 +75,11 @@ type registrationGate struct {
 // accepts or declines it in the app.
 func NewRegistrationGate(deps RegistrationGateDeps) RegistrationGate {
 	return &registrationGate{
-		policy:      deps.Policy,
-		invitations: deps.Invitations,
-		rootAdmins:  deps.RootAdmins,
-		logger:      deps.Logger,
+		policy:                  deps.Policy,
+		invitations:             deps.Invitations,
+		organizationInvitations: deps.OrganizationInvitations,
+		rootAdmins:              deps.RootAdmins,
+		logger:                  deps.Logger,
 	}
 }
 
@@ -102,7 +105,14 @@ func (g *registrationGate) AllowNewAccount(ctx context.Context, email string, em
 	if err != nil {
 		return fmt.Errorf("look up pending invitations: %w", err)
 	}
-	if len(pending) == 0 {
+	if len(pending) > 0 {
+		return nil
+	}
+	organizations, err := g.organizationInvitations.ListUsableByEmail(ctx, email)
+	if err != nil {
+		return fmt.Errorf("look up pending organization invitations: %w", err)
+	}
+	if len(organizations) == 0 {
 		return g.closed(email, "not_invited")
 	}
 	return nil

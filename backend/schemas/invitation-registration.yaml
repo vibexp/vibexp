@@ -9,6 +9,7 @@ InvitationPreview:
   additionalProperties: false
   required:
     - team_name
+    - team_names
     - inviter_name
     - email
     - role
@@ -18,8 +19,20 @@ InvitationPreview:
   properties:
     team_name:
       type: string
-      description: Name of the team the invitation is for.
+      description: |
+        Name of the team the invitation is for. For an organization invitation,
+        the first assigned team, or the organization when none is assigned.
       example: "Acme Engineering"
+    organization_name:
+      type: string
+      description: Name of the organization. Only set for an organization invitation.
+      example: "Acme"
+    team_names:
+      type: array
+      description: Names of the teams the person joins. Empty for an organization invitation without teams.
+      items:
+        type: string
+      example: ["Acme Engineering"]
     inviter_name:
       type: string
       nullable: true
@@ -33,7 +46,7 @@ InvitationPreview:
     role:
       type: string
       enum: [admin, member]
-      description: The role the invitation grants in the team.
+      description: The role the invitation grants, in the organization when `organization_name` is set, else in the team.
       example: "member"
     expires_at:
       type: string
@@ -90,11 +103,17 @@ InvitationRegistration:
     team_id:
       type: string
       format: uuid
-      description: The team the invitation is for.
+      description: |
+        The team to take the person to: the one the invitation is for, or for an
+        organization invitation the first assigned team, else their private workspace.
+    organization_id:
+      type: string
+      format: uuid
+      description: The organization the invitation is for. Only set for an organization invitation.
     invitation_accepted:
       type: boolean
       description: |
-        Whether the account joined the team. False in the rare case that the
+        Whether the account joined. False in the rare case that the
         account was created but joining failed (for example the invitation was
         revoked at that moment): the person is signed in, the invitation is
-        still pending when it can be, and they accept it in the app.
+        still pending when it can be, and they accept it by opening the link again.

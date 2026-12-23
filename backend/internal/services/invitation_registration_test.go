@@ -74,7 +74,11 @@ func (e *invRegEvents) Publish(_ context.Context, event events.Event) error {
 }
 
 type invRegFixture struct {
-	svc         *InvitationRegistrationService
+	svc *InvitationRegistrationService
+	// orgInvites finds nothing unless organizationInvite was called.
+	orgInvites  *repo_mocks.MockOrganizationInvitationRepository
+	orgInvite   *models.OrganizationInvitation
+	audit       *auditEvents
 	invitations *repo_mocks.MockTeamInvitationRepository
 	teams       *repo_mocks.MockTeamRepository
 	users       *repo_mocks.MockUserRepository
@@ -88,6 +92,8 @@ func newInvRegFixture(t *testing.T, policy AuthPolicyResolver) *invRegFixture {
 	t.Helper()
 	logger, _ := logtest.New()
 	f := &invRegFixture{
+		orgInvites:  repo_mocks.NewMockOrganizationInvitationRepository(t),
+		audit:       &auditEvents{},
 		invitations: repo_mocks.NewMockTeamInvitationRepository(t),
 		teams:       repo_mocks.NewMockTeamRepository(t),
 		users:       repo_mocks.NewMockUserRepository(t),
@@ -96,7 +102,17 @@ func newInvRegFixture(t *testing.T, policy AuthPolicyResolver) *invRegFixture {
 		allowlist:   &invRegAllowlist{denied: map[string]bool{}},
 		now:         time.Date(2026, 10, 14, 10, 0, 0, 0, time.UTC),
 	}
+	f.orgInvites.EXPECT().GetUsableByToken(mock.Anything, mock.Anything).RunAndReturn(
+		func(context.Context, string) (*models.OrganizationInvitation, error) {
+			if f.orgInvite == nil {
+				return nil, repositories.ErrOrganizationInvitationNotFound
+			}
+			return f.orgInvite, nil
+		}).Maybe()
+	organizations := repo_mocks.NewMockOrganizationRepository(t)
+	organizations.EXPECT().GetByID(mock.Anything, "org").Return(&models.Organization{ID: "org", Name: "Acme Inc"}, nil).Maybe()
 	f.svc = NewInvitationRegistrationService(InvitationRegistrationDeps{
+		OrganizationInvitations: f.orgInvites, Organizations: organizations, Audit: f.audit,
 		Invitations: f.invitations, Teams: f.teams, Users: f.users, Passwords: f.hasher,
 		Policy: policy, Allowlist: f.allowlist, Events: f.events, Logger: logger,
 		IsRootAdmin: func(email string) bool { return email == invRegRootEmail },
@@ -154,7 +170,7 @@ func TestInvitationRegistration_Preview(t *testing.T) {
 
 		require.NoError(t, err)
 		assert.Equal(t, &InvitationPreview{
-			TeamName: "Acme", InviterName: "Ada Lovelace", Email: invRegEmail, Role: models.TeamMemberRoleAdmin,
+			TeamName: "Acme", TeamNames: []string{"Acme"}, InviterName: "Ada Lovelace", Email: invRegEmail, Role: "admin",
 			ExpiresAt: f.now.Add(24 * time.Hour), PasswordRegistration: true,
 		}, preview)
 	})
@@ -483,4 +499,85 @@ func TestInvitationRegistration_MalformedTokensAreUnusable(t *testing.T) {
 		_, err = f.svc.Register(ctx, token, invRegPhrase, "")
 		require.ErrorIs(t, err, ErrInvitationUnusable, name)
 	}
+}
+
+func TestInvitationRegistration_OrganizationInvitation(t *testing.T) {
+	ctx := context.Background()
+	setup := func(t *testing.T, teams ...string) *invRegFixture {
+		f := newInvRegFixture(t, passwordLoginOn)
+		f.orgInvite = &models.OrganizationInvitation{
+			ID: "org-inv", OrganizationID: "org", InviterID: invRegInviter, InviteeEmail: invRegEmail,
+			Role: models.OrganizationRoleAdmin, Token: invRegToken, ExpiresAt: f.now.Add(time.Hour),
+		}
+		for _, id := range teams {
+			f.orgInvite.TeamAssignments = append(f.orgInvite.TeamAssignments,
+				models.OrganizationTeamAssignment{TeamID: id, Role: models.TeamMemberRoleMember})
+			f.teams.EXPECT().GetByID(mock.Anything, id).
+				Return(&models.Team{ID: id, Name: "Team " + id, OrganizationID: "org"}, nil).Maybe()
+		}
+		f.noAccount()
+		return f
+	}
+
+	t.Run("the preview names the organization and its teams", func(t *testing.T) {
+		f := setup(t, "a", "b")
+		f.users.EXPECT().GetByID(mock.Anything, invRegInviter).Return(&models.User{Name: "Ada"}, nil)
+		got, err := f.svc.Preview(ctx, invRegToken)
+		require.NoError(t, err)
+		assert.Equal(t, "Acme Inc", got.OrganizationName)
+		assert.Equal(t, []string{"Team a", "Team b"}, got.TeamNames)
+		assert.Equal(t, "Team a", got.TeamName)
+		assert.Equal(t, "admin", got.Role)
+		assert.Equal(t, "Ada", got.InviterName)
+	})
+
+	t.Run("without teams, the organization stands in for the team name", func(t *testing.T) {
+		f := setup(t)
+		f.users.EXPECT().GetByID(mock.Anything, invRegInviter).Return(nil, repositories.ErrUserNotFound)
+		got, err := f.svc.Preview(ctx, invRegToken)
+		require.NoError(t, err)
+		assert.Equal(t, "Acme Inc", got.TeamName)
+		assert.Empty(t, got.TeamNames)
+	})
+
+	register := func(t *testing.T, f *invRegFixture, joined []models.OrganizationInvitationTeam, acceptErr error) *InvitationRegistration {
+		t.Helper()
+		workspace := "workspace"
+		f.users.EXPECT().CreateWithCredential(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
+			func(_ context.Context, user *models.User, _ string) error { user.ID = "new"; return nil })
+		f.users.EXPECT().GetByID(mock.Anything, "new").Return(&models.User{ID: "new", DefaultTeamID: &workspace}, nil)
+		var acceptance *models.OrganizationInvitationAcceptance
+		if acceptErr == nil {
+			acceptance = &models.OrganizationInvitationAcceptance{Teams: joined}
+		}
+		f.orgInvites.EXPECT().Accept(mock.Anything, f.orgInvite, "new").Return(acceptance, acceptErr)
+		got, err := f.svc.Register(ctx, invRegToken, "a long invited passphrase", "")
+		require.NoError(t, err)
+		assert.Equal(t, "org", got.OrganizationID)
+		return got
+	}
+
+	t.Run("registering lands on the first joined team", func(t *testing.T) {
+		f := setup(t, "a", "b")
+		// Team a was deleted between opening the link and joining.
+		got := register(t, f, []models.OrganizationInvitationTeam{{ID: "b"}}, nil)
+		assert.Equal(t, "b", got.TeamID)
+		assert.True(t, got.InvitationAccepted)
+		require.Len(t, f.audit.got, 1)
+		assert.Equal(t, models.AuditOpOrganizationInviteAccepted, f.audit.got[0].Operation)
+		assert.Equal(t, "new", *f.audit.got[0].Actor.UserID)
+	})
+
+	t.Run("without teams it lands on the private workspace", func(t *testing.T) {
+		got := register(t, setup(t), nil, nil)
+		assert.Equal(t, "workspace", got.TeamID)
+	})
+
+	t.Run("an account stands when joining fails", func(t *testing.T) {
+		f := setup(t, "a")
+		got := register(t, f, nil, errors.New("db down"))
+		assert.False(t, got.InvitationAccepted)
+		assert.Equal(t, "workspace", got.TeamID)
+		assert.Empty(t, f.audit.got)
+	})
 }

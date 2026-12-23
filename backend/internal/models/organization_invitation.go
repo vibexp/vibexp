@@ -25,3 +25,18 @@ type OrganizationTeamAssignment struct {
 	TeamID string         `json:"team_id"`
 	Role   TeamMemberRole `json:"role"`
 }
+
+// OrganizationInvitationAcceptance is what accepting an invitation changed.
+type OrganizationInvitationAcceptance struct {
+	// Teams are the assigned teams the person now belongs to, in the order they
+	// were assigned. A team deleted since the invitation was made is left out.
+	Teams []OrganizationInvitationTeam
+	// RoleChange is set when an existing member's organization role was raised.
+	RoleChange *OrganizationRoleChange
+}
+
+// OrganizationInvitationTeam is a team joined through an invitation.
+type OrganizationInvitationTeam struct {
+	ID   string
+	Name string
+}

@@ -601,7 +601,33 @@ func (b *BaseMockContainer) OrganizationMemberService() services.OrganizationMem
 }
 
 func (b *BaseMockContainer) OrganizationInvitationService() services.OrganizationInvitationServiceInterface {
-	return nil
+	return noOrganizationInvitations{}
+}
+
+// noOrganizationInvitations knows no link, so that the token endpoints go on to
+// team invitations. Its management methods are not implemented.
+type noOrganizationInvitations struct {
+	services.OrganizationInvitationServiceInterface
+}
+
+func (noOrganizationInvitations) View(context.Context, string) (*services.OrganizationInvitationDetails, error) {
+	return nil, services.ErrInvitationUnusable
+}
+
+func (noOrganizationInvitations) ListForInvitee(
+	context.Context, *models.User,
+) ([]services.OrganizationInvitationDetails, error) {
+	return nil, nil
+}
+
+func (noOrganizationInvitations) Accept(
+	context.Context, string, string,
+) (*services.OrganizationInvitationJoin, error) {
+	return nil, services.ErrInvitationUnusable
+}
+
+func (noOrganizationInvitations) Reject(context.Context, string, string) error {
+	return services.ErrInvitationUnusable
 }
 
 func (b *BaseMockContainer) TeamService() services.TeamServiceInterface {

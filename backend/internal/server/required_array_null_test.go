@@ -174,6 +174,7 @@ var adHocRequiredArrayAllowlist = map[string]string{
 	"Account":                               "generated strict-server type (internal/server/gen/account); handler builds identities via make(...,0) — account_handlers.go toGenAccount",
 	"NotificationListResponse":              "generated strict-server type (internal/server/gen); handler builds via make(...,0) — handlers_notifications.go toGenNotifications",
 	"Organization":                          "generated strict-server type (internal/server/gen/organizations); handler builds permissions via make(...,0) — handlers_organizations.go toGenOrganization",
+	"InvitationPreview":                     "generated strict-server type (internal/server/gen/invitationregistration); handler builds team_names from a non-nil slice — invitation_registration_handlers.go",
 	"OrganizationInvitation":                "generated strict-server type (internal/server/gen/organizations); handler builds its arrays via make(...,0) — handlers_organization_invitations.go",
 	"OrganizationInvitationListResponse":    "generated strict-server type (internal/server/gen/organizations); handler builds its arrays via make(...,0) — handlers_organization_invitations.go",
 	"CreateOrganizationInvitationsRequest":  "request body, never serialized by the backend",
