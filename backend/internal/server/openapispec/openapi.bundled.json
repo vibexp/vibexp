@@ -140,7 +140,7 @@
     },
     {
       "name": "Team Roles",
-      "description": "Team role management — change a member's role and transfer ownership.\nTagged separately from Teams because these operations are strict-server\ngenerated (one oapi-codegen package per domain), while the rest of the\nTeams domain is still hand-marshaled.\n"
+      "description": "Team role management — add members, change a member's role and transfer ownership.\nTagged separately from Teams because these operations are strict-server\ngenerated (one oapi-codegen package per domain), while the rest of the\nTeams domain is still hand-marshaled.\n"
     },
     {
       "name": "Notifications",
@@ -13634,6 +13634,116 @@
         },
         "tags": [
           "Teams"
+        ]
+      },
+      "post": {
+        "summary": "Add organization members to a team",
+        "description": "Adds one or more members of the team's organization to the team, with a team\nrole. Requires `member.add`: the team's owner and admins, and owners and\nadmins of its organization.\n\nThe people are in the team right away: there is no invitation to accept.\nEach of them gets an in-app notification, which is not emailed unless they\nturned that on. If anyone in the request cannot be added, nobody is.\n",
+        "operationId": "addTeamMembers",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Team identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddTeamMembersRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Members added",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddTeamMembersResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request body or role value, or someone is not a member of the organization",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — caller does not have `member.add`, or the team is a private workspace",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Team not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Someone is already a member of the team (code `RESOURCE_EXISTS`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Team Roles"
         ]
       }
     },
@@ -42898,7 +43008,7 @@
           },
           "permissions": {
             "type": "array",
-            "description": "Exactly what `role` permits the requesting user to do in this team, expanded server-side from the role matrix (epic #220). Clients MUST gate their UI on these strings rather than re-deriving them from `role` — the matrix lives on the server and may change without a client release.\nComputed at read time for the requesting user, alongside `role`, and always present (an empty array means the role grants nothing). The values are stable API surface: renaming one is a breaking change, and they are kept byte-identical to the `internal/authz` constants by a drift test. Meanings:\n* `team.update` — change team name, slug or description. * `team.delete` — delete the team (owner and manager only). * `team.transfer` — transfer ownership to another member (owner only). * `team.settings.update` — change team-level configuration, such as search ranking. * `member.invite` — invite new members. * `member.remove` — remove members from the team. * `member.role.update` — change a member's role. * `project.create` — create a project in the team. * `project.update` — update any project in the team. * `project.delete` — delete any project in the team. * `resource.create` — create a prompt, memory, artifact, blueprint or agent. * `resource.update.any` — update any resource, including other members'. * `resource.delete.own` — delete a resource the caller created. * `resource.delete.any` — delete a resource created by someone else. * `resource.unlock.any` — unlock a resource locked by someone else. * `feed.delete.any` — delete another member's feed post or reply (moderation).",
+            "description": "Exactly what `role` permits the requesting user to do in this team, expanded server-side from the role matrix (epic #220). Clients MUST gate their UI on these strings rather than re-deriving them from `role` — the matrix lives on the server and may change without a client release.\nComputed at read time for the requesting user, alongside `role`, and always present (an empty array means the role grants nothing). The values are stable API surface: renaming one is a breaking change, and they are kept byte-identical to the `internal/authz` constants by a drift test. Meanings:\n* `team.update` — change team name, slug or description. * `team.delete` — delete the team (owner and manager only). * `team.transfer` — transfer ownership to another member (owner only). * `team.settings.update` — change team-level configuration, such as search ranking. * `member.add` — add members of the organization to the team. * `member.invite` — invite new members by email (deprecated in favor of `member.add`). * `member.remove` — remove members from the team. * `member.role.update` — change a member's role. * `project.create` — create a project in the team. * `project.update` — update any project in the team. * `project.delete` — delete any project in the team. * `resource.create` — create a prompt, memory, artifact, blueprint or agent. * `resource.update.any` — update any resource, including other members'. * `resource.delete.own` — delete a resource the caller created. * `resource.delete.any` — delete a resource created by someone else. * `resource.unlock.any` — unlock a resource locked by someone else. * `feed.delete.any` — delete another member's feed post or reply (moderation).",
             "items": {
               "type": "string",
               "enum": [
@@ -42906,6 +43016,7 @@
                 "team.delete",
                 "team.transfer",
                 "team.settings.update",
+                "member.add",
                 "member.invite",
                 "member.remove",
                 "member.role.update",
@@ -43072,6 +43183,53 @@
           "name",
           "role",
           "joined_at"
+        ]
+      },
+      "AddTeamMembersRequest": {
+        "type": "object",
+        "description": "Request body for adding members of the organization to a team. Everyone in one\nrequest gets the same role; `owner` is not accepted, because ownership moves\nsolely through the transfer-ownership operation.\n",
+        "properties": {
+          "user_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "description": "User IDs of the organization members to add. Repeated IDs count once.",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": [
+              "3f1d9c2e-5b7a-4c1d-9e2f-0a1b2c3d4e5f"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "member",
+              "admin"
+            ],
+            "description": "The team role to give them",
+            "example": "member"
+          }
+        },
+        "required": [
+          "user_ids",
+          "role"
+        ]
+      },
+      "AddTeamMembersResponse": {
+        "type": "object",
+        "description": "The members that were added",
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeamMemberDetail"
+            }
+          }
+        },
+        "required": [
+          "members"
         ]
       },
       "UpdateTeamMemberRoleRequest": {

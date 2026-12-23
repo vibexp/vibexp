@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -17,9 +18,9 @@ import (
 )
 
 // teamRolesStrictServer implements teamrolesgen.StrictServerInterface (#222):
-// the two role-management operations (change a member's role, transfer
-// ownership) are served through oapi-codegen strict-server bindings generated
-// from openapi.yaml, so a spec/handler payload mismatch is a compile error.
+// adding members, changing a member's role and transferring ownership are served
+// through oapi-codegen strict-server bindings generated from openapi.yaml, so a
+// spec/handler payload mismatch is a compile error.
 //
 // They carry their own `Team Roles` tag and package rather than joining the
 // `Teams` tag, because include-tags is the unit of generation: tagging them
@@ -37,6 +38,38 @@ var _ teamrolesgen.StrictServerInterface = (*teamRolesStrictServer)(nil)
 // implements error). teamRolesResponseErrorHandler renders it as RFC 9457
 // application/problem+json — the typed gen.*JSONResponse error bodies would
 // write application/json, so they are deliberately bypassed (see #1768).
+
+// AddTeamMembers handles POST /api/v1/teams/{id}/members
+func (t *teamRolesStrictServer) AddTeamMembers(
+	ctx context.Context, request teamrolesgen.AddTeamMembersRequestObject,
+) (teamrolesgen.AddTeamMembersResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	teamID := request.Id.String()
+	if request.Body == nil {
+		return nil, apierrors.NewBadRequestError("Request body is required")
+	}
+
+	targets := make([]string, 0, len(request.Body.UserIds))
+	for _, id := range request.Body.UserIds {
+		targets = append(targets, id.String())
+	}
+	added, err := t.s.container.TeamService().AddTeamMembers(
+		ctx, userID, teamID, targets, models.TeamMemberRole(request.Body.Role),
+	)
+	if err != nil {
+		return nil, t.mapTeamRoleError(ctx, err, "AddTeamMembers", teamID)
+	}
+
+	members := make([]teamrolesgen.TeamMemberDetail, 0, len(added))
+	for _, member := range added {
+		members = append(members, toGenTeamMemberDetail(member))
+	}
+	return teamrolesgen.AddTeamMembers201JSONResponse{Members: members}, nil
+}
 
 // UpdateTeamMemberRole handles PATCH /api/v1/teams/{id}/members/{userId}/role
 func (t *teamRolesStrictServer) UpdateTeamMemberRole(
@@ -96,9 +129,8 @@ func (t *teamRolesStrictServer) TransferTeamOwnership(
 	return teamrolesgen.TransferTeamOwnership200JSONResponse{Team: genTeam}, nil
 }
 
-// mapTeamRoleError translates service errors into RFC 9457 responses. Both
-// operations share a vocabulary, so they share the mapping — every branch is
-// reachable from both.
+// mapTeamRoleError translates service errors into RFC 9457 responses. The
+// operations share a vocabulary, so they share the mapping.
 func (t *teamRolesStrictServer) mapTeamRoleError(
 	_ context.Context, err error, handler, teamID string,
 ) error {
@@ -109,6 +141,15 @@ func (t *teamRolesStrictServer) mapTeamRoleError(
 		return apierrors.NewForbiddenError("The team owner's role cannot be changed; transfer ownership instead")
 	case errors.Is(err, services.ErrInvalidMemberRole):
 		return apierrors.NewBadRequestError("Role must be either member or admin")
+	case errors.Is(err, services.ErrInvalidTeamMemberCount):
+		return apierrors.NewBadRequestError(
+			fmt.Sprintf("user_ids must name between 1 and %d users", services.MaxTeamMembersPerAdd))
+	case errors.Is(err, repositories.ErrOrganizationMemberNotFound):
+		return apierrors.NewBadRequestError(
+			"Only members of the organization can be added to the team. Nobody was added.")
+	case errors.Is(err, repositories.ErrTeamMemberExists):
+		return apierrors.NewResourceExistsError(
+			"team member", "At least one of these people is already in the team. Nobody was added.")
 	case errors.Is(err, services.ErrAlreadyTeamOwner):
 		return apierrors.NewBadRequestError("That user already owns this team")
 	case errors.Is(err, services.ErrTeamNotFound), errors.Is(err, repositories.ErrTeamNotFound):
@@ -117,11 +158,10 @@ func (t *teamRolesStrictServer) mapTeamRoleError(
 		return apierrors.NewResourceNotFoundError("team member", "User is not a member of this team")
 	}
 
-	// A personal workspace cannot be transferred; it is a typed error, not a
-	// sentinel.
+	// A typed error, not a sentinel.
 	var personal *services.PersonalWorkspaceError
 	if errors.As(err, &personal) {
-		return apierrors.NewForbiddenError("A personal workspace cannot be transferred")
+		return apierrors.NewForbiddenError("A private workspace cannot be shared or transferred")
 	}
 
 	t.s.logger.With(

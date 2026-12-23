@@ -33,6 +33,9 @@ type TeamService struct {
 	logger         *slog.Logger
 	// audit records team changes (#1515); nil records nothing.
 	audit audit.Recorder
+	// notifications tells people they were added to a team; nil tells nobody.
+	notifications   NotificationSender
+	frontendBaseURL string
 }
 
 // NewTeamService creates a new TeamService

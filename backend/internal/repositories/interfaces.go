@@ -139,9 +139,9 @@ var (
 	// ErrOrganizationInvitationNotPending is returned when the invitation was
 	// already accepted, rejected or revoked.
 	ErrOrganizationInvitationNotPending = errors.New("organization invitation is not pending")
-	// ErrTeamMemberExists is returned by TeamInvitationRepository.Accept when
-	// the user is already a member of the team. Nothing is written: the
-	// invitation stays pending.
+	// ErrTeamMemberExists is returned by TeamInvitationRepository.Accept and
+	// TeamMemberRepository.CreateAll when a user is already a member of the team.
+	// Nothing is written: an invitation stays pending.
 	ErrTeamMemberExists = errors.New("user is already a member of the team")
 
 	// ErrActivityNotFound is returned by ActivityRepository lookups/deletes when no
@@ -895,6 +895,11 @@ type TeamMemberRepository interface {
 	// ErrOrganizationMemberNotFound, writing nothing, when the user is not a
 	// member of the team's organization (or the team does not exist).
 	Create(ctx context.Context, member *models.TeamMember) error
+	// CreateAll adds all the members in one transaction and fills their ID,
+	// OrganizationID and timestamps. On an error nobody is added:
+	// ErrOrganizationMemberNotFound as for Create, ErrTeamMemberExists when
+	// someone is in the team already.
+	CreateAll(ctx context.Context, members []*models.TeamMember) error
 	GetByTeamAndUser(ctx context.Context, teamID, userID string) (*models.TeamMember, error)
 	GetByTeamID(ctx context.Context, teamID string) ([]models.TeamMember, error)
 	GetByUserID(ctx context.Context, userID string) ([]models.TeamMember, error)

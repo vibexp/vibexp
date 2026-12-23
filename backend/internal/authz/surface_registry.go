@@ -145,6 +145,7 @@ var operationSurfaces = map[string]Surface{
 	"POST /api/v1/teams/{id}/invitations":                                 SurfaceManagement,
 	"DELETE /api/v1/teams/{id}/invitations/{invitationId}":                SurfaceManagement,
 	"GET /api/v1/teams/{id}/members":                                      SurfaceManagement,
+	"POST /api/v1/teams/{id}/members":                                     SurfaceManagement,
 	"DELETE /api/v1/teams/{id}/members/{userId}":                          SurfaceManagement,
 	"PATCH /api/v1/teams/{id}/members/{userId}/role":                      SurfaceManagement,
 	"POST /api/v1/teams/{id}/transfer-ownership":                          SurfaceManagement,

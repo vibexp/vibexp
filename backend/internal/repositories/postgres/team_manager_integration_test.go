@@ -4,10 +4,14 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -19,9 +23,14 @@ import (
 )
 
 // managerAudit keeps the operations recorded, in order.
-type managerAudit struct{ operations []models.AuditOperation }
+type managerAudit struct {
+	mu         sync.Mutex
+	operations []models.AuditOperation
+}
 
 func (a *managerAudit) Record(_ context.Context, e audit.Event) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.operations = append(a.operations, e.Operation)
 }
 
@@ -196,4 +205,67 @@ func TestIntegrationTeamManager_JoiningMakesAnOrdinaryMember(t *testing.T) {
 	assert.Equal(t, []models.AuditOperation{
 		models.AuditOpTeamInviteSent, models.AuditOpTeamInviteAccepted,
 	}, f.audit.operations)
+}
+
+// TestIntegrationTeamManager_AddsOrganizationMembers covers staffing from the
+// directory by someone who is not in the team, and that it is all or nothing.
+func TestIntegrationTeamManager_AddsOrganizationMembers(t *testing.T) {
+	f := newManagedTeamFixture(t)
+	ctx := context.Background()
+	first, second, outsider := createOrgTestUser(t, "first"), createOrgTestUser(t, "second"), createOrgTestUser(t, "outsider")
+	_, err := integrationDB.ExecContext(ctx, `
+		UPDATE organization_members SET removed_at = NOW() WHERE organization_id = $1 AND user_id = $2`,
+		f.org.ID, outsider.ID)
+	require.NoError(t, err)
+	add := func(ids ...string) ([]models.TeamMemberDetail, error) {
+		return f.service.AddTeamMembers(ctx, f.admin.ID, f.team.ID, ids, models.TeamMemberRoleAdmin)
+	}
+
+	_, err = add(first.ID, outsider.ID)
+	require.ErrorIs(t, err, repositories.ErrOrganizationMemberNotFound)
+	_, err = add(first.ID, f.teammate.ID)
+	require.ErrorIs(t, err, repositories.ErrTeamMemberExists)
+	assert.Equal(t, services.TeamAccessNone, f.level(t, first.ID, f.team.ID).Level, "nobody is added on an error")
+	assert.Empty(t, f.audit.operations)
+
+	added, err := add(first.ID, second.ID)
+	require.NoError(t, err)
+	require.Len(t, added, 2)
+	assert.Equal(t, first.Email, added[0].Email)
+	assert.Equal(t, models.TeamMemberRoleAdmin, f.level(t, second.ID, f.team.ID).Role)
+	assert.Equal(t, []models.AuditOperation{
+		models.AuditOpTeamMemberAdded, models.AuditOpTeamMemberAdded,
+	}, f.audit.operations)
+}
+
+// TestIntegrationTeamMembers_OverlappingAddsDoNotDeadlock adds the same people
+// twice at once, in opposite orders.
+func TestIntegrationTeamMembers_OverlappingAddsDoNotDeadlock(t *testing.T) {
+	f := newManagedTeamFixture(t)
+	ctx := context.Background()
+	ids := make([]string, 0, 10)
+	for i := range 10 {
+		ids = append(ids, createOrgTestUser(t, fmt.Sprintf("overlap-%d", i)).ID)
+	}
+	reversed := slices.Clone(ids)
+	slices.Reverse(reversed)
+
+	for range 20 {
+		results := make(chan error, 2)
+		for _, order := range [][]string{ids, reversed} {
+			go func() {
+				_, err := f.service.AddTeamMembers(ctx, f.admin.ID, f.team.ID, order, models.TeamMemberRoleMember)
+				results <- err
+			}()
+		}
+		first, second := <-results, <-results
+		if first == nil {
+			first, second = second, first
+		}
+		require.NoError(t, second, "one of them wins")
+		require.ErrorIs(t, first, repositories.ErrTeamMemberExists)
+		_, err := integrationDB.ExecContext(ctx,
+			"DELETE FROM team_members WHERE team_id = $1 AND user_id = ANY($2)", f.team.ID, pq.Array(ids))
+		require.NoError(t, err)
+	}
 }

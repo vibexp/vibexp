@@ -21,9 +21,28 @@ const (
 	CookieAuthScopes cookieAuthContextKey = "CookieAuth.Scopes"
 )
 
+// Defines values for AddTeamMembersRequestRole.
+const (
+	AddTeamMembersRequestRoleAdmin  AddTeamMembersRequestRole = "admin"
+	AddTeamMembersRequestRoleMember AddTeamMembersRequestRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the AddTeamMembersRequestRole enum.
+func (e AddTeamMembersRequestRole) Valid() bool {
+	switch e {
+	case AddTeamMembersRequestRoleAdmin:
+		return true
+	case AddTeamMembersRequestRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TeamPermissions.
 const (
 	FeedDeleteAny      TeamPermissions = "feed.delete.any"
+	MemberAdd          TeamPermissions = "member.add"
 	MemberInvite       TeamPermissions = "member.invite"
 	MemberRemove       TeamPermissions = "member.remove"
 	MemberRoleUpdate   TeamPermissions = "member.role.update"
@@ -45,6 +64,8 @@ const (
 func (e TeamPermissions) Valid() bool {
 	switch e {
 	case FeedDeleteAny:
+		return true
+	case MemberAdd:
 		return true
 	case MemberInvite:
 		return true
@@ -122,20 +143,39 @@ func (e TeamMemberDetailRole) Valid() bool {
 
 // Defines values for UpdateTeamMemberRoleRequestRole.
 const (
-	UpdateTeamMemberRoleRequestRoleAdmin  UpdateTeamMemberRoleRequestRole = "admin"
-	UpdateTeamMemberRoleRequestRoleMember UpdateTeamMemberRoleRequestRole = "member"
+	Admin  UpdateTeamMemberRoleRequestRole = "admin"
+	Member UpdateTeamMemberRoleRequestRole = "member"
 )
 
 // Valid indicates whether the value is a known member of the UpdateTeamMemberRoleRequestRole enum.
 func (e UpdateTeamMemberRoleRequestRole) Valid() bool {
 	switch e {
-	case UpdateTeamMemberRoleRequestRoleAdmin:
+	case Admin:
 		return true
-	case UpdateTeamMemberRoleRequestRoleMember:
+	case Member:
 		return true
 	default:
 		return false
 	}
+}
+
+// AddTeamMembersRequest Request body for adding members of the organization to a team. Everyone in one
+// request gets the same role; `owner` is not accepted, because ownership moves
+// solely through the transfer-ownership operation.
+type AddTeamMembersRequest struct {
+	// Role The team role to give them
+	Role AddTeamMembersRequestRole `json:"role"`
+
+	// UserIds User IDs of the organization members to add. Repeated IDs count once.
+	UserIds []openapi_types.UUID `json:"user_ids"`
+}
+
+// AddTeamMembersRequestRole The team role to give them
+type AddTeamMembersRequestRole string
+
+// AddTeamMembersResponse The members that were added
+type AddTeamMembersResponse struct {
+	Members []TeamMemberDetail `json:"members"`
 }
 
 // ErrorResponse RFC 9457 Problem Details for HTTP APIs
@@ -189,7 +229,7 @@ type Team struct {
 
 	// Permissions Exactly what `role` permits the requesting user to do in this team, expanded server-side from the role matrix (epic #220). Clients MUST gate their UI on these strings rather than re-deriving them from `role` — the matrix lives on the server and may change without a client release.
 	// Computed at read time for the requesting user, alongside `role`, and always present (an empty array means the role grants nothing). The values are stable API surface: renaming one is a breaking change, and they are kept byte-identical to the `internal/authz` constants by a drift test. Meanings:
-	// * `team.update` — change team name, slug or description. * `team.delete` — delete the team (owner and manager only). * `team.transfer` — transfer ownership to another member (owner only). * `team.settings.update` — change team-level configuration, such as search ranking. * `member.invite` — invite new members. * `member.remove` — remove members from the team. * `member.role.update` — change a member's role. * `project.create` — create a project in the team. * `project.update` — update any project in the team. * `project.delete` — delete any project in the team. * `resource.create` — create a prompt, memory, artifact, blueprint or agent. * `resource.update.any` — update any resource, including other members'. * `resource.delete.own` — delete a resource the caller created. * `resource.delete.any` — delete a resource created by someone else. * `resource.unlock.any` — unlock a resource locked by someone else. * `feed.delete.any` — delete another member's feed post or reply (moderation).
+	// * `team.update` — change team name, slug or description. * `team.delete` — delete the team (owner and manager only). * `team.transfer` — transfer ownership to another member (owner only). * `team.settings.update` — change team-level configuration, such as search ranking. * `member.add` — add members of the organization to the team. * `member.invite` — invite new members by email (deprecated in favor of `member.add`). * `member.remove` — remove members from the team. * `member.role.update` — change a member's role. * `project.create` — create a project in the team. * `project.update` — update any project in the team. * `project.delete` — delete any project in the team. * `resource.create` — create a prompt, memory, artifact, blueprint or agent. * `resource.update.any` — update any resource, including other members'. * `resource.delete.own` — delete a resource the caller created. * `resource.delete.any` — delete a resource created by someone else. * `resource.unlock.any` — unlock a resource locked by someone else. * `feed.delete.any` — delete another member's feed post or reply (moderation).
 	Permissions []TeamPermissions `json:"permissions"`
 
 	// Role The requesting user's role in this team: owner, admin, or member; or manager for an organization owner or admin who is not in the team, who may run the team but not see its content. Populated at runtime on every response that carries a team, including create (where the caller is by definition the owner). Not an enum constraint: older responses may still carry an empty string.
@@ -279,6 +319,9 @@ type bearerAuthContextKey string
 // cookieAuthContextKey is the context key for CookieAuth security scheme
 type cookieAuthContextKey string
 
+// AddTeamMembersJSONRequestBody defines body for AddTeamMembers for application/json ContentType.
+type AddTeamMembersJSONRequestBody = AddTeamMembersRequest
+
 // UpdateTeamMemberRoleJSONRequestBody defines body for UpdateTeamMemberRole for application/json ContentType.
 type UpdateTeamMemberRoleJSONRequestBody = UpdateTeamMemberRoleRequest
 
@@ -287,6 +330,9 @@ type TransferTeamOwnershipJSONRequestBody = TransferTeamOwnershipRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// Add organization members to a team
+	// (POST /api/v1/teams/{id}/members)
+	AddTeamMembers(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// Change a team member's role
 	// (PATCH /api/v1/teams/{id}/members/{userId}/role)
 	UpdateTeamMemberRole(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, userId string)
@@ -298,6 +344,12 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 
 type Unimplemented struct{}
+
+// Add organization members to a team
+// (POST /api/v1/teams/{id}/members)
+func (_ Unimplemented) AddTeamMembers(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // Change a team member's role
 // (PATCH /api/v1/teams/{id}/members/{userId}/role)
@@ -319,6 +371,40 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// AddTeamMembers operation middleware
+func (siw *ServerInterfaceWrapper) AddTeamMembers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddTeamMembers(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // UpdateTeamMemberRole operation middleware
 func (siw *ServerInterfaceWrapper) UpdateTeamMemberRole(w http.ResponseWriter, r *http.Request) {
@@ -511,6 +597,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	}
 
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/teams/{id}/members", wrapper.AddTeamMembers)
+	})
+	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/teams/{id}/members/{userId}/role", wrapper.UpdateTeamMemberRole)
 	})
 	r.Group(func(r chi.Router) {
@@ -518,6 +607,113 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 
 	return r
+}
+
+type AddTeamMembersRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *AddTeamMembersJSONRequestBody
+}
+
+type AddTeamMembersResponseObject interface {
+	VisitAddTeamMembersResponse(w http.ResponseWriter) error
+}
+
+type AddTeamMembers201JSONResponse AddTeamMembersResponse
+
+func (response AddTeamMembers201JSONResponse) VisitAddTeamMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddTeamMembers400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response AddTeamMembers400ApplicationProblemPlusJSONResponse) VisitAddTeamMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddTeamMembers401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response AddTeamMembers401ApplicationProblemPlusJSONResponse) VisitAddTeamMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddTeamMembers403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response AddTeamMembers403ApplicationProblemPlusJSONResponse) VisitAddTeamMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddTeamMembers404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response AddTeamMembers404ApplicationProblemPlusJSONResponse) VisitAddTeamMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddTeamMembers409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response AddTeamMembers409ApplicationProblemPlusJSONResponse) VisitAddTeamMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddTeamMembers500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response AddTeamMembers500ApplicationProblemPlusJSONResponse) VisitAddTeamMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type UpdateTeamMemberRoleRequestObject struct {
@@ -709,6 +905,9 @@ func (response TransferTeamOwnership500ApplicationProblemPlusJSONResponse) Visit
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// Add organization members to a team
+	// (POST /api/v1/teams/{id}/members)
+	AddTeamMembers(ctx context.Context, request AddTeamMembersRequestObject) (AddTeamMembersResponseObject, error)
 	// Change a team member's role
 	// (PATCH /api/v1/teams/{id}/members/{userId}/role)
 	UpdateTeamMemberRole(ctx context.Context, request UpdateTeamMemberRoleRequestObject) (UpdateTeamMemberRoleResponseObject, error)
@@ -744,6 +943,39 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// AddTeamMembers operation middleware
+func (sh *strictHandler) AddTeamMembers(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AddTeamMembersRequestObject
+
+	request.Id = id
+
+	var body AddTeamMembersJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AddTeamMembers(ctx, request.(AddTeamMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddTeamMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddTeamMembersResponseObject); ok {
+		if err := validResponse.VisitAddTeamMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // UpdateTeamMemberRole operation middleware

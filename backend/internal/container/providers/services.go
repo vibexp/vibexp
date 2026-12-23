@@ -1408,9 +1408,12 @@ func ProvideTeamService(
 	logger *slog.Logger,
 	commentRepo repositories.CommentRepository,
 	recorder audit.Recorder,
+	notifSvc notificationsvc.NotificationServiceInterface,
+	cfg *config.Config,
 ) services.TeamServiceInterface {
 	return services.NewTeamService(orgRepo, teamRepo, teamMemberRepo, userRepo, authzService, logger, commentRepo,
-		services.WithTeamAuditRecorder(recorder))
+		services.WithTeamAuditRecorder(recorder),
+		services.WithTeamNotifications(notifSvc, cfg.Frontend.BaseURL))
 }
 
 // ProvideOrganizationInvitationService creates the service behind organization

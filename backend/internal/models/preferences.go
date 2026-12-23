@@ -59,6 +59,9 @@ type PreferencesResponse struct {
 	UpdatedAt   time.Time   `json:"updated_at"`
 }
 
+// NotificationTypeTeamMembershipCreated tells someone they were added to a team.
+const NotificationTypeTeamMembershipCreated = "team.membership.created"
+
 // DefaultNotificationPreferences returns sensible default notification preferences
 func DefaultNotificationPreferences() NotificationPreferences {
 	return NotificationPreferences{
@@ -78,6 +81,10 @@ func DefaultNotificationPreferences() NotificationPreferences {
 			"team.invitation": {
 				InApp: true,
 				Email: "instant",
+			},
+			NotificationTypeTeamMembershipCreated: {
+				InApp: true,
+				Email: "none",
 			},
 		},
 	}

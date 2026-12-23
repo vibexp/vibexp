@@ -352,3 +352,13 @@ func minimalToolArguments(t *testing.T, tool *mcp.Tool) map[string]any {
 	args["team_id"] = testTeamUUID
 	return args
 }
+
+// TestTeamMembersPath_ServesBothRouters covers one path split over two routers:
+// GET is in setupTeamsRoutes and POST in setupTeamRolesRoutes.
+func TestTeamMembersPath_ServesBothRouters(t *testing.T) {
+	srv := newManagedTeamServer(t, managedTeamAccess(t, models.OrganizationRoleOwner, sharedTeam()))
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		got := requestTeamPath(t, srv, method, "/api/v1/teams/"+testTeamUUID+"/members")
+		assert.NotContains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, got.status, method)
+	}
+}

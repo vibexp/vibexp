@@ -359,7 +359,15 @@ func (s *NotificationService) RunRetentionJob(ctx context.Context) error {
 
 // modelToDomain converts a models.Notification to the domain Notification type
 func modelToDomain(n *models.Notification) *Notification {
+	var entityRef map[string]interface{}
+	if len(n.EntityRef) > 0 {
+		// Optional metadata: one that is not an object is left out.
+		if err := json.Unmarshal(n.EntityRef, &entityRef); err != nil {
+			entityRef = nil
+		}
+	}
 	return &Notification{
+		EntityRef:       entityRef,
 		ID:              n.ID,
 		RecipientUserID: n.RecipientUserID,
 		TeamID:          n.TeamID,

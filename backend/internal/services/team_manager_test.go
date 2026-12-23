@@ -187,7 +187,7 @@ func TestTeamService_ManagerSeesTheTeamWithTheirPermissions(t *testing.T) {
 	assert.Equal(t, "manager", team.Role)
 	assert.Equal(t, []string{
 		"team.update", "team.delete", "team.settings.update",
-		"member.invite", "member.remove", "member.role.update",
+		"member.add", "member.invite", "member.remove", "member.role.update",
 	}, []string(team.Permissions))
 }
 

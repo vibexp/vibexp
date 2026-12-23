@@ -31,6 +31,8 @@ import (
 //	| Unlock a resource locked by someone else |  yes  |  yes  |   no   |
 //	| Feed posts/replies: delete anyone's      |  yes  |  yes  |   no   |
 //
+// Adding organization members to the team (#1745) is granted like inviting.
+//
 // The manager column was added by #1744: every action on the team itself except
 // transferring it, and nothing on what the team wrote.
 var matrixSpec = []struct {
@@ -45,6 +47,7 @@ var matrixSpec = []struct {
 	{TeamDelete, true, false, false, true},
 	{OwnershipTransfer, true, false, false, false},
 	{TeamSettingsUpdate, true, true, false, true},
+	{MemberAdd, true, true, false, true},
 	{MemberInvite, true, true, false, true},
 	{MemberRemove, true, true, false, true},
 	{MemberRoleUpdate, true, true, false, true},
@@ -109,7 +112,7 @@ func TestRolePermissions_MatchesMatrixAndIsOrdered(t *testing.T) {
 			role: models.TeamMemberRoleOwner,
 			want: []Permission{
 				TeamUpdate, TeamDelete, OwnershipTransfer, TeamSettingsUpdate,
-				MemberInvite, MemberRemove, MemberRoleUpdate,
+				MemberAdd, MemberInvite, MemberRemove, MemberRoleUpdate,
 				ProjectCreate, ProjectUpdate, ProjectDelete,
 				ResourceCreate, ResourceUpdateAny, ResourceDeleteOwn, ResourceDeleteAny,
 				ResourceUnlockAny, FeedItemDeleteAny,
@@ -119,7 +122,7 @@ func TestRolePermissions_MatchesMatrixAndIsOrdered(t *testing.T) {
 			role: models.TeamMemberRoleAdmin,
 			want: []Permission{
 				TeamUpdate, TeamSettingsUpdate,
-				MemberInvite, MemberRemove, MemberRoleUpdate,
+				MemberAdd, MemberInvite, MemberRemove, MemberRoleUpdate,
 				ProjectCreate, ProjectUpdate, ProjectDelete,
 				ResourceCreate, ResourceUpdateAny, ResourceDeleteOwn, ResourceDeleteAny,
 				ResourceUnlockAny, FeedItemDeleteAny,
@@ -134,7 +137,8 @@ func TestRolePermissions_MatchesMatrixAndIsOrdered(t *testing.T) {
 		{
 			role: RoleManager,
 			want: []Permission{
-				TeamUpdate, TeamDelete, TeamSettingsUpdate, MemberInvite, MemberRemove, MemberRoleUpdate,
+				TeamUpdate, TeamDelete, TeamSettingsUpdate,
+				MemberAdd, MemberInvite, MemberRemove, MemberRoleUpdate,
 			},
 		},
 	}

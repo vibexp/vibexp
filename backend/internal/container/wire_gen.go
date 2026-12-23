@@ -128,7 +128,19 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	teamAccessResolver := providers.ProvideTeamAccessResolver(teamMemberRepository, teamRepository, organizationRepository)
 	authorizationServiceInterface := providers.ProvideAuthorizationService(teamAccessResolver, logger, recorder)
 	commentRepository := providers.ProvideCommentRepository(db)
-	teamServiceInterface := providers.ProvideTeamService(organizationRepository, teamRepository, teamMemberRepository, userRepository, authorizationServiceInterface, logger, commentRepository, recorder)
+	emailServiceInterface := providers.ProvideEmailService(emailSenderResolver, instanceSiteInfoService, cfg)
+	notificationServiceDeps := providers.NotificationServiceDeps{
+		NotifRepo:    notificationRepository,
+		DeliveryRepo: notificationDeliveryRepository,
+		PrefRepo:     userPreferencesRepository,
+		UserRepo:     userRepository,
+		DigestRepo:   notificationDigestQueueRepository,
+		EmailSvc:     emailServiceInterface,
+		AppMetrics:   metrics,
+		Logger:       logger,
+	}
+	notificationService := providers.ProvideNotificationService(notificationServiceDeps)
+	teamServiceInterface := providers.ProvideTeamService(organizationRepository, teamRepository, teamMemberRepository, userRepository, authorizationServiceInterface, logger, commentRepository, recorder, notificationService, cfg)
 	contentVersionRepository := providers.ProvideContentVersionRepository(db)
 	contentVersionServiceInterface := providers.ProvideContentVersionService(contentVersionRepository, userRepository, cfg, logger)
 	relationRepository := providers.ProvideRelationRepository(db)
@@ -208,7 +220,6 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	modelProviderServiceInterface := providers.ProvideModelProviderService(modelProviderRepository, encryptionServiceInterface, cfg, authorizationServiceInterface, teamSettingsAuditServiceInterface, recorder)
 	gitHubAppClientResolver := providers.ProvideGitHubAppClientResolver(gitHubAppConfigRepository, encryptionServiceInterface, logger)
 	gitHubAppConfigServiceInterface := providers.ProvideGitHubAppConfigService(gitHubAppConfigRepository, encryptionServiceInterface, cfg, authorizationServiceInterface, gitHubAppClientResolver, recorder)
-	emailServiceInterface := providers.ProvideEmailService(emailSenderResolver, instanceSiteInfoService, cfg)
 	activityServiceDeps := providers.ActivityServiceDeps{
 		Repo:          activityRepository,
 		ProjectRepo:   projectRepository,
@@ -357,17 +368,6 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	commentServiceInterface := providers.ProvideCommentService(commentRepository, teamServiceInterface, authorizationServiceInterface, logger)
 	relationServiceInterface := providers.ProvideRelationService(relationRepository, teamServiceInterface, authorizationServiceInterface, logger)
 	relationSeedServiceInterface := providers.ProvideRelationSeedService(relationRepository, relationServiceInterface, logger)
-	notificationServiceDeps := providers.NotificationServiceDeps{
-		NotifRepo:    notificationRepository,
-		DeliveryRepo: notificationDeliveryRepository,
-		PrefRepo:     userPreferencesRepository,
-		UserRepo:     userRepository,
-		DigestRepo:   notificationDigestQueueRepository,
-		EmailSvc:     emailServiceInterface,
-		AppMetrics:   metrics,
-		Logger:       logger,
-	}
-	notificationService := providers.ProvideNotificationService(notificationServiceDeps)
 	digestRunnerDeps := providers.DigestRunnerDeps{
 		Cfg:        cfg,
 		SiteInfo:   instanceSiteInfoService,

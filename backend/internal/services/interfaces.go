@@ -700,6 +700,14 @@ type TeamServiceInterface interface {
 	ListTeams(ctx context.Context, userID string, page, pageSize int) (*models.TeamListResponse, error)
 	IsUserMemberOfTeam(ctx context.Context, userID, teamID string) (bool, error)
 	GetTeamMembers(ctx context.Context, userID, teamID string, page, pageSize int) (*models.TeamMembersListResponse, error)
+	// AddTeamMembers adds members of the team's organization to the team, as
+	// member or admin, and notifies them. Either all of them are added or nobody:
+	// repositories.ErrOrganizationMemberNotFound when someone is not in the
+	// organization, repositories.ErrTeamMemberExists when someone is in the team
+	// already. Private workspaces are refused.
+	AddTeamMembers(
+		ctx context.Context, userID, teamID string, targetUserIDs []string, role models.TeamMemberRole,
+	) ([]models.TeamMemberDetail, error)
 	RemoveTeamMember(ctx context.Context, userID, teamID, memberUserID string) error
 	// UpdateMemberRole changes targetUserID's role between member and admin.
 	// Admin+; the team owner's role cannot be changed and owner cannot be

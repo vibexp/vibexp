@@ -69,6 +69,53 @@ func (_c *MockTeamMemberRepository_Create_Call) RunAndReturn(run func(context.Co
 	return _c
 }
 
+// CreateAll provides a mock function with given fields: ctx, members
+func (_m *MockTeamMemberRepository) CreateAll(ctx context.Context, members []*models.TeamMember) error {
+	ret := _m.Called(ctx, members)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateAll")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, []*models.TeamMember) error); ok {
+		r0 = rf(ctx, members)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockTeamMemberRepository_CreateAll_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateAll'
+type MockTeamMemberRepository_CreateAll_Call struct {
+	*mock.Call
+}
+
+// CreateAll is a helper method to define mock.On call
+//   - ctx context.Context
+//   - members []*models.TeamMember
+func (_e *MockTeamMemberRepository_Expecter) CreateAll(ctx interface{}, members interface{}) *MockTeamMemberRepository_CreateAll_Call {
+	return &MockTeamMemberRepository_CreateAll_Call{Call: _e.mock.On("CreateAll", ctx, members)}
+}
+
+func (_c *MockTeamMemberRepository_CreateAll_Call) Run(run func(ctx context.Context, members []*models.TeamMember)) *MockTeamMemberRepository_CreateAll_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].([]*models.TeamMember))
+	})
+	return _c
+}
+
+func (_c *MockTeamMemberRepository_CreateAll_Call) Return(_a0 error) *MockTeamMemberRepository_CreateAll_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockTeamMemberRepository_CreateAll_Call) RunAndReturn(run func(context.Context, []*models.TeamMember) error) *MockTeamMemberRepository_CreateAll_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Delete provides a mock function with given fields: ctx, teamID, userID
 func (_m *MockTeamMemberRepository) Delete(ctx context.Context, teamID string, userID string) error {
 	ret := _m.Called(ctx, teamID, userID)

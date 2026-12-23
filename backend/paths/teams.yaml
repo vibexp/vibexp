@@ -329,6 +329,80 @@ api-v1-teams-id-members:
     tags:
       - Teams
 
+  post:
+    summary: Add organization members to a team
+    description: |
+      Adds one or more members of the team's organization to the team, with a team
+      role. Requires `member.add`: the team's owner and admins, and owners and
+      admins of its organization.
+
+      The people are in the team right away: there is no invitation to accept.
+      Each of them gets an in-app notification, which is not emailed unless they
+      turned that on. If anyone in the request cannot be added, nobody is.
+    operationId: addTeamMembers
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Team identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/AddTeamMembersRequest'
+    responses:
+      '201':
+        description: Members added
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AddTeamMembersResponse'
+      '400':
+        description: Invalid request body or role value, or someone is not a member of the organization
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: Forbidden — caller does not have `member.add`, or the team is a private workspace
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Team not found
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Someone is already a member of the team (code `RESOURCE_EXISTS`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Team Roles
+
 api-v1-teams-id-members-userId:
   delete:
     summary: Remove a team member

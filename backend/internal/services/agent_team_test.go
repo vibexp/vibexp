@@ -122,6 +122,12 @@ func (m *MockTeamService) GetTeamMembers(
 	return args.Get(0).(*models.TeamMembersListResponse), args.Error(1)
 }
 
+func (m *MockTeamService) AddTeamMembers(
+	_ context.Context, _, _ string, _ []string, _ models.TeamMemberRole,
+) ([]models.TeamMemberDetail, error) {
+	panic("not used by these tests")
+}
+
 func (m *MockTeamService) RemoveTeamMember(ctx context.Context, userID, teamID, memberUserID string) error {
 	args := m.Called(ctx, userID, teamID, memberUserID)
 	return args.Error(0)

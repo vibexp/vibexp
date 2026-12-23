@@ -17,9 +17,10 @@ func TestDefaultNotificationPreferences_SurvivingChannels(t *testing.T) {
 	assert.True(t, defaults.Channels.Email, "email notifications must default on")
 
 	expectedEmail := map[string]string{
-		"feed.item.created":  "digest",
-		"feed.reply.created": "instant",
-		"team.invitation":    "instant",
+		"feed.item.created":                   "digest",
+		"feed.reply.created":                  "instant",
+		"team.invitation":                     "instant",
+		NotificationTypeTeamMembershipCreated: "none",
 	}
 	require.Len(t, defaults.Types, len(expectedEmail))
 

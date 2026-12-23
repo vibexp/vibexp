@@ -24,6 +24,68 @@ func (_m *MockTeamServiceInterface) EXPECT() *MockTeamServiceInterface_Expecter 
 	return &MockTeamServiceInterface_Expecter{mock: &_m.Mock}
 }
 
+// AddTeamMembers provides a mock function with given fields: ctx, userID, teamID, targetUserIDs, role
+func (_m *MockTeamServiceInterface) AddTeamMembers(ctx context.Context, userID string, teamID string, targetUserIDs []string, role models.TeamMemberRole) ([]models.TeamMemberDetail, error) {
+	ret := _m.Called(ctx, userID, teamID, targetUserIDs, role)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AddTeamMembers")
+	}
+
+	var r0 []models.TeamMemberDetail
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, []string, models.TeamMemberRole) ([]models.TeamMemberDetail, error)); ok {
+		return rf(ctx, userID, teamID, targetUserIDs, role)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, []string, models.TeamMemberRole) []models.TeamMemberDetail); ok {
+		r0 = rf(ctx, userID, teamID, targetUserIDs, role)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.TeamMemberDetail)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, []string, models.TeamMemberRole) error); ok {
+		r1 = rf(ctx, userID, teamID, targetUserIDs, role)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockTeamServiceInterface_AddTeamMembers_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AddTeamMembers'
+type MockTeamServiceInterface_AddTeamMembers_Call struct {
+	*mock.Call
+}
+
+// AddTeamMembers is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - teamID string
+//   - targetUserIDs []string
+//   - role models.TeamMemberRole
+func (_e *MockTeamServiceInterface_Expecter) AddTeamMembers(ctx interface{}, userID interface{}, teamID interface{}, targetUserIDs interface{}, role interface{}) *MockTeamServiceInterface_AddTeamMembers_Call {
+	return &MockTeamServiceInterface_AddTeamMembers_Call{Call: _e.mock.On("AddTeamMembers", ctx, userID, teamID, targetUserIDs, role)}
+}
+
+func (_c *MockTeamServiceInterface_AddTeamMembers_Call) Run(run func(ctx context.Context, userID string, teamID string, targetUserIDs []string, role models.TeamMemberRole)) *MockTeamServiceInterface_AddTeamMembers_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].([]string), args[4].(models.TeamMemberRole))
+	})
+	return _c
+}
+
+func (_c *MockTeamServiceInterface_AddTeamMembers_Call) Return(_a0 []models.TeamMemberDetail, _a1 error) *MockTeamServiceInterface_AddTeamMembers_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockTeamServiceInterface_AddTeamMembers_Call) RunAndReturn(run func(context.Context, string, string, []string, models.TeamMemberRole) ([]models.TeamMemberDetail, error)) *MockTeamServiceInterface_AddTeamMembers_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateDefaultTeam provides a mock function with given fields: ctx, userID
 func (_m *MockTeamServiceInterface) CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error) {
 	ret := _m.Called(ctx, userID)
