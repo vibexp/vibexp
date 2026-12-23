@@ -733,14 +733,14 @@ referenced here have since been consolidated as noted above.
 2. View default Personal Workspace
 3. Create new team with name and description
 4. View team details
-5. Invite team members (enter email)
+5. Add organization members to the team
 6. Switch between teams using team switcher
 7. Create resources in team context (prompts, artifacts)
 8. Verify team resources are isolated
 9. Manage team members and roles
 10. Leave or delete team
 
-**Test Coverage**: 21 test cases
+**Test Coverage**: 20 test cases
 
 **Key Validations**:
 
@@ -753,9 +753,8 @@ referenced here have since been consolidated as noted above.
 - Team details viewing
 - Team member count display
 - Team owner badge display
-- Invite Members button
-- Invite dialog with email input
-- Email validation for invitations
+- Add Members button
+- Add members dialog (directory search, no email field)
 - Team switcher in header
 - Current team display in switcher
 - Team context switching

@@ -37,12 +37,9 @@ export type TeamMembersResponse = Omit<
   'members'
 > & { members?: TeamMember[] }
 export type TeamStats = components['schemas']['TeamStatsResponse']
-// `role` stays optional — the service injects a default ('member'); the
-// generated SendInvitationsRequest marks it required.
-export type InviteTeamMembersRequest = Omit<
-  components['schemas']['SendInvitationsRequest'],
-  'role'
-> & { role?: 'member' | 'admin' }
+/** The team roles `addTeamMembers` accepts; ownership only moves by transfer. */
+export type AddTeamMemberRole =
+  components['schemas']['AddTeamMembersRequest']['role']
 // The generated InvitationResponse marks every field optional (Go omitempty),
 // but the get/list invitation endpoints always populate the invitation's
 // identity + lifecycle fields (as the previous hand-written type asserted), so
@@ -138,20 +135,21 @@ class TeamService {
   }
 
   /**
-   * Invite members to a team. The endpoint returns the created invitations as a
-   * raw array (`InvitationResponse[]`); the backend populates the identity /
-   * lifecycle fields the domain TeamInvitation requires.
+   * Add members of the team's organization straight into the team (#1745),
+   * everyone with the same role. Returns the members that were added.
    */
-  async inviteMembers(
+  async addMembers(
     teamId: string,
-    request: InviteTeamMembersRequest
-  ): Promise<TeamInvitation[]> {
-    return (await unwrap(
-      generatedClient.POST('/api/v1/teams/{id}/invitations', {
+    userIds: string[],
+    role: AddTeamMemberRole
+  ): Promise<TeamMember[]> {
+    const response = await unwrap(
+      generatedClient.POST('/api/v1/teams/{id}/members', {
         params: { path: { id: teamId } },
-        body: { ...request, role: request.role ?? 'member' },
+        body: { user_ids: userIds, role },
       })
-    )) as TeamInvitation[]
+    )
+    return response.members
   }
 
   /**

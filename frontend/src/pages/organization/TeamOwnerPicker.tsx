@@ -1,5 +1,5 @@
 import { Check, ChevronsUpDown, Loader2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -16,9 +16,8 @@ import {
 import { cn } from '@/lib/utils'
 
 import type { OrganizationMember } from './organizationMembersService'
-import { organizationTeamsService } from './organizationTeamsService'
+import { useOrganizationMemberSearch } from './useOrganizationMemberSearch'
 
-const SEARCH_DEBOUNCE_MS = 300
 /** The item value for the caller; never a real id (those are uuids). */
 const CALLER_VALUE = '__caller__'
 
@@ -51,37 +50,12 @@ export function TeamOwnerPicker({
 }: Readonly<TeamOwnerPickerProps>) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [members, setMembers] = useState<OrganizationMember[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState(false)
-
-  useEffect(() => {
-    if (!open) return
-    let cancelled = false
-    setLoading(true)
-    const timer = setTimeout(() => {
-      organizationTeamsService
-        .searchMembers(organizationId, query.trim())
-        .then(result => {
-          if (cancelled) return
-          setMembers(result.filter(m => m.user_id !== currentUserId))
-          setError(false)
-        })
-        .catch((err: unknown) => {
-          if (cancelled) return
-          console.error('Failed to search the organization members:', err)
-          setMembers([])
-          setError(true)
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false)
-        })
-    }, SEARCH_DEBOUNCE_MS)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [open, query, organizationId, currentUserId])
+  const {
+    members: found,
+    loading,
+    failed: error,
+  } = useOrganizationMemberSearch({ organizationId, query, enabled: open })
+  const members = found.filter(m => m.user_id !== currentUserId)
 
   const select = (member: OrganizationMember | null) => {
     onChange(member)

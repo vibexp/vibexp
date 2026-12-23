@@ -1,9 +1,10 @@
 import {
   ChevronLeft,
   Crown,
-  Plus,
+  Loader2,
   SlidersHorizontal,
   Trash2,
+  UserPlus,
 } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -21,9 +22,9 @@ import { toast } from '@/lib/toast'
 import type { Team, TeamMember } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
 
+import { AddTeamMembersModal } from './AddTeamMembersModal'
 import { DeleteTeamModal } from './DeleteTeamModal'
 import { EditTeamModal } from './EditTeamModal'
-import { InviteTeamMembersModal } from './InviteTeamMembersModal'
 import { TransferOwnershipModal } from './TransferOwnershipModal'
 
 const formatCreatedAt = (dateString: string) =>
@@ -92,13 +93,17 @@ export function TeamScopeHeader({
   const { can } = usePermissions(team)
 
   const [showEditModal, setShowEditModal] = useState(false)
-  const [showInviteModal, setShowInviteModal] = useState(false)
+  const [showAddModal, setShowAddModal] = useState(false)
+  const [loadingRoster, setLoadingRoster] = useState(false)
+  const [existingMemberIds, setExistingMemberIds] = useState<
+    ReadonlySet<string>
+  >(new Set())
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [showTransferModal, setShowTransferModal] = useState(false)
   const [transferCandidates, setTransferCandidates] = useState<TeamMember[]>([])
 
   const canUpdateTeam = can('team.update')
-  const canInvite = can('member.invite') && !team.is_personal
+  const canAddMembers = can('member.add') && !team.is_personal
   const canDeleteTeam = can('team.delete') && !team.is_personal
   const canTransferOwnership = can('team.transfer') && !team.is_personal
   const hasOverflow = canDeleteTeam || canTransferOwnership
@@ -115,12 +120,25 @@ export function TeamScopeHeader({
     }
   }, [team.id])
 
-  const handleInviteMembers = async (emails: string[]) => {
-    await teamService.inviteMembers(team.id, { emails })
-    toast.success(
-      `Sent ${String(emails.length)} invitation${emails.length > 1 ? 's' : ''}`
-    )
-    setShowInviteModal(false)
+  // The roster marks who is already in the team, so it is read when the
+  // dialog opens: it may have changed since the page loaded.
+  const openAddMembers = useCallback(async () => {
+    setLoadingRoster(true)
+    try {
+      const members = await teamService.getTeamMembers(team.id)
+      setExistingMemberIds(new Set(members.map(m => m.user_id)))
+      setShowAddModal(true)
+    } catch (error) {
+      console.error('Failed to load the team members', error)
+      toast.error('Failed to load team members')
+    } finally {
+      setLoadingRoster(false)
+    }
+  }, [team.id])
+
+  const handleMembersAdded = (count: number) => {
+    toast.success(`Added ${String(count)} member${count === 1 ? '' : 's'}`)
+    setShowAddModal(false)
     onTeamChanged()
   }
 
@@ -178,15 +196,21 @@ export function TeamScopeHeader({
               Edit team
             </Button>
           )}
-          {canInvite && (
+          {canAddMembers && (
             <Button
               size="sm"
+              data-testid="add-members-button"
+              disabled={loadingRoster}
               onClick={() => {
-                setShowInviteModal(true)
+                void openAddMembers()
               }}
             >
-              <Plus className="mr-2 size-4" />
-              Invite members
+              {loadingRoster ? (
+                <Loader2 className="mr-2 size-4 animate-spin" />
+              ) : (
+                <UserPlus className="mr-2 size-4" />
+              )}
+              Add members
             </Button>
           )}
           {hasOverflow && (
@@ -231,13 +255,14 @@ export function TeamScopeHeader({
         </div>
       </div>
 
-      <InviteTeamMembersModal
-        isOpen={showInviteModal}
-        teamName={team.name}
+      <AddTeamMembersModal
+        isOpen={showAddModal}
+        team={team}
+        existingMemberIds={existingMemberIds}
         onClose={() => {
-          setShowInviteModal(false)
+          setShowAddModal(false)
         }}
-        onSubmit={handleInviteMembers}
+        onAdded={handleMembersAdded}
       />
 
       <TransferOwnershipModal
