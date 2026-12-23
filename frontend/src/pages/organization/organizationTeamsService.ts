@@ -11,8 +11,8 @@ export type Team = components['schemas']['Team']
 
 /** Rows per page on the Teams page. */
 const TEAMS_PAGE_SIZE = 20
-/** How many members the owner picker offers per search. */
-const OWNER_SEARCH_LIMIT = 20
+/** How many members the member pickers offer per search. */
+const MEMBER_SEARCH_LIMIT = 20
 
 export interface CreateOrganizationTeamParams {
   organizationId: string
@@ -66,14 +66,14 @@ export const organizationTeamsService = {
     )
   },
 
-  /** Active members matching `search`, for the owner picker. */
+  /** Active members matching `search`, for the member pickers. */
   async searchMembers(
     organizationId: string,
     search: string
   ): Promise<OrganizationMember[]> {
     const response = await organizationMembersService.listMembers(
       organizationId,
-      { status: 'active', page: 1, limit: OWNER_SEARCH_LIMIT, search }
+      { status: 'active', page: 1, limit: MEMBER_SEARCH_LIMIT, search }
     )
     return response.members
   },

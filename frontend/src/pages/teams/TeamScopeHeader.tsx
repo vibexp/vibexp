@@ -1,6 +1,7 @@
 import {
   ChevronLeft,
   Crown,
+  Loader2,
   SlidersHorizontal,
   Trash2,
   UserPlus,
@@ -93,6 +94,7 @@ export function TeamScopeHeader({
 
   const [showEditModal, setShowEditModal] = useState(false)
   const [showAddModal, setShowAddModal] = useState(false)
+  const [loadingRoster, setLoadingRoster] = useState(false)
   const [existingMemberIds, setExistingMemberIds] = useState<
     ReadonlySet<string>
   >(new Set())
@@ -121,6 +123,7 @@ export function TeamScopeHeader({
   // The roster marks who is already in the team, so it is read when the
   // dialog opens: it may have changed since the page loaded.
   const openAddMembers = useCallback(async () => {
+    setLoadingRoster(true)
     try {
       const members = await teamService.getTeamMembers(team.id)
       setExistingMemberIds(new Set(members.map(m => m.user_id)))
@@ -128,6 +131,8 @@ export function TeamScopeHeader({
     } catch (error) {
       console.error('Failed to load the team members', error)
       toast.error('Failed to load team members')
+    } finally {
+      setLoadingRoster(false)
     }
   }, [team.id])
 
@@ -195,11 +200,16 @@ export function TeamScopeHeader({
             <Button
               size="sm"
               data-testid="add-members-button"
+              disabled={loadingRoster}
               onClick={() => {
                 void openAddMembers()
               }}
             >
-              <UserPlus className="mr-2 size-4" />
+              {loadingRoster ? (
+                <Loader2 className="mr-2 size-4 animate-spin" />
+              ) : (
+                <UserPlus className="mr-2 size-4" />
+              )}
               Add members
             </Button>
           )}

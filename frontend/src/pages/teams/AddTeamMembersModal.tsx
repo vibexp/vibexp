@@ -1,5 +1,5 @@
 import { AlertCircle, Loader2, Search, UserPlus, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -18,11 +18,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import type { OrganizationMember } from '@/pages/organization/organizationMembersService'
-import { organizationTeamsService } from '@/pages/organization/organizationTeamsService'
+import { useOrganizationMemberSearch } from '@/pages/organization/useOrganizationMemberSearch'
 import type { AddTeamMemberRole, Team } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
 
-const SEARCH_DEBOUNCE_MS = 300
 /** The spec's `maxItems` on `AddTeamMembersRequest.user_ids`. */
 export const MAX_MEMBERS_PER_REQUEST = 50
 
@@ -58,43 +57,20 @@ export function AddTeamMembersModal({
   onAdded,
 }: Readonly<AddTeamMembersModalProps>) {
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<OrganizationMember[]>([])
-  const [loading, setLoading] = useState(false)
-  const [searchFailed, setSearchFailed] = useState(false)
   const [selected, setSelected] = useState<OrganizationMember[]>([])
   const [role, setRole] = useState<AddTeamMemberRole>('member')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const organizationId = team.organization_id
-
-  useEffect(() => {
-    if (!isOpen) return
-    let cancelled = false
-    setLoading(true)
-    const timer = setTimeout(() => {
-      organizationTeamsService
-        .searchMembers(organizationId, query.trim())
-        .then(members => {
-          if (cancelled) return
-          setResults(members)
-          setSearchFailed(false)
-        })
-        .catch((err: unknown) => {
-          if (cancelled) return
-          console.error('Failed to search the organization members:', err)
-          setResults([])
-          setSearchFailed(true)
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false)
-        })
-    }, SEARCH_DEBOUNCE_MS)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [isOpen, query, organizationId])
+  const {
+    members: results,
+    loading,
+    failed: searchFailed,
+  } = useOrganizationMemberSearch({
+    organizationId: team.organization_id,
+    query,
+    enabled: isOpen,
+  })
 
   const selectedIds = new Set(selected.map(m => m.user_id))
   const atLimit = selected.length >= MAX_MEMBERS_PER_REQUEST
@@ -109,11 +85,9 @@ export function AddTeamMembersModal({
 
   const reset = () => {
     setQuery('')
-    setResults([])
     setSelected([])
     setRole('member')
     setError(null)
-    setSearchFailed(false)
   }
 
   const handleClose = () => {

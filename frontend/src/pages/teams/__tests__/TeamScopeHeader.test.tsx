@@ -238,6 +238,25 @@ describe('TeamScopeHeader — actions (#666)', () => {
     expect(screen.queryByTestId('add-members-modal')).not.toBeInTheDocument()
   })
 
+  it('disables Add members while the roster loads', async () => {
+    const user = userEvent.setup()
+    let resolve: (members: never[]) => void = () => undefined
+    mocked.getTeamMembers.mockReturnValue(
+      new Promise(r => {
+        resolve = r
+      })
+    )
+    renderHeader()
+
+    const button = screen.getByRole('button', { name: /add members/i })
+    await user.click(button)
+    expect(button).toBeDisabled()
+
+    resolve([])
+    expect(await screen.findByTestId('add-members-modal')).toBeInTheDocument()
+    expect(button).toBeEnabled()
+  })
+
   it('does not open the dialog when the roster cannot be loaded', async () => {
     const user = userEvent.setup()
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
