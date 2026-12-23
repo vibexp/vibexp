@@ -32,10 +32,13 @@ const organizationInvitationColumns = `id, organization_id, inviter_id, invitee_
 
 // The statements that return whole invitations, built from constants only.
 const (
+	// One literal, with organizationInvitationColumns written out: SonarCloud
+	// (go:S2077) reports a concatenation passed to sql.Tx, even of constants.
 	revokeExpiredInvitationsQuery = `
 		UPDATE organization_invitations SET status = $3, updated_at = now()
 		WHERE organization_id = $1 AND invitee_email = ANY($2) AND status = $4 AND expires_at <= now()
-		RETURNING ` + organizationInvitationColumns
+		RETURNING id, organization_id, inviter_id, invitee_email, role, team_assignments,
+			token, status, expires_at, created_at, updated_at`
 	listPendingInvitationsQuery = `SELECT ` + organizationInvitationColumns + `
 		FROM organization_invitations WHERE organization_id = $1 AND status = $2
 		ORDER BY created_at DESC, id LIMIT $3 OFFSET $4`
