@@ -15,6 +15,7 @@ import { AlertProvider } from '@/contexts/AlertContext'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { ProjectProvider } from '@/contexts/ProjectContext'
 import { TeamProvider } from '@/contexts/TeamContext'
+import { RequireOrganization } from '@/features/no-organization/RequireOrganization'
 import { GETTING_STARTED_PATH } from '@/features/onboarding/autoOpen'
 import { OnboardingApp } from '@/features/onboarding/OnboardingApp'
 import { OnboardingRedirect } from '@/features/onboarding/OnboardingRedirect'
@@ -58,14 +59,19 @@ function MainApp() {
         <OnboardingRedirect />
         <ReturnToResumeAfterAuth />
         <InvitationResumeAfterAuth />
-        <TeamProvider>
-          <ProjectProvider>
-            <InvitationAcceptHandshake />
-            <Layout>
-              <AppRoutes />
-            </Layout>
-          </ProjectProvider>
-        </TeamProvider>
+        {/* After the resume components, so an invitation link in flight is
+            still handled; before TeamProvider, so a user with no
+            organization makes no team request (#1748). */}
+        <RequireOrganization>
+          <TeamProvider>
+            <ProjectProvider>
+              <InvitationAcceptHandshake />
+              <Layout>
+                <AppRoutes />
+              </Layout>
+            </ProjectProvider>
+          </TeamProvider>
+        </RequireOrganization>
       </AuthGate>
       <Toaster />
     </Root>
