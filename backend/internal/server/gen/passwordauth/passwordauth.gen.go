@@ -105,7 +105,9 @@ type CompleteAccountResetRequest struct {
 	Password string `json:"password"`
 
 	// RevokeApiAccess Also delete the account's API keys and its MCP and OAuth grants. The
-	// account's other browser sessions are ended either way.
+	// account's other browser sessions are ended either way. Ignored when
+	// the completion is the first verification of the account's address:
+	// the keys and grants are deleted then.
 	RevokeApiAccess *bool `json:"revoke_api_access,omitempty"`
 
 	// Token The token of a one-time account link: the part after `#token=` in the link.

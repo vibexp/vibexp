@@ -399,7 +399,7 @@ func (s *Server) handleGetPendingInvitations(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	invitations, err := s.container.TeamInvitationService().GetPendingInvitations(r.Context(), user.Email)
+	invitations, err := s.container.TeamInvitationService().GetPendingInvitations(r.Context(), user)
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,

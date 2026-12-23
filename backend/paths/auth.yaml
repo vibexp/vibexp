@@ -431,7 +431,10 @@ api-v1-auth-password-setup:
       person. It works once and for 7 days. Completing it ends every other
       browser session of the account. If the link was emailed to the account's
       address, completing it also marks that address verified; a link an
-      administrator copied does not.
+      administrator copied does not. When that completion is the first
+      verification of the address, the account's API keys and MCP and OAuth
+      grants are deleted, as when a sign-in provider first verifies an
+      account: they were created before anyone proved the mailbox.
 
       The token is sent in the body, never in the URL, and the body must be
       `application/json`; any other `Content-Type` is rejected with 400.
@@ -532,7 +535,11 @@ api-v1-auth-password-reset:
       when an administrator generated it. Completing it ends every other
       browser session of the account. API keys and MCP and OAuth grants are
       kept unless `revoke_api_access` is true. If the link was emailed to the
-      account's address, completing it also marks that address verified.
+      account's address, completing it also marks that address verified. When
+      that completion is the first verification of the address, the API keys
+      and grants are deleted whatever `revoke_api_access` says, as when a
+      sign-in provider first verifies an account: they were created before
+      anyone proved the mailbox.
 
       The token is sent in the body, never in the URL, and the body must be
       `application/json`; any other `Content-Type` is rejected with 400.

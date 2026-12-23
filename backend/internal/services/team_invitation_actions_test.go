@@ -482,7 +482,7 @@ func TestTeamInvitationService_GetPendingInvitations_Success(t *testing.T) {
 	}
 	m.invitationRepo.On("GetPendingByEmail", mock.Anything, invActionEmail).Return(stored, nil)
 
-	invitations, err := svc.GetPendingInvitations(context.Background(), invActionEmail)
+	invitations, err := svc.GetPendingInvitations(context.Background(), invActionVerifiedUser())
 
 	require.NoError(t, err)
 	require.Len(t, invitations, 2)
@@ -497,7 +497,7 @@ func TestTeamInvitationService_GetPendingInvitations_Empty(t *testing.T) {
 	m.invitationRepo.On("GetPendingByEmail", mock.Anything, invActionEmail).
 		Return([]models.TeamInvitation{}, nil)
 
-	invitations, err := svc.GetPendingInvitations(context.Background(), invActionEmail)
+	invitations, err := svc.GetPendingInvitations(context.Background(), invActionVerifiedUser())
 
 	require.NoError(t, err)
 	assert.Empty(t, invitations)
@@ -508,9 +508,28 @@ func TestTeamInvitationService_GetPendingInvitations_RepoError(t *testing.T) {
 	m.invitationRepo.On("GetPendingByEmail", mock.Anything, invActionEmail).
 		Return([]models.TeamInvitation(nil), stderrors.New("database unavailable"))
 
-	invitations, err := svc.GetPendingInvitations(context.Background(), invActionEmail)
+	invitations, err := svc.GetPendingInvitations(context.Background(), invActionVerifiedUser())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to get pending invitations")
 	assert.Nil(t, invitations)
+}
+
+func invActionVerifiedUser() *models.User {
+	verified := time.Now()
+	return &models.User{ID: invActionUserID, Email: invActionEmail, EmailVerifiedAt: &verified}
+}
+
+// An account whose address is not verified gets no team invitations, as it
+// gets no organization invitations, and the store is not asked (#1810).
+func TestTeamInvitationService_GetPendingInvitations_UnverifiedAccount(t *testing.T) {
+	svc, m := newInvitationActionMocks()
+
+	invitations, err := svc.GetPendingInvitations(context.Background(),
+		&models.User{ID: invActionUserID, Email: invActionEmail})
+
+	require.NoError(t, err)
+	assert.NotNil(t, invitations)
+	assert.Empty(t, invitations)
+	m.invitationRepo.AssertNotCalled(t, "GetPendingByEmail", mock.Anything, mock.Anything)
 }

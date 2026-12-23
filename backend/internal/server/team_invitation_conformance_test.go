@@ -128,8 +128,9 @@ func TestHandleGetPendingInvitations_Conformance(t *testing.T) {
 	m := newInvConfMocks(t)
 	inv := pendingInvitation()
 
+	verified := time.Now()
 	m.userRepo.On("GetByID", mock.Anything, "user-1").
-		Return(&models.User{ID: "user-1", Email: "invitee@example.com", Name: "Invitee"}, nil).Once()
+		Return(&models.User{ID: "user-1", Email: "invitee@example.com", Name: "Invitee", EmailVerifiedAt: &verified}, nil).Once()
 	m.invRepo.On("GetPendingByEmail", mock.Anything, "invitee@example.com").
 		Return([]models.TeamInvitation{inv}, nil).Once()
 	m.teamRepo.On("GetByID", mock.Anything, confTeamID).

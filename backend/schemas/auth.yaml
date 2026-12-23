@@ -362,7 +362,9 @@ CompleteAccountResetRequest:
       default: false
       description: |
         Also delete the account's API keys and its MCP and OAuth grants. The
-        account's other browser sessions are ended either way.
+        account's other browser sessions are ended either way. Ignored when
+        the completion is the first verification of the account's address:
+        the keys and grants are deleted then.
   required:
     - token
     - password
