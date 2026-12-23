@@ -693,7 +693,16 @@ type UserPreferencesServiceInterface interface {
 type TeamServiceInterface interface {
 	CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error)
 	GetTeamByOwnerID(ctx context.Context, ownerID string) (*models.Team, error)
+	// CreateTeam creates a team in an organization where the user holds
+	// org.team.create. It returns ErrOrganizationRequired when the request has to
+	// name one, and repositories.ErrOrganizationMemberNotFound when the requested
+	// owner is not a member of it.
 	CreateTeam(ctx context.Context, userID string, req *models.CreateTeamRequest) (*models.Team, error)
+	// ListOrganizationTeams returns a page of the organization's teams, without
+	// private workspaces, and how many match. It requires org.team.manage.
+	ListOrganizationTeams(
+		ctx context.Context, userID, organizationID string, filter repositories.OrganizationTeamFilter,
+	) ([]models.OrganizationTeam, int, error)
 	GetTeam(ctx context.Context, userID, teamID string) (*models.Team, error)
 	UpdateTeam(ctx context.Context, userID, teamID string, req *models.UpdateTeamRequest) (*models.Team, error)
 	DeleteTeam(ctx context.Context, userID, teamID string) error

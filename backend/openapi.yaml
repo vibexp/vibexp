@@ -745,6 +745,12 @@ components:
       $ref: "./schemas/organizations.yaml#/OrganizationMember"
     OrganizationMemberListResponse:
       $ref: "./schemas/organizations.yaml#/OrganizationMemberListResponse"
+    OrganizationTeam:
+      $ref: "./schemas/organizations.yaml#/OrganizationTeam"
+    OrganizationTeamOwner:
+      $ref: "./schemas/organizations.yaml#/OrganizationTeamOwner"
+    OrganizationTeamListResponse:
+      $ref: "./schemas/organizations.yaml#/OrganizationTeamListResponse"
     UpdateOrganizationMemberRoleRequest:
       $ref: "./schemas/organizations.yaml#/UpdateOrganizationMemberRoleRequest"
     TransferOrganizationOwnershipRequest:
@@ -1572,6 +1578,8 @@ paths:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members"
   /api/v1/organizations/{organization_id}/members/{user_id}:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id"
+  /api/v1/organizations/{organization_id}/teams:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-teams"
   /api/v1/organizations/{organization_id}/transfer-ownership:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-transfer-ownership"
   /api/v1/organizations/{organization_id}/invitations:

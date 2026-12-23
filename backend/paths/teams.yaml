@@ -6,9 +6,13 @@ api-v1-teams:
   post:
     summary: Create a new team
     description: |
-      Creates a new team owned by the current user and synchronously bootstraps a
+      Creates a new team in an organization and synchronously bootstraps a
       default "Project 1" project inside it so resources created immediately
       afterwards are correctly scoped.
+
+      Requires `org.team.create`: owners and admins of the organization. The
+      caller owns the team unless `owner_id` names another member of the
+      organization; then the caller is not in the team and `role` is `manager`.
     operationId: createTeam
     security:
       - ApiKeyAuth: []
@@ -27,13 +31,29 @@ api-v1-teams:
             schema:
               $ref: '../openapi.yaml#/components/schemas/Team'
       '400':
-        description: Invalid request body or validation error (name required, name ≤ 100 chars, description ≤ 500 chars)
+        description: |
+          Invalid request body or validation error: name required and at most 100
+          characters, description at most 500 characters, `organization_id`
+          missing for a member of several organizations, or the owner is not a
+          member of the organization
         content:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '401':
         description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: Forbidden — caller does not have `org.team.create`
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member
         content:
           application/problem+json:
             schema:

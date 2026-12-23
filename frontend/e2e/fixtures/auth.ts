@@ -1,4 +1,6 @@
-import { test as base, expect, type Page } from '@playwright/test'
+import { test as base, expect, type Page, request } from '@playwright/test'
+
+import { ADMIN_EMAIL, ADMIN_NAME } from '../features/admin/admin-emails'
 
 /**
  * Shared dev-login implementation.
@@ -222,6 +224,53 @@ export async function devLogin(
   const testName = name || 'Playwright Test User'
   await performDevLogin(page, testEmail, testName, options)
 }
+
+/**
+ * Makes the page's signed-in user an admin of the organization, which is what
+ * creating a team takes (#1743). The instance admin, an owner of the
+ * organization, changes the role through the members API in a session of its
+ * own, so the page stays signed in as its user.
+ */
+export async function becomeOrganizationAdmin(page: Page): Promise<void> {
+  const me = await page.request.get('/api/v1/auth/me')
+  expect(me.ok(), `auth/me failed: ${me.status()}`).toBe(true)
+  const { id, organizations } = (await me.json()) as {
+    id: string
+    organizations: { id: string }[]
+  }
+
+  const admin = await request.newContext({
+    baseURL: new URL(page.url()).origin,
+  })
+  try {
+    // Retried: on a fresh database two workers can both be the first to sign
+    // this shared account in, and the one that loses the insert fails.
+    await expect(async () => {
+      const login = await admin.post('/api/v1/auth/dev/login', {
+        data: { email: ADMIN_EMAIL, name: ADMIN_NAME },
+      })
+      expect(login.ok(), `admin login failed: ${login.status()}`).toBe(true)
+    }).toPass({ timeout: 15000 })
+    const response = await admin.patch(
+      `/api/v1/organizations/${organizations[0].id}/members/${id}`,
+      { data: { role: 'admin' } }
+    )
+    expect(response.ok(), await response.text()).toBe(true)
+  } finally {
+    await admin.dispose()
+  }
+}
+
+/**
+ * `test` whose `authenticatedPage` user is an organization admin, for the specs
+ * that create teams through the UI.
+ */
+export const orgAdminTest = test.extend<AuthFixtures>({
+  authenticatedPage: async ({ authenticatedPage }, use) => {
+    await becomeOrganizationAdmin(authenticatedPage)
+    await use(authenticatedPage)
+  },
+})
 
 /**
  * Helper to check if user is authenticated.

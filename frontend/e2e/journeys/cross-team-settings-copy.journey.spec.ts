@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
-import { devLogin } from '../fixtures/auth'
+import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
 import { ApiRecorder } from '../helpers/apiRecorder'
 
 /**
@@ -175,6 +175,7 @@ test.describe.serial('Cross-team settings copy journey', () => {
     recorder.attach(ownerCtx)
     ownerPage = await ownerCtx.newPage()
     await devLogin(ownerPage, uniqueEmail('e2e_copy_owner'), OWNER_NAME)
+    await becomeOrganizationAdmin(ownerPage)
 
     // Two teams, one owner. Both are created by this user, so the owner holds
     // `team.update` on each — which is what the provider copies require on BOTH

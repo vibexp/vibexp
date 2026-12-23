@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { devLogin } from '../fixtures/auth'
+import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
 import { backdateResource, e2eStackAvailable } from '../helpers/e2eDatabase'
 
 /**
@@ -142,6 +142,7 @@ test.describe.serial('Resource freshness journey', () => {
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage()
     await devLogin(page, ownerEmail, OWNER_NAME)
+    await becomeOrganizationAdmin(page)
 
     const teamBody = await postJson('/api/v1/teams', {
       name: `Freshness E2E Team ${stamp}`,

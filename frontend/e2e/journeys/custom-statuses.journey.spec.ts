@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
-import { devLogin } from '../fixtures/auth'
+import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
 
 /**
  * Custom statuses, end to end (issue #1271, the ship gate for epic #1263).
@@ -191,6 +191,7 @@ test.describe.serial('Custom statuses journey', () => {
     ownerCtx = await browser.newContext()
     ownerPage = await ownerCtx.newPage()
     await devLogin(ownerPage, `e2e_status_owner_${run}@example.com`, OWNER_NAME)
+    await becomeOrganizationAdmin(ownerPage)
 
     const team = await api(ownerPage, 'POST', '/api/v1/teams', {
       name: `Status Journey Team ${run}`,

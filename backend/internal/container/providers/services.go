@@ -1405,6 +1405,7 @@ func ProvideTeamService(
 	teamMemberRepo repositories.TeamMemberRepository,
 	userRepo repositories.UserRepository,
 	authzService services.AuthorizationServiceInterface,
+	orgAuthorizer services.OrganizationAuthorizationServiceInterface,
 	logger *slog.Logger,
 	commentRepo repositories.CommentRepository,
 	recorder audit.Recorder,
@@ -1413,6 +1414,7 @@ func ProvideTeamService(
 ) services.TeamServiceInterface {
 	return services.NewTeamService(orgRepo, teamRepo, teamMemberRepo, userRepo, authzService, logger, commentRepo,
 		services.WithTeamAuditRecorder(recorder),
+		services.WithOrganizationAuthorizer(orgAuthorizer),
 		services.WithTeamNotifications(notifSvc, cfg.Frontend.BaseURL))
 }
 

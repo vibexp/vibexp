@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 
-import { devLogin } from '../../fixtures/auth'
+import { becomeOrganizationAdmin, devLogin } from '../../fixtures/auth'
 
 /**
  * E2E happy-path coverage for resource comments (issue #278), exercising the
@@ -83,6 +83,7 @@ test.describe.serial('Resource comments happy path', () => {
     ownerCtx = await browser.newContext()
     ownerPage = await ownerCtx.newPage()
     await devLogin(ownerPage, uniqueEmail('e2e_comment_owner'), OWNER_NAME)
+    await becomeOrganizationAdmin(ownerPage)
 
     const teamBody = await postJson(ownerPage, '/api/v1/teams', {
       name: `Comments E2E Team ${stamp}`,

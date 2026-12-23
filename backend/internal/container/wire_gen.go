@@ -127,6 +127,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	apiKeyServiceInterface := providers.ProvideAPIKeyService(apiKeyRepository, logger)
 	teamAccessResolver := providers.ProvideTeamAccessResolver(teamMemberRepository, teamRepository, organizationRepository)
 	authorizationServiceInterface := providers.ProvideAuthorizationService(teamAccessResolver, logger, recorder)
+	organizationAuthorizationServiceInterface := providers.ProvideOrganizationAuthorizationService(organizationRepository, recorder)
 	commentRepository := providers.ProvideCommentRepository(db)
 	emailServiceInterface := providers.ProvideEmailService(emailSenderResolver, instanceSiteInfoService, cfg)
 	notificationServiceDeps := providers.NotificationServiceDeps{
@@ -140,7 +141,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 		Logger:       logger,
 	}
 	notificationService := providers.ProvideNotificationService(notificationServiceDeps)
-	teamServiceInterface := providers.ProvideTeamService(organizationRepository, teamRepository, teamMemberRepository, userRepository, authorizationServiceInterface, logger, commentRepository, recorder, notificationService, cfg)
+	teamServiceInterface := providers.ProvideTeamService(organizationRepository, teamRepository, teamMemberRepository, userRepository, authorizationServiceInterface, organizationAuthorizationServiceInterface, logger, commentRepository, recorder, notificationService, cfg)
 	contentVersionRepository := providers.ProvideContentVersionRepository(db)
 	contentVersionServiceInterface := providers.ProvideContentVersionService(contentVersionRepository, userRepository, cfg, logger)
 	relationRepository := providers.ProvideRelationRepository(db)
@@ -319,7 +320,6 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	embeddingBackfiller := providers.ProvideEmbeddingBackfillService(embeddingBackfillRepository, eventManager, promptServiceInterface, embeddingCoverageGetter, logger)
 	userPreferencesServiceInterface := providers.ProvideUserPreferencesService(userPreferencesRepository)
 	organizationServiceInterface := providers.ProvideOrganizationService(organizationRepository)
-	organizationAuthorizationServiceInterface := providers.ProvideOrganizationAuthorizationService(organizationRepository, recorder)
 	organizationMemberServiceInterface := providers.ProvideOrganizationMemberService(organizationRepository, organizationAuthorizationServiceInterface, recorder, logger)
 	organizationInvitationRepository := providers.ProvideOrganizationInvitationRepository(db)
 	organizationInvitationServiceDeps := services.OrganizationInvitationServiceDeps{

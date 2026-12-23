@@ -34,11 +34,11 @@ func (o *organizationsStrictServer) ListOrganizationInvitations(
 	if err != nil {
 		return nil, err
 	}
-	page, err := boundedParam("page", request.Params.Page, 1, organizationMembersMaxPage)
+	page, err := boundedParam("page", request.Params.Page, 1, organizationListMaxPage)
 	if err != nil {
 		return nil, err
 	}
-	limit, err := boundedParam("limit", request.Params.Limit, organizationMembersDefaultLimit, organizationMembersMaxLimit)
+	limit, err := boundedParam("limit", request.Params.Limit, organizationListDefaultLimit, organizationListMaxLimit)
 	if err != nil {
 		return nil, err
 	}
