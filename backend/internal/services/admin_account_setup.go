@@ -264,7 +264,7 @@ func (s *AdminAccountService) setupLinkTarget(
 	if !detail.SignIn.PendingSetup {
 		return nil, ErrAdminAccountHasSignInMethod
 	}
-	if detail.Status == models.UserStatusSuspended {
+	if models.IsBlockedUserStatus(detail.Status) {
 		return nil, ErrAdminAccountSuspended
 	}
 	return detail, nil

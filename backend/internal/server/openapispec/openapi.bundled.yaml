@@ -11985,6 +11985,7 @@ paths:
             enum:
               - active
               - suspended
+              - deleted
         - name: team_count_min
           in: query
           description: Only users with at least this many teams the user belongs to (inclusive).
@@ -15282,6 +15283,7 @@ paths:
             enum:
               - active
               - suspended
+              - deleted
         - name: team_count_min
           in: query
           description: Only users with at least this many teams the user belongs to (inclusive).

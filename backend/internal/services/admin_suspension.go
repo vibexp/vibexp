@@ -70,6 +70,11 @@ func (s *AdminService) SuspendUser(
 	if target == nil {
 		return nil, nil
 	}
+	if target.Status == models.UserStatusDeleted {
+		// A retired account is final (#1748): changing its status would make
+		// the account purge retire and record it a second time.
+		return target, nil
+	}
 
 	if targetID == actingAdminID {
 		return nil, &ErrAdminSuspendSelf{}
@@ -94,6 +99,9 @@ func (s *AdminService) ReactivateUser(
 	}
 	if target == nil {
 		return nil, nil
+	}
+	if target.Status == models.UserStatusDeleted {
+		return target, nil // a retired account is final, as in SuspendUser
 	}
 
 	return s.setUserStatus(ctx, targetID, models.UserStatusActive)

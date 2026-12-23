@@ -174,6 +174,10 @@ func TestAdminAccount_IssueResetLink(t *testing.T) {
 			arrange: func(f *adminAccessFixture) { f.status = models.UserStatusSuspended }, delivery: AdminLinkByCopy,
 			want: ErrAdminAccountSuspended,
 		},
+		"a retired account": {
+			arrange: func(f *adminAccessFixture) { f.status = models.UserStatusDeleted }, delivery: AdminLinkByCopy,
+			want: ErrAdminAccountSuspended,
+		},
 		"a copied link for a root admin": {
 			arrange: func(f *adminAccessFixture) { f.email = rootEmail }, delivery: AdminLinkByCopy,
 			want: ErrAdminRootAdminLinkRefused,

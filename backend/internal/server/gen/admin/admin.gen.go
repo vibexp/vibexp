@@ -1499,6 +1499,7 @@ func (e ExportAdminTeamsParamsSortOrder) Valid() bool {
 // Defines values for ListAdminUsersParamsStatus.
 const (
 	ListAdminUsersParamsStatusActive    ListAdminUsersParamsStatus = "active"
+	ListAdminUsersParamsStatusDeleted   ListAdminUsersParamsStatus = "deleted"
 	ListAdminUsersParamsStatusSuspended ListAdminUsersParamsStatus = "suspended"
 )
 
@@ -1506,6 +1507,8 @@ const (
 func (e ListAdminUsersParamsStatus) Valid() bool {
 	switch e {
 	case ListAdminUsersParamsStatusActive:
+		return true
+	case ListAdminUsersParamsStatusDeleted:
 		return true
 	case ListAdminUsersParamsStatusSuspended:
 		return true
@@ -1595,6 +1598,7 @@ func (e ListAdminUsersParamsSortOrder) Valid() bool {
 // Defines values for ExportAdminUsersParamsStatus.
 const (
 	Active    ExportAdminUsersParamsStatus = "active"
+	Deleted   ExportAdminUsersParamsStatus = "deleted"
 	Suspended ExportAdminUsersParamsStatus = "suspended"
 )
 
@@ -1602,6 +1606,8 @@ const (
 func (e ExportAdminUsersParamsStatus) Valid() bool {
 	switch e {
 	case Active:
+		return true
+	case Deleted:
 		return true
 	case Suspended:
 		return true

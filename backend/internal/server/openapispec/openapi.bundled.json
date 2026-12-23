@@ -17928,7 +17928,8 @@
               "type": "string",
               "enum": [
                 "active",
-                "suspended"
+                "suspended",
+                "deleted"
               ]
             }
           },
@@ -22352,7 +22353,8 @@
               "type": "string",
               "enum": [
                 "active",
-                "suspended"
+                "suspended",
+                "deleted"
               ]
             }
           },

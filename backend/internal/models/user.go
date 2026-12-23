@@ -154,7 +154,13 @@ const (
 // a new non-blocking state) fails OPEN for authentication rather than locking
 // users out.
 func (u *User) IsSuspended() bool {
-	return u.Status == UserStatusSuspended || u.Status == UserStatusDeleted
+	return IsBlockedUserStatus(u.Status)
+}
+
+// IsBlockedUserStatus reports whether an account with status may not
+// authenticate: it is suspended or deleted (retired).
+func IsBlockedUserStatus(status string) bool {
+	return status == UserStatusSuspended || status == UserStatusDeleted
 }
 
 // PurgeDueAccount is an account due to be retired (#1748): every organization

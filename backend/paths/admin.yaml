@@ -196,6 +196,7 @@ api-v1-admin-users:
           enum:
             - active
             - suspended
+            - deleted
       - name: team_count_min
         in: query
         description: Only users with at least this many teams the user belongs to (inclusive).
@@ -3539,6 +3540,7 @@ api-v1-admin-users-export:
           enum:
             - active
             - suspended
+            - deleted
       - name: team_count_min
         in: query
         description: Only users with at least this many teams the user belongs to (inclusive).
