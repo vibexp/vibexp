@@ -790,6 +790,13 @@ type OrganizationMemberFilter struct {
 	Limit, Offset int
 }
 
+// OrganizationTeamFilter selects a page of an organization's teams. Search
+// matches a part of the name; empty matches every team.
+type OrganizationTeamFilter struct {
+	Search        string
+	Limit, Offset int
+}
+
 // OrganizationRolePlan decides role changes from the current role of each
 // requested user who is a member and the number of owners. It returns the new
 // role by user ID; an error is passed through and nothing is written.
@@ -831,6 +838,12 @@ type TeamRepository interface {
 	Create(ctx context.Context, team *models.Team) error
 	GetByID(ctx context.Context, teamID string) (*models.Team, error)
 	GetByOwnerID(ctx context.Context, ownerID string) (*models.Team, error)
+	// ListByOrganization returns a page of the organization's teams, by name, and
+	// how many match the filter. Private workspaces are left out. Never nil on
+	// success.
+	ListByOrganization(
+		ctx context.Context, organizationID string, filter OrganizationTeamFilter,
+	) ([]models.OrganizationTeam, int, error)
 	// IsSlugTaken reports whether a team that is not personal, other than
 	// exceptTeamID (may be empty), has the slug in the organization.
 	IsSlugTaken(ctx context.Context, organizationID, slug, exceptTeamID string) (bool, error)

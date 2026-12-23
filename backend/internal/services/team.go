@@ -35,6 +35,7 @@ type TeamService struct {
 	audit audit.Recorder
 	// notifications tells people they were added to a team; nil tells nobody.
 	notifications   NotificationSender
+	orgAuthz        OrganizationAuthorizationServiceInterface
 	frontendBaseURL string
 }
 
@@ -67,13 +68,13 @@ func NewTeamService(
 	return s
 }
 
-// organizationForNewTeam returns the ID of the organization a new team belongs
-// to: the default one, because the instance holds only that. The repository
-// rejects a creator who is not a member of it.
-func (s *TeamService) organizationForNewTeam(ctx context.Context) (string, error) {
+// organizationForPrivateWorkspace returns the ID of the default organization,
+// which is where every account gets its private workspace. The repository rejects
+// a user who is not a member of it.
+func (s *TeamService) organizationForPrivateWorkspace(ctx context.Context) (string, error) {
 	org, err := s.orgRepo.GetDefault(ctx)
 	if err != nil {
-		return "", fmt.Errorf("failed to resolve the organization for a new team: %w", err)
+		return "", fmt.Errorf("failed to resolve the organization for a private workspace: %w", err)
 	}
 	return org.ID, nil
 }
@@ -86,7 +87,7 @@ const (
 
 // CreateDefaultTeam creates a default team for a user
 func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error) {
-	organizationID, err := s.organizationForNewTeam(ctx)
+	organizationID, err := s.organizationForPrivateWorkspace(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -150,15 +151,22 @@ func (s *TeamService) GetTeamByOwnerID(ctx context.Context, ownerID string) (*mo
 func (s *TeamService) CreateTeam(
 	ctx context.Context, userID string, req *models.CreateTeamRequest,
 ) (*models.Team, error) {
-	organizationID, err := s.organizationForNewTeam(ctx)
+	organizationID, err := s.organizationToCreateIn(ctx, userID, req.OrganizationID)
 	if err != nil {
 		return nil, err
+	}
+	if err := s.authorizeOrganization(ctx, userID, organizationID, authz.OrganizationTeamCreate); err != nil {
+		return nil, err
+	}
+	ownerID := userID
+	if req.OwnerID != "" {
+		ownerID = req.OwnerID
 	}
 
 	now := time.Now()
 	team := &models.Team{
 		OrganizationID: organizationID,
-		OwnerID:        userID,
+		OwnerID:        ownerID,
 		Name:           req.Name,
 		Description:    req.Description,
 		IsPersonal:     false, // Manually created teams are not personal workspaces
@@ -167,12 +175,6 @@ func (s *TeamService) CreateTeam(
 	}
 
 	if err := s.writeWithUniqueSlug(ctx, team, s.teamRepo.Create); err != nil {
-		s.logger.With(
-			"service", logServiceVibeXPAPI,
-			"component", logComponentTeamService,
-			"user_id", userID,
-			"error", fmt.Sprintf("%+v", err),
-		).Error("Failed to create team")
 		return nil, fmt.Errorf("failed to create team: %w", err)
 	}
 
@@ -184,12 +186,15 @@ func (s *TeamService) CreateTeam(
 	).
 		Info("Team created successfully")
 
-	// The creator is the owner (see the membership written just above), so say
-	// so. `permissions` is a required field and an empty array on a team you
-	// just created would read as "you may do nothing here" (#224); this response
-	// previously left role blank for want of a reason to populate it.
-	setCallerRole(team, models.TeamMemberRoleOwner)
-	s.recordTeamEvent(ctx, userID, team, models.AuditOpTeamCreated, nil)
+	// permissions is a required field, and an empty array would read as "you may
+	// do nothing here" (#224). A creator who names another owner is not in the
+	// team: they may manage it, because org.team.create comes with org.team.manage.
+	role := models.TeamMemberRoleOwner
+	if ownerID != userID {
+		role = authz.RoleManager
+	}
+	setCallerRole(team, role)
+	s.recordTeamEvent(ctx, userID, team, models.AuditOpTeamCreated, map[string]any{auditMetaOwnerID: ownerID})
 
 	return team, nil
 }

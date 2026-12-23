@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '../../fixtures/auth'
+import { orgAdminTest as test, expect, type Page } from '../../fixtures/auth'
 
 /**
  * Feature Tests: Team Management

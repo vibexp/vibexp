@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-import { devLogin } from '../../fixtures/auth'
+import { becomeOrganizationAdmin, devLogin } from '../../fixtures/auth'
 
 /**
  * E2E happy-path coverage for typed resource relations (issue #430, the ship
@@ -136,6 +136,7 @@ test.describe.serial('Resource relations happy path', () => {
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage()
     await devLogin(page, ownerEmail, OWNER_NAME)
+    await becomeOrganizationAdmin(page)
 
     const teamBody = await postJson('/api/v1/teams', {
       name: `Relations E2E Team ${stamp}`,

@@ -355,3 +355,82 @@ CreateOrganizationInvitationsResponse:
       items:
         type: string
         format: email
+
+OrganizationTeam:
+  type: object
+  description: A team as the organization's team list shows it
+  required:
+    - id
+    - name
+    - slug
+    - description
+    - owner
+    - member_count
+    - created_at
+  properties:
+    id:
+      type: string
+      format: uuid
+    name:
+      type: string
+      example: "Engineering"
+    slug:
+      type: string
+      example: "engineering"
+    description:
+      type: string
+      example: "Team for the core engineering group"
+    owner:
+      $ref: '#/OrganizationTeamOwner'
+    member_count:
+      type: integer
+      description: Number of people in the team, its owner included
+      example: 5
+    created_at:
+      type: string
+      format: date-time
+
+OrganizationTeamOwner:
+  type: object
+  required:
+    - user_id
+    - name
+    - email
+  properties:
+    user_id:
+      type: string
+      format: uuid
+    name:
+      type: string
+      example: "Jane Doe"
+    email:
+      type: string
+      format: email
+      example: "jane@example.com"
+
+OrganizationTeamListResponse:
+  type: object
+  required:
+    - teams
+    - total_count
+    - page
+    - per_page
+    - total_pages
+  properties:
+    teams:
+      type: array
+      items:
+        $ref: '#/OrganizationTeam'
+    total_count:
+      type: integer
+      description: Number of teams that match the search
+      example: 12
+    page:
+      type: integer
+      example: 1
+    per_page:
+      type: integer
+      example: 20
+    total_pages:
+      type: integer
+      example: 1

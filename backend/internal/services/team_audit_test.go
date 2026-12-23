@@ -54,7 +54,8 @@ func newTeamAuditFixture(t *testing.T, rec audit.Recorder) *teamAuditFixture {
 		rec = f.events
 	}
 	logger, _ := logtest.New()
-	f.svc = NewTeamService(defaultOrganizationRepo(), f.teams, f.members, f.users, ownerAuthz{}, logger, nil, WithTeamAuditRecorder(rec))
+	f.svc = NewTeamService(defaultOrganizationRepo(), f.teams, f.members, f.users, ownerAuthz{}, logger, nil, WithTeamAuditRecorder(rec),
+		WithOrganizationAuthorizer(NewOrganizationAuthorizationService(defaultOrganizationRepo(), nil)))
 	f.teams.EXPECT().GetByID(mock.Anything, teamAuditTeamID).
 		RunAndReturn(func(context.Context, string) (*models.Team, error) { c := *f.team; return &c, nil }).Maybe()
 	return f
@@ -74,6 +75,7 @@ func TestTeamAudit_Created(t *testing.T) {
 	assert.Equal(t, "team-new", e.TeamID)
 	assert.Equal(t, "Platform", e.TeamName)
 	assert.Equal(t, teamAuditActor, *e.Actor.UserID)
+	assert.Equal(t, map[string]any{"owner_id": teamAuditActor}, e.Metadata)
 }
 
 func TestTeamAudit_UpdatedRecordsOldAndNew(t *testing.T) {

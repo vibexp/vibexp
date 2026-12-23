@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Browser, Page } from '@playwright/test'
 
-import { devLogin } from '../../fixtures/auth'
+import { becomeOrganizationAdmin, devLogin } from '../../fixtures/auth'
 
 /**
  * Feature Test: Team Invitation Accept
@@ -44,6 +44,7 @@ async function createInviterWithTeam(
   const context = await browser.newContext()
   const page = await context.newPage()
   await devLogin(page, uniqueEmail('e2e_inviter'), 'E2E Inviter')
+  await becomeOrganizationAdmin(page)
 
   // Team creation is setup, not the behaviour under test — drive it over the API
   // so a change to the create-team dialog cannot fail the accept test.

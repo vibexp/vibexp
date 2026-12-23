@@ -10,7 +10,7 @@ import {
 } from '@playwright/test'
 
 import { ADMIN_EMAIL, ADMIN_NAME } from '../features/admin/admin-emails'
-import { devLogin } from '../fixtures/auth'
+import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
 import { ApiRecorder } from '../helpers/apiRecorder'
 
 /**
@@ -265,6 +265,7 @@ test.describe.serial('Admin panel v3 journey', () => {
 
     // --- User A: team Alpha, two projects, and every piece of team config.
     const pageA = await newUserPage(browser, userA)
+    await becomeOrganizationAdmin(pageA)
     alphaTeamId = await createTeam(pageA, alphaTeamName)
     await seedProject(pageA, alphaTeamId, alphaOneSlug, {
       prompts: 3,
@@ -320,6 +321,7 @@ test.describe.serial('Admin panel v3 journey', () => {
 
     // --- User B: team Beta with one small project. User C creates nothing.
     const pageB = await newUserPage(browser, userB)
+    await becomeOrganizationAdmin(pageB)
     const betaTeamId = await createTeam(pageB, betaTeamName)
     await seedProject(pageB, betaTeamId, betaOneSlug, { prompts: 1 })
     await newUserPage(browser, userC)

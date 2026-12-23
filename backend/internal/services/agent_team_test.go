@@ -12,6 +12,7 @@ import (
 
 	"github.com/vibexp/vibexp/internal/logging/logtest"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 	repoMocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 )
 
@@ -120,6 +121,12 @@ func (m *MockTeamService) GetTeamMembers(
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*models.TeamMembersListResponse), args.Error(1)
+}
+
+func (m *MockTeamService) ListOrganizationTeams(
+	context.Context, string, string, repositories.OrganizationTeamFilter,
+) ([]models.OrganizationTeam, int, error) {
+	panic("not used by these tests")
 }
 
 func (m *MockTeamService) AddTeamMembers(

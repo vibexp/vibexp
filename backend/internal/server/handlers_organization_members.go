@@ -16,11 +16,11 @@ import (
 	"github.com/vibexp/vibexp/internal/services"
 )
 
-// Bounds of the member directory's paging, as documented in the spec.
+// Bounds of paging an organization's lists, as documented in the spec.
 const (
-	organizationMembersDefaultLimit = 20
-	organizationMembersMaxLimit     = 100
-	organizationMembersMaxPage      = 1000000
+	organizationListDefaultLimit = 20
+	organizationListMaxLimit     = 100
+	organizationListMaxPage      = 1000000
 )
 
 // ListOrganizationMembers handles GET /api/v1/organizations/{organization_id}/members
@@ -31,11 +31,11 @@ func (o *organizationsStrictServer) ListOrganizationMembers(
 	if err != nil {
 		return nil, err
 	}
-	page, err := boundedParam("page", request.Params.Page, 1, organizationMembersMaxPage)
+	page, err := boundedParam("page", request.Params.Page, 1, organizationListMaxPage)
 	if err != nil {
 		return nil, err
 	}
-	limit, err := boundedParam("limit", request.Params.Limit, organizationMembersDefaultLimit, organizationMembersMaxLimit)
+	limit, err := boundedParam("limit", request.Params.Limit, organizationListDefaultLimit, organizationListMaxLimit)
 	if err != nil {
 		return nil, err
 	}

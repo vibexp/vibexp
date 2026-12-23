@@ -10,9 +10,11 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services"
 )
 
@@ -23,6 +25,10 @@ const (
 	// 404 with teamMsgNotFound.
 	teamMsgNotFound       = "Team not found"
 	teamMsgForbiddenWrite = "Forbidden team write attempt"
+
+	// Optional UUID fields of the create request, as validation errors name them.
+	fieldOrganizationID = "organization_id"
+	fieldOwnerID        = "owner_id"
 )
 
 //nolint:funlen // Validation and limit checking adds necessary complexity
@@ -48,19 +54,37 @@ func (s *Server) handleCreateTeam(w http.ResponseWriter, r *http.Request) {
 
 	team, err := s.container.TeamService().CreateTeam(r.Context(), userID, &req)
 	if err != nil {
-		s.logger.With(
-			"service", serverLogServiceName,
-			"handler", "handleCreateTeam",
-			"user_id", userID,
-			"error", fmt.Sprintf("%+v", err),
-		).Error("Failed to create team")
-		writeErrorResponse(w, nil, "internal_error", "Failed to create team", http.StatusInternalServerError)
+		s.writeCreateTeamError(w, r, userID, err)
 		return
 	}
 
-	s.bootstrapDefaultProject(r.Context(), userID, team)
+	// As the owner: a creator who named someone else cannot create projects.
+	s.bootstrapDefaultProject(r.Context(), team.OwnerID, team)
 
 	writeCreated(w, team, s.logger)
+}
+
+// writeCreateTeamError maps the errors of CreateTeam. A non-member's denial wraps
+// both ErrOrganizationNotFound and ErrPermissionDenied, so the 404 comes first.
+func (s *Server) writeCreateTeamError(
+	w http.ResponseWriter, r *http.Request, userID string, err error,
+) {
+	switch {
+	case stderrors.Is(err, services.ErrOrganizationNotFound):
+		writeErrorResponse(w, r, "not_found", "Organization not found", http.StatusNotFound)
+	case stderrors.Is(err, services.ErrPermissionDenied):
+		writeErrorResponse(w, r, "forbidden",
+			"Only owners and admins of the organization can create teams", http.StatusForbidden)
+	case stderrors.Is(err, services.ErrOrganizationRequired):
+		writeErrorResponse(w, r, "validation_error",
+			"organization_id is required because you are in several organizations", http.StatusBadRequest)
+	case stderrors.Is(err, repositories.ErrOrganizationMemberNotFound):
+		writeErrorResponse(w, r, "validation_error",
+			"The owner must be a member of the organization", http.StatusBadRequest)
+	default:
+		s.logTeamError("handleCreateTeam", userID, "", err, "Failed to create team")
+		writeErrorResponse(w, r, "internal_error", "Failed to create team", http.StatusInternalServerError)
+	}
 }
 
 // bootstrapDefaultProject creates the default "Project 1" project for a newly
@@ -321,6 +345,22 @@ func (s *Server) validateCreateTeamRequest(w http.ResponseWriter, req *models.Cr
 		return false
 	}
 
+	return normalizeOptionalUUID(w, fieldOrganizationID, &req.OrganizationID) &&
+		normalizeOptionalUUID(w, fieldOwnerID, &req.OwnerID)
+}
+
+// normalizeOptionalUUID rewrites a UUID to its canonical form, so that comparing
+// it with a stored ID works, and writes a 400 when it is not one. Empty is fine.
+func normalizeOptionalUUID(w http.ResponseWriter, field string, value *string) bool {
+	if *value == "" {
+		return true
+	}
+	id, err := uuid.Parse(*value)
+	if err != nil {
+		writeErrorResponse(w, nil, "validation_error", field+" must be a UUID", http.StatusBadRequest)
+		return false
+	}
+	*value = id.String()
 	return true
 }
 

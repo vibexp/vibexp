@@ -8,7 +8,7 @@ import {
   type Page,
 } from '@playwright/test'
 
-import { devLogin } from '../fixtures/auth'
+import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
 import { closeMoreActions, openMoreActions } from '../helpers/readingPage'
 
 /**
@@ -303,6 +303,7 @@ test.describe.serial('Resource locking journey', () => {
     ownerCtx = await browser.newContext()
     ownerPage = await ownerCtx.newPage()
     await devLogin(ownerPage, `e2e_lock_owner_${run}@example.com`, OWNER_NAME)
+    await becomeOrganizationAdmin(ownerPage)
     ownerId = await userIdOf(ownerPage)
 
     const team = await api(ownerPage, 'POST', '/api/v1/teams', {

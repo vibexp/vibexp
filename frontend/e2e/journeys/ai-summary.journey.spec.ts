@@ -6,7 +6,7 @@ import {
   type Page,
 } from '@playwright/test'
 
-import { devLogin } from '../fixtures/auth'
+import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
 import { e2eStackAvailable } from '../helpers/e2eDatabase'
 
 /**
@@ -230,6 +230,7 @@ test.describe.serial('AI Summary journey', () => {
 
     // Log in once to create the teams, then pin a context per team.
     const setup = await openContext(browser, ownerEmail, 'Summary Owner')
+    await becomeOrganizationAdmin(setup.page)
     teamId = await createTeam(setup.page, `AI Summary Team ${run}`)
     bareTeamId = await createTeam(setup.page, `AI Summary Bare Team ${run}`)
 

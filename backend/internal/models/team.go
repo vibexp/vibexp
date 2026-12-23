@@ -72,6 +72,18 @@ type TeamFeedCreationCount struct {
 type CreateTeamRequest struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
+	// OrganizationID may be empty for a member of exactly one organization.
+	OrganizationID string `json:"organization_id"`
+	// OwnerID is empty for a team the creator owns.
+	OwnerID string `json:"owner_id"`
+}
+
+// OrganizationTeam is a team as its organization's team list shows it.
+type OrganizationTeam struct {
+	ID, Name, Slug, Description    string
+	OwnerID, OwnerName, OwnerEmail string
+	MemberCount                    int
+	CreatedAt                      time.Time
 }
 
 // UpdateTeamRequest represents the request body for updating a team

@@ -19,11 +19,15 @@ import (
 
 const testOrganizationID = "org-default"
 
-// defaultOrganizationRepo is an OrganizationRepository whose default
-// organization is testOrganizationID.
+// defaultOrganizationRepo is an OrganizationRepository whose only organization
+// is testOrganizationID, with everyone as an admin.
 func defaultOrganizationRepo() *mocks.MockOrganizationRepository {
 	repo := &mocks.MockOrganizationRepository{}
 	repo.EXPECT().GetDefault(mock.Anything).Return(&models.Organization{ID: testOrganizationID}, nil)
+	repo.EXPECT().ListForUser(mock.Anything, mock.Anything).
+		Return([]models.UserOrganization{{Organization: models.Organization{ID: testOrganizationID}}}, nil)
+	repo.EXPECT().GetMember(mock.Anything, testOrganizationID, mock.Anything).
+		Return(&models.OrganizationMember{Role: models.OrganizationRoleAdmin}, nil)
 	return repo
 }
 
@@ -33,7 +37,8 @@ func createTestTeamService(
 	userRepo *mocks.MockUserRepository,
 ) *TeamService {
 	logger, _ := logtest.New()
-	return NewTeamService(defaultOrganizationRepo(), teamRepo, teamMemberRepo, userRepo, NewAuthorizationService(NewTeamAccessResolver(teamMemberRepo), logger), logger, nil)
+	return NewTeamService(defaultOrganizationRepo(), teamRepo, teamMemberRepo, userRepo, NewAuthorizationService(NewTeamAccessResolver(teamMemberRepo), logger), logger, nil,
+		WithOrganizationAuthorizer(NewOrganizationAuthorizationService(defaultOrganizationRepo(), nil)))
 }
 
 //nolint:funlen // table-driven test with multiple test cases
@@ -1104,14 +1109,15 @@ func TestTeamService_DeleteTeam_Success(t *testing.T) {
 func TestTeamService_CreateWithoutAnOrganizationFails(t *testing.T) {
 	logger, _ := logtest.New()
 	orgRepo := mocks.NewMockOrganizationRepository(t)
-	orgRepo.EXPECT().GetDefault(mock.Anything).Return(nil, repositories.ErrOrganizationNotFound).Twice()
+	orgRepo.EXPECT().GetDefault(mock.Anything).Return(nil, repositories.ErrOrganizationNotFound).Once()
+	orgRepo.EXPECT().ListForUser(mock.Anything, "user-123").Return([]models.UserOrganization{}, nil).Once()
 	teamRepo := mocks.NewMockTeamRepository(t)
 	service := NewTeamService(orgRepo, teamRepo, nil, nil, nil, logger, nil)
 
 	_, err := service.CreateDefaultTeam(context.Background(), "user-123")
 	assert.ErrorIs(t, err, repositories.ErrOrganizationNotFound)
 	_, err = service.CreateTeam(context.Background(), "user-123", &models.CreateTeamRequest{Name: "T"})
-	assert.ErrorIs(t, err, repositories.ErrOrganizationNotFound)
+	assert.ErrorIs(t, err, ErrOrganizationNotFound)
 }
 
 // The three ways a chosen slug is refused: another team has it, it is reserved

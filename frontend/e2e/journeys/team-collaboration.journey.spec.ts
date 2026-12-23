@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 
-import { test, expect } from '../fixtures/auth'
+import { orgAdminTest as test, expect } from '../fixtures/auth'
 
 /**
  * Journey 7: Team Collaboration Workflow

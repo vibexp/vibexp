@@ -15,6 +15,9 @@ const (
 	auditMetaOldRole      = "old_role"
 	auditMetaNewRole      = "new_role"
 	auditMetaTrigger      = "trigger"
+	// auditMetaOwnerID is the owner a new team was created with, who need not be
+	// the actor.
+	auditMetaOwnerID = "owner_id"
 )
 
 // Team events in the audit log (#1515). They are recorded by the services

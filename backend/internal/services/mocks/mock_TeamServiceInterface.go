@@ -8,6 +8,8 @@ import (
 	mock "github.com/stretchr/testify/mock"
 	models "github.com/vibexp/vibexp/internal/models"
 
+	repositories "github.com/vibexp/vibexp/internal/repositories"
+
 	time "time"
 )
 
@@ -667,6 +669,74 @@ func (_c *MockTeamServiceInterface_IsUserMemberOfTeam_Call) Return(_a0 bool, _a1
 }
 
 func (_c *MockTeamServiceInterface_IsUserMemberOfTeam_Call) RunAndReturn(run func(context.Context, string, string) (bool, error)) *MockTeamServiceInterface_IsUserMemberOfTeam_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListOrganizationTeams provides a mock function with given fields: ctx, userID, organizationID, filter
+func (_m *MockTeamServiceInterface) ListOrganizationTeams(ctx context.Context, userID string, organizationID string, filter repositories.OrganizationTeamFilter) ([]models.OrganizationTeam, int, error) {
+	ret := _m.Called(ctx, userID, organizationID, filter)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListOrganizationTeams")
+	}
+
+	var r0 []models.OrganizationTeam
+	var r1 int
+	var r2 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, repositories.OrganizationTeamFilter) ([]models.OrganizationTeam, int, error)); ok {
+		return rf(ctx, userID, organizationID, filter)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, repositories.OrganizationTeamFilter) []models.OrganizationTeam); ok {
+		r0 = rf(ctx, userID, organizationID, filter)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.OrganizationTeam)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, repositories.OrganizationTeamFilter) int); ok {
+		r1 = rf(ctx, userID, organizationID, filter)
+	} else {
+		r1 = ret.Get(1).(int)
+	}
+
+	if rf, ok := ret.Get(2).(func(context.Context, string, string, repositories.OrganizationTeamFilter) error); ok {
+		r2 = rf(ctx, userID, organizationID, filter)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
+}
+
+// MockTeamServiceInterface_ListOrganizationTeams_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListOrganizationTeams'
+type MockTeamServiceInterface_ListOrganizationTeams_Call struct {
+	*mock.Call
+}
+
+// ListOrganizationTeams is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - filter repositories.OrganizationTeamFilter
+func (_e *MockTeamServiceInterface_Expecter) ListOrganizationTeams(ctx interface{}, userID interface{}, organizationID interface{}, filter interface{}) *MockTeamServiceInterface_ListOrganizationTeams_Call {
+	return &MockTeamServiceInterface_ListOrganizationTeams_Call{Call: _e.mock.On("ListOrganizationTeams", ctx, userID, organizationID, filter)}
+}
+
+func (_c *MockTeamServiceInterface_ListOrganizationTeams_Call) Run(run func(ctx context.Context, userID string, organizationID string, filter repositories.OrganizationTeamFilter)) *MockTeamServiceInterface_ListOrganizationTeams_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(repositories.OrganizationTeamFilter))
+	})
+	return _c
+}
+
+func (_c *MockTeamServiceInterface_ListOrganizationTeams_Call) Return(_a0 []models.OrganizationTeam, _a1 int, _a2 error) *MockTeamServiceInterface_ListOrganizationTeams_Call {
+	_c.Call.Return(_a0, _a1, _a2)
+	return _c
+}
+
+func (_c *MockTeamServiceInterface_ListOrganizationTeams_Call) RunAndReturn(run func(context.Context, string, string, repositories.OrganizationTeamFilter) ([]models.OrganizationTeam, int, error)) *MockTeamServiceInterface_ListOrganizationTeams_Call {
 	_c.Call.Return(run)
 	return _c
 }
