@@ -926,6 +926,18 @@ func TestAccountTokenService_CompleteReset(t *testing.T) {
 	})
 }
 
+// completeWithoutRevoking completes a link of either purpose without asking
+// for API access to be revoked (a setup has no such option).
+func (f *accountLinkFixture) completeWithoutRevoking(ctx context.Context, purpose, token string) error {
+	var err error
+	if purpose == models.AccountTokenPurposeReset {
+		_, err = f.svc.CompleteReset(ctx, token, linkTestNewPass, false)
+	} else {
+		_, err = f.svc.CompleteSetup(ctx, token, linkTestNewPass, "")
+	}
+	return err
+}
+
 // The first verification of an account through an emailed link revokes its
 // API access whatever the person chose, as a provider sign-in that first
 // verifies an account does (#1810).
@@ -942,33 +954,27 @@ func TestAccountTokenService_FirstVerificationRevokesAPIAccess(t *testing.T) {
 		"an emailed link on a verified account keeps access":  {emailed: true, verified: true},
 		"a copied link on an unverified account keeps access": {},
 	} {
-		t.Run(name, func(t *testing.T) {
-			for _, purpose := range []string{models.AccountTokenPurposeReset, models.AccountTokenPurposeSetup} {
+		for _, purpose := range []string{models.AccountTokenPurposeReset, models.AccountTokenPurposeSetup} {
+			t.Run(name+"/"+purpose, func(t *testing.T) {
 				f := newAccountLinkFixture(t)
 				if tc.verified {
 					f.user.EmailVerifiedAt = &verifiedAt
 				}
-				token := f.copied(t, purpose)
+				issue := f.copied
 				if tc.emailed {
-					token = f.emailed(t, purpose)
+					issue = f.emailed
 				}
 
-				var err error
-				if purpose == models.AccountTokenPurposeReset {
-					_, err = f.svc.CompleteReset(ctx, token, linkTestNewPass, false)
-				} else {
-					_, err = f.svc.CompleteSetup(ctx, token, linkTestNewPass, "")
-				}
+				require.NoError(t, f.completeWithoutRevoking(ctx, purpose, issue(t, purpose)))
 
-				require.NoError(t, err, purpose)
-				if tc.wantRevoke {
-					assert.Equal(t, []string{pwTestUserID}, f.apiAccess.revoked, purpose)
-					assert.Equal(t, []string{"password hashed", "link completed", "API access revoked"}, f.events, purpose)
-				} else {
-					assert.Empty(t, f.apiAccess.revoked, purpose)
+				if !tc.wantRevoke {
+					assert.Empty(t, f.apiAccess.revoked)
+					return
 				}
-			}
-		})
+				assert.Equal(t, []string{pwTestUserID}, f.apiAccess.revoked)
+				assert.Equal(t, []string{"password hashed", "link completed", "API access revoked"}, f.events)
+			})
+		}
 	}
 
 	t.Run("a revocation that fails says the link is spent", func(t *testing.T) {
