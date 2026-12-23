@@ -98,7 +98,7 @@ test.describe('Team Management', () => {
       // Submit with an empty name.
       await submitButton.click()
 
-      // CreateTeamModal validates client-side and renders the message inline.
+      // CreateOrganizationTeamDialog validates client-side and renders the message inline.
       await expect(
         authenticatedPage.getByText('Team name is required')
       ).toBeVisible({ timeout: 5000 })

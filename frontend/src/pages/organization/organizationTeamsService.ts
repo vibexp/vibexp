@@ -2,17 +2,15 @@ import type { components } from '@vibexp/api-client'
 
 import { generatedClient, unwrap } from '@/lib/apiClientGenerated'
 
-import type {
-  OrganizationMember,
-  OrganizationTeam,
-} from './organizationMembersService'
+import type { OrganizationMember } from './organizationMembersService'
+import { organizationMembersService } from './organizationMembersService'
 
 export type OrganizationTeamList =
   components['schemas']['OrganizationTeamListResponse']
 export type Team = components['schemas']['Team']
 
 /** Rows per page on the Teams page. */
-export const TEAMS_PAGE_SIZE = 20
+const TEAMS_PAGE_SIZE = 20
 /** How many members the owner picker offers per search. */
 const OWNER_SEARCH_LIMIT = 20
 
@@ -73,21 +71,10 @@ export const organizationTeamsService = {
     organizationId: string,
     search: string
   ): Promise<OrganizationMember[]> {
-    const response = await unwrap(
-      generatedClient.GET('/api/v1/organizations/{organization_id}/members', {
-        params: {
-          path: { organization_id: organizationId },
-          query: {
-            status: 'active',
-            page: 1,
-            limit: OWNER_SEARCH_LIMIT,
-            search: search === '' ? undefined : search,
-          },
-        },
-      })
+    const response = await organizationMembersService.listMembers(
+      organizationId,
+      { status: 'active', page: 1, limit: OWNER_SEARCH_LIMIT, search }
     )
     return response.members
   },
 }
-
-export type { OrganizationTeam }
