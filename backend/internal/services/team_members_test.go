@@ -388,7 +388,7 @@ func TestTeamService_GetTeamMembers_CallerNotAMember(t *testing.T) {
 
 	teamOwnedBy(teamRepo, roleTestOwnerID)
 	memberRepo.EXPECT().GetByTeamAndUser(mock.Anything, roleTestTeamID, roleTestCaller).
-		Return(nil, repositories.ErrTeamMemberNotFound).Once()
+		Return(nil, repositories.ErrTeamMemberNotFound)
 
 	svc := createTestTeamService(teamRepo, memberRepo, mocks.NewMockUserRepository(t))
 	resp, err := svc.GetTeamMembers(context.Background(), roleTestCaller, roleTestTeamID, 1, 10)

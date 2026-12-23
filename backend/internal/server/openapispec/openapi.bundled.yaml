@@ -8900,8 +8900,9 @@ paths:
     put:
       summary: Update a team
       description: |
-        Updates the team's name and/or description. Only team owners can update a
-        team. At least one of `name` or `description` must be provided.
+        Updates the team's name and/or description. Requires `team.update`:
+        the team's owner and admins, and owners and admins of its organization. At
+        least one of `name` or `description` must be provided.
       operationId: updateTeam
       security:
         - ApiKeyAuth: []
@@ -8940,7 +8941,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden — only team owners can update a team
+          description: Forbidden — caller does not have `team.update`
           content:
             application/problem+json:
               schema:
@@ -8962,8 +8963,13 @@ paths:
     delete:
       summary: Delete a team
       description: |
-        Deletes a team. Only team owners can delete a team; personal workspaces and
-        the default team cannot be deleted.
+        Deletes a team. Requires `team.delete`: the team's owner, and owners and
+        admins of its organization who are not in the team. Personal workspaces
+        cannot be deleted.
+
+        An owner cannot delete their default team, nor a team that still has other
+        members. Neither rule applies to an organization owner or admin who is not
+        in the team: its members lose access with the deletion.
 
         Deletion conflicts return `409` with RFC 9457 problem details carrying an
         UPPERCASE `code` and string-valued `metadata`:
@@ -8990,7 +8996,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden — not the team owner, personal workspace (code `CANNOT_DELETE_PERSONAL_WORKSPACE`), or default team
+          description: Forbidden — caller does not have `team.delete`, personal workspace (code `CANNOT_DELETE_PERSONAL_WORKSPACE`), or default team
           content:
             application/problem+json:
               schema:
@@ -9081,8 +9087,9 @@ paths:
     delete:
       summary: Remove a team member
       description: |
-        Removes a member from the team. Only team owners can remove members, and the
-        team owner cannot be removed.
+        Removes a member from the team. Requires `member.remove`: the team's owner
+        and admins, and owners and admins of its organization. The team owner
+        cannot be removed.
       operationId: removeTeamMember
       security:
         - ApiKeyAuth: []
@@ -9111,7 +9118,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden — only team owners can remove members, or attempted to remove the team owner
+          description: Forbidden — caller does not have `member.remove`, or attempted to remove the team owner
           content:
             application/problem+json:
               schema:
@@ -9429,7 +9436,8 @@ paths:
       description: |
         Changes a member's role between `member` and `admin`.
 
-        Requires the caller to be an **owner or admin** of the team. The role value
+        Requires `member.role.update`: the team's owner and admins, and owners and
+        admins of its organization. The role value
         may only be `member` or `admin` — ownership is never granted this way; use
         the transfer-ownership operation instead. The team owner's role cannot be
         changed by this operation, not even by another admin.
@@ -9477,7 +9485,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden — caller is not an owner or admin of the team, or the target is the team owner
+          description: Forbidden — caller does not have `member.role.update`, or the target is the team owner
           content:
             application/problem+json:
               schema:
@@ -29608,14 +29616,14 @@ components:
           example: false
         role:
           type: string
-          description: 'The requesting user''s role in this team: owner, admin, or member. Populated at runtime on every response that carries a team, including create (where the caller is by definition the owner). Not an enum constraint: older responses may still carry an empty string.'
+          description: 'The requesting user''s role in this team: owner, admin, or member; or manager for an organization owner or admin who is not in the team, who may run the team but not see its content. Populated at runtime on every response that carries a team, including create (where the caller is by definition the owner). Not an enum constraint: older responses may still carry an empty string.'
           example: owner
         permissions:
           type: array
           description: |-
             Exactly what `role` permits the requesting user to do in this team, expanded server-side from the role matrix (epic #220). Clients MUST gate their UI on these strings rather than re-deriving them from `role` — the matrix lives on the server and may change without a client release.
             Computed at read time for the requesting user, alongside `role`, and always present (an empty array means the role grants nothing). The values are stable API surface: renaming one is a breaking change, and they are kept byte-identical to the `internal/authz` constants by a drift test. Meanings:
-            * `team.update` — change team name, slug or description. * `team.delete` — delete the team (owner only). * `team.transfer` — transfer ownership to another member (owner only). * `team.settings.update` — change team-level configuration, such as search ranking. * `member.invite` — invite new members. * `member.remove` — remove members from the team. * `member.role.update` — change a member's role. * `project.create` — create a project in the team. * `project.update` — update any project in the team. * `project.delete` — delete any project in the team. * `resource.create` — create a prompt, memory, artifact, blueprint or agent. * `resource.update.any` — update any resource, including other members'. * `resource.delete.own` — delete a resource the caller created. * `resource.delete.any` — delete a resource created by someone else. * `resource.unlock.any` — unlock a resource locked by someone else. * `feed.delete.any` — delete another member's feed post or reply (moderation).
+            * `team.update` — change team name, slug or description. * `team.delete` — delete the team (owner and manager only). * `team.transfer` — transfer ownership to another member (owner only). * `team.settings.update` — change team-level configuration, such as search ranking. * `member.invite` — invite new members. * `member.remove` — remove members from the team. * `member.role.update` — change a member's role. * `project.create` — create a project in the team. * `project.update` — update any project in the team. * `project.delete` — delete any project in the team. * `resource.create` — create a prompt, memory, artifact, blueprint or agent. * `resource.update.any` — update any resource, including other members'. * `resource.delete.own` — delete a resource the caller created. * `resource.delete.any` — delete a resource created by someone else. * `resource.unlock.any` — unlock a resource locked by someone else. * `feed.delete.any` — delete another member's feed post or reply (moderation).
           items:
             type: string
             enum:

@@ -105,23 +105,8 @@ func TestContentRoutesAreNeverManagement(t *testing.T) {
 // listRegisteredMCPTools returns the tools a real client is offered.
 func listRegisteredMCPTools(t *testing.T) []*mcp.Tool {
 	t.Helper()
-	ctx := context.Background()
-
-	mcpServer := mcp.NewServer(&mcp.Implementation{Name: "test-server", Version: "1.0.0"}, nil)
-	NewMCPToolsManager(newServerWithNullLogger(t)).AddAllTools(mcpServer, testMemberUserID)
-
-	serverTransport, clientTransport := mcp.NewInMemoryTransports()
-	serverSession, err := mcpServer.Connect(ctx, serverTransport, nil)
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, serverSession.Close()) })
-
-	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
-	clientSession, err := client.Connect(ctx, clientTransport, nil)
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, clientSession.Close()) })
-
 	var tools []*mcp.Tool
-	for tool, err := range clientSession.Tools(ctx, nil) {
+	for tool, err := range connectMCPTools(t, newServerWithNullLogger(t)).Tools(context.Background(), nil) {
 		require.NoError(t, err)
 		tools = append(tools, tool)
 	}

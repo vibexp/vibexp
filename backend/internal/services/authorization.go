@@ -27,7 +27,8 @@ type AuthorizationServiceInterface interface {
 
 	// IsMember reports whether the user belongs to the team at all, in any
 	// role, returning nil when they do and an ErrPermissionDenied-wrapped error
-	// when they do not.
+	// when they do not. A manager (TeamAccessManager) does not: services guard
+	// content with this check.
 	//
 	// It is deliberately NOT a permission: membership carries no role dimension
 	// and so is not a cell in the authz matrix, and adding a constant for it
@@ -136,16 +137,19 @@ func (s *AuthorizationService) Allows(
 func (s *AuthorizationService) decide(
 	ctx context.Context, userID, teamID string, perm authz.Permission,
 ) (models.TeamMemberRole, error) {
-	role, err := s.roleOf(ctx, userID, teamID)
+	access, err := s.accessOf(ctx, userID, teamID)
 	if err != nil {
 		return "", err
 	}
-
-	if !authz.Allowed(role, perm) {
-		return role, fmt.Errorf("%w: role %q may not perform %q", ErrPermissionDenied, role, perm)
+	if access.Level == TeamAccessNone {
+		return "", errNotTeamMember
 	}
 
-	return role, nil
+	if !authz.Allowed(access.Role, perm) {
+		return access.Role, fmt.Errorf("%w: role %q may not perform %q", ErrPermissionDenied, access.Role, perm)
+	}
+
+	return access.Role, nil
 }
 
 // denial is one refused check, as authz.denied records it.
@@ -188,13 +192,21 @@ func recordDenial(ctx context.Context, recorder audit.Recorder, d denial) {
 	})
 }
 
-// IsMember resolves the user's role purely to establish that they have one.
-// The role itself is discarded: every role is a member, so the matrix has
-// nothing to add.
+// IsMember implements AuthorizationServiceInterface. Every team role is a
+// member, so the matrix has nothing to add.
 func (s *AuthorizationService) IsMember(ctx context.Context, userID, teamID string) error {
-	_, err := s.roleOf(ctx, userID, teamID)
-	return err
+	access, err := s.accessOf(ctx, userID, teamID)
+	if err != nil {
+		return err
+	}
+	if !access.IsMember() {
+		return errNotTeamMember
+	}
+	return nil
 }
+
+// errNotTeamMember refuses someone who is not in the team.
+var errNotTeamMember = fmt.Errorf("%w: user is not a member of the team", ErrPermissionDenied)
 
 // CanActOnResource checks ownPerm when userID created the resource and anyPerm
 // otherwise. resourceOwnerID is the resource's creator/owner user ID.
@@ -219,13 +231,10 @@ func (s *AuthorizationService) CanActOnResource(
 	return err
 }
 
-// roleOf resolves the user's role within the team through the shared
-// TeamAccessResolver.
-//
-// A non-member is a denial, not a lookup failure — but a real database error
-// must stay a database error, so the two are deliberately distinguished here
-// rather than collapsed into a single "false".
-func (s *AuthorizationService) roleOf(ctx context.Context, userID, teamID string) (models.TeamMemberRole, error) {
+// accessOf resolves the user's access to the team through the shared
+// TeamAccessResolver. Having none is a result and never an error, so that
+// callers cannot mistake a database failure for a denial.
+func (s *AuthorizationService) accessOf(ctx context.Context, userID, teamID string) (TeamAccess, error) {
 	access, err := s.teamAccess.ResolveTeamAccess(ctx, userID, teamID)
 	if err != nil {
 		s.logger.With(
@@ -236,10 +245,7 @@ func (s *AuthorizationService) roleOf(ctx context.Context, userID, teamID string
 			"error", fmt.Sprintf("%+v", err),
 		).Error("Failed to resolve team member role")
 
-		return "", fmt.Errorf("failed to resolve team member role: %w", err)
+		return TeamAccess{}, fmt.Errorf("failed to resolve team member role: %w", err)
 	}
-	if !access.IsMember() {
-		return "", fmt.Errorf("%w: user is not a member of the team", ErrPermissionDenied)
-	}
-	return access.Role, nil
+	return access, nil
 }

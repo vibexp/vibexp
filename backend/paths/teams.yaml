@@ -143,8 +143,9 @@ api-v1-teams-id:
   put:
     summary: Update a team
     description: |
-      Updates the team's name and/or description. Only team owners can update a
-      team. At least one of `name` or `description` must be provided.
+      Updates the team's name and/or description. Requires `team.update`:
+      the team's owner and admins, and owners and admins of its organization. At
+      least one of `name` or `description` must be provided.
     operationId: updateTeam
     security:
       - ApiKeyAuth: []
@@ -183,7 +184,7 @@ api-v1-teams-id:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Forbidden — only team owners can update a team
+        description: Forbidden — caller does not have `team.update`
         content:
           application/problem+json:
             schema:
@@ -206,8 +207,13 @@ api-v1-teams-id:
   delete:
     summary: Delete a team
     description: |
-      Deletes a team. Only team owners can delete a team; personal workspaces and
-      the default team cannot be deleted.
+      Deletes a team. Requires `team.delete`: the team's owner, and owners and
+      admins of its organization who are not in the team. Personal workspaces
+      cannot be deleted.
+
+      An owner cannot delete their default team, nor a team that still has other
+      members. Neither rule applies to an organization owner or admin who is not
+      in the team: its members lose access with the deletion.
 
       Deletion conflicts return `409` with RFC 9457 problem details carrying an
       UPPERCASE `code` and string-valued `metadata`:
@@ -234,7 +240,7 @@ api-v1-teams-id:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Forbidden — not the team owner, personal workspace (code `CANNOT_DELETE_PERSONAL_WORKSPACE`), or default team
+        description: Forbidden — caller does not have `team.delete`, personal workspace (code `CANNOT_DELETE_PERSONAL_WORKSPACE`), or default team
         content:
           application/problem+json:
             schema:
@@ -327,8 +333,9 @@ api-v1-teams-id-members-userId:
   delete:
     summary: Remove a team member
     description: |
-      Removes a member from the team. Only team owners can remove members, and the
-      team owner cannot be removed.
+      Removes a member from the team. Requires `member.remove`: the team's owner
+      and admins, and owners and admins of its organization. The team owner
+      cannot be removed.
     operationId: removeTeamMember
     security:
       - ApiKeyAuth: []
@@ -357,7 +364,7 @@ api-v1-teams-id-members-userId:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Forbidden — only team owners can remove members, or attempted to remove the team owner
+        description: Forbidden — caller does not have `member.remove`, or attempted to remove the team owner
         content:
           application/problem+json:
             schema:
@@ -383,7 +390,8 @@ api-v1-teams-id-members-userId-role:
     description: |
       Changes a member's role between `member` and `admin`.
 
-      Requires the caller to be an **owner or admin** of the team. The role value
+      Requires `member.role.update`: the team's owner and admins, and owners and
+      admins of its organization. The role value
       may only be `member` or `admin` — ownership is never granted this way; use
       the transfer-ownership operation instead. The team owner's role cannot be
       changed by this operation, not even by another admin.
@@ -431,7 +439,7 @@ api-v1-teams-id-members-userId-role:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Forbidden — caller is not an owner or admin of the team, or the target is the team owner
+        description: Forbidden — caller does not have `member.role.update`, or the target is the team owner
         content:
           application/problem+json:
             schema:

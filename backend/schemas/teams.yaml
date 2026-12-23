@@ -35,7 +35,9 @@ Team:
     role:
       type: string
       description: >-
-        The requesting user's role in this team: owner, admin, or member.
+        The requesting user's role in this team: owner, admin, or member; or
+        manager for an organization owner or admin who is not in the team, who
+        may run the team but not see its content.
         Populated at runtime on every response that carries a team, including
         create (where the caller is by definition the owner). Not an enum
         constraint: older responses may still carry an empty string.
@@ -56,7 +58,7 @@ Team:
         a drift test. Meanings:
 
         * `team.update` — change team name, slug or description.
-        * `team.delete` — delete the team (owner only).
+        * `team.delete` — delete the team (owner and manager only).
         * `team.transfer` — transfer ownership to another member (owner only).
         * `team.settings.update` — change team-level configuration, such as search ranking.
         * `member.invite` — invite new members.

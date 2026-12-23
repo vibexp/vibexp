@@ -209,8 +209,8 @@ func setCallerRole(team *models.Team, role models.TeamMemberRole) {
 // teams.owner_id column and so admitted only the owner. team_members.role is
 // now the sole authority (epic #220): owner_id is referential data, kept in
 // sync by TransferOwnership. Callers pass the permission the operation needs,
-// which is what lets team.update admit admins while team.delete stays
-// owner-only — the matrix decides, not this function.
+// which is what lets team.update admit admins while team.delete does not — the
+// matrix decides, not this function.
 //
 // The returned team carries the caller's Role populated, as before, because
 // callers marshal it back to the client.
@@ -233,23 +233,42 @@ func (s *TeamService) authorizeTeam(
 	return team, nil
 }
 
-// GetTeam retrieves a team by ID, verifying membership (read-only operation)
+// GetTeam retrieves a team by ID for a member or manager of it.
 func (s *TeamService) GetTeam(ctx context.Context, userID, teamID string) (*models.Team, error) {
 	team, err := s.teamRepo.GetByID(ctx, teamID)
 	if err != nil {
 		return nil, fmt.Errorf("team not found")
 	}
 
-	// Verify user is a member of this team
-	member, err := s.teamMemberRepo.GetByTeamAndUser(ctx, team.ID, userID)
+	role, err := s.viewerRole(ctx, userID, team.ID)
 	if err != nil {
 		return nil, fmt.Errorf("team not found")
 	}
-
-	// Set user's role in this team
-	setCallerRole(team, member.Role)
+	setCallerRole(team, role)
 
 	return team, nil
+}
+
+// viewerRole returns the role of someone who may see the team itself: a member's
+// own, or authz.RoleManager.
+func (s *TeamService) viewerRole(ctx context.Context, userID, teamID string) (models.TeamMemberRole, error) {
+	member, err := s.teamMemberRepo.GetByTeamAndUser(ctx, teamID, userID)
+	if err == nil {
+		return member.Role, nil
+	}
+	if !errors.Is(err, repositories.ErrTeamMemberNotFound) {
+		return "", err
+	}
+	// Not a member, so only a manager can hold this. Allows, not Can: someone
+	// looking for a team they cannot see is not a denial to record.
+	manager, allowsErr := s.authz.Allows(ctx, userID, teamID, authz.TeamUpdate)
+	if allowsErr != nil {
+		return "", allowsErr
+	}
+	if !manager {
+		return "", err
+	}
+	return authz.RoleManager, nil
 }
 
 // UpdateTeam updates an existing team
@@ -310,73 +329,26 @@ func (s *TeamService) UpdateTeam(
 }
 
 // DeleteTeam deletes a team, with protection for default and personal teams.
-// nolint:funlen // DeleteTeam is a linear sequence of independent guard checks
-// (ownership, personal-workspace, default-team, member validation) followed by
-// the delete; splitting it would scatter the deletion preconditions and hurt
-// readability more than the length costs.
 func (s *TeamService) DeleteTeam(ctx context.Context, userID, teamID string) error {
-	// 1. Get existing team and authorize: deleting a team stays Owner-only.
 	team, err := s.authorizeTeam(ctx, userID, teamID, authz.TeamDelete)
 	if err != nil {
 		return err
 	}
 
-	// 2. Check if this is a personal workspace
 	if team.IsPersonal {
 		return NewCannotDeletePersonalWorkspaceError(teamID)
 	}
 
-	// 3. Check if this is the user's default team
-	user, err := s.userRepo.GetByID(ctx, userID)
-	if err != nil {
-		s.logger.With(
-			"service", logServiceVibeXPAPI,
-			"component", logComponentTeamService,
-			"user_id", userID,
-			"error", fmt.Sprintf("%+v", err),
-		).Error("Failed to get user")
-		return fmt.Errorf("failed to verify default team: %w", err)
-	}
-
-	if user.DefaultTeamID != nil && *user.DefaultTeamID == team.ID {
-		return fmt.Errorf("cannot delete default team")
-	}
-
-	// 4. Check for multiple members (must remove all members first except owner)
-	members, err := s.teamMemberRepo.GetByTeamID(ctx, teamID)
-	if err != nil {
-		s.logger.With(
-			"service", logServiceVibeXPAPI,
-			"component", logComponentTeamService,
-			"team_id", teamID,
-			"error", fmt.Sprintf("%+v", err),
-		).Warn("Failed to get team members for deletion validation")
-	}
-
-	memberCount := len(members)
-	if memberCount > 1 {
-		return NewTeamHasMembersError(teamID, memberCount)
-	}
-
-	// 7. Delete team members (should only be owner at this point)
-	if err == nil {
-		for _, member := range members {
-			if delErr := s.teamMemberRepo.Delete(ctx, teamID, member.UserID); delErr != nil {
-				s.logger.With(
-					"service", logServiceVibeXPAPI,
-					"component", logComponentTeamService,
-					"team_id", teamID,
-					"user_id", member.UserID,
-					"error", fmt.Sprintf("%+v", delErr),
-				).Warn("Failed to delete team member")
-			}
+	// The owner has to empty the team first. A manager does not: the database
+	// removes the memberships together with the team.
+	if team.Role != string(authz.RoleManager) {
+		if err := s.emptyTeamForDeletion(ctx, userID, teamID); err != nil {
+			return err
 		}
 	}
 
-	// Delete the team. The repo scopes the delete by owner_id, so pass the
-	// team's owner rather than the caller: they are the same user while
-	// team.delete is owner-only, but relying on that coincidence would turn a
-	// future matrix change into a silent no-op delete.
+	// The repo scopes the delete by owner_id, so pass the team's owner rather
+	// than the caller, who may be a manager.
 	if err := s.teamRepo.Delete(ctx, team.OwnerID, teamID); err != nil {
 		s.logger.With(
 			"service", logServiceVibeXPAPI,
@@ -397,6 +369,53 @@ func (s *TeamService) DeleteTeam(ctx context.Context, userID, teamID string) err
 		Info("Team deleted successfully")
 	s.recordTeamEvent(ctx, userID, team, models.AuditOpTeamDeleted, nil)
 
+	return nil
+}
+
+// emptyTeamForDeletion checks that the team is not its owner's default team and
+// has no other members, then removes the owner's own membership.
+func (s *TeamService) emptyTeamForDeletion(ctx context.Context, ownerID, teamID string) error {
+	user, err := s.userRepo.GetByID(ctx, ownerID)
+	if err != nil {
+		s.logger.With(
+			"service", logServiceVibeXPAPI,
+			"component", logComponentTeamService,
+			"user_id", ownerID,
+			"error", fmt.Sprintf("%+v", err),
+		).Error("Failed to get user")
+		return fmt.Errorf("failed to verify default team: %w", err)
+	}
+
+	if user.DefaultTeamID != nil && *user.DefaultTeamID == teamID {
+		return fmt.Errorf("cannot delete default team")
+	}
+
+	members, err := s.teamMemberRepo.GetByTeamID(ctx, teamID)
+	if err != nil {
+		s.logger.With(
+			"service", logServiceVibeXPAPI,
+			"component", logComponentTeamService,
+			"team_id", teamID,
+			"error", fmt.Sprintf("%+v", err),
+		).Warn("Failed to get team members for deletion validation")
+		return nil
+	}
+
+	if len(members) > 1 {
+		return NewTeamHasMembersError(teamID, len(members))
+	}
+
+	for _, member := range members {
+		if delErr := s.teamMemberRepo.Delete(ctx, teamID, member.UserID); delErr != nil {
+			s.logger.With(
+				"service", logServiceVibeXPAPI,
+				"component", logComponentTeamService,
+				"team_id", teamID,
+				"user_id", member.UserID,
+				"error", fmt.Sprintf("%+v", delErr),
+			).Warn("Failed to delete team member")
+		}
+	}
 	return nil
 }
 

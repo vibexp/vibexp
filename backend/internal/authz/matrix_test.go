@@ -30,29 +30,33 @@ import (
 //	| Delete others' resources                 |  yes  |  yes  |   no   |
 //	| Unlock a resource locked by someone else |  yes  |  yes  |   no   |
 //	| Feed posts/replies: delete anyone's      |  yes  |  yes  |   no   |
+//
+// The manager column was added by #1744: every action on the team itself except
+// transferring it, and nothing on what the team wrote.
 var matrixSpec = []struct {
-	perm   Permission
-	owner  bool
-	admin  bool
-	member bool
+	perm    Permission
+	owner   bool
+	admin   bool
+	member  bool
+	manager bool
 }{
-	// Permission        Owner  Admin  Member
-	{TeamUpdate, true, true, false},
-	{TeamDelete, true, false, false},
-	{OwnershipTransfer, true, false, false},
-	{TeamSettingsUpdate, true, true, false},
-	{MemberInvite, true, true, false},
-	{MemberRemove, true, true, false},
-	{MemberRoleUpdate, true, true, false},
-	{ProjectCreate, true, true, false},
-	{ProjectUpdate, true, true, false},
-	{ProjectDelete, true, true, false},
-	{ResourceCreate, true, true, true},
-	{ResourceUpdateAny, true, true, true},
-	{ResourceDeleteOwn, true, true, true},
-	{ResourceDeleteAny, true, true, false},
-	{ResourceUnlockAny, true, true, false},
-	{FeedItemDeleteAny, true, true, false},
+	// Permission        Owner  Admin  Member  Manager
+	{TeamUpdate, true, true, false, true},
+	{TeamDelete, true, false, false, true},
+	{OwnershipTransfer, true, false, false, false},
+	{TeamSettingsUpdate, true, true, false, true},
+	{MemberInvite, true, true, false, true},
+	{MemberRemove, true, true, false, true},
+	{MemberRoleUpdate, true, true, false, true},
+	{ProjectCreate, true, true, false, false},
+	{ProjectUpdate, true, true, false, false},
+	{ProjectDelete, true, true, false, false},
+	{ResourceCreate, true, true, true, false},
+	{ResourceUpdateAny, true, true, true, false},
+	{ResourceDeleteOwn, true, true, true, false},
+	{ResourceDeleteAny, true, true, false, false},
+	{ResourceUnlockAny, true, true, false, false},
+	{FeedItemDeleteAny, true, true, false, false},
 }
 
 func TestAllowed_MatchesPRDMatrix(t *testing.T) {
@@ -61,6 +65,7 @@ func TestAllowed_MatchesPRDMatrix(t *testing.T) {
 			assert.Equal(t, tc.owner, Allowed(models.TeamMemberRoleOwner, tc.perm), "owner")
 			assert.Equal(t, tc.admin, Allowed(models.TeamMemberRoleAdmin, tc.perm), "admin")
 			assert.Equal(t, tc.member, Allowed(models.TeamMemberRoleMember, tc.perm), "member")
+			assert.Equal(t, tc.manager, Allowed(RoleManager, tc.perm), "manager")
 		})
 	}
 }
@@ -126,6 +131,12 @@ func TestRolePermissions_MatchesMatrixAndIsOrdered(t *testing.T) {
 				ResourceCreate, ResourceUpdateAny, ResourceDeleteOwn,
 			},
 		},
+		{
+			role: RoleManager,
+			want: []Permission{
+				TeamUpdate, TeamDelete, TeamSettingsUpdate, MemberInvite, MemberRemove, MemberRoleUpdate,
+			},
+		},
 	}
 
 	for _, tc := range tests {
@@ -147,6 +158,7 @@ func TestRolePermissionStrings_MirrorsRolePermissions(t *testing.T) {
 		models.TeamMemberRoleOwner,
 		models.TeamMemberRoleAdmin,
 		models.TeamMemberRoleMember,
+		RoleManager,
 	} {
 		t.Run(string(role), func(t *testing.T) {
 			perms := RolePermissions(role)
