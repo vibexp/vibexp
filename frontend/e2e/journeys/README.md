@@ -433,8 +433,9 @@ cover them.
 
 **Inviting in other specs.** Specs that need someone in a team invite them
 through `inviteToTeam` (`e2e/helpers/organization.ts`): an organization
-invitation with the team assigned, replacing the deprecated
-`POST /api/v1/teams/{id}/invitations`. The accept paths after it are unchanged.
+invitation with the team assigned, replacing the deprecated team invitation
+endpoint (`sendTeamInvitations`, #1742). The accept paths after it are
+unchanged.
 
 ## Admin panel v3 (`admin-panel-v3.journey.spec.ts`)
 

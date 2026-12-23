@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test'
  * Organization helpers shared by the specs (#1752, epic #1726).
  *
  * People join a team through an organization invitation that assigns the team
- * (#1742 deprecated `POST /api/v1/teams/{id}/invitations`). The accept paths
+ * (#1742 deprecated the team invitation endpoint, `sendTeamInvitations`). The accept paths
  * after it (`/invitations/pending`, `/invitations/accept/<token>`,
  * `POST /invitations/{token}/accept`) serve organization invitations already,
  * so a spec that invites through `inviteToTeam` keeps exercising them.
