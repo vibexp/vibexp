@@ -55,6 +55,8 @@ const settings = (
   interval_seconds: 86400,
   reversibility_enabled: true,
   defaults: { interval_seconds: 86400, reversibility_enabled: true },
+  organization_defaults: null,
+  team_override_allowed: true,
   ...overrides,
 })
 

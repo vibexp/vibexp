@@ -135,7 +135,12 @@ import { GitHubIntegration } from '../GitHubIntegration'
 
 const { handleError } = useErrorHandler()
 
-const notInstalled: GitHubInstallationStatus = { installed: false }
+const notInstalled: GitHubInstallationStatus = {
+  installed: false,
+  source: null,
+  team_override_allowed: true,
+  inherits_organization_app: false,
+}
 
 const appConfigured = {
   id: 'cfg-1',
@@ -160,6 +165,9 @@ const installed: GitHubInstallationStatus = {
   account_login: 'my-org',
   installation_id: 12345678,
   installed_at: '2026-01-15T10:30:00Z',
+  source: 'team',
+  team_override_allowed: true,
+  inherits_organization_app: false,
 }
 
 function buildRepo(
