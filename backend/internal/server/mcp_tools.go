@@ -18,7 +18,8 @@ const mcpServerInstructions = "VibeXP MCP server. Most tools are team-scoped and
 	"parameter — a team UUID or slug. If you do not have a team_id, call vibexp_io_list_teams_and_projects " +
 	"first: with no arguments it lists the teams you belong to, and with a `query` it searches teams AND " +
 	"projects across all of them at once — use that when you know a project or repository name but not " +
-	"which team holds it, rather than listing teams and then listing each team's projects. Then pass a " +
+	"which team holds it, rather than listing teams and then listing each team's projects. This connection is " +
+	"bound to one organization, which vibexp_io_get_user names, and reaches only your teams in it. Then pass a " +
 	"team you are a member of (each call resolves and membership-checks the team). The only user-scoped " +
 	"tools that take no team_id are vibexp_io_get_user (your identity) and vibexp_io_list_teams_and_projects " +
 	"(workspace discovery). Before setting or filtering by a `status`, call vibexp_io_list_statuses: a team " +
@@ -75,8 +76,9 @@ func (m *MCPToolsManager) AddAllTools(mcpServer *mcp.Server, userID string) {
 // addUserTools adds the user info tool (user-scoped; no team_id).
 func (m *MCPToolsManager) addUserTools(mcpServer *mcp.Server, userID string) {
 	mcp.AddTool(mcpServer, &mcp.Tool{
-		Name:        "vibexp_io_get_user",
-		Description: "Get basic information about the currently authenticated user",
+		Name: "vibexp_io_get_user",
+		Description: "Get basic information about the currently authenticated user " +
+			"and the organization this connection is bound to",
 	}, func(ctx context.Context, req *mcp.CallToolRequest, params *GetUserParams) (*mcp.CallToolResult, any, error) {
 		return m.server.getUserWithUser(ctx, req, params, userID)
 	})

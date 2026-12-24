@@ -798,9 +798,9 @@ func (_c *MockTeamRepository_ListByUserID_Call) RunAndReturn(run func(context.Co
 	return _c
 }
 
-// ResolveByIdentifier provides a mock function with given fields: ctx, userID, identifier
-func (_m *MockTeamRepository) ResolveByIdentifier(ctx context.Context, userID string, identifier string) (*models.Team, error) {
-	ret := _m.Called(ctx, userID, identifier)
+// ResolveByIdentifier provides a mock function with given fields: ctx, userID, organizationID, identifier
+func (_m *MockTeamRepository) ResolveByIdentifier(ctx context.Context, userID string, organizationID string, identifier string) (*models.Team, error) {
+	ret := _m.Called(ctx, userID, organizationID, identifier)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ResolveByIdentifier")
@@ -808,19 +808,19 @@ func (_m *MockTeamRepository) ResolveByIdentifier(ctx context.Context, userID st
 
 	var r0 *models.Team
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.Team, error)); ok {
-		return rf(ctx, userID, identifier)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) (*models.Team, error)); ok {
+		return rf(ctx, userID, organizationID, identifier)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.Team); ok {
-		r0 = rf(ctx, userID, identifier)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) *models.Team); ok {
+		r0 = rf(ctx, userID, organizationID, identifier)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.Team)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = rf(ctx, userID, identifier)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = rf(ctx, userID, organizationID, identifier)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -836,14 +836,15 @@ type MockTeamRepository_ResolveByIdentifier_Call struct {
 // ResolveByIdentifier is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
+//   - organizationID string
 //   - identifier string
-func (_e *MockTeamRepository_Expecter) ResolveByIdentifier(ctx interface{}, userID interface{}, identifier interface{}) *MockTeamRepository_ResolveByIdentifier_Call {
-	return &MockTeamRepository_ResolveByIdentifier_Call{Call: _e.mock.On("ResolveByIdentifier", ctx, userID, identifier)}
+func (_e *MockTeamRepository_Expecter) ResolveByIdentifier(ctx interface{}, userID interface{}, organizationID interface{}, identifier interface{}) *MockTeamRepository_ResolveByIdentifier_Call {
+	return &MockTeamRepository_ResolveByIdentifier_Call{Call: _e.mock.On("ResolveByIdentifier", ctx, userID, organizationID, identifier)}
 }
 
-func (_c *MockTeamRepository_ResolveByIdentifier_Call) Run(run func(ctx context.Context, userID string, identifier string)) *MockTeamRepository_ResolveByIdentifier_Call {
+func (_c *MockTeamRepository_ResolveByIdentifier_Call) Run(run func(ctx context.Context, userID string, organizationID string, identifier string)) *MockTeamRepository_ResolveByIdentifier_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
 	})
 	return _c
 }
@@ -853,14 +854,14 @@ func (_c *MockTeamRepository_ResolveByIdentifier_Call) Return(_a0 *models.Team, 
 	return _c
 }
 
-func (_c *MockTeamRepository_ResolveByIdentifier_Call) RunAndReturn(run func(context.Context, string, string) (*models.Team, error)) *MockTeamRepository_ResolveByIdentifier_Call {
+func (_c *MockTeamRepository_ResolveByIdentifier_Call) RunAndReturn(run func(context.Context, string, string, string) (*models.Team, error)) *MockTeamRepository_ResolveByIdentifier_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// SearchTeams provides a mock function with given fields: ctx, userID, query, limit
-func (_m *MockTeamRepository) SearchTeams(ctx context.Context, userID string, query string, limit int) ([]models.TeamSearchResult, error) {
-	ret := _m.Called(ctx, userID, query, limit)
+// SearchTeams provides a mock function with given fields: ctx, userID, organizationID, query, limit
+func (_m *MockTeamRepository) SearchTeams(ctx context.Context, userID string, organizationID string, query string, limit int) ([]models.TeamSearchResult, error) {
+	ret := _m.Called(ctx, userID, organizationID, query, limit)
 
 	if len(ret) == 0 {
 		panic("no return value specified for SearchTeams")
@@ -868,19 +869,19 @@ func (_m *MockTeamRepository) SearchTeams(ctx context.Context, userID string, qu
 
 	var r0 []models.TeamSearchResult
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, int) ([]models.TeamSearchResult, error)); ok {
-		return rf(ctx, userID, query, limit)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, int) ([]models.TeamSearchResult, error)); ok {
+		return rf(ctx, userID, organizationID, query, limit)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, int) []models.TeamSearchResult); ok {
-		r0 = rf(ctx, userID, query, limit)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, int) []models.TeamSearchResult); ok {
+		r0 = rf(ctx, userID, organizationID, query, limit)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]models.TeamSearchResult)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, int) error); ok {
-		r1 = rf(ctx, userID, query, limit)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string, int) error); ok {
+		r1 = rf(ctx, userID, organizationID, query, limit)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -896,15 +897,16 @@ type MockTeamRepository_SearchTeams_Call struct {
 // SearchTeams is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
+//   - organizationID string
 //   - query string
 //   - limit int
-func (_e *MockTeamRepository_Expecter) SearchTeams(ctx interface{}, userID interface{}, query interface{}, limit interface{}) *MockTeamRepository_SearchTeams_Call {
-	return &MockTeamRepository_SearchTeams_Call{Call: _e.mock.On("SearchTeams", ctx, userID, query, limit)}
+func (_e *MockTeamRepository_Expecter) SearchTeams(ctx interface{}, userID interface{}, organizationID interface{}, query interface{}, limit interface{}) *MockTeamRepository_SearchTeams_Call {
+	return &MockTeamRepository_SearchTeams_Call{Call: _e.mock.On("SearchTeams", ctx, userID, organizationID, query, limit)}
 }
 
-func (_c *MockTeamRepository_SearchTeams_Call) Run(run func(ctx context.Context, userID string, query string, limit int)) *MockTeamRepository_SearchTeams_Call {
+func (_c *MockTeamRepository_SearchTeams_Call) Run(run func(ctx context.Context, userID string, organizationID string, query string, limit int)) *MockTeamRepository_SearchTeams_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(int))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].(int))
 	})
 	return _c
 }
@@ -914,7 +916,7 @@ func (_c *MockTeamRepository_SearchTeams_Call) Return(_a0 []models.TeamSearchRes
 	return _c
 }
 
-func (_c *MockTeamRepository_SearchTeams_Call) RunAndReturn(run func(context.Context, string, string, int) ([]models.TeamSearchResult, error)) *MockTeamRepository_SearchTeams_Call {
+func (_c *MockTeamRepository_SearchTeams_Call) RunAndReturn(run func(context.Context, string, string, string, int) ([]models.TeamSearchResult, error)) *MockTeamRepository_SearchTeams_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -57,6 +57,8 @@ type entitySearchSpec struct {
 	// the user id from $2. Tenancy-only: no role predicates ever appear here
 	// (decision D3).
 	accessWhere string
+	// organizationExpr is the organization of a row, which organizationArg filters.
+	organizationExpr string
 	// extraWhere is an optional additional filter — the projects team narrowing.
 	// It writes its placeholder as the literal `$T`, which the pass builder
 	// replaces with the real position, since that position differs per pass.
@@ -135,7 +137,9 @@ type searchInputs struct {
 	// teamArg narrows to one team, or nil for every team the caller can read.
 	// Only specs with extraWhere consume it.
 	teamArg interface{}
-	limit   int
+	// organizationArg is nil to search every organization of the user.
+	organizationArg interface{}
+	limit           int
 }
 
 // searchPass is one rung of the ladder: the full SQL and exactly the arguments
@@ -178,6 +182,7 @@ type passBuilder struct {
 	spec     entitySearchSpec
 	args     []interface{}
 	teamArg  int
+	orgArg   int
 	limitArg int
 }
 
@@ -189,6 +194,8 @@ func (s entitySearchSpec) newPass(in searchInputs, withUUID bool) *passBuilder {
 	if withUUID {
 		b.args = append(b.args, in.uuidArg) // $3, referenced only by exactPredicate
 	}
+	b.args = append(b.args, in.organizationArg)
+	b.orgArg = len(b.args)
 	if s.extraWhere != "" {
 		b.args = append(b.args, in.teamArg)
 		b.teamArg = len(b.args)
@@ -201,8 +208,9 @@ func (s entitySearchSpec) newPass(in searchInputs, withUUID bool) *passBuilder {
 // build renders the SELECT for one pass around its score and predicate.
 func (b *passBuilder) build(name, score, where string) searchPass {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "SELECT %s, %s AS score FROM %s WHERE %s",
-		b.spec.columns, score, b.spec.table, b.spec.accessWhere)
+	fmt.Fprintf(&sb, "SELECT %s, %s AS score FROM %s WHERE %s AND ($%d::uuid IS NULL OR %s = $%d::uuid)",
+		b.spec.columns, score, b.spec.table, b.spec.accessWhere,
+		b.orgArg, b.spec.organizationExpr, b.orgArg)
 	if b.spec.extraWhere != "" {
 		fmt.Fprintf(&sb, " AND %s",
 			strings.ReplaceAll(b.spec.extraWhere, "$T", fmt.Sprintf("$%d", b.teamArg)))

@@ -117,9 +117,11 @@ type listTeamsAndProjectsResponse struct {
 type workspaceQuery struct {
 	query  string
 	teamID string
-	scope  string
-	page   int
-	limit  int
+	// organizationID is the one the credential is bound to, never a parameter.
+	organizationID string
+	scope          string
+	page           int
+	limit          int
 }
 
 // normalizeWorkspaceParams applies defaults and caps. Invalid input is corrected
@@ -190,10 +192,13 @@ func (s *Server) listTeamsAndProjects(
 		q.teamID = resolved
 	}
 
-	var (
-		teams []workspaceTeam
-		err   error
-	)
+	organizationID, err := credentialOrganization(ctx)
+	if err != nil {
+		return mcpTextError("Failed to list teams and projects. Please try again later."), nil, nil
+	}
+	q.organizationID = organizationID
+
+	var teams []workspaceTeam
 	if q.query != "" {
 		teams, err = s.searchWorkspace(ctx, userID, q)
 	} else {
@@ -228,7 +233,7 @@ func (s *Server) listWorkspace(ctx context.Context, userID string, q workspaceQu
 	}
 
 	offset := (q.page - 1) * q.limit
-	teamRows, _, err := s.container.TeamRepository().ListByUserID(ctx, userID, "", q.limit, offset)
+	teamRows, _, err := s.container.TeamRepository().ListByUserID(ctx, userID, q.organizationID, q.limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list teams: %w", err)
 	}
@@ -295,9 +300,10 @@ func (s *Server) searchWorkspace(ctx context.Context, userID string, q workspace
 	byTeam := map[string][]workspaceProject{}
 	if q.wantsProjects() {
 		hits, err := s.container.ProjectRepository().SearchProjects(ctx, userID, repositories.ProjectSearchFilters{
-			Query:  q.query,
-			TeamID: q.teamID,
-			Limit:  depth,
+			Query:          q.query,
+			TeamID:         q.teamID,
+			OrganizationID: q.organizationID,
+			Limit:          depth,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("failed to search projects: %w", err)
@@ -309,7 +315,7 @@ func (s *Server) searchWorkspace(ctx context.Context, userID string, q workspace
 
 	var matchedTeams []models.Team
 	if q.wantsTeams() {
-		hits, err := s.container.TeamRepository().SearchTeams(ctx, userID, q.query, depth)
+		hits, err := s.container.TeamRepository().SearchTeams(ctx, userID, q.organizationID, q.query, depth)
 		if err != nil {
 			return nil, fmt.Errorf("failed to search teams: %w", err)
 		}
@@ -321,14 +327,14 @@ func (s *Server) searchWorkspace(ctx context.Context, userID string, q workspace
 		}
 	}
 
-	return s.assembleSearchResult(ctx, userID, matchedTeams, byTeam)
+	return s.assembleSearchResult(ctx, userID, q.organizationID, matchedTeams, byTeam)
 }
 
 // assembleSearchResult merges the teams that matched the query with the teams
 // that merely HOLD a matching project, so a project hit is never orphaned under
 // a team the response cannot name.
 func (s *Server) assembleSearchResult(
-	ctx context.Context, userID string, matched []models.Team, byTeam map[string][]workspaceProject,
+	ctx context.Context, userID, organizationID string, matched []models.Team, byTeam map[string][]workspaceProject,
 ) ([]workspaceTeam, error) {
 	ordered := make([]models.Team, 0, len(matched)+len(byTeam))
 	seen := make(map[string]bool, len(matched)+len(byTeam))
@@ -341,7 +347,7 @@ func (s *Server) assembleSearchResult(
 
 	// Teams that hold a matching project but did not match themselves still need
 	// a name and slug before their projects can be nested under them.
-	named, err := s.nameTeamsHoldingHits(ctx, userID, byTeam, seen)
+	named, err := s.nameTeamsHoldingHits(ctx, userID, organizationID, byTeam, seen)
 	if err != nil {
 		return nil, err
 	}
@@ -371,14 +377,14 @@ func (s *Server) assembleSearchResult(
 // Extracted from assembleSearchResult to keep it under the cognitive-complexity
 // budget; it is a cohesive step, not a budget shim.
 func (s *Server) nameTeamsHoldingHits(
-	ctx context.Context, userID string, byTeam map[string][]workspaceProject, seen map[string]bool,
+	ctx context.Context, userID, organizationID string, byTeam map[string][]workspaceProject, seen map[string]bool,
 ) ([]models.Team, error) {
 	missing := missingTeamIDs(byTeam, seen)
 	if len(missing) == 0 {
 		return nil, nil
 	}
 
-	owned, _, err := s.container.TeamRepository().ListByUserID(ctx, userID, "", workspaceTeamLookupLimit, 0)
+	owned, _, err := s.container.TeamRepository().ListByUserID(ctx, userID, organizationID, workspaceTeamLookupLimit, 0)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load teams for project hits: %w", err)
 	}

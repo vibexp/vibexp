@@ -17,6 +17,7 @@ import (
 	"github.com/vibexp/vibexp/internal/auth/authkit"
 	"github.com/vibexp/vibexp/internal/auth/mcptoken"
 	"github.com/vibexp/vibexp/internal/auth/oauthserver"
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services"
@@ -310,6 +311,14 @@ func (s *Server) mcpTokenContextMiddleware(next http.Handler) http.Handler {
 			s.logSuspendedRejection(r.Context(), "mcpTokenContextMiddleware", authTypeOAuth, tokenInfo.UserID, err)
 			s.writeSuspensionAuthError(w, r, err)
 			return
+		}
+
+		// The SDK lets only the TokenInfo.UserID that opened a session continue it.
+		// Tools run in the context of the request that opened it, so a token for
+		// another organization must count as another user. TokenInfo is not shared
+		// between requests.
+		if organizationID, bound := contextkeys.GetCredentialOrganization(ctx); bound {
+			tokenInfo.UserID += "/" + organizationID
 		}
 
 		next.ServeHTTP(w, r.WithContext(ctx))

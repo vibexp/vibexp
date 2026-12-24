@@ -801,7 +801,8 @@ func projectSearchSpec() entitySearchSpec {
 		extraExactExprs: []string{"p.git_url"},
 		// Row-correlated tenancy: this is what makes the cross-team search safe
 		// without a team_id. Tenancy-only, no role predicates (D3).
-		accessWhere: "(EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2))",
+		accessWhere:      "(EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2))",
+		organizationExpr: "(SELECT organization_id FROM teams WHERE id = p.team_id)",
 		// NULL = every team the caller can read; otherwise narrow to one.
 		// $T is rewritten to the real placeholder number, which differs between
 		// the exact pass (which also binds the uuid) and the rest.
@@ -845,11 +846,12 @@ func (r *ProjectRepository) SearchProjects(
 	}
 
 	in := searchInputs{
-		query:   filters.Query,
-		userID:  userID,
-		uuidArg: uuidOrNil(filters.Query),
-		teamArg: nullableTeamID(filters.TeamID),
-		limit:   filters.Limit,
+		query:           filters.Query,
+		userID:          userID,
+		uuidArg:         uuidOrNil(filters.Query),
+		organizationArg: nullableID(filters.OrganizationID),
+		teamArg:         nullableID(filters.TeamID),
+		limit:           filters.Limit,
 	}
 	if err := runSearchLadder(ctx, r.db, projectSearchSpec(), in, scan); err != nil {
 		return nil, err
@@ -861,11 +863,11 @@ func (r *ProjectRepository) SearchProjects(
 	return results, nil
 }
 
-// nullableTeamID binds an empty team filter as SQL NULL, which the spec's
-// `$4::uuid IS NULL OR ...` reads as "every team the caller can see".
-func nullableTeamID(teamID string) interface{} {
-	if strings.TrimSpace(teamID) == "" {
+// nullableID binds an empty id filter as SQL NULL, which a query's
+// `$n::uuid IS NULL OR ...` reads as "no filter".
+func nullableID(id string) interface{} {
+	if strings.TrimSpace(id) == "" {
 		return nil
 	}
-	return teamID
+	return id
 }

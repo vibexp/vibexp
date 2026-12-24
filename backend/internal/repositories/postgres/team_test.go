@@ -886,7 +886,7 @@ func TestTeamRepository_ResolveByIdentifier(t *testing.T) {
 	const queryRe = `SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal, t.created_at, t.updated_at\s+` +
 		`FROM teams t\s+WHERE \(\(\$3::uuid IS NOT NULL AND t.id = \$3::uuid\)\s+OR \(t.slug = \$2 AND NOT t.is_personal\)` +
 		`\s+OR \(t.is_personal AND t.owner_id = \$1 AND \$2 IN \(t.slug, 'private-workspace'\)\)\)\s+` +
-		`AND EXISTS`
+		`AND EXISTS \(.+\)\s+AND \(\$4::uuid IS NULL OR t.organization_id = \$4::uuid\)`
 
 	teamRow := func() *sqlmock.Rows {
 		return sqlmock.NewRows([]string{
@@ -905,7 +905,7 @@ func TestTeamRepository_ResolveByIdentifier(t *testing.T) {
 			identifier: teamUUID,
 			setupMock: func() {
 				// A UUID identifier binds $3, so the id arm is live and indexable.
-				mock.ExpectQuery(queryRe).WithArgs("user-123", teamUUID, teamUUID).WillReturnRows(teamRow())
+				mock.ExpectQuery(queryRe).WithArgs("user-123", teamUUID, teamUUID, nil).WillReturnRows(teamRow())
 			},
 		},
 		{
@@ -913,14 +913,14 @@ func TestTeamRepository_ResolveByIdentifier(t *testing.T) {
 			identifier: "acme-team",
 			setupMock: func() {
 				// A slug binds $3 as NULL, which prunes the id arm entirely.
-				mock.ExpectQuery(queryRe).WithArgs("user-123", "acme-team", nil).WillReturnRows(teamRow())
+				mock.ExpectQuery(queryRe).WithArgs("user-123", "acme-team", nil, nil).WillReturnRows(teamRow())
 			},
 		},
 		{
 			name:       "no match maps to ErrTeamNotFound",
 			identifier: "not-mine",
 			setupMock: func() {
-				mock.ExpectQuery(queryRe).WithArgs("user-123", "not-mine", nil).WillReturnError(sql.ErrNoRows)
+				mock.ExpectQuery(queryRe).WithArgs("user-123", "not-mine", nil, nil).WillReturnError(sql.ErrNoRows)
 			},
 			expectErr: repositories.ErrTeamNotFound,
 		},
@@ -928,7 +928,7 @@ func TestTeamRepository_ResolveByIdentifier(t *testing.T) {
 			name:       "database error is propagated, not masked as not-found",
 			identifier: teamUUID,
 			setupMock: func() {
-				mock.ExpectQuery(queryRe).WithArgs("user-123", teamUUID, teamUUID).WillReturnError(sql.ErrConnDone)
+				mock.ExpectQuery(queryRe).WithArgs("user-123", teamUUID, teamUUID, nil).WillReturnError(sql.ErrConnDone)
 			},
 			expectErr: sql.ErrConnDone,
 		},
@@ -938,7 +938,7 @@ func TestTeamRepository_ResolveByIdentifier(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.setupMock()
 
-			result, err := repo.ResolveByIdentifier(ctx, "user-123", tt.identifier)
+			result, err := repo.ResolveByIdentifier(ctx, "user-123", "", tt.identifier)
 
 			if tt.expectErr != nil {
 				require.ErrorIs(t, err, tt.expectErr)
@@ -1000,7 +1000,7 @@ func TestTeamRepository_SearchTeams(t *testing.T) {
 			}
 		}()
 
-		results, err := repo.SearchTeams(ctx, "user-1", "   ", 10)
+		results, err := repo.SearchTeams(ctx, "user-1", "", "   ", 10)
 
 		require.NoError(t, err)
 		assert.Empty(t, results)
@@ -1023,7 +1023,7 @@ func TestTeamRepository_SearchTeams(t *testing.T) {
 		}).AddRow("team-1", "org-1", "user-1", "Acme", "acme", "desc", false, now, now, 1.0))
 		mock.ExpectRollback()
 
-		results, err := repo.SearchTeams(ctx, "user-1", "acme", 10)
+		results, err := repo.SearchTeams(ctx, "user-1", "", "acme", 10)
 
 		require.NoError(t, err)
 		require.Len(t, results, 1)
@@ -1048,7 +1048,7 @@ func TestTeamRepository_SearchTeams(t *testing.T) {
 		}
 		mock.ExpectRollback()
 
-		results, err := repo.SearchTeams(ctx, "user-1", "nothing", 10)
+		results, err := repo.SearchTeams(ctx, "user-1", "", "nothing", 10)
 
 		require.NoError(t, err)
 		assert.NotNil(t, results, "callers marshal this straight to JSON; nil would serialize as null")
@@ -1069,7 +1069,7 @@ func TestTeamRepository_SearchTeams(t *testing.T) {
 			sqlmock.NewRows([]string{"id", "score"}).AddRow("team-1", 1.0))
 		mock.ExpectRollback()
 
-		results, err := repo.SearchTeams(ctx, "user-1", "acme", 10)
+		results, err := repo.SearchTeams(ctx, "user-1", "", "acme", 10)
 
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "scan team search result")

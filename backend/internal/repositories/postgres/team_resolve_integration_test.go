@@ -84,7 +84,7 @@ func TestIntegrationTeam_ResolveByIdentifier_UUIDAndSlug(t *testing.T) {
 		{"member by slug", memberID, slug},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			team, err := repo.ResolveByIdentifier(ctx, tc.userID, tc.identifier)
+			team, err := repo.ResolveByIdentifier(ctx, tc.userID, "", tc.identifier)
 			require.NoError(t, err)
 			require.NotNil(t, team)
 			assert.Equal(t, teamID, team.ID, "every identifier form resolves to the canonical UUID")
@@ -105,7 +105,7 @@ func TestIntegrationTeam_ResolveByIdentifier_NonMemberRejected(t *testing.T) {
 	ctx := context.Background()
 
 	for _, identifier := range []string{teamID, slug} {
-		team, err := repo.ResolveByIdentifier(ctx, outsiderID, identifier)
+		team, err := repo.ResolveByIdentifier(ctx, outsiderID, "", identifier)
 		require.ErrorIs(t, err, repositories.ErrTeamNotFound)
 		assert.Nil(t, team)
 	}
@@ -123,7 +123,7 @@ func TestIntegrationTeam_ResolveByIdentifier_UnknownIdentifier(t *testing.T) {
 	ctx := context.Background()
 
 	for _, identifier := range []string{"no-such-team-slug", uuid.New().String()} {
-		team, err := repo.ResolveByIdentifier(ctx, ownerID, identifier)
+		team, err := repo.ResolveByIdentifier(ctx, ownerID, "", identifier)
 		require.ErrorIs(t, err, repositories.ErrTeamNotFound)
 		assert.Nil(t, team)
 	}
@@ -152,11 +152,14 @@ func TestIntegrationTeam_ResolveByIdentifier_UsesAnIndex(t *testing.T) {
 	explainQuery := "EXPLAIN " + resolveTeamByIdentifierQuery
 
 	for _, tc := range []struct {
-		name       string
-		identifier string
+		name         string
+		identifier   string
+		organization any
 	}{
-		{"uuid identifier", teamID},
-		{"slug identifier", slug},
+		{"uuid identifier", teamID, nil},
+		{"slug identifier", slug, nil},
+		{"uuid identifier in an organization", teamID, uuid.NewString()},
+		{"slug identifier in an organization", slug, uuid.NewString()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// A transaction with SET LOCAL, not a pooled SET: the setting must
@@ -171,7 +174,7 @@ func TestIntegrationTeam_ResolveByIdentifier_UsesAnIndex(t *testing.T) {
 			_, err = tx.ExecContext(ctx, "SET LOCAL enable_seqscan = off")
 			require.NoError(t, err)
 
-			rows, err := tx.QueryContext(ctx, explainQuery, ownerID, tc.identifier, uuidOrNil(tc.identifier))
+			rows, err := tx.QueryContext(ctx, explainQuery, ownerID, tc.identifier, uuidOrNil(tc.identifier), tc.organization)
 			require.NoError(t, err)
 			defer func() { _ = rows.Close() }()
 
@@ -220,7 +223,7 @@ func TestIntegrationTeam_ResolveByIdentifier_PrefersSharedThenOwnPersonal(t *tes
 
 	resolve := func(userID, identifier string) string {
 		t.Helper()
-		team, resolveErr := repo.ResolveByIdentifier(ctx, userID, identifier)
+		team, resolveErr := repo.ResolveByIdentifier(ctx, userID, "", identifier)
 		require.NoError(t, resolveErr)
 		return team.ID
 	}

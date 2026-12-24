@@ -36,8 +36,8 @@ func mcpTextError(text string) *mcp.CallToolResult {
 // to the canonical team UUID and checks the user's access to it.
 //
 // TeamRepository.ResolveByIdentifier turns the identifier into a team; it only
-// considers the user's own teams, because a slug is not unique across the
-// instance. Whether the user has access is then decided by the shared
+// considers the user's own teams in the credential's organization, because a slug
+// is unique only within one. Whether the user has access is then decided by the shared
 // TeamAccessResolver (#1733), as it is for HTTP. Every refusal returns the same
 // generic result, which does not reveal whether the team exists.
 //
@@ -60,7 +60,11 @@ func (s *Server) resolveTeam(
 		return "", mcpTextError(teamRequiredText)
 	}
 
-	team, err := s.container.TeamRepository().ResolveByIdentifier(ctx, userID, identifier)
+	organizationID, err := credentialOrganization(ctx)
+	if err != nil {
+		return "", mcpTextError(teamAccessDeniedText)
+	}
+	team, err := s.container.TeamRepository().ResolveByIdentifier(ctx, userID, organizationID, identifier)
 	if err != nil {
 		// Both arms return the SAME generic message: a not-found and an
 		// infrastructure failure must stay indistinguishable to the caller, or

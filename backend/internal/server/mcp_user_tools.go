@@ -8,6 +8,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
 )
 
@@ -34,7 +35,21 @@ func (s *Server) getUserWithUser(
 		}, nil, nil
 	}
 
-	info := models.NewUserBasicInfo(user)
+	info := models.NewUserBasicInfo(s.withReachableDefaultTeam(ctx, user))
+	if organizationID, bound := contextkeys.GetCredentialOrganization(ctx); bound {
+		organization, orgErr := s.container.OrganizationService().GetForUser(ctx, userID, organizationID)
+		if orgErr != nil {
+			slog.With(
+				"tool", "vibexp_io_get_user",
+				"user_id", userID,
+				"error", fmt.Sprintf("%+v", orgErr),
+			).Error("Failed to get the organization of the connection via MCP")
+			return mcpTextError("Failed to get user. Please try again later."), nil, nil
+		}
+		info.Organization = &models.UserBasicOrganization{
+			ID: organization.ID, Name: organization.Name, Slug: organization.Slug,
+		}
+	}
 	jsonData, err := json.MarshalIndent(info, "", "  ")
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to marshal response to JSON: %w", err)

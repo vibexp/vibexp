@@ -312,7 +312,7 @@ func TestIntegrationNoOrganization_NonMemberEverywhere(t *testing.T) {
 		services.WithTeamManagers(NewTeamRepository(integrationDB), f.orgs))
 	authzSvc := services.NewAuthorizationService(teamAccess, slog.New(slog.DiscardHandler))
 	require.Error(t, authzSvc.IsMember(ctx, f.member, shared), "a team endpoint refuses a non-member")
-	_, err = NewTeamRepository(integrationDB).ResolveByIdentifier(ctx, f.member, shared)
+	_, err = NewTeamRepository(integrationDB).ResolveByIdentifier(ctx, f.member, "", shared)
 	require.Error(t, err, "the team is not found for them")
 }
 

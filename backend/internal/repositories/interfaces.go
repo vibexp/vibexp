@@ -1097,8 +1097,10 @@ type TeamRepository interface {
 	// ladder (exact identifier -> strict FTS -> relaxed FTS -> trigram), stopping
 	// at the first pass that matches, so scores are only comparable within one
 	// result set. Membership is enforced in the SQL on every pass. A blank query
-	// returns no results rather than every team.
-	SearchTeams(ctx context.Context, userID, query string, limit int) ([]models.TeamSearchResult, error)
+	// returns no results rather than every team. organizationID as in ListByUserID.
+	SearchTeams(
+		ctx context.Context, userID, organizationID, query string, limit int,
+	) ([]models.TeamSearchResult, error)
 	// ResolveByIdentifier resolves a team identifier — either a team UUID or a
 	// team slug — to the team, in one query, for a user who must be a member.
 	// Membership is enforced in the SQL (the same predicate ListByUserID uses), so a successful match implicitly proves
@@ -1108,8 +1110,9 @@ type TeamRepository interface {
 	//
 	// An ID match wins, then a shared team's slug, then the caller's own personal
 	// team, which also answers to PersonalTeamSlug after a rename. Someone else's
-	// personal team is never found by slug.
-	ResolveByIdentifier(ctx context.Context, userID, identifier string) (*models.Team, error)
+	// personal team is never found by slug. organizationID as in ListByUserID; it
+	// decides which team a slug means when several organizations use it.
+	ResolveByIdentifier(ctx context.Context, userID, organizationID, identifier string) (*models.Team, error)
 	CountByOwnerID(ctx context.Context, ownerID string) (int, error)
 	// GetTeamStats returns team-wide resource counts (projects, prompts, artifacts,
 	// blueprints, memories, feed_items) for the team. Authorization is the caller's
@@ -2366,7 +2369,9 @@ type ProjectRepository interface {
 type ProjectSearchFilters struct {
 	Query  string
 	TeamID string
-	Limit  int
+	// OrganizationID leaves out other organizations unless it is empty.
+	OrganizationID string
+	Limit          int
 }
 
 type ProjectListFilters struct {
