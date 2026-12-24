@@ -836,13 +836,19 @@ api-v1-settings-model-providers-models:
       - Model Providers
 
 # Cross-team copy (issue #830, epic #827). Registered on the settings mount
-# ALONE — the "Copy from another team…" action is a settings-page affordance,
+# ALONE — it served a settings-page action, removed in #1762,
 # so there is deliberately no bare /api/v1/{team_id}/model-providers/copy twin
 # and the operationId carries no ...Settings alias suffix.
 api-v1-settings-model-providers-copy:
   post:
     summary: Copy a model provider from another team into this team
+    deprecated: true
     description: >-
+      **Deprecated**: teams inherit the organization's model providers instead,
+      see `createOrganizationModelProvider`. This operation will be removed in a
+      later release.
+
+
       Copies the provider named by `source_provider_id` out of `source_team_id`
       and into the team named by `{team_id}`, credential included. The caller
       must be able to manage provider settings in BOTH teams — the same bar the

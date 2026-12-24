@@ -50,8 +50,6 @@ interface Options {
   teamId: string
   /** The saved provider being edited, if any. */
   provider?: ModelProviderResponse
-  /** Copy mode's source (#834): lists against the SOURCE team. */
-  copySource?: { provider: ModelProviderResponse; sourceTeamId: string }
   providerType: string
   baseUrl: string
   apiKey: string | undefined
@@ -69,7 +67,6 @@ export function useProviderModelList({
   open,
   teamId,
   provider,
-  copySource,
   providerType,
   baseUrl,
   apiKey,
@@ -97,29 +94,21 @@ export function useProviderModelList({
     state.status !== 'loading' && z.url().safeParse(trimmedBaseUrl).success
 
   // The request per mode: create sends the typed key; edit adds the saved
-  // provider so a blank key reuses the stored one; copy lists against the
-  // SOURCE team with the source provider's stored key, which never enters
-  // the SPA (a `provider_id` must name a provider in the path team).
+  // provider so a blank key reuses the stored one.
   const load = async () => {
     const request: ListProviderModelsRequest = {
       provider_type: providerType,
       base_url: trimmedBaseUrl,
     }
-    let listTeamId = teamId
-    if (copySource) {
-      listTeamId = copySource.sourceTeamId
-      request.provider_id = copySource.provider.id
-    } else {
-      if (trimmedApiKey !== '') request.api_key = trimmedApiKey
-      if (provider) request.provider_id = provider.id
-    }
+    if (trimmedApiKey !== '') request.api_key = trimmedApiKey
+    if (provider) request.provider_id = provider.id
 
     const { generation } = stored
     setStored({ generation, key, value: { status: 'loading' } })
     let next: ModelListState
     try {
       const result = await modelProviderService.listProviderModels(
-        listTeamId,
+        teamId,
         request
       )
       if (result.supported) {

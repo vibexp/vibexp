@@ -1,7 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
 import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
-import { inviteToTeam } from '../helpers/organization'
 import { ApiRecorder } from '../helpers/apiRecorder'
 
 /**
@@ -10,14 +9,14 @@ import { ApiRecorder } from '../helpers/apiRecorder'
  *
  *   a model provider and a custom artifact type configured in team A
  *   (#830/#829; embedding providers belong to the organization since #1755)
- *     -> each copied into team B through the settings-page dialogs
- *        (#833/#835), with the credential moving server-side
+ *     -> the types copied into team B through the settings-page dialog (#833),
+ *        the provider through its deprecated operation (#1762), with the
+ *        credential moving server-side
  *     -> the destination reports `has_api_key: true` while the key value itself
  *        never appears in any response the run observed
  *     -> a type slug team B already owns comes back SKIPPED, not failed
  *     -> Settings › Audit lists both, attributed to the actor and the
- *        source team (#832/#836)
- *     -> and a plain member of team B is offered no copy action at all.
+ *        source team (#832/#836).
  *
  * ## Why these assertions need an e2e
  *
@@ -33,15 +32,14 @@ import { ApiRecorder } from '../helpers/apiRecorder'
  *
  * Nothing waits on wall-clock time and nothing is conditional. The type
  * collision is seeded before the copy rather than discovered. Scaffolding (teams, providers, types, the
- * invitation) goes through the API because it is not what is under test; every
- * copy is driven through the UI because the dialogs are.
+ * invitation) goes through the API because it is not what is under test; the
+ * types copy is driven through the UI because the dialog is.
  */
 
 const stamp = Date.now()
 const worker = process.env.TEST_WORKER_INDEX ?? '0'
 
 const OWNER_NAME = 'Copy Owner'
-const MEMBER_NAME = 'Copy Member'
 
 const MODEL_PROVIDER_MODEL = 'gpt-4o-mini'
 
@@ -77,9 +75,7 @@ let SOURCE_ONLY_TYPE_NAME: string
 const UI_TIMEOUT = 20_000
 
 let ownerCtx: BrowserContext
-let memberCtx: BrowserContext
 let ownerPage: Page
-let memberPage: Page
 
 let sourceTeamId: string
 let destTeamId: string
@@ -233,94 +229,28 @@ test.describe.serial('Cross-team settings copy journey', () => {
     // indistinguishable afterwards.
     expect(await destProviders()).toHaveLength(0)
 
-    // --- A plain member of the destination team, for the permission check.
-    const memberEmail = uniqueEmail('e2e_copy_member')
-    await inviteToTeam(ownerPage, destTeamId, [memberEmail])
-
-    memberCtx = await browser.newContext()
-    recorder.attach(memberCtx)
-    memberPage = await memberCtx.newPage()
-    await devLogin(memberPage, memberEmail, MEMBER_NAME)
-    const pending = (await getJson(
-      memberPage,
-      '/api/v1/invitations/pending'
-    )) as { invitations?: { token: string }[] }
-    const token = pending.invitations?.[0]?.token
-    expect(token, 'invitee has no pending invitation token').toBeTruthy()
-    await memberPage.goto(`/invitations/accept/${encodeURIComponent(token!)}`)
-    await memberPage
-      .getByRole('button', { name: /^accept(\s+invitation)?$/i })
-      .first()
-      .click()
-    // Confirm real membership before relying on it.
-    await expect
-      .poll(
-        async () => {
-          const res = await memberPage.request.get('/api/v1/teams')
-          const body = (await res.json()) as { teams?: { id?: string }[] }
-          return (body.teams ?? []).some(t => t.id === destTeamId)
-        },
-        {
-          timeout: 15_000,
-          message: 'the invited member never joined the destination team',
-        }
-      )
-      .toBe(true)
-
-    // Both actors work inside the destination team from here on.
+    // The owner works inside the destination team from here on.
     await pinTeam(ownerPage, destTeamId)
-    await pinTeam(memberPage, destTeamId)
   })
 
   // Optional chaining is not defensive noise: a `beforeAll` that fails partway
-  // leaves the later contexts unassigned, and an unguarded `close()` would then
+  // leaves the context unassigned, and an unguarded `close()` would then
   // throw a TypeError that REPLACES the real setup failure in the report.
   test.afterAll(async () => {
-    await memberCtx?.close()
     await ownerCtx?.close()
   })
 
-  test('the owner copies a model provider into the second team', async () => {
-    await openDestSettings(ownerPage, 'model-providers', 'Model Providers')
-
-    await ownerPage.getByTestId('copy-model-provider-button').click()
-    await chooseSourceTeam(ownerPage)
-
-    // The copy moves exactly one provider, so the preview is also the picker.
-    const sourceProvider = ownerPage.getByTestId('copy-source-provider')
-    await expect(sourceProvider).toHaveCount(1, { timeout: UI_TIMEOUT })
-    await expect(ownerPage.getByTestId('copy-preview')).toContainText(
-      MODEL_PROVIDER_NAME
+  // The page offers this copy no longer (#1762), but the deprecated operation
+  // still answers, and still must not reveal the credential it carries.
+  test('a model provider copied through the API brings its credential', async () => {
+    await postJson(
+      ownerPage,
+      `/api/v1/${destTeamId}/settings/model-providers/copy`,
+      {
+        source_team_id: sourceTeamId,
+        source_provider_id: sourceModelProviderId,
+      }
     )
-    await sourceProvider.check()
-    await ownerPage.getByTestId('confirm-copy-from-team-button').click()
-
-    // Copy mode of the provider dialog: the trust decision is stated, and the
-    // key is a read-only statement of intent rather than an input — there is
-    // nothing for the SPA to fill in, because it never holds the key.
-    await expect(ownerPage.getByTestId('copy-credential-warning')).toBeVisible({
-      timeout: UI_TIMEOUT,
-    })
-    await expect(ownerPage.getByTestId('copy-api-key-field')).toHaveValue(
-      `Will be copied from ${SOURCE_TEAM_NAME}`
-    )
-    // Wait for the copy itself before reading the destination back: the
-    // provider name is already on screen in the copy dialog, so seeing it
-    // proves nothing, and the read below could beat the write (#1567). Armed
-    // before the click so the response cannot be missed.
-    const copyResponse = ownerPage.waitForResponse(
-      response =>
-        response
-          .url()
-          .includes(`/${destTeamId}/settings/model-providers/copy`) &&
-        response.request().method() === 'POST'
-    )
-    await ownerPage.getByRole('button', { name: 'Copy provider' }).click()
-    expect((await copyResponse).ok()).toBe(true)
-
-    await expect(
-      ownerPage.getByText(MODEL_PROVIDER_NAME, { exact: true })
-    ).toBeVisible({ timeout: UI_TIMEOUT })
 
     // The credential travelled: the destination reports it holds one, and the
     // copy landed non-default (#827 decision 6) rather than displacing anything.
@@ -329,6 +259,14 @@ test.describe.serial('Cross-team settings copy journey', () => {
     expect(copied[0].id).not.toBe(sourceModelProviderId)
     expect(copied[0].has_api_key).toBe(true)
     expect(copied[0].is_default).toBe(false)
+
+    await openDestSettings(ownerPage, 'model-providers', 'Model Providers')
+    await expect(
+      ownerPage.getByText(MODEL_PROVIDER_NAME, { exact: true })
+    ).toBeVisible({ timeout: UI_TIMEOUT })
+    await expect(ownerPage.getByRole('button', { name: /copy/i })).toHaveCount(
+      0
+    )
   })
 
   test('copying the artifact types skips the slug the destination already owns', async () => {
@@ -438,21 +376,5 @@ test.describe.serial('Cross-team settings copy journey', () => {
     await expect(rows.filter({ hasText: 'Artifact types' })).toContainText(
       `1 type: ${SOURCE_ONLY_TYPE_SLUG}`
     )
-  })
-
-  test('a member of the destination team is offered no copy action', async () => {
-    // The copy requires `team.update` on both teams, which a member holds on
-    // neither. The owner's runs above are the positive companion: the same
-    // buttons were present and clickable for them on these same pages.
-    await openDestSettings(memberPage, 'model-providers', 'Model Providers')
-    await expect(
-      memberPage.getByRole('button', { name: /add provider/i }).first()
-    ).toBeVisible()
-    await expect(
-      memberPage.getByTestId('copy-model-provider-button')
-    ).toHaveCount(0)
-    await expect(
-      memberPage.getByTestId('copy-model-provider-button-empty')
-    ).toHaveCount(0)
   })
 })

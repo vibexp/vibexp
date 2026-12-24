@@ -55,9 +55,8 @@ interface CopyFromTeamDialogProps {
  * (epic #827): pick one of your other teams, see what the copy will do, confirm.
  *
  * The dialog owns only the picker and the chosen source. Open/submitting state
- * and the service call stay with the page — the three copy endpoints return
- * different shapes and only the page knows what a successful copy should say
- * or reload.
+ * and the service call stay with the page: only it knows what a successful copy
+ * should say or reload.
  */
 export function CopyFromTeamDialog({
   open,

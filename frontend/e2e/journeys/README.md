@@ -256,9 +256,9 @@ code and are covered by the unit and integration tests of #1265–#1270.
 
 ## Cross-team settings copy (`cross-team-settings-copy.journey.spec.ts`)
 
-The ship gate for epic #827: one owner, two teams, and both copy surfaces
-driven through their settings-page dialogs — a model provider and the custom
-artifact types.
+The ship gate for epic #827: one owner, two teams, the custom artifact types
+copied through their settings-page dialog, and a model provider copied through
+its deprecated API operation (the page offers that copy no longer, #1762).
 
 Two of its assertions are the reason this is an e2e at all:
 
