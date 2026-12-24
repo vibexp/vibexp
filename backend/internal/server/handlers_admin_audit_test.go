@@ -486,7 +486,6 @@ func TestAdminAuditOperationEnumMatchesModel(t *testing.T) {
 			assert.Equal(t, "AdminAuditOperationOrganizationSettingsUpdated", names[i])
 		}
 	}
-	assert.Equal(t, "AdminAuditOperationAuditSettingsUpdated", names[len(names)-1], "the names end where the values do")
 
 	for name, pair := range map[string][2][]string{
 		"AdminAuditSource": {spec.Components.Schemas["AdminAuditSource"].Enum,

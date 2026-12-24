@@ -27,9 +27,10 @@ const completeBodyMsgRequired = "request body is required"
 type completeBody struct {
 	// required are the fields the body must name, and the only ones it may.
 	required []string
-	// nullable are the required fields the spec lets be null. For any other
-	// field null is not a value: the binder would zero-fill it like a missing
-	// one, so it counts as missing.
+	// nullable are the required fields for which null is accepted: the spec
+	// lets them be null, or null has always meant their empty value. For any
+	// other field null is not a value: the binder would zero-fill it like a
+	// missing one, so it counts as missing.
 	nullable []string
 }
 

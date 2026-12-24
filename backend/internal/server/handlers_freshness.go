@@ -367,10 +367,21 @@ var (
 	freshnessSettingsBodyFields = []string{"interval_seconds", "reversibility_enabled"}
 )
 
-// The bodies built from them. A rule's project_id, the first of its fields, is
-// the one the spec lets be null: every project of the team.
+// The rule fields for which null is accepted. project_id is nullable in the
+// spec: every project of the team. mediums is not, but null has always bound to
+// the empty list, which means any medium, so rejecting it would break clients
+// that send null for an empty list.
+const (
+	freshnessFieldProjectID = "project_id"
+	freshnessFieldMediums   = "mediums"
+)
+
+// The bodies built from the field lists above.
 var (
-	freshnessRuleBody     = completeBody{required: freshnessRuleBodyFields, nullable: freshnessRuleBodyFields[:1]}
+	freshnessRuleBody = completeBody{
+		required: freshnessRuleBodyFields,
+		nullable: []string{freshnessFieldProjectID, freshnessFieldMediums},
+	}
 	freshnessSettingsBody = completeBody{required: freshnessSettingsBodyFields}
 )
 

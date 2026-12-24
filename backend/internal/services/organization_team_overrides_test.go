@@ -117,9 +117,9 @@ func TestTeamOverridePolicy_UpdateRecordsOneEventForTheChange(t *testing.T) {
 	previous := teamOverrides(models.OrganizationSettingGroupSearch, models.OrganizationSettingGroupEmail)
 	// The caller names two groups only; the rest is stored as off.
 	requested := models.TeamOverridePolicy{
-		models.OrganizationSettingGroupSearch: true, models.OrganizationSettingGroupGitHub: true,
+		models.OrganizationSettingGroupEmail: true, models.OrganizationSettingGroupAISummary: true,
 	}
-	want := teamOverrides(models.OrganizationSettingGroupSearch, models.OrganizationSettingGroupGitHub)
+	want := teamOverrides(models.OrganizationSettingGroupEmail, models.OrganizationSettingGroupAISummary)
 	repo.EXPECT().ReplaceTeamOverridePolicy(mock.Anything, testAuthzOrgID, want).Return(previous, nil).Once()
 
 	got, err := svc.Update(context.Background(), testAuthzUserID, testAuthzOrgID, requested)
@@ -136,13 +136,14 @@ func TestTeamOverridePolicy_UpdateRecordsOneEventForTheChange(t *testing.T) {
 	require.NotNil(t, event.Actor)
 	require.NotNil(t, event.Actor.UserID)
 	assert.Equal(t, testAuthzUserID, *event.Actor.UserID)
-	// Only what changed, old and new, in the published order.
+	// Only what changed, old and new. changed_fields is sorted by name, as in
+	// team.settings.updated: the published order has search before ai_summary.
 	assert.Equal(t, map[string]any{
 		"surface":        "team_overrides",
 		"action":         "update",
-		"changed_fields": []string{"email", "github"},
-		"email":          map[string]any{"old": true, "new": false},
-		"github":         map[string]any{"old": false, "new": true},
+		"changed_fields": []string{"ai_summary", "search"},
+		"ai_summary":     map[string]any{"old": false, "new": true},
+		"search":         map[string]any{"old": true, "new": false},
 	}, event.Metadata)
 }
 

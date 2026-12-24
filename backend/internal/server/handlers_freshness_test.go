@@ -239,6 +239,26 @@ func TestUpdateFreshnessRule_OK(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 }
 
+// A client that marshals an empty list as null, as a Go client does for a nil
+// slice, has always been able to say "any medium" that way.
+func TestUpdateFreshnessRule_NullMediumsMeansAnyMedium(t *testing.T) {
+	svc := servicesmocks.NewMockFreshnessServiceInterface(t)
+	svc.EXPECT().
+		UpdateRule(mock.Anything, testFreshnessUserID, testFreshnessTeamID, testFreshnessRuleID,
+			mock.MatchedBy(func(input services.FreshnessRuleInput) bool {
+				return len(input.Mediums) == 0 && input.ProjectID == nil && input.Enabled
+			})).
+		Return(sampleFreshnessRule(), nil)
+
+	srv := createTestFreshnessServer(svc)
+	body := `{"project_id":null,"resource_types":["artifact"],"mediums":null,` +
+		`"threshold_days":45,"enabled":true}`
+	w := httptest.NewRecorder()
+	srv.ServeHTTP(w, makeFreshnessRequest(http.MethodPut, freshnessRulePath, body))
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+}
+
 func TestDeleteFreshnessRule_NoContent(t *testing.T) {
 	svc := servicesmocks.NewMockFreshnessServiceInterface(t)
 	svc.EXPECT().
@@ -423,14 +443,14 @@ func TestFreshnessHandlers_PutRejectsIncompleteBody(t *testing.T) {
 	}
 }
 
-// The strict handlers reject a missing body before touching the service.
-// freshnessRuleBody takes its nullable field by position; pin what that is.
+// The fields for which null is accepted are still fields a body must name.
 func TestFreshnessCompleteBodies(t *testing.T) {
-	assert.Equal(t, []string{"project_id"}, freshnessRuleBody.nullable)
-	assert.Contains(t, freshnessRuleBody.required, "project_id", "a nullable field must still be named")
+	assert.Equal(t, []string{"project_id", "mediums"}, freshnessRuleBody.nullable)
+	assert.Subset(t, freshnessRuleBody.required, freshnessRuleBody.nullable)
 	assert.Empty(t, freshnessSettingsBody.nullable)
 }
 
+// The strict handlers reject a missing body before touching the service.
 func TestFreshnessHandlers_NilBodyIsBadRequest(t *testing.T) {
 	teamID := uuid.MustParse(testFreshnessTeamID)
 	ctx := context.WithValue(context.Background(), contextKeyUserID, testFreshnessUserID)

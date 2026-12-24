@@ -39,7 +39,7 @@ func TestCompleteBodyProblem(t *testing.T) {
 		assert.Equal(t, "missing required field(s): b", completeBodyProblem(fields, body))
 	})
 
-	t.Run("null is a value for a field the spec lets be null", func(t *testing.T) {
+	t.Run("null is a value for a field that accepts it", func(t *testing.T) {
 		nullable := completeBody{required: []string{"a", "b"}, nullable: []string{"b"}}
 		fields := map[string]json.RawMessage{"a": []byte(`null`), "b": []byte(`null`)}
 		assert.Equal(t, "missing required field(s): a", completeBodyProblem(fields, nullable))
