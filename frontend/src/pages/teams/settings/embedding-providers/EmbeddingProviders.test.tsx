@@ -82,6 +82,7 @@ const provider: EmbeddingProviderResponse = {
 
 const coverage: EmbeddingCoverageResponse = {
   has_active_provider: true,
+  switch_over: null,
   active_model: 'text-embedding-3-small',
   // Aggregate is deliberately distinct from every per-type value so the summary
   // cards can be asserted with plain text queries: embedded 160 / total 200 /
@@ -144,6 +145,7 @@ describe('whose provider it is (#1763)', () => {
     service.getEmbeddingProviders.mockResolvedValue([])
     service.getEmbeddingCoverage.mockResolvedValue({
       has_active_provider: false,
+      switch_over: null,
       active_model: null,
       coverage: [],
     })
@@ -208,6 +210,7 @@ describe('EmbeddingProviders coverage', () => {
   it('shows 0% without NaN when there are no entities', async () => {
     service.getEmbeddingCoverage.mockResolvedValue({
       has_active_provider: true,
+      switch_over: null,
       active_model: 'text-embedding-3-small',
       coverage: [
         {
@@ -309,6 +312,7 @@ describe('EmbeddingProviders coverage', () => {
   it('disables clear all embeddings when nothing is embedded', async () => {
     service.getEmbeddingCoverage.mockResolvedValue({
       has_active_provider: true,
+      switch_over: null,
       active_model: 'text-embedding-3-small',
       coverage: [
         {

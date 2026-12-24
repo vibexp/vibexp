@@ -24,8 +24,8 @@ const TEXTS: EmailProviderTexts = {
   ownTitle: 'Organization provider',
   failureConsequence:
     'Mail of the organization, and of teams that do not use their own provider, is not falling back to the instance provider — it stops until this is fixed.',
-  revertDescription:
-    "The organization's stored provider and its credential are deleted. Its mail, and that of teams that do not use their own provider, will be sent by the instance provider instead.",
+  revertDescription: inherited =>
+    `The organization's stored provider and its credential are deleted. Its mail, and that of teams that do not use their own provider, will be sent by ${inherited} instead.`,
 }
 
 const secretRule = (
@@ -46,6 +46,7 @@ export function OrganizationEmailProvider({
   return (
     <EmailProviderManager
       api={api}
+      ownSource="organization"
       canEdit
       secretRule={secretRule}
       texts={TEXTS}

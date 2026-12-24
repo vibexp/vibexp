@@ -20,6 +20,7 @@ interface AiSummarySettingsProps {
   providers: ModelProviderResponse[]
   /** Bumped by the page after a provider is added, updated or deleted. */
   reloadKey: number
+  unavailableHint?: string
 }
 
 /**
@@ -34,6 +35,7 @@ export function AiSummarySettings({
   team,
   providers,
   reloadKey,
+  unavailableHint,
 }: Readonly<AiSummarySettingsProps>) {
   const { can } = usePermissions(team)
   const api = useMemo(() => teamAISummarySettingsApi(team.id), [team.id])
@@ -45,6 +47,7 @@ export function AiSummarySettings({
       canEdit={can('team.settings.update')}
       providers={providers}
       reloadKey={reloadKey}
+      unavailableHint={unavailableHint}
       texts={TEXTS}
     />
   )

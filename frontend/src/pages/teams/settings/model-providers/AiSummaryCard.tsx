@@ -1,6 +1,10 @@
 import { RotateCcw, Sparkles } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import {
+  ReadOnlyReason,
+  SettingSourceBadge,
+} from '@/components/settings/SettingSource'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -16,6 +20,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { canOverride, resetLabel, resetTarget } from '@/lib/settingInheritance'
 import type {
   AISummarySettingsApi,
   AISummarySettingsView,
@@ -187,6 +192,8 @@ interface AiSummaryCardProps {
   providers: ModelProviderResponse[]
   /** Bumped by the page after a provider is added, updated or deleted. */
   reloadKey?: number
+  /** Shown while no model provider can be used. */
+  unavailableHint?: string
   texts: AiSummaryTexts
 }
 
@@ -197,6 +204,7 @@ export function AiSummaryCard({
   canEdit,
   providers,
   reloadKey,
+  unavailableHint = 'AI Summary needs a model provider. Add one above, then come back here to turn it on.',
   texts,
 }: Readonly<AiSummaryCardProps>) {
   const { handleError } = useErrorHandler()
@@ -292,7 +300,7 @@ export function AiSummaryCard({
       setSuccessMessage(null)
       await api.reset()
       if (await load()) {
-        setSuccessMessage('Reset to the instance defaults.')
+        setSuccessMessage(`Reset to ${resetTarget(settings)}.`)
       }
     } catch (error) {
       setSaveError(
@@ -305,6 +313,7 @@ export function AiSummaryCard({
     }
   }
 
+  const canChange = canEdit && canOverride(settings)
   const isOwn = settings.source === ownSource
   const busy = saving || resetting
   const validationError = validate(form)
@@ -318,9 +327,14 @@ export function AiSummaryCard({
             <Sparkles className="size-4" />
             AI Summary
           </CardTitle>
-          <Badge variant="secondary">
-            {isOwn ? texts.customized : 'Using instance defaults'}
-          </Badge>
+          {isOwn ? (
+            <Badge variant="secondary">{texts.customized}</Badge>
+          ) : (
+            <SettingSourceBadge
+              source={settings.source}
+              ownSource={ownSource}
+            />
+          )}
         </div>
         <CardDescription>{texts.description}</CardDescription>
       </CardHeader>
@@ -330,20 +344,18 @@ export function AiSummaryCard({
             className="text-muted-foreground text-sm"
             data-testid="ai-summary-unavailable"
           >
-            AI Summary needs a model provider. Add one above, then come back
-            here to turn it on.
+            {unavailableHint}
           </p>
         ) : (
           <>
-            {!canEdit && (
-              <p className="text-muted-foreground text-sm">
-                Only team owners and admins can change these settings.
-              </p>
-            )}
+            <ReadOnlyReason
+              canEdit={canEdit}
+              overrideAllowed={canOverride(settings)}
+            />
             <AiSummaryFields
               form={form}
               providers={providers}
-              disabled={!canEdit || busy}
+              disabled={!canChange || busy}
               texts={texts}
               onChange={handleChange}
             />
@@ -365,14 +377,18 @@ export function AiSummaryCard({
                 <AlertDescription>{successMessage}</AlertDescription>
               </Alert>
             )}
-            {canEdit && (
+            {canChange && (
               <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
                 <div className="text-muted-foreground space-y-1 text-sm">
                   {hasChanges && <p>You have unsaved changes.</p>}
                   {isOwn && (
                     <p>
-                      Reset would restore the instance defaults:{' '}
-                      {describeValues(settings.instance_defaults, providerName)}
+                      Reset would restore {resetTarget(settings)}:{' '}
+                      {describeValues(
+                        settings.organization_defaults ??
+                          settings.instance_defaults,
+                        providerName
+                      )}
                       .
                     </p>
                   )}
@@ -388,7 +404,7 @@ export function AiSummaryCard({
                       }}
                     >
                       <RotateCcw className="mr-2 size-4" />
-                      {resetting ? 'Resetting…' : 'Reset to defaults'}
+                      {resetting ? 'Resetting…' : resetLabel(settings)}
                     </Button>
                   )}
                   <Button

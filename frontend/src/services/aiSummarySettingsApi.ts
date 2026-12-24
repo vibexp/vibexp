@@ -1,5 +1,7 @@
 import type { components } from '@vibexp/api-client'
 
+import type { Inheritance } from '@/lib/settingInheritance'
+
 import { generatedClient, unwrap } from '../lib/apiClientGenerated'
 import {
   aiSummarySettingsService,
@@ -11,7 +13,8 @@ import {
 export type AISummarySettingsView = Pick<
   TeamAISummarySettings,
   'source' | 'values' | 'instance_defaults' | 'available'
->
+> &
+  Inheritance<TeamAISummarySettingsValues>
 
 /**
  * The AI summary settings operations of one owner. A team and an organization

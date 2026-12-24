@@ -1,7 +1,13 @@
 import { AlertCircle, CheckCircle2 } from 'lucide-react'
 
+import {
+  ReadOnlyReason,
+  SettingSourceBadge,
+} from '@/components/settings/SettingSource'
+import { StatusBadge } from '@/components/StatusBadge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import {
   Card,
   CardContent,
@@ -10,6 +16,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { providerTypeMeta } from '@/features/email-provider/emailProviderForm'
+import { canOverride, type SettingSource } from '@/lib/settingInheritance'
 import type { EmailProviderView } from '@/services/emailProviderApi'
 
 /**
@@ -36,7 +43,8 @@ export interface EmailProviderTexts {
   storedCredentialHint?: string
   /** What a failing provider means for the owner's mail. */
   failureConsequence: string
-  revertDescription: string
+  /** `inherited` names the provider that sends the mail afterwards. */
+  revertDescription: (inherited: string) => string
 }
 
 function formatTimestamp(value: string | null | undefined): string {
@@ -53,19 +61,44 @@ function formatTimestamp(value: string | null | undefined): string {
  */
 export function StatusCard({
   provider,
+  ownSource,
+  canEdit,
   texts,
-}: Readonly<{ provider: EmailProviderView; texts: EmailProviderTexts }>) {
-  if (!provider.configured) {
+}: Readonly<{
+  provider: EmailProviderView
+  ownSource: SettingSource
+  canEdit: boolean
+  texts: EmailProviderTexts
+}>) {
+  if (provider.source !== ownSource) {
+    const fromOrganization = provider.source === 'organization'
     return (
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>Using the instance default</CardTitle>
-            <Badge variant="secondary">Instance provider</Badge>
+            <CardTitle>
+              {fromOrganization
+                ? "Using the organization's provider"
+                : 'Using the instance default'}
+            </CardTitle>
+            {fromOrganization ? (
+              <SettingSourceBadge
+                source={provider.source}
+                ownSource={ownSource}
+              />
+            ) : (
+              <Badge variant="secondary">Instance provider</Badge>
+            )}
           </div>
-          <CardDescription>{texts.inheriting}</CardDescription>
+          <CardDescription>
+            {fromOrganization
+              ? "This team's mail is sent by the email provider of its organization."
+              : canOverride(provider)
+                ? texts.inheriting
+                : "This team's mail is sent by the provider the instance operator configured."}
+          </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-2">
           <p className="text-muted-foreground text-sm">
             {provider.effective_from_address ? (
               <>
@@ -78,8 +111,9 @@ export function StatusCard({
             ) : (
               'The instance has no email provider either, so no mail is sent. '
             )}
-            {texts.configureHint}
+            {canEdit && canOverride(provider) && texts.configureHint}
           </p>
+          <ReadOnlyReason canEdit overrideAllowed={canOverride(provider)} />
         </CardContent>
       </Card>
     )
@@ -141,27 +175,73 @@ export function StatusCard({
 }
 
 /**
+ * A provider the team stored before its organization stopped teams from using
+ * their own. Removing it always works, so a credential is never stuck here.
+ */
+export function UnusedProviderCard({
+  provider,
+  busy,
+  onRemove,
+}: Readonly<{
+  provider: EmailProviderView
+  busy: boolean
+  /** Left out for a viewer who may not remove it. */
+  onRemove?: () => void
+}>) {
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>This team&apos;s own provider</CardTitle>
+          <StatusBadge tone="warning">Not in use</StatusBadge>
+        </div>
+        <CardDescription>
+          {providerTypeMeta(provider.provider_type ?? 'smtp').label} as{' '}
+          {provider.from_address ?? 'an unknown address'}. It is used again if
+          your organization lets teams have their own provider.
+        </CardDescription>
+      </CardHeader>
+      {onRemove && (
+        <CardContent>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={onRemove}
+          >
+            Remove it and its credential
+          </Button>
+        </CardContent>
+      )}
+    </Card>
+  )
+}
+
+/**
  * What a member sees in place of the form. Gating here is convenience only —
  * every write is authorized server-side regardless.
  */
 export function ReadOnlyCard({
   provider,
-}: Readonly<{ provider: EmailProviderView }>) {
-  const rows: { label: string; value: string }[] = provider.configured
-    ? [
-        {
-          label: 'Provider',
-          value: providerTypeMeta(provider.provider_type ?? 'smtp').label,
-        },
-        { label: 'From address', value: provider.from_address ?? '—' },
-        { label: 'Display name', value: provider.from_name ?? '—' },
-        { label: 'Reply-To', value: provider.reply_to ?? '—' },
-        {
-          label: 'Credential',
-          value: provider.has_credential ? 'Stored' : 'Not set',
-        },
-      ]
-    : [{ label: 'From address', value: provider.effective_from_address }]
+  ownSource,
+}: Readonly<{ provider: EmailProviderView; ownSource: SettingSource }>) {
+  const rows: { label: string; value: string }[] =
+    provider.source === ownSource
+      ? [
+          {
+            label: 'Provider',
+            value: providerTypeMeta(provider.provider_type ?? 'smtp').label,
+          },
+          { label: 'From address', value: provider.from_address ?? '—' },
+          { label: 'Display name', value: provider.from_name ?? '—' },
+          { label: 'Reply-To', value: provider.reply_to ?? '—' },
+          {
+            label: 'Credential',
+            value: provider.has_credential ? 'Stored' : 'Not set',
+          },
+        ]
+      : [{ label: 'From address', value: provider.effective_from_address }]
 
   return (
     <Card>

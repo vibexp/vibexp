@@ -1,3 +1,5 @@
+import type { Inheritance } from '@/lib/settingInheritance'
+
 import { generatedClient, unwrap } from '../lib/apiClientGenerated'
 import {
   searchSettingsService,
@@ -6,7 +8,7 @@ import {
 } from './searchSettingsService'
 
 /** A ranking profile with where it comes from, for a team or an organization. */
-export interface SearchSettingsView {
+export interface SearchSettingsView extends Inheritance<TeamSearchSettingsValues> {
   source: TeamSearchSettings['source']
   values: TeamSearchSettingsValues
   instance_defaults: TeamSearchSettingsValues
@@ -36,6 +38,8 @@ const teamView = (settings: TeamSearchSettings): SearchSettingsView => ({
   },
   instance_defaults: settings.instance_defaults,
   rank_candidate_cap: settings.rank_candidate_cap,
+  organization_defaults: settings.organization_defaults,
+  team_override_allowed: settings.team_override_allowed,
 })
 
 export function teamSearchSettingsApi(teamId: string): SearchSettingsApi {

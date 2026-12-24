@@ -39,6 +39,12 @@ vi.mock('@/services/modelProviderService', async () => ({
   },
 }))
 
+vi.mock('@/services/teamOverridePolicyService', () => ({
+  teamOverridePolicyService: {
+    get: vi.fn().mockResolvedValue({ model_providers: true }),
+  },
+}))
+
 vi.mock('@/services/aiSummarySettingsService', () => ({
   aiSummarySettingsService: {
     getAISummarySettings: vi.fn(),
@@ -193,7 +199,11 @@ describe('ModelProviders', () => {
 // page reads the team from its prop by driving the two apart.
 
 describe('cold deep-link (#584)', () => {
-  const urlTeamB = { id: 'team-b', name: 'Team B' } as unknown as Team
+  const urlTeamB = {
+    id: 'team-b',
+    name: 'Team B',
+    permissions: ['team.update'],
+  } as unknown as Team
 
   it('fetches the URL team, never the ambient one', async () => {
     mockUseTeam.mockReturnValue({

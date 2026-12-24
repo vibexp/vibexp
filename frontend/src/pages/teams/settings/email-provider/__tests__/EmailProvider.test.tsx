@@ -148,7 +148,7 @@ describe('EmailProvider — unconfigured state', () => {
 
     await screen.findByText(/using the instance default/i)
     expect(
-      screen.queryByRole('button', { name: /revert to instance default/i })
+      screen.queryByRole('button', { name: /revert to the instance default/i })
     ).not.toBeInTheDocument()
   })
 })
@@ -435,7 +435,7 @@ describe('EmailProvider — revert', () => {
 
     await user.click(
       await screen.findByRole('button', {
-        name: /revert to instance default/i,
+        name: /revert to the instance default/i,
       })
     )
     await user.click(await screen.findByRole('button', { name: /^revert$/i }))
@@ -455,7 +455,7 @@ describe('EmailProvider — revert', () => {
 
     await user.click(
       await screen.findByRole('button', {
-        name: /revert to instance default/i,
+        name: /revert to the instance default/i,
       })
     )
 
@@ -479,7 +479,7 @@ describe('EmailProvider — permission gating', () => {
       screen.queryByRole('button', { name: /send test email/i })
     ).not.toBeInTheDocument()
     expect(
-      screen.queryByRole('button', { name: /revert to instance default/i })
+      screen.queryByRole('button', { name: /revert to the instance default/i })
     ).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/sending key/i)).not.toBeInTheDocument()
   })
@@ -509,7 +509,7 @@ describe('EmailProvider — permission gating', () => {
       screen.getByRole('button', { name: /send test email/i })
     ).toBeEnabled()
     expect(
-      screen.getByRole('button', { name: /revert to instance default/i })
+      screen.getByRole('button', { name: /revert to the instance default/i })
     ).toBeEnabled()
   })
 })

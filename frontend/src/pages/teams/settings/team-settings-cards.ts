@@ -12,6 +12,7 @@ import {
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import type { SettingItem } from '@/components/settings/SettingsGrid'
 import type { TeamPermission } from '@/hooks/usePermissions'
+import type { TeamOverridePolicy } from '@/services/teamOverridePolicyService'
 
 /**
  * A hub card, plus the permission the card's page requires.
@@ -23,6 +24,11 @@ import type { TeamPermission } from '@/hooks/usePermissions'
  */
 export interface TeamSettingsCard extends SettingItem {
   permission?: TeamPermission
+  /**
+   * The setting groups the page changes, when it does nothing else. With all of
+   * them set by the organization, a team can only look at the page (#1766).
+   */
+  groups?: (keyof TeamOverridePolicy)[]
 }
 
 /**
@@ -47,6 +53,7 @@ export function teamSettingsCardsFor(teamId: string): TeamSettingsCard[] {
       description: 'Choose how search results are ranked for your team.',
       icon: SlidersHorizontal,
       href: `${base}/search`,
+      groups: ['search'],
     },
     {
       title: 'Resource Freshness',
@@ -60,6 +67,7 @@ export function teamSettingsCardsFor(teamId: string): TeamSettingsCard[] {
         'Configure OpenAI-compatible LLM providers for your AI applications.',
       icon: Bot,
       href: `${base}/model-providers`,
+      groups: ['model_providers', 'ai_summary'],
     },
     {
       title: 'Embedding Providers',
@@ -73,6 +81,7 @@ export function teamSettingsCardsFor(teamId: string): TeamSettingsCard[] {
       description: "Send your team's email through your own provider.",
       icon: Mail,
       href: `${base}/email-provider`,
+      groups: ['email'],
     },
     {
       title: 'GitHub Integration',

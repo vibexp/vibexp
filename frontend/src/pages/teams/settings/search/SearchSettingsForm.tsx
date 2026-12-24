@@ -1,10 +1,13 @@
 import { ChevronDown, Info, RotateCcw } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { PageHeader } from '@/components/PageHeader'
+import {
+  ReadOnlyReason,
+  SettingSourceBadge,
+} from '@/components/settings/SettingSource'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -20,6 +23,7 @@ import {
 } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { canOverride, resetLabel, resetTarget } from '@/lib/settingInheritance'
 import type {
   SearchSettingsApi,
   SearchSettingsView,
@@ -47,7 +51,8 @@ interface ProfileCardProps {
   selectedPreset: RankingPresetId
   canEdit: boolean
   busy: boolean
-  isInherited: boolean
+  sourceBadge: ReactNode
+  readOnlyReason: ReactNode
   audience: string
   onSelect: (presetId: RankingPresetId) => void
 }
@@ -56,7 +61,8 @@ function ProfileCard({
   selectedPreset,
   canEdit,
   busy,
-  isInherited,
+  sourceBadge,
+  readOnlyReason,
   audience,
   onSelect,
 }: Readonly<ProfileCardProps>) {
@@ -65,9 +71,7 @@ function ProfileCard({
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>Ranking profile</CardTitle>
-          {isInherited && (
-            <Badge variant="secondary">Using instance defaults</Badge>
-          )}
+          {sourceBadge}
         </div>
         <CardDescription>
           Applies to {audience}, in the web app and in any MCP-connected AI
@@ -75,11 +79,7 @@ function ProfileCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {!canEdit && (
-          <p className="text-muted-foreground text-sm">
-            Only team owners and admins can change these settings.
-          </p>
-        )}
+        {readOnlyReason}
 
         <fieldset
           className="space-y-3"
@@ -280,8 +280,11 @@ function ActionFooter({
           {hasChanges && <p>You have unsaved changes.</p>}
           {hasOverride && (
             <p>
-              Reset would restore the instance defaults:{' '}
-              {describeValues(settings.instance_defaults)}.
+              Reset would restore {resetTarget(settings)}:{' '}
+              {describeValues(
+                settings.organization_defaults ?? settings.instance_defaults
+              )}
+              .
             </p>
           )}
         </div>
@@ -294,7 +297,7 @@ function ActionFooter({
               onClick={onReset}
             >
               <RotateCcw className="mr-2 size-4" />
-              {resetting ? 'Resetting…' : 'Reset to defaults'}
+              {resetting ? 'Resetting…' : resetLabel(settings)}
             </Button>
           )}
           <Button size="sm" disabled={!canSave} onClick={onSave}>
@@ -408,6 +411,7 @@ export function SearchSettingsForm({
   }
 
   const handleReset = async () => {
+    if (!settings) return
     try {
       setResetting(true)
       setError(null)
@@ -417,7 +421,7 @@ export function SearchSettingsForm({
       // would show a green "reset" banner beside the red refetch error while
       // still displaying the now-stale profile.
       if (await load(true)) {
-        setSuccessMessage('Reset to the instance defaults.')
+        setSuccessMessage(`Reset to ${resetTarget(settings)}.`)
       }
     } catch (err) {
       setError(
@@ -463,6 +467,7 @@ export function SearchSettingsForm({
   const validationError = validate(form)
   const hasChanges = !sameValues(currentValues, settings.values)
   const busy = saving || resetting
+  const canChange = canEdit && canOverride(settings)
 
   return (
     <div className="space-y-6">
@@ -478,9 +483,17 @@ export function SearchSettingsForm({
 
       <ProfileCard
         selectedPreset={detectPreset(currentValues)}
-        canEdit={canEdit}
+        canEdit={canChange}
         busy={busy}
-        isInherited={settings.source === 'instance'}
+        sourceBadge={
+          <SettingSourceBadge source={settings.source} ownSource={ownSource} />
+        }
+        readOnlyReason={
+          <ReadOnlyReason
+            canEdit={canEdit}
+            overrideAllowed={canOverride(settings)}
+          />
+        }
         audience={audience}
         onSelect={selectPreset}
       />
@@ -488,13 +501,13 @@ export function SearchSettingsForm({
       <AdvancedCard
         form={form}
         candidateCap={settings.rank_candidate_cap}
-        canEdit={canEdit}
+        canEdit={canChange}
         busy={busy}
         validationError={validationError}
         onNumericChange={handleNumericChange}
       />
 
-      {canEdit && (
+      {canChange && (
         <ActionFooter
           settings={settings}
           hasOverride={settings.source === ownSource}

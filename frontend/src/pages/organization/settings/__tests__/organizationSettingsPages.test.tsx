@@ -331,7 +331,7 @@ describe('email', () => {
     expect(screen.getByLabelText('From address')).toHaveValue('hi@acme.test')
 
     await user.click(
-      screen.getByRole('button', { name: 'Revert to instance default' })
+      screen.getByRole('button', { name: 'Revert to the instance default' })
     )
     await user.click(screen.getByRole('button', { name: 'Revert' }))
     await waitFor(() => {

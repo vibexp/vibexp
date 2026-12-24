@@ -31,7 +31,35 @@ function formatDate(value: string) {
   })
 }
 
+/** What the viewer may do with the owner's own providers. */
+export interface ModelProviderAccess {
+  /** Adding and editing. */
+  canChange: boolean
+  canDelete: boolean
+  /** False while the organization does not let the team use its own providers. */
+  ownInUse: boolean
+}
+
+const FULL_ACCESS: ModelProviderAccess = {
+  canChange: true,
+  canDelete: true,
+  ownInUse: true,
+}
+
+/** Whether the provider is the one used where none is named. */
+function isEffectiveDefault(
+  provider: ModelProviderResponse,
+  providers: ModelProviderResponse[],
+  ownInUse: boolean
+): boolean {
+  if (!provider.is_default) return false
+  if (!provider.inherited) return ownInUse
+  return !(ownInUse && providers.some(p => !p.inherited && p.is_default))
+}
+
 function buildProviderColumns(
+  providers: ModelProviderResponse[],
+  access: ModelProviderAccess,
   onEdit: (provider: ModelProviderResponse) => void,
   onDelete: (provider: ModelProviderResponse) => void
 ): ColumnDef<ModelProviderResponse>[] {
@@ -42,11 +70,14 @@ function buildProviderColumns(
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">{row.original.name}</span>
-          {row.original.is_default && (
+          {isEffectiveDefault(row.original, providers, access.ownInUse) && (
             <StatusBadge tone="success">Default</StatusBadge>
           )}
           {row.original.inherited && (
             <StatusBadge tone="neutral">From organization</StatusBadge>
+          )}
+          {!row.original.inherited && !access.ownInUse && (
+            <StatusBadge tone="warning">Not in use</StatusBadge>
           )}
         </div>
       ),
@@ -102,26 +133,30 @@ function buildProviderColumns(
       cell: ({ row }) =>
         row.original.inherited ? null : (
           <div className="flex justify-end gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Edit"
-              onClick={() => {
-                onEdit(row.original)
-              }}
-            >
-              <Pencil className="size-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Delete"
-              onClick={() => {
-                onDelete(row.original)
-              }}
-            >
-              <Trash2 className="size-4" />
-            </Button>
+            {access.canChange && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Edit"
+                onClick={() => {
+                  onEdit(row.original)
+                }}
+              >
+                <Pencil className="size-4" />
+              </Button>
+            )}
+            {access.canDelete && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Delete"
+                onClick={() => {
+                  onDelete(row.original)
+                }}
+              >
+                <Trash2 className="size-4" />
+              </Button>
+            )}
           </div>
         ),
     },
@@ -135,6 +170,10 @@ interface ModelProviderManagerProps {
   emptyDescription: string
   /** What deleting a provider means for whoever uses it. */
   deleteConsequence: string
+  /** Keep it stable between renders. Everything is allowed without it. */
+  access?: ModelProviderAccess
+  /** Shown above the list, e.g. why nothing can be added. */
+  notice?: ReactNode
   /**
    * Shown under the list. `reloadKey` changes after every create, update and
    * delete, for content that depends on the providers.
@@ -154,6 +193,8 @@ export function ModelProviderManager({
   description,
   emptyDescription,
   deleteConsequence,
+  access = FULL_ACCESS,
+  notice,
   children,
 }: Readonly<ModelProviderManagerProps>) {
   const { handleError } = useErrorHandler()
@@ -232,6 +273,8 @@ export function ModelProviderManager({
   const columns = useMemo<ColumnDef<ModelProviderResponse>[]>(
     () =>
       buildProviderColumns(
+        providers,
+        access,
         provider => {
           setEditing(provider)
           setDialogOpen(true)
@@ -240,26 +283,30 @@ export function ModelProviderManager({
           setToDelete(provider)
         }
       ),
-    []
+    [providers, access]
   )
+
+  const addButton = access.canChange ? (
+    <Button
+      onClick={() => {
+        setEditing(undefined)
+        setDialogOpen(true)
+      }}
+    >
+      <Plus className="mr-2 size-4" />
+      Add provider
+    </Button>
+  ) : undefined
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Model Providers"
         description={description}
-        actions={
-          <Button
-            onClick={() => {
-              setEditing(undefined)
-              setDialogOpen(true)
-            }}
-          >
-            <Plus className="mr-2 size-4" />
-            Add provider
-          </Button>
-        }
+        actions={addButton}
       />
+
+      {notice}
 
       {loading && (
         <Card>
@@ -275,17 +322,7 @@ export function ModelProviderManager({
           icon={Bot}
           title="No model providers yet"
           description={emptyDescription}
-          actions={
-            <Button
-              onClick={() => {
-                setEditing(undefined)
-                setDialogOpen(true)
-              }}
-            >
-              <Plus className="mr-2 size-4" />
-              Add provider
-            </Button>
-          }
+          actions={addButton}
         />
       )}
       {!loading && providers.length > 0 && (
