@@ -108,6 +108,7 @@ func TestAgentInvocationService_InvokeAgent_Success(t *testing.T) {
 	agent := &models.Agent{
 		ID:     "agent-1",
 		UserID: "user-1",
+		TeamID: "team-1",
 		Name:   "Test Agent",
 		Status: "active",
 		AgentCard: &models.AgentCard{
@@ -158,6 +159,7 @@ func TestAgentInvocationService_InvokeAgent_Success(t *testing.T) {
 	assert.NotNil(t, result)
 	assert.Equal(t, "success", result.Status)
 	assert.Equal(t, "agent-1", result.AgentID)
+	assert.Equal(t, agent.TeamID, result.TeamID)
 
 	agentRepo.AssertExpectations(t)
 	executionRepo.AssertExpectations(t)

@@ -172,10 +172,10 @@ func TestAgentExecutionRepository_GetByID(t *testing.T) {
 				rows := sqlmock.NewRows([]string{
 					"id", "agent_id", "user_id", "status", "input", "error",
 					"started_at", "ended_at", "duration", "task_id", "context_id",
-					"current_state", "artifacts", "conversation_id", "version",
+					"current_state", "artifacts", "conversation_id", "version", "team_id",
 				}).AddRow(
 					"exec-123", "agent-123", "user-123", "success", inputJSON, nil,
-					now, nil, nil, nil, nil, nil, nil, nil, 1,
+					now, nil, nil, nil, nil, nil, nil, nil, 1, "team-123",
 				)
 
 				mock.ExpectQuery(`SELECT .+ FROM agent_executions WHERE id`).
@@ -188,6 +188,7 @@ func TestAgentExecutionRepository_GetByID(t *testing.T) {
 				assert.Equal(t, "agent-123", exec.AgentID)
 				assert.Equal(t, "user-123", exec.UserID)
 				assert.Equal(t, "success", exec.Status)
+				assert.Equal(t, "team-123", exec.TeamID)
 			},
 		},
 		{

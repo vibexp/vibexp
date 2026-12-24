@@ -68,7 +68,7 @@ func (s *Server) handleCreateBlueprint(w http.ResponseWriter, r *http.Request) {
 	s.recordAuditWrite(r.Context(),
 		auditRecord(teamID, resourceTypeBlueprint, auditVerbCreate, blueprint.ID, blueprintAuditState(blueprint)))
 	s.recordBlueprintActivity(r.Context(), blueprintActivityParams{
-		userID: userID, activityType: activities.ActivityTypeBlueprintCreated, blueprintID: blueprint.ID,
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeBlueprintCreated, blueprintID: blueprint.ID,
 		projectID: req.ProjectID, slug: req.Slug, description: "Created new blueprint: " + req.Title,
 	}, r)
 
@@ -133,7 +133,7 @@ func (s *Server) handleUpdateBlueprint(w http.ResponseWriter, r *http.Request) {
 	s.recordResourceWrite(r.Context(), userID, models.WriteActionUpdate, writtenBlueprint(teamID, blueprint))
 	s.recordAuditWrite(r.Context(), s.auditBlueprintUpdated(userID, teamID, before, blueprint))
 	s.recordBlueprintActivity(r.Context(), blueprintActivityParams{
-		userID: userID, activityType: activities.ActivityTypeBlueprintUpdated, blueprintID: blueprint.ID,
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeBlueprintUpdated, blueprintID: blueprint.ID,
 		projectID: decodedProjectID, slug: decodedSlug, description: "Updated blueprint: " + blueprint.Title,
 	}, r)
 
@@ -215,7 +215,7 @@ func (s *Server) handleDeleteBlueprint(w http.ResponseWriter, r *http.Request) {
 	s.recordAuditWrite(r.Context(),
 		auditDelete(teamID, resourceTypeBlueprint, blueprint.ID, blueprintAuditState(blueprint)))
 	s.recordBlueprintActivity(r.Context(), blueprintActivityParams{
-		userID: userID, activityType: activities.ActivityTypeBlueprintDeleted, blueprintID: blueprint.ID,
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeBlueprintDeleted, blueprintID: blueprint.ID,
 		projectID: decodedProjectID, slug: decodedSlug, description: "Deleted blueprint: " + decodedSlug,
 	}, r)
 
@@ -616,6 +616,7 @@ func (s *Server) deleteBlueprintEmbeddings(userID, blueprintID, projectID, slug 
 // blueprintActivityParams identifies the blueprint an activity is recorded for.
 type blueprintActivityParams struct {
 	userID       string
+	teamID       string
 	activityType string
 	blueprintID  string
 	projectID    string
@@ -628,6 +629,7 @@ func (s *Server) recordBlueprintActivity(ctx context.Context, p blueprintActivit
 	ar := NewActivityRecorder(s.activityService)
 	ar.RecordResourceActivity(ctx, resourceActivityParams{
 		userID:       p.userID,
+		teamID:       p.teamID,
 		activityType: p.activityType,
 		entityType:   activities.EntityTypeBlueprint,
 		entityID:     &p.blueprintID,
@@ -770,7 +772,7 @@ func (s *Server) handleRestoreBlueprintVersion(w http.ResponseWriter, r *http.Re
 	s.recordAuditWrite(r.Context(),
 		auditRestored(teamID, resourceTypeBlueprint, blueprint.ID, blueprintAuditState(blueprint), versionNumber))
 	s.recordBlueprintActivity(r.Context(), blueprintActivityParams{
-		userID: userID, activityType: activities.ActivityTypeBlueprintUpdated, blueprintID: blueprint.ID,
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeBlueprintUpdated, blueprintID: blueprint.ID,
 		projectID: decodedProjectID, slug: decodedSlug, description: "Restored blueprint: " + blueprint.Title,
 	}, r)
 

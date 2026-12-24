@@ -59,12 +59,24 @@ func (ar *ActivityRecorder) RecordAuthActivity(
 // resourceActivityParams groups the descriptive fields of a recorded resource
 // activity so recording helpers stay within the parameter budget (go:S107).
 type resourceActivityParams struct {
-	userID       string
+	userID string
+	// teamID is the team the activity happened in, and through it the
+	// organization (#1774). Empty for an activity that belongs to no team.
+	teamID       string
 	activityType string
 	entityType   string
 	entityID     *string
 	description  string
 	metadata     map[string]interface{}
+}
+
+// activityTeamID is the team of an activity as the activity service takes it:
+// nil when there is none.
+func activityTeamID(teamID string) *string {
+	if teamID == "" {
+		return nil
+	}
+	return &teamID
 }
 
 // RecordResourceActivity records resource management activities
@@ -86,9 +98,14 @@ func (ar *ActivityRecorder) RecordResourceActivity(
 	metadata["user_agent"] = r.UserAgent()
 	metadata["source_ip"] = clientIP(r)
 
-	err := ar.activityService.RecordResourceActivity(
-		ctx, p.userID, p.activityType, p.entityType, p.entityID, p.description, metadata,
-	)
+	_, err := ar.activityService.RecordActivity(ctx, p.userID, activities.CreateActivityRequest{
+		ActivityType: p.activityType,
+		EntityType:   p.entityType,
+		EntityID:     p.entityID,
+		Description:  p.description,
+		Metadata:     metadata,
+		TeamID:       activityTeamID(p.teamID),
+	})
 	if err != nil {
 		slog.With("error", err).
 			With(
@@ -129,21 +146,31 @@ func (ar *ActivityRecorder) RecordAPIKeyUsage(
 
 // Helper methods for activity recording in handlers
 
+// promptActivityParams identifies the prompt an activity is recorded for.
+// promptID is the UUID stored as entity_id; slug is kept in metadata for debugging.
+type promptActivityParams struct {
+	userID       string
+	teamID       string
+	activityType string
+	promptID     string
+	slug         string
+	description  string
+}
+
 // recordPromptActivity records prompt-related activities.
-// promptID is the UUID stored as entity_id; promptSlug is kept in metadata for debugging.
 func (s *Server) recordPromptActivity(
-	ctx context.Context, userID, activityType,
-	promptID, promptSlug, description string, r *http.Request,
+	ctx context.Context, p promptActivityParams, r *http.Request,
 ) {
 	ar := NewActivityRecorder(s.activityService)
 	ar.RecordResourceActivity(ctx, resourceActivityParams{
-		userID:       userID,
-		activityType: activityType,
+		userID:       p.userID,
+		teamID:       p.teamID,
+		activityType: p.activityType,
 		entityType:   activities.EntityTypePrompt,
-		entityID:     &promptID,
-		description:  description,
+		entityID:     &p.promptID,
+		description:  p.description,
 		metadata: map[string]interface{}{
-			"prompt_slug": promptSlug,
+			"prompt_slug": p.slug,
 		},
 	}, r)
 }
@@ -151,6 +178,7 @@ func (s *Server) recordPromptActivity(
 // artifactActivityParams identifies the artifact an activity is recorded for.
 type artifactActivityParams struct {
 	userID       string
+	teamID       string
 	activityType string
 	artifactID   string
 	projectName  string
@@ -163,6 +191,7 @@ func (s *Server) recordArtifactActivity(ctx context.Context, p artifactActivityP
 	ar := NewActivityRecorder(s.activityService)
 	ar.RecordResourceActivity(ctx, resourceActivityParams{
 		userID:       p.userID,
+		teamID:       p.teamID,
 		activityType: p.activityType,
 		entityType:   activities.EntityTypeArtifact,
 		entityID:     &p.artifactID,

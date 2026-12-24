@@ -78,6 +78,16 @@ func TestActivityRepository_List_SquirrelMigration(t *testing.T) {
 			listArgs:     []driver.Value{"user-123"},
 		},
 		{
+			name: "OrganizationID filter narrows a user's activity to one organization",
+			filters: repositories.ActivityFilters{
+				UserID: strPtr("user-123"), OrganizationID: strPtr("org-1"), Limit: 10,
+			},
+			countMatcher: `FROM activities WHERE \(user_id = \$1 AND organization_id = \$2\)`,
+			countArgs:    []driver.Value{"user-123", "org-1"},
+			listMatcher:  `FROM activities WHERE \(user_id = \$1 AND organization_id = \$2\)`,
+			listArgs:     []driver.Value{"user-123", "org-1"},
+		},
+		{
 			name:         "ActivityType filter binds activity_type equality",
 			filters:      repositories.ActivityFilters{ActivityType: strPtr("create"), Limit: 10},
 			countArgs:    []driver.Value{"create"},

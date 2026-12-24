@@ -2,6 +2,7 @@ package activities
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/repositories/mocks"
 )
 
@@ -629,4 +631,37 @@ func TestService_RunRetentionJob_RepositoryError(t *testing.T) {
 	assert.Error(t, err)
 	assert.ErrorIs(t, err, assert.AnError)
 	mockRepo.AssertExpectations(t)
+}
+
+func TestService_ActivityTeamAndOrganization(t *testing.T) {
+	service, mockRepo := setupTestService(t)
+	ctx := context.Background()
+	userID, teamID, orgID := uuid.NewString(), uuid.NewString(), uuid.NewString()
+
+	mockRepo.On("Create", ctx, mock.MatchedBy(func(activity *models.Activity) bool {
+		return activity.TeamID != nil && *activity.TeamID == teamID
+	})).Return(nil).Once()
+	_, err := service.RecordActivity(ctx, userID, CreateActivityRequest{
+		ActivityType: ActivityTypePromptCreated, EntityType: EntityTypePrompt,
+		Description: "Created a new prompt", TeamID: &teamID,
+	})
+	assert.NoError(t, err)
+
+	mockRepo.On("List", ctx, mock.MatchedBy(func(f repositories.ActivityFilters) bool {
+		return *f.UserID == userID && f.OrganizationID != nil && *f.OrganizationID == orgID
+	})).Return(&models.ActivityListResponse{}, nil).Once()
+	_, err = service.GetActivities(ctx, ActivityFilters{UserID: &userID, OrganizationID: &orgID, Limit: 10})
+	assert.NoError(t, err)
+
+	mockRepo.AssertExpectations(t)
+}
+
+// POST /activities decodes its body into this type. A client must not choose
+// the team, and through it the organization, of an activity.
+func TestCreateActivityRequest_TeamIsNotReadFromJSON(t *testing.T) {
+	var req CreateActivityRequest
+	body := `{"activity_type":"x","team_id":"t","TeamID":"t"}`
+	assert.NoError(t, json.Unmarshal([]byte(body), &req))
+	assert.Equal(t, "x", req.ActivityType)
+	assert.Nil(t, req.TeamID)
 }

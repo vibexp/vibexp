@@ -55,7 +55,7 @@ func (s *Server) handleCreateArtifact(w http.ResponseWriter, r *http.Request) {
 	s.recordAuditWrite(r.Context(),
 		auditRecord(teamID, resourceTypeArtifact, auditVerbCreate, artifact.ID, artifactAuditState(artifact)))
 	s.recordArtifactActivity(r.Context(), artifactActivityParams{
-		userID: userID, activityType: activities.ActivityTypeArtifactCreated, artifactID: artifact.ID,
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeArtifactCreated, artifactID: artifact.ID,
 		projectName: req.ProjectID, slug: req.Slug, description: "Created new artifact: " + req.Title,
 	}, r)
 
@@ -125,7 +125,7 @@ func (s *Server) handleUpdateArtifact(w http.ResponseWriter, r *http.Request) {
 	s.recordAuditWrite(r.Context(),
 		s.auditUpdatedWrite(userID, teamID, resourceTypeArtifact, artifact.ID, before, artifactAuditState(artifact)))
 	s.recordArtifactActivity(r.Context(), artifactActivityParams{
-		userID: userID, activityType: activities.ActivityTypeArtifactUpdated, artifactID: artifact.ID,
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeArtifactUpdated, artifactID: artifact.ID,
 		projectName: decodedProjectID, slug: decodedSlug, description: "Updated artifact: " + artifact.Title,
 	}, r)
 
@@ -204,7 +204,7 @@ func (s *Server) handleDeleteArtifact(w http.ResponseWriter, r *http.Request) {
 	s.recordAuditWrite(r.Context(),
 		auditDelete(teamID, resourceTypeArtifact, artifact.ID, artifactAuditState(artifact)))
 	s.recordArtifactActivity(r.Context(), artifactActivityParams{
-		userID: userID, activityType: activities.ActivityTypeArtifactDeleted, artifactID: artifact.ID,
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeArtifactDeleted, artifactID: artifact.ID,
 		projectName: decodedProjectID, slug: decodedSlug, description: "Deleted artifact: " + decodedSlug,
 	}, r)
 
@@ -375,7 +375,7 @@ func (s *Server) handleRestoreArtifactVersion(w http.ResponseWriter, r *http.Req
 	s.recordAuditWrite(r.Context(),
 		auditRestored(teamID, resourceTypeArtifact, artifact.ID, artifactAuditState(artifact), versionNumber))
 	s.recordArtifactActivity(r.Context(), artifactActivityParams{
-		userID: userID, activityType: activities.ActivityTypeArtifactUpdated, artifactID: artifact.ID,
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeArtifactUpdated, artifactID: artifact.ID,
 		projectName: decodedProjectID, slug: decodedSlug, description: "Restored artifact: " + artifact.Title,
 	}, r)
 

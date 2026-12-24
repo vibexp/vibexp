@@ -47,13 +47,14 @@ const githubTestAppSlug = "acme-vibexp"
 // Mock Activity Service for tracking calls
 // =============================================================================
 
-// trackingActivityService is a test implementation that records RecordResourceActivity calls
+// trackingActivityService is a test implementation that records RecordActivity calls
 type trackingActivityService struct {
 	recordedActivities []recordedActivity
 }
 
 type recordedActivity struct {
 	userID       string
+	teamID       *string
 	activityType string
 	entityType   string
 	entityID     *string
@@ -64,6 +65,15 @@ type recordedActivity struct {
 func (t *trackingActivityService) RecordActivity(
 	ctx context.Context, userID string, req activities.CreateActivityRequest,
 ) (*activities.Activity, error) {
+	t.recordedActivities = append(t.recordedActivities, recordedActivity{
+		userID:       userID,
+		teamID:       req.TeamID,
+		activityType: req.ActivityType,
+		entityType:   req.EntityType,
+		entityID:     req.EntityID,
+		description:  req.Description,
+		metadata:     req.Metadata,
+	})
 	return &activities.Activity{}, nil
 }
 
@@ -78,14 +88,6 @@ func (t *trackingActivityService) RecordResourceActivity(
 	ctx context.Context, userID, activityType, entityType string,
 	entityID *string, description string, metadata map[string]interface{},
 ) error {
-	t.recordedActivities = append(t.recordedActivities, recordedActivity{
-		userID:       userID,
-		activityType: activityType,
-		entityType:   entityType,
-		entityID:     entityID,
-		description:  description,
-		metadata:     metadata,
-	})
 	return nil
 }
 
@@ -464,6 +466,8 @@ func TestHandleGitHubImportProject_SuccessNewProject_RecordsActivity(t *testing.
 	assert.Contains(t, recorded.description, "my-repo")
 	assert.Equal(t, "my-repo", recorded.metadata["repo_name"])
 	assert.Equal(t, githubTestTeamID, recorded.metadata["team_id"])
+	require.NotNil(t, recorded.teamID)
+	assert.Equal(t, githubTestTeamID, *recorded.teamID)
 }
 
 func TestHandleGitHubImportProject_WithoutProjectCreate(t *testing.T) {
@@ -675,6 +679,8 @@ func TestHandleGitHubImportBlueprints_Success_RecordsActivity(t *testing.T) {
 	assert.Contains(t, recorded.description, "3")
 	assert.Equal(t, int64(42), recorded.metadata["repo_id"])
 	assert.Equal(t, githubTestTeamID, recorded.metadata["team_id"])
+	require.NotNil(t, recorded.teamID)
+	assert.Equal(t, githubTestTeamID, *recorded.teamID)
 	assert.Equal(t, 3, recorded.metadata["total_imported"])
 	assert.Equal(t, 1, recorded.metadata["total_skipped"])
 	assert.Equal(t, 1, recorded.metadata["total_failed"])

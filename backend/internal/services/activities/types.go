@@ -28,16 +28,19 @@ type Activity struct {
 
 // ActivityFilters represents filtering options for activities
 type ActivityFilters struct {
-	UserID       *string    `json:"user_id,omitempty"`
-	ActivityType *string    `json:"activity_type,omitempty"`
-	EntityType   *string    `json:"entity_type,omitempty"`
-	EntityID     *string    `json:"entity_id,omitempty"`
-	SessionID    *string    `json:"session_id,omitempty"`
-	Search       *string    `json:"search,omitempty"`
-	DateFrom     *time.Time `json:"date_from,omitempty"`
-	DateTo       *time.Time `json:"date_to,omitempty"`
-	Limit        int        `json:"limit"`
-	Offset       int        `json:"offset"`
+	UserID *string `json:"user_id,omitempty"`
+	// OrganizationID keeps only activity that happened in that organization's
+	// teams. Activity without an organization, such as sign-ins, never matches.
+	OrganizationID *string    `json:"organization_id,omitempty"`
+	ActivityType   *string    `json:"activity_type,omitempty"`
+	EntityType     *string    `json:"entity_type,omitempty"`
+	EntityID       *string    `json:"entity_id,omitempty"`
+	SessionID      *string    `json:"session_id,omitempty"`
+	Search         *string    `json:"search,omitempty"`
+	DateFrom       *time.Time `json:"date_from,omitempty"`
+	DateTo         *time.Time `json:"date_to,omitempty"`
+	Limit          int        `json:"limit"`
+	Offset         int        `json:"offset"`
 }
 
 // CreateActivityRequest represents the request to create a new activity
@@ -50,6 +53,11 @@ type CreateActivityRequest struct {
 	Metadata     map[string]interface{} `json:"metadata,omitempty"`
 	SourceIP     *string                `json:"source_ip,omitempty"`
 	UserAgent    *string                `json:"user_agent,omitempty"`
+	// TeamID is the team the activity happened in; the activity is stored with
+	// that team's organization. Nil for an activity that belongs to no team. It
+	// is never read from a request body: a client could otherwise place an
+	// activity in an organization of its choosing.
+	TeamID *string `json:"-"`
 }
 
 // ActivityListResponse represents paginated activity response

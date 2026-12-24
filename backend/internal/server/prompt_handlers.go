@@ -196,10 +196,10 @@ func (s *Server) handleCreatePrompt(w http.ResponseWriter, r *http.Request) {
 	s.recordResourceWrite(r.Context(), userID, models.WriteActionCreate, writtenPrompt(teamID, prompt))
 	s.recordAuditWrite(r.Context(),
 		auditRecord(teamID, resourceTypePrompt, auditVerbCreate, prompt.ID, promptAuditState(prompt)))
-	s.recordPromptActivity(
-		r.Context(), userID, activities.ActivityTypePromptCreated,
-		prompt.ID, req.Slug, "Created new prompt: "+req.Name, r,
-	)
+	s.recordPromptActivity(r.Context(), promptActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypePromptCreated,
+		promptID: prompt.ID, slug: req.Slug, description: "Created new prompt: " + req.Name,
+	}, r)
 	if s.metrics != nil {
 		s.metrics.RecordPromptCreated(r.Context())
 	}
@@ -397,10 +397,10 @@ func (s *Server) handleUpdatePrompt(w http.ResponseWriter, r *http.Request) {
 	s.recordAuditWrite(r.Context(),
 		s.auditUpdatedWrite(userID, teamID, resourceTypePrompt, prompt.ID, before, promptAuditState(prompt)))
 	// Record activity for prompt update
-	s.recordPromptActivity(
-		r.Context(), userID, activities.ActivityTypePromptUpdated,
-		prompt.ID, promptSlug, "Updated prompt: "+promptSlug, r,
-	)
+	s.recordPromptActivity(r.Context(), promptActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypePromptUpdated,
+		promptID: prompt.ID, slug: promptSlug, description: "Updated prompt: " + promptSlug,
+	}, r)
 
 	writeOK(w, prompt, s.logger)
 }
@@ -491,10 +491,10 @@ func (s *Server) handleRestorePromptVersion(w http.ResponseWriter, r *http.Reque
 	s.recordResourceWrite(r.Context(), userID, models.WriteActionUpdate, writtenPrompt(teamID, prompt))
 	s.recordAuditWrite(r.Context(),
 		auditRestored(teamID, resourceTypePrompt, prompt.ID, promptAuditState(prompt), versionNumber))
-	s.recordPromptActivity(
-		r.Context(), userID, activities.ActivityTypePromptUpdated,
-		prompt.ID, promptSlug, "Restored prompt: "+promptSlug, r,
-	)
+	s.recordPromptActivity(r.Context(), promptActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypePromptUpdated,
+		promptID: prompt.ID, slug: promptSlug, description: "Restored prompt: " + promptSlug,
+	}, r)
 
 	writeOK(w, prompt, s.logger)
 }
@@ -542,10 +542,10 @@ func (s *Server) handleDeletePrompt(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.recordAuditWrite(r.Context(), auditDelete(teamID, resourceTypePrompt, prompt.ID, promptAuditState(prompt)))
-	s.recordPromptActivity(
-		r.Context(), userID, activities.ActivityTypePromptDeleted,
-		prompt.ID, promptSlug, "Deleted prompt: "+promptSlug, r,
-	)
+	s.recordPromptActivity(r.Context(), promptActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypePromptDeleted,
+		promptID: prompt.ID, slug: promptSlug, description: "Deleted prompt: " + promptSlug,
+	}, r)
 
 	// Record metrics
 	if s.metrics != nil {

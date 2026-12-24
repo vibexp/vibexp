@@ -104,7 +104,10 @@ func (s *Server) handleCreateMemory(w http.ResponseWriter, r *http.Request) {
 	s.recordResourceWrite(r.Context(), userID, models.WriteActionCreate, writtenMemory(teamID, memory))
 	s.recordAuditWrite(r.Context(),
 		auditRecord(teamID, resourceTypeMemory, auditVerbCreate, memory.ID, memoryAuditState(memory)))
-	s.recordMemoryActivity(r.Context(), userID, activities.ActivityTypeMemoryCreated, memory.ID, "Created new memory", r)
+	s.recordMemoryActivity(r.Context(), memoryActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeMemoryCreated,
+		memoryID: memory.ID, description: "Created new memory",
+	}, r)
 
 	// Record metrics
 	if s.metrics != nil {
@@ -173,7 +176,10 @@ func (s *Server) handleUpdateMemory(w http.ResponseWriter, r *http.Request) {
 	s.recordResourceWrite(r.Context(), userID, models.WriteActionUpdate, writtenMemory(teamID, memory))
 	s.recordAuditWrite(r.Context(),
 		s.auditUpdatedWrite(userID, teamID, resourceTypeMemory, memory.ID, before, memoryAuditState(memory)))
-	s.recordMemoryActivity(r.Context(), userID, activities.ActivityTypeMemoryUpdated, memoryID, "Updated memory", r)
+	s.recordMemoryActivity(r.Context(), memoryActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeMemoryUpdated,
+		memoryID: memoryID, description: "Updated memory",
+	}, r)
 
 	writeOK(w, memory, s.logger)
 }
@@ -305,7 +311,10 @@ func (s *Server) handleDeleteMemory(w http.ResponseWriter, r *http.Request) {
 
 	s.recordAuditWrite(r.Context(), auditDelete(teamID, resourceTypeMemory, memoryID, before))
 	// Record activity for memory deletion
-	s.recordMemoryActivity(r.Context(), userID, activities.ActivityTypeMemoryDeleted, memoryID, "Deleted memory", r)
+	s.recordMemoryActivity(r.Context(), memoryActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeMemoryDeleted,
+		memoryID: memoryID, description: "Deleted memory",
+	}, r)
 
 	// Record metrics
 	if s.metrics != nil {
@@ -430,7 +439,10 @@ func (s *Server) handleRestoreMemoryVersion(w http.ResponseWriter, r *http.Reque
 	s.recordResourceWrite(r.Context(), userID, models.WriteActionUpdate, writtenMemory(teamID, memory))
 	s.recordAuditWrite(r.Context(),
 		auditRestored(teamID, resourceTypeMemory, memory.ID, memoryAuditState(memory), versionNumber))
-	s.recordMemoryActivity(r.Context(), userID, activities.ActivityTypeMemoryUpdated, memoryID, "Restored memory", r)
+	s.recordMemoryActivity(r.Context(), memoryActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeMemoryUpdated,
+		memoryID: memoryID, description: "Restored memory",
+	}, r)
 
 	writeOK(w, memory, s.logger)
 }
@@ -455,30 +467,38 @@ func (s *Server) handleMemoryVersionError(w http.ResponseWriter, userID, memoryI
 		http.StatusInternalServerError)
 }
 
+// memoryActivityParams identifies the memory an activity is recorded for.
+type memoryActivityParams struct {
+	userID       string
+	teamID       string
+	activityType string
+	memoryID     string
+	description  string
+}
+
 // recordMemoryActivity records an activity related to memory operations
-func (s *Server) recordMemoryActivity(
-	ctx context.Context, userID, activityType, entityID, description string, r *http.Request,
-) {
+func (s *Server) recordMemoryActivity(ctx context.Context, p memoryActivityParams, r *http.Request) {
 	userAgent := r.Header.Get("User-Agent")
 	sourceIP := clientIP(r)
 
 	req := activities.CreateActivityRequest{
-		ActivityType: activityType,
+		ActivityType: p.activityType,
 		EntityType:   activities.EntityTypeMemory,
-		EntityID:     &entityID,
-		Description:  description,
+		EntityID:     &p.memoryID,
+		Description:  p.description,
 		UserAgent:    &userAgent,
 		SourceIP:     &sourceIP,
 		SessionID:    nil, // We'll implement session tracking later
+		TeamID:       activityTeamID(p.teamID),
 	}
 
-	_, err := s.container.ActivityService().RecordActivity(ctx, userID, req)
+	_, err := s.container.ActivityService().RecordActivity(ctx, p.userID, req)
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,
-			"user_id", userID,
-			"activity_type", activityType,
-			"entity_id", entityID,
+			"user_id", p.userID,
+			"activity_type", p.activityType,
+			"entity_id", p.memoryID,
 			"error", fmt.Sprintf("%+v", err),
 		).Error("Failed to record memory activity")
 	}

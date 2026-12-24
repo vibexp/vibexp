@@ -53,10 +53,10 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.recordAgentActivity(
-		r.Context(), userID, activities.ActivityTypeAgentCreated,
-		agent.ID, "Created new agent: "+req.Name, r,
-	)
+	s.recordAgentActivity(r.Context(), agentActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeAgentCreated,
+		agentID: agent.ID, description: "Created new agent: " + req.Name,
+	}, r)
 	writeCreated(w, agent, s.logger)
 }
 
@@ -204,10 +204,10 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.recordAgentActivity(
-		r.Context(), userID, activities.ActivityTypeAgentUpdated,
-		agentID, "Updated agent: "+agent.Name, r,
-	)
+	s.recordAgentActivity(r.Context(), agentActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeAgentUpdated,
+		agentID: agentID, description: "Updated agent: " + agent.Name,
+	}, r)
 
 	writeOK(w, agent, s.logger)
 }
@@ -253,10 +253,10 @@ func (s *Server) handleDeleteAgent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Record activity for agent deletion
-	s.recordAgentActivity(
-		r.Context(), userID, activities.ActivityTypeAgentDeleted, agentID,
-		"Deleted agent: "+agent.Name, r,
-	)
+	s.recordAgentActivity(r.Context(), agentActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeAgentDeleted,
+		agentID: agentID, description: "Deleted agent: " + agent.Name,
+	}, r)
 
 	writeNoContent(w)
 }
@@ -378,10 +378,10 @@ func (s *Server) handleUpdateAgentCredentials(w http.ResponseWriter, r *http.Req
 	}
 
 	// Record activity for credentials update
-	s.recordAgentActivity(
-		r.Context(), userID, activities.ActivityTypeAgentUpdated, agentID,
-		"Updated agent credentials", r,
-	)
+	s.recordAgentActivity(r.Context(), agentActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeAgentUpdated,
+		agentID: agentID, description: "Updated agent credentials",
+	}, r)
 
 	writeNoContent(w)
 }
@@ -461,10 +461,10 @@ func (s *Server) handleStartAgentExecution(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Record activity for execution start
-	s.recordAgentActivity(
-		r.Context(), userID, activities.ActivityTypeAgentExecutionStarted, agentID,
-		"Started execution for agent", r,
-	)
+	s.recordAgentActivity(r.Context(), agentActivityParams{
+		userID: userID, teamID: teamID, activityType: activities.ActivityTypeAgentExecutionStarted,
+		agentID: agentID, description: "Started execution for agent",
+	}, r)
 
 	writeCreated(w, execution, s.logger)
 }
@@ -520,7 +520,10 @@ func (s *Server) handleCompleteAgentExecution(w http.ResponseWriter, r *http.Req
 	if req.Status == "error" {
 		activityType = activities.ActivityTypeAgentExecutionFailed
 	}
-	s.recordAgentActivity(r.Context(), userID, activityType, execution.AgentID, "Execution "+req.Status, r)
+	s.recordAgentActivity(r.Context(), agentActivityParams{
+		userID: userID, teamID: execution.TeamID, activityType: activityType,
+		agentID: execution.AgentID, description: "Execution " + req.Status,
+	}, r)
 
 	writeOK(w, execution, s.logger)
 }
@@ -683,22 +686,33 @@ func (s *Server) handleExecuteAgent(w http.ResponseWriter, r *http.Request) {
 	if execution.Status == "error" {
 		activityType = activities.ActivityTypeAgentExecutionFailed
 	}
-	s.recordAgentActivity(r.Context(), userID, activityType, agentID, "Executed agent", r)
+	s.recordAgentActivity(r.Context(), agentActivityParams{
+		userID: userID, teamID: execution.TeamID, activityType: activityType,
+		agentID: agentID, description: "Executed agent",
+	}, r)
 
 	writeOK(w, execution, s.logger)
 }
 
+// agentActivityParams identifies the agent an activity is recorded for.
+type agentActivityParams struct {
+	userID       string
+	teamID       string
+	activityType string
+	agentID      string
+	description  string
+}
+
 // Helper function to record agent-related activities
-func (s *Server) recordAgentActivity(
-	ctx context.Context, userID, activityType, agentID, description string, r *http.Request,
-) {
+func (s *Server) recordAgentActivity(ctx context.Context, p agentActivityParams, r *http.Request) {
 	ar := NewActivityRecorder(s.activityService)
 	ar.RecordResourceActivity(ctx, resourceActivityParams{
-		userID:       userID,
-		activityType: activityType,
+		userID:       p.userID,
+		teamID:       p.teamID,
+		activityType: p.activityType,
 		entityType:   activities.EntityTypeAgent,
-		entityID:     &agentID,
-		description:  description,
+		entityID:     &p.agentID,
+		description:  p.description,
 	}, r)
 }
 

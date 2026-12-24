@@ -1607,16 +1607,19 @@ type ContentVersionRepository interface {
 
 // ActivityFilters represents filters for activity queries
 type ActivityFilters struct {
-	UserID       *string
-	ActivityType *string
-	EntityType   *string
-	EntityID     *string
-	SessionID    *string
-	Search       *string
-	DateFrom     *string
-	DateTo       *string
-	Limit        int
-	Offset       int
+	UserID *string
+	// OrganizationID matches the organization stored on the activity. Activity
+	// without one never matches.
+	OrganizationID *string
+	ActivityType   *string
+	EntityType     *string
+	EntityID       *string
+	SessionID      *string
+	Search         *string
+	DateFrom       *string
+	DateTo         *string
+	Limit          int
+	Offset         int
 }
 
 // AgentRepository defines the interface for agent data access operations

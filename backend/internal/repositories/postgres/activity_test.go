@@ -202,7 +202,7 @@ func TestActivityRepository_Create(t *testing.T) {
 	expectInsert := func(mock sqlmock.Sqlmock, metadataJSON string) *sqlmock.ExpectedQuery {
 		return mock.ExpectQuery(`INSERT INTO activities`).
 			WithArgs("act-1", "user-1", "prompt.created", "prompt", nil, nil,
-				"created a prompt", metadataJSON, nil, nil)
+				"created a prompt", metadataJSON, nil, nil, nil)
 	}
 
 	scenarios := []activityCreateScenario{
