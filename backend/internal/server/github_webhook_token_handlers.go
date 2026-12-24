@@ -135,9 +135,13 @@ func (s *Server) processVerifiedWebhook(
 		writeErrorResponse(w, r, "invalid_request", "Invalid payload", http.StatusBadRequest)
 		return
 	}
+	// Not every App event is about an installation: GitHub sends a ping when the
+	// webhook is saved, and github_app_authorization when a user revokes the App.
+	// There is nothing to do for them, but refusing them would show the webhook
+	// as failing on GitHub although it is set up correctly.
 	if payload.Installation == nil {
-		s.logger.Warn("GitHub webhook missing installation reference")
-		writeErrorResponse(w, r, "invalid_request", "Missing installation", http.StatusBadRequest)
+		s.logger.With("event_type", eventType).Info("GitHub webhook without an installation acknowledged")
+		w.WriteHeader(http.StatusOK)
 		return
 	}
 

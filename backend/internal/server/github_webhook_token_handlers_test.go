@@ -120,6 +120,24 @@ func TestWebhookByToken_ValidDeliveryIsProcessed(t *testing.T) {
 	specconformance.AssertConformsToSpec(t, req, w)
 }
 
+// GitHub sends a ping when the webhook is saved. An error would show a correctly
+// set up webhook as failing on GitHub.
+func TestWebhookByToken_EventWithoutInstallationIsAcknowledged(t *testing.T) {
+	const body = `{"zen":"Keep it logically awesome.","hook_id":1,"hook":{"type":"App"}}`
+	c := newMockWebhookContainer(t)
+	c.appConfigSvc.EXPECT().ResolveWebhookToken(mock.Anything, webhookTestRoutingSegment).
+		Return(validTarget(), nil)
+	c.webhookRepo.EXPECT().IsProcessed(mock.Anything, "delivery-1").Return(false, nil)
+
+	req := webhookRequest(webhookTestRoutingSegment, body, signWebhook(body, webhookTestSecret))
+	req.Header.Set("X-GitHub-Event", "ping")
+	w := httptest.NewRecorder()
+	newWebhookTestServer(t, c).ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	specconformance.AssertConformsToSpec(t, req, w)
+}
+
 // The load-bearing security assertion: with a bad signature the body must never
 // be parsed. The payload here is malformed JSON, so if parsing happened first we
 // would get a parse error instead of a signature error — and an attacker would

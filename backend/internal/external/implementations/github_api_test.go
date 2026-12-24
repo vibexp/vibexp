@@ -16,6 +16,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -283,11 +284,19 @@ func TestGetRepository_Errors(t *testing.T) {
 		status  int
 		body    string
 		wantErr string
+		missing bool
 	}{
 		{
 			name:    "not found",
 			status:  http.StatusNotFound,
 			body:    `{"message":"Not Found"}`,
+			wantErr: "failed to get repository",
+			missing: true,
+		},
+		{
+			name:    "server error",
+			status:  http.StatusBadGateway,
+			body:    `{"message":"Bad Gateway"}`,
 			wantErr: "failed to get repository",
 		},
 		{
@@ -310,6 +319,7 @@ func TestGetRepository_Errors(t *testing.T) {
 			_, err := c.GetRepository(context.Background(), 32, 556)
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErr)
+			assert.Equal(t, tt.missing, errors.Is(err, external.ErrGitHubRepositoryNotFound))
 		})
 	}
 }

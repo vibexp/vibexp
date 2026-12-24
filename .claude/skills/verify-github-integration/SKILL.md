@@ -1,6 +1,6 @@
 ---
 name: verify-github-integration
-description: End-to-end verification of the GitHub App integration against a locally running VibeXP backend. Currently covers blueprint import (epic #334) — import fidelity, provenance, multi-file skill companions, re-import semantics, and path lifecycle. Use when asked to verify the GitHub integration, after changing the importer or blueprint-sync code, or before a release that touches GitHub features.
+description: End-to-end verification of the GitHub App integration against a locally running VibeXP backend. Covers registering and connecting an App for a team or an organization, webhooks, the override policy, and blueprint import (epic #334) — import fidelity, provenance, multi-file skill companions, re-import semantics, and path lifecycle. Use when asked to verify the GitHub integration, after changing the importer or blueprint-sync code, or before a release that touches GitHub features.
 ---
 
 # Verify GitHub integration (blueprints)
@@ -17,16 +17,23 @@ lines (`Failed to import blueprint` entries carry the underlying error).
 
 Stop and tell the user exactly what is missing rather than improvising:
 
-1. **GitHub App configuration present.** The backend needs a GitHub App the
-   user controls (a dedicated test App is fine). Check — values must be
-   non-empty, do not print them:
-   - `backend/config.yaml`: `github.app_id` and `github.app_slug`
-   - `backend/.env`: `GITHUB_APP_PRIVATE_KEY` (base64-encoded PEM) and
-     `GITHUB_WEBHOOK_SECRET`
-
-   If any are missing, STOP and ask the user to supply their test App's
-   credentials. Never ask them to paste secrets into the chat or commit them;
-   they belong only in the gitignored `backend/.env` / `config.yaml`.
+1. **A GitHub App to test with.** Apps are registered per team or per
+   organization and stored in the database; `config.yaml` and `.env` hold no
+   GitHub App keys. You need the App's ID, slug, client ID, a client secret and
+   a private key (`.pem`), kept in files outside the repository with mode 600.
+   Never print them or ask for them in the chat. To create one, open
+   `https://github.com/organizations/<org>/settings/apps/new` (or
+   `/settings/apps/new`), which can be prefilled with the query parameters
+   `name`, `url`, `callback_urls[]`, `request_oauth_on_install=true`,
+   `public=false`, `webhook_active=false`, `contents=read` and `metadata=read`.
+   GitHub asks the owner to confirm with 2FA first. A private App can only be
+   installed on the account that owns it. Keys and client secrets are on the
+   App's *Credentials* page.
+   - Callback URL for a team: `<app origin>/teams/{team_id}/settings/integrations/github`
+   - Callback URL for an organization: `<app origin>/organization/settings/github`
+   - "Request user authorization (OAuth) during installation" must be on.
+   - One App can be registered once per instance: testing a team's own App next
+     to the organization's needs two Apps.
 2. **The App is installed somewhere useful.** The installation must cover at
    least one repository containing AI config files (`CLAUDE.md`, `.claude/`,
    `.cursor/`, `AGENTS.md`). Ideally one repo has a **multi-file Agent Skill**
@@ -66,21 +73,65 @@ Stop and tell the user exactly what is missing rather than improvising:
   `full_key` is the bearer token for all later calls. Do not rely on any
   pre-existing key from the environment; stale keys fail with `AUTH_INVALID`.
 
-## Phase 2 — Connect the App to the team (headless)
+## Phase 2 — Register and connect the App
 
-1. Mint an App JWT (RS256, `iss` = app id, ~9 min expiry) from the configured
-   app id + private key. `openssl dgst -sha256 -sign` over
-   `base64url(header).base64url(payload)` is enough — no libraries needed.
-2. `GET https://api.github.com/app/installations` with the JWT → pick the
-   installation; note its numeric `id`. Mint an installation token
-   (`POST /app/installations/{id}/access_tokens`) — used later to fetch ground
-   truth from GitHub.
-3. `GET /api/v1/{team_id}/integrations/github/install-url` and extract the
-   `state` query parameter from the returned URL (it is HMAC-signed
-   server-side; you cannot fabricate it).
-4. `POST /api/v1/{team_id}/integrations/github/callback` with
-   `{"installation_id": <id>, "state": "<state>"}`.
-5. `GET .../integrations/github/status` must now report `installed: true`.
+Base paths: `/api/v1/{team_id}/integrations/github` for a team and
+`/api/v1/organizations/{organization_id}/settings/integrations/github` for an
+organization (an organization owner or admin). Both have the operations below.
+
+1. `POST {base}/app` with `app_id` (a string), `app_slug`, `client_id`,
+   `client_secret` and `private_key`. The response shows `webhook_url` and
+   `webhook_secret`; the secret is shown only this once.
+2. `POST {base}/app/validate` → `is_valid: true`.
+3. Install the App from the settings page in a browser, for **selected
+   repositories only** (GitHub preselects "All repositories"). There is no
+   headless way: the callback needs the one-time `code` GitHub adds to the
+   redirect, besides `installation_id` and the signed `state`. A `localhost`
+   callback works, because the browser follows it. With the Vite dev server,
+   React StrictMode sends the callback twice and an error appears next to the
+   success; a production build sends it once.
+4. `GET {base}/status` → `installed: true` and the right `account_login`.
+
+For ground truth, mint an App JWT (RS256, `iss` = App ID, at most 10 minutes) and
+an installation token (`POST /app/installations/{id}/access_tokens`).
+
+### Webhooks
+
+GitHub must reach the instance over HTTPS. Never expose a local stack directly:
+dev login lets anyone in. Run `webhook-proxy.py` from this skill's directory, which passes on
+only `POST /api/v1/webhooks/github/{token}` and answers 404 to everything else,
+and open a tunnel to the proxy, with the user's approval:
+
+```sh
+python3 -I webhook-proxy.py 28790 8080      # listen port, API port
+cloudflared tunnel --no-autoupdate --url http://127.0.0.1:28790
+```
+
+From the public address check that `GET /` and
+`POST /api/v1/auth/dev/login` are 404. Then set the App's webhook URL to the
+tunnel's origin plus the path of `webhook_url`, and its secret.
+
+- The `ping` GitHub sends on saving is answered 200.
+- Suspend, unsuspend and uninstall the App on GitHub; `GET {base}/status` follows
+  each within seconds.
+- `GET /app/hook/deliveries` with the App JWT lists what GitHub sent and the
+  answer; `POST /app/hook/deliveries/{id}/attempts` sends one again.
+
+### Organization App and overrides
+
+- A team without its own App has `source: "organization"` in its status and lists
+  only the repositories selected for the organization's App. Importing a
+  repository that was not selected is a 404.
+- A team with its own App uses it (`source: "team"`) while `github` is true in
+  `/api/v1/organizations/{organization_id}/settings/overrides`. After a `PUT`
+  with `github: false` it uses the organization's, and changing its own is
+  403 `TEAM_OVERRIDE_NOT_ALLOWED`. With `true` it uses its own again.
+
+### Secrets
+
+Search the backend log and all saved responses for the client secret, private
+key, webhook secret and webhook token. Only the response of `POST {base}/app` may
+contain the webhook secret, and the token is `[redacted]` in the log.
 
 ## Phase 3 — Import
 
@@ -165,4 +216,5 @@ materializer round-trip and the path-mapping property tests).
 Offer to remove what the run created: the imported project + blueprints, the
 lifecycle-test blueprints, and the `github-verify` API key — or reset the dev
 DB entirely (same volume procedure as Phase 0.5) if the user prefers a clean
-slate. Leave the App configuration in place; it is reusable.
+slate. Stop the tunnel and the proxy. Delete Apps, keys
+and repositories that were made only for this run.

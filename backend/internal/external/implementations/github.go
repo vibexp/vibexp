@@ -328,6 +328,11 @@ func (c *GitHubAppClient) GetRepository(
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
+		// resp is only set when the API itself answered, so a 404 for a removed
+		// installation, which fails the token refresh, does not get here.
+		if respStatusCode(resp) == http.StatusNotFound {
+			return nil, fmt.Errorf("failed to get repository: %w: %w", external.ErrGitHubRepositoryNotFound, err)
+		}
 		c.logger.Error(
 			"GitHub API error when getting repository",
 			"error", err.Error(),

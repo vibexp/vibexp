@@ -524,6 +524,40 @@ func TestHandleGitHubImportProject_ExistingProject_NoActivityRecorded(t *testing
 	assert.Len(t, trackingSvc.recordedActivities, 0)
 }
 
+func TestHandleGitHubImport_RepositoryNotAccessibleIs404(t *testing.T) {
+	missing := fmt.Errorf("failed to get repository: %w", external.ErrGitHubRepositoryNotFound)
+	base := "/api/v1/" + githubTestTeamID + "/integrations/github"
+
+	t.Run("project", func(t *testing.T) {
+		container, _ := newGitHubTestContainer(t)
+		container.gitHubAppService.On("ImportProjectFromRepository",
+			mock.Anything, githubTestUserID, githubTestTeamID, int64(42)).Return(nil, false, missing)
+		req := addGitHubChiParams(makeGitHubPOSTAuthRequest(base+"/repositories/42/import-project", nil),
+			map[string]string{"team_id": githubTestTeamID, "repo_id": "42"})
+		rr := httptest.NewRecorder()
+
+		createGitHubTestServer(container).handleGitHubImportProject(rr, req)
+
+		assert.Equal(t, http.StatusNotFound, rr.Code)
+		assert.Contains(t, rr.Body.String(), "repository_not_found")
+		specconformance.AssertConformsToSpec(t, req, rr)
+	})
+
+	t.Run("blueprints", func(t *testing.T) {
+		container, _ := newGitHubTestContainer(t)
+		container.gitHubAppService.On("ImportBlueprintsFromRepository",
+			mock.Anything, githubTestUserID, githubTestTeamID, int64(42)).Return(nil, missing)
+		req := addGitHubChiParams(makeGitHubPOSTAuthRequest(base+"/import-blueprints",
+			map[string]any{"repository_id": 42}), map[string]string{"team_id": githubTestTeamID})
+		rr := httptest.NewRecorder()
+
+		createGitHubTestServer(container).handleGitHubImportBlueprints(rr, req)
+
+		assert.Equal(t, http.StatusNotFound, rr.Code)
+		assert.Contains(t, rr.Body.String(), "repository_not_found")
+	})
+}
+
 func TestHandleGitHubImportProject_ServiceError_NoActivityRecorded(t *testing.T) {
 	container, trackingSvc := newGitHubTestContainer(t)
 	srv := createGitHubTestServer(container)
