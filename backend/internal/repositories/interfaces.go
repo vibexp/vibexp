@@ -91,9 +91,6 @@ var (
 	// request stored it first.
 	ErrGitHubInstallationTaken = errors.New("GitHub installation is already connected")
 
-	// ErrGitHubRepositoryNotFound is returned when a GitHub repository is not found or not accessible
-	ErrGitHubRepositoryNotFound = errors.New("GitHub repository not found or not accessible")
-
 	// ErrGitHubAppConfigNotFound is returned by GitHubAppConfigRepository reads,
 	// updates and deletes when no config matches the identifiers -- including
 	// when the row exists but belongs to another team, which is deliberately

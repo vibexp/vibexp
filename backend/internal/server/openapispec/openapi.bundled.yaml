@@ -6702,9 +6702,11 @@ paths:
               additionalProperties: true
       responses:
         '200':
-          description: Delivery accepted (or already processed — dedup by delivery id)
+          description: |
+            Delivery accepted, already processed (dedup by delivery id), or about no
+            installation, such as the `ping` GitHub sends when the webhook is saved
         '400':
-          description: Unreadable body, unparseable payload, or missing installation reference
+          description: Unreadable body or unparseable payload
           content:
             application/problem+json:
               schema:

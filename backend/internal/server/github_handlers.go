@@ -522,7 +522,7 @@ func (s *Server) handleImportProjectError(w http.ResponseWriter, r *http.Request
 		writeErrorResponse(w, r, "github_not_installed", githubMsgAppNotInstalled, http.StatusNotFound)
 		return
 	}
-	if errors.Is(err, repositories.ErrGitHubRepositoryNotFound) {
+	if errors.Is(err, external.ErrGitHubRepositoryNotFound) {
 		writeErrorResponse(w, r, "repository_not_found", "Repository not found or not accessible", http.StatusNotFound)
 		return
 	}
@@ -631,7 +631,7 @@ func (s *Server) handleImportBlueprintsError(w http.ResponseWriter, r *http.Requ
 		writeErrorResponse(w, r, "github_not_installed", githubMsgAppNotInstalled, http.StatusNotFound)
 		return
 	}
-	if errors.Is(err, repositories.ErrGitHubRepositoryNotFound) {
+	if errors.Is(err, external.ErrGitHubRepositoryNotFound) {
 		writeErrorResponse(w, r, "repository_not_found", "Repository not found or not accessible", http.StatusNotFound)
 		return
 	}

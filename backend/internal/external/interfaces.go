@@ -17,6 +17,10 @@ import (
 // so the stored installation record must be treated as dead, not retried.
 var ErrGitHubInstallationGone = errors.New("github app installation no longer exists")
 
+// ErrGitHubRepositoryNotFound signals that GitHub does not know the repository
+// or the installation was not given access to it. GitHub answers both the same.
+var ErrGitHubRepositoryNotFound = errors.New("github repository not found or not accessible")
+
 // ErrGitHubUserAuthNotConfigured signals that the GitHub App's OAuth
 // credentials (client id / secret) are absent, so the install callback cannot
 // establish that the caller has access to the installation. Callers must fail
