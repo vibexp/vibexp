@@ -309,9 +309,9 @@ func (_c *MockAdminRepository_CountUsers_Call) RunAndReturn(run func(context.Con
 	return _c
 }
 
-// DeleteUserIfUnblocked provides a mock function with given fields: ctx, id
-func (_m *MockAdminRepository) DeleteUserIfUnblocked(ctx context.Context, id string) ([]models.AdminDeleteBlocker, bool, error) {
-	ret := _m.Called(ctx, id)
+// DeleteUserIfUnblocked provides a mock function with given fields: ctx, id, teamDeleted
+func (_m *MockAdminRepository) DeleteUserIfUnblocked(ctx context.Context, id string, teamDeleted *models.AuditEvent) ([]models.AdminDeleteBlocker, bool, error) {
+	ret := _m.Called(ctx, id, teamDeleted)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteUserIfUnblocked")
@@ -320,25 +320,25 @@ func (_m *MockAdminRepository) DeleteUserIfUnblocked(ctx context.Context, id str
 	var r0 []models.AdminDeleteBlocker
 	var r1 bool
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) ([]models.AdminDeleteBlocker, bool, error)); ok {
-		return rf(ctx, id)
+	if rf, ok := ret.Get(0).(func(context.Context, string, *models.AuditEvent) ([]models.AdminDeleteBlocker, bool, error)); ok {
+		return rf(ctx, id, teamDeleted)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) []models.AdminDeleteBlocker); ok {
-		r0 = rf(ctx, id)
+	if rf, ok := ret.Get(0).(func(context.Context, string, *models.AuditEvent) []models.AdminDeleteBlocker); ok {
+		r0 = rf(ctx, id, teamDeleted)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]models.AdminDeleteBlocker)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string) bool); ok {
-		r1 = rf(ctx, id)
+	if rf, ok := ret.Get(1).(func(context.Context, string, *models.AuditEvent) bool); ok {
+		r1 = rf(ctx, id, teamDeleted)
 	} else {
 		r1 = ret.Get(1).(bool)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, string) error); ok {
-		r2 = rf(ctx, id)
+	if rf, ok := ret.Get(2).(func(context.Context, string, *models.AuditEvent) error); ok {
+		r2 = rf(ctx, id, teamDeleted)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -354,13 +354,14 @@ type MockAdminRepository_DeleteUserIfUnblocked_Call struct {
 // DeleteUserIfUnblocked is a helper method to define mock.On call
 //   - ctx context.Context
 //   - id string
-func (_e *MockAdminRepository_Expecter) DeleteUserIfUnblocked(ctx interface{}, id interface{}) *MockAdminRepository_DeleteUserIfUnblocked_Call {
-	return &MockAdminRepository_DeleteUserIfUnblocked_Call{Call: _e.mock.On("DeleteUserIfUnblocked", ctx, id)}
+//   - teamDeleted *models.AuditEvent
+func (_e *MockAdminRepository_Expecter) DeleteUserIfUnblocked(ctx interface{}, id interface{}, teamDeleted interface{}) *MockAdminRepository_DeleteUserIfUnblocked_Call {
+	return &MockAdminRepository_DeleteUserIfUnblocked_Call{Call: _e.mock.On("DeleteUserIfUnblocked", ctx, id, teamDeleted)}
 }
 
-func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) Run(run func(ctx context.Context, id string)) *MockAdminRepository_DeleteUserIfUnblocked_Call {
+func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) Run(run func(ctx context.Context, id string, teamDeleted *models.AuditEvent)) *MockAdminRepository_DeleteUserIfUnblocked_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(*models.AuditEvent))
 	})
 	return _c
 }
@@ -370,7 +371,7 @@ func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) Return(_a0 []models.Ad
 	return _c
 }
 
-func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) RunAndReturn(run func(context.Context, string) ([]models.AdminDeleteBlocker, bool, error)) *MockAdminRepository_DeleteUserIfUnblocked_Call {
+func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) RunAndReturn(run func(context.Context, string, *models.AuditEvent) ([]models.AdminDeleteBlocker, bool, error)) *MockAdminRepository_DeleteUserIfUnblocked_Call {
 	_c.Call.Return(run)
 	return _c
 }

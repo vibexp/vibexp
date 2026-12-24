@@ -323,7 +323,7 @@ func TestIntegrationAdminDeleteUser_RecordsAnUnlockPerLockHeld(t *testing.T) {
 		seededRows = append(seededRows, row)
 	}
 
-	blockers, found, err := admin.DeleteUserIfUnblocked(ctx, locker)
+	blockers, found, err := admin.DeleteUserIfUnblocked(ctx, locker, nil)
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Empty(t, blockers)
@@ -352,7 +352,7 @@ func TestIntegrationAdminDeleteUser_RefusedDeleteRecordsNothing(t *testing.T) {
 	row := target.insert(t, s)
 	require.NoError(t, target.setLock(ctx, s.teamID, row.id, s.userID, "freeze"))
 
-	blockers, found, err := admin.DeleteUserIfUnblocked(ctx, s.userID)
+	blockers, found, err := admin.DeleteUserIfUnblocked(ctx, s.userID, nil)
 	require.NoError(t, err)
 	require.True(t, found)
 	require.NotEmpty(t, blockers, "fixture: the delete must be refused")

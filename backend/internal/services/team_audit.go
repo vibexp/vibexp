@@ -15,8 +15,8 @@ const (
 	auditMetaOldRole      = "old_role"
 	auditMetaNewRole      = "new_role"
 	auditMetaTrigger      = "trigger"
-	// auditMetaOwnerID is the owner a new team was created with, who need not be
-	// the actor.
+	// auditMetaOwnerID is the owner of the team the event is about, who need not
+	// be the actor: of a new or transferred team, or of one deleted with them.
 	auditMetaOwnerID = "owner_id"
 )
 

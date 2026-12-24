@@ -8,6 +8,7 @@ import (
 
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
+	"github.com/vibexp/vibexp/internal/services/audit"
 )
 
 // Admin user edit + guarded hard delete (#455).
@@ -111,7 +112,17 @@ func (s *AdminService) DeleteUser(
 		return "", false, &ErrAdminDeleteInstanceAdmin{Email: target.Email}
 	}
 
-	blockers, found, err := s.adminRepo.DeleteUserIfUnblocked(ctx, targetID)
+	// Stored in the delete transaction for each shared team that goes with the
+	// user, so that none disappears from its organization's log unexplained.
+	teamDeleted, err := audit.Prepare(ctx, s.audit, audit.Event{
+		Operation: models.AuditOpTeamDeleted, Actor: auditActorID(actingAdminID),
+		ResourceType: models.AuditResourceTypeTeam,
+		Metadata:     map[string]any{auditMetaOwnerID: targetID, auditMetaReason: "owner_deleted"},
+	})
+	if err != nil {
+		return "", false, fmt.Errorf("failed to prepare the audit event of a user's teams: %w", err)
+	}
+	blockers, found, err := s.adminRepo.DeleteUserIfUnblocked(ctx, targetID, teamDeleted)
 	if errors.Is(err, repositories.ErrOnlyOrganizationOwner) {
 		return "", false, &ErrAdminDeleteOrganizationOwner{}
 	}

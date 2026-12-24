@@ -477,18 +477,18 @@ func TestIntegrationAdminDeleteUser_OnlyOrganizationOwner(t *testing.T) {
 	ctx := context.Background()
 	admin := NewAdminRepository(integrationDB)
 
-	_, _, err := admin.DeleteUserIfUnblocked(ctx, f.inviter)
+	_, _, err := admin.DeleteUserIfUnblocked(ctx, f.inviter, nil)
 	require.ErrorIs(t, err, repositories.ErrOnlyOrganizationOwner)
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users WHERE id = $1`, f.inviter))
 
 	gone := createOrgTestUser(t, "gone").ID
 	setOrgRole(t, gone, models.OrganizationRoleOwner)
 	f.exec(t, `UPDATE organization_members SET removed_at = now() WHERE user_id = $1`, gone)
-	_, _, err = admin.DeleteUserIfUnblocked(ctx, f.inviter)
+	_, _, err = admin.DeleteUserIfUnblocked(ctx, f.inviter, nil)
 	require.ErrorIs(t, err, repositories.ErrOnlyOrganizationOwner, "a removed owner does not count")
 
 	setOrgRole(t, f.member, models.OrganizationRoleOwner)
-	_, found, err := admin.DeleteUserIfUnblocked(ctx, f.inviter)
+	_, found, err := admin.DeleteUserIfUnblocked(ctx, f.inviter, nil)
 	require.NoError(t, err)
 	assert.True(t, found)
 }
@@ -502,7 +502,7 @@ func TestIntegrationAdminDeleteUser_ConcurrentDemotion(t *testing.T) {
 		f := newRemovalFixture(t)
 		setOrgRole(t, f.member, models.OrganizationRoleOwner)
 		var wg sync.WaitGroup
-		wg.Go(func() { _, _, _ = NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.inviter) })
+		wg.Go(func() { _, _, _ = NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.inviter, nil) })
 		wg.Go(func() {
 			_, _ = f.orgs.UpdateMemberRoles(ctx, f.orgID, []string{f.member},
 				func(_ map[string]models.OrganizationRole, owners int) (map[string]models.OrganizationRole, error) {
@@ -552,4 +552,113 @@ func TestIntegrationOrganizationRemoval_NoOAuthGrantSlipsIn(t *testing.T) {
 
 	require.ErrorIs(t, <-stored, repositories.ErrOrganizationMemberNotFound)
 	assert.Zero(t, f.count(t, `SELECT count(*) FROM oauth_refresh_tokens WHERE subject = $1`, f.member))
+}
+
+// teamDeletedEvent is the audit event of a deleted team as the recorder
+// prepares it.
+func (f *removalFixture) teamDeletedEvent() *models.AuditEvent {
+	return &models.AuditEvent{
+		ActorType: models.AuditActorUser, ActorUserID: &f.inviter, Operation: models.AuditOpTeamDeleted,
+		Source: models.AuditSourceWeb, Outcome: models.AuditOutcomeSuccess,
+	}
+}
+
+// auditIn records op as done in the team and returns the event's id.
+func (f *removalFixture) auditIn(t *testing.T, teamID string, op models.AuditOperation) string {
+	t.Helper()
+	return insertAudit(t, NewAuditEventRepository(integrationDB), &models.AuditEvent{
+		ActorType: models.AuditActorUser, OrganizationID: &f.orgID, TeamID: &teamID,
+		Operation: op, Source: models.AuditSourceWeb, Outcome: models.AuditOutcomeSuccess,
+	})
+}
+
+// A user's deletion records the end of each shared team it takes along, which
+// also keeps the team's history in the organization's log. The private
+// workspace leaves nothing there (#1876).
+func TestIntegrationAdminDeleteUser_RecordsTheDeletedTeams(t *testing.T) {
+	f := newRemovalFixture(t)
+	resetAuditEvents(t)
+	ctx := context.Background()
+	alpha, beta := f.teamOf(t, f.member, "alpha", false), f.teamOf(t, f.member, "beta", false)
+	created := f.auditIn(t, alpha, models.AuditOpTeamCreated)
+	history := f.auditIn(t, alpha, models.AuditOpPromptCreate)
+	f.auditIn(t, f.workspace, models.AuditOpPromptCreate)
+
+	_, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member, f.teamDeletedEvent())
+	require.NoError(t, err)
+	require.True(t, found)
+	f.exec(t, `DELETE FROM audit_events WHERE id = $1`, created) // as retention does
+
+	log, _, err := NewAuditEventRepository(integrationDB).List(ctx, models.AuditEventFilter{OrganizationID: &f.orgID})
+	require.NoError(t, err)
+	require.Len(t, log, 3)
+	assert.Equal(t, history, log[2].ID, "what happened in the team stays")
+	for i, want := range []struct{ id, name string }{{beta, "beta"}, {alpha, "alpha"}} { // newest first
+		assert.Equal(t, models.AuditOpTeamDeleted, log[i].Operation)
+		assert.Equal(t, want.id, *log[i].TeamID)
+		assert.Equal(t, want.id, *log[i].ResourceID)
+		assert.Equal(t, want.name, *log[i].TeamName)
+		assert.Equal(t, want.name, *log[i].ResourceName)
+		assert.Equal(t, f.inviter, *log[i].ActorUserID)
+	}
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM audit_events WHERE team_id = $1 AND operation = 'team.deleted'`,
+		f.workspace))
+}
+
+// The user stays when an event cannot be stored, and no event stays when the
+// user does.
+func TestIntegrationAdminDeleteUser_EventsAndDeletionGoTogether(t *testing.T) {
+	invalid := func(f *removalFixture) *models.AuditEvent {
+		event := f.teamDeletedEvent()
+		event.Outcome = "unknown" // violates a CHECK
+		return event
+	}
+	tests := map[string]struct {
+		event   func(*removalFixture) *models.AuditEvent
+		prepare func(*testing.T, *removalFixture)
+		refused bool
+	}{
+		"the event is refused": {event: invalid},
+		"there is no event":    {event: func(*removalFixture) *models.AuditEvent { return nil }},
+		"the commit fails": {
+			event: (*removalFixture).teamDeletedEvent,
+			prepare: func(t *testing.T, f *removalFixture) {
+				f.exec(t, `CREATE FUNCTION refuse_commit() RETURNS trigger LANGUAGE plpgsql AS
+					$$ BEGIN RAISE EXCEPTION 'refused at commit'; END $$`)
+				t.Cleanup(func() { f.exec(t, `DROP FUNCTION refuse_commit() CASCADE`) })
+				f.exec(t, `CREATE CONSTRAINT TRIGGER refuse_commit AFTER DELETE ON users
+					DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION refuse_commit()`)
+			},
+		},
+		"the deletion is blocked": {
+			event: (*removalFixture).teamDeletedEvent,
+			prepare: func(t *testing.T, f *removalFixture) {
+				busy := f.teamOf(t, f.member, "busy", false)
+				insertLockTeamMember(t, busy, f.inviter, models.TeamMemberRoleMember)
+			},
+			refused: true,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := newRemovalFixture(t)
+			resetAuditEvents(t)
+			f.teamOf(t, f.member, "alpha", false)
+			if tt.prepare != nil {
+				tt.prepare(t, f)
+			}
+
+			blockers, _, err := NewAdminRepository(integrationDB).
+				DeleteUserIfUnblocked(context.Background(), f.member, tt.event(f))
+
+			if tt.refused {
+				require.NoError(t, err)
+				assert.NotEmpty(t, blockers)
+			} else {
+				require.Error(t, err)
+			}
+			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users WHERE id = $1`, f.member))
+			assert.Zero(t, f.count(t, `SELECT count(*) FROM audit_events`))
+		})
+	}
 }
