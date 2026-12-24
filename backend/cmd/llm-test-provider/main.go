@@ -11,7 +11,7 @@
 //     received, so a spec can read the effect of a settings change in the UI
 //   - POST {base}/embeddings       → one vector per input, computed from its
 //     words alone: texts sharing words are close, and so are texts using the
-//     synonyms below, which is how a spec tells semantic from keyword search
+//     synonym below, which is how a spec tells semantic from keyword search
 //   - GET  /healthz                → the compose healthcheck
 //
 // The bearer key "e2e-bad-key" is answered with 401 on every provider route,
@@ -52,7 +52,6 @@ const (
 // nothing of them, so a match across a pair proves a semantic search.
 var synonyms = map[string]string{
 	"automobile": "car",
-	"physician":  "doctor",
 }
 
 // word matches what embed counts as a word, in lowercased text.

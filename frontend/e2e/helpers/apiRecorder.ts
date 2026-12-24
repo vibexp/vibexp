@@ -28,8 +28,8 @@ export interface RecordedResponse {
  * Records every `/api/v1/` response body a journey sees, so a session-wide
  * claim ("this secret was never serialized") can be asserted over all of them.
  *
- * Shared by the journeys that make such claims (#838, #1151): two copies of a
- * redaction recorder would drift, and a fix landing in only one would silently
+ * A helper of its own, so every journey that makes such a claim (#1151) uses the
+ * same one: two copies would drift, and a fix landing in only one would silently
  * weaken the other's leak check.
  *
  * Both halves of the traffic are covered:

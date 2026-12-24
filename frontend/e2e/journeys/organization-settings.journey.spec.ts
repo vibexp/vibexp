@@ -144,12 +144,27 @@ function ownParts(state: OrganizationState) {
   }
 }
 
+/** Runs every step, also after one that failed; throws the first failure. */
+async function runAll(steps: (() => Promise<unknown>)[]): Promise<void> {
+  const failures: unknown[] = []
+  for (const step of steps) {
+    try {
+      await step()
+    } catch (error) {
+      failures.push(error)
+    }
+  }
+  if (failures.length > 0) throw failures[0]
+}
+
 /**
- * Deletes everything this journey created and puts the shared settings back to
- * `original`. Without one (before the run) they are touched only when a killed
- * run left something behind: they then go back to the stack's defaults. Every
- * step runs even when an earlier one fails; the first failure is thrown at the
- * end.
+ * Puts the shared settings back to `original`, then deletes everything this
+ * journey created. Without `original` (before the run) the settings are touched
+ * only when a killed run left something behind: they then go back to the
+ * stack's defaults.
+ *
+ * The order matters. What the journey created is how the next run recognises
+ * an unfinished cleanup, so it stays until the settings are back.
  */
 async function cleanUp(
   page: Page,
@@ -163,26 +178,21 @@ async function cleanUp(
     ...(own.embeddingProvider ? [`${settings}/embedding-provider`] : []),
     ...own.statuses.map(s => `${settings}/statuses/${s.id}`),
   ]
-  const steps = urls.map(url => () => api(page, 'DELETE', url))
-  if (original || urls.length > 0) {
-    const aiSummary = `${settings}/ai-summary`
-    if (original?.aiSummary.source === 'organization') {
-      steps.push(() => api(page, 'PUT', aiSummary, original.aiSummary.values))
-    } else if (found.aiSummary.source === 'organization') {
-      steps.push(() => api(page, 'DELETE', aiSummary))
-    }
-    const policy = original?.policy ?? { ...found.policy, ai_summary: true }
-    steps.push(() => api(page, 'PUT', `${settings}/overrides`, policy))
-  }
-  const failures: unknown[] = []
-  for (const step of steps) {
-    try {
-      await step()
-    } catch (error) {
-      failures.push(error)
-    }
-  }
-  if (failures.length > 0) throw failures[0]
+  if (!original && urls.length === 0) return
+
+  const aiSummary = `${settings}/ai-summary`
+  const policy = original?.policy ?? { ...found.policy, ai_summary: true }
+  await runAll([
+    () => api(page, 'PUT', `${settings}/overrides`, policy),
+    async () => {
+      if (original?.aiSummary.source === 'organization') {
+        await api(page, 'PUT', aiSummary, original.aiSummary.values)
+      } else if (found.aiSummary.source === 'organization') {
+        await api(page, 'DELETE', aiSummary)
+      }
+    },
+  ])
+  await runAll(urls.map(url => () => api(page, 'DELETE', url)))
 }
 
 test.describe.serial('Organization settings journey', () => {

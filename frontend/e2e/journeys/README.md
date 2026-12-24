@@ -454,7 +454,8 @@ parallel projects). It switches only its own team. `afterAll` removes the
 providers and the status and restores the AI summary settings and the override
 policy, pass or fail, reads everything again, and checks that the team is back on keyword search. After a
 killed run, the next one first removes what is left, recognised by the name
-prefix "Org journey". Providers it did not create make it stop before it changes
+prefix "Org journey". It then also resets the organization's AI summary
+settings and lets teams override them, whatever they were before the killed run. Providers it did not create make it stop before it changes
 anything, because their keys cannot be read back.
 
 **Running it alone** against a running stack:
@@ -484,8 +485,7 @@ surface as the instance admin (`ADMIN_EMAIL`):
 
 The last test makes two claims about the whole session, recording every
 `/api/v1/` body (the browsers' and the spec's own `page.request` calls, through
-`e2e/helpers/apiRecorder.ts`, the recorder it shares with the cross-team copy
-journey) plus the HTML of every admin page it asserted on:
+`e2e/helpers/apiRecorder.ts`) plus the HTML of every admin page it asserted on:
 
 - **Redaction**: the seeded secret is in no body and on no page, and no admin
   payload carries a secret-bearing key (`api_key`, `secret`, `webhook_url`,
