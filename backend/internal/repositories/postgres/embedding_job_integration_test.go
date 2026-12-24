@@ -106,7 +106,7 @@ func TestIntegrationEmbeddingJob_EnqueueAfterTerminalCreatesNewRow(t *testing.T)
 	claimed, err := repo.Claim(ctx, "worker-a", 10, time.Minute, 5)
 	require.NoError(t, err)
 	require.Len(t, claimed, 1)
-	acked, err := repo.Ack(ctx, claimed[0].ID, "worker-a")
+	acked, err := repo.Ack(ctx, claimed[0].ID, "worker-a", claimed[0].Attempts)
 	require.NoError(t, err)
 	require.True(t, acked)
 
@@ -221,7 +221,7 @@ func TestIntegrationEmbeddingJob_ExpiredLeaseIsReclaimed(t *testing.T) {
 
 	// The dead worker's claim is void: were it ever to come back, it must not be
 	// able to report the job done.
-	acked, err := repo.Ack(ctx, job.ID, "dead-worker")
+	acked, err := repo.Ack(ctx, job.ID, "dead-worker", claimed[0].Attempts)
 	require.NoError(t, err)
 	assert.False(t, acked, "a stolen claim must not be ackable by its previous holder")
 	state, _ := readEmbeddingJobState(t, job.ID)
@@ -238,7 +238,7 @@ func TestIntegrationEmbeddingJob_ReleaseHoldsTheJobBackThenRetries(t *testing.T)
 	require.NoError(t, err)
 	require.Len(t, claimed, 1)
 
-	released, err := repo.Release(ctx, job.ID, "worker-a", "provider timed out", time.Hour)
+	released, err := repo.Release(ctx, job.ID, "worker-a", claimed[0].Attempts, "provider timed out", time.Hour)
 	require.NoError(t, err)
 	require.True(t, released)
 
@@ -272,7 +272,7 @@ func TestIntegrationEmbeddingJob_FailIsTerminalAndNotReclaimed(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, claimed, 1)
 
-	failed, err := repo.Fail(ctx, job.ID, "worker-a", "provider rejected the request")
+	failed, err := repo.Fail(ctx, job.ID, "worker-a", claimed[0].Attempts, "provider rejected the request")
 	require.NoError(t, err)
 	require.True(t, failed)
 
@@ -347,7 +347,7 @@ func TestIntegrationEmbeddingJob_FailExhaustedSparesALiveLease(t *testing.T) {
 	state, _ := readEmbeddingJobState(t, job.ID)
 	assert.Equal(t, models.EmbeddingJobStateClaimed, state)
 
-	acked, err := repo.Ack(ctx, job.ID, "worker-a")
+	acked, err := repo.Ack(ctx, job.ID, "worker-a", claimed[0].Attempts)
 	require.NoError(t, err)
 	assert.True(t, acked, "the running worker must still be able to finish")
 }
@@ -369,7 +369,7 @@ func TestIntegrationEmbeddingJob_ReEnqueueDuringFlightWinsOverTheRunningWorker(t
 	updated := enqueueEmbeddingJob(t, repo, newEmbeddingJob("memory", "hot", "v2"))
 	require.Equal(t, job.ID, updated.ID)
 
-	acked, err := repo.Ack(ctx, job.ID, "worker-a")
+	acked, err := repo.Ack(ctx, job.ID, "worker-a", claimed[0].Attempts)
 	require.NoError(t, err)
 	assert.False(t, acked, "the worker that embedded the stale text must not mark the job done")
 
@@ -462,4 +462,59 @@ func TestIntegrationEmbeddingJob_ExtendHoldsTheClaim(t *testing.T) {
 	require.Len(t, again, 1)
 	require.NotEqual(t, claimed[0].Attempts, again[0].Attempts)
 	lost("also when the same worker claims it again")
+}
+
+// TestIntegrationEmbeddingJob_SupersededRunCannotSettleTheNewerClaim covers the
+// case claimed_by alone cannot tell apart (#1848): newer text is enqueued while
+// a job runs and the same worker claims it again, so both runs carry one worker
+// id. The older run must not settle the job the newer one is still working on.
+func TestIntegrationEmbeddingJob_SupersededRunCannotSettleTheNewerClaim(t *testing.T) {
+	const worker = "worker-a"
+	repo := NewEmbeddingJobRepository(integrationDB)
+	ctx := context.Background()
+
+	tests := []struct {
+		name      string
+		settle    func(id string, attempts int) (bool, error)
+		wantState string
+	}{
+		{"ack", func(id string, attempts int) (bool, error) {
+			return repo.Ack(ctx, id, worker, attempts)
+		}, models.EmbeddingJobStateDone},
+		{"release", func(id string, attempts int) (bool, error) {
+			return repo.Release(ctx, id, worker, attempts, "timed out", time.Hour)
+		}, models.EmbeddingJobStatePending},
+		{"fail", func(id string, attempts int) (bool, error) {
+			return repo.Fail(ctx, id, worker, attempts, "rejected")
+		}, models.EmbeddingJobStateFailed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resetEmbeddingJobs(t)
+			claim := func() *models.EmbeddingJob {
+				claimed, err := repo.Claim(ctx, worker, 1, time.Hour, 5)
+				require.NoError(t, err)
+				require.Len(t, claimed, 1)
+				return claimed[0]
+			}
+
+			enqueueEmbeddingJob(t, repo, newEmbeddingJob("memory", "m1", "v1"))
+			older := claim()
+			enqueueEmbeddingJob(t, repo, newEmbeddingJob("memory", "m1", "v2"))
+			newer := claim()
+			require.Equal(t, older.ID, newer.ID)
+
+			settled, err := tt.settle(older.ID, older.Attempts)
+			require.NoError(t, err)
+			assert.False(t, settled, "the superseded run must not settle the newer claim")
+			state, _ := readEmbeddingJobState(t, newer.ID)
+			assert.Equal(t, models.EmbeddingJobStateClaimed, state)
+
+			settled, err = tt.settle(newer.ID, newer.Attempts)
+			require.NoError(t, err)
+			assert.True(t, settled, "the newer run must still settle its own claim")
+			state, _ = readEmbeddingJobState(t, newer.ID)
+			assert.Equal(t, tt.wantState, state)
+		})
+	}
 }

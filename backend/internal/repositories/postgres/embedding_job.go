@@ -43,7 +43,7 @@ func NewEmbeddingJobRepository(db *database.DB) repositories.EmbeddingJobReposit
 // idx_embedding_jobs_outstanding_entity. On conflict the payload is refreshed
 // (newest content wins) and the row is returned to pending with its claim
 // cleared, which is what makes an in-flight worker's later Ack/Release/Fail --
-// all of which match on claimed_by -- a no-op rather than a way to lose the
+// all of which match on the claim -- a no-op rather than a way to lose the
 // newer text. attempts is deliberately NOT reset: a genuinely poisonous entity
 // must not become immortal just because it keeps being updated.
 func (r *EmbeddingJobRepository) Enqueue(ctx context.Context, job *models.EmbeddingJob) error {
@@ -151,21 +151,26 @@ func (r *EmbeddingJobRepository) Extend(
 }
 
 // Ack marks a claimed job done.
-func (r *EmbeddingJobRepository) Ack(ctx context.Context, id, workerID string) (bool, error) {
-	return r.finish(ctx, id, workerID, `
+func (r *EmbeddingJobRepository) Ack(ctx context.Context, id, workerID string, attempts int) (bool, error) {
+	res, err := r.db.ExecContext(ctx, `
 		UPDATE embedding_jobs
 		SET state = 'done',
 		    last_error = NULL,
 		    claimed_by = NULL,
 		    lease_expires_at = NULL,
 		    updated_at = now()
-		WHERE id = $1 AND state = 'claimed' AND claimed_by = $2`, "ack embedding job")
+		WHERE id = $1 AND state = 'claimed' AND claimed_by = $2 AND attempts = $3`,
+		id, workerID, attempts)
+	if err != nil {
+		return false, fmt.Errorf("failed to ack embedding job: %w", err)
+	}
+	return rowsAffected(res, "ack embedding job")
 }
 
 // Release returns a claimed job to pending after a retryable failure, held back
 // by backoff so a fast-failing job does not get re-claimed on every poll.
 func (r *EmbeddingJobRepository) Release(
-	ctx context.Context, id, workerID, lastErr string, backoff time.Duration,
+	ctx context.Context, id, workerID string, attempts int, lastErr string, backoff time.Duration,
 ) (bool, error) {
 	if backoff < 0 {
 		backoff = 0
@@ -180,9 +185,9 @@ func (r *EmbeddingJobRepository) Release(
 		    claimed_at = NULL,
 		    lease_expires_at = NULL,
 		    updated_at = now()
-		WHERE id = $1 AND state = 'claimed' AND claimed_by = $2`
+		WHERE id = $1 AND state = 'claimed' AND claimed_by = $2 AND attempts = $5`
 
-	res, err := r.db.ExecContext(ctx, query, id, workerID, lastErr, backoff.Seconds())
+	res, err := r.db.ExecContext(ctx, query, id, workerID, lastErr, backoff.Seconds(), attempts)
 	if err != nil {
 		return false, fmt.Errorf("failed to release embedding job: %w", err)
 	}
@@ -190,7 +195,9 @@ func (r *EmbeddingJobRepository) Release(
 }
 
 // Fail marks a claimed job terminally failed.
-func (r *EmbeddingJobRepository) Fail(ctx context.Context, id, workerID, lastErr string) (bool, error) {
+func (r *EmbeddingJobRepository) Fail(
+	ctx context.Context, id, workerID string, attempts int, lastErr string,
+) (bool, error) {
 	query := `
 		UPDATE embedding_jobs
 		SET state = 'failed',
@@ -198,9 +205,9 @@ func (r *EmbeddingJobRepository) Fail(ctx context.Context, id, workerID, lastErr
 		    claimed_by = NULL,
 		    lease_expires_at = NULL,
 		    updated_at = now()
-		WHERE id = $1 AND state = 'claimed' AND claimed_by = $2`
+		WHERE id = $1 AND state = 'claimed' AND claimed_by = $2 AND attempts = $4`
 
-	res, err := r.db.ExecContext(ctx, query, id, workerID, lastErr)
+	res, err := r.db.ExecContext(ctx, query, id, workerID, lastErr, attempts)
 	if err != nil {
 		return false, fmt.Errorf("failed to fail embedding job: %w", err)
 	}
@@ -261,18 +268,10 @@ func (r *EmbeddingJobRepository) CountByState(ctx context.Context) (map[string]i
 	return counts, nil
 }
 
-// finish runs one claimed-job terminal UPDATE and reports whether it matched.
-func (r *EmbeddingJobRepository) finish(ctx context.Context, id, workerID, query, what string) (bool, error) {
-	res, err := r.db.ExecContext(ctx, query, id, workerID)
-	if err != nil {
-		return false, fmt.Errorf("failed to %s: %w", what, err)
-	}
-	return rowsAffected(res, what)
-}
-
 // rowsAffected reports whether an UPDATE matched a row. A zero count is not an
-// error here: every claimed-job write matches on claimed_by, and "no row
-// matched" is the meaningful answer that the worker's claim is no longer valid.
+// error here: every claimed-job write matches on claimed_by and attempts, and
+// "no row matched" is the meaningful answer that the worker's claim is no
+// longer valid.
 func rowsAffected(res sql.Result, what string) (bool, error) {
 	n, err := res.RowsAffected()
 	if err != nil {

@@ -24,9 +24,9 @@ func (_m *MockEmbeddingJobRepository) EXPECT() *MockEmbeddingJobRepository_Expec
 	return &MockEmbeddingJobRepository_Expecter{mock: &_m.Mock}
 }
 
-// Ack provides a mock function with given fields: ctx, id, workerID
-func (_m *MockEmbeddingJobRepository) Ack(ctx context.Context, id string, workerID string) (bool, error) {
-	ret := _m.Called(ctx, id, workerID)
+// Ack provides a mock function with given fields: ctx, id, workerID, attempts
+func (_m *MockEmbeddingJobRepository) Ack(ctx context.Context, id string, workerID string, attempts int) (bool, error) {
+	ret := _m.Called(ctx, id, workerID, attempts)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Ack")
@@ -34,17 +34,17 @@ func (_m *MockEmbeddingJobRepository) Ack(ctx context.Context, id string, worker
 
 	var r0 bool
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) (bool, error)); ok {
-		return rf(ctx, id, workerID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int) (bool, error)); ok {
+		return rf(ctx, id, workerID, attempts)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) bool); ok {
-		r0 = rf(ctx, id, workerID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int) bool); ok {
+		r0 = rf(ctx, id, workerID, attempts)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = rf(ctx, id, workerID)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, int) error); ok {
+		r1 = rf(ctx, id, workerID, attempts)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -61,13 +61,14 @@ type MockEmbeddingJobRepository_Ack_Call struct {
 //   - ctx context.Context
 //   - id string
 //   - workerID string
-func (_e *MockEmbeddingJobRepository_Expecter) Ack(ctx interface{}, id interface{}, workerID interface{}) *MockEmbeddingJobRepository_Ack_Call {
-	return &MockEmbeddingJobRepository_Ack_Call{Call: _e.mock.On("Ack", ctx, id, workerID)}
+//   - attempts int
+func (_e *MockEmbeddingJobRepository_Expecter) Ack(ctx interface{}, id interface{}, workerID interface{}, attempts interface{}) *MockEmbeddingJobRepository_Ack_Call {
+	return &MockEmbeddingJobRepository_Ack_Call{Call: _e.mock.On("Ack", ctx, id, workerID, attempts)}
 }
 
-func (_c *MockEmbeddingJobRepository_Ack_Call) Run(run func(ctx context.Context, id string, workerID string)) *MockEmbeddingJobRepository_Ack_Call {
+func (_c *MockEmbeddingJobRepository_Ack_Call) Run(run func(ctx context.Context, id string, workerID string, attempts int)) *MockEmbeddingJobRepository_Ack_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(int))
 	})
 	return _c
 }
@@ -77,7 +78,7 @@ func (_c *MockEmbeddingJobRepository_Ack_Call) Return(_a0 bool, _a1 error) *Mock
 	return _c
 }
 
-func (_c *MockEmbeddingJobRepository_Ack_Call) RunAndReturn(run func(context.Context, string, string) (bool, error)) *MockEmbeddingJobRepository_Ack_Call {
+func (_c *MockEmbeddingJobRepository_Ack_Call) RunAndReturn(run func(context.Context, string, string, int) (bool, error)) *MockEmbeddingJobRepository_Ack_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -309,9 +310,9 @@ func (_c *MockEmbeddingJobRepository_Extend_Call) RunAndReturn(run func(context.
 	return _c
 }
 
-// Fail provides a mock function with given fields: ctx, id, workerID, lastErr
-func (_m *MockEmbeddingJobRepository) Fail(ctx context.Context, id string, workerID string, lastErr string) (bool, error) {
-	ret := _m.Called(ctx, id, workerID, lastErr)
+// Fail provides a mock function with given fields: ctx, id, workerID, attempts, lastErr
+func (_m *MockEmbeddingJobRepository) Fail(ctx context.Context, id string, workerID string, attempts int, lastErr string) (bool, error) {
+	ret := _m.Called(ctx, id, workerID, attempts, lastErr)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Fail")
@@ -319,17 +320,17 @@ func (_m *MockEmbeddingJobRepository) Fail(ctx context.Context, id string, worke
 
 	var r0 bool
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) (bool, error)); ok {
-		return rf(ctx, id, workerID, lastErr)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, string) (bool, error)); ok {
+		return rf(ctx, id, workerID, attempts, lastErr)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) bool); ok {
-		r0 = rf(ctx, id, workerID, lastErr)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, string) bool); ok {
+		r0 = rf(ctx, id, workerID, attempts, lastErr)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
-		r1 = rf(ctx, id, workerID, lastErr)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, int, string) error); ok {
+		r1 = rf(ctx, id, workerID, attempts, lastErr)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -346,14 +347,15 @@ type MockEmbeddingJobRepository_Fail_Call struct {
 //   - ctx context.Context
 //   - id string
 //   - workerID string
+//   - attempts int
 //   - lastErr string
-func (_e *MockEmbeddingJobRepository_Expecter) Fail(ctx interface{}, id interface{}, workerID interface{}, lastErr interface{}) *MockEmbeddingJobRepository_Fail_Call {
-	return &MockEmbeddingJobRepository_Fail_Call{Call: _e.mock.On("Fail", ctx, id, workerID, lastErr)}
+func (_e *MockEmbeddingJobRepository_Expecter) Fail(ctx interface{}, id interface{}, workerID interface{}, attempts interface{}, lastErr interface{}) *MockEmbeddingJobRepository_Fail_Call {
+	return &MockEmbeddingJobRepository_Fail_Call{Call: _e.mock.On("Fail", ctx, id, workerID, attempts, lastErr)}
 }
 
-func (_c *MockEmbeddingJobRepository_Fail_Call) Run(run func(ctx context.Context, id string, workerID string, lastErr string)) *MockEmbeddingJobRepository_Fail_Call {
+func (_c *MockEmbeddingJobRepository_Fail_Call) Run(run func(ctx context.Context, id string, workerID string, attempts int, lastErr string)) *MockEmbeddingJobRepository_Fail_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(int), args[4].(string))
 	})
 	return _c
 }
@@ -363,7 +365,7 @@ func (_c *MockEmbeddingJobRepository_Fail_Call) Return(_a0 bool, _a1 error) *Moc
 	return _c
 }
 
-func (_c *MockEmbeddingJobRepository_Fail_Call) RunAndReturn(run func(context.Context, string, string, string) (bool, error)) *MockEmbeddingJobRepository_Fail_Call {
+func (_c *MockEmbeddingJobRepository_Fail_Call) RunAndReturn(run func(context.Context, string, string, int, string) (bool, error)) *MockEmbeddingJobRepository_Fail_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -425,9 +427,9 @@ func (_c *MockEmbeddingJobRepository_FailExhausted_Call) RunAndReturn(run func(c
 	return _c
 }
 
-// Release provides a mock function with given fields: ctx, id, workerID, lastErr, backoff
-func (_m *MockEmbeddingJobRepository) Release(ctx context.Context, id string, workerID string, lastErr string, backoff time.Duration) (bool, error) {
-	ret := _m.Called(ctx, id, workerID, lastErr, backoff)
+// Release provides a mock function with given fields: ctx, id, workerID, attempts, lastErr, backoff
+func (_m *MockEmbeddingJobRepository) Release(ctx context.Context, id string, workerID string, attempts int, lastErr string, backoff time.Duration) (bool, error) {
+	ret := _m.Called(ctx, id, workerID, attempts, lastErr, backoff)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Release")
@@ -435,17 +437,17 @@ func (_m *MockEmbeddingJobRepository) Release(ctx context.Context, id string, wo
 
 	var r0 bool
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, time.Duration) (bool, error)); ok {
-		return rf(ctx, id, workerID, lastErr, backoff)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, string, time.Duration) (bool, error)); ok {
+		return rf(ctx, id, workerID, attempts, lastErr, backoff)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, time.Duration) bool); ok {
-		r0 = rf(ctx, id, workerID, lastErr, backoff)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, string, time.Duration) bool); ok {
+		r0 = rf(ctx, id, workerID, attempts, lastErr, backoff)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, string, time.Duration) error); ok {
-		r1 = rf(ctx, id, workerID, lastErr, backoff)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, int, string, time.Duration) error); ok {
+		r1 = rf(ctx, id, workerID, attempts, lastErr, backoff)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -462,15 +464,16 @@ type MockEmbeddingJobRepository_Release_Call struct {
 //   - ctx context.Context
 //   - id string
 //   - workerID string
+//   - attempts int
 //   - lastErr string
 //   - backoff time.Duration
-func (_e *MockEmbeddingJobRepository_Expecter) Release(ctx interface{}, id interface{}, workerID interface{}, lastErr interface{}, backoff interface{}) *MockEmbeddingJobRepository_Release_Call {
-	return &MockEmbeddingJobRepository_Release_Call{Call: _e.mock.On("Release", ctx, id, workerID, lastErr, backoff)}
+func (_e *MockEmbeddingJobRepository_Expecter) Release(ctx interface{}, id interface{}, workerID interface{}, attempts interface{}, lastErr interface{}, backoff interface{}) *MockEmbeddingJobRepository_Release_Call {
+	return &MockEmbeddingJobRepository_Release_Call{Call: _e.mock.On("Release", ctx, id, workerID, attempts, lastErr, backoff)}
 }
 
-func (_c *MockEmbeddingJobRepository_Release_Call) Run(run func(ctx context.Context, id string, workerID string, lastErr string, backoff time.Duration)) *MockEmbeddingJobRepository_Release_Call {
+func (_c *MockEmbeddingJobRepository_Release_Call) Run(run func(ctx context.Context, id string, workerID string, attempts int, lastErr string, backoff time.Duration)) *MockEmbeddingJobRepository_Release_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].(time.Duration))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(int), args[4].(string), args[5].(time.Duration))
 	})
 	return _c
 }
@@ -480,7 +483,7 @@ func (_c *MockEmbeddingJobRepository_Release_Call) Return(_a0 bool, _a1 error) *
 	return _c
 }
 
-func (_c *MockEmbeddingJobRepository_Release_Call) RunAndReturn(run func(context.Context, string, string, string, time.Duration) (bool, error)) *MockEmbeddingJobRepository_Release_Call {
+func (_c *MockEmbeddingJobRepository_Release_Call) RunAndReturn(run func(context.Context, string, string, int, string, time.Duration) (bool, error)) *MockEmbeddingJobRepository_Release_Call {
 	_c.Call.Return(run)
 	return _c
 }

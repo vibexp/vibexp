@@ -3940,7 +3940,7 @@ type EmbeddingJobRepository interface {
 	//
 	// Coalescing onto a CLAIMED row deliberately clears claimed_by and returns
 	// the job to pending: the in-flight worker is embedding stale text, and
-	// because Ack/Release/Fail all match on claimed_by, that worker's terminal
+	// because Ack/Release/Fail all match on the claim, that worker's terminal
 	// write finds no row and the refreshed job is simply run again. Re-embedding
 	// is idempotent (delete-then-insert per entity), so the duplicate run is
 	// wasted work, never wrong data.
@@ -3958,20 +3958,24 @@ type EmbeddingJobRepository interface {
 	Claim(
 		ctx context.Context, workerID string, limit int, lease time.Duration, maxAttempts int,
 	) ([]*models.EmbeddingJob, error)
-	// Ack marks a claimed job done. It matches on claimed_by, so a worker whose
-	// job was re-enqueued (or whose lease was stolen after expiring) acks
-	// nothing and the job stays outstanding. It reports whether a row matched.
-	Ack(ctx context.Context, id, workerID string) (bool, error)
+	// Ack marks a claimed job done. It matches on claimed_by and on attempts, the
+	// job's count from that claim, so a worker whose job was re-enqueued (or whose
+	// lease was stolen after expiring) acks nothing and the job stays outstanding,
+	// even when the same worker has claimed it again since. It reports whether a
+	// row matched.
+	Ack(ctx context.Context, id, workerID string, attempts int) (bool, error)
 	// Release returns a claimed job to pending after a retryable failure,
 	// recording lastErr and holding it back for backoff before it may be
 	// claimed again -- without which a job that fails fast would be re-claimed
-	// on every poll. It matches on claimed_by like Ack and reports whether a row
+	// on every poll. It matches on the claim like Ack and reports whether a row
 	// matched.
-	Release(ctx context.Context, id, workerID, lastErr string, backoff time.Duration) (bool, error)
+	Release(
+		ctx context.Context, id, workerID string, attempts int, lastErr string, backoff time.Duration,
+	) (bool, error)
 	// Fail marks a claimed job terminally failed, for an error an identical
-	// retry cannot fix. It matches on claimed_by like Ack and reports whether a
+	// retry cannot fix. It matches on the claim like Ack and reports whether a
 	// row matched.
-	Fail(ctx context.Context, id, workerID, lastErr string) (bool, error)
+	Fail(ctx context.Context, id, workerID string, attempts int, lastErr string) (bool, error)
 	// FailExhausted terminally fails every outstanding job that has used up
 	// maxAttempts and is not currently under a live lease -- the poison-pill
 	// guard. Without it such a job would be skipped by Claim (which filters on
