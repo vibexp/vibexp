@@ -42,10 +42,12 @@ type fakeQueue struct {
 	extended  int
 	// superseded makes Extend report that newer text was enqueued.
 	superseded bool
+	// claims holds the attempt count each job was last claimed with.
+	claims map[string]int
 }
 
 func newFakeQueue() *fakeQueue {
-	return &fakeQueue{settled: make(chan string, 16)}
+	return &fakeQueue{settled: make(chan string, 16), claims: make(map[string]int)}
 }
 
 func (q *fakeQueue) Enqueue(_ context.Context, job *models.EmbeddingJob) error {
@@ -82,6 +84,7 @@ func (q *fakeQueue) Claim(
 		job.Attempts++
 		owner := workerID
 		job.ClaimedBy = &owner
+		q.claims[job.ID] = job.Attempts
 	}
 	return out, nil
 }
@@ -93,27 +96,32 @@ func (q *fakeQueue) Extend(context.Context, string, string, int, time.Duration) 
 	return !q.superseded, nil
 }
 
-func (q *fakeQueue) Ack(_ context.Context, id, _ string) (bool, error) {
-	q.settle(&q.acked, id, "")
-	return true, nil
+func (q *fakeQueue) Ack(_ context.Context, id, _ string, attempts int) (bool, error) {
+	return q.settle(&q.acked, id, attempts, ""), nil
 }
 
-func (q *fakeQueue) Release(_ context.Context, id, _, lastErr string, _ time.Duration) (bool, error) {
-	q.settle(&q.released, id, lastErr)
-	return true, nil
+func (q *fakeQueue) Release(
+	_ context.Context, id, _ string, attempts int, lastErr string, _ time.Duration,
+) (bool, error) {
+	return q.settle(&q.released, id, attempts, lastErr), nil
 }
 
-func (q *fakeQueue) Fail(_ context.Context, id, _, lastErr string) (bool, error) {
-	q.settle(&q.failed, id, lastErr)
-	return true, nil
+func (q *fakeQueue) Fail(_ context.Context, id, _ string, attempts int, lastErr string) (bool, error) {
+	return q.settle(&q.failed, id, attempts, lastErr), nil
 }
 
 func (q *fakeQueue) FailExhausted(context.Context, int) (int64, error) { return 0, nil }
 
 func (q *fakeQueue) CountByState(context.Context) (map[string]int64, error) { return nil, nil }
 
-func (q *fakeQueue) settle(bucket *[]string, id, lastErr string) {
+// settle records a terminal decision, matching on the claim as the real queue
+// does: another attempt count settles nothing.
+func (q *fakeQueue) settle(bucket *[]string, id string, attempts int, lastErr string) bool {
 	q.mu.Lock()
+	if attempts != q.claims[id] {
+		q.mu.Unlock()
+		return false
+	}
 	*bucket = append(*bucket, id)
 	if lastErr != "" {
 		q.lastError = lastErr
@@ -123,6 +131,7 @@ func (q *fakeQueue) settle(bucket *[]string, id, lastErr string) {
 	case q.settled <- id:
 	default:
 	}
+	return true
 }
 
 func (q *fakeQueue) snapshot() (acked, released, failed []string, lastErr string) {
@@ -574,7 +583,7 @@ func TestEmbeddingDispatcher_LogsAStaleClaimOnAck(t *testing.T) {
 
 	job := queuedJob("job-1", "p1")
 	queue := oneShotQueue(t, job)
-	queue.EXPECT().Ack(mock.Anything, "job-1", mock.Anything).Return(false, nil).Once()
+	queue.EXPECT().Ack(mock.Anything, "job-1", mock.Anything, job.Attempts).Return(false, nil).Once()
 
 	d, logs := newLoggingQueuedDispatcher(queue, &countingProvider{})
 	defer d.Stop()
@@ -592,7 +601,7 @@ func TestEmbeddingDispatcher_LogsAFailedSettle(t *testing.T) {
 
 	job := queuedJob("job-2", "p2")
 	queue := oneShotQueue(t, job)
-	queue.EXPECT().Ack(mock.Anything, "job-2", mock.Anything).
+	queue.EXPECT().Ack(mock.Anything, "job-2", mock.Anything, job.Attempts).
 		Return(false, errors.New("connection reset")).Once()
 
 	d, logs := newLoggingQueuedDispatcher(queue, &countingProvider{})

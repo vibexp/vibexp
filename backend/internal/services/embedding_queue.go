@@ -244,7 +244,7 @@ func (d *EmbeddingDispatcher) dispatchClaimed(ctx context.Context, job *models.E
 
 	d.inFlight.Add(-1)
 	if _, err := d.queue.Release(
-		ctx, job.ID, d.workerID, "dispatcher stopped before the job ran", 0,
+		ctx, job.ID, d.workerID, job.Attempts, "dispatcher stopped before the job ran", 0,
 	); err != nil {
 		d.jobLogger(job).With("error", fmt.Sprintf("%+v", err)).
 			Error("Failed to release embedding job after dispatcher stop")
@@ -427,21 +427,21 @@ func (q *queuedEmbedding) clean(ctx context.Context, active *ResolvedEmbeddingPr
 // means the entity was re-enqueued with newer text while this job ran, and that
 // newer row is the one that must win.
 func (d *EmbeddingDispatcher) ackJob(job *models.EmbeddingJob) {
-	matched, err := d.queue.Ack(context.Background(), job.ID, d.workerID)
+	matched, err := d.queue.Ack(context.Background(), job.ID, d.workerID, job.Attempts)
 	d.logSettle(job, matched, err, "ack")
 }
 
 // releaseJob returns a job to pending after a retryable failure.
 func (d *EmbeddingDispatcher) releaseJob(job *models.EmbeddingJob, lastErr string) {
 	matched, err := d.queue.Release(
-		context.Background(), job.ID, d.workerID, lastErr, d.queueCfg.RetryBackoff,
+		context.Background(), job.ID, d.workerID, job.Attempts, lastErr, d.queueCfg.RetryBackoff,
 	)
 	d.logSettle(job, matched, err, "release")
 }
 
 // failJob retires a job an identical retry cannot fix (#756).
 func (d *EmbeddingDispatcher) failJob(job *models.EmbeddingJob, lastErr string) {
-	matched, err := d.queue.Fail(context.Background(), job.ID, d.workerID, lastErr)
+	matched, err := d.queue.Fail(context.Background(), job.ID, d.workerID, job.Attempts, lastErr)
 	d.logSettle(job, matched, err, "fail")
 }
 
