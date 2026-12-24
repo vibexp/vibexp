@@ -213,6 +213,10 @@ func (s *Server) handleGetSharedPrompt(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sharedPrompt, err := s.container.PromptShareService().GetSharedPrompt(shareToken, userEmail)
+	if err == nil && sharedPrompt.ShareType == "restricted" &&
+		!s.credentialAllowsTeam(r.Context(), sharedPrompt.Prompt.TeamID) {
+		err = fmt.Errorf("access denied")
+	}
 	if err != nil {
 		s.handleSharedPromptError(w, r, err, shareToken)
 		return

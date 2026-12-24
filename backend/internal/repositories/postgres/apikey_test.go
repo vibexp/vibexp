@@ -25,7 +25,14 @@ func setupAPIKeyTest(t *testing.T) (*APIKeyRepository, sqlmock.Sqlmock, *sql.DB)
 	return repo, mock, mockDB
 }
 
+// expectAPIKeyOrganization expects the lookup of the key's organization.
+//
 //nolint:funlen // table-driven test with multiple test cases
+func expectAPIKeyOrganization(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery(`FROM organization_members om .+ FOR SHARE OF om`).
+		WillReturnRows(sqlmock.NewRows([]string{"name"}).AddRow("Acme"))
+}
+
 func TestAPIKeyRepository_Create(t *testing.T) {
 	repo, mock, mockDB := setupAPIKeyTest(t)
 	defer func() {
@@ -58,6 +65,7 @@ func TestAPIKeyRepository_Create(t *testing.T) {
 				mock.ExpectBegin()
 
 				// Insert API key
+				expectAPIKeyOrganization(mock)
 				rows := sqlmock.NewRows([]string{"id", "created_at", "updated_at", "version"}).
 					AddRow("key-123", now, now, 1)
 
@@ -67,6 +75,7 @@ func TestAPIKeyRepository_Create(t *testing.T) {
 						"user-123",
 						"hash-abc123",
 						"vxk_abc",
+						sqlmock.AnyArg(),
 						sqlmock.AnyArg(),
 						sqlmock.AnyArg(),
 					).
@@ -99,6 +108,7 @@ func TestAPIKeyRepository_Create(t *testing.T) {
 			setupMock: func() {
 				mock.ExpectBegin()
 
+				expectAPIKeyOrganization(mock)
 				rows := sqlmock.NewRows([]string{"id", "created_at", "updated_at", "version"}).
 					AddRow("key-456", now, now, 1)
 
@@ -108,6 +118,7 @@ func TestAPIKeyRepository_Create(t *testing.T) {
 						"user-456",
 						"hash-def456",
 						"vxk_def",
+						sqlmock.AnyArg(),
 						sqlmock.AnyArg(),
 						sqlmock.AnyArg(),
 					).
@@ -130,8 +141,10 @@ func TestAPIKeyRepository_Create(t *testing.T) {
 			setupMock: func() {
 				mock.ExpectBegin()
 
+				expectAPIKeyOrganization(mock)
 				mock.ExpectQuery(`INSERT INTO api_keys`).
 					WithArgs(
+						sqlmock.AnyArg(),
 						sqlmock.AnyArg(),
 						sqlmock.AnyArg(),
 						sqlmock.AnyArg(),
@@ -206,17 +219,17 @@ func TestAPIKeyRepository_GetByUserID(t *testing.T) {
 			setupMock: func() {
 				// Main query for API keys
 				rows := sqlmock.NewRows([]string{
-					"id", "name", "user_id", "key_hash", "key_prefix", "usage_type",
+					"id", "name", "user_id", "organization_id", "organization_name", "key_hash", "key_prefix", "usage_type",
 					"is_legacy", "migration_notes", "last_used_at", "expires_at", "created_at", "updated_at", "version",
 				}).AddRow(
-					"key-1", "Key 1", "user-123", "hash-1", "vxk_1", usageType,
+					"key-1", "Key 1", "user-123", "org-1", "Acme", "hash-1", "vxk_1", usageType,
 					false, nil, nil, nil, now, now, 1,
 				).AddRow(
-					"key-2", "Key 2", "user-123", "hash-2", "vxk_2", usageType,
+					"key-2", "Key 2", "user-123", "org-1", "Acme", "hash-2", "vxk_2", usageType,
 					false, nil, nil, nil, now, now, 1,
 				)
 
-				mock.ExpectQuery(`SELECT .+ FROM api_keys WHERE user_id`).
+				mock.ExpectQuery(`SELECT .+ FROM api_keys k JOIN organizations .+ WHERE k.user_id`).
 					WithArgs("user-123").
 					WillReturnRows(rows)
 
@@ -241,11 +254,11 @@ func TestAPIKeyRepository_GetByUserID(t *testing.T) {
 			userID: "user-empty",
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
-					"id", "name", "user_id", "key_hash", "key_prefix", "usage_type",
+					"id", "name", "user_id", "organization_id", "organization_name", "key_hash", "key_prefix", "usage_type",
 					"is_legacy", "migration_notes", "last_used_at", "expires_at", "created_at", "updated_at", "version",
 				})
 
-				mock.ExpectQuery(`SELECT .+ FROM api_keys WHERE user_id`).
+				mock.ExpectQuery(`SELECT .+ FROM api_keys k JOIN organizations .+ WHERE k.user_id`).
 					WithArgs("user-empty").
 					WillReturnRows(rows)
 			},
@@ -256,7 +269,7 @@ func TestAPIKeyRepository_GetByUserID(t *testing.T) {
 			name:   "database error",
 			userID: "user-error",
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT .+ FROM api_keys WHERE user_id`).
+				mock.ExpectQuery(`SELECT .+ FROM api_keys k JOIN organizations .+ WHERE k.user_id`).
 					WithArgs("user-error").
 					WillReturnError(sql.ErrConnDone)
 			},
@@ -309,14 +322,14 @@ func TestAPIKeyRepository_GetByKeyHash(t *testing.T) {
 			keyHash: "hash-abc123",
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
-					"id", "name", "user_id", "key_hash", "key_prefix", "usage_type",
+					"id", "name", "user_id", "organization_id", "organization_name", "key_hash", "key_prefix", "usage_type",
 					"is_legacy", "migration_notes", "last_used_at", "expires_at", "created_at", "updated_at", "version",
 				}).AddRow(
-					"key-123", "Test Key", "user-123", "hash-abc123", "vxk_abc", usageType,
+					"key-123", "Test Key", "user-123", "org-1", "Acme", "hash-abc123", "vxk_abc", usageType,
 					false, nil, nil, nil, now, now, 1,
 				)
 
-				mock.ExpectQuery(`SELECT .+ FROM api_keys WHERE key_hash`).
+				mock.ExpectQuery(`SELECT .+ FROM api_keys k JOIN organizations .+ WHERE k.key_hash`).
 					WithArgs("hash-abc123").
 					WillReturnRows(rows)
 
@@ -337,7 +350,7 @@ func TestAPIKeyRepository_GetByKeyHash(t *testing.T) {
 			name:    "not found",
 			keyHash: "hash-notfound",
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT .+ FROM api_keys WHERE key_hash`).
+				mock.ExpectQuery(`SELECT .+ FROM api_keys k JOIN organizations .+ WHERE k.key_hash`).
 					WithArgs("hash-notfound").
 					WillReturnError(sql.ErrNoRows)
 			},
@@ -347,7 +360,7 @@ func TestAPIKeyRepository_GetByKeyHash(t *testing.T) {
 			name:    "database error",
 			keyHash: "hash-error",
 			setupMock: func() {
-				mock.ExpectQuery(`SELECT .+ FROM api_keys WHERE key_hash`).
+				mock.ExpectQuery(`SELECT .+ FROM api_keys k JOIN organizations .+ WHERE k.key_hash`).
 					WithArgs("hash-error").
 					WillReturnError(sql.ErrConnDone)
 			},
@@ -358,14 +371,14 @@ func TestAPIKeyRepository_GetByKeyHash(t *testing.T) {
 			keyHash: "hash-interror",
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
-					"id", "name", "user_id", "key_hash", "key_prefix", "usage_type",
+					"id", "name", "user_id", "organization_id", "organization_name", "key_hash", "key_prefix", "usage_type",
 					"is_legacy", "migration_notes", "last_used_at", "expires_at", "created_at", "updated_at", "version",
 				}).AddRow(
-					"key-interr", "Test Key", "user-123", "hash-interror", "vxk_int", usageType,
+					"key-interr", "Test Key", "user-123", "org-1", "Acme", "hash-interror", "vxk_int", usageType,
 					false, nil, nil, nil, now, now, 1,
 				)
 
-				mock.ExpectQuery(`SELECT .+ FROM api_keys WHERE key_hash`).
+				mock.ExpectQuery(`SELECT .+ FROM api_keys k JOIN organizations .+ WHERE k.key_hash`).
 					WithArgs("hash-interror").
 					WillReturnRows(rows)
 
@@ -417,14 +430,14 @@ func TestAPIKeyRepository_GetByKeyHash_Expiry(t *testing.T) {
 
 	t.Run("future expiry returned with ExpiresAt set", func(t *testing.T) {
 		rows := sqlmock.NewRows([]string{
-			"id", "name", "user_id", "key_hash", "key_prefix", "usage_type",
+			"id", "name", "user_id", "organization_id", "organization_name", "key_hash", "key_prefix", "usage_type",
 			"is_legacy", "migration_notes", "last_used_at", "expires_at", "created_at", "updated_at", "version",
 		}).AddRow(
-			"key-future", "Future Key", "user-1", "hash-future", "vxk_f", "mcp",
+			"key-future", "Future Key", "user-1", "org-1", "Acme", "hash-future", "vxk_f", "mcp",
 			false, nil, nil, future, now, now, 1,
 		)
 		// The query must carry the expiry guard so expired rows never match.
-		mock.ExpectQuery(`SELECT .+ FROM api_keys WHERE key_hash = \$1\s+AND \(expires_at IS NULL OR expires_at > NOW\(\)\)`).
+		mock.ExpectQuery(`SELECT .+ FROM api_keys k JOIN organizations .+ WHERE k.key_hash = \$1\s+AND \(k.expires_at IS NULL OR k.expires_at > NOW\(\)\)`).
 			WithArgs("hash-future").
 			WillReturnRows(rows)
 		mock.ExpectQuery(`SELECT integration_code FROM api_key_integration_permissions WHERE api_key_id`).
@@ -442,7 +455,7 @@ func TestAPIKeyRepository_GetByKeyHash_Expiry(t *testing.T) {
 
 	t.Run("expired key excluded by WHERE clause is not found", func(t *testing.T) {
 		// Postgres applies the expires_at guard, so an expired key returns no rows.
-		mock.ExpectQuery(`SELECT .+ FROM api_keys WHERE key_hash = \$1\s+AND \(expires_at IS NULL OR expires_at > NOW\(\)\)`).
+		mock.ExpectQuery(`SELECT .+ FROM api_keys k JOIN organizations .+ WHERE k.key_hash = \$1\s+AND \(k.expires_at IS NULL OR k.expires_at > NOW\(\)\)`).
 			WithArgs("hash-expired").
 			WillReturnError(sql.ErrNoRows)
 
@@ -834,14 +847,14 @@ func TestAPIKeyRepository_GetByUserID_ScanError(t *testing.T) {
 
 	// Return rows with invalid data type to trigger scan error
 	rows := sqlmock.NewRows([]string{
-		"id", "name", "user_id", "key_hash", "key_prefix", "usage_type",
+		"id", "name", "user_id", "organization_id", "organization_name", "key_hash", "key_prefix", "usage_type",
 		"is_legacy", "migration_notes", "last_used_at", "expires_at", "created_at", "updated_at", "version",
 	}).AddRow(
-		"key-1", "Key 1", "user-123", "hash-1", "vxk_1", "mcp",
+		"key-1", "Key 1", "user-123", "org-1", "Acme", "hash-1", "vxk_1", "mcp",
 		"invalid_bool", nil, nil, nil, time.Now(), time.Now(), 1, // invalid bool
 	)
 
-	mock.ExpectQuery(`SELECT .+ FROM api_keys WHERE user_id`).
+	mock.ExpectQuery(`SELECT .+ FROM api_keys k JOIN organizations .+ WHERE k.user_id`).
 		WithArgs("user-123").
 		WillReturnRows(rows)
 
@@ -927,11 +940,13 @@ func TestAPIKeyRepository_Create_IntegrationInsertError(t *testing.T) {
 
 	mock.ExpectBegin()
 
+	expectAPIKeyOrganization(mock)
 	rows := sqlmock.NewRows([]string{"id", "created_at", "updated_at", "version"}).
 		AddRow("key-123", now, now, 1)
 
 	mock.ExpectQuery(`INSERT INTO api_keys`).
 		WithArgs(
+			sqlmock.AnyArg(),
 			sqlmock.AnyArg(),
 			sqlmock.AnyArg(),
 			sqlmock.AnyArg(),
@@ -977,11 +992,13 @@ func TestAPIKeyRepository_Create_CommitError(t *testing.T) {
 
 	mock.ExpectBegin()
 
+	expectAPIKeyOrganization(mock)
 	rows := sqlmock.NewRows([]string{"id", "created_at", "updated_at", "version"}).
 		AddRow("key-123", now, now, 1)
 
 	mock.ExpectQuery(`INSERT INTO api_keys`).
 		WithArgs(
+			sqlmock.AnyArg(),
 			sqlmock.AnyArg(),
 			sqlmock.AnyArg(),
 			sqlmock.AnyArg(),

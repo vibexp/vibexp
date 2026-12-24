@@ -509,8 +509,8 @@ func apiKeyRequest(method, body string) *http.Request {
 func TestAuditAPIKeys(t *testing.T) {
 	t.Run("created, never with the secret", func(t *testing.T) {
 		srv, keys, rec := newAPIKeyAuditServer(t)
-		keys.EXPECT().GenerateAPIKey(mock.Anything, "u-1", "laptop", mock.Anything).
-			Return(&models.APIKey{ID: "key-1", Name: "laptop", KeyPrefix: "vx_"}, "vx_SECRETKEY", nil)
+		keys.EXPECT().GenerateAPIKey(mock.Anything, "u-1", "", "laptop", mock.Anything).
+			Return(&models.APIKey{ID: "key-1", OrganizationID: "org-1", Name: "laptop", KeyPrefix: "vx_"}, "vx_SECRETKEY", nil)
 
 		w := httptest.NewRecorder()
 		srv.handleCreateAPIKey(w, apiKeyRequest(http.MethodPost, apiKeyCreateBody))
@@ -521,13 +521,14 @@ func TestAuditAPIKeys(t *testing.T) {
 		assert.Equal(t, models.AuditResourceTypeAPIKey, got.event.ResourceType)
 		assert.Equal(t, "key-1", got.event.ResourceID)
 		assert.Equal(t, "laptop", got.event.ResourceName)
+		assert.Equal(t, "org-1", got.event.OrganizationID)
 		assertNoSecrets(t, rec.events())
 	})
 
 	t.Run("revoked, named as it was before the delete", func(t *testing.T) {
 		srv, keys, rec := newAPIKeyAuditServer(t)
 		keys.EXPECT().GetAPIKeysByUserID(mock.Anything, "u-1").
-			Return([]models.APIKey{{ID: "other"}, {ID: testAPIKeyID, Name: "laptop"}}, nil)
+			Return([]models.APIKey{{ID: "other"}, {ID: testAPIKeyID, OrganizationID: "org-1", Name: "laptop"}}, nil)
 		keys.EXPECT().DeleteAPIKey(mock.Anything, "u-1", testAPIKeyID).Return(nil)
 
 		req := apiKeyRequest(http.MethodDelete, "")
@@ -540,6 +541,7 @@ func TestAuditAPIKeys(t *testing.T) {
 		assert.Equal(t, models.AuditOpAuthAPIKeyRevoked, got.event.Operation)
 		assert.Equal(t, testAPIKeyID, got.event.ResourceID)
 		assert.Equal(t, "laptop", got.event.ResourceName)
+		assert.Equal(t, "org-1", got.event.OrganizationID)
 	})
 
 	t.Run("a failed delete records nothing", func(t *testing.T) {
@@ -557,7 +559,7 @@ func TestAuditAPIKeys(t *testing.T) {
 func TestAuditAPIKeys_PanickingRecorderNeverChangesTheResponse(t *testing.T) {
 	srv, keys, _ := newAPIKeyAuditServer(t)
 	srv.container = auditingContainer{Container: srv.container.(auditingContainer).Container, rec: panickyRecorder{}}
-	keys.EXPECT().GenerateAPIKey(mock.Anything, "u-1", "laptop", mock.Anything).
+	keys.EXPECT().GenerateAPIKey(mock.Anything, "u-1", "", "laptop", mock.Anything).
 		Return(&models.APIKey{ID: "key-1", Name: "laptop"}, "vx_SECRETKEY", nil)
 
 	w := httptest.NewRecorder()
@@ -779,7 +781,7 @@ func TestAuditActorHelpers(t *testing.T) {
 func TestAPIKeyAuditName_SkippedWithoutRecorder(t *testing.T) {
 	srv := newServerWithNullLogger(t)
 	srv.container = &BaseMockContainer{}
-	assert.Empty(t, srv.apiKeyAuditName(context.Background(), "u-1", "key-1"))
+	assert.Empty(t, srv.apiKeyForAudit(context.Background(), "u-1", "key-1"))
 }
 
 // withChiURLParams sets chi URL parameters on a request served without a

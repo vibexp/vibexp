@@ -67,9 +67,16 @@ func (c *managerContainer) UserRepository() repositories.UserRepository { return
 
 func newManagedTeamServer(t *testing.T, access services.TeamAccessResolver) *Server {
 	t.Helper()
+	return newServerWithKeyOf(t, managedOrgID, access)
+}
+
+// newServerWithKeyOf is newManagedTeamServer with the API key bound to
+// organizationID.
+func newServerWithKeyOf(t *testing.T, organizationID string, access services.TeamAccessResolver) *Server {
+	t.Helper()
 	keys := mocks.NewMockAPIKeyServiceInterface(t)
 	keys.EXPECT().ValidateAPIKey(mock.Anything, mock.Anything).
-		Return(&models.APIKey{ID: "key-1", UserID: testMemberUserID}, nil).Maybe()
+		Return(&models.APIKey{ID: "key-1", UserID: testMemberUserID, OrganizationID: organizationID}, nil).Maybe()
 	users := repomocks.NewMockUserRepository(t)
 	users.EXPECT().GetByID(mock.Anything, testMemberUserID).
 		Return(&models.User{ID: testMemberUserID, Status: models.UserStatusActive}, nil).Maybe()

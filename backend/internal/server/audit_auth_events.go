@@ -152,28 +152,31 @@ func auditSelf(userID string, metadata map[string]any) auditTarget {
 // auditAPIKey records an API key being created or revoked (deleting a key is
 // its revocation). The key is the resource, named by its label; the secret is
 // never seen here. The actor is the authenticated owner from the context.
-func (s *Server) auditAPIKey(ctx context.Context, op models.AuditOperation, keyID, keyName string) {
+func (s *Server) auditAPIKey(
+	ctx context.Context, op models.AuditOperation, organizationID, keyID, keyName string,
+) {
 	s.recordAudit(ctx, audit.Event{
-		Operation: op, ResourceType: models.AuditResourceTypeAPIKey, ResourceID: keyID, ResourceName: keyName,
+		Operation: op, OrganizationID: organizationID,
+		ResourceType: models.AuditResourceTypeAPIKey, ResourceID: keyID, ResourceName: keyName,
 	})
 }
 
-// apiKeyAuditName reads a key's name ahead of its deletion, only when a
-// recorder would use it. A failed read leaves the name empty.
-func (s *Server) apiKeyAuditName(ctx context.Context, userID, keyID string) string {
+// apiKeyForAudit reads a key ahead of its deletion, only when a recorder would
+// use it. After a failed read the event has no name and no organization.
+func (s *Server) apiKeyForAudit(ctx context.Context, userID, keyID string) models.APIKey {
 	if s.auditRecorder() == nil {
-		return ""
+		return models.APIKey{}
 	}
 	keys, err := s.container.APIKeyService().GetAPIKeysByUserID(ctx, userID)
 	if err != nil {
-		return ""
+		return models.APIKey{}
 	}
 	for i := range keys {
 		if keys[i].ID == keyID {
-			return keys[i].Name
+			return keys[i]
 		}
 	}
-	return ""
+	return models.APIKey{}
 }
 
 // Purposes of an issued account link.

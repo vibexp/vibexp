@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/vibexp/vibexp/internal/authz"
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/logging"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
@@ -157,7 +158,7 @@ func (s *TeamService) GetTeamByOwnerID(ctx context.Context, ownerID string) (*mo
 func (s *TeamService) CreateTeam(
 	ctx context.Context, userID string, req *models.CreateTeamRequest,
 ) (*models.Team, error) {
-	organizationID, err := s.organizationToCreateIn(ctx, userID, req.OrganizationID)
+	organizationID, err := organizationToCreateIn(ctx, s.orgRepo, userID, req.OrganizationID)
 	if err != nil {
 		return nil, err
 	}
@@ -251,6 +252,9 @@ func (s *TeamService) authorizeTeam(
 func (s *TeamService) GetTeam(ctx context.Context, userID, teamID string) (*models.Team, error) {
 	team, err := s.teamRepo.GetByID(ctx, teamID)
 	if err != nil {
+		return nil, fmt.Errorf("team not found")
+	}
+	if !contextkeys.CredentialAllowsOrganization(ctx, team.OrganizationID) {
 		return nil, fmt.Errorf("team not found")
 	}
 
@@ -739,7 +743,11 @@ func (s *TeamService) ListTeams(
 
 	offset := (page - 1) * pageSize
 
-	teams, totalCount, err := s.teamRepo.ListByUserID(ctx, userID, pageSize, offset)
+	organizationID, bound := contextkeys.GetCredentialOrganization(ctx)
+	if bound && organizationID == "" {
+		return nil, ErrOrganizationNotFound
+	}
+	teams, totalCount, err := s.teamRepo.ListByUserID(ctx, userID, organizationID, pageSize, offset)
 	if err != nil {
 		s.logger.With(
 			"service", logServiceVibeXPAPI,

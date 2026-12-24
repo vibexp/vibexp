@@ -738,7 +738,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 				// Count query - uses EXISTS subquery, no DISTINCT needed
 				countRows := sqlmock.NewRows([]string{"count"}).AddRow(3)
 				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE EXISTS`).
-					WithArgs("user-123").
+					WithArgs("user-123", nil).
 					WillReturnRows(countRows)
 
 				// List query - uses EXISTS subquery, no DISTINCT needed
@@ -753,7 +753,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 				)
 
 				mock.ExpectQuery(`SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug`).
-					WithArgs("user-123", 10, 0).
+					WithArgs("user-123", nil, 10, 0).
 					WillReturnRows(rows)
 			},
 			expectErr:   false,
@@ -768,7 +768,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 			setupMock: func() {
 				countRows := sqlmock.NewRows([]string{"count"}).AddRow(0)
 				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE EXISTS`).
-					WithArgs("user-empty").
+					WithArgs("user-empty", nil).
 					WillReturnRows(countRows)
 
 				rows := sqlmock.NewRows([]string{
@@ -776,7 +776,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 				})
 
 				mock.ExpectQuery(`SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug`).
-					WithArgs("user-empty", 10, 0).
+					WithArgs("user-empty", nil, 10, 0).
 					WillReturnRows(rows)
 			},
 			expectErr:   false,
@@ -790,7 +790,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 			offset: 0,
 			setupMock: func() {
 				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE EXISTS`).
-					WithArgs("user-error").
+					WithArgs("user-error", nil).
 					WillReturnError(sql.ErrConnDone)
 			},
 			expectErr:   true,
@@ -805,11 +805,11 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 			setupMock: func() {
 				countRows := sqlmock.NewRows([]string{"count"}).AddRow(2)
 				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE EXISTS`).
-					WithArgs("user-listerror").
+					WithArgs("user-listerror", nil).
 					WillReturnRows(countRows)
 
 				mock.ExpectQuery(`SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug`).
-					WithArgs("user-listerror", 10, 0).
+					WithArgs("user-listerror", nil, 10, 0).
 					WillReturnError(sql.ErrConnDone)
 			},
 			expectErr:   true,
@@ -824,7 +824,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 			setupMock: func() {
 				countRows := sqlmock.NewRows([]string{"count"}).AddRow(15)
 				mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE EXISTS`).
-					WithArgs("user-123").
+					WithArgs("user-123", nil).
 					WillReturnRows(countRows)
 
 				rows := sqlmock.NewRows([]string{
@@ -834,7 +834,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 				)
 
 				mock.ExpectQuery(`SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug`).
-					WithArgs("user-123", 10, 10).
+					WithArgs("user-123", nil, 10, 10).
 					WillReturnRows(rows)
 			},
 			expectErr:   false,
@@ -847,7 +847,7 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.setupMock()
 
-			teams, total, err := repo.ListByUserID(ctx, tt.userID, tt.limit, tt.offset)
+			teams, total, err := repo.ListByUserID(ctx, tt.userID, "", tt.limit, tt.offset)
 
 			if tt.expectErr {
 				assert.Error(t, err)

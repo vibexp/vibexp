@@ -32,7 +32,8 @@ func seedAPIAccess(t *testing.T, userID, clientID string) {
 	ctx := context.Background()
 	keyID := uuid.New().String()
 	_, err := integrationDB.ExecContext(ctx,
-		"INSERT INTO api_keys (id, user_id, name, key_hash, key_prefix) VALUES ($1, $2, 'k', $3, 'vxp_')",
+		`INSERT INTO api_keys (id, user_id, name, key_hash, key_prefix, organization_id)
+		 VALUES ($1, $2, 'k', $3, 'vxp_', (SELECT id FROM organizations WHERE is_default))`,
 		keyID, userID, "hash-"+keyID)
 	require.NoError(t, err)
 	_, err = integrationDB.ExecContext(ctx,

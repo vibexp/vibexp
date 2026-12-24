@@ -729,9 +729,9 @@ func (_c *MockTeamRepository_ListByOwnerID_Call) RunAndReturn(run func(context.C
 	return _c
 }
 
-// ListByUserID provides a mock function with given fields: ctx, userID, limit, offset
-func (_m *MockTeamRepository) ListByUserID(ctx context.Context, userID string, limit int, offset int) ([]models.Team, int, error) {
-	ret := _m.Called(ctx, userID, limit, offset)
+// ListByUserID provides a mock function with given fields: ctx, userID, organizationID, limit, offset
+func (_m *MockTeamRepository) ListByUserID(ctx context.Context, userID string, organizationID string, limit int, offset int) ([]models.Team, int, error) {
+	ret := _m.Called(ctx, userID, organizationID, limit, offset)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListByUserID")
@@ -740,25 +740,25 @@ func (_m *MockTeamRepository) ListByUserID(ctx context.Context, userID string, l
 	var r0 []models.Team
 	var r1 int
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, int, int) ([]models.Team, int, error)); ok {
-		return rf(ctx, userID, limit, offset)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, int) ([]models.Team, int, error)); ok {
+		return rf(ctx, userID, organizationID, limit, offset)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, int, int) []models.Team); ok {
-		r0 = rf(ctx, userID, limit, offset)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, int) []models.Team); ok {
+		r0 = rf(ctx, userID, organizationID, limit, offset)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]models.Team)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, int, int) int); ok {
-		r1 = rf(ctx, userID, limit, offset)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, int, int) int); ok {
+		r1 = rf(ctx, userID, organizationID, limit, offset)
 	} else {
 		r1 = ret.Get(1).(int)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, string, int, int) error); ok {
-		r2 = rf(ctx, userID, limit, offset)
+	if rf, ok := ret.Get(2).(func(context.Context, string, string, int, int) error); ok {
+		r2 = rf(ctx, userID, organizationID, limit, offset)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -774,15 +774,16 @@ type MockTeamRepository_ListByUserID_Call struct {
 // ListByUserID is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
+//   - organizationID string
 //   - limit int
 //   - offset int
-func (_e *MockTeamRepository_Expecter) ListByUserID(ctx interface{}, userID interface{}, limit interface{}, offset interface{}) *MockTeamRepository_ListByUserID_Call {
-	return &MockTeamRepository_ListByUserID_Call{Call: _e.mock.On("ListByUserID", ctx, userID, limit, offset)}
+func (_e *MockTeamRepository_Expecter) ListByUserID(ctx interface{}, userID interface{}, organizationID interface{}, limit interface{}, offset interface{}) *MockTeamRepository_ListByUserID_Call {
+	return &MockTeamRepository_ListByUserID_Call{Call: _e.mock.On("ListByUserID", ctx, userID, organizationID, limit, offset)}
 }
 
-func (_c *MockTeamRepository_ListByUserID_Call) Run(run func(ctx context.Context, userID string, limit int, offset int)) *MockTeamRepository_ListByUserID_Call {
+func (_c *MockTeamRepository_ListByUserID_Call) Run(run func(ctx context.Context, userID string, organizationID string, limit int, offset int)) *MockTeamRepository_ListByUserID_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(int), args[3].(int))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(int), args[4].(int))
 	})
 	return _c
 }
@@ -792,7 +793,7 @@ func (_c *MockTeamRepository_ListByUserID_Call) Return(_a0 []models.Team, _a1 in
 	return _c
 }
 
-func (_c *MockTeamRepository_ListByUserID_Call) RunAndReturn(run func(context.Context, string, int, int) ([]models.Team, int, error)) *MockTeamRepository_ListByUserID_Call {
+func (_c *MockTeamRepository_ListByUserID_Call) RunAndReturn(run func(context.Context, string, string, int, int) ([]models.Team, int, error)) *MockTeamRepository_ListByUserID_Call {
 	_c.Call.Return(run)
 	return _c
 }

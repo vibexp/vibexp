@@ -92,9 +92,10 @@ func ProvideAPIAccessService(
 // ProvideAPIKeyService creates a new APIKeyService
 func ProvideAPIKeyService(
 	apiKeyRepo repositories.APIKeyRepository,
+	organizations repositories.OrganizationRepository,
 	logger *slog.Logger,
 ) services.APIKeyServiceInterface {
-	return services.NewAPIKeyService(apiKeyRepo, logger)
+	return services.NewAPIKeyService(apiKeyRepo, organizations, logger)
 }
 
 // ProvidePromptService creates a new PromptService. Wire fills the deps struct

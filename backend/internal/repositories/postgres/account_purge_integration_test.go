@@ -138,7 +138,8 @@ func TestIntegrationAccountPurge_RetireAnonymisesAndKeepsContent(t *testing.T) {
 		`INSERT INTO user_credentials (user_id, password_hash) VALUES ($1, 'hash')`,
 		`INSERT INTO user_preferences (user_id) VALUES ($1)`,
 		`INSERT INTO notifications (recipient_user_id, type, category, title) VALUES ($1, 't', 'c', 'hi')`,
-		`INSERT INTO api_keys (user_id, name, key_hash, key_prefix) VALUES ($1, 'k', 'h2', 'p2')`,
+		`INSERT INTO api_keys (user_id, name, key_hash, key_prefix, organization_id)
+			VALUES ($1, 'k', 'h2', 'p2', (SELECT id FROM organizations WHERE is_default))`,
 		`INSERT INTO sessions (id_hash, user_id, auth_method, access_expires_at, expires_at)
 			VALUES (sha256(gen_random_uuid()::text::bytea), $1, 'oidc', now() + interval '1 hour', now() + interval '1 day')`,
 		`INSERT INTO oauth_access_tokens (signature, request_id, client_id, subject) VALUES ('sig', 'req', 'cli', $1::text)`,

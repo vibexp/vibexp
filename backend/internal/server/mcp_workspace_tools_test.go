@@ -68,7 +68,7 @@ func callWorkspace(
 // than the list_teams it replaces.
 func TestWorkspace_NoArgsReturnsTeamsOnly(t *testing.T) {
 	srv, m := newWorkspaceTestServer(t)
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, 10, 0).
+	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", 10, 0).
 		Return([]models.Team{memberTeam()}, 1, nil)
 	m.projects.On("CountsByTeamIDs", mock.Anything, []string{testTeamUUID}).
 		Return(map[string]int{testTeamUUID: 31}, nil)
@@ -106,7 +106,7 @@ func TestWorkspace_QueryFindsProjectAcrossTeams(t *testing.T) {
 	m.teams.On("SearchTeams", mock.Anything, testMemberUserID, "games for agents", 10).
 		Return([]models.TeamSearchResult{}, nil)
 	// ...so its name has to come from the caller's own teams.
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, workspaceTeamLookupLimit, 0).
+	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", workspaceTeamLookupLimit, 0).
 		Return([]models.Team{memberTeam(), otherTeam}, 2, nil)
 	m.projects.On("CountsByTeamIDs", mock.Anything, []string{testOtherTeamUUID}).
 		Return(map[string]int{testOtherTeamUUID: 3}, nil)
@@ -206,28 +206,28 @@ func TestWorkspace_NormalizeParams(t *testing.T) {
 // computed but actually reaches the query.
 func TestWorkspace_LimitIsCappedAtTheRepository(t *testing.T) {
 	srv, m := newWorkspaceTestServer(t)
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, workspaceMaxLimit, 0).
+	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", workspaceMaxLimit, 0).
 		Return([]models.Team{memberTeam()}, 1, nil)
 	m.projects.On("CountsByTeamIDs", mock.Anything, mock.Anything).
 		Return(map[string]int{}, nil)
 
 	_, _ = callWorkspace(t, srv, &ListTeamsAndProjectsParams{Limit: 1000})
 
-	m.teams.AssertCalled(t, "ListByUserID", mock.Anything, testMemberUserID, workspaceMaxLimit, 0)
+	m.teams.AssertCalled(t, "ListByUserID", mock.Anything, testMemberUserID, "", workspaceMaxLimit, 0)
 }
 
 // TestWorkspace_PageReachesTheRepositoryAsAnOffset pins that `page` is honoured
 // on the listing path rather than silently ignored.
 func TestWorkspace_PageReachesTheRepositoryAsAnOffset(t *testing.T) {
 	srv, m := newWorkspaceTestServer(t)
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, 10, 20).
+	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", 10, 20).
 		Return([]models.Team{}, 0, nil)
 	m.projects.On("CountsByTeamIDs", mock.Anything, mock.Anything).
 		Return(map[string]int{}, nil)
 
 	_, _ = callWorkspace(t, srv, &ListTeamsAndProjectsParams{Page: 3, Limit: 10})
 
-	m.teams.AssertCalled(t, "ListByUserID", mock.Anything, testMemberUserID, 10, 20)
+	m.teams.AssertCalled(t, "ListByUserID", mock.Anything, testMemberUserID, "", 10, 20)
 }
 
 // TestWorkspace_UnknownTeamIsGenericallyDenied keeps the anti-enumeration
@@ -268,7 +268,7 @@ func TestWorkspace_ScopeNarrowsTheResult(t *testing.T) {
 // generic message rather than leaking database detail to the model.
 func TestWorkspace_RepositoryErrorIsGeneric(t *testing.T) {
 	srv, m := newWorkspaceTestServer(t)
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, 10, 0).
+	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", 10, 0).
 		Return(nil, 0, errors.New("connection refused"))
 
 	result, structured, err := srv.listTeamsAndProjects(context.Background(), nil,
@@ -360,7 +360,7 @@ func TestWorkspace_DropsUnnameableProjectHitsLoudly(t *testing.T) {
 	m.teams.On("SearchTeams", mock.Anything, testMemberUserID, "orphan", 10).
 		Return([]models.TeamSearchResult{}, nil)
 	// The lookup does not contain the project's team.
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, workspaceTeamLookupLimit, 0).
+	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", workspaceTeamLookupLimit, 0).
 		Return([]models.Team{memberTeam()}, 1, nil)
 	m.projects.On("CountsByTeamIDs", mock.Anything, []string{}).Return(map[string]int{}, nil)
 

@@ -1764,7 +1764,7 @@
     "/api/v1/api-keys": {
       "post": {
         "summary": "Create new API key",
-        "description": "Creates a new API key for the authenticated user",
+        "description": "Creates a new API key for the authenticated user, bound to one\norganization. The key reaches only teams of that organization.\n",
         "operationId": "createAPIKey",
         "requestBody": {
           "required": true,
@@ -1806,6 +1806,16 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Organization not found, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -1814,7 +1824,7 @@
       },
       "get": {
         "summary": "List API keys",
-        "description": "Retrieves all API keys for the authenticated user",
+        "description": "Retrieves the API keys of the authenticated user. A caller using an API\nkey gets only the keys of that key's organization.\n",
         "operationId": "listAPIKeys",
         "parameters": [
           {
@@ -1922,7 +1932,7 @@
     "/api/v1/settings/api-keys": {
       "post": {
         "summary": "Create new API key",
-        "description": "Creates a new API key for the authenticated user",
+        "description": "Creates a new API key for the authenticated user, bound to one\norganization. The key reaches only teams of that organization.\n",
         "operationId": "createAPIKeySettings",
         "requestBody": {
           "required": true,
@@ -1964,6 +1974,16 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Organization not found, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -1972,7 +1992,7 @@
       },
       "get": {
         "summary": "List API keys",
-        "description": "Retrieves all API keys for the authenticated user",
+        "description": "Retrieves the API keys of the authenticated user. A caller using an API\nkey gets only the keys of that key's organization.\n",
         "operationId": "listAPIKeysSettings",
         "parameters": [
           {
@@ -20908,12 +20928,9 @@
     "/api/v1/invitations/{token}/accept": {
       "post": {
         "summary": "Accept an invitation",
-        "description": "Accepts a pending invitation by token. A team invitation adds the current\nuser to the team. An organization invitation adds them to the organization\nand every assigned team that still exists, all or nothing; someone who is\nalready a member keeps a higher organization role and the roles they have in\nteams. An organization invitation that cannot be used is a `404`. The invitation must have been sent to the authenticated user's email\naddress.\n",
+        "description": "Accepts a pending invitation by token. A team invitation adds the current\nuser to the team. An organization invitation adds them to the organization\nand every assigned team that still exists, all or nothing; someone who is\nalready a member keeps a higher organization role and the roles they have in\nteams. An organization invitation that cannot be used is a `404`. The invitation must have been sent to the authenticated user's email\naddress. An API key reaches one organization and cannot accept an\ninvitation: that is a `403` `cookie_session_required`.\n",
         "operationId": "acceptInvitation",
         "security": [
-          {
-            "ApiKeyAuth": []
-          },
           {
             "CookieAuth": []
           }
@@ -20961,7 +20978,7 @@
             }
           },
           "403": {
-            "description": "Invitation was sent to a different email address",
+            "description": "Invitation was sent to a different email address, or the caller used an API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -21019,12 +21036,9 @@
     "/api/v1/invitations/{token}/reject": {
       "post": {
         "summary": "Reject an invitation",
-        "description": "Rejects a pending team or organization invitation by token. Only the invited user can reject it.",
+        "description": "Rejects a pending team or organization invitation by token. Only the\ninvited user can reject it. An API key cannot: that is a `403`\n`cookie_session_required`.\n",
         "operationId": "rejectInvitation",
         "security": [
-          {
-            "ApiKeyAuth": []
-          },
           {
             "CookieAuth": []
           }
@@ -21065,7 +21079,7 @@
             }
           },
           "403": {
-            "description": "Not authorized to reject this invitation",
+            "description": "Not authorized to reject this invitation, or the caller used an API key",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -40774,6 +40788,16 @@
             "type": "string",
             "example": "user_123"
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The only organization the key can reach",
+            "example": "711a9fde-0980-40e7-af59-ceec839589b1"
+          },
+          "organization_name": {
+            "type": "string",
+            "example": "Acme"
+          },
           "name": {
             "type": "string",
             "example": "Development Setup"
@@ -40842,6 +40866,8 @@
         "required": [
           "id",
           "user_id",
+          "organization_id",
+          "organization_name",
           "name",
           "key_prefix",
           "integrations",
@@ -40876,6 +40902,12 @@
               "cli",
               "mcp_server"
             ]
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Organization the key is bound to. May be left out by a member of exactly\none organization, and by a caller whose own credential is bound to one.\n",
+            "example": "711a9fde-0980-40e7-af59-ceec839589b1"
           }
         },
         "required": [

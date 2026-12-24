@@ -102,8 +102,12 @@ type RemovedOrganizationMember struct {
 	TransferredTeams []TransferredTeam
 	// RevokedInvitationIDs are organization and team invitations.
 	RevokedInvitationIDs []string
-	APIAccessRevoked     bool
-	PurgeAfter           time.Time
+	// DeletedAPIKeys counts their API keys for this organization.
+	DeletedAPIKeys int64
+	// APIAccessRevoked reports that they are in no other organization, so
+	// everything else that authenticates them outside the browser ended too.
+	APIAccessRevoked bool
+	PurgeAfter       time.Time
 }
 
 // TransferredTeam is a team that changed owner. It is written to the audit log.

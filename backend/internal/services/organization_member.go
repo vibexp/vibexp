@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/vibexp/vibexp/internal/authz"
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services/audit"
@@ -110,6 +111,9 @@ func (s *OrganizationMemberService) ListMembers(
 			return nil, 0, err
 		}
 		return s.organizations.ListMemberDetails(ctx, organizationID, filter)
+	}
+	if !contextkeys.CredentialAllowsOrganization(ctx, organizationID) {
+		return nil, 0, ErrOrganizationNotFound
 	}
 	_, err := s.organizations.GetMember(ctx, organizationID, userID)
 	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
@@ -278,6 +282,7 @@ func (s *OrganizationMemberService) recordRemoval(
 		auditMetaTargetUserID: removed.UserID, auditMetaTargetEmail: removed.Email,
 		auditMetaOldRole:     string(removed.Role),
 		"api_access_revoked": removed.APIAccessRevoked,
+		"deleted_api_keys":   removed.DeletedAPIKeys,
 		"purge_after":        removed.PurgeAfter.UTC().Format(time.RFC3339),
 	}
 	if len(removed.TransferredTeams) > 0 {

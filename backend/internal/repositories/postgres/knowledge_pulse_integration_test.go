@@ -26,7 +26,8 @@ func TestIntegrationKnowledgePulse_QueriesResolveAndStayInTeam(t *testing.T) {
 
 	keyID := uuid.New().String()
 	_, err := integrationDB.ExecContext(ctx,
-		`INSERT INTO api_keys (id, user_id, name, key_hash, key_prefix) VALUES ($1, $2, 'Laptop key', $3, 'vx_')`,
+		`INSERT INTO api_keys (id, user_id, name, key_hash, key_prefix, organization_id)
+		 VALUES ($1, $2, 'Laptop key', $3, 'vx_', (SELECT id FROM organizations WHERE is_default))`,
 		keyID, at.ownerID, "hash-"+keyID)
 	require.NoError(t, err)
 

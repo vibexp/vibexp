@@ -115,10 +115,10 @@ api-v1-invitations-token-accept:
       and every assigned team that still exists, all or nothing; someone who is
       already a member keeps a higher organization role and the roles they have in
       teams. An organization invitation that cannot be used is a `404`. The invitation must have been sent to the authenticated user's email
-      address.
+      address. An API key reaches one organization and cannot accept an
+      invitation: that is a `403` `cookie_session_required`.
     operationId: acceptInvitation
     security:
-      - ApiKeyAuth: []
       - CookieAuth: []
     parameters:
       - name: token
@@ -147,7 +147,7 @@ api-v1-invitations-token-accept:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Invitation was sent to a different email address
+        description: Invitation was sent to a different email address, or the caller used an API key
         content:
           application/problem+json:
             schema:
@@ -182,10 +182,12 @@ api-v1-invitations-token-accept:
 api-v1-invitations-token-reject:
   post:
     summary: Reject an invitation
-    description: Rejects a pending team or organization invitation by token. Only the invited user can reject it.
+    description: |
+      Rejects a pending team or organization invitation by token. Only the
+      invited user can reject it. An API key cannot: that is a `403`
+      `cookie_session_required`.
     operationId: rejectInvitation
     security:
-      - ApiKeyAuth: []
       - CookieAuth: []
     parameters:
       - name: token
@@ -210,7 +212,7 @@ api-v1-invitations-token-reject:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Not authorized to reject this invitation
+        description: Not authorized to reject this invitation, or the caller used an API key
         content:
           application/problem+json:
             schema:

@@ -9,6 +9,14 @@ APIKey:
     user_id:
       type: string
       example: "user_123"
+    organization_id:
+      type: string
+      format: uuid
+      description: The only organization the key can reach
+      example: "711a9fde-0980-40e7-af59-ceec839589b1"
+    organization_name:
+      type: string
+      example: "Acme"
     name:
       type: string
       example: "Development Setup"
@@ -60,6 +68,8 @@ APIKey:
   required:
     - id
     - user_id
+    - organization_id
+    - organization_name
     - name
     - key_prefix
     - integrations
@@ -87,6 +97,13 @@ CreateAPIKeyRequest:
       uniqueItems: true
       description: Array of integration codes to grant access to
       example: ["cli", "mcp_server"]
+    organization_id:
+      type: string
+      format: uuid
+      description: |
+        Organization the key is bound to. May be left out by a member of exactly
+        one organization, and by a caller whose own credential is bound to one.
+      example: "711a9fde-0980-40e7-af59-ceec839589b1"
   required:
     - name
     - integration_codes

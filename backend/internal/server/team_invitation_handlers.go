@@ -653,6 +653,9 @@ func (s *Server) handleAcceptInvitationError(w http.ResponseWriter, err error) {
 // handleAcceptInvitation accepts a team invitation
 // POST /api/v1/invitations/{token}/accept
 func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) {
+	if refusesInvitationAnswer(w, r) {
+		return
+	}
 	userID := r.Context().Value(contextKeyUserID).(string)
 	token, err := invitationTokenParam(r)
 	if err != nil {
@@ -720,6 +723,9 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 // handleRejectInvitation rejects a team invitation
 // POST /api/v1/invitations/{token}/reject
 func (s *Server) handleRejectInvitation(w http.ResponseWriter, r *http.Request) {
+	if refusesInvitationAnswer(w, r) {
+		return
+	}
 	userID := r.Context().Value(contextKeyUserID).(string)
 	token, err := invitationTokenParam(r)
 	if err != nil {

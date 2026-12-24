@@ -38,16 +38,29 @@ func (r *APIKeyRepository) Create(ctx context.Context, apiKey *models.APIKey) er
 		}
 	}()
 
+	// The lock makes a concurrent removal of the member wait, so it finds this
+	// key and deletes it.
+	err = tx.QueryRowContext(ctx, `
+		SELECT o.name
+		FROM organization_members om
+		JOIN organizations o ON o.id = om.organization_id
+		WHERE om.organization_id = $1 AND om.user_id = $2 AND om.removed_at IS NULL
+		FOR SHARE OF om`, apiKey.OrganizationID, apiKey.UserID).Scan(&apiKey.OrganizationName)
+	if err != nil {
+		return mapNoRows(fmt.Errorf("failed to look up the organization of an API key: %w", err),
+			repositories.ErrOrganizationMemberNotFound)
+	}
+
 	// Insert API key with new unified prefix (is_legacy = false for new keys)
 	query := `
-		INSERT INTO api_keys (name, user_id, key_hash, key_prefix, is_legacy, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, false, $5, $6)
+		INSERT INTO api_keys (name, user_id, key_hash, key_prefix, is_legacy, created_at, updated_at, organization_id)
+		VALUES ($1, $2, $3, $4, false, $5, $6, $7)
 		RETURNING id, created_at, updated_at, version
 	`
 
 	err = tx.QueryRowContext(ctx, query,
 		apiKey.Name, apiKey.UserID, apiKey.KeyHash, apiKey.KeyPrefix,
-		apiKey.CreatedAt, apiKey.UpdatedAt,
+		apiKey.CreatedAt, apiKey.UpdatedAt, apiKey.OrganizationID,
 	).Scan(&apiKey.ID, &apiKey.CreatedAt, &apiKey.UpdatedAt, &apiKey.Version)
 
 	if err != nil {
@@ -78,11 +91,12 @@ func (r *APIKeyRepository) Create(ctx context.Context, apiKey *models.APIKey) er
 // GetByUserID retrieves all API keys for a specific user
 func (r *APIKeyRepository) GetByUserID(ctx context.Context, userID string) ([]models.APIKey, error) {
 	query := `
-		SELECT id, name, user_id, key_hash, key_prefix, usage_type, is_legacy, migration_notes,
-		       last_used_at, expires_at, created_at, updated_at, version
-		FROM api_keys
-		WHERE user_id = $1
-		ORDER BY created_at DESC
+		SELECT k.id, k.name, k.user_id, k.organization_id, o.name, k.key_hash, k.key_prefix, k.usage_type,
+		       k.is_legacy, k.migration_notes, k.last_used_at, k.expires_at, k.created_at, k.updated_at, k.version
+		FROM api_keys k
+		JOIN organizations o ON o.id = k.organization_id
+		WHERE k.user_id = $1
+		ORDER BY k.created_at DESC
 	`
 
 	rows, err := r.db.QueryContext(ctx, query, userID)
@@ -99,8 +113,8 @@ func (r *APIKeyRepository) GetByUserID(ctx context.Context, userID string) ([]mo
 	for rows.Next() {
 		var apiKey models.APIKey
 		scanErr := rows.Scan(
-			&apiKey.ID, &apiKey.Name, &apiKey.UserID, &apiKey.KeyHash,
-			&apiKey.KeyPrefix, &apiKey.UsageType, &apiKey.IsLegacy, &apiKey.MigrationNotes,
+			&apiKey.ID, &apiKey.Name, &apiKey.UserID, &apiKey.OrganizationID, &apiKey.OrganizationName,
+			&apiKey.KeyHash, &apiKey.KeyPrefix, &apiKey.UsageType, &apiKey.IsLegacy, &apiKey.MigrationNotes,
 			&apiKey.LastUsedAt, &apiKey.ExpiresAt, &apiKey.CreatedAt, &apiKey.UpdatedAt, &apiKey.Version,
 		)
 		if scanErr != nil {
@@ -128,17 +142,18 @@ func (r *APIKeyRepository) GetByKeyHash(ctx context.Context, keyHash string) (*m
 	// Reject expired keys at the query layer: a key is valid only while it has no
 	// expiry (expires_at IS NULL) or its expiry is still in the future.
 	query := `
-		SELECT id, name, user_id, key_hash, key_prefix, usage_type, is_legacy, migration_notes,
-		       last_used_at, expires_at, created_at, updated_at, version
-		FROM api_keys
-		WHERE key_hash = $1
-		  AND (expires_at IS NULL OR expires_at > NOW())
+		SELECT k.id, k.name, k.user_id, k.organization_id, o.name, k.key_hash, k.key_prefix, k.usage_type,
+		       k.is_legacy, k.migration_notes, k.last_used_at, k.expires_at, k.created_at, k.updated_at, k.version
+		FROM api_keys k
+		JOIN organizations o ON o.id = k.organization_id
+		WHERE k.key_hash = $1
+		  AND (k.expires_at IS NULL OR k.expires_at > NOW())
 	`
 
 	var apiKey models.APIKey
 	err := r.db.QueryRowContext(ctx, query, keyHash).Scan(
-		&apiKey.ID, &apiKey.Name, &apiKey.UserID, &apiKey.KeyHash,
-		&apiKey.KeyPrefix, &apiKey.UsageType, &apiKey.IsLegacy, &apiKey.MigrationNotes,
+		&apiKey.ID, &apiKey.Name, &apiKey.UserID, &apiKey.OrganizationID, &apiKey.OrganizationName,
+		&apiKey.KeyHash, &apiKey.KeyPrefix, &apiKey.UsageType, &apiKey.IsLegacy, &apiKey.MigrationNotes,
 		&apiKey.LastUsedAt, &apiKey.ExpiresAt, &apiKey.CreatedAt, &apiKey.UpdatedAt, &apiKey.Version,
 	)
 

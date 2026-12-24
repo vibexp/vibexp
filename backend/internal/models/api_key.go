@@ -70,13 +70,17 @@ type APIKeyIntegrationPermission struct {
 }
 
 type APIKey struct {
-	ID             string            `json:"id" db:"id"`
-	UserID         string            `json:"user_id" db:"user_id"`
-	Name           string            `json:"name" db:"name"`
-	KeyHash        string            `json:"-" db:"key_hash"`
-	KeyPrefix      string            `json:"key_prefix" db:"key_prefix"`
-	UsageType      string            `json:"usage_type,omitempty" db:"usage_type"` // Deprecated, kept for backward compat
-	Integrations   JSONArray[string] `json:"integrations" db:"-"`                  // Array of integration codes
+	ID     string `json:"id" db:"id"`
+	UserID string `json:"user_id" db:"user_id"`
+	// OrganizationID is the only organization the key reaches (#1768).
+	OrganizationID   string `json:"organization_id" db:"organization_id"`
+	OrganizationName string `json:"organization_name" db:"-"`
+	Name             string `json:"name" db:"name"`
+	KeyHash          string `json:"-" db:"key_hash"`
+	KeyPrefix        string `json:"key_prefix" db:"key_prefix"`
+	// UsageType is deprecated, kept for backward compatibility.
+	UsageType      string            `json:"usage_type,omitempty" db:"usage_type"`
+	Integrations   JSONArray[string] `json:"integrations" db:"-"` // Array of integration codes
 	IsLegacy       bool              `json:"is_legacy" db:"is_legacy"`
 	MigrationNotes *string           `json:"migration_notes,omitempty" db:"migration_notes"`
 	LastUsedAt     *time.Time        `json:"last_used_at" db:"last_used_at"`
@@ -89,6 +93,8 @@ type APIKey struct {
 type CreateAPIKeyRequest struct {
 	Name             string   `json:"name" validate:"required,min=1,max=255"`
 	IntegrationCodes []string `json:"integration_codes" validate:"required,min=1"`
+	// OrganizationID may be empty for a member of exactly one organization.
+	OrganizationID string `json:"organization_id"`
 }
 
 type CreateAPIKeyResponse struct {

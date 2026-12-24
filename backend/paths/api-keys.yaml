@@ -5,7 +5,9 @@
 api-v1-api-keys:
   post:
     summary: Create new API key
-    description: Creates a new API key for the authenticated user
+    description: |
+      Creates a new API key for the authenticated user, bound to one
+      organization. The key reaches only teams of that organization.
     operationId: createAPIKey
     requestBody:
       required: true
@@ -26,6 +28,12 @@ api-v1-api-keys:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Organization not found, or the caller is not a member of it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '401':
         description: Unauthorized
         content:
@@ -37,7 +45,9 @@ api-v1-api-keys:
 
   get:
     summary: List API keys
-    description: Retrieves all API keys for the authenticated user
+    description: |
+      Retrieves the API keys of the authenticated user. A caller using an API
+      key gets only the keys of that key's organization.
     operationId: listAPIKeys
     parameters:
       - name: page
@@ -108,7 +118,9 @@ api-v1-api-keys-id:
 api-v1-settings-api-keys:
   post:
     summary: Create new API key
-    description: Creates a new API key for the authenticated user
+    description: |
+      Creates a new API key for the authenticated user, bound to one
+      organization. The key reaches only teams of that organization.
     operationId: createAPIKeySettings
     requestBody:
       required: true
@@ -129,6 +141,12 @@ api-v1-settings-api-keys:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Organization not found, or the caller is not a member of it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '401':
         description: Unauthorized
         content:
@@ -139,7 +157,9 @@ api-v1-settings-api-keys:
       - API Keys
   get:
     summary: List API keys
-    description: Retrieves all API keys for the authenticated user
+    description: |
+      Retrieves the API keys of the authenticated user. A caller using an API
+      key gets only the keys of that key's organization.
     operationId: listAPIKeysSettings
     parameters:
       - name: page

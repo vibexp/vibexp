@@ -61,13 +61,16 @@ type AuthServiceInterface interface {
 
 // APIKeyServiceInterface defines the interface for API key operations
 type APIKeyServiceInterface interface {
-	// GenerateAPIKey creates a new API key with multi-integration support
+	// GenerateAPIKey creates a new API key with multi-integration support, bound
+	// to organizationID. That may be empty for a member of exactly one
+	// organization; for a member of several it is ErrOrganizationRequired. An
+	// organization the user is not in is ErrOrganizationNotFound.
 	GenerateAPIKey(
-		ctx context.Context, userID, name string, integrationCodes []string,
+		ctx context.Context, userID, organizationID, name string, integrationCodes []string,
 	) (*models.APIKey, string, error)
 	// GenerateAPIKeyLegacy is deprecated, use GenerateAPIKey instead
 	GenerateAPIKeyLegacy(
-		ctx context.Context, userID, name, usageType string,
+		ctx context.Context, userID, organizationID, name, usageType string,
 	) (*models.APIKey, string, error)
 	GetAPIKeysByUserID(ctx context.Context, userID string) ([]models.APIKey, error)
 	ValidateAPIKey(ctx context.Context, key string) (*models.APIKey, error)

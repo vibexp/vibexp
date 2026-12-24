@@ -1,0 +1,202 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"github.com/vibexp/vibexp/internal/auth/oauthserver"
+	"github.com/vibexp/vibexp/internal/authz"
+	"github.com/vibexp/vibexp/internal/contextkeys"
+	apierrors "github.com/vibexp/vibexp/internal/errors"
+	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
+	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
+	"github.com/vibexp/vibexp/internal/services"
+	"github.com/vibexp/vibexp/internal/services/mocks"
+)
+
+const foreignOrgID = "550e8400-e29b-41d4-a716-446655440bbb"
+
+// ownerAccess resolves testMemberUserID as an owner of every team in
+// managedOrgID, and outsiderAccess as a member of none.
+func ownerAccess(t *testing.T) services.TeamAccessResolver {
+	t.Helper()
+	members := repomocks.NewMockTeamMemberRepository(t)
+	members.EXPECT().GetByTeamAndUser(mock.Anything, mock.Anything, testMemberUserID).Return(&models.TeamMember{
+		OrganizationID: managedOrgID, OrganizationStatus: models.OrganizationStatusActive, Role: models.TeamMemberRoleOwner,
+	}, nil).Maybe()
+	return services.NewTeamAccessResolver(members)
+}
+
+func outsiderAccess(t *testing.T) services.TeamAccessResolver {
+	t.Helper()
+	members := repomocks.NewMockTeamMemberRepository(t)
+	members.EXPECT().GetByTeamAndUser(mock.Anything, mock.Anything, testMemberUserID).
+		Return(nil, repositories.ErrTeamMemberNotFound).Maybe()
+	return services.NewTeamAccessResolver(members)
+}
+
+// A key bound to another organization gets what a non-member gets on every
+// /{team_id} route, although its owner owns the team (#1768).
+func TestAPIKeyOfAnotherOrganization_IsANonMemberOnEveryTeamRoute(t *testing.T) {
+	foreign := newServerWithKeyOf(t, foreignOrgID, ownerAccess(t))
+	own := newServerWithKeyOf(t, managedOrgID, ownerAccess(t))
+	outsider := newServerWithKeyOf(t, managedOrgID, outsiderAccess(t))
+
+	checked := 0
+	for _, op := range authz.RegisteredOperations() {
+		if !strings.Contains(op, "/api/v1/{team_id}/") {
+			continue // authorized inside services this harness does not have
+		}
+		checked++
+		t.Run(op, func(t *testing.T) {
+			got := requestTeamOperation(t, foreign, op)
+			assert.True(t, got.refused(), "%+v", got)
+			assert.Equal(t, requestTeamOperation(t, outsider, op), got)
+			assert.False(t, requestTeamOperation(t, own, op).refused(), "the organization's own key")
+		})
+	}
+	require.NotZero(t, checked)
+}
+
+func TestCreateAPIKey_Organization(t *testing.T) {
+	const body = `{"name":"k","integration_codes":["cli"],"organization_id":"` + foreignOrgID + `"}`
+	create := func(t *testing.T, body string, key *models.APIKey, err error) *httptest.ResponseRecorder {
+		t.Helper()
+		keys := mocks.NewMockAPIKeyServiceInterface(t)
+		keys.EXPECT().GenerateAPIKey(mock.Anything, "u-1", foreignOrgID, "k", []string{"cli"}).
+			Return(key, "vxk_full", err).Maybe()
+		srv := newServerWithNullLogger(t)
+		srv.container = &TestContainer{APIKeyServiceMock: keys}
+		rec := httptest.NewRecorder()
+		srv.handleCreateAPIKey(rec, apiKeyRequest(http.MethodPost, body))
+		return rec
+	}
+
+	rec := create(t, body, &models.APIKey{ID: "key-1", OrganizationID: foreignOrgID, OrganizationName: "Acme"}, nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"organization_id":"`+foreignOrgID+`"`)
+	assert.Contains(t, rec.Body.String(), `"organization_name":"Acme"`)
+
+	assert.Equal(t, http.StatusNotFound, create(t, body, nil, services.ErrOrganizationNotFound).Code)
+	assert.Equal(t, http.StatusBadRequest, create(t, body, nil, services.ErrOrganizationRequired).Code)
+	upper := strings.Replace(body, foreignOrgID, strings.ToUpper(foreignOrgID), 1)
+	assert.Equal(t, http.StatusOK, create(t, upper, &models.APIKey{}, nil).Code)
+	malformed := `{"name":"k","integration_codes":["cli"],"organization_id":"nope"}`
+	assert.Equal(t, http.StatusBadRequest, create(t, malformed, nil, assert.AnError).Code)
+}
+
+// reachContainer has one team, in managedOrgID, and a share of its prompt.
+type reachContainer struct {
+	TestContainer
+	teams  repositories.TeamRepository
+	users  repositories.UserRepository
+	shares services.PromptShareServiceInterface
+}
+
+func (c *reachContainer) TeamRepository() repositories.TeamRepository              { return c.teams }
+func (c *reachContainer) UserRepository() repositories.UserRepository              { return c.users }
+func (c *reachContainer) PromptShareService() services.PromptShareServiceInterface { return c.shares }
+
+func newReachServer(t *testing.T, shareType string) *Server {
+	t.Helper()
+	teams := repomocks.NewMockTeamRepository(t)
+	teams.EXPECT().GetByID(mock.Anything, testTeamUUID).
+		Return(&models.Team{ID: testTeamUUID, OrganizationID: managedOrgID}, nil).Maybe()
+	users := repomocks.NewMockUserRepository(t)
+	users.EXPECT().GetByID(mock.Anything, "u-1").Return(&models.User{ID: "u-1", Email: "a@example.com"}, nil).Maybe()
+	shares := mocks.NewMockPromptShareServiceInterface(t)
+	shares.EXPECT().GetSharedPrompt("tok", mock.Anything).Return(&models.SharedPromptResponse{
+		ShareType: shareType, Prompt: models.Prompt{TeamID: testTeamUUID, Body: "the body"},
+	}, nil).Maybe()
+	srv := newServerWithNullLogger(t)
+	srv.container = &reachContainer{teams: teams, users: users, shares: shares}
+	return srv
+}
+
+// boundTo is req authenticated by a key of organizationID, or by a browser
+// session when that is empty.
+func boundTo(req *http.Request, organizationID string) *http.Request {
+	if organizationID == "" {
+		return req.WithContext(context.WithValue(req.Context(), contextkeys.AuthType, authTypeCookie))
+	}
+	ctx := context.WithValue(req.Context(), contextkeys.AuthType, "api_key")
+	return req.WithContext(contextkeys.WithCredentialOrganization(ctx, organizationID))
+}
+
+func TestAPIKey_RestrictedSharedPrompt(t *testing.T) {
+	get := func(t *testing.T, shareType, organizationID string) *httptest.ResponseRecorder {
+		t.Helper()
+		req := withChiURLParams(apiKeyRequest(http.MethodGet, ""), map[string]string{"token": "tok"})
+		rec := httptest.NewRecorder()
+		newReachServer(t, shareType).handleGetSharedPrompt(rec, boundTo(req, organizationID))
+		return rec
+	}
+	refused := get(t, "restricted", foreignOrgID)
+	assert.Equal(t, http.StatusForbidden, refused.Code)
+	assert.NotContains(t, refused.Body.String(), "the body")
+	assert.Equal(t, http.StatusOK, get(t, "restricted", managedOrgID).Code)
+	assert.Equal(t, http.StatusOK, get(t, "restricted", "").Code)
+	assert.Equal(t, http.StatusOK, get(t, "public", foreignOrgID).Code, "anyone may read it")
+}
+
+func TestAPIKey_DefaultTeamOfAnotherOrganizationIsLeftOut(t *testing.T) {
+	team := testTeamUUID
+	user := &models.User{ID: "u-1", DefaultTeamID: &team}
+	srv := newReachServer(t, "public")
+	reachable := func(organizationID string) *string {
+		return srv.withReachableDefaultTeam(boundTo(apiKeyRequest(http.MethodGet, ""), organizationID).Context(), user).DefaultTeamID
+	}
+	assert.Nil(t, reachable(foreignOrgID))
+	assert.Equal(t, &team, reachable(managedOrgID))
+	assert.Equal(t, &team, reachable(""))
+	assert.Equal(t, &team, user.DefaultTeamID, "the user itself is unchanged")
+}
+
+// No invitation service is configured: getting past the refusal would panic.
+func TestAPIKey_CannotAnswerInvitations(t *testing.T) {
+	srv := newServerWithNullLogger(t)
+	for name, handle := range map[string]http.HandlerFunc{
+		"accept": srv.handleAcceptInvitation, "reject": srv.handleRejectInvitation,
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := withChiURLParams(apiKeyRequest(http.MethodPost, ""), map[string]string{"token": "tok"})
+			rec := httptest.NewRecorder()
+			handle(rec, boundTo(req, managedOrgID))
+			assert.Equal(t, http.StatusForbidden, rec.Code)
+			assert.Contains(t, rec.Body.String(), apierrors.CodeCookieSessionRequired)
+		})
+	}
+}
+
+// A key must not obtain an OAuth token, which would reach further than the key.
+func TestAPIKey_CannotConsentToAnOAuthConnection(t *testing.T) {
+	srv := newServerWithKeyOf(t, managedOrgID, ownerAccess(t))
+	srv.oauthAS = &oauthserver.Service{}
+	srv.router = chi.NewRouter()
+	srv.setupOAuthASRoutes()
+
+	req := httptest.NewRequest(http.MethodPost, oauthserver.ConsentAttachPath, strings.NewReader("{}"))
+	req.Header.Set("Authorization", "Bearer "+models.PrefixVibeXPKey+"test")
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec := httptest.NewRecorder()
+	srv.router.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), apierrors.CodeCookieSessionRequired)
+}
+
+func TestRequireCookieSession_AdmitsABrowserSession(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	rec := httptest.NewRecorder()
+	requireCookieSession(next).ServeHTTP(rec, boundTo(apiKeyRequest(http.MethodPost, ""), ""))
+	assert.Equal(t, http.StatusNoContent, rec.Code)
+}

@@ -755,7 +755,7 @@ func TestTeamService_ListTeams(t *testing.T) {
 			page:     1,
 			pageSize: 20,
 			setupMock: func(mockTeamRepo *mocks.MockTeamRepository, mockTeamMemberRepo *mocks.MockTeamMemberRepository) {
-				mockTeamRepo.EXPECT().ListByUserID(mock.Anything, "user-123", 20, 0).Return(
+				mockTeamRepo.EXPECT().ListByUserID(mock.Anything, "user-123", "", 20, 0).Return(
 					[]models.Team{
 						{ID: "team-1", OwnerID: "user-123", Name: "Team 1"},
 						{ID: "team-2", OwnerID: "user-123", Name: "Team 2"},
@@ -805,7 +805,7 @@ func TestTeamService_ListTeams(t *testing.T) {
 			page:     2,
 			pageSize: 10,
 			setupMock: func(mockTeamRepo *mocks.MockTeamRepository, mockTeamMemberRepo *mocks.MockTeamMemberRepository) {
-				mockTeamRepo.EXPECT().ListByUserID(mock.Anything, "user-123", 10, 10).Return(
+				mockTeamRepo.EXPECT().ListByUserID(mock.Anything, "user-123", "", 10, 10).Return(
 					[]models.Team{}, 15, nil,
 				).Once()
 			},
@@ -817,7 +817,7 @@ func TestTeamService_ListTeams(t *testing.T) {
 			page:     0,
 			pageSize: 20,
 			setupMock: func(mockTeamRepo *mocks.MockTeamRepository, mockTeamMemberRepo *mocks.MockTeamMemberRepository) {
-				mockTeamRepo.EXPECT().ListByUserID(mock.Anything, "user-123", 20, 0).Return(
+				mockTeamRepo.EXPECT().ListByUserID(mock.Anything, "user-123", "", 20, 0).Return(
 					[]models.Team{}, 0, nil,
 				).Once()
 			},
@@ -829,7 +829,7 @@ func TestTeamService_ListTeams(t *testing.T) {
 			page:     1,
 			pageSize: 20,
 			setupMock: func(mockTeamRepo *mocks.MockTeamRepository, mockTeamMemberRepo *mocks.MockTeamMemberRepository) {
-				mockTeamRepo.EXPECT().ListByUserID(mock.Anything, "user-123", 20, 0).Return(
+				mockTeamRepo.EXPECT().ListByUserID(mock.Anything, "user-123", "", 20, 0).Return(
 					nil, 0, fmt.Errorf("database error"),
 				).Once()
 			},

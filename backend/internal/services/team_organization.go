@@ -6,12 +6,13 @@ import (
 	"fmt"
 
 	"github.com/vibexp/vibexp/internal/authz"
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 )
 
-// ErrOrganizationRequired is returned by CreateTeam when the caller is in
-// several organizations and names none.
+// ErrOrganizationRequired is returned when something is created in an
+// organization and the caller is in several and names none.
 var ErrOrganizationRequired = errors.New("organization_id is required for a member of several organizations")
 
 // WithOrganizationAuthorizer lets the service check organization permissions.
@@ -29,15 +30,24 @@ func (s *TeamService) authorizeOrganization(
 	return s.orgAuthz.Can(ctx, userID, organizationID, perm)
 }
 
-// organizationToCreateIn returns requested, or the user's only organization when
-// it is empty.
-func (s *TeamService) organizationToCreateIn(ctx context.Context, userID, requested string) (string, error) {
+// organizationToCreateIn returns requested or, when it is empty, the
+// organization the caller's credential is bound to, or else the user's only one.
+// It does not check that the user is a member of requested.
+func organizationToCreateIn(
+	ctx context.Context, repo repositories.OrganizationRepository, userID, requested string,
+) (string, error) {
 	if requested != "" {
+		if !contextkeys.CredentialAllowsOrganization(ctx, requested) {
+			return "", ErrOrganizationNotFound
+		}
 		return requested, nil
 	}
-	organizations, err := s.orgRepo.ListForUser(ctx, userID)
+	if bound, ok := contextkeys.GetCredentialOrganization(ctx); ok {
+		return bound, nil
+	}
+	organizations, err := repo.ListForUser(ctx, userID)
 	if err != nil {
-		return "", fmt.Errorf("failed to resolve the organization for a new team: %w", err)
+		return "", fmt.Errorf("failed to resolve the organization to create in: %w", err)
 	}
 	switch len(organizations) {
 	case 0:
