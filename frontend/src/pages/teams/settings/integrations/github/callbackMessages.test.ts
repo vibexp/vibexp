@@ -42,6 +42,11 @@ describe('describeCallbackFailure', () => {
       error: apiError(503, 'github_user_auth_not_configured'),
       expect: /Client ID and secret/i,
     },
+    {
+      name: 'the organization does not allow an own App',
+      error: apiError(403, 'TEAM_OVERRIDE_NOT_ALLOWED'),
+      expect: /organization does not let teams use a GitHub App of their own/i,
+    },
   ] as const
 
   it.each(arms)('$name gets its own instruction', ({ error, expect: re }) => {

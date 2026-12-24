@@ -33,6 +33,9 @@ export function describeCallbackFailure(
     case 'github_user_auth_not_configured':
       return messages.noOAuthCredentials
 
+    case 'TEAM_OVERRIDE_NOT_ALLOWED':
+      return 'Your organization does not let teams use a GitHub App of their own, so nothing was connected.'
+
     default:
       break
   }

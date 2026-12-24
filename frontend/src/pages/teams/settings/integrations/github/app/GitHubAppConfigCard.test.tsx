@@ -6,6 +6,7 @@ import { toast } from '@/lib/toast'
 import type { GitHubAppConfigResponse } from '@/services/githubAppConfigService'
 import { githubAppConfigService } from '@/services/githubAppConfigService'
 
+import type { GitHubAccess } from '../githubAccess'
 import { teamGitHubOwner } from '../githubOwner'
 import { GitHubAppConfigCard } from './GitHubAppConfigCard'
 
@@ -40,6 +41,13 @@ const config = {
   version: 1,
 } as unknown as GitHubAppConfigResponse
 
+const access: GitHubAccess = {
+  inherited: false,
+  canUseOwnApp: true,
+  privateWorkspace: false,
+  hasAppInUse: true,
+}
+
 const renderCard = (
   props: Partial<React.ComponentProps<typeof GitHubAppConfigCard>> = {}
 ) =>
@@ -47,6 +55,7 @@ const renderCard = (
     <GitHubAppConfigCard
       owner={owner}
       config={config}
+      access={access}
       canManage
       onChanged={vi.fn()}
       {...props}
@@ -155,7 +164,7 @@ describe('GitHubAppConfigCard — destructive confirmations', () => {
     await user.click(screen.getByRole('button', { name: 'Remove' }))
 
     expect(
-      await screen.findByText(/installations are disconnected/i)
+      await screen.findByText(/installation is disconnected/i)
     ).toBeVisible()
   })
 })
@@ -355,5 +364,49 @@ describe('GitHubAppConfigCard — failure paths', () => {
         'Could not verify the GitHub App'
       )
     })
+  })
+})
+
+// #1766: what applies once the App is gone depends on the organization.
+describe('GitHubAppConfigCard — what removing the App leads to', () => {
+  const off = { canUseOwnApp: false }
+  it.each<[string, Partial<GitHubAccess>, RegExp]>([
+    ['a shared team', {}, /has a GitHub App, the team uses that one.*has none/],
+    [
+      'a private workspace',
+      { privateWorkspace: true },
+      /private workspace never uses the organization/,
+    ],
+    [
+      'an unused App, the organization has one',
+      { ...off, inherited: true },
+      /not in use.*keeps using the organization’s GitHub App/,
+    ],
+    [
+      'an unused App, the organization has none',
+      { ...off, hasAppInUse: false },
+      /not in use.*until your organization sets up a GitHub App/,
+    ],
+    [
+      'an unused App in a private workspace',
+      { ...off, hasAppInUse: false, privateWorkspace: true },
+      /not in use.*unavailable in this private workspace/,
+    ],
+  ])('%s', async (_name, overrides, text) => {
+    const user = userEvent.setup()
+    renderCard({ access: { ...access, ...overrides } })
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(text)
+  })
+
+  it('offers only Remove on an App the organization does not let the team use', () => {
+    renderCard({ access: { ...access, ...off } })
+
+    expect(screen.getByText('This App is not in use')).toBeVisible()
+    expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual([
+      'Remove',
+    ])
   })
 })

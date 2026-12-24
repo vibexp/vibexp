@@ -6,6 +6,7 @@ import type {
   StatusResourceType,
 } from './statusService'
 import { statusService } from './statusService'
+import type { DefinitionOwner } from './typeApi'
 
 /**
  * The status operations of one owner. A team and an organization (#1765) have
@@ -13,6 +14,8 @@ import { statusService } from './statusService'
  * against this and work for both.
  */
 export interface StatusApi {
+  /** Entries with another source are read-only here. */
+  owner: DefinitionOwner
   /** System statuses first, then the custom ones, each with its usage. */
   list: (resourceType: StatusResourceType) => Promise<StatusDefinition[]>
   create: (request: CreateStatusRequest) => Promise<StatusDefinition>
@@ -23,6 +26,7 @@ export interface StatusApi {
 
 export function teamStatusApi(teamId: string): StatusApi {
   return {
+    owner: 'team',
     list: resourceType => statusService.list(teamId, resourceType),
     create: request => statusService.create(teamId, request),
     rename: (id, name) => statusService.rename(teamId, id, name),
@@ -34,6 +38,7 @@ export function teamStatusApi(teamId: string): StatusApi {
 export function organizationStatusApi(organizationId: string): StatusApi {
   const path = { organization_id: organizationId }
   return {
+    owner: 'organization',
     list: async resourceType => {
       const response = await unwrap(
         generatedClient.GET(

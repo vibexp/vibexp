@@ -34,6 +34,7 @@ export function TeamRepositories({
   const loadRepositories = useCallback(async () => {
     try {
       setIsLoading(true)
+      onAccountType(undefined)
       const response = await githubIntegrationService.getRepositories(
         teamId,
         1,

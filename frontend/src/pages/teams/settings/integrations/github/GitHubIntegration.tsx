@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
 import { hasTeamContentAccess, usePermissions } from '@/hooks/usePermissions'
 import type { Team } from '@/services/teamService'
@@ -32,18 +32,27 @@ export function GitHubIntegration({ team }: Readonly<{ team: Team }>) {
   // but never lists or imports repositories.
   const canListRepositories = hasTeamContentAccess(team)
   const owner = useMemo(() => teamGitHubOwner(team.id), [team.id])
-  const [accountType, setAccountType] = useState<string>()
+  // Kept with its team: the page stays mounted when the URL's team changes.
+  const [account, setAccount] = useState<{ teamId: string; type?: string }>()
+  const handleAccountType = useCallback(
+    (type?: string) => {
+      setAccount({ teamId: team.id, type })
+    },
+    [team.id]
+  )
 
   return (
     <GitHubConnectionManager
+      // Another team starts from scratch: never this team's App under its URL.
+      key={team.id}
       owner={owner}
       title="GitHub Integration"
       description="Connect GitHub repositories to your team workspace."
       canManageApp={can('team.update')}
-      accountType={accountType}
+      accountType={account?.teamId === team.id ? account.type : undefined}
     >
       {canListRepositories && (
-        <TeamRepositories teamId={team.id} onAccountType={setAccountType} />
+        <TeamRepositories teamId={team.id} onAccountType={handleAccountType} />
       )}
     </GitHubConnectionManager>
   )

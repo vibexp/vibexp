@@ -15,12 +15,16 @@ export interface GitHubCallbackMessages {
 export interface GitHubOwnerText {
   /** The setup card's description while there is no App. */
   noApp: string
+  /** The same for a private workspace, which only its own App can serve. */
+  noAppPrivate?: string
   /** The App card's description. */
   app: string
   /** The connection card's description while nothing is connected. */
   notConnected: string
-  /** What removing the App costs. */
+  /** What applies after removing the App. */
   removeConsequence: string
+  /** The same for a private workspace. */
+  removeConsequencePrivate?: string
   /** What disconnecting costs. */
   disconnectConsequence: string
   /** Step 2 of the setup guide. */
@@ -44,11 +48,15 @@ export interface GitHubOwner {
 
 const TEAM_TEXT: GitHubOwnerText = {
   noApp:
-    'This team has no GitHub App yet. Each team brings its own App, so its repositories stay under its own control.',
-  app: 'The App this team uses to reach GitHub.',
+    'Neither this team nor its organization has a GitHub App yet. An App you register here is used by this team only.',
+  noAppPrivate:
+    'This is a private workspace, so it never uses the organization’s GitHub App. Register one of your own to use GitHub here.',
+  app: 'The team’s own GitHub App.',
   notConnected: 'No GitHub account connected to this team workspace.',
   removeConsequence:
-    "The team's installations are disconnected and its repositories become unreachable from VibeXP. You will need to register an App and install it again to restore the integration.",
+    'The team’s installation is disconnected. If your organization has a GitHub App, the team uses that one from then on. If it has none, the team’s repositories are unreachable until you register an App and install it again.',
+  removeConsequencePrivate:
+    'The installation is disconnected, and its repositories are unreachable until you register an App and install it again. A private workspace never uses the organization’s App.',
   disconnectConsequence:
     'Are you sure you want to disconnect GitHub? You will lose access to all connected repositories and GitHub-powered features.',
   callbackStepTitle: '2. Point the App back at this team',

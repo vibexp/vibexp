@@ -5,20 +5,24 @@ import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DataTable } from '@/components/DataTable'
 import { EmptyState } from '@/components/EmptyState'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { toast } from '@/lib/toast'
-import type { TypeApi } from '@/services/typeApi'
+import type { DefinitionOwner, TypeApi } from '@/services/typeApi'
 import type { Type } from '@/services/typeService'
 import { ApiError } from '@/types/errors'
 
 import { CreateTypeDialog, type CreateTypeFormValues } from './CreateTypeDialog'
+import { DefinitionOrigin } from './DefinitionOrigin'
+import { isOwnDefinition } from './definitionOwner'
 import { ARTIFACTS_RESOURCE } from './useArtifactTypes'
 
-function buildColumns(onDelete: (type: Type) => void): ColumnDef<Type>[] {
+function buildColumns(
+  owner: DefinitionOwner,
+  onDelete: (type: Type) => void
+): ColumnDef<Type>[] {
   return [
     {
       accessorKey: 'name',
@@ -39,18 +43,19 @@ function buildColumns(onDelete: (type: Type) => void): ColumnDef<Type>[] {
     {
       id: 'origin',
       header: 'Origin',
-      cell: ({ row }) =>
-        row.original.is_system ? (
-          <Badge variant="secondary">Default</Badge>
-        ) : (
-          <Badge variant="outline">Custom</Badge>
-        ),
+      cell: ({ row }) => (
+        <DefinitionOrigin
+          definition={row.original}
+          owner={owner}
+          systemLabel="Default"
+        />
+      ),
     },
     {
       id: 'actions',
       enableHiding: false,
       cell: ({ row }) =>
-        row.original.is_system ? null : (
+        !isOwnDefinition(row.original, owner) ? null : (
           <div className="flex justify-end">
             <Button
               variant="ghost"
@@ -143,7 +148,7 @@ export function ArtifactTypeSection({
     }
   }
 
-  const columns = buildColumns(setTypeToDelete)
+  const columns = buildColumns(api.owner, setTypeToDelete)
 
   const renderTypes = () => {
     if (types.length === 0) {

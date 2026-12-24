@@ -23,8 +23,9 @@ interface CopyPreview {
 
 /**
  * Client-side dry run of the copy: the endpoint has no preview mode, so the
- * split is derived the way the server derives it — system defaults are never
- * part of the source set, and a source slug the destination already uses is
+ * split is derived the way the server derives it — only the other team's
+ * own types are part of the source set, not the built-in ones or its
+ * organization's, and a source slug the destination already uses is
  * skipped rather than failing the copy (#829).
  *
  * Scope note: the server copies every entry of `copyableResourceTypes()`
@@ -41,7 +42,7 @@ function buildCopyPreview(
   )
   const preview: CopyPreview = { willAdd: [], alreadyExists: [] }
   for (const type of sourceTypes) {
-    if (type.is_system) continue
+    if (type.source !== 'team') continue
     if (taken.has(`${type.resource_type}:${type.slug}`)) {
       preview.alreadyExists.push(type)
     } else {
@@ -49,6 +50,11 @@ function buildCopyPreview(
     }
   }
   return preview
+}
+
+/** Built-in and organization types are not the other team's to copy. */
+function isEmptyPreview(preview: CopyPreview): boolean {
+  return preview.willAdd.length + preview.alreadyExists.length === 0
 }
 
 function CopyPreviewSummary({
@@ -78,6 +84,13 @@ function CopyPreviewSummary({
   if (!preview) return null
 
   const { willAdd, alreadyExists } = preview
+  if (isEmptyPreview(preview)) {
+    return (
+      <p className="text-muted-foreground text-sm" data-testid="copy-preview">
+        This team has no artifact types of its own, so there is nothing to copy.
+      </p>
+    )
+  }
   return (
     <div className="space-y-2 text-sm" data-testid="copy-preview">
       <p>
@@ -219,7 +232,7 @@ export function Customization({ team }: Readonly<{ team: Team }>) {
         isLoading={isLoading}
         reload={reload}
         title="Artifact types"
-        description="Categories your team can assign to artifacts. The built-in defaults can't be removed."
+        description="Categories your team can assign to artifacts. Those built in or from your organization can't be removed here."
         deleteScope="Any artifacts using it"
       />
 
@@ -243,7 +256,7 @@ export function Customization({ team }: Readonly<{ team: Team }>) {
         }
         // The copy is only confirmable once the user has actually seen what it
         // will do — #833 requires the preview *before* confirming.
-        confirmDisabled={previewLoading || !preview}
+        confirmDisabled={previewLoading || !preview || isEmptyPreview(preview)}
         confirmLabel="Copy types"
       />
     </div>

@@ -15,9 +15,18 @@ import type {
 } from './githubIntegrationService'
 import { githubIntegrationService } from './githubIntegrationService'
 
-/** The installation, without what only a team's answer carries. */
+/**
+ * The installation. Only a team's answer says whose App is in use and whether
+ * the team may use its own.
+ */
 export type GitHubConnectionStatus =
-  components['schemas']['OrganizationGitHubInstallationStatus']
+  components['schemas']['OrganizationGitHubInstallationStatus'] &
+    Partial<
+      Pick<
+        components['schemas']['GitHubInstallationStatus'],
+        'source' | 'team_override_allowed' | 'inherits_organization_app'
+      >
+    >
 
 /** The registered App, without whose it is. */
 export type GitHubAppRegistration = Omit<GitHubAppConfigResponse, 'team_id'>

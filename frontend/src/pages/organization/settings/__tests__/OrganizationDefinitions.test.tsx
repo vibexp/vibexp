@@ -11,6 +11,7 @@ import { OrganizationArtifactTypes } from '../OrganizationArtifactTypes'
 import { OrganizationStatuses } from '../OrganizationStatuses'
 
 const statusApi = vi.hoisted(() => ({
+  owner: 'organization',
   list: vi.fn(),
   create: vi.fn(),
   rename: vi.fn(),
@@ -20,6 +21,7 @@ const forStatuses = vi.hoisted(() => vi.fn())
 vi.mock('@/services/statusApi', () => ({ organizationStatusApi: forStatuses }))
 
 const typeApi = vi.hoisted(() => ({
+  owner: 'organization',
   list: vi.fn(),
   create: vi.fn(),
   remove: vi.fn(),
