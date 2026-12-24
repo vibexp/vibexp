@@ -72,9 +72,11 @@ const (
 	teamSettingsMetaReassignedCount = "reassigned_count"
 	teamSettingsMetaTypeID          = "type_id"
 	teamSettingsMetaTypeSlug        = "type_slug"
-	// teamSettingsSourceInstanceDefault marks a side holding the inherited
-	// instance defaults.
-	teamSettingsSourceInstanceDefault = "instance_default"
+	// teamSettingsSourceInstanceDefault and
+	// teamSettingsSourceOrganizationDefault mark a side holding values the team
+	// inherits from the instance or from its organization.
+	teamSettingsSourceInstanceDefault     = "instance_default"
+	teamSettingsSourceOrganizationDefault = "organization_default"
 )
 
 // teamSettingsChange describes one team settings write.
@@ -97,10 +99,11 @@ type teamSettingsChange struct {
 	// Details are extra identifiers, such as the rule id or the source team
 	// of a copy.
 	Details map[string]any
-	// BeforeInherited and AfterInherited mark a side that holds the instance
-	// defaults a team inherits because it stores no settings of its own: the
-	// old side of a team's first save, the new side of a reset (#1551).
-	BeforeInherited, AfterInherited bool
+	// BeforeSource and AfterSource name where a side's values are inherited
+	// from (a teamSettingsSource… constant) when no settings of its own are
+	// stored: the old side of a first save, the new side of a reset (#1551).
+	// Empty means the side holds stored settings.
+	BeforeSource, AfterSource string
 }
 
 // teamSettingsAuditor is embedded by every team settings service. Its zero
@@ -144,11 +147,11 @@ func teamSettingsChangeMetadata(change teamSettingsChange) map[string]any {
 	for key, value := range change.Details {
 		metadata[key] = value
 	}
-	if change.BeforeInherited {
-		metadata[teamSettingsMetaBeforeSource] = teamSettingsSourceInstanceDefault
+	if change.BeforeSource != "" {
+		metadata[teamSettingsMetaBeforeSource] = change.BeforeSource
 	}
-	if change.AfterInherited {
-		metadata[teamSettingsMetaAfterSource] = teamSettingsSourceInstanceDefault
+	if change.AfterSource != "" {
+		metadata[teamSettingsMetaAfterSource] = change.AfterSource
 	}
 
 	changed := changedSettingsFields(change.Before, change.After)

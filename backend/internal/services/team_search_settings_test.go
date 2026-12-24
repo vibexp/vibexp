@@ -71,7 +71,7 @@ func newSettingsService(t *testing.T, authzSvc services.AuthorizationServiceInte
 		Values: settingsInstanceValues(),
 	}, nil).Maybe()
 	return services.NewTeamSearchSettingsService(
-		repo, authzSvc, instance, slog.New(slog.DiscardHandler)), repo
+		repo, services.StubOrganizationSearch{}, services.StubOverrides(true), authzSvc, instance, slog.New(slog.DiscardHandler)), repo
 }
 
 // newSettingsServiceWithUnreadableInstance builds the service over a REAL
@@ -84,7 +84,7 @@ func newSettingsServiceWithUnreadableInstance(t *testing.T) (
 	repo := repomocks.NewMockTeamSearchSettingsRepository(t)
 	instanceRepo := repomocks.NewMockInstanceSearchSettingsRepository(t)
 	instanceRepo.EXPECT().Get(mock.Anything).Return(nil, errors.New("instance row unreadable"))
-	return services.NewTeamSearchSettingsService(repo, allowAllAuthz{},
+	return services.NewTeamSearchSettingsService(repo, services.StubOrganizationSearch{}, services.StubOverrides(true), allowAllAuthz{},
 		services.NewInstanceSearchSettingsService(instanceRepo, slog.New(slog.DiscardHandler)),
 		slog.New(slog.DiscardHandler)), repo
 }
@@ -94,7 +94,7 @@ func newSettingsServiceWithUnreadableInstance(t *testing.T) (
 func TestTeamSearchSettingsService_Get_InstanceDefaultsComeFromTheInstanceRow(t *testing.T) {
 	teamRepo := repomocks.NewMockTeamSearchSettingsRepository(t)
 	instanceRepo := repomocks.NewMockInstanceSearchSettingsRepository(t)
-	svc := services.NewTeamSearchSettingsService(teamRepo, allowAllAuthz{},
+	svc := services.NewTeamSearchSettingsService(teamRepo, services.StubOrganizationSearch{}, services.StubOverrides(true), allowAllAuthz{},
 		services.NewInstanceSearchSettingsService(instanceRepo, slog.New(slog.DiscardHandler)),
 		slog.New(slog.DiscardHandler))
 	teamRepo.EXPECT().Get(mock.Anything, testTeamID).Return(nil, nil).Times(2)
@@ -256,7 +256,7 @@ func TestTeamSearchSettingsService_Update_InstanceReadErrorPropagates(t *testing
 func TestTeamSearchSettingsService_Get_MissingInstanceRowReportsBuiltInDefaults(t *testing.T) {
 	teamRepo := repomocks.NewMockTeamSearchSettingsRepository(t)
 	instanceRepo := repomocks.NewMockInstanceSearchSettingsRepository(t)
-	svc := services.NewTeamSearchSettingsService(teamRepo, allowAllAuthz{},
+	svc := services.NewTeamSearchSettingsService(teamRepo, services.StubOrganizationSearch{}, services.StubOverrides(true), allowAllAuthz{},
 		services.NewInstanceSearchSettingsService(instanceRepo, slog.New(slog.DiscardHandler)),
 		slog.New(slog.DiscardHandler))
 	teamRepo.EXPECT().Get(mock.Anything, testTeamID).Return(nil, nil)

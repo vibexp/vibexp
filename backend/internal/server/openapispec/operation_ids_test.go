@@ -200,6 +200,16 @@ var settingsAliasExclusions = map[string]string{
 		"resetAdminAISummarySettings, issue #1200) — the suffix is the noun. There is no " +
 		"other copy: the team AI summary settings are different operations on team paths.",
 
+	"/api/v1/organizations/{organization_id}/settings/search": "the DOMAIN is the " +
+		"organization search ranking settings (issue #1757) — the suffix is the noun, " +
+		"not an alias marker. There is no other copy: the team and instance search " +
+		"settings are different operations on their own paths.",
+
+	"/api/v1/organizations/{organization_id}/settings/ai-summary": "the DOMAIN is the " +
+		"organization AI summary settings (issue #1757) — the suffix is the noun, not " +
+		"an alias marker. There is no other copy: the team and instance AI summary " +
+		"settings are different operations on their own paths.",
+
 	"/api/v1/admin/settings/audit-log": "the DOMAIN is the instance audit-log " +
 		"settings (getAdminAuditLogSettings / updateAdminAuditLogSettings / " +
 		"resetAdminAuditLogSettings, issue #1512) — the suffix is the noun. There is no " +

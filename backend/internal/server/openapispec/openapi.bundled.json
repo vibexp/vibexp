@@ -15825,6 +15825,556 @@
         ]
       }
     },
+    "/api/v1/organizations/{organization_id}/settings/search": {
+      "get": {
+        "summary": "Get the organization's search ranking settings",
+        "description": "Returns the search ranking profile the organization's teams inherit: its own, or the\ninstance defaults when it has none. Requires `org.settings.update`.\n",
+        "operationId": "getOrganizationSearchSettings",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The search ranking settings in effect for the organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationSearchSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "put": {
+        "summary": "Replace the organization's search ranking settings",
+        "description": "Stores a complete search ranking profile for the organization. Requires\n`org.settings.update`. Every field is required: a body that leaves one out, or\nnames another one, is rejected and nothing is stored. A team with a profile of\nits own keeps using it while the organization allows overrides.\n",
+        "operationId": "updateOrganizationSearchSettings",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTeamSearchSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored search ranking settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationSearchSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id, an incomplete body, or a value outside the allowed range",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "delete": {
+        "summary": "Reset the organization's search ranking settings",
+        "description": "Removes the organization's profile, so the instance defaults apply. Requires\n`org.settings.update`. It is a no-op when there is none.\n",
+        "operationId": "resetOrganizationSearchSettings",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The organization has no profile of its own any more"
+          },
+          "400": {
+            "description": "Invalid organization id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/settings/ai-summary": {
+      "get": {
+        "summary": "Get the organization's AI summary settings",
+        "description": "Returns the AI summary profile the organization's teams inherit: its own, or the\ninstance defaults when it has none. Requires `org.settings.update`.\n",
+        "operationId": "getOrganizationAISummarySettings",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The AI summary settings in effect for the organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationAISummarySettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "put": {
+        "summary": "Replace the organization's AI summary settings",
+        "description": "Stores a complete AI summary profile for the organization. Requires\n`org.settings.update`. Every field is required: a body that leaves one out, or\nnames another one, is rejected and nothing is stored. A team with a profile of\nits own keeps using it while the organization allows overrides.\n`model_provider_id` must name a model provider of the organization itself.\nWhen that provider is deleted later, the profile stays and uses the default\nprovider.\n",
+        "operationId": "updateOrganizationAISummarySettings",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTeamAISummarySettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored AI summary settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationAISummarySettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id, an incomplete body, a value outside the allowed range, or a model provider the organization does not own",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "delete": {
+        "summary": "Reset the organization's AI summary settings",
+        "description": "Removes the organization's profile, so the instance defaults apply. Requires\n`org.settings.update`. It is a no-op when there is none.\n",
+        "operationId": "resetOrganizationAISummarySettings",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The organization has no profile of its own any more"
+          },
+          "400": {
+            "description": "Invalid organization id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
     "/api/v1/organizations/{organization_id}/settings/model-providers": {
       "parameters": [
         {
@@ -29977,7 +30527,7 @@
       ],
       "get": {
         "summary": "Get the team's search ranking settings",
-        "description": "Returns the search ranking settings in effect for the team, together with their provenance (`source`), the instance defaults, and the instance-owned candidate cap. A team that has never overridden the settings gets `source: instance` and the deployment defaults. Any member of the team may read them.\n",
+        "description": "Returns the search ranking settings in effect for the team, together with their provenance (`source`), the instance defaults, and the instance-owned candidate cap. A team without a profile of its own, or whose organization does not allow one, gets the profile of its organization, or else the deployment defaults. Any member of the team may read them.\n",
         "operationId": "getTeamSearchSettings",
         "security": [
           {
@@ -30097,7 +30647,7 @@
             }
           },
           "403": {
-            "description": "Caller's role does not grant team.settings.update",
+            "description": "Caller's role does not grant team.settings.update, or the\norganization does not let its teams override these settings\n(`TEAM_OVERRIDE_NOT_ALLOWED`)\n",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30123,7 +30673,7 @@
       },
       "delete": {
         "summary": "Reset the team's search ranking settings to the instance defaults",
-        "description": "Drops the team's stored profile so it inherits the deployment defaults again. Resetting a team that has no override is a no-op and still returns 204. Requires the `team.settings.update` permission.\n",
+        "description": "Drops the team's stored profile so it inherits its organization's profile, or else the deployment defaults. This is allowed even while the organization does not let its teams override the settings. Resetting a team that has no override is a no-op and still returns 204. Requires the `team.settings.update` permission.\n",
         "operationId": "resetTeamSearchSettings",
         "security": [
           {
@@ -30198,7 +30748,7 @@
       ],
       "get": {
         "summary": "Get the team's AI summary settings",
-        "description": "Returns the AI summary settings in effect for the team, together with their provenance (`source`), the instance defaults, the instance-owned `top_n` cap, and whether the team currently has a model provider available. A team that has never overridden the settings gets `source: instance` and the deployment defaults. Any member of the team may read them.\n",
+        "description": "Returns the AI summary settings in effect for the team, together with their provenance (`source`), the instance defaults, the instance-owned `top_n` cap, and whether the team currently has a model provider available. A team without a profile of its own, or whose organization does not allow one, gets the profile of its organization, or else the deployment defaults. Any member of the team may read them.\n",
         "operationId": "getTeamAISummarySettings",
         "security": [
           {
@@ -30298,7 +30848,7 @@
             }
           },
           "400": {
-            "description": "Invalid profile — `top_n` outside `1..max_top_n`, an unknown `style`, `max_output_tokens` outside `1..max_output_tokens_ceiling`, or a `model_provider_id` that does not belong to this team\n",
+            "description": "Invalid profile — `top_n` outside `1..max_top_n`, an unknown `style`, `max_output_tokens` outside `1..max_output_tokens_ceiling`, or a `model_provider_id` that belongs neither to this team nor to its organization\n",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30318,7 +30868,7 @@
             }
           },
           "403": {
-            "description": "Caller's role does not grant team.settings.update",
+            "description": "Caller's role does not grant team.settings.update, or the\norganization does not let its teams override these settings\n(`TEAM_OVERRIDE_NOT_ALLOWED`)\n",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30344,7 +30894,7 @@
       },
       "delete": {
         "summary": "Reset the team's AI summary settings to the instance defaults",
-        "description": "Drops the team's stored profile so it inherits the deployment defaults again. Resetting a team that has no override is a no-op and still returns 204. Requires the `team.settings.update` permission.\n",
+        "description": "Drops the team's stored profile so it inherits its organization's profile, or else the deployment defaults. This is allowed even while the organization does not let its teams override the settings. Resetting a team that has no override is a no-op and still returns 204. Requires the `team.settings.update` permission.\n",
         "operationId": "resetTeamAISummarySettings",
         "security": [
           {
@@ -45673,6 +46223,60 @@
           }
         }
       },
+      "OrganizationSearchSettings": {
+        "type": "object",
+        "description": "The search ranking settings an organization's teams inherit.",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "values",
+          "instance_defaults"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "organization",
+              "instance"
+            ],
+            "description": "Where `values` come from: `organization` when the organization stored a profile, `instance` when it has none and the instance defaults apply.\n",
+            "example": "organization"
+          },
+          "values": {
+            "$ref": "#/components/schemas/TeamSearchSettingsValues"
+          },
+          "instance_defaults": {
+            "$ref": "#/components/schemas/TeamSearchSettingsValues"
+          }
+        }
+      },
+      "OrganizationAISummarySettings": {
+        "type": "object",
+        "description": "The AI summary settings an organization's teams inherit.",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "values",
+          "instance_defaults"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "organization",
+              "instance"
+            ],
+            "description": "Where `values` come from: `organization` when the organization stored a profile, `instance` when it has none and the instance defaults apply.\n",
+            "example": "organization"
+          },
+          "values": {
+            "$ref": "#/components/schemas/TeamAISummarySettingsValues"
+          },
+          "instance_defaults": {
+            "$ref": "#/components/schemas/TeamAISummarySettingsValues"
+          }
+        }
+      },
       "OrganizationTeamOverridePolicy": {
         "type": "object",
         "description": "Per setting group, whether the teams of the organization may override the\norganization's settings. `true` lets a team keep and change its own\nsettings for that group; `false` makes the organization's settings apply\nto every team, and team settings that already exist are ignored, not\ndeleted.\n\nBoth the response and the request body of the policy: there is no partial\nupdate, so a request names every group.\n\nThe embedding provider has no entry. It is always set by the organization.\n",
@@ -48767,6 +49371,8 @@
           "rank_weight_updated",
           "rank_half_life_days",
           "instance_defaults",
+          "organization_defaults",
+          "team_override_allowed",
           "rank_candidate_cap"
         ],
         "properties": {
@@ -48774,38 +49380,54 @@
             "type": "string",
             "enum": [
               "instance",
+              "organization",
               "team"
             ],
-            "description": "Where the effective values come from. `instance` means the team has no override and inherits the deployment defaults; `team` means the team has stored its own profile.\n",
+            "description": "Where the effective values come from: `team` is the team's own profile, `organization` the profile of its organization, and `instance` the deployment defaults. A stored team profile is ignored while `team_override_allowed` is false.\n",
             "example": "instance"
           },
           "recency_ranking_enabled": {
             "type": "boolean",
-            "description": "Effective value — the team's when source is `team`, otherwise the instance default."
+            "description": "Effective value, from the tier `source` names."
           },
           "rank_weight_relevance": {
             "type": "number",
             "format": "double",
-            "description": "Effective value — the team's when source is `team`, otherwise the instance default."
+            "description": "Effective value, from the tier `source` names."
           },
           "rank_weight_created": {
             "type": "number",
             "format": "double",
-            "description": "Effective value — the team's when source is `team`, otherwise the instance default."
+            "description": "Effective value, from the tier `source` names."
           },
           "rank_weight_updated": {
             "type": "number",
             "format": "double",
-            "description": "Effective value — the team's when source is `team`, otherwise the instance default."
+            "description": "Effective value, from the tier `source` names."
           },
           "rank_half_life_days": {
             "type": "number",
             "format": "double",
-            "description": "Effective value — the team's when source is `team`, otherwise the instance default."
+            "description": "Effective value, from the tier `source` names."
           },
           "instance_defaults": {
             "$ref": "#/components/schemas/TeamSearchSettingsValues",
-            "description": "The deployment-wide defaults from config.yaml, so a client can preview what \"reset to defaults\" would produce without a second request. Equal to the effective values when source is `instance`.\n"
+            "description": "The deployment-wide defaults: what applies when neither the team nor its organization has a profile. Equal to the effective values when source is `instance`.\n"
+          },
+          "organization_defaults": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamSearchSettingsValues"
+              }
+            ],
+            "description": "The profile of the team's organization. `null` means that the organization has none; a failed read is an error, never `null`. A reset lands on this profile, or else on `instance_defaults`.\n"
+          },
+          "team_override_allowed": {
+            "type": "boolean",
+            "description": "Whether the organization lets its teams have a profile of their own. When false, storing one is refused with `TEAM_OVERRIDE_NOT_ALLOWED`; removing one with a reset always works.\n",
+            "example": true
           },
           "rank_candidate_cap": {
             "type": "integer",
@@ -48864,7 +49486,7 @@
       },
       "UpdateTeamSearchSettingsRequest": {
         "type": "object",
-        "description": "A complete replacement ranking profile for the team. There is no partial update: every field is required, and the whole profile is stored or replaced atomically. `rank_candidate_cap` is deliberately absent — it is instance-owned.\n",
+        "description": "A complete replacement ranking profile for the team or organization. There is no partial update: every field is required, and the whole profile is stored or replaced atomically. `rank_candidate_cap` is deliberately absent — it is instance-owned.\n",
         "additionalProperties": false,
         "required": [
           "recency_ranking_enabled",
@@ -48913,6 +49535,8 @@
           "source",
           "values",
           "instance_defaults",
+          "organization_defaults",
+          "team_override_allowed",
           "max_top_n",
           "max_output_tokens_ceiling",
           "available"
@@ -48922,18 +49546,34 @@
             "type": "string",
             "enum": [
               "instance",
+              "organization",
               "team"
             ],
-            "description": "Where the effective values come from. `instance` means the team has no override and inherits the instance defaults; `team` means the team has stored its own profile.\n",
+            "description": "Where the effective values come from: `team` is the team's own profile, `organization` the profile of its organization, and `instance` the instance defaults. A stored team profile is ignored while `team_override_allowed` is false.\n",
             "example": "instance"
           },
           "values": {
             "$ref": "#/components/schemas/TeamAISummarySettingsValues",
-            "description": "Effective values — the team's when source is `team`, otherwise the instance default."
+            "description": "Effective values, from the tier `source` names."
           },
           "instance_defaults": {
             "$ref": "#/components/schemas/TeamAISummarySettingsValues",
-            "description": "The defaults from the instance settings (Admin → Settings → AI Summary), or the built-in defaults when none are stored, so a client can preview what \"reset to defaults\" would produce without a second request. Equal to `values` when source is `instance`.\n"
+            "description": "The defaults from the instance settings (Admin → Settings → AI Summary), or the built-in defaults when none are stored: what applies when neither the team nor its organization has a profile. Equal to `values` when source is `instance`.\n"
+          },
+          "organization_defaults": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamAISummarySettingsValues"
+              }
+            ],
+            "description": "The profile of the team's organization. `null` means that the organization has none; a failed read is an error, never `null`. A reset lands on this profile, or else on `instance_defaults`.\n"
+          },
+          "team_override_allowed": {
+            "type": "boolean",
+            "description": "Whether the organization lets its teams have a profile of their own. When false, storing one is refused with `TEAM_OVERRIDE_NOT_ALLOWED`; removing one with a reset always works.\n",
+            "example": true
           },
           "max_top_n": {
             "type": "integer",
@@ -49006,7 +49646,7 @@
       },
       "UpdateTeamAISummarySettingsRequest": {
         "type": "object",
-        "description": "A complete replacement AI summary profile for the team. There is no partial update: every field is required, and the whole profile is stored or replaced atomically. `top_n` is at most 10 and `max_output_tokens` at most 32768 (the hard limits; a larger value is rejected with 400). `max_top_n`, `max_output_tokens_ceiling` and `available` are deliberately absent — all are computed, not settable.\n",
+        "description": "A complete replacement AI summary profile for the team or organization. There is no partial update: every field is required, and the whole profile is stored or replaced atomically. `top_n` is at most 10 and `max_output_tokens` at most 32768 (the hard limits; a larger value is rejected with 400). `max_top_n`, `max_output_tokens_ceiling` and `available` are deliberately absent — all are computed, not settable.\n",
         "additionalProperties": false,
         "required": [
           "enabled",
@@ -51125,9 +51765,10 @@
       },
       "AdminTeamConfigSource": {
         "type": "string",
-        "description": "Where the values in effect came from: `team` when the team stored its own\nprofile, `instance` when it has none and inherits the deployment defaults.\n",
+        "description": "Where the values in effect came from: `team` when the team stored its own\nprofile and it applies, `organization` when it inherits the values of its\norganization, `instance` when it inherits the deployment defaults.\n",
         "enum": [
           "team",
+          "organization",
           "instance"
         ],
         "example": "instance"

@@ -111,7 +111,7 @@ func newAISummarySettingsServiceWithInstance(
 		handler = slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})
 	}
 	return services.NewTeamAISummarySettingsService(
-		repo, services.NewModelProviderResolver(providers, allowTeamProviders{}), authzSvc, instance,
+		repo, services.StubOrganizationAISummary{}, services.StubOverrides(true), services.NewModelProviderResolver(providers, allowTeamProviders{}), authzSvc, instance,
 		slog.New(handler)), repo, providers
 }
 

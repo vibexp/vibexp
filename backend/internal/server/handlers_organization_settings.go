@@ -20,6 +20,12 @@ import (
 // policy, under /api/v1/organizations/{organization_id}.
 const organizationTeamOverridesPathSuffix = "/settings/overrides"
 
+// The same for the search and AI summary profiles (#1757).
+const (
+	organizationSearchSettingsPathSuffix    = "/settings/search"
+	organizationAISummarySettingsPathSuffix = "/settings/ai-summary"
+)
+
 // teamOverrideBodyFields are the fields a replacement policy must name: one per
 // setting group, as the spec's OrganizationTeamOverridePolicy lists them.
 var teamOverrideBodyFields = func() []string {
@@ -43,6 +49,10 @@ func organizationSettingsBody(r *http.Request) (completeBody, bool) {
 		return completeBody{required: teamOverrideBodyFields}, true
 	case strings.HasSuffix(path, organizationEmbeddingProviderPathSuffix):
 		return organizationEmbeddingProviderBody, true
+	case strings.HasSuffix(path, organizationSearchSettingsPathSuffix):
+		return completeBody{required: searchSettingsBodyFields}, true
+	case strings.HasSuffix(path, organizationAISummarySettingsPathSuffix):
+		return completeBody{required: aiSummarySettingsBodyFields, nullable: aiSummarySettingsNullableFields}, true
 	}
 	return completeBody{}, false
 }

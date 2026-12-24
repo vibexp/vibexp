@@ -29,6 +29,9 @@ const (
 	TeamSearchSettingsSourceInstance = "instance"
 	// TeamSearchSettingsSourceTeam means the team has stored its own profile.
 	TeamSearchSettingsSourceTeam = "team"
+	// TeamSearchSettingsSourceOrganization means the team inherits the profile
+	// of its organization.
+	TeamSearchSettingsSourceOrganization = "organization"
 )
 
 // TeamSearchSettingsValues is a complete ranking profile, without the storage
@@ -51,6 +54,12 @@ type TeamSearchSettingsView struct {
 	Source           string
 	Values           TeamSearchSettingsValues
 	InstanceDefaults TeamSearchSettingsValues
+	// OrganizationDefaults is the profile of the team's organization, nil when
+	// it stores none. A reset lands there, or else on InstanceDefaults.
+	OrganizationDefaults *TeamSearchSettingsValues
+	// TeamOverrideAllowed says whether the organization lets its teams have a
+	// profile of their own.
+	TeamOverrideAllowed bool
 	// RankCandidateCap is instance-owned and never team-configurable; it is
 	// exposed only so clients can explain the pagination clamp.
 	RankCandidateCap int

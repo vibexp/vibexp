@@ -1735,9 +1735,11 @@ AdminTeamConfigSource:
   type: string
   description: |
     Where the values in effect came from: `team` when the team stored its own
-    profile, `instance` when it has none and inherits the deployment defaults.
+    profile and it applies, `organization` when it inherits the values of its
+    organization, `instance` when it inherits the deployment defaults.
   enum:
     - team
+    - organization
     - instance
   example: instance
 

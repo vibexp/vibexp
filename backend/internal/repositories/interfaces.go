@@ -2216,6 +2216,28 @@ type TeamAISummarySettingsRepository interface {
 	Delete(ctx context.Context, teamID string) error
 }
 
+// OrganizationSearchSettingsRepository stores the search ranking profile an
+// organization's teams inherit (#1757): one complete row per organization, or none.
+type OrganizationSearchSettingsRepository interface {
+	// Get returns (nil, nil), not an error, when the organization has no row.
+	Get(ctx context.Context, organizationID string) (*models.OrganizationSearchSettings, error)
+	// Upsert replaces the whole row and sets the timestamps and Version.
+	Upsert(ctx context.Context, settings *models.OrganizationSearchSettings) error
+	// Delete is a no-op, not an error, when no row exists.
+	Delete(ctx context.Context, organizationID string) error
+}
+
+// OrganizationAISummarySettingsRepository stores the AI summary profile an
+// organization's teams inherit (#1757): one complete row per organization, or none.
+type OrganizationAISummarySettingsRepository interface {
+	// Get returns (nil, nil), not an error, when the organization has no row.
+	Get(ctx context.Context, organizationID string) (*models.OrganizationAISummarySettings, error)
+	// Upsert replaces the whole row and sets the timestamps and Version.
+	Upsert(ctx context.Context, settings *models.OrganizationAISummarySettings) error
+	// Delete is a no-op, not an error, when no row exists.
+	Delete(ctx context.Context, organizationID string) error
+}
+
 // MetadataCatalogRepository enumerates the metadata keys and values in use
 // across a team's artifacts, blueprints or memories (epic #519).
 //

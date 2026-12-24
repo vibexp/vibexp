@@ -736,3 +736,49 @@ UpdateOrganizationEmbeddingProviderRequest:
     - request_timeout_seconds
     - query_prefix
     - document_prefix
+
+OrganizationSearchSettings:
+  type: object
+  description: The search ranking settings an organization's teams inherit.
+  additionalProperties: false
+  required:
+    - source
+    - values
+    - instance_defaults
+  properties:
+    source:
+      type: string
+      enum:
+        - organization
+        - instance
+      description: >
+        Where `values` come from: `organization` when the organization stored a
+        profile, `instance` when it has none and the instance defaults apply.
+      example: organization
+    values:
+      $ref: '../openapi.yaml#/components/schemas/TeamSearchSettingsValues'
+    instance_defaults:
+      $ref: '../openapi.yaml#/components/schemas/TeamSearchSettingsValues'
+
+OrganizationAISummarySettings:
+  type: object
+  description: The AI summary settings an organization's teams inherit.
+  additionalProperties: false
+  required:
+    - source
+    - values
+    - instance_defaults
+  properties:
+    source:
+      type: string
+      enum:
+        - organization
+        - instance
+      description: >
+        Where `values` come from: `organization` when the organization stored a
+        profile, `instance` when it has none and the instance defaults apply.
+      example: organization
+    values:
+      $ref: '../openapi.yaml#/components/schemas/TeamAISummarySettingsValues'
+    instance_defaults:
+      $ref: '../openapi.yaml#/components/schemas/TeamAISummarySettingsValues'

@@ -67,43 +67,63 @@ TeamSearchSettings:
     - rank_weight_updated
     - rank_half_life_days
     - instance_defaults
+    - organization_defaults
+    - team_override_allowed
     - rank_candidate_cap
   properties:
     source:
       type: string
       enum:
         - instance
+        - organization
         - team
       description: >
-        Where the effective values come from. `instance` means the team has no
-        override and inherits the deployment defaults; `team` means the team has
-        stored its own profile.
+        Where the effective values come from: `team` is the team's own profile,
+        `organization` the profile of its organization, and `instance` the
+        deployment defaults. A stored team profile is ignored while
+        `team_override_allowed` is false.
       example: instance
     recency_ranking_enabled:
       type: boolean
-      description: Effective value — the team's when source is `team`, otherwise the instance default.
+      description: Effective value, from the tier `source` names.
     rank_weight_relevance:
       type: number
       format: double
-      description: Effective value — the team's when source is `team`, otherwise the instance default.
+      description: Effective value, from the tier `source` names.
     rank_weight_created:
       type: number
       format: double
-      description: Effective value — the team's when source is `team`, otherwise the instance default.
+      description: Effective value, from the tier `source` names.
     rank_weight_updated:
       type: number
       format: double
-      description: Effective value — the team's when source is `team`, otherwise the instance default.
+      description: Effective value, from the tier `source` names.
     rank_half_life_days:
       type: number
       format: double
-      description: Effective value — the team's when source is `team`, otherwise the instance default.
+      description: Effective value, from the tier `source` names.
     instance_defaults:
       $ref: '../openapi.yaml#/components/schemas/TeamSearchSettingsValues'
       description: >
-        The deployment-wide defaults from config.yaml, so a client can preview
-        what "reset to defaults" would produce without a second request. Equal to
-        the effective values when source is `instance`.
+        The deployment-wide defaults: what applies when neither the team nor its
+        organization has a profile. Equal to the effective values when source is
+        `instance`.
+    organization_defaults:
+      type: object
+      nullable: true
+      allOf:
+        - $ref: '../openapi.yaml#/components/schemas/TeamSearchSettingsValues'
+      description: >
+        The profile of the team's organization. `null` means that the
+        organization has none; a failed read is an error, never `null`. A reset
+        lands on this profile, or else on `instance_defaults`.
+    team_override_allowed:
+      type: boolean
+      description: >
+        Whether the organization lets its teams have a profile of their own.
+        When false, storing one is refused with `TEAM_OVERRIDE_NOT_ALLOWED`;
+        removing one with a reset always works.
+      example: true
     rank_candidate_cap:
       type: integer
       description: >
@@ -123,7 +143,7 @@ TeamSearchSettings:
 UpdateTeamSearchSettingsRequest:
   type: object
   description: >
-    A complete replacement ranking profile for the team. There is no partial
+    A complete replacement ranking profile for the team or organization. There is no partial
     update: every field is required, and the whole profile is stored or replaced
     atomically. `rank_candidate_cap` is deliberately absent — it is instance-owned.
   additionalProperties: false
@@ -226,6 +246,8 @@ TeamAISummarySettings:
     - source
     - values
     - instance_defaults
+    - organization_defaults
+    - team_override_allowed
     - max_top_n
     - max_output_tokens_ceiling
     - available
@@ -234,22 +256,40 @@ TeamAISummarySettings:
       type: string
       enum:
         - instance
+        - organization
         - team
       description: >
-        Where the effective values come from. `instance` means the team has no
-        override and inherits the instance defaults; `team` means the team
-        has stored its own profile.
+        Where the effective values come from: `team` is the team's own profile,
+        `organization` the profile of its organization, and `instance` the
+        instance defaults. A stored team profile is ignored while
+        `team_override_allowed` is false.
       example: instance
     values:
       $ref: '../openapi.yaml#/components/schemas/TeamAISummarySettingsValues'
-      description: Effective values — the team's when source is `team`, otherwise the instance default.
+      description: Effective values, from the tier `source` names.
     instance_defaults:
       $ref: '../openapi.yaml#/components/schemas/TeamAISummarySettingsValues'
       description: >
         The defaults from the instance settings (Admin → Settings → AI
-        Summary), or the built-in defaults when none are stored, so a client
-        can preview what "reset to defaults" would produce without a second
-        request. Equal to `values` when source is `instance`.
+        Summary), or the built-in defaults when none are stored: what applies
+        when neither the team nor its organization has a profile. Equal to
+        `values` when source is `instance`.
+    organization_defaults:
+      type: object
+      nullable: true
+      allOf:
+        - $ref: '../openapi.yaml#/components/schemas/TeamAISummarySettingsValues'
+      description: >
+        The profile of the team's organization. `null` means that the
+        organization has none; a failed read is an error, never `null`. A reset
+        lands on this profile, or else on `instance_defaults`.
+    team_override_allowed:
+      type: boolean
+      description: >
+        Whether the organization lets its teams have a profile of their own.
+        When false, storing one is refused with `TEAM_OVERRIDE_NOT_ALLOWED`;
+        removing one with a reset always works.
+      example: true
     max_top_n:
       type: integer
       deprecated: true
@@ -281,7 +321,7 @@ TeamAISummarySettings:
 UpdateTeamAISummarySettingsRequest:
   type: object
   description: >
-    A complete replacement AI summary profile for the team. There is no
+    A complete replacement AI summary profile for the team or organization. There is no
     partial update: every field is required, and the whole profile is stored
     or replaced atomically. `top_n` is at most 10 and `max_output_tokens` at
     most 32768 (the hard limits; a larger value is rejected with 400).

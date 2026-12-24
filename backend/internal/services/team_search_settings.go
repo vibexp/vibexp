@@ -19,32 +19,34 @@ var ErrInvalidSearchSettings = errors.New("invalid search settings")
 // TeamSearchSettingsServiceInterface is the team-level search settings surface.
 type TeamSearchSettingsServiceInterface interface {
 	// Get returns the settings in effect for the team, reporting whether they
-	// come from the team's own profile or from the instance defaults. Readable
+	// come from the team, its organization or the instance. Readable
 	// by any team member, so it takes no permission check of its own — team
 	// membership is enforced by the tenancy middleware.
 	Get(ctx context.Context, teamID string) (*models.TeamSearchSettingsView, error)
 	// Update stores a complete replacement profile for the team. Requires
 	// authz.TeamSettingsUpdate; returns an ErrInvalidSearchSettings-wrapped
-	// error for a degenerate profile.
+	// error for a degenerate profile, and a *TeamOverrideRefusedError when the
+	// organization does not let its teams override the group.
 	Update(
 		ctx context.Context, userID, teamID string, values models.TeamSearchSettingsValues,
 	) (*models.TeamSearchSettingsView, error)
-	// Reset drops the team's profile so it inherits the instance defaults again.
-	// Requires authz.TeamSettingsUpdate. Resetting a team with no profile is a
-	// no-op, not an error.
+	// Reset drops the team's profile so it inherits again. Requires
+	// authz.TeamSettingsUpdate, whatever the override policy says. Resetting a
+	// team with no profile is a no-op, not an error.
 	Reset(ctx context.Context, userID, teamID string) error
 }
 
 // TeamSearchSettingsService implements TeamSearchSettingsServiceInterface.
 //
 // instance reads the instance ranking defaults per call. They are both the
-// fallback for a team with no stored profile and the `instance_defaults`
+// last fallback (after the organization's profile) and the `instance_defaults`
 // reported on every read, so a client can preview a reset without a second
 // request. Get and Update read them through the fail-closed
 // InstanceSearchSettingsReader.Get: an unreadable instance row is returned as
 // an error rather than reported as the built-in defaults.
 type TeamSearchSettingsService struct {
 	repo     repositories.TeamSearchSettingsRepository
+	tiers    settingTiers[models.TeamSearchSettingsValues]
 	authz    AuthorizationServiceInterface
 	instance InstanceSearchSettingsReader
 	logger   *slog.Logger
@@ -65,6 +67,8 @@ var _ TeamSearchSettingsServiceInterface = (*TeamSearchSettingsService)(nil)
 // NewTeamSearchSettingsService creates a new TeamSearchSettingsService.
 func NewTeamSearchSettingsService(
 	repo repositories.TeamSearchSettingsRepository,
+	organizations repositories.OrganizationSearchSettingsRepository,
+	overrides TeamOverrideChecker,
 	authzService AuthorizationServiceInterface,
 	instance InstanceSearchSettingsReader,
 	logger *slog.Logger,
@@ -72,6 +76,7 @@ func NewTeamSearchSettingsService(
 ) *TeamSearchSettingsService {
 	s := &TeamSearchSettingsService{
 		repo:     repo,
+		tiers:    searchSettingTiers(repo, organizations, overrides),
 		authz:    authzService,
 		instance: instance,
 		logger:   logger,
@@ -82,17 +87,19 @@ func NewTeamSearchSettingsService(
 	return s
 }
 
-// teamSearchSettingsView assembles the response shape from the effective
-// values, their source and the instance defaults. The caller reads the
-// instance defaults once per request, so every field of one response comes from
-// the same snapshot.
-func teamSearchSettingsView(
-	source string, values models.TeamSearchSettingsValues, instance models.InstanceSearchSettingsValues,
+// view assembles the response shape. The caller reads the instance defaults
+// once per request, so every field comes from the same snapshot.
+func (s *TeamSearchSettingsService) view(
+	own *models.TeamSearchSettingsValues, from inheritedTier[models.TeamSearchSettingsValues],
+	instance models.InstanceSearchSettingsValues,
 ) *models.TeamSearchSettingsView {
+	effective := s.tiers.pick(own, from, instance.TeamValues())
 	return &models.TeamSearchSettingsView{
-		Source:           source,
-		Values:           values,
-		InstanceDefaults: instance.TeamValues(),
+		Source:               string(effective.Source),
+		Values:               effective.Values,
+		InstanceDefaults:     instance.TeamValues(),
+		OrganizationDefaults: from.Organization,
+		TeamOverrideAllowed:  from.OverrideAllowed,
 		// Instance-owned and never team-configurable: it bounds per-query cost
 		// for the whole deployment.
 		RankCandidateCap: instance.RankCandidateCap,
@@ -103,7 +110,11 @@ func teamSearchSettingsView(
 func (s *TeamSearchSettingsService) Get(
 	ctx context.Context, teamID string,
 ) (*models.TeamSearchSettingsView, error) {
-	stored, err := s.repo.Get(ctx, teamID)
+	from, err := s.tiers.inherited(ctx, teamID)
+	if err != nil {
+		return nil, fmt.Errorf("TeamSearchSettingsService.Get: %w", err)
+	}
+	own, err := s.tiers.own(ctx, teamID, from)
 	if err != nil {
 		return nil, fmt.Errorf("TeamSearchSettingsService.Get: %w", err)
 	}
@@ -111,11 +122,7 @@ func (s *TeamSearchSettingsService) Get(
 	if err != nil {
 		return nil, fmt.Errorf("TeamSearchSettingsService.Get: reading instance defaults: %w", err)
 	}
-	if stored == nil {
-		return teamSearchSettingsView(
-			models.TeamSearchSettingsSourceInstance, instance.Values.TeamValues(), instance.Values), nil
-	}
-	return teamSearchSettingsView(models.TeamSearchSettingsSourceTeam, valuesFromStored(stored), instance.Values), nil
+	return s.view(own, from, instance.Values), nil
 }
 
 // Update implements TeamSearchSettingsServiceInterface.
@@ -123,6 +130,9 @@ func (s *TeamSearchSettingsService) Update(
 	ctx context.Context, userID, teamID string, values models.TeamSearchSettingsValues,
 ) (*models.TeamSearchSettingsView, error) {
 	if err := s.authz.Can(ctx, userID, teamID, authz.TeamSettingsUpdate); err != nil {
+		return nil, err
+	}
+	if err := authorizeTeamOverride(ctx, s.tiers.overrides, teamID, models.OrganizationSettingGroupSearch); err != nil {
 		return nil, err
 	}
 	if err := ValidateSearchSettings(values); err != nil {
@@ -137,23 +147,27 @@ func (s *TeamSearchSettingsService) Update(
 		RankWeightUpdated:     values.RankWeightUpdated,
 		RankHalfLifeDays:      values.RankHalfLifeDays,
 	}
-	before, inherited := s.effectiveAuditValues(ctx, teamID)
+	before, beforeSource := s.storedOrInheritedAudit(ctx, teamID)
 	if err := s.repo.Upsert(ctx, stored); err != nil {
 		return nil, fmt.Errorf("TeamSearchSettingsService.Update: %w", err)
 	}
 	s.record(ctx, teamSettingsChange{
 		TeamID: teamID, ActorID: userID, Surface: teamSettingsSurfaceSearch, Action: teamSettingsActionUpdate,
-		Before: before, BeforeInherited: inherited, After: searchSettingsAuditValues(values),
+		Before: before, BeforeSource: beforeSource, After: searchSettingsAuditValues(values),
 	})
 
 	// Read after the write, and fail closed: the profile is stored, but a
-	// response reporting guessed instance defaults would be wrong. The PUT is a
-	// full replacement, so a caller can retry it safely.
+	// response reporting guessed defaults would be wrong. The PUT is a full
+	// replacement, so a caller can retry it safely.
+	from, err := s.tiers.inherited(ctx, teamID)
+	if err != nil {
+		return nil, fmt.Errorf("TeamSearchSettingsService.Update: %w", err)
+	}
 	instance, err := s.instance.Get(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("TeamSearchSettingsService.Update: reading instance defaults: %w", err)
 	}
-	return teamSearchSettingsView(models.TeamSearchSettingsSourceTeam, valuesFromStored(stored), instance.Values), nil
+	return s.view(&values, from, instance.Values), nil
 }
 
 // Reset implements TeamSearchSettingsServiceInterface.
@@ -161,53 +175,61 @@ func (s *TeamSearchSettingsService) Reset(ctx context.Context, userID, teamID st
 	if err := s.authz.Can(ctx, userID, teamID, authz.TeamSettingsUpdate); err != nil {
 		return err
 	}
-	before, inherited := s.effectiveAuditValues(ctx, teamID)
+	before, beforeSource := s.storedOrInheritedAudit(ctx, teamID)
 	if err := s.repo.Delete(ctx, teamID); err != nil {
 		return fmt.Errorf("TeamSearchSettingsService.Reset: %w", err)
 	}
-	after := s.inheritedAuditValues(ctx)
+	after, afterSource := s.inheritedAudit(ctx, teamID)
 	s.record(ctx, teamSettingsChange{
 		TeamID: teamID, ActorID: userID, Surface: teamSettingsSurfaceSearch, Action: teamSettingsActionReset,
-		Before: before, BeforeInherited: inherited, After: after, AfterInherited: after != nil,
+		Before: before, BeforeSource: beforeSource, After: after, AfterSource: afterSource,
 	})
 	return nil
 }
 
-// effectiveAuditValues reads the settings in effect before a write, for the
-// audit event's old values: the team's stored profile, or the instance
-// defaults it inherits when it stores none (inherited is then true, #1551).
-// It is nil when nothing is recorded or a read fails: a missing old value must
-// not fail the write.
-func (s *TeamSearchSettingsService) effectiveAuditValues(
+// storedOrInheritedAudit reads the values a write replaces, for the audit
+// event's old side: the team's own row, whether or not it is in effect, or else
+// what the team inherits, with the marker of its source (#1551). It is nil when
+// nothing is recorded or a read fails: a missing old value must not fail the write.
+func (s *TeamSearchSettingsService) storedOrInheritedAudit(
 	ctx context.Context, teamID string,
-) (values map[string]any, inherited bool) {
+) (values map[string]any, source string) {
 	if !s.enabled() {
-		return nil, false
+		return nil, ""
 	}
-	stored, err := s.repo.Get(ctx, teamID)
+	own, err := s.tiers.team(ctx, teamID)
 	if err != nil {
-		s.logger.WarnContext(ctx, "reading team search settings for the audit log", "team_id", teamID, "error", err)
-		return nil, false
+		s.logger.WarnContext(ctx, "reading team settings for the audit log", "team_id", teamID, "error", err)
+		return nil, ""
 	}
-	if stored == nil {
-		values = s.inheritedAuditValues(ctx)
-		return values, values != nil
+	if own == nil {
+		return s.inheritedAudit(ctx, teamID)
 	}
-	return searchSettingsAuditValues(valuesFromStored(stored)), false
+	return searchSettingsAuditValues(*own), ""
 }
 
-// inheritedAuditValues are the instance defaults a team without a profile
-// inherits, as audit values; nil when nothing is recorded or the read fails.
-func (s *TeamSearchSettingsService) inheritedAuditValues(ctx context.Context) map[string]any {
+// inheritedAudit is what a team without a row inherits, as audit values; nil
+// when nothing is recorded or a read fails.
+func (s *TeamSearchSettingsService) inheritedAudit(
+	ctx context.Context, teamID string,
+) (values map[string]any, source string) {
 	if !s.enabled() {
-		return nil
+		return nil, ""
 	}
-	instance, err := s.instance.Get(ctx)
+	values, source, err := s.tiers.inheritedAudit(ctx, teamID, s.instanceValues, searchSettingsAuditValues)
 	if err != nil {
-		s.logger.WarnContext(ctx, "reading instance search defaults for the audit log", "error", err)
-		return nil
+		s.logger.WarnContext(ctx, "reading inherited settings for the audit log", "team_id", teamID, "error", err)
+		return nil, ""
 	}
-	return searchSettingsAuditValues(instance.Values.TeamValues())
+	return values, source
+}
+
+func (s *TeamSearchSettingsService) instanceValues(ctx context.Context) (models.TeamSearchSettingsValues, error) {
+	view, err := s.instance.Get(ctx)
+	if err != nil {
+		return models.TeamSearchSettingsValues{}, err
+	}
+	return view.Values.TeamValues(), nil
 }
 
 // searchSettingsAuditValues is the audited field allowlist of a search

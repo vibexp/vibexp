@@ -643,7 +643,7 @@ func TestSearchService_Search_TeamWithoutOverrideMatchesInstanceDefaults(t *test
 		RankCandidateCap:      200,
 	})
 	resolver := services.NewTeamSearchSettingsResolver(
-		settingsRepo, instance, slog.New(slog.DiscardHandler))
+		settingsRepo, services.StubOrganizationSearch{}, services.StubOverrides(true), instance, slog.New(slog.DiscardHandler))
 
 	svc, repo, embedder := newTestSearchServiceWithResolver(t, resolver)
 	now := time.Date(2026, 5, 26, 0, 0, 0, 0, time.UTC)

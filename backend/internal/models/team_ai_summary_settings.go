@@ -43,6 +43,9 @@ const (
 	TeamAISummarySettingsSourceInstance = "instance"
 	// TeamAISummarySettingsSourceTeam means the team has stored its own profile.
 	TeamAISummarySettingsSourceTeam = "team"
+	// TeamAISummarySettingsSourceOrganization means the team inherits the profile
+	// of its organization.
+	TeamAISummarySettingsSourceOrganization = "organization"
 )
 
 // The closed set of summary styles. It is mirrored by the CHECK constraints on
@@ -97,6 +100,12 @@ type TeamAISummarySettingsView struct {
 	Source           string
 	Values           TeamAISummarySettingsValues
 	InstanceDefaults TeamAISummarySettingsValues
+	// OrganizationDefaults is the profile of the team's organization, nil when
+	// it stores none. A reset lands there, or else on InstanceDefaults.
+	OrganizationDefaults *TeamAISummarySettingsValues
+	// TeamOverrideAllowed says whether the organization lets its teams have a
+	// profile of their own.
+	TeamOverrideAllowed bool
 	// MaxTopN is the hard limit MaxAISummaryTopN on Values.TopN. It is
 	// deprecated on the wire (#1199) and kept only for client compatibility:
 	// no instance setting narrows it any more.

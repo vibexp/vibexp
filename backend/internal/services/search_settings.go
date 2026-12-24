@@ -31,20 +31,21 @@ type SearchSettingsResolver interface {
 	Resolve(ctx context.Context, teamID string) SearchRankingConfig
 }
 
-// TeamSearchSettingsResolver resolves a team's stored ranking profile, falling
-// back to the instance defaults when the team has not overridden them. The
-// precedence is team row → instance row → built-in defaults; the last two are
-// the InstanceSearchSettingsResolver's job.
+// TeamSearchSettingsResolver resolves the ranking profile in effect for a team.
+// The precedence is team row (when the organization allows overrides) →
+// organization row → instance row → built-in defaults; the last two are the
+// InstanceSearchSettingsResolver's job.
 //
-// It performs two primary-key lookups per search (the instance singleton and the
-// team row). That is deliberate: there is NO caching here. A TTL cache would
+// It performs three or four lookups by key per search (the instance singleton,
+// the team's organization with its override policy, the team row and, without
+// one, the organization row). That is deliberate: there is NO caching here. A TTL cache would
 // mean "I changed the setting and search didn't change" in a multi-replica
 // deployment — a worse failure than the cost it saves, given the lookups ride
 // alongside a pgvector similarity scan that dominates the request. The
 // interface leaves room to add caching if profiling ever justifies it; please
 // do not add it speculatively.
 type TeamSearchSettingsResolver struct {
-	repo     repositories.TeamSearchSettingsRepository
+	tiers    settingTiers[models.TeamSearchSettingsValues]
 	instance InstanceSearchSettingsResolver
 	logger   *slog.Logger
 }
@@ -52,60 +53,42 @@ type TeamSearchSettingsResolver struct {
 var _ SearchSettingsResolver = (*TeamSearchSettingsResolver)(nil)
 
 // NewTeamSearchSettingsResolver creates a resolver over the team settings
-// repository. instance supplies the instance defaults, returned whenever a team
-// has no override of its own.
+// repository. instance supplies the instance defaults, returned whenever neither
+// the team nor its organization has a profile that applies.
 func NewTeamSearchSettingsResolver(
 	repo repositories.TeamSearchSettingsRepository,
+	organizations repositories.OrganizationSearchSettingsRepository,
+	overrides TeamOverrideChecker,
 	instance InstanceSearchSettingsResolver,
 	logger *slog.Logger,
 ) *TeamSearchSettingsResolver {
-	return &TeamSearchSettingsResolver{repo: repo, instance: instance, logger: logger}
-}
-
-// rankingFromInstance renders the instance defaults as a ranking config.
-func rankingFromInstance(v models.InstanceSearchSettingsValues) SearchRankingConfig {
-	return SearchRankingConfig{
-		Enabled:         v.RecencyRankingEnabled,
-		WeightRelevance: v.RankWeightRelevance,
-		WeightCreated:   v.RankWeightCreated,
-		WeightUpdated:   v.RankWeightUpdated,
-		HalfLife:        HalfLifeFromDays(v.RankHalfLifeDays),
-		CandidateCap:    v.RankCandidateCap,
+	return &TeamSearchSettingsResolver{
+		tiers: searchSettingTiers(repo, organizations, overrides), instance: instance, logger: logger,
 	}
 }
 
 // Resolve returns the ranking config for teamID.
 //
-// It FAILS OPEN: a team repository error logs at warn and yields the instance
-// defaults instead of an error (and the instance resolver fails open to the
-// built-in defaults in turn). The search query hits the same database moments
-// later, so a genuine outage still surfaces as a failed search; a transient blip
-// reading a settings row must not turn a working search into a 500.
+// It FAILS OPEN: a tier that cannot be read logs at warn and the next one
+// applies, down to the instance defaults (and the instance resolver fails open
+// to the built-in defaults in turn). The search query hits the same database
+// moments later, so a genuine outage still surfaces as a failed search; a
+// transient blip reading a settings row must not turn a working search into a 500.
 func (r *TeamSearchSettingsResolver) Resolve(ctx context.Context, teamID string) SearchRankingConfig {
-	defaults := rankingFromInstance(r.instance.Resolve(ctx))
-
-	settings, err := r.repo.Get(ctx, teamID)
-	if err != nil {
-		r.logger.With("team_id", teamID, "error", err).
-			Warn("failed to read team search settings; falling back to instance defaults")
-		return defaults
-	}
-	if settings == nil {
-		// No override row: the team inherits the instance defaults entirely.
-		return defaults
-	}
-
+	instance := r.instance.Resolve(ctx)
+	values := r.tiers.resolveOpen(ctx, r.logger, teamID, instance.TeamValues()).Values
 	return SearchRankingConfig{
-		Enabled:         settings.RecencyRankingEnabled,
-		WeightRelevance: settings.RankWeightRelevance,
-		WeightCreated:   settings.RankWeightCreated,
-		WeightUpdated:   settings.RankWeightUpdated,
-		HalfLife:        HalfLifeFromDays(settings.RankHalfLifeDays),
-		// CandidateCap is ALWAYS the instance value, never the team's. It bounds
-		// how many rows are pulled from Postgres and sorted in memory on every
-		// ranked query, so letting one team raise it would let that team degrade
-		// the whole instance. This is a cost/isolation boundary, not a default —
-		// team_search_settings deliberately has no column for it.
-		CandidateCap: defaults.CandidateCap,
+		Enabled:         values.RecencyRankingEnabled,
+		WeightRelevance: values.RankWeightRelevance,
+		WeightCreated:   values.RankWeightCreated,
+		WeightUpdated:   values.RankWeightUpdated,
+		HalfLife:        HalfLifeFromDays(values.RankHalfLifeDays),
+		// CandidateCap is ALWAYS the instance value, never the team's or the
+		// organization's. It bounds how many rows are pulled from Postgres and
+		// sorted in memory on every ranked query, so letting one team raise it
+		// would let that team degrade the whole instance. This is a
+		// cost/isolation boundary, not a default — the other two tables
+		// deliberately have no column for it.
+		CandidateCap: instance.RankCandidateCap,
 	}
 }

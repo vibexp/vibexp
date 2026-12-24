@@ -73,7 +73,7 @@ func newSearchAuditService(
 	t.Helper()
 	repo := repomocks.NewMockTeamSearchSettingsRepository(t)
 	events := &auditEvents{}
-	svc := NewTeamSearchSettingsService(repo, authorizer, instanceSearchDefaults{}, slog.New(slog.DiscardHandler),
+	svc := NewTeamSearchSettingsService(repo, StubOrganizationSearch{}, stubOverrides(true), authorizer, instanceSearchDefaults{}, slog.New(slog.DiscardHandler),
 		WithTeamSearchSettingsAuditRecorder(events))
 	return svc, repo, events
 }
@@ -150,7 +150,7 @@ func TestTeamSearchSettingsAudit_AFailedOldValueReadDoesNotBlockTheWrite(t *test
 func TestTeamSearchSettingsAudit_UnreadableDefaultsLeaveTheSideUnknown(t *testing.T) {
 	repo := repomocks.NewMockTeamSearchSettingsRepository(t)
 	events := &auditEvents{}
-	svc := NewTeamSearchSettingsService(repo, allowAllAuthz{}, unreadableInstanceSearch{},
+	svc := NewTeamSearchSettingsService(repo, StubOrganizationSearch{}, stubOverrides(true), allowAllAuthz{}, unreadableInstanceSearch{},
 		slog.New(slog.DiscardHandler), WithTeamSearchSettingsAuditRecorder(events))
 	repo.EXPECT().Get(mock.Anything, settingsAuditTeam).Return(nil, nil)
 	repo.EXPECT().Upsert(mock.Anything, mock.Anything).Return(nil)
@@ -166,7 +166,7 @@ func TestTeamSearchSettingsAudit_UnreadableDefaultsLeaveTheSideUnknown(t *testin
 
 	resetRepo := repomocks.NewMockTeamSearchSettingsRepository(t)
 	resetEvents := &auditEvents{}
-	resetSvc := NewTeamSearchSettingsService(resetRepo, allowAllAuthz{}, unreadableInstanceSearch{},
+	resetSvc := NewTeamSearchSettingsService(resetRepo, StubOrganizationSearch{}, stubOverrides(true), allowAllAuthz{}, unreadableInstanceSearch{},
 		slog.New(slog.DiscardHandler), WithTeamSearchSettingsAuditRecorder(resetEvents))
 	resetRepo.EXPECT().Get(mock.Anything, settingsAuditTeam).Return(&models.TeamSearchSettings{RankHalfLifeDays: 7}, nil)
 	resetRepo.EXPECT().Delete(mock.Anything, settingsAuditTeam).Return(nil)
@@ -226,7 +226,7 @@ func TestTeamSearchSettingsAudit_NothingOnFailureOrDenial(t *testing.T) {
 
 func TestTeamSearchSettingsAudit_WithoutARecorderThereIsNoExtraRead(t *testing.T) {
 	repo := repomocks.NewMockTeamSearchSettingsRepository(t)
-	svc := NewTeamSearchSettingsService(repo, allowAllAuthz{}, instanceSearchDefaults{}, slog.New(slog.DiscardHandler))
+	svc := NewTeamSearchSettingsService(repo, StubOrganizationSearch{}, stubOverrides(true), allowAllAuthz{}, instanceSearchDefaults{}, slog.New(slog.DiscardHandler))
 	// The strict mock fails the test on an unexpected Get.
 	repo.EXPECT().Upsert(mock.Anything, mock.Anything).Return(nil)
 	repo.EXPECT().Delete(mock.Anything, settingsAuditTeam).Return(nil)
@@ -244,7 +244,8 @@ func newAISummaryAuditService(
 	providers := repomocks.NewMockModelProviderRepository(t)
 	providers.EXPECT().Count(mock.Anything, settingsAuditTeam).Return(1, nil).Maybe()
 	events := &auditEvents{}
-	svc := NewTeamAISummarySettingsService(repo, NewModelProviderResolver(providers, stubOverrides(true)), authorizer, instanceAISummaryDefaults{},
+	svc := NewTeamAISummarySettingsService(repo, StubOrganizationAISummary{}, stubOverrides(true),
+		NewModelProviderResolver(providers, stubOverrides(true)), authorizer, instanceAISummaryDefaults{},
 		slog.New(slog.DiscardHandler), WithTeamAISummarySettingsAuditRecorder(events))
 	return svc, repo, events
 }
@@ -305,7 +306,8 @@ func TestTeamAISummarySettingsAudit_UnreadableDefaultsLeaveTheSideUnknown(t *tes
 		providers := repomocks.NewMockModelProviderRepository(t)
 		providers.EXPECT().Count(mock.Anything, settingsAuditTeam).Return(1, nil).Maybe()
 		events := &auditEvents{}
-		return NewTeamAISummarySettingsService(repo, NewModelProviderResolver(providers, stubOverrides(true)), allowAllAuthz{}, unreadableInstanceAISummary{},
+		return NewTeamAISummarySettingsService(repo, StubOrganizationAISummary{}, stubOverrides(true),
+			NewModelProviderResolver(providers, stubOverrides(true)), allowAllAuthz{}, unreadableInstanceAISummary{},
 			slog.New(slog.DiscardHandler), WithTeamAISummarySettingsAuditRecorder(events)), repo, events
 	}
 

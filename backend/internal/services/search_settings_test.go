@@ -73,7 +73,7 @@ func newResolver(t *testing.T, logs *bytes.Buffer) (
 	repo := repomocks.NewMockTeamSearchSettingsRepository(t)
 	instance := servicemocks.NewMockInstanceSearchSettingsResolver(t)
 	instance.EXPECT().Resolve(mock.Anything).Return(resolverInstanceValues())
-	return services.NewTeamSearchSettingsResolver(repo, instance, testLogger(logs)), repo
+	return services.NewTeamSearchSettingsResolver(repo, services.StubOrganizationSearch{}, services.StubOverrides(true), instance, testLogger(logs)), repo
 }
 
 // newResolverOverInstanceRepo wires the team resolver to the REAL instance
@@ -88,7 +88,7 @@ func newResolverOverInstanceRepo(t *testing.T) (
 	teamRepo := repomocks.NewMockTeamSearchSettingsRepository(t)
 	instanceRepo := repomocks.NewMockInstanceSearchSettingsRepository(t)
 	instance := services.NewInstanceSearchSettingsService(instanceRepo, testLogger(nil))
-	return services.NewTeamSearchSettingsResolver(teamRepo, instance, testLogger(nil)), teamRepo, instanceRepo
+	return services.NewTeamSearchSettingsResolver(teamRepo, services.StubOrganizationSearch{}, services.StubOverrides(true), instance, testLogger(nil)), teamRepo, instanceRepo
 }
 
 func TestTeamSearchSettingsResolver_NoRowReturnsInstanceDefaults(t *testing.T) {

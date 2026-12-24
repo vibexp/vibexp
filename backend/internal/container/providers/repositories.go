@@ -335,6 +335,20 @@ func ProvideTeamSearchSettingsRepository(db *database.DB) repositories.TeamSearc
 	return postgres.NewTeamSearchSettingsRepository(db)
 }
 
+// ProvideOrganizationSearchSettingsRepository creates a new OrganizationSearchSettingsRepository
+func ProvideOrganizationSearchSettingsRepository(
+	db *database.DB,
+) repositories.OrganizationSearchSettingsRepository {
+	return postgres.NewOrganizationSearchSettingsRepository(db)
+}
+
+// ProvideOrganizationAISummarySettingsRepository creates a new OrganizationAISummarySettingsRepository
+func ProvideOrganizationAISummarySettingsRepository(
+	db *database.DB,
+) repositories.OrganizationAISummarySettingsRepository {
+	return postgres.NewOrganizationAISummarySettingsRepository(db)
+}
+
 // ProvideTeamAISummarySettingsRepository creates a new TeamAISummarySettingsRepository
 func ProvideTeamAISummarySettingsRepository(db *database.DB) repositories.TeamAISummarySettingsRepository {
 	return postgres.NewTeamAISummarySettingsRepository(db)
