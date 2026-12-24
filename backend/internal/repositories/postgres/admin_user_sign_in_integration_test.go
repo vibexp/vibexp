@@ -46,6 +46,10 @@ func TestIntegrationAdminUsers_SignInState(t *testing.T) {
 	identity(both, "oidc")
 	devOnly := insertAdminListUser(t, token, "devonly")
 	identity(devOnly, models.DevIdentityProvider)
+	// Retiring an account (#1748) removes its credentials and identities and
+	// sets status deleted; it is not waiting to be set up (#1831).
+	retired := insertAdminListUser(t, token, "retired")
+	exec(`UPDATE users SET status = $2 WHERE id = $1`, retired, models.UserStatusDeleted)
 
 	want := map[string]models.AdminUserSignIn{
 		pending:      {Methods: []string{}, PendingSetup: true},
@@ -56,6 +60,7 @@ func TestIntegrationAdminUsers_SignInState(t *testing.T) {
 		// The dev login is not a method an admin manages, but somebody has
 		// signed in, so the account is not pending.
 		devOnly: {Methods: []string{}},
+		retired: {Methods: []string{}},
 	}
 
 	list := func(pendingSetup *bool) map[string]models.AdminUserSignIn {
@@ -82,6 +87,19 @@ func TestIntegrationAdminUsers_SignInState(t *testing.T) {
 		notPending := list(&no)
 		assert.Len(t, notPending, len(want)-1)
 		assert.NotContains(t, notPending, pending)
+		assert.Contains(t, notPending, retired)
+	})
+
+	t.Run("the deleted status filter lists the retired account", func(t *testing.T) {
+		deleted := models.UserStatusDeleted
+		users, total, err := repo.ListUsers(ctx, repositories.AdminUserFilters{
+			Search: &token, Status: &deleted, Page: 1, Limit: 50,
+		})
+		require.NoError(t, err)
+		require.Equal(t, 1, total)
+		require.Len(t, users, 1)
+		assert.Equal(t, retired, users[0].ID)
+		assert.False(t, users[0].SignIn.PendingSetup)
 	})
 
 	t.Run("the detail agrees with the list", func(t *testing.T) {

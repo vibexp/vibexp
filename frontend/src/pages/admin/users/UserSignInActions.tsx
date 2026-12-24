@@ -38,6 +38,9 @@ export function signInActionsNote(
   if (user.status === 'suspended') {
     return 'Setup and reset links cannot be sent to a suspended account. Reactivate it first.'
   }
+  if (user.status === 'deleted') {
+    return 'Setup and reset links cannot be sent to a retired account.'
+  }
   if (passwordLogin === false) {
     return user.pending_setup
       ? `Setup links need password sign-in, which is switched off on this instance. This person can sign in through an identity provider with ${user.email}.`
@@ -74,9 +77,9 @@ export function UserSignInActions({
   if (!actionable) return null
 
   const linksOff = passwordLogin === false
-  // A suspended account cannot get a link (409 `account_suspended`); its
-  // password can still be removed.
-  const linksAllowed = user.status !== 'suspended'
+  // Only an active account can get a link: the server refuses a suspended or
+  // retired one (409). A suspended account's password can still be removed.
+  const linksAllowed = user.status === 'active'
 
   return (
     <>

@@ -183,7 +183,8 @@ api-v1-admin-users:
         in: query
         description: |
           Narrow to accounts that have no way to sign in yet (`true`), or to
-          those that do (`false`).
+          those that do (`false`). A retired account (`status: deleted`) is
+          never pending setup, so `false` includes it.
         required: false
         schema:
           type: boolean
@@ -3537,7 +3538,8 @@ api-v1-admin-users-export:
         in: query
         description: |
           Narrow to accounts that have no way to sign in yet (`true`), or to
-          those that do (`false`).
+          those that do (`false`). A retired account (`status: deleted`) is
+          never pending setup, so `false` includes it.
         required: false
         schema:
           type: boolean

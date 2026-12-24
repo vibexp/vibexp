@@ -707,6 +707,71 @@ describe('link actions for a suspended account or with password sign-in off (#14
   })
 })
 
+describe('a retired account (#1831)', () => {
+  // What the server returns once #1748 retired an account: no credentials, no
+  // identities, status deleted, and (since #1831) not pending setup.
+  const retired = (overrides: Partial<AdminUserDetailType> = {}) =>
+    user({
+      name: 'Deleted user',
+      status: 'deleted',
+      sign_in_methods: [],
+      has_password: false,
+      pending_setup: false,
+      ...overrides,
+    })
+
+  it('reads Deleted, not Active, and its sign-in methods are not Pending setup', async () => {
+    mockAdminService.getUser.mockResolvedValue(retired())
+    renderDetail()
+
+    expect(await screen.findByText('Deleted')).toBeInTheDocument()
+    expect(screen.queryByText('Active')).toBeNull()
+    expect(screen.getByTestId('user-sign-in-methods')).toHaveTextContent(
+      'None (account deleted)'
+    )
+    expect(screen.queryByText('Pending setup')).toBeNull()
+  })
+
+  it('offers no suspend, reactivate or link actions, and says why', async () => {
+    mockAdminService.getUser.mockResolvedValue(retired())
+    renderDetail()
+
+    expect(await screen.findByTestId('user-retired-note')).toHaveTextContent(
+      'This account was retired and can no longer be changed.'
+    )
+    expect(screen.queryByRole('button', { name: /Suspend/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Reactivate/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /setup link/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Reset password/ })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: /link to set a password/ })
+    ).toBeNull()
+  })
+
+  it('offers no links even if the server still reported it pending', async () => {
+    mockAdminService.getUser.mockResolvedValue(retired({ pending_setup: true }))
+    renderDetail()
+
+    expect(await screen.findByTestId('user-retired-note')).toBeInTheDocument()
+    expect(screen.queryByText('Pending setup')).toBeNull()
+    expect(screen.queryByRole('button', { name: /setup link/ })).toBeNull()
+    expect(screen.getByTestId('sign-in-actions-note')).toHaveTextContent(
+      'cannot be sent to a retired account'
+    )
+  })
+
+  it('does not offer suspension instead of deleting', async () => {
+    mockAdminService.getUser.mockResolvedValue(retired())
+    renderDetail()
+    await screen.findByTestId('user-retired-note')
+
+    await userEvent.click(screen.getByRole('button', { name: /Delete/ }))
+    await screen.findByRole('dialog')
+
+    expect(screen.queryByRole('button', { name: 'Suspend instead' })).toBeNull()
+  })
+})
+
 describe('a provider-only account (#1443)', () => {
   it('offers a link to set a password, without the disable-now option', async () => {
     mockAdminService.getUser.mockResolvedValue(

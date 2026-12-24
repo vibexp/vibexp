@@ -202,13 +202,21 @@ export function AdminUsers() {
                 Suspended
               </Badge>
             )}
-            {/* No way to sign in yet: an admin-created account whose owner has
-                not used the setup link (#1443). */}
-            {row.original.pending_setup && (
-              <Badge variant="outline" className="font-normal">
-                Pending setup
+            {/* Retired after 30 days without an organization (#1748): it has
+                no way in either, but it is not waiting to be set up (#1831). */}
+            {row.original.status === 'deleted' && (
+              <Badge variant="destructive" className="font-normal">
+                Deleted
               </Badge>
             )}
+            {/* No way to sign in yet: an admin-created account whose owner has
+                not used the setup link (#1443). */}
+            {row.original.pending_setup &&
+              row.original.status !== 'deleted' && (
+                <Badge variant="outline" className="font-normal">
+                  Pending setup
+                </Badge>
+              )}
           </div>
         ),
       },

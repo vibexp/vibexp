@@ -160,6 +160,30 @@ it('badges a suspended account in the list', async () => {
   expect(row?.textContent).toContain('Suspended')
 })
 
+it('badges a retired account as Deleted, never Pending setup (#1831)', async () => {
+  mockAdminService.listUsers.mockResolvedValue(
+    page({
+      users: [
+        listItem({
+          id: 'u3',
+          email: 'retired@example.com',
+          status: 'deleted',
+          // Defensive: even a server still reporting it pending must not
+          // make a retired account look like a new user.
+          pending_setup: true,
+          sign_in_methods: [],
+        }),
+      ],
+    })
+  )
+  renderUsers()
+
+  const row = (await screen.findByText('retired@example.com')).closest('tr')
+  expect(row).not.toBeNull()
+  expect(row?.textContent).toContain('Deleted')
+  expect(row?.textContent).not.toContain('Pending setup')
+})
+
 it('navigates to the detail page on row click', async () => {
   renderUsers()
 
@@ -223,9 +247,29 @@ describe('the status filter', () => {
     expect(currentSearch).not.toContain('status')
   })
 
-  it('ignores a status the API would reject', async () => {
-    // The API's enum is active|suspended; anything else is a 400.
+  it('narrows to deleted accounts and keeps it across a reload (#1831)', async () => {
+    renderUsers()
+    await screen.findByText('ada@example.com')
+
+    await selectStatus('Deleted')
+
+    await waitFor(() => {
+      expect(lastQuery().status).toBe('deleted')
+    })
+    expect(currentSearch).toContain('status=deleted')
+  })
+
+  it('reads the deleted status from the URL (#1831)', async () => {
     renderUsers('/admin/users?status=deleted')
+
+    await waitFor(() => {
+      expect(lastQuery().status).toBe('deleted')
+    })
+  })
+
+  it('ignores a status the API would reject', async () => {
+    // The API's enum is active|suspended|deleted; anything else is a 400.
+    renderUsers('/admin/users?status=bogus')
 
     await waitFor(() => {
       expect(mockAdminService.listUsers).toHaveBeenCalled()
