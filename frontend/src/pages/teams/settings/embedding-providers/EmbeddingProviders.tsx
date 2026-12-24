@@ -160,6 +160,7 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
   useSwitchOverRefresh(teamId, switchOver, (newCoverage, newProviders) => {
     setCoverage(newCoverage)
     setProviders(newProviders)
+    setListError(null)
   })
 
   const defaultProviderId = providers.find(p => p.is_default)?.id

@@ -23,16 +23,21 @@ export function ModelProviders({ team }: Readonly<{ team: Team }>) {
   const { policy, loading } = useTeamOverridePolicy(team.id)
 
   const canEdit = can('team.update')
-  const ownInUse = policy?.model_providers !== false
-  const canChange = canEdit && ownInUse && !loading
+  // Null while the policy is not known: the page then claims nothing about it.
+  const ownInUse = policy ? policy.model_providers : null
+  const refused = ownInUse === false
+  const canChange = canEdit && !refused && !loading
   const access = useMemo(
     () => ({ canChange, canDelete: canEdit, ownInUse }),
     [canChange, canEdit, ownInUse]
   )
 
   let unavailableHint = 'AI Summary needs a model provider. '
-  if (!ownInUse) {
+  if (refused) {
     unavailableHint += "Your organization sets this team's, and has none yet."
+  } else if (canEdit && policy?.ai_summary === false) {
+    unavailableHint +=
+      'Add one above. Your organization decides whether the summary is on.'
   } else if (canEdit) {
     unavailableHint += 'Add one above, then come back here to turn it on.'
   } else {
@@ -43,7 +48,17 @@ export function ModelProviders({ team }: Readonly<{ team: Team }>) {
     <ModelProviderManager
       api={api}
       access={access}
-      notice={<ReadOnlyReason canEdit={canEdit} overrideAllowed={ownInUse} />}
+      notice={
+        <>
+          <ReadOnlyReason canEdit={canEdit} overrideAllowed={!refused} />
+          {!policy && !loading && (
+            <p role="status" className="text-muted-foreground text-sm">
+              Could not check whether your organization lets this team use its
+              own providers, so this page cannot tell which ones are in use.
+            </p>
+          )}
+        </>
+      }
       description="The LLM providers this team's AI features can use: its own, and those of its organization."
       emptyDescription={
         canChange
@@ -51,7 +66,7 @@ export function ModelProviders({ team }: Readonly<{ team: Team }>) {
           : 'Neither this team nor its organization has a provider it can use.'
       }
       deleteConsequence={
-        ownInUse
+        !refused
           ? 'Anything using it as a model backend will stop working.'
           : 'It is not in use while your organization sets the providers.'
       }
@@ -61,7 +76,8 @@ export function ModelProviders({ team }: Readonly<{ team: Team }>) {
         // the server may have nulled.
         <AiSummarySettings
           team={team}
-          providers={ownInUse ? providers : providers.filter(p => p.inherited)}
+          providers={refused ? providers.filter(p => p.inherited) : providers}
+          organizationProvidersOnly={refused}
           reloadKey={reloadKey}
           unavailableHint={unavailableHint}
         />

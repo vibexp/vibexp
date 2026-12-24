@@ -203,6 +203,55 @@ describe('model providers', () => {
     expect(
       screen.queryByRole('option', { name: /Own LLM/ })
     ).not.toBeInTheDocument()
+
+    // The AI Summary card on the same page.
+    expect(
+      screen.getByRole('option', { name: 'Organization default' })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('switch', { name: 'Enable AI Summary' })
+    ).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
+  })
+
+  it('resets the AI summary to what the organization has', async () => {
+    setUp(true)
+    responses[`${T}/settings/ai-summary`] = {
+      source: 'team',
+      values: { ...summary, top_n: 9 },
+      instance_defaults: summary,
+      organization_defaults: { ...summary, top_n: 3 },
+      team_override_allowed: true,
+      available: true,
+    }
+    show(<ModelProviders team={team} />)
+
+    const preview = await screen.findByText(
+      /Reset would restore your organization's settings/
+    )
+    expect(preview).toHaveTextContent(/\b3\b/)
+    expect(preview).not.toHaveTextContent(/\b5\b/)
+  })
+
+  it('does not guess which provider is in use when it cannot be read', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    setUp(true)
+    responses = Object.fromEntries(
+      Object.entries(responses).filter(
+        ([path]) => path !== `${T}/settings/overrides`
+      )
+    )
+    show(<ModelProviders team={team} />)
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'cannot tell which ones are in use'
+    )
+    for (const name of ['Own LLM', 'Company LLM']) {
+      const provider = await row(name)
+      expect(provider.queryByText('Default')).toBeNull()
+      expect(provider.queryByText('Not in use')).toBeNull()
+    }
+    log.mockRestore()
   })
 
   it('prefers the default of the team where it may have one', async () => {
@@ -268,6 +317,20 @@ describe('email', () => {
     expect(screen.queryByRole('button')).toBeNull()
   })
 
+  it('does not name a sender when there is none', async () => {
+    responses[`${T}/settings/email-provider`] = email({
+      source: 'instance',
+      effective_from_address: null,
+      organization_defaults: null,
+      team_override_allowed: false,
+    })
+    show(<EmailProvider team={team} />)
+
+    expect(await screen.findByText('No email provider')).toBeInTheDocument()
+    expect(screen.getByText(/so no mail is sent/)).toBeInTheDocument()
+    expect(screen.queryByText(/instance operator configured/)).toBeNull()
+  })
+
   it('has no form when the organization insists, but removes an unused provider', async () => {
     const user = userEvent.setup()
     responses[`${T}/settings/email-provider`] = responses[
@@ -310,18 +373,24 @@ describe('freshness', () => {
     updated_at: '2026-12-01T00:00:00Z',
     ...overrides,
   })
-  const setUp = (allowed: boolean, rules: object[]) => {
+  const setUp = (
+    allowed: boolean,
+    rules: object[],
+    organizationRules = [rule({ id: 'org-rule', threshold_days: 30 })],
+    source = 'organization'
+  ) => {
     const values = { interval_seconds: 86400, reversibility_enabled: true }
+    const weekly = { ...values, interval_seconds: 604800 }
     responses[`${T}/settings/freshness`] = {
-      source: 'organization',
-      ...values,
+      source,
+      ...(source === 'team' ? values : weekly),
       defaults: values,
-      organization_defaults: values,
+      organization_defaults: weekly,
       team_override_allowed: allowed,
     }
     responses[`${T}/freshness/rules`] = {
       rules,
-      organization_rules: [rule({ id: 'org-rule', threshold_days: 30 })],
+      organization_rules: organizationRules,
       source: rules.length > 0 && allowed ? 'team' : 'organization',
       team_override_allowed: allowed,
     }
@@ -364,6 +433,39 @@ describe('freshness', () => {
     expect(within(own).queryByRole('button', { name: 'Edit rule' })).toBeNull()
     expect(
       within(own).getByRole('button', { name: 'Delete rule' })
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId('create-rule-button')).toBeNull()
+
+    for (const radio of screen.getAllByRole('radio')) {
+      expect(radio).toBeDisabled()
+    }
+    expect(screen.getByRole('switch')).toBeDisabled()
+    expect(
+      screen.queryByRole('button', { name: 'Save evaluation settings' })
+    ).toBeNull()
+  })
+
+  it('resets the evaluation to what the organization has', async () => {
+    setUp(true, [], [], 'team')
+    show(<FreshnessRulesTab team={team} />)
+
+    expect(
+      await screen.findByText(/Reset would restore your organization's/)
+    ).toHaveTextContent(/weekly/i)
+    expect(
+      screen.getByRole('button', { name: 'Use organization settings' })
+    ).toBeInTheDocument()
+  })
+
+  it('does not ask a team for a rule only its organization can add', async () => {
+    setUp(false, [], [])
+    show(<FreshnessRulesTab team={team} />)
+
+    expect(
+      await screen.findByText(/until your organization adds one/)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Your organization sets the rules for its teams.')
     ).toBeInTheDocument()
     expect(screen.queryByTestId('create-rule-button')).toBeNull()
   })

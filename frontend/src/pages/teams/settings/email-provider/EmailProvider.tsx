@@ -17,6 +17,7 @@ const TEXTS: EmailProviderTexts = {
     "Send this team's invitations, notifications and digests through your own email provider.",
   inheriting:
     'This team has no email provider of its own, so its mail is sent by the provider the instance operator configured.',
+  none: 'This team has no email provider of its own.',
   configureHint:
     "Configure a provider below to send the team's mail through your own instead.",
   ownTitle: 'Team provider',

@@ -37,7 +37,8 @@ export interface ModelProviderAccess {
   canChange: boolean
   canDelete: boolean
   /** False while the organization does not let the team use its own providers. */
-  ownInUse: boolean
+  /** Null while it is not known. */
+  ownInUse: boolean | null
 }
 
 const FULL_ACCESS: ModelProviderAccess = {
@@ -50,9 +51,10 @@ const FULL_ACCESS: ModelProviderAccess = {
 function isEffectiveDefault(
   provider: ModelProviderResponse,
   providers: ModelProviderResponse[],
-  ownInUse: boolean
+  ownInUse: boolean | null
 ): boolean {
   if (!provider.is_default) return false
+  if (ownInUse === null) return false
   if (!provider.inherited) return ownInUse
   return !(ownInUse && providers.some(p => !p.inherited && p.is_default))
 }
@@ -76,7 +78,7 @@ function buildProviderColumns(
           {row.original.inherited && (
             <StatusBadge tone="neutral">From organization</StatusBadge>
           )}
-          {!row.original.inherited && !access.ownInUse && (
+          {!row.original.inherited && access.ownInUse === false && (
             <StatusBadge tone="warning">Not in use</StatusBadge>
           )}
         </div>

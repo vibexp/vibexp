@@ -35,6 +35,8 @@ export interface EmailProviderTexts {
   inheriting: string
   /** What configuring a provider changes. */
   configureHint: string
+  /** Said when no level has a provider. */
+  none: string
   /** The status card's title when there is an own provider. */
   ownTitle: string
   /** Under the provider card's title; the card has the team's copy. */
@@ -72,31 +74,38 @@ export function StatusCard({
 }>) {
   if (provider.source !== ownSource) {
     const fromOrganization = provider.source === 'organization'
+    const nobodySends = !provider.effective_from_address
+    let title = 'Using the instance default'
+    let description = canOverride(provider)
+      ? texts.inheriting
+      : "This team's mail is sent by the provider the instance operator configured."
+    if (fromOrganization) {
+      title = "Using the organization's provider"
+      description =
+        "This team's mail is sent by the email provider of its organization."
+    } else if (nobodySends) {
+      title = 'No email provider'
+      description = canOverride(provider)
+        ? texts.none
+        : 'Your organization has no email provider.'
+    }
     return (
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>
-              {fromOrganization
-                ? "Using the organization's provider"
-                : 'Using the instance default'}
-            </CardTitle>
+            <CardTitle>{title}</CardTitle>
             {fromOrganization ? (
               <SettingSourceBadge
                 source={provider.source}
                 ownSource={ownSource}
               />
             ) : (
-              <Badge variant="secondary">Instance provider</Badge>
+              !nobodySends && (
+                <Badge variant="secondary">Instance provider</Badge>
+              )
             )}
           </div>
-          <CardDescription>
-            {fromOrganization
-              ? "This team's mail is sent by the email provider of its organization."
-              : canOverride(provider)
-                ? texts.inheriting
-                : "This team's mail is sent by the provider the instance operator configured."}
-          </CardDescription>
+          <CardDescription>{description}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
           <p className="text-muted-foreground text-sm">

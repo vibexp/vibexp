@@ -87,7 +87,7 @@ export function TeamRoutes({
       />
       <Route
         path="settings/embedding-providers"
-        element={<EmbeddingProviders team={team} />}
+        element={<EmbeddingProviders key={team.id} team={team} />}
       />
       <Route
         path="settings/customization"

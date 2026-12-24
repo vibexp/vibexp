@@ -15,12 +15,24 @@ const TEXTS: AiSummaryTexts = {
   defaultProvider: 'Team default',
 }
 
+/** For a team that may only use its organization's providers. */
+const ORGANIZATION_PROVIDER_TEXTS: AiSummaryTexts = {
+  ...TEXTS,
+  description:
+    "Let search summarize its top results with one of your organization's model providers.",
+  enableHint:
+    "Summarize the top search results with your organization's model.",
+  defaultProvider: 'Organization default',
+}
+
 interface AiSummarySettingsProps {
   team: Team
   providers: ModelProviderResponse[]
   /** Bumped by the page after a provider is added, updated or deleted. */
   reloadKey: number
   unavailableHint?: string
+  /** The team may not use providers of its own. */
+  organizationProvidersOnly?: boolean
 }
 
 /**
@@ -36,6 +48,7 @@ export function AiSummarySettings({
   providers,
   reloadKey,
   unavailableHint,
+  organizationProvidersOnly = false,
 }: Readonly<AiSummarySettingsProps>) {
   const { can } = usePermissions(team)
   const api = useMemo(() => teamAISummarySettingsApi(team.id), [team.id])
@@ -48,7 +61,7 @@ export function AiSummarySettings({
       providers={providers}
       reloadKey={reloadKey}
       unavailableHint={unavailableHint}
-      texts={TEXTS}
+      texts={organizationProvidersOnly ? ORGANIZATION_PROVIDER_TEXTS : TEXTS}
     />
   )
 }

@@ -202,6 +202,8 @@ interface RulesCardProps {
   projectNames: Map<string, string>
   canEdit: boolean
   canDelete: boolean
+  /** Whether only the organization can add a rule. */
+  setByOrganization?: boolean
   /** Beside every rule, e.g. whose it is. */
   label?: ReactNode
   onCreate: () => void
@@ -209,11 +211,15 @@ interface RulesCardProps {
   onDelete: (rule: FreshnessRuleView) => void
 }
 
+const NO_RULES =
+  'A rule marks resources stale when nobody has accessed them for a while — for example, artifacts nobody has opened in 90 days. Nothing is flagged until '
+
 function RulesCard({
   rules,
   projectNames,
   canEdit,
   canDelete,
+  setByOrganization = false,
   label,
   onCreate,
   onEdit,
@@ -224,7 +230,7 @@ function RulesCard({
       <EmptyState
         icon={Timer}
         title="No freshness rules"
-        description="A rule marks resources stale when nobody has accessed them for a while — for example, artifacts nobody has opened in 90 days. Nothing is flagged until you add one."
+        description={`${NO_RULES}${setByOrganization ? 'your organization adds one' : 'you add one'}.`}
         actions={
           canEdit ? (
             <Button onClick={onCreate} data-testid="create-rule-button">
@@ -566,7 +572,7 @@ export function FreshnessManager({
           )}
         </div>
 
-        {organizationRules.length > 0 && (
+        {(organizationRules.length > 0 || !rulesInUse) && (
           <p className="text-muted-foreground text-sm">
             {inheritedRulesNote(rules.length, rulesInUse)}
           </p>
@@ -593,6 +599,7 @@ export function FreshnessManager({
             projectNames={projectNames}
             canEdit={canChangeRules}
             canDelete={canEdit}
+            setByOrganization={!rulesInUse}
             label={
               rulesInUse ? undefined : (
                 <StatusBadge tone="warning">Not in use</StatusBadge>
