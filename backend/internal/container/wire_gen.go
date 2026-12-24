@@ -333,7 +333,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	environmentService := providers.ProvideEnvironmentService(cfg)
 	usageAndGrowthGetter := providers.ProvideBackofficeService(backofficeRepository)
 	adminRepository := providers.ProvideAdminRepository(db)
-	adminServiceInterface := providers.ProvideAdminService(adminRepository, userRepository, eventManager, freshnessServiceInterface, accessAllowlistResolver, teamRepository, teamMemberRepository)
+	adminServiceInterface := providers.ProvideAdminService(adminRepository, userRepository, eventManager, freshnessServiceInterface, accessAllowlistResolver, teamRepository, teamMemberRepository, recorder)
 	embeddingBackfillRepository := providers.ProvideEmbeddingBackfillRepository(db)
 	embeddingSwitchRepository := providers.ProvideEmbeddingSwitchRepository(db)
 	embeddingCoverageGetter := providers.ProvideEmbeddingStatusService(embeddingProviderRepository, embeddingBackfillRepository, embeddingSwitchRepository, logger)

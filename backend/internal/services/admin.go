@@ -6,6 +6,7 @@ import (
 
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
+	"github.com/vibexp/vibexp/internal/services/audit"
 	"github.com/vibexp/vibexp/pkg/events"
 )
 
@@ -166,6 +167,9 @@ type AdminService struct {
 	// refuses a request that names teams.
 	teams   repositories.TeamRepository
 	members repositories.TeamMemberRepository
+	// audit prepares the events a user deletion stores for the user's teams.
+	// Without it no user can be deleted.
+	audit audit.Recorder
 
 	// exportCap overrides adminExportRowCap when positive; tests only.
 	exportCap int
@@ -212,6 +216,11 @@ func WithAdminTeamAssignment(
 	return func(s *AdminService) {
 		s.teams, s.members = teams, members
 	}
+}
+
+// WithAdminAuditRecorder sets the recorder that deleting a user needs.
+func WithAdminAuditRecorder(recorder audit.Recorder) AdminServiceOption {
+	return func(s *AdminService) { s.audit = recorder }
 }
 
 // GetInstanceCounts returns instance-wide entity totals from the repository.

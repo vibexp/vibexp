@@ -977,7 +977,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_RefusesAndDeletesNothing(t *testi
 			AddRow("t2", "Beta Squad", 2))
 	mock.ExpectRollback()
 
-	blockers, found, err := repo.DeleteUserIfUnblocked(context.Background(), "u1")
+	blockers, found, err := repo.DeleteUserIfUnblocked(context.Background(), "u1", nil)
 	require.NoError(t, err)
 	assert.True(t, found)
 	require.Len(t, blockers, 2)
@@ -993,6 +993,13 @@ func expectAdminUserUnlockEvents(mock sqlmock.Sqlmock) {
 	for range 3 {
 		mock.ExpectExec(`INSERT INTO resource_lock_events`).WillReturnResult(sqlmock.NewResult(0, 0))
 	}
+}
+
+// expectNoDeletedTeams expects the lookup of the shared teams that go with the
+// user, and finds none.
+func expectNoDeletedTeams(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery(`FROM teams WHERE owner_id = \$1 AND NOT is_personal`).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "organization_id"}))
 }
 
 // TestAdminRepository_DeleteUserIfUnblocked_DeletesWhenClear covers the allowed
@@ -1020,12 +1027,13 @@ func TestAdminRepository_DeleteUserIfUnblocked_DeletesWhenClear(t *testing.T) {
 			WithArgs("u1").
 			WillReturnResult(sqlmock.NewResult(0, 2))
 	}
+	expectNoDeletedTeams(mock)
 	mock.ExpectExec(`DELETE FROM users WHERE id = \$1`).
 		WithArgs("u1").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()
 
-	blockers, found, err := repo.DeleteUserIfUnblocked(context.Background(), "u1")
+	blockers, found, err := repo.DeleteUserIfUnblocked(context.Background(), "u1", nil)
 	require.NoError(t, err)
 	assert.True(t, found)
 	assert.Empty(t, blockers)
@@ -1047,11 +1055,12 @@ func TestAdminRepository_DeleteUserIfUnblocked_UnknownUser(t *testing.T) {
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
 	expectNoOwnedOrganization(mock)
 	expectAdminUserUnlockEvents(mock)
+	expectNoDeletedTeams(mock)
 	mock.ExpectExec(`DELETE FROM users`).WithArgs("gone").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectRollback()
 
-	blockers, found, err := repo.DeleteUserIfUnblocked(context.Background(), "gone")
+	blockers, found, err := repo.DeleteUserIfUnblocked(context.Background(), "gone", nil)
 	require.NoError(t, err)
 	assert.False(t, found)
 	assert.Empty(t, blockers)
@@ -1096,6 +1105,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
 					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
 				expectNoOwnedOrganization(m)
 				expectAdminUserUnlockEvents(m)
+				expectNoDeletedTeams(m)
 				m.ExpectExec(`DELETE FROM users`).WillReturnError(errors.New("boom"))
 				m.ExpectRollback()
 			},
@@ -1114,6 +1124,20 @@ func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
 			},
 		},
 		{
+			name: "looking up the user's teams fails",
+			setup: func(m sqlmock.Sqlmock) {
+				m.ExpectBegin()
+				m.ExpectQuery(`FROM teams t`).
+					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
+				expectNoOwnedOrganization(m)
+				for range 3 {
+					m.ExpectExec(`INSERT INTO resource_lock_events`).WillReturnResult(sqlmock.NewResult(0, 0))
+				}
+				m.ExpectQuery(`FROM teams WHERE owner_id`).WillReturnError(errors.New("boom"))
+				m.ExpectRollback()
+			},
+		},
+		{
 			name: "commit fails",
 			setup: func(m sqlmock.Sqlmock) {
 				m.ExpectBegin()
@@ -1121,6 +1145,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
 					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
 				expectNoOwnedOrganization(m)
 				expectAdminUserUnlockEvents(m)
+				expectNoDeletedTeams(m)
 				m.ExpectExec(`DELETE FROM users`).WillReturnResult(sqlmock.NewResult(0, 1))
 				m.ExpectCommit().WillReturnError(errors.New("serialization failure"))
 			},
@@ -1137,7 +1162,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
 			}()
 
 			tc.setup(mock)
-			_, _, err := repo.DeleteUserIfUnblocked(context.Background(), "u1")
+			_, _, err := repo.DeleteUserIfUnblocked(context.Background(), "u1", nil)
 			require.Error(t, err)
 		})
 	}

@@ -753,7 +753,7 @@ var adminDeleteTxOptions = &sql.TxOptions{Isolation: sql.LevelSerializable}
 //   - (nil, false, nil)      — no such user (the caller maps this to 404)
 //   - ErrOnlyOrganizationOwner — refused; an organization would lose its owner
 func (r *AdminRepository) DeleteUserIfUnblocked(
-	ctx context.Context, id string,
+	ctx context.Context, id string, teamDeleted *models.AuditEvent,
 ) ([]models.AdminDeleteBlocker, bool, error) {
 	tx, err := r.db.BeginTx(ctx, adminDeleteTxOptions)
 	if err != nil {
@@ -779,6 +779,9 @@ func (r *AdminRepository) DeleteUserIfUnblocked(
 	}
 
 	if err = recordUnlocksForDeletedUser(ctx, tx, id); err != nil {
+		return nil, false, err
+	}
+	if err = recordTeamsOfDeletedUser(ctx, tx, id, teamDeleted); err != nil {
 		return nil, false, err
 	}
 
@@ -836,6 +839,60 @@ func recordUnlocksForDeletedUser(ctx context.Context, tx *sql.Tx, userID string)
 		}
 	}
 	return nil
+}
+
+// adminUserDeletedTeamsSQL lists the shared teams that a user's deletion
+// cascades to. The blocker check has already refused those with other members.
+const adminUserDeletedTeamsSQL = `
+	SELECT id, name, organization_id FROM teams WHERE owner_id = $1 AND NOT is_personal ORDER BY name, id`
+
+// recordTeamsOfDeletedUser stores one audit event per shared team that goes
+// with the user, on the transaction that is about to delete the account. The
+// event also keeps the team's other events in its organization's log, which
+// shows those of a deleted team only when it proves that the team was shared.
+func recordTeamsOfDeletedUser(ctx context.Context, tx *sql.Tx, userID string, prepared *models.AuditEvent) error {
+	teams, err := scanDeletedTeams(ctx, tx, userID)
+	if err != nil || len(teams) == 0 {
+		return err
+	}
+	if prepared == nil {
+		return errors.New("deleting a user's teams needs their audit event")
+	}
+	for _, team := range teams {
+		event := *prepared
+		event.OrganizationID = &team.OrganizationID
+		event.TeamID, event.TeamName = &team.ID, &team.Name
+		event.ResourceID, event.ResourceName = &team.ID, &team.Name
+		if err := insertAuditEvent(ctx, tx, &event); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func scanDeletedTeams(ctx context.Context, tx *sql.Tx, userID string) ([]models.Team, error) {
+	rows, err := tx.QueryContext(ctx, adminUserDeletedTeamsSQL, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query the teams of a deleted user: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Error("Failed to close deleted team rows", "error", closeErr)
+		}
+	}()
+
+	var teams []models.Team
+	for rows.Next() {
+		var team models.Team
+		if scanErr := rows.Scan(&team.ID, &team.Name, &team.OrganizationID); scanErr != nil {
+			return nil, fmt.Errorf("failed to scan a team of a deleted user: %w", scanErr)
+		}
+		teams = append(teams, team)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to iterate the teams of a deleted user: %w", err)
+	}
+	return teams, nil
 }
 
 // scanDeleteBlockers runs the blocker query on the supplied executor.

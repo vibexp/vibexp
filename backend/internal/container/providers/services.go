@@ -1399,10 +1399,12 @@ func ProvideAdminService(
 	allowlist services.AccessAllowlistResolver,
 	teams repositories.TeamRepository,
 	members repositories.TeamMemberRepository,
+	recorder audit.Recorder,
 ) services.AdminServiceInterface {
 	return services.NewAdminService(adminRepo, userRepo, eventManager, freshness,
 		services.WithAdminAccessAllowlist(allowlist),
-		services.WithAdminTeamAssignment(teams, members))
+		services.WithAdminTeamAssignment(teams, members),
+		services.WithAdminAuditRecorder(recorder))
 }
 
 // AdminAccountServiceDeps groups the dependencies of ProvideAdminAccountService.

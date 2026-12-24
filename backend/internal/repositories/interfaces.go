@@ -2106,8 +2106,11 @@ type AdminRepository interface {
 	// writes one unlock event with no actor to the lock history for each, in
 	// the same transaction. Locked resources the user created go with the
 	// account, as every other resource of theirs does.
+	// teamDeleted is the audit event stored, in the same transaction, for each
+	// shared team that goes with the user; the repository fills in the team and
+	// its organization. Private workspaces get none.
 	DeleteUserIfUnblocked(
-		ctx context.Context, id string,
+		ctx context.Context, id string, teamDeleted *models.AuditEvent,
 	) ([]models.AdminDeleteBlocker, bool, error)
 
 	// UserExists reports whether a user with that id exists.

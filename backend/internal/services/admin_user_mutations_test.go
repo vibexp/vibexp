@@ -60,7 +60,7 @@ func TestDeleteUser_Success(t *testing.T) {
 	repo := repomocks.NewMockAdminRepository(t)
 	repo.On("GetUserDetail", mock.Anything, deleteTarget).
 		Return(deleteTargetDetail("target@example.com"), nil)
-	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget).Return(nil, true, nil)
+	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).Return(nil, true, nil)
 
 	email, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 		context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
@@ -70,6 +70,43 @@ func TestDeleteUser_Success(t *testing.T) {
 	// The email must come back so the caller can name the account in its audit
 	// row — after the delete there is no row left to read it from.
 	assert.Equal(t, "target@example.com", email)
+}
+
+// The repository gets the event it stores for each shared team that goes with
+// the user.
+func TestDeleteUser_PassesTheTeamsAuditEvent(t *testing.T) {
+	repo := repomocks.NewMockAdminRepository(t)
+	repo.On("GetUserDetail", mock.Anything, deleteTarget).
+		Return(deleteTargetDetail("target@example.com"), nil)
+	var event *models.AuditEvent
+	repo.EXPECT().DeleteUserIfUnblocked(mock.Anything, deleteTarget, mock.Anything).
+		Run(func(_ context.Context, _ string, teamDeleted *models.AuditEvent) { event = teamDeleted }).
+		Return(nil, true, nil)
+
+	_, _, err := newReadOnlyAdminService(repo).DeleteUser(
+		context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
+	)
+
+	require.NoError(t, err)
+	require.NotNil(t, event)
+	assert.Equal(t, models.AuditOpTeamDeleted, event.Operation)
+	assert.Equal(t, deleteActingAdmin, *event.ActorUserID)
+	assert.JSONEq(t, `{"owner_id":"`+deleteTarget+`","reason":"owner_deleted"}`, string(event.Metadata))
+}
+
+// Without the event nothing is deleted: the strict mock has no expectation for
+// the delete.
+func TestDeleteUser_FailsWithoutTheTeamsAuditEvent(t *testing.T) {
+	repo := repomocks.NewMockAdminRepository(t)
+	repo.On("GetUserDetail", mock.Anything, deleteTarget).
+		Return(deleteTargetDetail("target@example.com"), nil)
+	auditDown := errors.New("audit down")
+	svc := NewAdminService(repo, nil, nil, nil, WithAdminAuditRecorder(&auditEvents{prepareErr: auditDown}))
+
+	_, deleted, err := svc.DeleteUser(context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins)
+
+	require.ErrorIs(t, err, auditDown)
+	assert.False(t, deleted)
 }
 
 // TestDeleteUser_LockoutGuardsNeverReachTheRepository is the load-bearing test
@@ -136,7 +173,7 @@ func TestDeleteUser_BlockedByOwnedSharedTeams(t *testing.T) {
 	repo := repomocks.NewMockAdminRepository(t)
 	repo.On("GetUserDetail", mock.Anything, deleteTarget).
 		Return(deleteTargetDetail("target@example.com"), nil)
-	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget).Return(blockers, true, nil)
+	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).Return(blockers, true, nil)
 
 	email, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 		context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
@@ -157,7 +194,7 @@ func TestDeleteUser_OnlyOrganizationOwner(t *testing.T) {
 	repo := repomocks.NewMockAdminRepository(t)
 	repo.On("GetUserDetail", mock.Anything, deleteTarget).
 		Return(deleteTargetDetail("target@example.com"), nil)
-	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget).
+	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).
 		Return(nil, false, repositories.ErrOnlyOrganizationOwner)
 
 	_, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
@@ -174,7 +211,7 @@ func TestDeleteUser_UnverifiedRootAddressIsNotProtected(t *testing.T) {
 	repo := repomocks.NewMockAdminRepository(t)
 	repo.On("GetUserDetail", mock.Anything, deleteTarget).
 		Return(deleteTargetDetail("root@example.com"), nil)
-	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget).Return(nil, true, nil)
+	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).Return(nil, true, nil)
 
 	email, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 		context.Background(), deleteActingAdmin, deleteTarget, rootAdminPredicate(),
@@ -202,7 +239,7 @@ func TestDeleteUser_UnknownTarget(t *testing.T) {
 		repo := repomocks.NewMockAdminRepository(t)
 		repo.On("GetUserDetail", mock.Anything, deleteTarget).
 			Return(deleteTargetDetail("t@example.com"), nil)
-		repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget).Return(nil, false, nil)
+		repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).Return(nil, false, nil)
 
 		_, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 			context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
@@ -245,7 +282,7 @@ func TestDeleteUser_RepositoryErrors(t *testing.T) {
 		repo := repomocks.NewMockAdminRepository(t)
 		repo.On("GetUserDetail", mock.Anything, deleteTarget).
 			Return(deleteTargetDetail("t@example.com"), nil)
-		repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget).
+		repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).
 			Return(nil, false, errors.New("serialization failure"))
 
 		_, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
