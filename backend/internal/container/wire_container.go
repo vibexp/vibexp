@@ -117,6 +117,7 @@ type WireContainer struct {
 	organizationService           services.OrganizationServiceInterface
 	organizationMemberService     services.OrganizationMemberServiceInterface
 	organizationInvitationService services.OrganizationInvitationServiceInterface
+	teamOverridePolicyService     services.TeamOverridePolicyServiceInterface
 	teamService                   services.TeamServiceInterface
 	teamInvitationService         *services.TeamInvitationService
 	projectService                services.ProjectServiceInterface
@@ -692,6 +693,12 @@ func (c *WireContainer) OrganizationMemberService() services.OrganizationMemberS
 // OrganizationInvitationService returns the service behind organization invitations
 func (c *WireContainer) OrganizationInvitationService() services.OrganizationInvitationServiceInterface {
 	return c.organizationInvitationService
+}
+
+// TeamOverridePolicyService returns the service behind an organization's team
+// override policy
+func (c *WireContainer) TeamOverridePolicyService() services.TeamOverridePolicyServiceInterface {
+	return c.teamOverridePolicyService
 }
 
 func (c *WireContainer) TeamService() services.TeamServiceInterface {

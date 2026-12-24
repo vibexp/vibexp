@@ -10155,6 +10155,132 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       tags:
         - Organizations
+  /api/v1/organizations/{organization_id}/settings/overrides:
+    get:
+      summary: Get the team override policy
+      description: |
+        Returns, per setting group, whether the organization's teams may override
+        the organization's settings. Requires `org.settings.update`: owners and
+        admins of the organization.
+      operationId: getOrganizationTeamOverridePolicy
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The team override policy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationTeamOverridePolicy'
+        '400':
+          description: Invalid organization id
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not change the organization's settings
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, or the caller is not a member of it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+    put:
+      summary: Replace the team override policy
+      description: |
+        Replaces the whole policy. Requires `org.settings.update`. Every group is
+        required: a body that leaves one out, or names a field that is not a
+        group, is rejected and nothing is stored.
+
+        Turning a group off takes effect at once. The teams' own settings for
+        that group stay stored and apply again when the group is turned back on.
+        A team that then tries to change them gets `403` with the code
+        `TEAM_OVERRIDE_NOT_ALLOWED`.
+      operationId: updateOrganizationTeamOverridePolicy
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationTeamOverridePolicy'
+      responses:
+        '200':
+          description: The stored team override policy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationTeamOverridePolicy'
+        '400':
+          description: Invalid organization id, or a body with a missing or an unknown field
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not change the organization's settings
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, or the caller is not a member of it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
   /api/v1/teams/{id}/members/{userId}/role:
     patch:
       summary: Change a team member's role
@@ -30699,6 +30825,52 @@ components:
           items:
             type: string
             format: email
+    OrganizationTeamOverridePolicy:
+      type: object
+      description: |
+        Per setting group, whether the teams of the organization may override the
+        organization's settings. `true` lets a team keep and change its own
+        settings for that group; `false` makes the organization's settings apply
+        to every team, and team settings that already exist are ignored, not
+        deleted.
+
+        Both the response and the request body of the policy: there is no partial
+        update, so a request names every group.
+
+        The embedding provider has no entry. It is always set by the organization.
+      additionalProperties: false
+      required:
+        - model_providers
+        - search
+        - ai_summary
+        - email
+        - github
+        - freshness
+      properties:
+        model_providers:
+          type: boolean
+          description: Model (LLM) providers.
+          example: true
+        search:
+          type: boolean
+          description: The search ranking profile.
+          example: true
+        ai_summary:
+          type: boolean
+          description: The AI summary of search results.
+          example: false
+        email:
+          type: boolean
+          description: The email provider.
+          example: false
+        github:
+          type: boolean
+          description: The GitHub App.
+          example: false
+        freshness:
+          type: boolean
+          description: Freshness settings and rules.
+          example: true
     Team:
       type: object
       description: A team (workspace) in the system. `role`, `permissions` and `member_count` are computed at read time for the requesting user.
@@ -35877,6 +36049,7 @@ components:
         - organization.member.restored
         - organization.workspace.transferred
         - organization.workspace.purged
+        - organization.settings.updated
         - instance.settings.updated
         - instance.user.purged
         - admin.user.created

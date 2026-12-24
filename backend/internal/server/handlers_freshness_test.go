@@ -480,27 +480,27 @@ func TestFreshnessHandlers_InvalidUUIDIsBadRequest(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "rule_id must be a valid UUID")
 }
 
-// freshnessBodyProblem is a pure function; exercise its ordering directly.
+// completeBodyProblem is a pure function; exercise its ordering directly.
 func TestFreshnessBodyProblem(t *testing.T) {
 	required := []string{"a", "b"}
 
 	t.Run("unknown fields are reported before missing ones", func(t *testing.T) {
 		fields := map[string]json.RawMessage{"a": []byte(`1`), "z": []byte(`1`)}
-		assert.Equal(t, "unknown field(s): z", freshnessBodyProblem(fields, required))
+		assert.Equal(t, "unknown field(s): z", completeBodyProblem(fields, required))
 	})
 
 	t.Run("unknown fields are sorted for a stable message", func(t *testing.T) {
 		fields := map[string]json.RawMessage{"a": []byte(`1`), "b": []byte(`1`), "z": []byte(`1`), "y": []byte(`1`)}
-		assert.Equal(t, "unknown field(s): y, z", freshnessBodyProblem(fields, required))
+		assert.Equal(t, "unknown field(s): y, z", completeBodyProblem(fields, required))
 	})
 
 	t.Run("missing fields keep the declared order", func(t *testing.T) {
 		assert.Equal(t, "missing required field(s): a, b",
-			freshnessBodyProblem(map[string]json.RawMessage{}, required))
+			completeBodyProblem(map[string]json.RawMessage{}, required))
 	})
 
 	t.Run("a complete body has no problem", func(t *testing.T) {
 		fields := map[string]json.RawMessage{"a": []byte(`1`), "b": []byte(`1`)}
-		assert.Empty(t, freshnessBodyProblem(fields, required))
+		assert.Empty(t, completeBodyProblem(fields, required))
 	})
 }

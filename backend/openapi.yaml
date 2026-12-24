@@ -803,6 +803,8 @@ components:
       $ref: "./schemas/organizations.yaml#/CreateOrganizationInvitationsRequest"
     CreateOrganizationInvitationsResponse:
       $ref: "./schemas/organizations.yaml#/CreateOrganizationInvitationsResponse"
+    OrganizationTeamOverridePolicy:
+      $ref: "./schemas/organizations.yaml#/OrganizationTeamOverridePolicy"
     Team:
       $ref: "./schemas/teams.yaml#/Team"
     CreateTeamRequest:
@@ -1628,6 +1630,8 @@ paths:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-invitations-invitation_id"
   /api/v1/organizations/{organization_id}/invitations/{invitation_id}/resend:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-invitations-invitation_id-resend"
+  /api/v1/organizations/{organization_id}/settings/overrides:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-overrides"
   /api/v1/teams/{id}/members/{userId}/role:
     $ref: "./paths/teams.yaml#/api-v1-teams-id-members-userId-role"
   /api/v1/teams/{id}/transfer-ownership:

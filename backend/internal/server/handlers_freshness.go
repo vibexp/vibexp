@@ -1,15 +1,11 @@
 package server
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -371,68 +367,11 @@ var (
 	freshnessSettingsBodyFields = []string{"interval_seconds", "reversibility_enabled"}
 )
 
-// freshnessBodyProblem reports why a complete-replacement body is unacceptable:
-// unknown fields first, then missing ones. Pure, so it is directly testable.
-func freshnessBodyProblem(fields map[string]json.RawMessage, required []string) string {
-	unknown := make([]string, 0)
-	for name := range fields {
-		if !slices.Contains(required, name) {
-			unknown = append(unknown, name)
-		}
-	}
-	if len(unknown) > 0 {
-		slices.Sort(unknown)
-		return "unknown field(s): " + strings.Join(unknown, ", ")
-	}
-
-	missing := make([]string, 0)
-	for _, name := range required {
-		if _, ok := fields[name]; !ok {
-			missing = append(missing, name)
-		}
-	}
-	if len(missing) > 0 {
-		return "missing required field(s): " + strings.Join(missing, ", ")
-	}
-	return ""
-}
-
 // requireCompleteFreshnessBody rejects a PUT body that omits a required field
-// or carries an unknown one.
-//
-// The spec declares `additionalProperties: false` and marks every field
-// required, but oapi-codegen enforces NEITHER — a mistyped key would silently
-// zero-value that dimension of a complete replacement, turning a typo into a
-// policy change. This middleware is what actually enforces the contract, and
-// only for PUT: POST /rules is a create with documented optional fields.
+// or carries an unknown one (requireCompleteBody). Only for PUT: POST /rules is
+// a create with documented optional fields.
 func (s *Server) requireCompleteFreshnessBody(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		required, ok := freshnessRequiredBodyFields(r)
-		if !ok {
-			next.ServeHTTP(w, r)
-			return
-		}
-
-		raw, err := io.ReadAll(r.Body)
-		if err != nil {
-			apierrors.WriteJSONError(w, r, apierrors.NewBadRequestError(freshnessMsgBodyRequired))
-			return
-		}
-		// Restore the body for the generated binder, which reads it again.
-		r.Body = io.NopCloser(bytes.NewReader(raw))
-
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &fields); err != nil {
-			// Malformed JSON is the binder's error to report, with its wording.
-			next.ServeHTTP(w, r)
-			return
-		}
-		if problem := freshnessBodyProblem(fields, required); problem != "" {
-			apierrors.WriteJSONError(w, r, apierrors.NewBadRequestError(problem))
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+	return requireCompleteBody(freshnessRequiredBodyFields)(next)
 }
 
 // freshnessRequiredBodyFields returns the field set a request must carry in

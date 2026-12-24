@@ -2719,6 +2719,7 @@ AdminAuditOperation:
     - organization.member.restored
     - organization.workspace.transferred
     - organization.workspace.purged
+    - organization.settings.updated
     - instance.settings.updated
     - instance.user.purged
     - admin.user.created
