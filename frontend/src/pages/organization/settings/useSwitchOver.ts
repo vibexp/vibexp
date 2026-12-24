@@ -73,6 +73,7 @@ export function useSwitchOver(organizationId: string) {
     latest.current++
     setOver(next)
     setError(null)
+    setStopped(false)
     setReads(count => count + 1)
   }
 

@@ -179,28 +179,44 @@ describe('EmbeddingSwitchOverCard', () => {
     expect(service.getSwitchOver).toHaveBeenCalledTimes(3)
   })
 
-  it.each([403, 404])('stops refreshing after a %d', async status => {
-    service.getSwitchOver
-      .mockResolvedValueOnce(
-        switchOver([switchTeam({ status: 'running', can_start: false })])
+  it.each([403, 404])(
+    'stops refreshing after a %d, until a start works',
+    async status => {
+      service.getSwitchOver
+        .mockResolvedValueOnce(
+          switchOver([
+            switchTeam({ status: 'running', can_start: false }),
+            switchTeam({ team_id: 'team-2', name: 'Sales' }),
+          ])
+        )
+        .mockRejectedValue(
+          new ApiError({
+            type: 'about:blank',
+            title: 'gone',
+            status,
+            detail: 'gone',
+            code: 'GONE',
+            request_id: 'r',
+            timestamp: '2026-12-01T00:00:00Z',
+          })
+        )
+      await renderCard()
+      await flush(SWITCH_POLL_INTERVAL_MS)
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+      await flush(SWITCH_POLL_INTERVAL_MS * 3)
+      expect(service.getSwitchOver).toHaveBeenCalledTimes(2)
+
+      // A start that works shows the answer was not final after all.
+      service.startSwitchOver.mockResolvedValue(
+        switchOver([switchTeam({ status: 'pending', can_start: false })])
       )
-      .mockRejectedValue(
-        new ApiError({
-          type: 'about:blank',
-          title: 'gone',
-          status,
-          detail: 'gone',
-          code: 'GONE',
-          request_id: 'r',
-          timestamp: '2026-12-01T00:00:00Z',
-        })
-      )
-    await renderCard()
-    await flush(SWITCH_POLL_INTERVAL_MS)
-    expect(screen.getByRole('alert')).toBeInTheDocument()
-    await flush(SWITCH_POLL_INTERVAL_MS * 3)
-    expect(service.getSwitchOver).toHaveBeenCalledTimes(2)
-  })
+      fireEvent.click(screen.getByRole('button', { name: 'Switch: Sales' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+      await flush()
+      await flush(SWITCH_POLL_INTERVAL_MS)
+      expect(service.getSwitchOver).toHaveBeenCalledTimes(3)
+    }
+  )
 
   it('keeps the started state when an older read answers late', async () => {
     let answer: (over: EmbeddingSwitchOver) => void = () => undefined

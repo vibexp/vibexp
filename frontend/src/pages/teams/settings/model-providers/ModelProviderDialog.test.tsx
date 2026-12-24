@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { MockedFunction } from 'vitest'
 
@@ -238,7 +238,10 @@ describe('ModelProviderDialog', () => {
 
   it('validates when the model changes on edit', async () => {
     const user = userEvent.setup()
-    mockedValidate.mockResolvedValue({ is_valid: true, message: 'ok' })
+    mockedValidate.mockResolvedValue({
+      is_valid: false,
+      message: 'unauthorized',
+    })
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     render(
       <ModelProviderDialog
@@ -256,12 +259,13 @@ describe('ModelProviderDialog', () => {
     await user.type(model, 'gpt-4o')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
-    // The probe cannot use the stored key, so it has to be entered again.
+    // The probe runs without the stored key; only its failure asks for it.
     expect(
-      await screen.findByText('Enter the API key again to test the change')
+      await screen.findByText(/The test runs without the stored key/)
     ).toBeInTheDocument()
-    expect(mockedValidate).not.toHaveBeenCalled()
+    expect(onSubmit).not.toHaveBeenCalled()
 
+    mockedValidate.mockResolvedValue({ is_valid: true, message: 'ok' })
     await user.type(
       screen.getByPlaceholderText('Leave blank to keep current key'),
       'sk-again'
@@ -275,6 +279,66 @@ describe('ModelProviderDialog', () => {
       )
     })
     expect(onSubmit).toHaveBeenCalled()
+  })
+
+  it('asks for the key before testing a new endpoint, and lists its models without the removed one', async () => {
+    const user = userEvent.setup()
+    mockedListModels.mockResolvedValue({ supported: true, models: [] })
+    render(
+      <ModelProviderDialog
+        api={api}
+        open
+        onOpenChange={vi.fn()}
+        submitting={false}
+        provider={existingProvider}
+        onSubmit={vi.fn()}
+      />
+    )
+    const baseUrl = screen.getByPlaceholderText('https://api.openai.com/v1')
+    await user.clear(baseUrl)
+    await user.type(baseUrl, 'http://localhost:11434/v1')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(
+      await screen.findByText('Enter the API key for the new endpoint')
+    ).toBeInTheDocument()
+    expect(mockedValidate).not.toHaveBeenCalled()
+
+    await user.click(screen.getByLabelText('Remove the stored key'))
+    await user.click(screen.getByRole('button', { name: 'Load models' }))
+    expect(mockedListModels).toHaveBeenCalledWith('team-1', {
+      provider_type: 'openai_compatible',
+      base_url: 'http://localhost:11434/v1',
+    })
+  })
+
+  it('saves nothing when it is closed during the test, and stays open during a save', async () => {
+    const user = userEvent.setup()
+    let answer: (result: { is_valid: boolean; message: string }) => void = () =>
+      undefined
+    mockedValidate.mockReturnValue(
+      new Promise(resolve => {
+        answer = resolve
+      })
+    )
+    const onSubmit = vi.fn()
+    const onOpenChange = vi.fn()
+    const props = { api, open: true, onOpenChange, onSubmit }
+    const { rerender } = render(
+      <ModelProviderDialog {...props} submitting={false} />
+    )
+    await fillValidForm(user)
+    await user.click(screen.getByRole('button', { name: 'Add provider' }))
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+    await act(async () => {
+      answer({ is_valid: true, message: 'ok' })
+      await Promise.resolve()
+    })
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    rerender(<ModelProviderDialog {...props} submitting />)
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledOnce()
   })
 
   it('moves to an endpoint without a key by removing the stored one', async () => {

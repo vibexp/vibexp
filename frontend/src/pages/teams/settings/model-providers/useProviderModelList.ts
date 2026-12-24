@@ -53,6 +53,8 @@ interface Options {
   providerType: string
   baseUrl: string
   apiKey: string | undefined
+  /** The stored key is being removed, so the listing goes without any key. */
+  removeApiKey: boolean
 }
 
 /**
@@ -70,6 +72,7 @@ export function useProviderModelList({
   providerType,
   baseUrl,
   apiKey,
+  removeApiKey,
 }: Options) {
   const [stored, setStored] = useState<Stored>({
     generation: 0,
@@ -87,8 +90,13 @@ export function useProviderModelList({
   }
 
   const trimmedBaseUrl = baseUrl.trim()
-  const trimmedApiKey = apiKey?.trim() ?? ''
-  const key = JSON.stringify([providerType, trimmedBaseUrl, trimmedApiKey])
+  const trimmedApiKey = removeApiKey ? '' : (apiKey?.trim() ?? '')
+  const key = JSON.stringify([
+    providerType,
+    trimmedBaseUrl,
+    trimmedApiKey,
+    removeApiKey,
+  ])
   const state = stored.key === key ? stored.value : IDLE
   const canLoad =
     state.status !== 'loading' && z.url().safeParse(trimmedBaseUrl).success
@@ -101,7 +109,7 @@ export function useProviderModelList({
       base_url: trimmedBaseUrl,
     }
     if (trimmedApiKey !== '') request.api_key = trimmedApiKey
-    if (provider) request.provider_id = provider.id
+    if (provider && !removeApiKey) request.provider_id = provider.id
 
     const { generation } = stored
     setStored({ generation, key, value: { status: 'loading' } })

@@ -172,6 +172,16 @@ const EMPTY_VALUES: ModelProviderFormValues = {
   is_default: false,
 }
 
+function endpointChanged(
+  values: ModelProviderFormValues,
+  provider: ModelProviderResponse
+): boolean {
+  return (
+    values.base_url.trim() !== (provider.base_url ?? '') ||
+    values.provider_type !== provider.provider_type
+  )
+}
+
 interface Props {
   api: Pick<ModelProviderApi, 'validate' | 'listModels'>
   open: boolean
@@ -220,9 +230,9 @@ export function ModelProviderDialog({
     )
   }, [open, provider, form])
 
-  const [providerType, baseUrl, apiKey] = useWatch({
+  const [providerType, baseUrl, apiKey, removeApiKey] = useWatch({
     control: form.control,
-    name: ['provider_type', 'base_url', 'api_key'],
+    name: ['provider_type', 'base_url', 'api_key', 'remove_api_key'],
   })
   const modelList = useProviderModelList({
     open,
@@ -231,6 +241,7 @@ export function ModelProviderDialog({
     providerType,
     baseUrl,
     apiKey,
+    removeApiKey,
   })
 
   // identityChanged is true when an edit changes the model, base URL, or
@@ -240,8 +251,11 @@ export function ModelProviderDialog({
   const identityChanged = (values: ModelProviderFormValues) =>
     !!provider &&
     (values.model.trim() !== provider.model ||
-      values.base_url.trim() !== (provider.base_url ?? '') ||
-      values.provider_type !== provider.provider_type)
+      endpointChanged(values, provider))
+
+  const askForKey = (message: string) => {
+    form.setError('api_key', { message }, { shouldFocus: true })
+  }
 
   const handleSubmit = form.handleSubmit(async values => {
     const baseUrl = values.base_url.trim()
@@ -252,14 +266,12 @@ export function ModelProviderDialog({
     // backend is caught before it is stored. Always validate on create and
     // whenever an edit changes the provider identity; block submit on failure.
     if (!provider || identityChanged(values)) {
-      // The probe never uses the stored key, and the server keeps it only for
-      // the endpoint it was entered for.
-      if (provider?.has_api_key && apiKey === '' && !values.remove_api_key) {
-        form.setError(
-          'api_key',
-          { message: 'Enter the API key again to test the change' },
-          { shouldFocus: true }
-        )
+      // The server keeps a stored key only for the endpoint it was entered for,
+      // and the probe never uses it.
+      const keyLeftOut =
+        !!provider?.has_api_key && apiKey === '' && !values.remove_api_key
+      if (keyLeftOut && endpointChanged(values, provider)) {
+        askForKey('Enter the API key for the new endpoint')
         return
       }
       const works = await test(() =>
@@ -270,7 +282,14 @@ export function ModelProviderDialog({
           api_key: apiKey === '' ? undefined : apiKey,
         })
       )
-      if (!works) return
+      if (!works) {
+        if (keyLeftOut) {
+          askForKey(
+            'The test runs without the stored key. Enter it again if the provider needs one.'
+          )
+        }
+        return
+      }
     }
 
     await onSubmit({
