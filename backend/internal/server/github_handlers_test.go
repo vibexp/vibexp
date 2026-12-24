@@ -428,6 +428,26 @@ func TestHandleGitHubImportProject_SuccessNewProject_RecordsActivity(t *testing.
 	assert.Equal(t, githubTestTeamID, recorded.metadata["team_id"])
 }
 
+func TestHandleGitHubImportProject_WithoutProjectCreate(t *testing.T) {
+	container, trackingSvc := newGitHubTestContainer(t)
+	srv := createGitHubTestServer(container)
+	container.gitHubAppService.On("ImportProjectFromRepository",
+		mock.Anything, githubTestUserID, githubTestTeamID, int64(42),
+	).Return(nil, false, services.ErrPermissionDenied)
+
+	req := makeGitHubPOSTAuthRequest(
+		"/api/v1/"+githubTestTeamID+"/integrations/github/repositories/42/import-project", nil)
+	req = addGitHubChiParams(req, map[string]string{"team_id": githubTestTeamID, "repo_id": "42"})
+	rr := httptest.NewRecorder()
+
+	srv.handleGitHubImportProject(rr, req)
+
+	assert.Equal(t, http.StatusForbidden, rr.Code)
+	assert.Contains(t, rr.Body.String(), "Only team owners and admins can create projects")
+	specconformance.AssertConformsToSpec(t, req, rr)
+	assert.Empty(t, trackingSvc.recordedActivities)
+}
+
 func TestHandleGitHubImportProject_ExistingProject_NoActivityRecorded(t *testing.T) {
 	container, trackingSvc := newGitHubTestContainer(t)
 	srv := createGitHubTestServer(container)

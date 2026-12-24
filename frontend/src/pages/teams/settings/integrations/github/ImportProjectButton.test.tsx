@@ -10,6 +10,10 @@ vi.mock('@/contexts/TeamContext', () => ({
   useTeam: () => mockUseTeam(),
 }))
 
+vi.mock('@/contexts/useAuth', () => ({
+  useAuth: () => ({ user: { id: 'u-1' } }),
+}))
+
 vi.mock('@/hooks/useErrorHandler', () => ({
   useErrorHandler: () => ({ handleError: vi.fn() }),
 }))
@@ -53,6 +57,17 @@ const baseRepository: GitHubRepository = {
   owner: { login: 'octocat', type: 'User' },
 }
 
+function mockTeamWith(permissions: string[]) {
+  const team = { id: 'team-1', name: 'Test Team', permissions }
+  mockUseTeam.mockReturnValue({
+    currentTeam: team,
+    teams: [team],
+    isLoading: false,
+    setCurrentTeam: vi.fn(),
+    refreshTeams: vi.fn() as () => Promise<void>,
+  })
+}
+
 function renderButton(repository: GitHubRepository) {
   return render(
     <MemoryRouter>
@@ -64,13 +79,7 @@ function renderButton(repository: GitHubRepository) {
 describe('ImportProjectButton', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockUseTeam.mockReturnValue({
-      currentTeam: { id: 'team-1', name: 'Test Team' },
-      teams: [{ id: 'team-1', name: 'Test Team' }],
-      isLoading: false,
-      setCurrentTeam: vi.fn(),
-      refreshTeams: vi.fn() as () => Promise<void>,
-    })
+    mockTeamWith(['project.create'])
   })
 
   it('renders "View Project" link to the project page when imported_project_slug is set', () => {
@@ -93,6 +102,24 @@ describe('ImportProjectButton', () => {
     expect(
       screen.queryByRole('link', { name: /view project/i })
     ).not.toBeInTheDocument()
+  })
+
+  it('offers no import to a user who may not create projects', () => {
+    mockTeamWith(['resource.create'])
+    renderButton(baseRepository)
+
+    expect(
+      screen.queryByRole('button', { name: /import as project/i })
+    ).not.toBeInTheDocument()
+  })
+
+  it('still links a user who may not create projects to an imported one', () => {
+    mockTeamWith(['resource.create'])
+    renderButton({ ...baseRepository, imported_project_slug: 'abc' })
+
+    expect(
+      screen.getByRole('link', { name: /view project/i })
+    ).toBeInTheDocument()
   })
 
   it('flips to "View Project" using the returned slug after a same-session successful import', async () => {

@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { useTeam } from '@/contexts/TeamContext'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { usePermissions } from '@/hooks/usePermissions'
 import { toast } from '@/lib/toast'
 import type { GitHubRepository } from '@/services/githubIntegrationService'
 import { githubIntegrationService } from '@/services/githubIntegrationService'
@@ -19,6 +20,7 @@ export function ImportProjectButton({
   repository,
 }: Readonly<ImportProjectButtonProps>) {
   const { currentTeam } = useTeam()
+  const { can } = usePermissions()
   const { handleError } = useErrorHandler()
   const [isLoading, setIsLoading] = useState(false)
   const [showModal, setShowModal] = useState(false)
@@ -68,6 +70,8 @@ export function ImportProjectButton({
       </Button>
     )
   }
+
+  if (!can('project.create')) return null
 
   return (
     <>
