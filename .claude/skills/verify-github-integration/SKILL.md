@@ -6,8 +6,9 @@ description: End-to-end verification of the GitHub App integration against a loc
 # Verify GitHub integration (blueprints)
 
 Run the live verification that closed epic #334 against a local backend and a
-real GitHub App. Everything is driven through the public REST API — no browser
-is required, including the App-to-team connection.
+real GitHub App. Creating and
+installing the App need a browser; everything else goes through the public REST
+API.
 
 Work through the phases in order. Report a per-phase pass/fail summary at the
 end; on any failure, include the failing assertion and the relevant backend log
@@ -109,22 +110,28 @@ cloudflared tunnel --no-autoupdate --url http://127.0.0.1:28790
 
 From the public address check that `GET /` and
 `POST /api/v1/auth/dev/login` are 404. Then set the App's webhook URL to the
-tunnel's origin plus the path of `webhook_url`, and its secret.
+tunnel's origin plus the path of `webhook_url`, set its secret, and turn on
+*Active*: the prefilled form leaves it off, and GitHub then sends nothing.
 
 - The `ping` GitHub sends on saving is answered 200.
-- Suspend, unsuspend and uninstall the App on GitHub; `GET {base}/status` follows
-  each within seconds.
+- Suspend and unsuspend the App on GitHub; `GET {base}/status` follows each within
+  seconds. Uninstall it only after the last phase, because that removes the
+  connection the later steps use; `installed` is then false.
 - `GET /app/hook/deliveries` with the App JWT lists what GitHub sent and the
   answer; `POST /app/hook/deliveries/{id}/attempts` sends one again.
 
 ### Organization App and overrides
 
+- Use a team created for this: the `default_team_id` from Phase 1 is a private
+  workspace, which never gets the organization's App (`installed: false`).
 - A team without its own App has `source: "organization"` in its status and lists
   only the repositories selected for the organization's App. Importing a
-  repository that was not selected is a 404.
+  private repository that was not selected is a 404. (GitHub lets an App read any
+  public repository.)
 - A team with its own App uses it (`source: "team"`) while `github` is true in
-  `/api/v1/organizations/{organization_id}/settings/overrides`. After a `PUT`
-  with `github: false` it uses the organization's, and changing its own is
+  `/api/v1/organizations/{organization_id}/settings/overrides`. To
+  change it, `GET` the policy, edit `github` and `PUT` the whole object back; a
+  partial body is refused. With `github: false` the team uses the organization's, and changing its own is
   403 `TEAM_OVERRIDE_NOT_ALLOWED`. With `true` it uses its own again.
 
 ### Secrets
