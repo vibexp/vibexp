@@ -94,6 +94,33 @@ func listSwitchTeams(
 	return teams, nil
 }
 
+// getTeamSwitchOverSQL decides "switched" as listSwitchTeamsSQL does.
+const getTeamSwitchOverSQL = `
+	SELECT p.model,
+		COALESCE(t.organization_embedding_provider_id = p.id, false)
+			AND NOT EXISTS (SELECT 1 FROM embedding_providers own WHERE own.team_id = t.id),
+		COALESCE(s.status, $2), COALESCE(s.embedded_count, 0)
+	FROM teams t
+	JOIN embedding_providers p ON p.organization_id = t.organization_id
+	LEFT JOIN embedding_switches s ON s.team_id = t.id AND s.provider_id = p.id
+	WHERE t.id = $1`
+
+// GetForTeam implements repositories.EmbeddingSwitchRepository.
+func (r *EmbeddingSwitchRepository) GetForTeam(
+	ctx context.Context, teamID string,
+) (*models.TeamEmbeddingSwitchOver, error) {
+	var over models.TeamEmbeddingSwitchOver
+	err := r.db.QueryRowContext(ctx, getTeamSwitchOverSQL, teamID, models.EmbeddingSwitchNotStarted).
+		Scan(&over.Model, &over.Switched, &over.Status, &over.EmbeddedCount)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get the team's embedding switch: %w", err)
+	}
+	return &over, nil
+}
+
 // Start implements repositories.EmbeddingSwitchRepository. It locks the
 // organization and its teams, so the provider cannot change and no team can
 // be deleted between the choice of the teams and their switches.

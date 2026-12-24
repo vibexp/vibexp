@@ -217,6 +217,7 @@ var operationSurfaces = map[string]Surface{
 	"GET /api/v1/{team_id}/settings/model-providers/{id}":                 SurfaceManagement,
 	"PUT /api/v1/{team_id}/settings/model-providers/{id}":                 SurfaceManagement,
 	"DELETE /api/v1/{team_id}/settings/model-providers/{id}":              SurfaceManagement,
+	"GET /api/v1/{team_id}/settings/overrides":                            SurfaceManagement,
 	"GET /api/v1/{team_id}/settings/search":                               SurfaceManagement,
 	"PUT /api/v1/{team_id}/settings/search":                               SurfaceManagement,
 	"DELETE /api/v1/{team_id}/settings/search":                            SurfaceManagement,

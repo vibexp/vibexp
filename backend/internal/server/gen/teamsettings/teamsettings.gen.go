@@ -160,6 +160,36 @@ type ErrorResponse struct {
 	ValidationErrors *[]ValidationError `json:"validation_errors,omitempty"`
 }
 
+// OrganizationTeamOverridePolicy Per setting group, whether the teams of the organization may override the
+// organization's settings. `true` lets a team keep and change its own
+// settings for that group; `false` makes the organization's settings apply
+// to every team, and team settings that already exist are ignored, not
+// deleted.
+//
+// Both the response and the request body of the policy: there is no partial
+// update, so a request names every group.
+//
+// The embedding provider has no entry. It is always set by the organization.
+type OrganizationTeamOverridePolicy struct {
+	// AiSummary The AI summary of search results.
+	AiSummary bool `json:"ai_summary"`
+
+	// Email The email provider.
+	Email bool `json:"email"`
+
+	// Freshness Freshness settings and rules.
+	Freshness bool `json:"freshness"`
+
+	// Github The GitHub App.
+	Github bool `json:"github"`
+
+	// ModelProviders Model (LLM) providers.
+	ModelProviders bool `json:"model_providers"`
+
+	// Search The search ranking profile.
+	Search bool `json:"search"`
+}
+
 // TeamAISummarySettings The AI summary settings in effect for a team, with enough context for a client to render the whole settings surface from this one response: the effective values, where they came from, the instance defaults to preview a reset against, and whether the team can currently use AI summaries at all. `max_top_n` and `max_output_tokens_ceiling` are deprecated and report the hard code limits.
 type TeamAISummarySettings struct {
 	// Available Whether the team has at least one model provider it can use, its own or one of its organization's (existence, not health) — AI summaries cannot run without one regardless of `enabled`.
@@ -399,6 +429,9 @@ type ServerInterface interface {
 	// List the team's settings audit log
 	// (GET /api/v1/{team_id}/settings/audit)
 	ListTeamSettingsAudit(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID, params ListTeamSettingsAuditParams)
+	// Get which settings the team may override
+	// (GET /api/v1/{team_id}/settings/overrides)
+	GetTeamOverridePolicy(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID)
 	// Reset the team's search ranking settings to the inherited ones
 	// (DELETE /api/v1/{team_id}/settings/search)
 	ResetTeamSearchSettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID)
@@ -435,6 +468,12 @@ func (_ Unimplemented) UpdateTeamAISummarySettings(w http.ResponseWriter, r *htt
 // List the team's settings audit log
 // (GET /api/v1/{team_id}/settings/audit)
 func (_ Unimplemented) ListTeamSettingsAudit(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID, params ListTeamSettingsAuditParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get which settings the team may override
+// (GET /api/v1/{team_id}/settings/overrides)
+func (_ Unimplemented) GetTeamOverridePolicy(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -621,6 +660,40 @@ func (siw *ServerInterfaceWrapper) ListTeamSettingsAudit(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListTeamSettingsAudit(w, r, teamId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTeamOverridePolicy operation middleware
+func (siw *ServerInterfaceWrapper) GetTeamOverridePolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "team_id" -------------
+	var teamId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "team_id", chi.URLParam(r, "team_id"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTeamOverridePolicy(w, r, teamId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -856,6 +929,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/{team_id}/settings/audit", wrapper.ListTeamSettingsAudit)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/{team_id}/settings/overrides", wrapper.GetTeamOverridePolicy)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/{team_id}/settings/search", wrapper.ResetTeamSearchSettings)
@@ -1178,6 +1254,84 @@ func (response ListTeamSettingsAudit500ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type GetTeamOverridePolicyRequestObject struct {
+	TeamId openapi_types.UUID `json:"team_id"`
+}
+
+type GetTeamOverridePolicyResponseObject interface {
+	VisitGetTeamOverridePolicyResponse(w http.ResponseWriter) error
+}
+
+type GetTeamOverridePolicy200JSONResponse OrganizationTeamOverridePolicy
+
+func (response GetTeamOverridePolicy200JSONResponse) VisitGetTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTeamOverridePolicy400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetTeamOverridePolicy400ApplicationProblemPlusJSONResponse) VisitGetTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTeamOverridePolicy401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetTeamOverridePolicy401ApplicationProblemPlusJSONResponse) VisitGetTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTeamOverridePolicy403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetTeamOverridePolicy403ApplicationProblemPlusJSONResponse) VisitGetTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTeamOverridePolicy500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetTeamOverridePolicy500ApplicationProblemPlusJSONResponse) VisitGetTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResetTeamSearchSettingsRequestObject struct {
 	TeamId openapi_types.UUID `json:"team_id"`
 }
@@ -1421,6 +1575,9 @@ type StrictServerInterface interface {
 	// List the team's settings audit log
 	// (GET /api/v1/{team_id}/settings/audit)
 	ListTeamSettingsAudit(ctx context.Context, request ListTeamSettingsAuditRequestObject) (ListTeamSettingsAuditResponseObject, error)
+	// Get which settings the team may override
+	// (GET /api/v1/{team_id}/settings/overrides)
+	GetTeamOverridePolicy(ctx context.Context, request GetTeamOverridePolicyRequestObject) (GetTeamOverridePolicyResponseObject, error)
 	// Reset the team's search ranking settings to the inherited ones
 	// (DELETE /api/v1/{team_id}/settings/search)
 	ResetTeamSearchSettings(ctx context.Context, request ResetTeamSearchSettingsRequestObject) (ResetTeamSearchSettingsResponseObject, error)
@@ -1566,6 +1723,32 @@ func (sh *strictHandler) ListTeamSettingsAudit(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListTeamSettingsAuditResponseObject); ok {
 		if err := validResponse.VisitListTeamSettingsAuditResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTeamOverridePolicy operation middleware
+func (sh *strictHandler) GetTeamOverridePolicy(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
+	var request GetTeamOverridePolicyRequestObject
+
+	request.TeamId = teamId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetTeamOverridePolicy(ctx, request.(GetTeamOverridePolicyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTeamOverridePolicy")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTeamOverridePolicyResponseObject); ok {
+		if err := validResponse.VisitGetTeamOverridePolicyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

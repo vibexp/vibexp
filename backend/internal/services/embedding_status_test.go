@@ -15,6 +15,10 @@ import (
 	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 )
 
+var testSwitchOver = &models.TeamEmbeddingSwitchOver{
+	Model: "org-model", Status: models.EmbeddingSwitchRunning, EmbeddedCount: 4,
+}
+
 func newStatusService(t *testing.T) (
 	*EmbeddingStatusService,
 	*repomocks.MockEmbeddingProviderRepository,
@@ -23,7 +27,9 @@ func newStatusService(t *testing.T) (
 	t.Helper()
 	providerRepo := repomocks.NewMockEmbeddingProviderRepository(t)
 	coverageRepo := repomocks.NewMockEmbeddingBackfillRepository(t)
-	svc := NewEmbeddingStatusService(providerRepo, coverageRepo, slog.New(slog.DiscardHandler))
+	switches := repomocks.NewMockEmbeddingSwitchRepository(t)
+	switches.EXPECT().GetForTeam(mock.Anything, "team-1").Return(testSwitchOver, nil).Maybe()
+	svc := NewEmbeddingStatusService(providerRepo, coverageRepo, switches, slog.New(slog.DiscardHandler))
 	return svc, providerRepo, coverageRepo
 }
 
@@ -46,6 +52,7 @@ func TestGetCoverage_ActiveProvider_DerivesPendingAndPercent(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.True(t, resp.HasActiveProvider)
+	assert.Equal(t, testSwitchOver, resp.SwitchOver)
 	require.NotNil(t, resp.ActiveModel)
 	assert.Equal(t, "text-embedding-3-small", *resp.ActiveModel)
 	require.Len(t, resp.Coverage, 3)
@@ -111,6 +118,20 @@ func TestGetCoverage_CountError_Propagates(t *testing.T) {
 	_, err := svc.GetCoverage(context.Background(), "team-1")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "count embedding coverage")
+}
+
+func TestGetCoverage_SwitchOverError_Propagates(t *testing.T) {
+	providerRepo := repomocks.NewMockEmbeddingProviderRepository(t)
+	coverageRepo := repomocks.NewMockEmbeddingBackfillRepository(t)
+	switches := repomocks.NewMockEmbeddingSwitchRepository(t)
+	providerRepo.EXPECT().GetActiveProvider(mock.Anything, "team-1").
+		Return(nil, repositories.ErrNoActiveEmbeddingProvider)
+	coverageRepo.EXPECT().CountCoverage(mock.Anything, "", "team-1").Return(nil, nil)
+	switches.EXPECT().GetForTeam(mock.Anything, "team-1").Return(nil, assert.AnError)
+
+	_, err := NewEmbeddingStatusService(providerRepo, coverageRepo, switches, slog.New(slog.DiscardHandler)).
+		GetCoverage(context.Background(), "team-1")
+	assert.ErrorIs(t, err, assert.AnError)
 }
 
 func TestEmbeddedPercent(t *testing.T) {

@@ -335,7 +335,8 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	adminRepository := providers.ProvideAdminRepository(db)
 	adminServiceInterface := providers.ProvideAdminService(adminRepository, userRepository, eventManager, freshnessServiceInterface, accessAllowlistResolver, teamRepository, teamMemberRepository)
 	embeddingBackfillRepository := providers.ProvideEmbeddingBackfillRepository(db)
-	embeddingCoverageGetter := providers.ProvideEmbeddingStatusService(embeddingProviderRepository, embeddingBackfillRepository, logger)
+	embeddingSwitchRepository := providers.ProvideEmbeddingSwitchRepository(db)
+	embeddingCoverageGetter := providers.ProvideEmbeddingStatusService(embeddingProviderRepository, embeddingBackfillRepository, embeddingSwitchRepository, logger)
 	embeddingBackfiller := providers.ProvideEmbeddingBackfillService(embeddingBackfillRepository, eventManager, promptServiceInterface, embeddingCoverageGetter, logger)
 	userPreferencesServiceInterface := providers.ProvideUserPreferencesService(userPreferencesRepository)
 	organizationServiceInterface := providers.ProvideOrganizationService(organizationRepository)
@@ -554,7 +555,6 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	instanceAuthSettingsServiceInterface := providers.ProvideInstanceAuthSettingsService(instanceAuthSettingsServiceDeps)
 	emailSender := providers.ProvideEmailSender(cfg)
 	embeddingJobRepository := providers.ProvideEmbeddingJobRepository(db)
-	embeddingSwitchRepository := providers.ProvideEmbeddingSwitchRepository(db)
 	embeddingSwitchDeps := providers.ProvideEmbeddingSwitchDeps(embeddingSwitchRepository, embeddingBackfillRepository, embeddingProviderServiceInterface, promptServiceInterface, recorder, logger)
 	embeddingProcessor := providers.ProvideEmbeddingProcessor(embeddingProviderServiceInterface, embeddingServiceInterface, embeddingJobRepository, embeddingSwitchDeps, cfg, logger)
 	eventListenerDeps := providers.EventListenerDeps{

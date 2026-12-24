@@ -413,6 +413,37 @@ EmbeddingCoverageItem:
     - pending
     - embedded_percent
 
+TeamEmbeddingSwitchOver:
+  type: object
+  description: >-
+    Where a team stands in moving onto its organization's embedding provider.
+    Until it is switched, it searches with the model it had, or by keyword.
+  properties:
+    model:
+      type: string
+      description: The embedding model of the organization's provider
+      example: "text-embedding-3-small"
+    is_switched:
+      type: boolean
+      description: Whether the team searches with the organization's provider
+      example: false
+    status:
+      type: string
+      enum: [not_started, pending, running, done, failed]
+      description: >-
+        The last switch of the team. A team without documents uses the provider
+        from the start, so it can be switched and `not_started`.
+      example: running
+    embedded_count:
+      type: integer
+      description: Documents the last switch has embedded so far
+      example: 42
+  required:
+    - model
+    - is_switched
+    - status
+    - embedded_count
+
 EmbeddingCoverageResponse:
   type: object
   description: >-
@@ -438,10 +469,18 @@ EmbeddingCoverageResponse:
       description: One entry per embeddable entity type, in a stable order.
       items:
         $ref: '../openapi.yaml#/components/schemas/EmbeddingCoverageItem'
+    switch_over:
+      allOf:
+        - $ref: '../openapi.yaml#/components/schemas/TeamEmbeddingSwitchOver'
+      nullable: true
+      description: >-
+        The team's move onto its organization's embedding provider, or null when
+        the organization has none.
   required:
     - has_active_provider
     - active_model
     - coverage
+    - switch_over
 
 ClearEmbeddingsResponse:
   type: object

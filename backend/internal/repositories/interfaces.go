@@ -3995,6 +3995,9 @@ type EmbeddingSwitchRepository interface {
 	// ListTeams returns every team of the provider's organization, private
 	// workspaces included, by name.
 	ListTeams(ctx context.Context, provider *models.EmbeddingProvider) ([]models.EmbeddingSwitchTeam, error)
+	// GetForTeam returns where one team stands, nil when its organization has no
+	// embedding provider or the team does not exist.
+	GetForTeam(ctx context.Context, teamID string) (*models.TeamEmbeddingSwitchOver, error)
 	// Start queues the startable teams among teamIDs, or all of them when it is
 	// nil, and returns them with the provider they move to.
 	// ErrOrganizationNotFound, ErrEmbeddingProviderNotFound, or ErrTeamNotFound

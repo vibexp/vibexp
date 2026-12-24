@@ -32,4 +32,6 @@ type EmbeddingCoverageResponse struct {
 	HasActiveProvider bool                             `json:"has_active_provider"`
 	ActiveModel       *string                          `json:"active_model"`
 	Coverage          JSONArray[EmbeddingCoverageItem] `json:"coverage"`
+	// SwitchOver is nil when the team's organization has no embedding provider.
+	SwitchOver *TeamEmbeddingSwitchOver `json:"switch_over"`
 }
