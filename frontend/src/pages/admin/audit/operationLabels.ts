@@ -159,6 +159,10 @@ export const AUDIT_OPERATIONS: Record<AuditOperation, AuditOperationInfo> = {
     label: 'Workspace purged',
     group: 'organization',
   },
+  'organization.settings.updated': {
+    label: 'Organization settings changed',
+    group: 'organization',
+  },
   'instance.settings.updated': {
     label: 'Instance settings updated',
     group: 'instance',
