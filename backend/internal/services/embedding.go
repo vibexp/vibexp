@@ -114,6 +114,9 @@ type EmbeddingServiceInterface interface {
 	GetEmbeddingsByEntity(userID, entityType, entityID string) ([]models.Embedding, error)
 	FindSimilar(userID, entityType string, vector []float32, limit int) ([]models.EmbeddingSimilarity, error)
 	DeleteEmbeddingsByEntity(entityType, entityID string) error
+	// DeleteOtherModelEmbeddings deletes the entity's embeddings of every model
+	// but keepModelID; an empty keepModelID deletes all.
+	DeleteOtherModelEmbeddings(ctx context.Context, entityType, entityID, keepModelID string) error
 	// ResolveEntityTeam validates the entity exists and returns its team id, so the
 	// embedding worker can pick that team's provider before embedding.
 	ResolveEntityTeam(ctx context.Context, userID, entityType, entityID string) (string, error)
@@ -388,6 +391,13 @@ func (s *EmbeddingService) SaveModelEmbeddingChunks(
 		return err
 	}
 	return s.replaceForModel(ctx, embeddings, userID, entityType, entityID, modelID, onlyIfMissing)
+}
+
+// DeleteOtherModelEmbeddings implements EmbeddingServiceInterface.
+func (s *EmbeddingService) DeleteOtherModelEmbeddings(
+	ctx context.Context, entityType, entityID, keepModelID string,
+) error {
+	return s.repo.DeleteOtherModels(ctx, entityType, entityID, keepModelID)
 }
 
 // chunkEmbeddings validates the entity and its chunks and returns the rows to

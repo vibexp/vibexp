@@ -127,9 +127,9 @@ func (r *EmbeddingSwitchRepository) Start(
 	return provider, started, nil
 }
 
-// startableTeams keeps the startable teams among teamIDs, or among all when
-// teamIDs is nil. A private workspace is never named by a caller, so an id of
-// one is as unknown as any other.
+// startableTeams keeps the teams a start does something for, among teamIDs or
+// among all when teamIDs is nil. A private workspace is never named by a
+// caller, so an id of one is as unknown as any other.
 func startableTeams(teams []models.EmbeddingSwitchTeam, teamIDs []string) ([]models.EmbeddingSwitchTeam, error) {
 	wanted := make(map[string]bool, len(teamIDs))
 	for _, id := range teamIDs {
@@ -141,7 +141,7 @@ func startableTeams(teams []models.EmbeddingSwitchTeam, teamIDs []string) ([]mod
 		if named {
 			delete(wanted, teams[i].TeamID)
 		}
-		if (teamIDs == nil || named) && teams[i].Startable() {
+		if (teamIDs == nil && teams[i].Startable()) || (named && teams[i].StartableByName()) {
 			started = append(started, teams[i])
 		}
 	}
@@ -192,9 +192,9 @@ func (r *EmbeddingSwitchRepository) Claim(
 					WHERE r.organization_id = s.organization_id AND r.status = 'running'))
 			ORDER BY (s.status = 'running') DESC, s.requested_at, s.team_id
 			LIMIT 1 FOR UPDATE SKIP LOCKED)
-		RETURNING team_id, organization_id, provider_id, model_id,
+		RETURNING team_id, organization_id, provider_id, model_id, embedded_count,
 			(SELECT is_personal FROM teams WHERE id = team_id)`,
-		workerID, lease.Seconds()).Scan(&s.TeamID, &s.OrganizationID, &s.ProviderID, &s.ModelID, &s.IsPersonal)
+		workerID, lease.Seconds()).Scan(&s.TeamID, &s.OrganizationID, &s.ProviderID, &s.ModelID, &s.Embedded, &s.IsPersonal)
 	if errors.Is(err, sql.ErrNoRows) || uniqueViolation(err) != nil {
 		return nil, nil
 	}
@@ -253,6 +253,11 @@ func (r *EmbeddingSwitchRepository) Complete(
 		}
 		if err != nil {
 			return err
+		}
+		// Before the switch, like a deletion of the team does, so that the two
+		// cannot deadlock.
+		if _, err = tx.ExecContext(ctx, `SELECT 1 FROM teams WHERE id = $1 FOR UPDATE`, claimed.TeamID); err != nil {
+			return fmt.Errorf("failed to lock the team to switch: %w", err)
 		}
 		result, err := tx.ExecContext(ctx, `
 			UPDATE embedding_switches s SET status = 'done', finished_at = now(),

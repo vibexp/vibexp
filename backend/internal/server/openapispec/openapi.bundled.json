@@ -15534,7 +15534,7 @@
     "/api/v1/organizations/{organization_id}/settings/embedding-provider/switch-over": {
       "get": {
         "summary": "Preview and progress of moving teams onto the embedding provider",
-        "description": "Where each team of the organization stands with respect to the\norganization's embedding provider. Requires `org.settings.update`.\n\nBefore a start it is the preview: `missing_count` documents of a team are\nstill to be embedded, and a team that is not switched and misses none only\nhas to be pointed at the provider. After a start it is the progress; poll it\nwhile a team is `pending` or `running`.\n\nPrivate workspaces are only counted, never named.\n",
+        "description": "Where each team of the organization stands with respect to the\norganization's embedding provider. Requires `org.settings.update`.\n\nBefore a start it is the preview: `missing_count` documents of a team are\nstill to be embedded, and a team that is not switched and misses none only\nhas to be pointed at the provider. After a start it is the progress; poll it\nevery five seconds or slower while a team is `pending` or `running`.\n\nPrivate workspaces are only counted, never named.\n",
         "operationId": "getOrganizationEmbeddingSwitchOver",
         "security": [
           {
@@ -15614,7 +15614,7 @@
       },
       "post": {
         "summary": "Move teams onto the embedding provider",
-        "description": "Queues the switch of the given teams, or, when `team_ids` is null, of every\nteam and private workspace that still has something to do. Requires\n`org.settings.update`. Call it again to retry a failed team.\n\nThe teams of an organization are switched one at a time in the background. A\nteam keeps searching with its previous setup until everything is embedded.\nThen it searches with the organization's provider, and its own provider is\ndeleted. A failed team keeps its previous setup.\n\nTeams under way, and switched teams that miss no embedding, are left alone.\nChanging the provider's model or deleting the provider cancels all switches.\n",
+        "description": "Queues the switch of the given teams, or, when `team_ids` is null, of every\nteam and private workspace that still has something to do. Requires\n`org.settings.update`. Call it again to retry a failed team.\n\nThe teams of an organization are switched one at a time in the background. A\nteam keeps searching with its previous setup until everything is embedded.\nThen it searches with the organization's provider, and its own provider is\ndeleted. A failed team keeps its previous setup.\n\nTeams under way, and switched teams that miss no embedding, are left alone. So\nare, when `team_ids` is null, switched teams that only miss skipped documents.\nChanging the provider's model or deleting the provider cancels all switches.\n",
         "operationId": "startOrganizationEmbeddingSwitchOver",
         "security": [
           {
@@ -47190,7 +47190,7 @@
           },
           "can_start": {
             "type": "boolean",
-            "description": "Whether a start would do something for the team"
+            "description": "Whether a start that names the team would do something. Skipped documents are tried again then, but not by a start of all teams."
           },
           "document_count": {
             "type": "integer",
@@ -47206,7 +47206,7 @@
           },
           "skipped_count": {
             "type": "integer",
-            "description": "Documents whose content the provider rejected in the last switch"
+            "description": "Documents the last switch left out, because the provider rejected their content or they are empty"
           }
         },
         "required": [

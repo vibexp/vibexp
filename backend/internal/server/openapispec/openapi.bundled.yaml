@@ -10356,7 +10356,7 @@ paths:
         Before a start it is the preview: `missing_count` documents of a team are
         still to be embedded, and a team that is not switched and misses none only
         has to be pointed at the provider. After a start it is the progress; poll it
-        while a team is `pending` or `running`.
+        every five seconds or slower while a team is `pending` or `running`.
 
         Private workspaces are only counted, never named.
       operationId: getOrganizationEmbeddingSwitchOver
@@ -10416,7 +10416,8 @@ paths:
         Then it searches with the organization's provider, and its own provider is
         deleted. A failed team keeps its previous setup.
 
-        Teams under way, and switched teams that miss no embedding, are left alone.
+        Teams under way, and switched teams that miss no embedding, are left alone. So
+        are, when `team_ids` is null, switched teams that only miss skipped documents.
         Changing the provider's model or deleting the provider cancels all switches.
       operationId: startOrganizationEmbeddingSwitchOver
       security:
@@ -33104,7 +33105,7 @@ components:
           description: 'Set when `status` is `failed`. `provider_rejected`: the provider refused the requests, for example because of the API key or the model. `provider_unavailable`: it could not be reached, or did not return usable embeddings.'
         can_start:
           type: boolean
-          description: Whether a start would do something for the team
+          description: Whether a start that names the team would do something. Skipped documents are tried again then, but not by a start of all teams.
         document_count:
           type: integer
           description: Documents that semantic search can cover
@@ -33116,7 +33117,7 @@ components:
           description: Documents the last switch has embedded so far
         skipped_count:
           type: integer
-          description: Documents whose content the provider rejected in the last switch
+          description: Documents the last switch left out, because the provider rejected their content or they are empty
       required:
         - team_id
         - name

@@ -125,6 +125,10 @@ func (s *recordingEmbeddingService) FindSimilar(_, _ string, _ []float32, _ int)
 }
 func (s *recordingEmbeddingService) DeleteEmbeddingsByEntity(_, _ string) error { return nil }
 
+func (s *recordingEmbeddingService) DeleteOtherModelEmbeddings(context.Context, string, string, string) error {
+	return nil
+}
+
 // syncBuffer is a concurrency-safe io.Writer for capturing log output.
 type syncBuffer struct {
 	mu  sync.Mutex

@@ -1740,6 +1740,9 @@ type EmbeddingRepository interface {
 		ctx context.Context, teamID, entityType, entityID string, limit int,
 	) ([]models.SimilarResource, error)
 	DeleteByEntity(ctx context.Context, entityType, entityID string) error
+	// DeleteOtherModels deletes the entity's vectors of every model but
+	// keepModelID; an empty keepModelID deletes all.
+	DeleteOtherModels(ctx context.Context, entityType, entityID, keepModelID string) error
 	// ReplaceForModel makes chunks the entity's only vectors of modelID and
 	// leaves those of other models alone. With onlyIfMissing it writes nothing
 	// when the entity has any, and returns false.
@@ -3866,6 +3869,9 @@ type InstanceSettingsAuditRepository interface {
 // rather than a boot-time sweep, and attempts is incremented at claim time so a
 // job whose worker keeps dying is still bounded.
 type EmbeddingJobRepository interface {
+	// Extend renews the lease of a claimed job. It returns false when workerID no
+	// longer holds it, for example because newer text was enqueued.
+	Extend(ctx context.Context, id, workerID string, lease time.Duration) (bool, error)
 	// Enqueue durably records one unit of embedding work and returns the stored
 	// row. A re-enqueue of an entity that already has an OUTSTANDING job
 	// (pending or claimed) coalesces onto that row and refreshes its payload,

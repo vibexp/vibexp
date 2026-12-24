@@ -198,11 +198,9 @@ func embeddableInput(event events.Event) (embeddingInput, bool) {
 func (p *EmbeddingGenerationProcessor) resolveInput(
 	ctx context.Context, input embeddingInput,
 ) (string, *ResolvedEmbeddingProvider, error) {
-	teamID, err := p.embeddingService.ResolveEntityTeam(ctx, input.userID, input.entityType, input.entityID)
+	teamID, err := p.resolveTeam(ctx, input)
 	if err != nil {
-		return "", nil, fmt.Errorf(
-			"failed to resolve team for %s %s: %w", input.entityType, input.entityID, err,
-		)
+		return "", nil, err
 	}
 
 	resolved, err := p.resolver.ResolveActiveProvider(ctx, teamID)
@@ -221,6 +219,14 @@ func (p *EmbeddingGenerationProcessor) resolveInput(
 	}
 
 	return teamID, resolved, nil
+}
+
+func (p *EmbeddingGenerationProcessor) resolveTeam(ctx context.Context, input embeddingInput) (string, error) {
+	teamID, err := p.embeddingService.ResolveEntityTeam(ctx, input.userID, input.entityType, input.entityID)
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve team for %s %s: %w", input.entityType, input.entityID, err)
+	}
+	return teamID, nil
 }
 
 // generateAndSave chunks the input, embeds it with the team's resolved provider,

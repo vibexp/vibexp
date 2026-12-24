@@ -117,6 +117,10 @@ func (f *fakeEmbeddingService) FindSimilar(_, _ string, _ []float32, _ int) ([]m
 }
 func (f *fakeEmbeddingService) DeleteEmbeddingsByEntity(_, _ string) error { return nil }
 
+func (f *fakeEmbeddingService) DeleteOtherModelEmbeddings(context.Context, string, string, string) error {
+	return nil
+}
+
 func newProcessor(resolver ActiveEmbeddingProviderResolver, svc EmbeddingServiceInterface) *EmbeddingGenerationProcessor {
 	return NewEmbeddingGenerationProcessor(resolver, svc, slog.New(slog.DiscardHandler))
 }

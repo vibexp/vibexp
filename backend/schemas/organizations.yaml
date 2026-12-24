@@ -838,7 +838,9 @@ EmbeddingSwitchTeam:
         embeddings.
     can_start:
       type: boolean
-      description: Whether a start would do something for the team
+      description: >-
+        Whether a start that names the team would do something. Skipped documents
+        are tried again then, but not by a start of all teams.
     document_count:
       type: integer
       description: Documents that semantic search can cover
@@ -850,7 +852,7 @@ EmbeddingSwitchTeam:
       description: Documents the last switch has embedded so far
     skipped_count:
       type: integer
-      description: Documents whose content the provider rejected in the last switch
+      description: Documents the last switch left out, because the provider rejected their content or they are empty
   required:
     - team_id
     - name

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -36,7 +37,13 @@ type switchWorld struct {
 	// provider's answer.
 	embed func(model, text string) error
 
+	// beforeActive is called once, before the active provider is read; beforeList
+	// before every listing. Both without the lock.
+	beforeActive func()
+	beforeList   func()
+
 	claims   int
+	embedded int // stored by an earlier claim
 	personal bool
 	complete bool
 	failure  models.EmbeddingSwitchFailure
@@ -91,6 +98,10 @@ func (w *switchWorld) resolve(model string) *ResolvedEmbeddingProvider {
 }
 
 func (w *switchWorld) ResolveActiveProvider(context.Context, string) (*ResolvedEmbeddingProvider, error) {
+	if hook := w.beforeActive; hook != nil {
+		w.beforeActive = nil
+		hook()
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.resolve(w.active), nil
@@ -110,6 +121,17 @@ func (w *switchWorld) DeleteEmbeddingsByEntity(_, entityID string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	delete(w.vectors, entityID)
+	return nil
+}
+
+func (w *switchWorld) DeleteOtherModelEmbeddings(_ context.Context, _, entityID, keep string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for model := range w.vectors[entityID] {
+		if model != keep {
+			delete(w.vectors[entityID], model)
+		}
+	}
 	return nil
 }
 
@@ -141,6 +163,9 @@ func (w *switchWorld) SaveModelEmbeddingChunks(
 func (w *switchWorld) ListEntities(
 	_ context.Context, entityType, model, _ string, _ bool, limit, offset int,
 ) ([]models.BackfillEntity, error) {
+	if w.beforeList != nil {
+		w.beforeList()
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.listErr != nil {
@@ -188,7 +213,8 @@ func (w *switchWorld) Claim(context.Context, string, time.Duration) (*models.Emb
 	w.claims--
 	w.target = "new"
 	return &models.EmbeddingSwitch{
-		TeamID: "team", OrganizationID: "org", ProviderID: "provider-new", ModelID: "new", IsPersonal: w.personal,
+		TeamID: "team", OrganizationID: "org", ProviderID: "provider-new", ModelID: "new", Embedded: w.embedded,
+		IsPersonal: w.personal,
 	}, nil
 }
 
@@ -300,7 +326,6 @@ func TestEmbeddingSwitcher_SkipsWhatTheProviderRejects(t *testing.T) {
 	// More rejected items than a page holds, ahead of the good ones.
 	items := append(slices.Repeat([]string{"too long"}, embeddingSwitchPageSize+3), "good", " ", "good too")
 	w := newSwitchWorld(items...)
-	w.vectors["m000"]["new"] = "one is embedded, so the provider works"
 	w.embed = func(_, text string) error {
 		if text == "too long" {
 			return httpError(http.StatusUnprocessableEntity)
@@ -311,7 +336,55 @@ func TestEmbeddingSwitcher_SkipsWhatTheProviderRejects(t *testing.T) {
 	w.run(t)
 
 	assert.True(t, w.complete)
-	assert.Equal(t, models.EmbeddingSwitchCounts{Embedded: 2, Skipped: embeddingSwitchPageSize + 2}, w.counts)
+	assert.Equal(t, models.EmbeddingSwitchCounts{Embedded: 2, Skipped: embeddingSwitchPageSize + 4}, w.counts)
+}
+
+// A provider that starts to reject everything, with the status of a rejected
+// text, fails the switch however much it embedded before.
+func TestEmbeddingSwitcher_FailsWhenTheProviderStopsAccepting(t *testing.T) {
+	w := newSwitchWorld(numbered(embeddingSwitchPageSize * 3)...)
+	var requests atomic.Int32
+	w.embed = func(string, string) error {
+		if requests.Add(1) > 5 {
+			return httpError(http.StatusBadRequest)
+		}
+		return nil
+	}
+
+	w.run(t)
+
+	assert.False(t, w.complete)
+	assert.Equal(t, models.EmbeddingSwitchProviderRejected, w.failure)
+	assert.Equal(t, "old", w.active)
+	assert.Equal(t, "text 100", w.vectors["m100"]["old"], "the team keeps its search")
+}
+
+// Embeddings deleted while the switch runs are embedded before it completes.
+func TestEmbeddingSwitcher_LeavesNoGap(t *testing.T) {
+	w := newSwitchWorld("one", "two")
+	lists := 0
+	w.beforeList = func() {
+		if lists++; lists == 3 {
+			w.mu.Lock()
+			defer w.mu.Unlock()
+			delete(w.vectors["m000"], "new")
+		}
+	}
+	w.vectors["m000"]["new"] = "one"
+
+	w.run(t)
+
+	assert.True(t, w.complete)
+	assert.Equal(t, map[string]string{"new": "one"}, w.vectors["m000"])
+}
+
+func TestEmbeddingSwitcher_ResumesTheCount(t *testing.T) {
+	w := newSwitchWorld("one", "two")
+	w.embedded = 40
+
+	w.run(t)
+
+	assert.Equal(t, models.EmbeddingSwitchCounts{Embedded: 42}, w.counts)
 }
 
 func TestEmbeddingSwitcher_Fails(t *testing.T) {
@@ -453,7 +526,7 @@ func TestEmbeddingDispatcher_EditsAroundASwitch(t *testing.T) {
 		"no switch":              {"old", "", nil, map[string]string{"old": "edited"}},
 		"during a switch":        {"old", "new", nil, map[string]string{"old": "edited", "new": "edited"}},
 		"from keyword search":    {"", "new", nil, map[string]string{"new": "edited"}},
-		"without any provider":   {"", "", nil, nil},
+		"without any provider":   {"", "", nil, map[string]string{}},
 		"to the same model":      {"new", "new", nil, map[string]string{"new": "edited"}},
 		"a switch starts during": {"old", "", func(w *switchWorld) { w.target = "new" }, map[string]string{"old": "edited", "new": "edited"}},
 		"a switch ends during":   {"old", "new", func(w *switchWorld) { w.active, w.target = "new", "" }, map[string]string{"new": "edited"}},
@@ -500,6 +573,82 @@ func TestEmbeddingDispatcher_EditDuringASwitchFails(t *testing.T) {
 		return nil
 	}
 	queue = w.edit(t, "again")
+	assert.Equal(t, 1, queue.extended, "the second provider has a lease of its own")
 	assert.Equal(t, map[string]string{"old": "again"}, w.vectors["m000"], "no embedding of the older text remains")
 	assert.Equal(t, []string{"job"}, queue.released)
+}
+
+// A switch that completes between the reads of the two providers leaves the
+// edited item embedded.
+func TestEmbeddingDispatcher_EditWhileASwitchCompletes(t *testing.T) {
+	for _, active := range []string{"old", ""} {
+		for read := 1; read <= 4; read++ {
+			t.Run(fmt.Sprintf("from %q at read %d", active, read), func(t *testing.T) {
+				w := newSwitchWorld("before")
+				w.active, w.target = active, "new"
+				var arm func(left int) func()
+				arm = func(left int) func() {
+					return func() {
+						if left > 1 {
+							w.beforeActive = arm(left - 1)
+							return
+						}
+						_, err := w.Complete(t.Context(), &models.EmbeddingSwitch{ModelID: "new"}, "", w.counts)
+						assert.NoError(t, err)
+					}
+				}
+				w.beforeActive = arm(read)
+
+				queue := w.edit(t, "edited")
+
+				assert.Equal(t, "edited", w.vectors["m000"]["new"])
+				assert.Equal(t, []string{"job"}, queue.acked)
+			})
+		}
+	}
+}
+
+// An old provider that no longer works does not keep the new one from the edit.
+func TestEmbeddingDispatcher_EditWithABrokenOldProvider(t *testing.T) {
+	for _, target := range []string{"new", ""} {
+		for _, status := range []int{http.StatusUnauthorized, http.StatusBadGateway} {
+			t.Run(fmt.Sprintf("target %q, status %d", target, status), func(t *testing.T) {
+				w := newSwitchWorld("before")
+				w.target = target
+				w.vectors["m000"]["new"] = "before"
+				w.embed = func(model, _ string) error {
+					if model == "old" {
+						return httpError(status)
+					}
+					return nil
+				}
+
+				queue := w.edit(t, "edited")
+
+				want := map[string]string{"old": "before"}
+				if target != "" {
+					want["new"] = "edited"
+				}
+				assert.Equal(t, want, w.vectors["m000"], "no switch may find the older text under its model")
+				assert.Empty(t, queue.acked)
+			})
+		}
+	}
+}
+
+// Newer text that was enqueued meanwhile is left to its own job.
+func TestEmbeddingDispatcher_SupersededEditStops(t *testing.T) {
+	w := newSwitchWorld("before")
+	w.target = "new"
+	queue := newFakeQueue()
+	queue.superseded = true
+	d := w.dispatcher(&auditEvents{}, queue)
+	t.Cleanup(d.Stop)
+
+	d.runQueuedJob(&models.EmbeddingJob{
+		ID: "job", EntityType: "memory", EntityID: "m000", UserID: "user",
+		Payload: models.EmbeddingJobPayload{Body: "edited"},
+	})
+
+	assert.Equal(t, map[string]string{"old": "edited"}, w.vectors["m000"])
 }

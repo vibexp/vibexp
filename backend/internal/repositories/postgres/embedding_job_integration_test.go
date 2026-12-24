@@ -432,3 +432,26 @@ func TestIntegrationEmbeddingJob_ClaimUsesTheClaimableIndex(t *testing.T) {
 	assert.NotContains(t, plan.String(), "Sort  (",
 		"the claim query must walk the index in order, not sort the claimable set")
 }
+
+func TestIntegrationEmbeddingJob_ExtendHoldsTheClaim(t *testing.T) {
+	resetEmbeddingJobs(t)
+	repo := NewEmbeddingJobRepository(integrationDB)
+	ctx := context.Background()
+	job := enqueueEmbeddingJob(t, repo, newEmbeddingJob("memory", "m1", "text"))
+	claimed, err := repo.Claim(ctx, "worker-a", 1, time.Minute, 5)
+	require.NoError(t, err)
+	require.Len(t, claimed, 1)
+	expireLease(t, job.ID)
+
+	held, err := repo.Extend(ctx, job.ID, "worker-a", time.Minute)
+	require.NoError(t, err)
+	assert.True(t, held)
+	claimed, err = repo.Claim(ctx, "worker-b", 1, time.Minute, 5)
+	require.NoError(t, err)
+	assert.Empty(t, claimed)
+
+	enqueueEmbeddingJob(t, repo, newEmbeddingJob("memory", "m1", "newer"))
+	held, err = repo.Extend(ctx, job.ID, "worker-a", time.Minute)
+	require.NoError(t, err)
+	assert.False(t, held, "newer text takes the job away")
+}

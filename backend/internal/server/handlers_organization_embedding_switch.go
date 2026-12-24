@@ -109,7 +109,7 @@ func toGenEmbeddingSwitchTeam(team *models.EmbeddingSwitchTeam) (organizationsge
 	out := organizationsgen.EmbeddingSwitchTeam{
 		TeamId: teamID, Name: team.Name, IsSwitched: team.Switched, PreviousModel: team.LegacyModel,
 		Status:   organizationsgen.EmbeddingSwitchTeamStatus("not_started"),
-		CanStart: team.Startable(), DocumentCount: team.Documents, MissingCount: team.Missing,
+		CanStart: team.StartableByName(), DocumentCount: team.Documents, MissingCount: team.Missing,
 		EmbeddedCount: team.Counts.Embedded, SkippedCount: team.Counts.Skipped,
 	}
 	if team.Status != nil {

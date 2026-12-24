@@ -599,7 +599,7 @@ type EmbeddingSwitchOver struct {
 
 // EmbeddingSwitchTeam defines model for EmbeddingSwitchTeam.
 type EmbeddingSwitchTeam struct {
-	// CanStart Whether a start would do something for the team
+	// CanStart Whether a start that names the team would do something. Skipped documents are tried again then, but not by a start of all teams.
 	CanStart bool `json:"can_start"`
 
 	// DocumentCount Documents that semantic search can cover
@@ -621,7 +621,7 @@ type EmbeddingSwitchTeam struct {
 	// PreviousModel The model of the team's own provider, which it uses until it is switched; null when it has none
 	PreviousModel *string `json:"previous_model"`
 
-	// SkippedCount Documents whose content the provider rejected in the last switch
+	// SkippedCount Documents the last switch left out, because the provider rejected their content or they are empty
 	SkippedCount int `json:"skipped_count"`
 
 	// Status The last switch of the team. A team without documents uses the provider from the start, so it can be switched and `not_started`.

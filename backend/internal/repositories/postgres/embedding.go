@@ -193,6 +193,18 @@ func (r *EmbeddingRepository) DeleteByEntity(ctx context.Context, entityType, en
 	return nil
 }
 
+// DeleteOtherModels implements repositories.EmbeddingRepository.
+func (r *EmbeddingRepository) DeleteOtherModels(
+	ctx context.Context, entityType, entityID, keepModelID string,
+) error {
+	if _, err := r.db.ExecContext(ctx,
+		`DELETE FROM embeddings WHERE entity_type = $1 AND entity_id = $2 AND model_id <> $3`,
+		entityType, entityID, keepModelID); err != nil {
+		return fmt.Errorf("failed to delete embeddings of other models: %w", err)
+	}
+	return nil
+}
+
 // ReplaceForModel implements repositories.EmbeddingRepository. The advisory
 // lock makes writers of one entity and model take turns: without it a
 // background fill that found nothing could still insert its older text after an

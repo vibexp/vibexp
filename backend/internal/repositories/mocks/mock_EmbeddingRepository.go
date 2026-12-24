@@ -174,6 +174,55 @@ func (_c *MockEmbeddingRepository_DeleteByTeam_Call) RunAndReturn(run func(conte
 	return _c
 }
 
+// DeleteOtherModels provides a mock function with given fields: ctx, entityType, entityID, keepModelID
+func (_m *MockEmbeddingRepository) DeleteOtherModels(ctx context.Context, entityType string, entityID string, keepModelID string) error {
+	ret := _m.Called(ctx, entityType, entityID, keepModelID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteOtherModels")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) error); ok {
+		r0 = rf(ctx, entityType, entityID, keepModelID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockEmbeddingRepository_DeleteOtherModels_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteOtherModels'
+type MockEmbeddingRepository_DeleteOtherModels_Call struct {
+	*mock.Call
+}
+
+// DeleteOtherModels is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityType string
+//   - entityID string
+//   - keepModelID string
+func (_e *MockEmbeddingRepository_Expecter) DeleteOtherModels(ctx interface{}, entityType interface{}, entityID interface{}, keepModelID interface{}) *MockEmbeddingRepository_DeleteOtherModels_Call {
+	return &MockEmbeddingRepository_DeleteOtherModels_Call{Call: _e.mock.On("DeleteOtherModels", ctx, entityType, entityID, keepModelID)}
+}
+
+func (_c *MockEmbeddingRepository_DeleteOtherModels_Call) Run(run func(ctx context.Context, entityType string, entityID string, keepModelID string)) *MockEmbeddingRepository_DeleteOtherModels_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
+	})
+	return _c
+}
+
+func (_c *MockEmbeddingRepository_DeleteOtherModels_Call) Return(_a0 error) *MockEmbeddingRepository_DeleteOtherModels_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockEmbeddingRepository_DeleteOtherModels_Call) RunAndReturn(run func(context.Context, string, string, string) error) *MockEmbeddingRepository_DeleteOtherModels_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // FindSimilar provides a mock function with given fields: ctx, userID, entityType, vector, limit
 func (_m *MockEmbeddingRepository) FindSimilar(ctx context.Context, userID string, entityType string, vector []float32, limit int) ([]models.EmbeddingSimilarity, error) {
 	ret := _m.Called(ctx, userID, entityType, vector, limit)

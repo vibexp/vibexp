@@ -39,6 +39,9 @@ type fakeQueue struct {
 	failed    []string
 	lastError string
 	settled   chan string
+	extended  int
+	// superseded makes Extend report that newer text was enqueued.
+	superseded bool
 }
 
 func newFakeQueue() *fakeQueue {
@@ -81,6 +84,13 @@ func (q *fakeQueue) Claim(
 		job.ClaimedBy = &owner
 	}
 	return out, nil
+}
+
+func (q *fakeQueue) Extend(context.Context, string, string, time.Duration) (bool, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.extended++
+	return !q.superseded, nil
 }
 
 func (q *fakeQueue) Ack(_ context.Context, id, _ string) (bool, error) {

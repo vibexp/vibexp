@@ -30,12 +30,14 @@ type EmbeddingSwitch struct {
 	OrganizationID string
 	ProviderID     string
 	ModelID        string
+	// Embedded is what earlier claims have done, when this one resumes.
+	Embedded int
 	// IsPersonal marks a private workspace.
 	IsPersonal bool
 }
 
 // EmbeddingSwitchCounts is what a switch has done so far. Skipped items were
-// rejected by the provider for their content.
+// rejected by the provider for their content, or are empty.
 type EmbeddingSwitchCounts struct {
 	Embedded int
 	Skipped  int
@@ -66,8 +68,15 @@ func (t *EmbeddingSwitchTeam) InProgress() bool {
 	return t.Status != nil && (*t.Status == EmbeddingSwitchPending || *t.Status == EmbeddingSwitchRunning)
 }
 
-// Startable reports whether starting a switch would do something for the team.
+// Startable reports whether a start of all teams includes this one. Items that
+// were skipped would only be skipped again.
 func (t *EmbeddingSwitchTeam) Startable() bool {
+	return !t.InProgress() && (!t.Switched || t.Missing > t.Counts.Skipped)
+}
+
+// StartableByName reports whether a start that names the team does something: it
+// also tries skipped items again, for example after the provider was changed.
+func (t *EmbeddingSwitchTeam) StartableByName() bool {
 	return !t.InProgress() && (!t.Switched || t.Missing > 0)
 }
 

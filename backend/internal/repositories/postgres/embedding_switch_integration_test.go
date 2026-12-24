@@ -223,6 +223,7 @@ func TestIntegrationEmbeddingSwitch_OneTeamAtATime(t *testing.T) {
 	assert.Equal(t, counts, f.states(t)[running.TeamID].Counts)
 	again := f.claim(t, "w3", time.Hour)
 	require.NotNil(t, again)
+	assert.Equal(t, 3, again.Embedded, "the count goes on where it was")
 	assert.Equal(t, running.TeamID, again.TeamID, "it is resumed before a pending one")
 	held, err = f.repo.Renew(ctx, running.TeamID, "w1", time.Hour, counts)
 	require.NoError(t, err)
@@ -291,6 +292,8 @@ func TestIntegrationEmbeddingSwitch_Complete(t *testing.T) {
 
 	// A switched team can still miss something, and is startable then.
 	insertTeamMemory(t, teamID)
+	f.exec(t, "UPDATE embedding_switches SET skipped_count = 1 WHERE team_id = $1", teamID)
+	assert.NotContains(t, f.start(t, nil), teamID, "what was skipped is not tried by a start of all teams")
 	assert.Equal(t, []string{teamID}, f.start(t, []string{teamID}))
 }
 
@@ -365,4 +368,21 @@ func TestIntegrationEmbedding_SimilarDuringASwitch(t *testing.T) {
 	similar, err = f.embeddings.FindSimilarInTeam(ctx, teamID, "memory", memoryID, 5)
 	require.NoError(t, err)
 	assert.Len(t, similar, 1, "nor after the switch was dropped")
+}
+
+func TestIntegrationEmbedding_DeleteOtherModels(t *testing.T) {
+	f := newSwitchFixture(t)
+	teamID := f.team(t, "Team", false, "old", "old")
+	var id string
+	require.NoError(t, integrationDB.QueryRow("SELECT id FROM memories WHERE team_id = $1 LIMIT 1", teamID).Scan(&id))
+	f.embed(t, teamID, id, "new", "new", false)
+	count := func() int {
+		return countRows(t, integrationDB.DB, "SELECT count(*) FROM embeddings WHERE team_id = $1", teamID)
+	}
+	require.Equal(t, 3, count())
+
+	require.NoError(t, f.embeddings.DeleteOtherModels(context.Background(), "memory", id, "new"))
+	assert.Equal(t, 2, count(), "the other memory keeps its embedding")
+	require.NoError(t, f.embeddings.DeleteOtherModels(context.Background(), "memory", id, ""))
+	assert.Equal(t, 1, count())
 }

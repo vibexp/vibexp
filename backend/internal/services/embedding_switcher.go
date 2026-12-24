@@ -120,6 +120,7 @@ func (w *embeddingSwitcher) switchNext(ctx context.Context, d *EmbeddingDispatch
 	}
 	run := &embeddingSwitchRun{
 		embeddingSwitcher: w, dispatcher: d, workerID: workerID, claimed: claimed, tried: make(map[string]bool),
+		counts: models.EmbeddingSwitchCounts{Embedded: claimed.Embedded},
 		logger: w.deps.Logger.With("service", "embedding", "component", "embedding-switch",
 			"organization_id", claimed.OrganizationID, "team_id", claimed.TeamID, "model", claimed.ModelID),
 	}
@@ -150,6 +151,9 @@ type embeddingSwitchRun struct {
 	logger     *slog.Logger
 	// stalls counts the pages in a row that failed without any progress.
 	stalls int
+	// probed is the number of skipped items up to which the provider was found to
+	// accept other texts.
+	probed int
 
 	mu     sync.Mutex
 	counts models.EmbeddingSwitchCounts
@@ -222,16 +226,21 @@ func (r *embeddingSwitchRun) embedMissingUnderLease(ctx context.Context) error {
 }
 
 // embedMissing embeds every item of the team that has no embedding of the new
-// model. Items written meanwhile are embedded by their own job.
+// model. Items written meanwhile are embedded by their own job. It goes through
+// all types until nothing is left, because embeddings can be deleted meanwhile.
 func (r *embeddingSwitchRun) embedMissing(ctx context.Context) error {
-	for _, entityType := range backfillEntityTypes {
-		for {
-			more, err := r.tryPage(ctx, entityType)
-			if err != nil {
-				return err
-			}
-			if !more {
-				break
+	for found := true; found; {
+		found = false
+		for _, entityType := range backfillEntityTypes {
+			for {
+				more, err := r.tryPage(ctx, entityType)
+				if err != nil {
+					return err
+				}
+				if !more {
+					break
+				}
+				found = true
 			}
 		}
 	}
@@ -286,12 +295,9 @@ func (r *embeddingSwitchRun) embedPage(ctx context.Context, entityType string) (
 	if len(page) == 0 {
 		return false, nil
 	}
-	target, err := r.deps.Targets.ResolveSwitchTarget(ctx, r.claimed.TeamID)
+	target, err := r.target(ctx)
 	if err != nil {
-		return false, &switchFailedError{models.EmbeddingSwitchInternalError, err}
-	}
-	if target == nil || target.ID != r.claimed.ProviderID || target.Provider.Model() != r.claimed.ModelID {
-		return false, errSwitchLost
+		return false, err
 	}
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(max(target.Concurrency, 1))
@@ -304,6 +310,18 @@ func (r *embeddingSwitchRun) embedPage(ctx context.Context, entityType string) (
 		})
 	}
 	return true, group.Wait()
+}
+
+// target returns the provider to embed with, as it is configured now.
+func (r *embeddingSwitchRun) target(ctx context.Context) (*ResolvedEmbeddingProvider, error) {
+	target, err := r.deps.Targets.ResolveSwitchTarget(ctx, r.claimed.TeamID)
+	if err != nil {
+		return nil, &switchFailedError{models.EmbeddingSwitchInternalError, err}
+	}
+	if target == nil || target.ID != r.claimed.ProviderID || target.Provider.Model() != r.claimed.ModelID {
+		return nil, errSwitchLost
+	}
+	return target, nil
 }
 
 // nextPage returns the first missing items that were not tried yet. The tried
@@ -337,7 +355,7 @@ func (r *embeddingSwitchRun) embedItem(entity *models.BackfillEntity, target *Re
 	}
 	input, ok := embeddableInput(event)
 	if !ok {
-		r.settle(entity, false)
+		r.settle(entity, true) // empty
 		return nil
 	}
 	input.save = saveIfMissing
@@ -389,24 +407,34 @@ func (r *embeddingSwitchRun) progress() models.EmbeddingSwitchCounts {
 	return r.counts
 }
 
-// checkRejections fails the switch when the provider has rejected everything so
-// far: then the texts are not the problem, and switching would leave the team
-// without semantic search.
+// embeddingProbeText is a text every working provider accepts.
+const embeddingProbeText = "test"
+
+// checkRejections tells rejected texts from a provider that rejects everything,
+// which some do with the same status for a wrong key or model. After new
+// rejections it asks for the embedding of a harmless text: if that is refused
+// too, the texts are not the problem, and switching would leave the team without
+// most of its semantic search.
 func (r *embeddingSwitchRun) checkRejections(ctx context.Context) error {
-	counts := r.progress()
-	if counts.Embedded > 0 || counts.Skipped == 0 {
+	skipped := r.progress().Skipped
+	if skipped == r.probed {
 		return nil
 	}
-	coverage, err := r.deps.Entities.CountCoverage(ctx, r.claimed.ModelID, r.claimed.TeamID)
+	target, err := r.target(ctx)
 	if err != nil {
-		return &switchFailedError{models.EmbeddingSwitchInternalError, err}
+		return err
 	}
-	for _, covered := range coverage {
-		if covered.Embedded > 0 {
-			return nil
-		}
+	ctx, cancel := context.WithTimeout(ctx, embeddingJobTimeout)
+	defer cancel()
+	_, err = target.Provider.GenerateEmbeddings(ctx, []string{embeddingProbeText})
+	switch {
+	case err == nil:
+		r.probed = skipped
+		return nil
+	case isPermanentProviderError(err):
+		return &switchFailedError{models.EmbeddingSwitchProviderRejected, err}
 	}
-	return &switchFailedError{models.EmbeddingSwitchProviderRejected, errors.New("the provider rejected every item")}
+	return &switchFailedError{models.EmbeddingSwitchProviderUnavailable, err}
 }
 
 // record audits the outcome as the system's. A private workspace is not named:

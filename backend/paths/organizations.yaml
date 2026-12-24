@@ -1824,7 +1824,7 @@ api-v1-organizations-organization_id-settings-embedding-provider-switch-over:
       Before a start it is the preview: `missing_count` documents of a team are
       still to be embedded, and a team that is not switched and misses none only
       has to be pointed at the provider. After a start it is the progress; poll it
-      while a team is `pending` or `running`.
+      every five seconds or slower while a team is `pending` or `running`.
 
       Private workspaces are only counted, never named.
     operationId: getOrganizationEmbeddingSwitchOver
@@ -1884,7 +1884,8 @@ api-v1-organizations-organization_id-settings-embedding-provider-switch-over:
       Then it searches with the organization's provider, and its own provider is
       deleted. A failed team keeps its previous setup.
 
-      Teams under way, and switched teams that miss no embedding, are left alone.
+      Teams under way, and switched teams that miss no embedding, are left alone. So
+      are, when `team_ids` is null, switched teams that only miss skipped documents.
       Changing the provider's model or deleting the provider cancels all switches.
     operationId: startOrganizationEmbeddingSwitchOver
     security:
