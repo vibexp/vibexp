@@ -16,6 +16,10 @@ import (
 	"github.com/vibexp/vibexp/internal/repositories"
 )
 
+// testWorkspace drafts the private workspace an acceptance gives someone back
+// whose own was transferred.
+var testWorkspace = models.Team{Name: "Private Workspace", Slug: models.PersonalTeamSlug, Description: "fresh"}
+
 // team creates a team of the organization owned by the inviter.
 func (f *orgInvitationFixture) team(t *testing.T, name string, personal bool) string {
 	t.Helper()
@@ -63,7 +67,7 @@ func TestIntegrationOrganizationInvitationAccept_JoinsOrganizationAndTeams(t *te
 	f.exec(t, `DELETE FROM organization_members WHERE user_id = $1`, user)
 	inv := f.offer(t, models.OrganizationRoleAdmin, first, second)
 
-	got, err := f.repo.Accept(ctx, inv, user)
+	got, err := f.repo.Accept(ctx, inv, user, testWorkspace)
 
 	require.NoError(t, err)
 	assert.Equal(t, []models.OrganizationInvitationTeam{{ID: first, Name: "first"}, {ID: second, Name: "second"}}, got.Teams)
@@ -75,7 +79,7 @@ func TestIntegrationOrganizationInvitationAccept_JoinsOrganizationAndTeams(t *te
 		assert.Equal(t, models.TeamMemberRoleMember, member.Role)
 	}
 
-	_, err = f.repo.Accept(ctx, inv, user)
+	_, err = f.repo.Accept(ctx, inv, user, testWorkspace)
 	require.ErrorIs(t, err, repositories.ErrOrganizationInvitationNotPending, "a link works once")
 	require.ErrorIs(t, f.repo.Reject(ctx, inv.ID), repositories.ErrOrganizationInvitationNotPending)
 }
@@ -95,7 +99,7 @@ func TestIntegrationOrganizationInvitationAccept_ExistingMembership(t *testing.T
 			user := createOrgTestUser(t, "existing").ID
 			f.exec(t, `UPDATE organization_members SET role = $2 WHERE user_id = $1`, user, tc.current)
 
-			got, err := f.repo.Accept(context.Background(), f.offer(t, tc.offered), user)
+			got, err := f.repo.Accept(context.Background(), f.offer(t, tc.offered), user, testWorkspace)
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, f.role(t, user))
@@ -110,7 +114,7 @@ func TestIntegrationOrganizationInvitationAccept_ExistingMembership(t *testing.T
 		f.exec(t, `UPDATE organization_members SET role = 'admin', removed_at = now(), purge_after = now()
 			WHERE user_id = $1`, user)
 
-		_, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), user)
+		_, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), user, testWorkspace)
 
 		require.NoError(t, err)
 		assert.Equal(t, models.OrganizationRoleMember, f.role(t, user), "the earlier admin role does not come back")
@@ -131,7 +135,7 @@ func TestIntegrationOrganizationInvitationAccept_SkipsUnusableTeams(t *testing.T
 	f.exec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'admin')`,
 		kept, f.orgID, user)
 
-	got, err := f.repo.Accept(ctx, inv, user)
+	got, err := f.repo.Accept(ctx, inv, user, testWorkspace)
 
 	require.NoError(t, err)
 	assert.Equal(t, []models.OrganizationInvitationTeam{{ID: kept, Name: "kept"}}, got.Teams)
@@ -154,7 +158,7 @@ func TestIntegrationOrganizationInvitationAccept_FailureLeavesNothing(t *testing
 		{TeamID: first, Role: models.TeamMemberRoleMember}, {TeamID: second, Role: "not-a-role"},
 	}
 
-	_, err := f.repo.Accept(ctx, &broken, user)
+	_, err := f.repo.Accept(ctx, &broken, user, testWorkspace)
 
 	require.Error(t, err)
 	_, err = NewOrganizationRepository(integrationDB).GetMember(ctx, f.orgID, user)
@@ -172,7 +176,7 @@ func TestIntegrationOrganizationInvitationAccept_ConcurrentAcceptsJoinOnce(t *te
 	errs := make([]error, 5)
 	var wg sync.WaitGroup
 	for i := range errs {
-		wg.Go(func() { _, errs[i] = f.repo.Accept(context.Background(), inv, user) })
+		wg.Go(func() { _, errs[i] = f.repo.Accept(context.Background(), inv, user, testWorkspace) })
 	}
 	wg.Wait()
 
@@ -218,10 +222,113 @@ func TestIntegrationOrganizationInvitation_UsableLookups(t *testing.T) {
 			list, err := f.repo.ListUsableByEmail(ctx, email)
 			require.NoError(t, err)
 			assert.Empty(t, list)
-			_, err = f.repo.Accept(ctx, usable, f.inviter)
+			_, err = f.repo.Accept(ctx, usable, f.inviter, testWorkspace)
 			require.ErrorIs(t, err, repositories.ErrOrganizationInvitationNotPending)
 		})
 	}
 	_, err = f.repo.GetUsableByToken(ctx, "unknown")
 	require.ErrorIs(t, err, repositories.ErrOrganizationInvitationNotFound)
+}
+
+// The person was removed and their workspace transferred, then invited back
+// (#1829): accepting gives them a new, empty private workspace, as restore does.
+func TestIntegrationOrganizationInvitationAccept_AfterTransferGivesANewWorkspace(t *testing.T) {
+	for name, assigned := range map[string]bool{"without a team": false, "with a team": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newRemovalFixture(t)
+			ctx := context.Background()
+			f.remove(t)
+			_, err := f.transfer(t, f.inviter, "notes")
+			require.NoError(t, err)
+			var teams []string
+			if assigned {
+				teams = append(teams, f.team(t, "shared", false))
+			}
+			inv := f.invitation("leaver@example.com")
+			for _, id := range teams {
+				inv.TeamAssignments = append(inv.TeamAssignments,
+					models.OrganizationTeamAssignment{TeamID: id, Role: models.TeamMemberRoleMember})
+			}
+
+			got, err := f.repo.Accept(ctx, f.create(t, inv)[0], f.member, testWorkspace)
+
+			require.NoError(t, err)
+			require.NotNil(t, got.Workspace)
+			assert.True(t, got.WorkspaceCreated)
+			assert.NotEqual(t, f.workspace, got.Workspace.ID, "the transferred team stays transferred")
+			assert.Equal(t, "Private Workspace", got.Workspace.Name)
+			if assigned {
+				assert.Equal(t, []models.OrganizationInvitationTeam{{ID: teams[0], Name: "shared"}}, got.Teams)
+			} else {
+				assert.Empty(t, got.Teams)
+			}
+			team, err := NewTeamRepository(integrationDB).GetByID(ctx, got.Workspace.ID)
+			require.NoError(t, err)
+			assert.True(t, team.IsPersonal)
+			assert.Equal(t, models.PersonalTeamSlug, team.Slug)
+			assert.Equal(t, f.member, team.OwnerID)
+			assert.Zero(t, f.count(t, `SELECT count(*) FROM prompts WHERE team_id = $1`, team.ID), "it is empty")
+			owner, err := NewTeamMemberRepository(integrationDB).GetByTeamAndUser(ctx, team.ID, f.member)
+			require.NoError(t, err)
+			assert.Equal(t, models.TeamMemberRoleOwner, owner.Role)
+			user, err := NewUserRepository(integrationDB).GetByID(ctx, f.member)
+			require.NoError(t, err)
+			require.NotNil(t, user.DefaultTeamID)
+			assert.Equal(t, team.ID, *user.DefaultTeamID)
+			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM organization_members
+				WHERE organization_id = $1 AND user_id = $2 AND default_team_id = $3 AND removed_at IS NULL`,
+				f.orgID, f.member, team.ID))
+		})
+	}
+}
+
+func TestIntegrationOrganizationInvitationAccept_WorkspaceNotTransferred(t *testing.T) {
+	f := newRemovalFixture(t)
+	f.remove(t)
+
+	got, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), f.member, testWorkspace)
+
+	require.NoError(t, err)
+	require.NotNil(t, got.Workspace)
+	assert.Equal(t, f.workspace, got.Workspace.ID, "the old workspace comes back")
+	assert.False(t, got.WorkspaceCreated)
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE owner_id = $1 AND is_personal`, f.member))
+	f.requireWorkspaceOpen(t, true)
+}
+
+func TestIntegrationOrganizationInvitationAccept_OutsideTheDefaultOrganization(t *testing.T) {
+	f := newRemovalFixture(t)
+	f.exec(t, `DELETE FROM teams WHERE id = $1`, f.workspace)
+	f.remove(t)
+	inv := f.offer(t, models.OrganizationRoleMember)
+	f.exec(t, `UPDATE organizations SET is_default = false WHERE id = $1`, f.orgID)
+	t.Cleanup(func() { f.exec(t, `UPDATE organizations SET is_default = true WHERE id = $1`, f.orgID) })
+
+	got, err := f.repo.Accept(context.Background(), inv, f.member, testWorkspace)
+
+	require.NoError(t, err)
+	assert.Nil(t, got.Workspace)
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM teams WHERE owner_id = $1 AND is_personal`, f.member))
+}
+
+// A restore and an accept of the same person at the same moment take turns on
+// the organization lock, so exactly one private workspace comes out of it.
+func TestIntegrationOrganizationInvitationAccept_ConcurrentWithRestoreCreatesOneWorkspace(t *testing.T) {
+	f := newRemovalFixture(t)
+	f.remove(t)
+	_, err := f.transfer(t, f.inviter, "notes")
+	require.NoError(t, err)
+	inv := f.offer(t, models.OrganizationRoleMember)
+
+	var acceptErr, restoreErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { _, acceptErr = f.repo.Accept(context.Background(), inv, f.member, testWorkspace) })
+	wg.Go(func() { _, restoreErr = f.restore(t) })
+	wg.Wait()
+
+	require.NoError(t, acceptErr, "an accept after a restore joins an active member")
+	if restoreErr != nil {
+		require.ErrorIs(t, restoreErr, repositories.ErrOrganizationMemberActive)
+	}
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE owner_id = $1 AND is_personal`, f.member))
 }

@@ -18,9 +18,7 @@ func (s *OrganizationMemberService) RestoreMember(
 	}
 	restored, err := s.organizations.RestoreMember(ctx, repositories.OrganizationMemberRestore{
 		OrganizationID: organizationID, ActorID: userID, UserID: targetUserID,
-		Workspace: models.Team{
-			Name: personalTeamName, Slug: models.PersonalTeamSlug, Description: personalTeamDescription,
-		},
+		Workspace: privateWorkspaceDraft(),
 	}, checkRestore(userID))
 	if err != nil {
 		return nil, err

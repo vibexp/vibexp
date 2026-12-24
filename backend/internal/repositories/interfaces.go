@@ -971,11 +971,13 @@ type OrganizationInvitationRepository interface {
 	// Accept makes the user a member with the invited role and puts them in the
 	// assigned teams, in one transaction. Someone who is already a member keeps a
 	// higher organization role and the roles they have in teams; a removed member
-	// is restored. Returns ErrOrganizationInvitationNotPending when the
-	// invitation was used, withdrawn or has expired. The caller has checked that
-	// the invitation is the user's.
+	// is restored with their private workspace, a new one drafted as workspace
+	// when theirs was transferred in the default organization. Returns
+	// ErrOrganizationInvitationNotPending when the invitation was used,
+	// withdrawn or has expired. The caller has checked that the invitation is
+	// the user's.
 	Accept(
-		ctx context.Context, invitation *models.OrganizationInvitation, userID string,
+		ctx context.Context, invitation *models.OrganizationInvitation, userID string, workspace models.Team,
 	) (*models.OrganizationInvitationAcceptance, error)
 	// Reject marks a pending, unexpired invitation as declined, or returns
 	// ErrOrganizationInvitationNotPending.

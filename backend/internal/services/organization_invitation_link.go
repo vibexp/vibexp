@@ -90,15 +90,19 @@ func acceptOrganizationInvitation(
 	ctx context.Context, invitations repositories.OrganizationInvitationRepository,
 	recorder audit.Recorder, logger *slog.Logger, invitation *models.OrganizationInvitation, userID string,
 ) (*models.OrganizationInvitationAcceptance, error) {
-	acceptance, err := invitations.Accept(ctx, invitation, userID)
+	acceptance, err := invitations.Accept(ctx, invitation, userID, privateWorkspaceDraft())
 	if errors.Is(err, repositories.ErrOrganizationInvitationNotPending) {
 		return nil, ErrInvitationUnusable
 	}
 	if err != nil {
 		return nil, err
 	}
-	audit.SafeRecord(ctx, recorder,
-		organizationInvitationEvent(userID, invitation, models.AuditOpOrganizationInviteAccepted, ""))
+	event := organizationInvitationEvent(userID, invitation, models.AuditOpOrganizationInviteAccepted, "")
+	if acceptance.Workspace != nil {
+		event.Metadata["workspace_id"] = acceptance.Workspace.ID
+		event.Metadata["workspace_created"] = acceptance.WorkspaceCreated
+	}
+	audit.SafeRecord(ctx, recorder, event)
 	if acceptance.RoleChange != nil {
 		recordOrganizationRoleChange(
 			ctx, recorder, logger, *acceptance.RoleChange, auditActorID(userID), organizationRoleTriggerInvitation)
@@ -201,18 +205,23 @@ func (s *OrganizationInvitationService) Accept(
 	}
 	return &OrganizationInvitationJoin{
 		OrganizationID: organization.ID, OrganizationName: organization.Name, Teams: acceptance.Teams,
-		LandingTeam: landingTeam(ctx, s.deps.Teams, s.deps.Logger, acceptance.Teams, user),
+		LandingTeam: landingTeam(ctx, s.deps.Teams, s.deps.Logger, acceptance, user),
 	}, nil
 }
 
-// landingTeam is the first joined team, or the user's default team. The person
-// has joined by now, so a failed lookup is only logged.
+// landingTeam is the first joined team, else the private workspace the
+// acceptance gave back, else the user's default team. user was read before
+// accepting, so a default team set by the acceptance is in acceptance.Workspace,
+// not in user. The person has joined by now, so a failed lookup is only logged.
 func landingTeam(
 	ctx context.Context, teams repositories.TeamRepository, logger *slog.Logger,
-	joined []models.OrganizationInvitationTeam, user *models.User,
+	acceptance *models.OrganizationInvitationAcceptance, user *models.User,
 ) models.OrganizationInvitationTeam {
-	if len(joined) > 0 {
-		return joined[0]
+	if len(acceptance.Teams) > 0 {
+		return acceptance.Teams[0]
+	}
+	if acceptance.Workspace != nil {
+		return *acceptance.Workspace
 	}
 	if user.DefaultTeamID == nil {
 		return models.OrganizationInvitationTeam{}

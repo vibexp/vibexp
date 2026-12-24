@@ -85,6 +85,12 @@ const (
 	personalTeamDescription = "Your personal workspace for individual projects and resources"
 )
 
+// privateWorkspaceDraft is the private workspace given to a member who comes
+// back to the organization after theirs was transferred.
+func privateWorkspaceDraft() models.Team {
+	return models.Team{Name: personalTeamName, Slug: models.PersonalTeamSlug, Description: personalTeamDescription}
+}
+
 // CreateDefaultTeam creates a default team for a user
 func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error) {
 	organizationID, err := s.organizationForPrivateWorkspace(ctx)

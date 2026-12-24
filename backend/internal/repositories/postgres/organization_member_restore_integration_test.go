@@ -264,7 +264,7 @@ func TestIntegrationWorkspacePurge_SkipsAMemberInvitedBack(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, due, 1)
 
-	_, err = f.repo.Accept(ctx, f.offer(t, models.OrganizationRoleMember), f.member)
+	_, err = f.repo.Accept(ctx, f.offer(t, models.OrganizationRoleMember), f.member, testWorkspace)
 	require.NoError(t, err)
 
 	again, err := f.orgs.ListWorkspacesDueForPurge(ctx, nil, 10)
