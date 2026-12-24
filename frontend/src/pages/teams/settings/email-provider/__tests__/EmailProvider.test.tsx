@@ -54,6 +54,8 @@ const inheriting: TeamEmailProviderResponse = {
   effective_from_address: 'noreply@instance.test',
   provider_type: null,
   has_credential: false,
+  team_override_allowed: true,
+  organization_defaults: null,
 }
 
 const configured = (
@@ -64,6 +66,8 @@ const configured = (
   effective_from_address: 'hello@acme.test',
   provider_type: 'mailgun',
   has_credential: true,
+  team_override_allowed: true,
+  organization_defaults: null,
   from_address: 'hello@acme.test',
   from_name: 'Acme Team',
   settings: { mailgun: { domain: 'mg.acme.test' } },

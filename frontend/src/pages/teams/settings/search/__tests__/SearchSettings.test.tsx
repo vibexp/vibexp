@@ -54,6 +54,8 @@ const settings = (
   source: 'instance',
   ...BALANCED,
   instance_defaults: BALANCED,
+  organization_defaults: null,
+  team_override_allowed: true,
   rank_candidate_cap: 200,
   ...overrides,
 })

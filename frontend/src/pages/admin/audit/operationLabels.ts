@@ -163,6 +163,18 @@ export const AUDIT_OPERATIONS: Record<AuditOperation, AuditOperationInfo> = {
     label: 'Organization settings changed',
     group: 'organization',
   },
+  'organization.embedding_switch.started': {
+    label: 'Embedding switch-over started',
+    group: 'organization',
+  },
+  'organization.embedding_switch.completed': {
+    label: 'Embedding switch-over completed',
+    group: 'organization',
+  },
+  'organization.embedding_switch.failed': {
+    label: 'Embedding switch-over failed',
+    group: 'organization',
+  },
   'instance.settings.updated': {
     label: 'Instance settings updated',
     group: 'instance',

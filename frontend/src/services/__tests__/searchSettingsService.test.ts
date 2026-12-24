@@ -64,6 +64,8 @@ const settings: TeamSearchSettings = {
   source: 'instance',
   ...instanceDefaults,
   instance_defaults: instanceDefaults,
+  organization_defaults: null,
+  team_override_allowed: true,
   rank_candidate_cap: 200,
 }
 
@@ -110,6 +112,8 @@ describe('searchSettingsService', () => {
         source: 'team',
         ...request,
         instance_defaults: instanceDefaults,
+        organization_defaults: null,
+        team_override_allowed: true,
         rank_candidate_cap: 200,
       }
       mockGeneratedClient.PUT.mockReturnValue(success(stored))

@@ -114,6 +114,8 @@ describe('toFormValues', () => {
     effective_from_address: 'hello@acme.test',
     provider_type: 'mailgun',
     has_credential: true,
+    team_override_allowed: true,
+    organization_defaults: null,
     from_address: 'hello@acme.test',
     from_name: 'Acme Team',
     reply_to: 'support@acme.test',
@@ -151,6 +153,8 @@ describe('toFormValues', () => {
       effective_from_address: 'noreply@instance.test',
       provider_type: null,
       has_credential: false,
+      team_override_allowed: true,
+      organization_defaults: null,
     }
     expect(toFormValues(inheriting)).toEqual(EMPTY_FORM)
   })

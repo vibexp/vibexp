@@ -33,6 +33,7 @@ function status(
     slug,
     name,
     is_system: isSystem,
+    source: isSystem ? 'system' : 'team',
     is_live: true,
     usage_count: 0,
   }

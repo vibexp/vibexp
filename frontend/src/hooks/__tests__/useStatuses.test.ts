@@ -14,6 +14,7 @@ const status = (slug: string): StatusDefinition => ({
   slug,
   name: slug,
   is_system: true,
+  source: 'system',
   is_live: true,
   usage_count: 0,
 })

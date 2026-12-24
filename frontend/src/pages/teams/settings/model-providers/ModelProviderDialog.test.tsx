@@ -170,6 +170,7 @@ describe('ModelProviderDialog', () => {
     base_url: 'https://api.openai.com/v1',
     configuration: '{}',
     has_api_key: true,
+    inherited: false,
     created_at: '2024-01-01T00:00:00Z',
     updated_at: '2024-01-01T00:00:00Z',
     version: 1,
