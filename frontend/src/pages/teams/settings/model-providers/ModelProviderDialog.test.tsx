@@ -175,6 +175,38 @@ describe('ModelProviderDialog', () => {
     version: 1,
   }
 
+  it('prefills an edit, and opens empty for a new provider afterwards', () => {
+    const props = {
+      teamId: 'team-1',
+      onOpenChange: vi.fn(),
+      submitting: false,
+      onSubmit: vi.fn(),
+    }
+    const { rerender } = render(
+      <ModelProviderDialog
+        {...props}
+        open
+        provider={{ ...existingProvider, is_default: true }}
+      />
+    )
+    const name = () => screen.getByPlaceholderText('e.g., OpenAI GPT-4o')
+    const model = () => screen.getByPlaceholderText('e.g., gpt-4o-mini')
+    const baseUrl = () =>
+      screen.getByPlaceholderText('https://api.openai.com/v1')
+    expect(name()).toHaveValue(existingProvider.name)
+    expect(model()).toHaveValue(existingProvider.model)
+    expect(baseUrl()).toHaveValue(existingProvider.base_url)
+    expect(screen.getByRole('checkbox')).toBeChecked()
+
+    rerender(<ModelProviderDialog {...props} open={false} />)
+    rerender(<ModelProviderDialog {...props} open />)
+
+    expect(name()).toHaveValue('')
+    expect(model()).toHaveValue('')
+    expect(baseUrl()).toHaveValue('')
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
+  })
+
   it('skips validation on a name-only edit (identity unchanged)', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn().mockResolvedValue(undefined)

@@ -159,6 +159,15 @@ function ModelField({
   )
 }
 
+const EMPTY_VALUES: ModelProviderFormValues = {
+  name: '',
+  provider_type: 'openai_compatible',
+  model: '',
+  base_url: '',
+  api_key: '',
+  is_default: false,
+}
+
 interface Props {
   teamId: string
   open: boolean
@@ -182,31 +191,24 @@ export function ModelProviderDialog({
 
   const form = useForm<ModelProviderFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      name: '',
-      provider_type: 'openai_compatible',
-      model: '',
-      base_url: '',
-      api_key: '',
-      is_default: false,
-    },
+    defaultValues: EMPTY_VALUES,
   })
 
   useEffect(() => {
-    if (!open) {
-      form.reset()
-      return
-    }
-    if (provider) {
-      form.reset({
-        name: provider.name,
-        provider_type: provider.provider_type,
-        model: provider.model,
-        base_url: provider.base_url ?? '',
-        api_key: '',
-        is_default: provider.is_default,
-      })
-    }
+    // Not a bare reset(): that restores the values of the last reset, so adding
+    // a provider after an edit would start with the edited one.
+    form.reset(
+      open && provider
+        ? {
+            name: provider.name,
+            provider_type: provider.provider_type,
+            model: provider.model,
+            base_url: provider.base_url ?? '',
+            api_key: '',
+            is_default: provider.is_default,
+          }
+        : EMPTY_VALUES
+    )
   }, [open, provider, form])
 
   const [providerType, baseUrl, apiKey] = useWatch({

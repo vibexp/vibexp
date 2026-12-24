@@ -27,8 +27,6 @@ export type EmbeddingCoverageItem =
   components['schemas']['EmbeddingCoverageItem']
 export type ClearEmbeddingsResponse =
   components['schemas']['ClearEmbeddingsResponse']
-export type EmbeddingProviderCopyActivation =
-  components['schemas']['EmbeddingProviderCopyActivation']
 
 // EMBEDDING_VECTOR_DIMENSIONS is the fixed vector width VibeXP stores (locked to
 // the vector(1024) column). It is displayed read-only; a provider is accepted

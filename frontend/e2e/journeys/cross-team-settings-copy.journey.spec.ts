@@ -31,9 +31,10 @@ import { ApiRecorder } from '../helpers/apiRecorder'
  * ## How this stays deterministic
  *
  * Nothing waits on wall-clock time and nothing is conditional. The type
- * collision is seeded before the copy rather than discovered. Scaffolding (teams, providers, types, the
- * invitation) goes through the API because it is not what is under test; the
- * types copy is driven through the UI because the dialog is.
+ * collision is seeded before the copy rather than discovered. Scaffolding
+ * (teams, providers, types) goes through the API because it is not what is
+ * under test. The types copy is driven through the UI because its dialog is;
+ * the provider copy goes through the API because no page offers it.
  */
 
 const stamp = Date.now()

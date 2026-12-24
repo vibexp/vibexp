@@ -44,10 +44,7 @@ interface CopyFromTeamDialogProps {
    * never confirmed without the user having seen what it will do.
    */
   confirmDisabled?: boolean
-  /** See {@link SourceTeamPicker}'s `canCopyFrom`. */
-  canCopyFrom?: (team: Team) => boolean
   confirmLabel?: string
-  submittingLabel?: string
 }
 
 /**
@@ -69,9 +66,7 @@ export function CopyFromTeamDialog({
   onSourceChange,
   preview,
   confirmDisabled = false,
-  canCopyFrom,
   confirmLabel = 'Copy',
-  submittingLabel = 'Copying…',
 }: Readonly<CopyFromTeamDialogProps>) {
   const [sourceTeam, setSourceTeam] = useState<Team | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -118,7 +113,6 @@ export function CopyFromTeamDialog({
               destinationTeam={team}
               value={sourceTeam?.id ?? null}
               onChange={handleSelect}
-              canCopyFrom={canCopyFrom}
               disabled={submitting}
               open={pickerOpen}
               onOpenChange={setPickerOpen}
@@ -147,7 +141,7 @@ export function CopyFromTeamDialog({
               if (sourceTeam) void onConfirm(sourceTeam)
             }}
           >
-            {submitting ? submittingLabel : confirmLabel}
+            {submitting ? 'Copying…' : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

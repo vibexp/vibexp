@@ -43,9 +43,7 @@ beforeEach(() => {
   })
 })
 
-function renderPicker(
-  props: Partial<{ canCopyFrom: (t: Team) => boolean }> = {}
-) {
+function renderPicker() {
   const onChange = vi.fn()
   render(
     <SourceTeamPicker
@@ -54,7 +52,6 @@ function renderPicker(
       onChange={onChange}
       open
       onOpenChange={vi.fn()}
-      {...props}
     />
   )
   return { onChange }
@@ -68,13 +65,6 @@ it('lists the other teams and excludes the destination', async () => {
   // The destination would be a 400 (source must differ), so it is never offered.
   expect(screen.queryByText('Destination Team')).not.toBeInTheDocument()
   expect(screen.getAllByTestId('source-team-option')).toHaveLength(2)
-})
-
-it('applies canCopyFrom so a page can require a permission on the source', async () => {
-  renderPicker({ canCopyFrom: t => t.permissions.includes('team.update') })
-
-  expect(await screen.findByText('Alpha Team')).toBeInTheDocument()
-  expect(screen.queryByText('Beta Team')).not.toBeInTheDocument()
 })
 
 it('reports the picked team to the caller', async () => {

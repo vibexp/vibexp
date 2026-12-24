@@ -248,6 +248,20 @@ function DefaultProviderField({
   )
 }
 
+const EMPTY_VALUES: EmbeddingProviderFormValues = {
+  name: '',
+  provider_type: 'openai_compatible',
+  model: '',
+  base_url: '',
+  api_key: '',
+  concurrency: 1,
+  batch_size: DEFAULT_BATCH_SIZE,
+  request_timeout_seconds: DEFAULT_REQUEST_TIMEOUT_SECONDS,
+  query_prefix: '',
+  document_prefix: '',
+  is_default: false,
+}
+
 interface Props {
   teamId: string
   /**
@@ -282,41 +296,29 @@ export function EmbeddingProviderDialog({
 
   const form = useForm<EmbeddingProviderFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      name: '',
-      provider_type: 'openai_compatible',
-      model: '',
-      base_url: '',
-      api_key: '',
-      concurrency: 1,
-      batch_size: DEFAULT_BATCH_SIZE,
-      request_timeout_seconds: DEFAULT_REQUEST_TIMEOUT_SECONDS,
-      query_prefix: '',
-      document_prefix: '',
-      is_default: false,
-    },
+    defaultValues: EMPTY_VALUES,
   })
 
   useEffect(() => {
-    if (!open) {
-      form.reset()
-      return
-    }
-    if (provider) {
-      form.reset({
-        name: provider.name,
-        provider_type: provider.provider_type,
-        model: provider.model,
-        base_url: provider.base_url ?? '',
-        api_key: '',
-        concurrency: provider.concurrency,
-        batch_size: provider.batch_size,
-        request_timeout_seconds: provider.request_timeout_seconds,
-        query_prefix: provider.query_prefix ?? '',
-        document_prefix: provider.document_prefix ?? '',
-        is_default: provider.is_default,
-      })
-    }
+    // Not a bare reset(): that restores the values of the last reset, so adding
+    // a provider after an edit would start with the edited one.
+    form.reset(
+      open && provider
+        ? {
+            name: provider.name,
+            provider_type: provider.provider_type,
+            model: provider.model,
+            base_url: provider.base_url ?? '',
+            api_key: '',
+            concurrency: provider.concurrency,
+            batch_size: provider.batch_size,
+            request_timeout_seconds: provider.request_timeout_seconds,
+            query_prefix: provider.query_prefix ?? '',
+            document_prefix: provider.document_prefix ?? '',
+            is_default: provider.is_default,
+          }
+        : EMPTY_VALUES
+    )
   }, [open, provider, form])
 
   const proceed = async (values: EmbeddingProviderFormValues) => {
