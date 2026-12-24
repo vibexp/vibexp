@@ -35,7 +35,7 @@ func newTestLLMService(
 	t.Helper()
 	enc, err := NewEncryptionService(testEncryptionKey)
 	require.NoError(t, err)
-	return NewLLMService(repo, enc, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return NewLLMService(NewModelProviderResolver(repo, stubOverrides(true)), enc, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 }
 
 // llmProviderRow is a persisted openai_compatible row pointing at baseURL, with
@@ -135,6 +135,8 @@ func TestLLMResolve_NoDefaultProviderIsErrNoModelProvider(t *testing.T) {
 	repo := mocks.NewMockModelProviderRepository(t)
 	repo.EXPECT().GetDefault(context.Background(), testProviderTeamID).
 		Return(nil, repositories.ErrDefaultModelProviderNotFound).Once()
+	repo.EXPECT().GetDefaultForOrganization(context.Background(), testProviderOrgID).
+		Return(nil, repositories.ErrDefaultModelProviderNotFound).Once()
 
 	_, err := newTestLLMService(t, repo, localDevProviderConfig()).
 		Resolve(context.Background(), testProviderTeamID, nil)
@@ -145,6 +147,8 @@ func TestLLMResolve_NoDefaultProviderIsErrNoModelProvider(t *testing.T) {
 func TestLLMResolve_NamedProviderNotFoundIsErrNoModelProvider(t *testing.T) {
 	repo := mocks.NewMockModelProviderRepository(t)
 	repo.EXPECT().GetByID(context.Background(), testProviderTeamID, testLLMProviderID).
+		Return(nil, repositories.ErrModelProviderNotFound).Once()
+	repo.EXPECT().GetByIDForOrganization(context.Background(), testProviderOrgID, testLLMProviderID).
 		Return(nil, repositories.ErrModelProviderNotFound).Once()
 
 	providerID := testLLMProviderID
@@ -191,7 +195,7 @@ func TestLLMResolve_MissingEncryptionServiceFailsClosed(t *testing.T) {
 
 	// ProvideEncryptionService returns nil when Security.EncryptionKey is unset; a row
 	// WITH a sealed key must then fail rather than call out unauthenticated.
-	svc := NewLLMService(repo, nil, localDevProviderConfig(), nil)
+	svc := NewLLMService(NewModelProviderResolver(repo, stubOverrides(true)), nil, localDevProviderConfig(), nil)
 	_, err := svc.Resolve(context.Background(), testProviderTeamID, nil)
 
 	require.ErrorIs(t, err, ErrEncryptionUnavailable)
@@ -418,6 +422,8 @@ func TestLLMComplete_SSRFGuardRefusesAReservedRangeBaseURL(t *testing.T) {
 func TestLLMComplete_ResolutionFailurePropagates(t *testing.T) {
 	repo := mocks.NewMockModelProviderRepository(t)
 	repo.EXPECT().GetDefault(context.Background(), testProviderTeamID).
+		Return(nil, repositories.ErrDefaultModelProviderNotFound).Once()
+	repo.EXPECT().GetDefaultForOrganization(context.Background(), testProviderOrgID).
 		Return(nil, repositories.ErrDefaultModelProviderNotFound).Once()
 
 	_, err := newTestLLMService(t, repo, localDevProviderConfig()).

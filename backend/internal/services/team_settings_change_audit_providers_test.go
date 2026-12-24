@@ -201,6 +201,8 @@ func TestModelProviderAudit_NothingOnFailureOrDenial(t *testing.T) {
 	repo.EXPECT().GetByID(mock.Anything, testProviderTeamID, "mp-1").Return(&models.ModelProvider{ID: "mp-1"}, nil)
 	repo.EXPECT().Update(mock.Anything, mock.Anything).Return(errSettingsStore)
 	repo.EXPECT().Count(mock.Anything, testProviderTeamID).Return(1, nil)
+	repo.EXPECT().GetDefaultForOrganization(mock.Anything, testProviderOrgID).
+		Return(nil, repositories.ErrDefaultModelProviderNotFound)
 
 	ctx := context.Background()
 	_, err := svc.CreateModelProvider(ctx, testProviderTeamID, testProviderUserID,

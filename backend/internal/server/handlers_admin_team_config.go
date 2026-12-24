@@ -134,14 +134,15 @@ func (a *adminStrictServer) GetAdminTeamAISummaryConfig(
 
 // adminModelProviderName resolves the selected provider's display name. Only
 // the name is read off the provider row — never its config or credential. A
-// provider that no longer resolves is the documented `null`, not an error.
+// provider that no longer resolves is the documented `null`, not an error. The
+// provider can be the team's or one it inherits from its organization.
 func (a *adminStrictServer) adminModelProviderName(
 	ctx context.Context, teamID string, providerID *string,
 ) (*string, error) {
 	if providerID == nil || *providerID == "" {
 		return nil, nil
 	}
-	provider, err := a.s.container.ModelProviderRepository().GetByID(ctx, teamID, *providerID)
+	provider, err := a.s.container.ModelProviderService().GetModelProvider(ctx, teamID, *providerID)
 	if err != nil {
 		if errors.Is(err, repositories.ErrModelProviderNotFound) {
 			return nil, nil

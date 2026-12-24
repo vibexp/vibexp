@@ -22,7 +22,9 @@ import (
 //
 // "Configured" means the team's OWN row, never instance-level fallback (epic
 // #1131 decision 11). embedding_providers.team_id is nullable (legacy rows the
-// 003 backfill could not attribute), and those rows count for no team.
+// 003 backfill could not attribute), and those rows count for no team. A model
+// provider without a team belongs to an organization and counts for no team
+// either.
 const adminTeamStatsCTE = "WITH " + adminTeamRoleCountsCTE + `,
 	pj AS (SELECT team_id, COUNT(*) AS n FROM projects GROUP BY team_id),
 	pr AS (SELECT team_id, COUNT(*) AS n FROM prompts GROUP BY team_id),
@@ -35,7 +37,7 @@ const adminTeamStatsCTE = "WITH " + adminTeamRoleCountsCTE + `,
 	cm AS (SELECT team_id, COUNT(*) AS n FROM comments GROUP BY team_id),
 	att AS (SELECT team_id, COUNT(*) AS n FROM attachments GROUP BY team_id),
 	ep AS (SELECT DISTINCT team_id FROM embedding_providers WHERE team_id IS NOT NULL),
-	mp AS (SELECT DISTINCT team_id FROM model_providers),
+	mp AS (SELECT DISTINCT team_id FROM model_providers WHERE team_id IS NOT NULL),
 	gi AS (SELECT DISTINCT team_id FROM github_installations),
 	fr AS (SELECT DISTINCT team_id FROM freshness_rules WHERE enabled)`
 

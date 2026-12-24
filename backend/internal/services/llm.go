@@ -12,7 +12,6 @@ import (
 
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
-	"github.com/vibexp/vibexp/internal/repositories"
 )
 
 // completionTimeout bounds one outbound completion. It is an order of magnitude
@@ -43,8 +42,8 @@ var contextLengthMarkers = []string{
 // It deliberately holds no cache: a provider carries a decrypted credential and a
 // live HTTP client, and a credential edit must take effect on the next call.
 type LLMService struct {
-	repo repositories.ModelProviderRepository
-	enc  EncryptionServiceInterface
+	providers *ModelProviderResolver
+	enc       EncryptionServiceInterface
 	// guard bounds every outbound request made with a caller-supplied base_url (#464).
 	guard  *ssrfGuard
 	logger *slog.Logger
@@ -54,7 +53,7 @@ type LLMService struct {
 // default one, because classification logs the provider's body and losing that is
 // losing the only record of why a completion failed.
 func NewLLMService(
-	repo repositories.ModelProviderRepository,
+	providers *ModelProviderResolver,
 	enc EncryptionServiceInterface,
 	cfg *config.Config,
 	logger *slog.Logger,
@@ -63,15 +62,17 @@ func NewLLMService(
 		logger = slog.Default()
 	}
 	return &LLMService{
-		repo:   repo,
-		enc:    enc,
-		guard:  ssrfGuardForConfig(cfg),
-		logger: logger,
+		providers: providers,
+		enc:       enc,
+		guard:     ssrfGuardForConfig(cfg),
+		logger:    logger,
 	}
 }
 
 // Resolve builds the completion provider for teamID. A non-nil providerID names a
-// specific row; nil selects the team's default.
+// specific row, which must belong to the team or to its organization; nil
+// selects the team's default, or the organization's when the team has none or may
+// not override it (see ModelProviderResolver.Resolve).
 //
 // There is NO silent fallback on ANY error — a repository failure, a key that will
 // not decrypt and an unsupported provider type all return an error, the same rule
@@ -95,14 +96,18 @@ func (s *LLMService) Resolve(
 func (s *LLMService) resolve(
 	ctx context.Context, teamID string, providerID *string,
 ) (ModelProvider, *models.ModelProvider, error) {
-	if s == nil || s.repo == nil {
+	if s == nil || s.providers == nil {
 		return nil, nil, fmt.Errorf("LLMService is nil")
 	}
 	if strings.TrimSpace(teamID) == "" {
 		return nil, nil, fmt.Errorf("%w: team id is required", ErrNoModelProvider)
 	}
 
-	row, err := s.loadProvider(ctx, teamID, providerID)
+	id := ""
+	if providerID != nil {
+		id = strings.TrimSpace(*providerID)
+	}
+	row, err := s.providers.Resolve(ctx, teamID, id)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -117,35 +122,6 @@ func (s *LLMService) resolve(
 		return nil, nil, fmt.Errorf("failed to build the model provider: %w", err)
 	}
 	return provider, row, nil
-}
-
-// loadProvider fetches the named row, or the team's default when no id is given.
-// Both "not found" cases collapse onto ErrNoModelProvider; every other repository
-// failure stays a plain error, so a caller can tell "nothing configured" from
-// "the database is unavailable".
-func (s *LLMService) loadProvider(
-	ctx context.Context, teamID string, providerID *string,
-) (*models.ModelProvider, error) {
-	if providerID != nil && strings.TrimSpace(*providerID) != "" {
-		id := strings.TrimSpace(*providerID)
-		row, err := s.repo.GetByID(ctx, teamID, id)
-		if err != nil {
-			if errors.Is(err, repositories.ErrModelProviderNotFound) {
-				return nil, fmt.Errorf("%w: provider %q is not configured for this team", ErrNoModelProvider, id)
-			}
-			return nil, fmt.Errorf("failed to load the model provider: %w", err)
-		}
-		return row, nil
-	}
-
-	row, err := s.repo.GetDefault(ctx, teamID)
-	if err != nil {
-		if errors.Is(err, repositories.ErrDefaultModelProviderNotFound) {
-			return nil, fmt.Errorf("%w: the team has no default model provider", ErrNoModelProvider)
-		}
-		return nil, fmt.Errorf("failed to load the default model provider: %w", err)
-	}
-	return row, nil
 }
 
 // decryptAPIKey unseals the stored credential through the shared, fail-closed

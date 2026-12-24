@@ -22,7 +22,7 @@ func createTestModelProviderService(repo repositories.ModelProviderRepository) *
 		panic(err)
 	}
 	return NewModelProviderService(
-		repo, enc, localDevProviderConfig(), permissiveProviderAuthz{}, &recordingAuditService{},
+		repo, enc, localDevProviderConfig(), permissiveProviderAuthz{}, stubOverrides(true), &recordingAuditService{},
 	)
 }
 
@@ -73,11 +73,10 @@ func TestModelProviderService_CreateModelProvider_SetsDefault(t *testing.T) {
 		// marshalled to JSON.
 		return p.Name == "OpenAI" &&
 			p.APIKeyEncrypted != nil && *p.APIKeyEncrypted != "sk-test" &&
-			p.Configuration != "" && p.Configuration != "{}"
+			p.Configuration != "" && p.Configuration != "{}" && p.IsDefault
 	})).Run(func(args mock.Arguments) {
 		args.Get(1).(*models.ModelProvider).ID = "provider-new"
 	}).Return(nil)
-	mockRepo.On("SetDefault", mock.Anything, "team-1", "provider-new").Return(nil)
 
 	provider, err := svc.CreateModelProvider(context.Background(), "team-1", "user-1", req)
 	require.NoError(t, err)
@@ -129,6 +128,8 @@ func TestModelProviderService_GetModelProvider_NotFound(t *testing.T) {
 
 	mockRepo.On("GetByID", mock.Anything, "team-1", "missing").
 		Return((*models.ModelProvider)(nil), repositories.ErrModelProviderNotFound)
+	mockRepo.On("GetByIDForOrganization", mock.Anything, testProviderOrgID, "missing").
+		Return((*models.ModelProvider)(nil), repositories.ErrModelProviderNotFound)
 
 	_, err := svc.GetModelProvider(context.Background(), "team-1", "missing")
 	require.ErrorIs(t, err, ErrModelProviderNotFound)
@@ -144,6 +145,8 @@ func TestModelProviderService_DeleteModelProvider_LastBlocked(t *testing.T) {
 	mockRepo.On("GetByID", mock.Anything, "team-1", "provider-1").
 		Return(&models.ModelProvider{ID: "provider-1"}, nil)
 	mockRepo.On("Count", mock.Anything, "team-1").Return(1, nil)
+	mockRepo.On("GetDefaultForOrganization", mock.Anything, testProviderOrgID).
+		Return(nil, repositories.ErrDefaultModelProviderNotFound)
 
 	err := svc.DeleteModelProvider(context.Background(), "team-1", testProviderUserID, "provider-1")
 	require.ErrorIs(t, err, ErrLastModelProviderDelete)

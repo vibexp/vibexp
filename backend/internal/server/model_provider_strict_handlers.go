@@ -221,6 +221,9 @@ func (m *modelProvidersStrictServer) createError(userID, name string, err error)
 	if forbidden := providerPermissionError(err); forbidden != nil {
 		return forbidden
 	}
+	if refused, ok := teamOverrideRefusedError(err); ok {
+		return refused
+	}
 	m.s.logger.With(
 		"service", serverLogServiceName,
 		"handler", "CreateModelProvider",
@@ -242,7 +245,7 @@ func (m *modelProvidersStrictServer) createError(userID, name string, err error)
 func (m *modelProvidersStrictServer) list(
 	ctx context.Context, teamID string,
 ) ([]modelprovidersgen.ModelProviderResponse, error) {
-	providers, err := m.s.container.ModelProviderService().GetModelProvidersByTeamID(ctx, teamID)
+	providers, err := m.s.container.ModelProviderService().ListForTeam(ctx, teamID)
 	if err != nil {
 		m.s.logger.With(
 			"service", serverLogServiceName,
@@ -338,6 +341,9 @@ func (m *modelProvidersStrictServer) update(
 func (m *modelProvidersStrictServer) updateError(userID, providerID string, err error) error {
 	if forbidden := providerPermissionError(err); forbidden != nil {
 		return forbidden
+	}
+	if refused, ok := teamOverrideRefusedError(err); ok {
+		return refused
 	}
 	m.s.logger.With(
 		"service", serverLogServiceName,
@@ -662,19 +668,21 @@ func toGenModelProviderResponse(
 	provider models.ModelProviderResponse,
 ) modelprovidersgen.ModelProviderResponse {
 	return modelprovidersgen.ModelProviderResponse{
-		Id:            provider.ID,
-		UserId:        provider.UserID,
-		TeamId:        parseOptionalUUID(provider.TeamID),
-		Name:          provider.Name,
-		ProviderType:  provider.ProviderType,
-		Model:         provider.Model,
-		IsDefault:     provider.IsDefault,
-		BaseUrl:       provider.BaseURL,
-		Configuration: provider.Configuration,
-		CreatedAt:     provider.CreatedAt,
-		UpdatedAt:     provider.UpdatedAt,
-		Version:       provider.Version,
-		HasApiKey:     provider.HasAPIKey,
+		Id:             provider.ID,
+		UserId:         provider.UserID,
+		TeamId:         parseOptionalUUID(provider.TeamID),
+		OrganizationId: parseOptionalUUID(provider.OrganizationID),
+		Name:           provider.Name,
+		ProviderType:   provider.ProviderType,
+		Model:          provider.Model,
+		IsDefault:      provider.IsDefault,
+		BaseUrl:        provider.BaseURL,
+		Configuration:  provider.Configuration,
+		CreatedAt:      provider.CreatedAt,
+		UpdatedAt:      provider.UpdatedAt,
+		Version:        provider.Version,
+		HasApiKey:      provider.HasAPIKey,
+		Inherited:      provider.Inherited,
 	}
 }
 

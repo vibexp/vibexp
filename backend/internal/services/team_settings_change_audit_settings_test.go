@@ -244,7 +244,7 @@ func newAISummaryAuditService(
 	providers := repomocks.NewMockModelProviderRepository(t)
 	providers.EXPECT().Count(mock.Anything, settingsAuditTeam).Return(1, nil).Maybe()
 	events := &auditEvents{}
-	svc := NewTeamAISummarySettingsService(repo, providers, authorizer, instanceAISummaryDefaults{},
+	svc := NewTeamAISummarySettingsService(repo, NewModelProviderResolver(providers, stubOverrides(true)), authorizer, instanceAISummaryDefaults{},
 		slog.New(slog.DiscardHandler), WithTeamAISummarySettingsAuditRecorder(events))
 	return svc, repo, events
 }
@@ -305,7 +305,7 @@ func TestTeamAISummarySettingsAudit_UnreadableDefaultsLeaveTheSideUnknown(t *tes
 		providers := repomocks.NewMockModelProviderRepository(t)
 		providers.EXPECT().Count(mock.Anything, settingsAuditTeam).Return(1, nil).Maybe()
 		events := &auditEvents{}
-		return NewTeamAISummarySettingsService(repo, providers, allowAllAuthz{}, unreadableInstanceAISummary{},
+		return NewTeamAISummarySettingsService(repo, NewModelProviderResolver(providers, stubOverrides(true)), allowAllAuthz{}, unreadableInstanceAISummary{},
 			slog.New(slog.DiscardHandler), WithTeamAISummarySettingsAuditRecorder(events)), repo, events
 	}
 

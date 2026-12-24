@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"github.com/vibexp/vibexp/internal/repositories"
 	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 	admingen "github.com/vibexp/vibexp/internal/server/gen/admin"
+	"github.com/vibexp/vibexp/internal/services"
 	servicesmocks "github.com/vibexp/vibexp/internal/services/mocks"
 	"github.com/vibexp/vibexp/internal/specconformance"
 )
@@ -242,7 +244,7 @@ func TestGetAdminTeamAISummaryConfig(t *testing.T) {
 	tests := []struct {
 		name         string
 		view         models.TeamAISummarySettingsView
-		setupRepo    func(m *repomocks.MockModelProviderRepository)
+		setup        func(m *servicesmocks.MockModelProviderServiceInterface)
 		source       string
 		providerName *string
 	}{
@@ -252,8 +254,8 @@ func TestGetAdminTeamAISummaryConfig(t *testing.T) {
 				Source: models.TeamAISummarySettingsSourceInstance, Values: defaults, InstanceDefaults: defaults,
 				MaxTopN: models.MaxAISummaryTopN, MaxOutputTokensCeiling: models.MaxAISummaryOutputTokens, Available: false,
 			},
-			setupRepo: func(*repomocks.MockModelProviderRepository) {},
-			source:    "instance",
+			setup:  func(*servicesmocks.MockModelProviderServiceInterface) {},
+			source: "instance",
 		},
 		{
 			name: "team override resolves the provider name only",
@@ -261,9 +263,11 @@ func TestGetAdminTeamAISummaryConfig(t *testing.T) {
 				Source: models.TeamAISummarySettingsSourceTeam, Values: custom, InstanceDefaults: defaults,
 				MaxTopN: models.MaxAISummaryTopN, MaxOutputTokensCeiling: models.MaxAISummaryOutputTokens, Available: true,
 			},
-			setupRepo: func(m *repomocks.MockModelProviderRepository) {
-				m.EXPECT().GetByID(mock.Anything, teamID, providerID).Return(&models.ModelProvider{
-					ID: providerID, Name: "OpenAI (Platform)", APIKeyEncrypted: &apiKey,
+			setup: func(m *servicesmocks.MockModelProviderServiceInterface) {
+				m.EXPECT().GetModelProvider(mock.Anything, teamID, providerID).Return(&models.ModelProviderResponse{
+					ModelProvider: models.ModelProvider{
+						ID: providerID, Name: "OpenAI (Platform)", APIKeyEncrypted: &apiKey,
+					},
 				}, nil)
 			},
 			source:       "team",
@@ -275,8 +279,9 @@ func TestGetAdminTeamAISummaryConfig(t *testing.T) {
 				Source: models.TeamAISummarySettingsSourceTeam, Values: custom, InstanceDefaults: defaults,
 				MaxTopN: models.MaxAISummaryTopN, MaxOutputTokensCeiling: models.MaxAISummaryOutputTokens, Available: true,
 			},
-			setupRepo: func(m *repomocks.MockModelProviderRepository) {
-				m.EXPECT().GetByID(mock.Anything, teamID, providerID).Return(nil, repositories.ErrModelProviderNotFound)
+			setup: func(m *servicesmocks.MockModelProviderServiceInterface) {
+				m.EXPECT().GetModelProvider(mock.Anything, teamID, providerID).Return(nil,
+					fmt.Errorf("%w: %w", services.ErrModelProviderNotFound, repositories.ErrModelProviderNotFound))
 			},
 			source: "team",
 		},
@@ -286,11 +291,11 @@ func TestGetAdminTeamAISummaryConfig(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ai := servicesmocks.NewMockTeamAISummarySettingsServiceInterface(t)
 			ai.EXPECT().Get(mock.Anything, teamID).Return(&tc.view, nil)
-			providers := repomocks.NewMockModelProviderRepository(t)
-			tc.setupRepo(providers)
+			providers := servicesmocks.NewMockModelProviderServiceInterface(t)
+			tc.setup(providers)
 
 			req, rr := serveAdminConfig(t, &adminMockContainer{
-				teamRepo: adminConfigTeamRepo(t, teamID), aiSummaryService: ai, modelProviderRepo: providers,
+				teamRepo: adminConfigTeamRepo(t, teamID), aiSummaryService: ai, modelProviderService: providers,
 			}, adminConfigPaths(teamID)["ai-summary"])
 
 			require.Equal(t, http.StatusOK, rr.Code)
@@ -323,11 +328,12 @@ func TestGetAdminTeamAISummaryConfig_ProviderLookupError(t *testing.T) {
 		Source: models.TeamAISummarySettingsSourceTeam,
 		Values: models.TeamAISummarySettingsValues{ModelProviderID: &providerID, Style: "balanced"},
 	}, nil)
-	providers := repomocks.NewMockModelProviderRepository(t)
-	providers.EXPECT().GetByID(mock.Anything, teamID, providerID).Return(nil, errors.New("db down"))
+	providers := servicesmocks.NewMockModelProviderServiceInterface(t)
+	providers.EXPECT().GetModelProvider(mock.Anything, teamID, providerID).Return(nil,
+		fmt.Errorf("%w: %w", services.ErrModelProviderNotFound, errors.New("db down")))
 
 	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), aiSummaryService: ai, modelProviderRepo: providers,
+		teamRepo: adminConfigTeamRepo(t, teamID), aiSummaryService: ai, modelProviderService: providers,
 	}, adminConfigPaths(teamID)["ai-summary"])
 
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)

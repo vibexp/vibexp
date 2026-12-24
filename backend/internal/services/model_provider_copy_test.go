@@ -73,7 +73,7 @@ func newCopyProviderService(
 	enc, err := NewEncryptionService(testEncryptionKey)
 	require.NoError(t, err)
 	repo := repomocks.NewMockModelProviderRepository(t)
-	return NewModelProviderService(repo, enc, localDevProviderConfig(), authorizer, audit), repo
+	return NewModelProviderService(repo, enc, localDevProviderConfig(), authorizer, stubOverrides(true), audit), repo
 }
 
 func copyProviderParams() CopyModelProviderParams {
@@ -421,7 +421,7 @@ func TestModelProviderService_CopyFromTeam_NilAuthzFailsClosed(t *testing.T) {
 	require.NoError(t, err)
 	svc := NewModelProviderService(
 		repomocks.NewMockModelProviderRepository(t), enc, localDevProviderConfig(),
-		nil, &recordingAuditService{},
+		nil, stubOverrides(true), &recordingAuditService{},
 	)
 
 	_, copyErr := svc.CopyFromTeam(context.Background(), copyProviderParams())

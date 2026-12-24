@@ -13,8 +13,14 @@ ModelProvider:
       type: string
       format: uuid
       nullable: true
-      description: Team that owns this provider.
+      description: Team that owns this provider. Absent when an organization owns it.
       example: "b1234567-89ab-cdef-0123-456789abcdef"
+    organization_id:
+      type: string
+      format: uuid
+      nullable: true
+      description: Organization that owns this provider. Absent when a team owns it.
+      example: "c1234567-89ab-cdef-0123-456789abcdef"
     name:
       type: string
       example: "OpenAI GPT-4o"
@@ -70,8 +76,19 @@ ModelProviderResponse:
         has_api_key:
           type: boolean
           example: true
+        inherited:
+          type: boolean
+          description: >
+            Whether a team sees this provider because its organization owns it.
+            The team can use an inherited provider but not change it, and
+            `base_url` is left out and `configuration` empty. `is_default` then
+            means the organization's default, so a team's list can hold two
+            defaults: its own and the inherited one. Always `false` in the
+            organization's own responses.
+          example: false
       required:
         - has_api_key
+        - inherited
 
 CreateModelProviderRequest:
   type: object
@@ -306,8 +323,9 @@ ListProviderModelsRequest:
       type: string
       format: uuid
       description: >
-        A saved provider in this team whose stored API key is used when
-        `api_key` is blank. Ignored when `api_key` is supplied.
+        A saved provider of this team, or of this organization on the
+        organization endpoint, whose stored API key is used when `api_key` is
+        blank. A provider the team inherits is not accepted. Ignored when `api_key` is supplied.
       example: "550e8400-e29b-41d4-a716-446655440000"
   required:
     - provider_type

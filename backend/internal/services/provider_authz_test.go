@@ -39,7 +39,7 @@ func deniedModelService(t *testing.T) *ModelProviderService {
 	require.NoError(t, err)
 	return NewModelProviderService(
 		mocks.NewMockModelProviderRepository(t), enc,
-		localDevProviderConfig(), denyingProviderAuthz{}, &recordingAuditService{},
+		localDevProviderConfig(), denyingProviderAuthz{}, stubOverrides(true), &recordingAuditService{},
 	)
 }
 
@@ -141,7 +141,7 @@ func TestProviderService_NilAuthzFailsClosed(t *testing.T) {
 	assert.True(t, errors.Is(embErr, ErrPermissionDenied), "got: %v", embErr)
 
 	mps := NewModelProviderService(
-		mocks.NewMockModelProviderRepository(t), enc, localDevProviderConfig(), nil,
+		mocks.NewMockModelProviderRepository(t), enc, localDevProviderConfig(), nil, stubOverrides(true),
 		&recordingAuditService{},
 	)
 	_, modErr := mps.CreateModelProvider(

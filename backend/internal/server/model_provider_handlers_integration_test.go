@@ -170,7 +170,7 @@ func TestHandleListModelProviders_SpecConformance(t *testing.T) {
 			mockContainer := newMockModelProviderContainer(t)
 
 			mockContainer.modelProviderService.
-				On("GetModelProvidersByTeamID", mock.Anything, testModelProviderTeamID).
+				On("ListForTeam", mock.Anything, testModelProviderTeamID).
 				Return([]models.ModelProviderResponse{*sampleModelProviderResponse()}, nil)
 
 			srv := createTestModelProviderServer(mockContainer)
@@ -332,7 +332,7 @@ func TestHandleValidateModelProvider_SpecConformance(t *testing.T) {
 func TestHandleListModelProviders_ServiceError(t *testing.T) {
 	mockContainer := newMockModelProviderContainer(t)
 	mockContainer.modelProviderService.
-		On("GetModelProvidersByTeamID", mock.Anything, testModelProviderTeamID).
+		On("ListForTeam", mock.Anything, testModelProviderTeamID).
 		Return(([]models.ModelProviderResponse)(nil), errors.New("database error"))
 
 	srv := createTestModelProviderServer(mockContainer)

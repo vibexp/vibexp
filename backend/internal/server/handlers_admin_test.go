@@ -43,7 +43,6 @@ type adminMockContainer struct {
 	// Team configuration reads (#1140). Nil unless a suite installs them.
 	teamRepo              repositories.TeamRepository
 	userRepo              repositories.UserRepository
-	modelProviderRepo     repositories.ModelProviderRepository
 	settingsAuditRepo     repositories.TeamSettingsAuditRepository
 	searchSettingsService services.TeamSearchSettingsServiceInterface
 	aiSummaryService      services.TeamAISummarySettingsServiceInterface
@@ -129,9 +128,6 @@ func (c *adminMockContainer) UserRepository() repositories.UserRepository {
 		return c.BaseMockContainer.UserRepository()
 	}
 	return c.userRepo
-}
-func (c *adminMockContainer) ModelProviderRepository() repositories.ModelProviderRepository {
-	return c.modelProviderRepo
 }
 func (c *adminMockContainer) TeamSettingsAuditRepository() repositories.TeamSettingsAuditRepository {
 	return c.settingsAuditRepo

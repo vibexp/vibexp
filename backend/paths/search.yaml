@@ -110,7 +110,8 @@ api-v1-team_id-search-summary:
       '409':
         description: >-
           AI summaries are disabled for the team (`AI_SUMMARY_DISABLED`), or the
-          team has no model provider (`AI_SUMMARY_NO_PROVIDER`)
+          team has no model provider it can use, its own or its organization's
+          (`AI_SUMMARY_NO_PROVIDER`)
         content:
           application/problem+json:
             schema:

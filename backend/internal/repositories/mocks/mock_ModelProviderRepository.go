@@ -81,6 +81,63 @@ func (_c *MockModelProviderRepository_Count_Call) RunAndReturn(run func(context.
 	return _c
 }
 
+// CountForOrganization provides a mock function with given fields: ctx, organizationID
+func (_m *MockModelProviderRepository) CountForOrganization(ctx context.Context, organizationID string) (int, error) {
+	ret := _m.Called(ctx, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CountForOrganization")
+	}
+
+	var r0 int
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (int, error)); ok {
+		return rf(ctx, organizationID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) int); ok {
+		r0 = rf(ctx, organizationID)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, organizationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockModelProviderRepository_CountForOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountForOrganization'
+type MockModelProviderRepository_CountForOrganization_Call struct {
+	*mock.Call
+}
+
+// CountForOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+func (_e *MockModelProviderRepository_Expecter) CountForOrganization(ctx interface{}, organizationID interface{}) *MockModelProviderRepository_CountForOrganization_Call {
+	return &MockModelProviderRepository_CountForOrganization_Call{Call: _e.mock.On("CountForOrganization", ctx, organizationID)}
+}
+
+func (_c *MockModelProviderRepository_CountForOrganization_Call) Run(run func(ctx context.Context, organizationID string)) *MockModelProviderRepository_CountForOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockModelProviderRepository_CountForOrganization_Call) Return(_a0 int, _a1 error) *MockModelProviderRepository_CountForOrganization_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockModelProviderRepository_CountForOrganization_Call) RunAndReturn(run func(context.Context, string) (int, error)) *MockModelProviderRepository_CountForOrganization_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Create provides a mock function with given fields: ctx, provider
 func (_m *MockModelProviderRepository) Create(ctx context.Context, provider *models.ModelProvider) error {
 	ret := _m.Called(ctx, provider)
@@ -176,6 +233,54 @@ func (_c *MockModelProviderRepository_Delete_Call) RunAndReturn(run func(context
 	return _c
 }
 
+// DeleteForOrganization provides a mock function with given fields: ctx, organizationID, providerID
+func (_m *MockModelProviderRepository) DeleteForOrganization(ctx context.Context, organizationID string, providerID string) error {
+	ret := _m.Called(ctx, organizationID, providerID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteForOrganization")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = rf(ctx, organizationID, providerID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockModelProviderRepository_DeleteForOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteForOrganization'
+type MockModelProviderRepository_DeleteForOrganization_Call struct {
+	*mock.Call
+}
+
+// DeleteForOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - providerID string
+func (_e *MockModelProviderRepository_Expecter) DeleteForOrganization(ctx interface{}, organizationID interface{}, providerID interface{}) *MockModelProviderRepository_DeleteForOrganization_Call {
+	return &MockModelProviderRepository_DeleteForOrganization_Call{Call: _e.mock.On("DeleteForOrganization", ctx, organizationID, providerID)}
+}
+
+func (_c *MockModelProviderRepository_DeleteForOrganization_Call) Run(run func(ctx context.Context, organizationID string, providerID string)) *MockModelProviderRepository_DeleteForOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockModelProviderRepository_DeleteForOrganization_Call) Return(_a0 error) *MockModelProviderRepository_DeleteForOrganization_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockModelProviderRepository_DeleteForOrganization_Call) RunAndReturn(run func(context.Context, string, string) error) *MockModelProviderRepository_DeleteForOrganization_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetByID provides a mock function with given fields: ctx, teamID, providerID
 func (_m *MockModelProviderRepository) GetByID(ctx context.Context, teamID string, providerID string) (*models.ModelProvider, error) {
 	ret := _m.Called(ctx, teamID, providerID)
@@ -236,6 +341,66 @@ func (_c *MockModelProviderRepository_GetByID_Call) RunAndReturn(run func(contex
 	return _c
 }
 
+// GetByIDForOrganization provides a mock function with given fields: ctx, organizationID, providerID
+func (_m *MockModelProviderRepository) GetByIDForOrganization(ctx context.Context, organizationID string, providerID string) (*models.ModelProvider, error) {
+	ret := _m.Called(ctx, organizationID, providerID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByIDForOrganization")
+	}
+
+	var r0 *models.ModelProvider
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.ModelProvider, error)); ok {
+		return rf(ctx, organizationID, providerID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.ModelProvider); ok {
+		r0 = rf(ctx, organizationID, providerID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.ModelProvider)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, organizationID, providerID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockModelProviderRepository_GetByIDForOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByIDForOrganization'
+type MockModelProviderRepository_GetByIDForOrganization_Call struct {
+	*mock.Call
+}
+
+// GetByIDForOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - providerID string
+func (_e *MockModelProviderRepository_Expecter) GetByIDForOrganization(ctx interface{}, organizationID interface{}, providerID interface{}) *MockModelProviderRepository_GetByIDForOrganization_Call {
+	return &MockModelProviderRepository_GetByIDForOrganization_Call{Call: _e.mock.On("GetByIDForOrganization", ctx, organizationID, providerID)}
+}
+
+func (_c *MockModelProviderRepository_GetByIDForOrganization_Call) Run(run func(ctx context.Context, organizationID string, providerID string)) *MockModelProviderRepository_GetByIDForOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockModelProviderRepository_GetByIDForOrganization_Call) Return(_a0 *models.ModelProvider, _a1 error) *MockModelProviderRepository_GetByIDForOrganization_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockModelProviderRepository_GetByIDForOrganization_Call) RunAndReturn(run func(context.Context, string, string) (*models.ModelProvider, error)) *MockModelProviderRepository_GetByIDForOrganization_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetDefault provides a mock function with given fields: ctx, teamID
 func (_m *MockModelProviderRepository) GetDefault(ctx context.Context, teamID string) (*models.ModelProvider, error) {
 	ret := _m.Called(ctx, teamID)
@@ -291,6 +456,65 @@ func (_c *MockModelProviderRepository_GetDefault_Call) Return(_a0 *models.ModelP
 }
 
 func (_c *MockModelProviderRepository_GetDefault_Call) RunAndReturn(run func(context.Context, string) (*models.ModelProvider, error)) *MockModelProviderRepository_GetDefault_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetDefaultForOrganization provides a mock function with given fields: ctx, organizationID
+func (_m *MockModelProviderRepository) GetDefaultForOrganization(ctx context.Context, organizationID string) (*models.ModelProvider, error) {
+	ret := _m.Called(ctx, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetDefaultForOrganization")
+	}
+
+	var r0 *models.ModelProvider
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.ModelProvider, error)); ok {
+		return rf(ctx, organizationID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.ModelProvider); ok {
+		r0 = rf(ctx, organizationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.ModelProvider)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, organizationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockModelProviderRepository_GetDefaultForOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetDefaultForOrganization'
+type MockModelProviderRepository_GetDefaultForOrganization_Call struct {
+	*mock.Call
+}
+
+// GetDefaultForOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+func (_e *MockModelProviderRepository_Expecter) GetDefaultForOrganization(ctx interface{}, organizationID interface{}) *MockModelProviderRepository_GetDefaultForOrganization_Call {
+	return &MockModelProviderRepository_GetDefaultForOrganization_Call{Call: _e.mock.On("GetDefaultForOrganization", ctx, organizationID)}
+}
+
+func (_c *MockModelProviderRepository_GetDefaultForOrganization_Call) Run(run func(ctx context.Context, organizationID string)) *MockModelProviderRepository_GetDefaultForOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockModelProviderRepository_GetDefaultForOrganization_Call) Return(_a0 *models.ModelProvider, _a1 error) *MockModelProviderRepository_GetDefaultForOrganization_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockModelProviderRepository_GetDefaultForOrganization_Call) RunAndReturn(run func(context.Context, string) (*models.ModelProvider, error)) *MockModelProviderRepository_GetDefaultForOrganization_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -362,6 +586,65 @@ func (_c *MockModelProviderRepository_List_Call) RunAndReturn(run func(context.C
 	return _c
 }
 
+// ListForOrganization provides a mock function with given fields: ctx, organizationID
+func (_m *MockModelProviderRepository) ListForOrganization(ctx context.Context, organizationID string) ([]models.ModelProvider, error) {
+	ret := _m.Called(ctx, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListForOrganization")
+	}
+
+	var r0 []models.ModelProvider
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) ([]models.ModelProvider, error)); ok {
+		return rf(ctx, organizationID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) []models.ModelProvider); ok {
+		r0 = rf(ctx, organizationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.ModelProvider)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, organizationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockModelProviderRepository_ListForOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListForOrganization'
+type MockModelProviderRepository_ListForOrganization_Call struct {
+	*mock.Call
+}
+
+// ListForOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+func (_e *MockModelProviderRepository_Expecter) ListForOrganization(ctx interface{}, organizationID interface{}) *MockModelProviderRepository_ListForOrganization_Call {
+	return &MockModelProviderRepository_ListForOrganization_Call{Call: _e.mock.On("ListForOrganization", ctx, organizationID)}
+}
+
+func (_c *MockModelProviderRepository_ListForOrganization_Call) Run(run func(ctx context.Context, organizationID string)) *MockModelProviderRepository_ListForOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockModelProviderRepository_ListForOrganization_Call) Return(_a0 []models.ModelProvider, _a1 error) *MockModelProviderRepository_ListForOrganization_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockModelProviderRepository_ListForOrganization_Call) RunAndReturn(run func(context.Context, string) ([]models.ModelProvider, error)) *MockModelProviderRepository_ListForOrganization_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListNames provides a mock function with given fields: ctx, teamID
 func (_m *MockModelProviderRepository) ListNames(ctx context.Context, teamID string) ([]string, error) {
 	ret := _m.Called(ctx, teamID)
@@ -417,54 +700,6 @@ func (_c *MockModelProviderRepository_ListNames_Call) Return(_a0 []string, _a1 e
 }
 
 func (_c *MockModelProviderRepository_ListNames_Call) RunAndReturn(run func(context.Context, string) ([]string, error)) *MockModelProviderRepository_ListNames_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// SetDefault provides a mock function with given fields: ctx, teamID, providerID
-func (_m *MockModelProviderRepository) SetDefault(ctx context.Context, teamID string, providerID string) error {
-	ret := _m.Called(ctx, teamID, providerID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for SetDefault")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
-		r0 = rf(ctx, teamID, providerID)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockModelProviderRepository_SetDefault_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetDefault'
-type MockModelProviderRepository_SetDefault_Call struct {
-	*mock.Call
-}
-
-// SetDefault is a helper method to define mock.On call
-//   - ctx context.Context
-//   - teamID string
-//   - providerID string
-func (_e *MockModelProviderRepository_Expecter) SetDefault(ctx interface{}, teamID interface{}, providerID interface{}) *MockModelProviderRepository_SetDefault_Call {
-	return &MockModelProviderRepository_SetDefault_Call{Call: _e.mock.On("SetDefault", ctx, teamID, providerID)}
-}
-
-func (_c *MockModelProviderRepository_SetDefault_Call) Run(run func(ctx context.Context, teamID string, providerID string)) *MockModelProviderRepository_SetDefault_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
-	})
-	return _c
-}
-
-func (_c *MockModelProviderRepository_SetDefault_Call) Return(_a0 error) *MockModelProviderRepository_SetDefault_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockModelProviderRepository_SetDefault_Call) RunAndReturn(run func(context.Context, string, string) error) *MockModelProviderRepository_SetDefault_Call {
 	_c.Call.Return(run)
 	return _c
 }

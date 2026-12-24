@@ -40,6 +40,9 @@ func (mps *ModelProviderService) CopyFromTeam(
 	); err != nil {
 		return nil, err
 	}
+	if err := mps.authorizeProviderOverride(ctx, params.TeamID); err != nil {
+		return nil, err
+	}
 
 	// Tenant-scoped by construction: a provider id that is not in the source
 	// team simply does not resolve, so this cannot reach across into a third.
@@ -68,11 +71,9 @@ func (mps *ModelProviderService) CopyFromTeam(
 		Name:         name,
 		ProviderType: valueOr(params.ProviderType, source.ProviderType),
 		Model:        valueOr(params.Model, source.Model),
-		// Always non-default. Create writes is_default straight into the INSERT,
-		// so a true here would hit the partial unique index
-		// idx_model_providers_team_default before any SetDefault could run —
-		// and a copy silently displacing the destination's chosen default is
-		// not something the caller asked for either way.
+		// Always non-default: Create would clear the destination's chosen
+		// default, and a copy silently displacing it is not something the
+		// caller asked for.
 		IsDefault: false,
 		BaseURL:   copyBaseURL(params.BaseURL, source.BaseURL),
 		// Ciphertext, verbatim. Not decrypted, not re-encrypted: one

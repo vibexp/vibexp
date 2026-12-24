@@ -25,13 +25,6 @@ func setupModelProviderTest(t *testing.T) (*ModelProviderRepository, sqlmock.Sql
 	return repo, mock, mockDB
 }
 
-// modelProviderListColumns mirrors the columns selected by List (no version).
-var modelProviderListColumns = []string{
-	"id", "user_id", "team_id", "name", "provider_type", "model",
-	"is_default", "base_url", "api_key_encrypted", "configuration",
-	"created_at", "updated_at",
-}
-
 func TestModelProviderRepository_Create(t *testing.T) {
 	repo, mock, mockDB := setupModelProviderTest(t)
 	defer func() {
@@ -52,10 +45,14 @@ func TestModelProviderRepository_Create(t *testing.T) {
 	}
 
 	returned := sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).AddRow("prov-1", now, now)
+	mock.ExpectBegin()
+	mock.ExpectExec(`UPDATE model_providers SET is_default = false`).
+		WithArgs(&teamID, nil, "").WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery(`INSERT INTO model_providers`).
-		WithArgs("user-1", &teamID, "OpenAI", "openai_compatible", "gpt-4o-mini",
+		WithArgs("user-1", &teamID, nil, "OpenAI", "openai_compatible", "gpt-4o-mini",
 			true, &baseURL, &enc, "{}", now, now).
 		WillReturnRows(returned)
+	mock.ExpectCommit()
 
 	require.NoError(t, repo.Create(ctx, provider))
 	assert.Equal(t, "prov-1", provider.ID)
@@ -74,9 +71,9 @@ func TestModelProviderRepository_GetByID(t *testing.T) {
 	now := time.Now()
 
 	t.Run("found", func(t *testing.T) {
-		cols := append(append([]string{}, modelProviderListColumns...), "version")
+		cols := modelProviderColumns
 		rows := sqlmock.NewRows(cols).
-			AddRow("prov-1", "user-1", nil, "OpenAI", "openai_compatible", "gpt-4o-mini",
+			AddRow("prov-1", "user-1", nil, nil, "OpenAI", "openai_compatible", "gpt-4o-mini",
 				true, nil, "enc", "{}", now, now, int64(3))
 		mock.ExpectQuery(`SELECT .+ FROM model_providers\s+WHERE id = \$1 AND team_id = \$2`).
 			WithArgs("prov-1", "team-1").
@@ -117,7 +114,7 @@ func TestModelProviderRepository_Update_OptimisticLock(t *testing.T) {
 	}
 
 	t.Run("success bumps version", func(t *testing.T) {
-		mock.ExpectQuery(`UPDATE model_providers\s+SET .+ version = version \+ 1\s+WHERE id = \$1 AND team_id = \$10 AND version = \$11`).
+		mock.ExpectQuery(`UPDATE model_providers\s+SET .+ version = version \+ 1\s+WHERE id = \$1 AND \(team_id = \$10 OR organization_id = \$11\) AND version = \$12`).
 			WillReturnRows(sqlmock.NewRows([]string{"updated_at", "version"}).AddRow(now, int64(5)))
 
 		require.NoError(t, repo.Update(ctx, provider))
@@ -126,7 +123,7 @@ func TestModelProviderRepository_Update_OptimisticLock(t *testing.T) {
 
 	t.Run("version mismatch is an error", func(t *testing.T) {
 		mock.ExpectQuery(`UPDATE model_providers`).WillReturnError(sql.ErrNoRows)
-		require.Error(t, repo.Update(ctx, provider))
+		require.ErrorIs(t, repo.Update(ctx, provider), repositories.ErrModelProviderConflict)
 	})
 
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -171,9 +168,9 @@ func TestModelProviderRepository_GetDefault(t *testing.T) {
 	now := time.Now()
 
 	t.Run("found", func(t *testing.T) {
-		rows := sqlmock.NewRows(modelProviderListColumns).
-			AddRow("prov-1", "user-1", nil, "OpenAI", "openai_compatible", "gpt-4o-mini",
-				true, nil, "enc", "{}", now, now)
+		rows := sqlmock.NewRows(modelProviderColumns).
+			AddRow("prov-1", "user-1", nil, nil, "OpenAI", "openai_compatible", "gpt-4o-mini",
+				true, nil, "enc", "{}", now, now, int64(1))
 		mock.ExpectQuery(`SELECT .+ FROM model_providers\s+WHERE team_id = \$1 AND is_default = true`).
 			WithArgs("team-1").
 			WillReturnRows(rows)
@@ -191,29 +188,6 @@ func TestModelProviderRepository_GetDefault(t *testing.T) {
 		require.ErrorIs(t, err, repositories.ErrDefaultModelProviderNotFound)
 	})
 
-	require.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestModelProviderRepository_SetDefault(t *testing.T) {
-	repo, mock, mockDB := setupModelProviderTest(t)
-	defer func() {
-		if closeErr := mockDB.Close(); closeErr != nil {
-			t.Logf("Failed to close mock DB: %v", closeErr)
-		}
-	}()
-
-	ctx := contextWithLogger()
-
-	mock.ExpectBegin()
-	mock.ExpectExec(`UPDATE model_providers SET is_default = false WHERE team_id = \$1`).
-		WithArgs("team-1").
-		WillReturnResult(sqlmock.NewResult(0, 2))
-	mock.ExpectExec(`UPDATE model_providers SET is_default = true WHERE id = \$1 AND team_id = \$2`).
-		WithArgs("prov-1", "team-1").
-		WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectCommit()
-
-	require.NoError(t, repo.SetDefault(ctx, "team-1", "prov-1"))
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
@@ -253,9 +227,9 @@ func TestModelProviderRepository_List(t *testing.T) {
 		WithArgs("team-1").
 		WillReturnRows(countRows)
 
-	rows := sqlmock.NewRows(modelProviderListColumns).
-		AddRow("p1", "user-1", nil, "Default", "openai_compatible", "gpt-4o-mini", true, nil, "enc", "{}", now, now).
-		AddRow("p2", "user-1", nil, "Other", "openai_compatible", "gpt-4o", false, nil, "enc", "{}", now, now)
+	rows := sqlmock.NewRows(modelProviderColumns).
+		AddRow("p1", "user-1", nil, nil, "Default", "openai_compatible", "gpt-4o-mini", true, nil, "enc", "{}", now, now, int64(1)).
+		AddRow("p2", "user-1", nil, nil, "Other", "openai_compatible", "gpt-4o", false, nil, "enc", "{}", now, now, int64(1))
 	mock.ExpectQuery(`SELECT .+ FROM model_providers WHERE \(team_id = \$1\)`).
 		WithArgs("team-1").
 		WillReturnRows(rows)

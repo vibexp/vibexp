@@ -433,8 +433,15 @@ type GitHubAppConfigServiceInterface interface {
 type ModelProviderServiceInterface interface {
 	CreateModelProvider(ctx context.Context, teamID, userID string, req models.CreateModelProviderRequest,
 	) (*models.ModelProvider, error)
+	// GetModelProvidersByTeamID returns the team's own providers only.
 	GetModelProvidersByTeamID(ctx context.Context, teamID string,
 	) ([]models.ModelProviderResponse, error)
+	// ListForTeam returns the team's own providers and then its organization's,
+	// marked as inherited and without their base URL and configuration (#1754).
+	ListForTeam(ctx context.Context, teamID string) ([]models.ModelProviderResponse, error)
+	// GetModelProvider returns one provider of that list. Every failure is
+	// ErrModelProviderNotFound; it also wraps repositories.ErrModelProviderNotFound
+	// when the provider is missing rather than unreadable.
 	GetModelProvider(ctx context.Context, teamID, providerID string,
 	) (*models.ModelProviderResponse, error)
 	UpdateModelProvider(ctx context.Context, teamID, userID, providerID string,
@@ -449,7 +456,8 @@ type ModelProviderServiceInterface interface {
 	// ListProviderModels lists a provider's models from inline connection details
 	// (#1070). Authorized and SSRF-guarded exactly like ValidateModelProvider; a
 	// blank api_key with a provider_id reuses that provider's stored key, and an
-	// unknown provider_id is ErrModelProviderNotFound.
+	// unknown provider_id is ErrModelProviderNotFound, also when it is a provider
+	// of the team's organization.
 	ListProviderModels(ctx context.Context, teamID, userID string,
 		req models.ListProviderModelsRequest,
 	) (*models.ProviderModelList, error)

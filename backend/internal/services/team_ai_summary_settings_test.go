@@ -69,6 +69,20 @@ func aiSummaryTeamProfile() models.TeamAISummarySettingsValues {
 	}
 }
 
+// aiSummaryTestOrgID is the organization of testTeamID.
+const aiSummaryTestOrgID = "44444444-5555-6666-7777-888888888888"
+
+// allowTeamProviders is an override policy that lets the team have its own
+// model providers.
+type allowTeamProviders struct{ services.TeamOverrideChecker }
+
+func (allowTeamProviders) ForTeam(context.Context, string) (*models.OrganizationTeamOverridePolicy, error) {
+	return &models.OrganizationTeamOverridePolicy{
+		OrganizationID: aiSummaryTestOrgID,
+		Policy:         models.TeamOverridePolicy{models.OrganizationSettingGroupModelProviders: true},
+	}, nil
+}
+
 func newAISummarySettingsService(
 	t *testing.T, authzSvc services.AuthorizationServiceInterface, logs *bytes.Buffer,
 ) (
@@ -97,7 +111,8 @@ func newAISummarySettingsServiceWithInstance(
 		handler = slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})
 	}
 	return services.NewTeamAISummarySettingsService(
-		repo, providers, authzSvc, instance, slog.New(handler)), repo, providers
+		repo, services.NewModelProviderResolver(providers, allowTeamProviders{}), authzSvc, instance,
+		slog.New(handler)), repo, providers
 }
 
 // expectProviderOwnedByTeam stubs the tenancy lookup Update runs on a non-nil
@@ -112,6 +127,9 @@ func expectProviderOwnedByTeam(providers *repomocks.MockModelProviderRepository)
 // run it: "available" is true iff the team has at least one provider row).
 func expectProviderCount(providers *repomocks.MockModelProviderRepository, count int) {
 	providers.EXPECT().Count(mock.Anything, testTeamID).Return(count, nil)
+	if count == 0 {
+		providers.EXPECT().CountForOrganization(mock.Anything, aiSummaryTestOrgID).Return(0, nil)
+	}
 }
 
 func TestTeamAISummarySettingsService_Resolve_NoRowReportsInstanceSource(t *testing.T) {
@@ -307,6 +325,8 @@ func TestTeamAISummarySettingsService_Update_RejectsProviderOwnedByAnotherTeam(t
 	svc, _, providers := newAISummarySettingsService(t, allowAllAuthz{}, nil)
 	providers.EXPECT().GetByID(mock.Anything, testTeamID, aiSummaryTestProviderID).
 		Return(nil, repositories.ErrModelProviderNotFound)
+	providers.EXPECT().GetByIDForOrganization(mock.Anything, aiSummaryTestOrgID, aiSummaryTestProviderID).
+		Return(nil, repositories.ErrModelProviderNotFound)
 
 	_, err := svc.Update(context.Background(), testAISummaryUserID, testTeamID, aiSummaryTeamProfile())
 
@@ -314,7 +334,25 @@ func TestTeamAISummarySettingsService_Update_RejectsProviderOwnedByAnotherTeam(t
 	assert.Contains(t, err.Error(), "model_provider_id")
 }
 
-// A nil provider means "use the team default", so it needs no lookup at all —
+func TestTeamAISummarySettingsService_Update_AcceptsAProviderOfTheOrganization(t *testing.T) {
+	svc, repo, providers := newAISummarySettingsService(t, allowAllAuthz{}, nil)
+	providers.EXPECT().GetByID(mock.Anything, testTeamID, aiSummaryTestProviderID).
+		Return(nil, repositories.ErrModelProviderNotFound)
+	providers.EXPECT().GetByIDForOrganization(mock.Anything, aiSummaryTestOrgID, aiSummaryTestProviderID).
+		Return(&models.ModelProvider{ID: aiSummaryTestProviderID}, nil)
+	repo.EXPECT().Upsert(mock.Anything, mock.MatchedBy(func(s *models.TeamAISummarySettings) bool {
+		return s.ModelProviderID != nil && *s.ModelProviderID == aiSummaryTestProviderID
+	})).Return(nil).Once()
+	providers.EXPECT().Count(mock.Anything, testTeamID).Return(0, nil)
+	providers.EXPECT().CountForOrganization(mock.Anything, aiSummaryTestOrgID).Return(1, nil)
+
+	view, err := svc.Update(context.Background(), testAISummaryUserID, testTeamID, aiSummaryTeamProfile())
+
+	require.NoError(t, err)
+	assert.True(t, view.Available)
+}
+
+// A nil provider means "use the default provider", so it needs no lookup at all —
 // asserting the mock was never called is what proves we do not pay a query for
 // the common case.
 func TestTeamAISummarySettingsService_Update_NilProviderSkipsTheLookup(t *testing.T) {
@@ -613,7 +651,7 @@ func TestTeamAISummarySettingsService_Availability(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			svc, repo, providers := newAISummarySettingsService(t, allowAllAuthz{}, nil)
 			repo.EXPECT().Get(mock.Anything, testTeamID).Return(tc.row, nil)
-			providers.EXPECT().Count(mock.Anything, testTeamID).Return(tc.count, nil)
+			expectProviderCount(providers, tc.count)
 
 			assert.Equal(t, tc.want, svc.Availability(context.Background(), testTeamID))
 		})

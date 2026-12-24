@@ -20,8 +20,9 @@ type TeamAISummarySettings struct {
 	// Enabled is an explicit on/off, independent of whether the team has a
 	// usable model provider configured.
 	Enabled bool `json:"enabled" db:"enabled"`
-	// ModelProviderID selects one of the team's model providers. Empty means
-	// "use the team's default provider" — which is also what the column becomes
+	// ModelProviderID selects a model provider of the team or its organization.
+	// Empty means "use the default provider", the team's or else the
+	// organization's — which is also what the column becomes
 	// when the referenced provider is deleted (ON DELETE SET NULL).
 	ModelProviderID *string `json:"model_provider_id" db:"model_provider_id"`
 	// TopN is how many documents are fed to the summariser. It is bounded

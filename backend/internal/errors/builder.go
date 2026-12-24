@@ -49,6 +49,15 @@ func NewResourceNotFoundError(resourceType, detail string) *APIError {
 	return NewAPIError(CodeResourceNotFound, GetErrorTitle(CodeResourceNotFound), detail, http.StatusNotFound)
 }
 
+// NewResourceConflictError reports that the resource was changed by someone
+// else at the same time and nothing was stored.
+func NewResourceConflictError(resourceType, detail string) *APIError {
+	if detail == "" {
+		detail = resourceType + " was modified concurrently"
+	}
+	return NewAPIError(CodeResourceConflict, GetErrorTitle(CodeResourceConflict), detail, http.StatusConflict)
+}
+
 // NewResourceExistsError creates a resource already exists error
 func NewResourceExistsError(resourceType, detail string) *APIError {
 	if detail == "" {
@@ -642,7 +651,7 @@ func aiSummaryErrorShape(code string) (int, string) {
 	case CodeAISummaryDisabled:
 		return http.StatusConflict, "AI summaries are disabled for this team"
 	case CodeAISummaryNoProvider:
-		return http.StatusConflict, "This team has no model provider configured for AI summaries"
+		return http.StatusConflict, "This team has no model provider it can use for AI summaries"
 	case CodeAISummaryNoResults:
 		return http.StatusUnprocessableEntity, "The search returned no documents to summarize"
 	case CodeAISummaryProviderUnreachable:
