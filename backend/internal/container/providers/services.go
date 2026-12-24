@@ -855,28 +855,45 @@ func ProvideFreshnessService(deps services.FreshnessServiceDeps) services.Freshn
 	return services.NewFreshnessService(deps)
 }
 
+// ProvideFreshnessResolver creates the resolver of the freshness settings and
+// rules that apply to a team (#1761).
+func ProvideFreshnessResolver(
+	settings repositories.TeamFreshnessSettingsRepository, rules repositories.FreshnessRuleRepository,
+	organizations repositories.OrganizationFreshnessRepository, overrides services.TeamOverrideChecker,
+) *services.FreshnessResolver {
+	return services.NewFreshnessResolver(settings, rules, organizations, overrides)
+}
+
+// ProvideOrganizationFreshnessService creates the service behind the
+// organization's freshness settings and rules.
+func ProvideOrganizationFreshnessService(
+	repo repositories.OrganizationFreshnessRepository,
+	authorizer services.OrganizationAuthorizationServiceInterface, recorder audit.Recorder,
+) services.OrganizationFreshnessServiceInterface {
+	return services.NewOrganizationFreshnessService(repo, authorizer, recorder)
+}
+
 // ProvideFreshnessClearer creates the freshness reversal helper (#733), shared
 // by the async access path and the four resource update services.
 func ProvideFreshnessClearer(
-	settings repositories.TeamFreshnessSettingsRepository,
+	resolver *services.FreshnessResolver,
 	state repositories.ResourceFreshnessRepository,
 	audit repositories.FreshnessAuditRepository,
-	rules repositories.FreshnessRuleRepository,
 	logger *slog.Logger,
 ) *freshness.Clearer {
-	return freshness.NewClearer(settings, state, audit, rules, logger)
+	return freshness.NewClearer(resolver, state, audit, resolver, logger)
 }
 
 // ProvideFreshnessEvaluator creates the freshness rule engine (#732), the
 // handler behind the scheduler's freshness_evaluate job.
 func ProvideFreshnessEvaluator(
-	rules repositories.FreshnessRuleRepository,
+	resolver *services.FreshnessResolver,
 	candidates repositories.FreshnessCandidateRepository,
 	state repositories.ResourceFreshnessRepository,
 	audit repositories.FreshnessAuditRepository,
 	logger *slog.Logger,
 ) *freshness.Evaluator {
-	return freshness.NewEvaluator(rules, candidates, state, audit, logger)
+	return freshness.NewEvaluator(resolver, candidates, state, audit, logger)
 }
 
 // ProvideInstanceSearchSettingsService creates the instance search settings

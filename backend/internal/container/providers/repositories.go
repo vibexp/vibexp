@@ -341,6 +341,16 @@ func ProvideTeamSearchSettingsRepository(db *database.DB) repositories.TeamSearc
 	return postgres.NewTeamSearchSettingsRepository(db)
 }
 
+// ProvideFreshnessScheduleRepository creates a new FreshnessScheduleRepository
+func ProvideFreshnessScheduleRepository(db *database.DB) repositories.FreshnessScheduleRepository {
+	return postgres.NewFreshnessScheduleRepository(db)
+}
+
+// ProvideOrganizationFreshnessRepository creates a new OrganizationFreshnessRepository
+func ProvideOrganizationFreshnessRepository(db *database.DB) repositories.OrganizationFreshnessRepository {
+	return postgres.NewOrganizationFreshnessRepository(db)
+}
+
 // ProvideOrganizationSearchSettingsRepository creates a new OrganizationSearchSettingsRepository
 func ProvideOrganizationSearchSettingsRepository(
 	db *database.DB,

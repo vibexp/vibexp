@@ -103,7 +103,7 @@ func sampleFreshnessRule() *models.FreshnessRule {
 	}
 }
 
-func sampleFreshnessView(source string) *models.TeamFreshnessSettingsView {
+func sampleFreshnessView(source models.SettingSource) *models.TeamFreshnessSettingsView {
 	return &models.TeamFreshnessSettingsView{
 		Source:   source,
 		Values:   models.FreshnessSettingsValues{IntervalSeconds: 7200, ReversibilityEnabled: false},
@@ -114,7 +114,9 @@ func sampleFreshnessView(source string) *models.TeamFreshnessSettingsView {
 func TestListFreshnessRules_ReturnsRules(t *testing.T) {
 	svc := servicesmocks.NewMockFreshnessServiceInterface(t)
 	svc.EXPECT().ListRules(mock.Anything, testFreshnessTeamID).
-		Return([]*models.FreshnessRule{sampleFreshnessRule()}, nil)
+		Return(&models.TeamFreshnessRulesView{
+			Source: models.SettingSourceTeam, Rules: []*models.FreshnessRule{sampleFreshnessRule()}, TeamOverrideAllowed: true,
+		}, nil)
 
 	srv := createTestFreshnessServer(svc)
 	req := makeFreshnessRequest(http.MethodGet, freshnessRulesPath, "")
@@ -132,13 +134,74 @@ func TestListFreshnessRules_ReturnsRules(t *testing.T) {
 	assert.Equal(t, testFreshnessRuleID, rule["id"])
 	assert.EqualValues(t, 90, rule["threshold_days"])
 	assert.Equal(t, []any{"artifact", "prompt"}, rule["resource_types"])
+	assert.Equal(t, "team", resp["source"])
+	assert.Equal(t, true, resp["team_override_allowed"])
+}
+
+// serveFreshness sends one request and checks the response against the spec.
+func serveFreshness(
+	t *testing.T, svc services.FreshnessServiceInterface, method, path, body string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	req := makeFreshnessRequest(method, path, body)
+	w := httptest.NewRecorder()
+	createTestFreshnessServer(svc).ServeHTTP(w, req)
+	specconformance.AssertConformsToSpec(t, req, w)
+	return w
+}
+
+func TestFreshness_ReportsTheOrganizationTier(t *testing.T) {
+	const organizationID = "7d8a4b0e-6f63-4f0e-9d0a-0c6f1f9f1d11"
+	inherited := &models.OrganizationFreshnessRule{
+		ID: testFreshnessRuleID, OrganizationID: organizationID, ResourceTypes: []string{"memory"}, ThresholdDays: 30,
+	}
+	svc := servicesmocks.NewMockFreshnessServiceInterface(t)
+	svc.EXPECT().ListRules(mock.Anything, testFreshnessTeamID).Return(&models.TeamFreshnessRulesView{
+		Source: models.SettingSourceOrganization, OrganizationRules: []*models.OrganizationFreshnessRule{inherited},
+	}, nil)
+	view := sampleFreshnessView(models.SettingSourceOrganization)
+	view.OrganizationDefaults = &view.Values
+	svc.EXPECT().GetSettings(mock.Anything, testFreshnessTeamID).Return(view, nil)
+
+	w := serveFreshness(t, svc, http.MethodGet, freshnessRulesPath, "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.JSONEq(t, `{"rules":[],"source":"organization","team_override_allowed":false,"organization_rules":[{
+		"id":"`+testFreshnessRuleID+`","organization_id":"`+organizationID+`","resource_types":["memory"],"mediums":[],
+		"threshold_days":30,"enabled":false,"created_at":"0001-01-01T00:00:00Z","updated_at":"0001-01-01T00:00:00Z"}]}`,
+		w.Body.String())
+
+	w = serveFreshness(t, svc, http.MethodGet, freshnessSettingsPath, "")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	assert.JSONEq(t, `{"source":"organization","interval_seconds":7200,"reversibility_enabled":false,
+		"defaults":{"interval_seconds":86400,"reversibility_enabled":true},
+		"organization_defaults":{"interval_seconds":7200,"reversibility_enabled":false},
+		"team_override_allowed":false}`, w.Body.String())
+}
+
+func TestFreshness_OverridesOffRefusesWrites(t *testing.T) {
+	refused := &services.TeamOverrideRefusedError{Group: models.OrganizationSettingGroupFreshness, OrganizationID: "org"}
+	svc := servicesmocks.NewMockFreshnessServiceInterface(t)
+	svc.EXPECT().CreateRule(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, refused)
+	svc.EXPECT().UpdateRule(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, refused)
+	svc.EXPECT().UpdateSettings(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, refused)
+	for _, tt := range []struct{ method, path, body string }{
+		{http.MethodPost, freshnessRulesPath, `{"resource_types":["prompt"],"threshold_days":3}`},
+		{http.MethodPut, freshnessRulePath,
+			`{"project_id":null,"resource_types":["prompt"],"mediums":[],"threshold_days":3,"enabled":true}`},
+		{http.MethodPut, freshnessSettingsPath, `{"interval_seconds":7200,"reversibility_enabled":false}`},
+	} {
+		w := serveFreshness(t, svc, tt.method, tt.path, tt.body)
+		assert.Equal(t, http.StatusForbidden, w.Code, tt.path)
+		assert.Contains(t, w.Body.String(), "TEAM_OVERRIDE_NOT_ALLOWED")
+	}
 }
 
 // A team with no rules must send `[]`, never `null` — the distinction the
 // required-array gate exists to protect.
 func TestListFreshnessRules_EmptyIsArrayNotNull(t *testing.T) {
 	svc := servicesmocks.NewMockFreshnessServiceInterface(t)
-	svc.EXPECT().ListRules(mock.Anything, testFreshnessTeamID).Return(nil, nil)
+	svc.EXPECT().ListRules(mock.Anything, testFreshnessTeamID).
+		Return(&models.TeamFreshnessRulesView{Source: models.SettingSourceInstance}, nil)
 
 	srv := createTestFreshnessServer(svc)
 	req := makeFreshnessRequest(http.MethodGet, freshnessRulesPath, "")
@@ -148,6 +211,8 @@ func TestListFreshnessRules_EmptyIsArrayNotNull(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Contains(t, w.Body.String(), `"rules":[]`)
+	assert.Contains(t, w.Body.String(), `"organization_rules":[]`)
+	assert.Contains(t, w.Body.String(), `"source":"instance"`)
 	assert.NotContains(t, w.Body.String(), `"rules":null`)
 }
 
@@ -160,7 +225,7 @@ func TestListFreshnessRules_EmptyMediumsAndNullProject(t *testing.T) {
 
 	svc := servicesmocks.NewMockFreshnessServiceInterface(t)
 	svc.EXPECT().ListRules(mock.Anything, testFreshnessTeamID).
-		Return([]*models.FreshnessRule{rule}, nil)
+		Return(&models.TeamFreshnessRulesView{Source: models.SettingSourceTeam, Rules: []*models.FreshnessRule{rule}}, nil)
 
 	srv := createTestFreshnessServer(svc)
 	req := makeFreshnessRequest(http.MethodGet, freshnessRulesPath, "")
@@ -278,7 +343,7 @@ func TestDeleteFreshnessRule_NoContent(t *testing.T) {
 func TestGetTeamFreshnessSettings_ReportsSourceAndDefaults(t *testing.T) {
 	svc := servicesmocks.NewMockFreshnessServiceInterface(t)
 	svc.EXPECT().GetSettings(mock.Anything, testFreshnessTeamID).
-		Return(sampleFreshnessView(models.FreshnessSettingsSourceTeam), nil)
+		Return(sampleFreshnessView(models.SettingSourceTeam), nil)
 
 	srv := createTestFreshnessServer(svc)
 	req := makeFreshnessRequest(http.MethodGet, freshnessSettingsPath, "")
@@ -304,7 +369,7 @@ func TestUpdateTeamFreshnessSettings_OK(t *testing.T) {
 	svc.EXPECT().
 		UpdateSettings(mock.Anything, testFreshnessUserID, testFreshnessTeamID,
 			models.FreshnessSettingsValues{IntervalSeconds: 7200, ReversibilityEnabled: false}).
-		Return(sampleFreshnessView(models.FreshnessSettingsSourceTeam), nil)
+		Return(sampleFreshnessView(models.SettingSourceTeam), nil)
 
 	srv := createTestFreshnessServer(svc)
 	body := `{"interval_seconds":7200,"reversibility_enabled":false}`

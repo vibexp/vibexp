@@ -205,6 +205,11 @@ var settingsAliasExclusions = map[string]string{
 		"not an alias marker. There is no other copy: the team and instance search " +
 		"settings are different operations on their own paths.",
 
+	"/api/v1/organizations/{organization_id}/settings/freshness": "the DOMAIN is the " +
+		"organization freshness settings (issue #1761) — the suffix is the noun, not an " +
+		"alias marker. There is no other copy: the team freshness settings are " +
+		"different operations on team paths.",
+
 	"/api/v1/organizations/{organization_id}/settings/ai-summary": "the DOMAIN is the " +
 		"organization AI summary settings (issue #1757) — the suffix is the noun, not " +
 		"an alias marker. There is no other copy: the team and instance AI summary " +

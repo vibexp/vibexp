@@ -833,7 +833,9 @@ type OrganizationRepository interface {
 	// ReplaceTeamOverridePolicy stores policy, normalized, as the organization's
 	// team override policy and returns the policy it replaced (#1753). Calls for
 	// one organization take turns, so the returned policy is the one that was
-	// overwritten. Returns ErrOrganizationNotFound.
+	// overwritten. A change of the freshness group also brings the freshness
+	// schedules of the organization's teams in line (FreshnessScheduleRepository).
+	// Returns ErrOrganizationNotFound.
 	ReplaceTeamOverridePolicy(
 		ctx context.Context, organizationID string, policy models.TeamOverridePolicy,
 	) (models.TeamOverridePolicy, error)
@@ -3696,17 +3698,6 @@ type FreshnessRuleRepository interface {
 	// Callers must also run ResourceFreshnessRepository.RemoveRule so no
 	// freshness state keeps referencing the deleted rule.
 	Delete(ctx context.Context, teamID, ruleID string) (bool, error)
-	// ListTeamIDsMissingSchedule returns the id of every team that has at
-	// least one freshness rule but NO `schedules` row for jobType — the
-	// unevaluated state a failed best-effort provisioning leaves behind
-	// (#768). It is the input to the reconciliation sweep, so it deliberately
-	// reports only MISSING rows: a team whose schedule already exists is never
-	// returned and therefore never re-armed (re-arming every team at once is
-	// #767's failure mode instance-wide). Enabled and disabled rules count
-	// alike, matching FreshnessService.syncSchedule's "any rule" condition.
-	//
-	// Never nil; an empty slice is the healthy steady state.
-	ListTeamIDsMissingSchedule(ctx context.Context, jobType string) ([]string, error)
 }
 
 // TeamFreshnessSettingsRepository persists the per-team freshness settings
@@ -3725,6 +3716,62 @@ type TeamFreshnessSettingsRepository interface {
 	// Delete removes the team's settings row, reverting it to the defaults.
 	// Deleting when no row exists is a no-op, not an error.
 	Delete(ctx context.Context, teamID string) error
+}
+
+// FreshnessScheduleRepository keeps the `freshness_evaluate` schedules in line
+// with the freshness configuration. It is the only writer of those rows apart
+// from the scheduler's MarkRun, and one statement decides for one team and for
+// all of them.
+//
+// A team has a schedule while it or its organization has any rule, enabled or
+// not and in effect or not, or while one of its resources is still marked stale:
+// only an evaluation run clears the marks of a rule that no longer applies. The
+// interval is the team's, if its organization allows team overrides, else the
+// organization's, else the built-in default.
+//
+// A sync never moves a next run further away. When it makes several teams due it
+// spreads their next runs, because the scheduler runs jobs one at a time and
+// would otherwise hold up every other team's.
+type FreshnessScheduleRepository interface {
+	// SyncTeam aligns one team's schedule and makes it due now. The scheduler's
+	// run-spacing floor (ScheduleRepository.ListDue) still applies.
+	SyncTeam(ctx context.Context, teamID string) error
+	// SyncAll repairs every team's schedule: it creates missing ones, corrects
+	// intervals and removes those no longer needed. A schedule that is right is
+	// left alone, so running this on a timer never makes a team due again (#767).
+	// It returns how many rows it wrote and removed.
+	SyncAll(ctx context.Context) (written, removed int64, err error)
+}
+
+// OrganizationFreshnessRepository stores the freshness settings and rules an
+// organization's teams inherit (#1761).
+//
+// Every write locks the organization first and brings the schedules of all its
+// teams in line in the same transaction, with the guarantees of
+// FreshnessScheduleRepository.SyncTeam. A write returns ErrOrganizationNotFound
+// for an unknown organization.
+type OrganizationFreshnessRepository interface {
+	// GetSettings returns (nil, nil) when the organization stores none.
+	GetSettings(ctx context.Context, organizationID string) (*models.FreshnessSettingsValues, error)
+	// SaveSettings replaces the whole row.
+	SaveSettings(ctx context.Context, organizationID string, values models.FreshnessSettingsValues) error
+	// DeleteSettings is a no-op when there is no row.
+	DeleteSettings(ctx context.Context, organizationID string) error
+
+	// ListRules returns the organization's rules, oldest first, never nil.
+	ListRules(ctx context.Context, organizationID string) ([]*models.OrganizationFreshnessRule, error)
+	// CreateRule inserts the rule and fills in ID and the timestamps.
+	CreateRule(ctx context.Context, rule *models.OrganizationFreshnessRule) error
+	// UpdateRule replaces the mutable fields of (rule.OrganizationID, rule.ID),
+	// refreshes the timestamps, and returns the rule as it was before. It returns
+	// ErrFreshnessRuleNotFound when the organization has no such rule.
+	UpdateRule(
+		ctx context.Context, rule *models.OrganizationFreshnessRule,
+	) (previous *models.OrganizationFreshnessRule, err error)
+	// DeleteRule removes the rule and its id from the freshness state of every
+	// team, and returns the rule as it was. A resource no other rule matched is
+	// not stale any more. It returns ErrFreshnessRuleNotFound like UpdateRule.
+	DeleteRule(ctx context.Context, organizationID, ruleID string) (*models.OrganizationFreshnessRule, error)
 }
 
 // FreshnessCandidateRepository answers "which resources does this rule

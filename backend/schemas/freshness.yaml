@@ -91,15 +91,48 @@ FreshnessRule:
 
 FreshnessRuleListResponse:
   type: object
-  description: The team's freshness rules, oldest first.
+  description: >
+    The freshness rules of a team and of its organization, and which of the two
+    lists applies to the team. The lists are never combined: a team with at least
+    one rule of its own, enabled or not, gets none of the organization's. So a
+    team that wants no rules at all, while its organization has some, keeps one
+    disabled rule; when it deletes its last rule, the organization's rules apply
+    at once.
   required:
     - rules
+    - organization_rules
+    - source
+    - team_override_allowed
   properties:
     rules:
       type: array
-      description: Freshness rules. Serializes as `[]` when the team has none, never `null`.
+      description: >
+        The team's own rules, oldest first. `[]` when the team has none, never
+        `null`. They have no effect while `team_override_allowed` is false.
       items:
         $ref: './freshness.yaml#/FreshnessRule'
+    organization_rules:
+      type: array
+      description: >
+        The rules of the team's organization, oldest first, also when the team's
+        own apply. `[]` when it has none, never `null`. They are read-only here.
+      items:
+        $ref: '../openapi.yaml#/components/schemas/OrganizationFreshnessRule'
+    source:
+      type: string
+      enum:
+        - team
+        - organization
+        - instance
+      description: >
+        The list that applies: `team` is `rules`, `organization` is
+        `organization_rules`, and `instance` means that there are no rules.
+    team_override_allowed:
+      type: boolean
+      description: >
+        Whether the organization lets its teams have freshness rules and settings
+        of their own. When false, creating or changing one is refused with
+        `TEAM_OVERRIDE_NOT_ALLOWED`; deleting one always works.
 
 # Create and update are separate schemas rather than one shared body:
 # create lets the server apply defaults for the optional dimensions, while
@@ -200,21 +233,26 @@ FreshnessSettingsValues:
 TeamFreshnessSettings:
   type: object
   description: >
-    The freshness settings in effect for a team, with their provenance. A team
-    that has never overridden them reports `source: instance` and the defaults.
+    The freshness settings in effect for a team, with their provenance. They
+    resolve separately from the rules (FreshnessRuleListResponse).
   required:
     - source
     - interval_seconds
     - reversibility_enabled
     - defaults
+    - organization_defaults
+    - team_override_allowed
   properties:
     source:
       type: string
       description: >
-        `team` when the team stores its own settings, `instance` when it
-        inherits the defaults.
+        Where the effective values come from: `team` is the team's own settings,
+        `organization` those of its organization, and `instance` the built-in
+        defaults. Stored team settings are ignored while `team_override_allowed`
+        is false.
       enum:
         - instance
+        - organization
         - team
     interval_seconds:
       type: integer
@@ -227,8 +265,24 @@ TeamFreshnessSettings:
       allOf:
         - $ref: './freshness.yaml#/FreshnessSettingsValues'
       description: >
-        The values a DELETE would restore. Present on every read so clients can
-        preview a reset without a second call.
+        The built-in defaults: what applies when neither the team nor its
+        organization has settings. Present on every read so clients can preview a
+        reset without a second call.
+    organization_defaults:
+      type: object
+      nullable: true
+      allOf:
+        - $ref: './freshness.yaml#/FreshnessSettingsValues'
+      description: >
+        The settings of the team's organization. `null` means that the
+        organization has none; a failed read is an error, never `null`. A reset
+        lands on these values, or else on `defaults`.
+    team_override_allowed:
+      type: boolean
+      description: >
+        Whether the organization lets its teams have settings of their own. When
+        false, storing them is refused with `TEAM_OVERRIDE_NOT_ALLOWED`; removing
+        them with a reset always works.
 
 # All fields required + additionalProperties:false for the same reason as
 # UpdateFreshnessRuleRequest: this is a whole-row replacement.
@@ -533,7 +587,8 @@ FreshnessByRuleMetricsData:
     counts:
       type: array
       description: >
-        One entry per rule the team has defined, including rules matching
+        One entry per rule that applies to the team, the organization's when
+        the team inherits them, including rules matching
         nothing, ordered by count descending then rule id. Serializes as `[]`,
         never `null`.
       items:

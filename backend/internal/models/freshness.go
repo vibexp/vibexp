@@ -150,7 +150,8 @@ type TeamFreshnessSettings struct {
 	Version              int64     `json:"version"               db:"version"`
 }
 
-// Freshness settings defaults, applied when a team has no settings row.
+// Freshness settings defaults, applied when neither a team nor its organization
+// has a settings row.
 const (
 	// DefaultFreshnessIntervalSeconds evaluates a team's rules once a day.
 	DefaultFreshnessIntervalSeconds = 86400
@@ -171,15 +172,6 @@ func DefaultTeamFreshnessSettings(teamID string) *TeamFreshnessSettings {
 	}
 }
 
-// Provenance of the freshness settings a team is operating under.
-const (
-	// FreshnessSettingsSourceInstance means the team has no stored settings
-	// and is inheriting the defaults.
-	FreshnessSettingsSourceInstance = "instance"
-	// FreshnessSettingsSourceTeam means the team stores its own settings.
-	FreshnessSettingsSourceTeam = "team"
-)
-
 // FreshnessSettingsValues is the tunable part of a team's freshness settings —
 // exactly what a client sends on an update and what the API echoes back.
 // Keeping it separate from TeamFreshnessSettings is what lets one response
@@ -190,14 +182,19 @@ type FreshnessSettingsValues struct {
 }
 
 // TeamFreshnessSettingsView is the read model for a team's freshness settings:
-// the effective values, where they came from, and the defaults a reset would
-// restore — everything a client needs to render the settings card, and to
-// preview a reset, from a single response. Mirrors TeamSearchSettingsView.
+// the effective values, where they came from, and what a reset would restore —
+// everything a client needs to render the settings card, and to preview a reset,
+// from a single response. Mirrors TeamSearchSettingsView.
 type TeamFreshnessSettingsView struct {
-	// Source is FreshnessSettingsSourceInstance or FreshnessSettingsSourceTeam.
-	Source   string
-	Values   FreshnessSettingsValues
+	// Source is SettingSourceTeam, SettingSourceOrganization or, for the
+	// built-in defaults, SettingSourceInstance.
+	Source SettingSource
+	Values FreshnessSettingsValues
+	// Defaults are the built-in ones.
 	Defaults FreshnessSettingsValues
+	// OrganizationDefaults is nil when the organization stores no settings.
+	OrganizationDefaults *FreshnessSettingsValues
+	TeamOverrideAllowed  bool
 }
 
 // DefaultFreshnessSettingsValues returns the values a team inherits when it has

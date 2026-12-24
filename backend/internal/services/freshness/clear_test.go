@@ -13,6 +13,7 @@ import (
 	"github.com/vibexp/vibexp/internal/models"
 	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 	"github.com/vibexp/vibexp/internal/services/freshness"
+	freshnessmocks "github.com/vibexp/vibexp/internal/services/freshness/mocks"
 )
 
 // testAccessMedium is the medium the pre-#770 cases implicitly assumed: any
@@ -20,20 +21,20 @@ import (
 const testAccessMedium = "web"
 
 type clearerDeps struct {
-	settings *repomocks.MockTeamFreshnessSettingsRepository
+	settings *freshnessmocks.MockSettingsResolver
 	state    *repomocks.MockResourceFreshnessRepository
 	audit    *repomocks.MockFreshnessAuditRepository
-	rules    *repomocks.MockFreshnessRuleRepository
+	rules    *freshnessmocks.MockRuleResolver
 }
 
 func newClearer(t *testing.T) (*freshness.Clearer, clearerDeps) {
 	t.Helper()
 
 	deps := clearerDeps{
-		settings: repomocks.NewMockTeamFreshnessSettingsRepository(t),
+		settings: freshnessmocks.NewMockSettingsResolver(t),
 		state:    repomocks.NewMockResourceFreshnessRepository(t),
 		audit:    repomocks.NewMockFreshnessAuditRepository(t),
-		rules:    repomocks.NewMockFreshnessRuleRepository(t),
+		rules:    freshnessmocks.NewMockRuleResolver(t),
 	}
 	clearer := freshness.NewClearer(
 		deps.settings, deps.state, deps.audit, deps.rules, slog.New(slog.DiscardHandler))
@@ -56,7 +57,7 @@ func (d clearerDeps) expectStale() {
 // expectRules answers the rule lookup the access path makes to decide whether
 // the access medium is one the matching rules watch (#770).
 func (d clearerDeps) expectRules(rules ...*models.FreshnessRule) {
-	d.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).Return(rules, nil).Once()
+	d.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).Return(rules, nil).Once()
 }
 
 // expectAnyMediumRule answers it with the default rule — no mediums, i.e. "any
@@ -68,12 +69,7 @@ func (d clearerDeps) expectAnyMediumRule() {
 
 // expectReversibility answers the settings lookup with the given toggle.
 func (d clearerDeps) expectReversibility(enabled bool) {
-	d.settings.EXPECT().Get(mock.Anything, testTeamID).
-		Return(&models.TeamFreshnessSettings{
-			TeamID:               testTeamID,
-			IntervalSeconds:      models.DefaultFreshnessIntervalSeconds,
-			ReversibilityEnabled: enabled,
-		}, nil).Once()
+	d.settings.EXPECT().ReversibilityEnabled(mock.Anything, testTeamID).Return(enabled, nil).Once()
 }
 
 func clearWithReason(t *testing.T, c *freshness.Clearer, reason string) error {
@@ -331,24 +327,7 @@ func TestClearIfStale_FreshResourceReadsNeitherRulesNorSettings(t *testing.T) {
 	require.NoError(t, clearWithReason(t, clearer, models.FreshnessReasonAccessed))
 
 	deps.rules.AssertNotCalled(t, "ListByTeam", mock.Anything, mock.Anything, mock.Anything)
-	deps.settings.AssertNotCalled(t, "Get", mock.Anything, mock.Anything)
-}
-
-// A team with no stored settings row inherits the defaults, and the default is
-// reversibility ON — so a team that never opened the settings card still gets
-// the behaviour the epic describes.
-func TestClearIfStale_AbsentSettingsInheritTheDefault(t *testing.T) {
-	clearer, deps := newClearer(t)
-
-	deps.expectStale()
-	deps.expectAnyMediumRule()
-	deps.settings.EXPECT().Get(mock.Anything, testTeamID).Return(nil, nil).Once()
-	deps.state.EXPECT().DeleteByResource(mock.Anything, "prompt", testPromptID).Return(true, nil).Once()
-	deps.audit.EXPECT().Create(mock.Anything, mock.Anything).Return(nil).Once()
-
-	require.NoError(t, clearWithReason(t, clearer, models.FreshnessReasonAccessed))
-	require.True(t, models.DefaultFreshnessReversibilityEnabled,
-		"this test only means anything while the default is ON")
+	deps.settings.AssertNotCalled(t, "ReversibilityEnabled", mock.Anything, mock.Anything)
 }
 
 // Something else cleared the row between the read and the delete — a
@@ -412,7 +391,7 @@ func TestClearIfStale_PropagatesRepositoryErrors(t *testing.T) {
 			name: "rule lookup",
 			setup: func(deps clearerDeps) {
 				deps.expectStale()
-				deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).Return(nil, failure).Once()
+				deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).Return(nil, failure).Once()
 			},
 		},
 		{
@@ -420,7 +399,7 @@ func TestClearIfStale_PropagatesRepositoryErrors(t *testing.T) {
 			setup: func(deps clearerDeps) {
 				deps.expectStale()
 				deps.expectAnyMediumRule()
-				deps.settings.EXPECT().Get(mock.Anything, testTeamID).Return(nil, failure).Once()
+				deps.settings.EXPECT().ReversibilityEnabled(mock.Anything, testTeamID).Return(false, failure).Once()
 			},
 		},
 		{

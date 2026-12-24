@@ -26,6 +26,13 @@ const (
 	organizationAISummarySettingsPathSuffix = "/settings/ai-summary"
 )
 
+// The same for the freshness settings, and what the path of one rule contains (#1761).
+const (
+	organizationFreshnessSettingsPathSuffix = "/settings/freshness"
+	organizationFreshnessRulePathPart       = "/settings/freshness/rules/"
+	organizationFreshnessRulesPathSuffix    = organizationFreshnessSettingsPathSuffix + "/rules"
+)
+
 // teamOverrideBodyFields are the fields a replacement policy must name: one per
 // setting group, as the spec's OrganizationTeamOverridePolicy lists them.
 var teamOverrideBodyFields = func() []string {
@@ -44,6 +51,9 @@ func organizationSettingsBody(r *http.Request) (completeBody, bool) {
 	if r.Method == http.MethodPost && strings.HasSuffix(path, organizationEmbeddingSwitchPathSuffix) {
 		return startEmbeddingSwitchBody, true
 	}
+	if r.Method == http.MethodPost && strings.HasSuffix(path, organizationFreshnessRulesPathSuffix) {
+		return organizationFreshnessNewRuleBody, true
+	}
 	if r.Method != http.MethodPut {
 		return completeBody{}, false
 	}
@@ -56,6 +66,10 @@ func organizationSettingsBody(r *http.Request) (completeBody, bool) {
 		return completeBody{required: searchSettingsBodyFields}, true
 	case strings.HasSuffix(path, organizationAISummarySettingsPathSuffix):
 		return completeBody{required: aiSummarySettingsBodyFields, nullable: aiSummarySettingsNullableFields}, true
+	case strings.HasSuffix(path, organizationFreshnessSettingsPathSuffix):
+		return freshnessSettingsBody, true
+	case strings.Contains(path, organizationFreshnessRulePathPart):
+		return organizationFreshnessRuleBody, true
 	}
 	return completeBody{}, false
 }

@@ -737,6 +737,157 @@ UpdateOrganizationEmbeddingProviderRequest:
     - query_prefix
     - document_prefix
 
+OrganizationFreshnessSettings:
+  type: object
+  description: The freshness settings an organization's teams inherit.
+  additionalProperties: false
+  required:
+    - source
+    - values
+    - instance_defaults
+  properties:
+    source:
+      type: string
+      enum:
+        - organization
+        - instance
+      description: >
+        Where `values` come from: `organization` when the organization stored
+        settings, `instance` when it has none and the built-in defaults apply.
+      example: organization
+    values:
+      $ref: '../openapi.yaml#/components/schemas/FreshnessSettingsValues'
+    instance_defaults:
+      $ref: '../openapi.yaml#/components/schemas/FreshnessSettingsValues'
+
+OrganizationFreshnessRule:
+  type: object
+  description: >
+    A freshness rule an organization's teams inherit. It covers every project of
+    a team; only a team's own rule can name one project.
+  additionalProperties: false
+  required:
+    - id
+    - organization_id
+    - resource_types
+    - mediums
+    - threshold_days
+    - enabled
+    - created_at
+    - updated_at
+  properties:
+    id:
+      type: string
+      format: uuid
+      description: Rule identifier.
+    organization_id:
+      type: string
+      format: uuid
+      description: Organization the rule belongs to.
+    resource_types:
+      type: array
+      description: Resource types the rule applies to. Never empty.
+      minItems: 1
+      items:
+        $ref: './freshness.yaml#/FreshnessRuleResourceType'
+    mediums:
+      type: array
+      description: >
+        Access mediums that count as "accessed" for this rule. An EMPTY array means ANY medium counts.
+      items:
+        $ref: './freshness.yaml#/FreshnessRuleMedium'
+    threshold_days:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 36500
+      description: Days without a qualifying access after which a resource is stale.
+    enabled:
+      type: boolean
+      description: Whether evaluation runs apply this rule.
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+
+OrganizationFreshnessRuleListResponse:
+  type: object
+  description: The organization's freshness rules, oldest first.
+  additionalProperties: false
+  required:
+    - rules
+  properties:
+    rules:
+      type: array
+      description: "`[]` when the organization has none, never `null`."
+      items:
+        $ref: '../openapi.yaml#/components/schemas/OrganizationFreshnessRule'
+
+CreateOrganizationFreshnessRuleRequest:
+  type: object
+  description: Create a freshness rule for an organization's teams.
+  additionalProperties: false
+  required:
+    - resource_types
+    - threshold_days
+  properties:
+    resource_types:
+      type: array
+      description: Resource types the rule applies to. Never empty.
+      minItems: 1
+      items:
+        $ref: './freshness.yaml#/FreshnessRuleResourceType'
+    mediums:
+      type: array
+      description: >
+        Omit or send an empty array to match any medium.
+      items:
+        $ref: './freshness.yaml#/FreshnessRuleMedium'
+    threshold_days:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 36500
+      description: Days without a qualifying access after which a resource is stale.
+    enabled:
+      type: boolean
+      default: true
+      description: Defaults to true when omitted.
+
+UpdateOrganizationFreshnessRuleRequest:
+  type: object
+  description: Replace an organization's freshness rule in full.
+  additionalProperties: false
+  required:
+    - resource_types
+    - mediums
+    - threshold_days
+    - enabled
+  properties:
+    resource_types:
+      type: array
+      description: Resource types the rule applies to. Never empty.
+      minItems: 1
+      items:
+        $ref: './freshness.yaml#/FreshnessRuleResourceType'
+    mediums:
+      type: array
+      description: >
+        An empty array matches any medium.
+      items:
+        $ref: './freshness.yaml#/FreshnessRuleMedium'
+    threshold_days:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 36500
+      description: Days without a qualifying access after which a resource is stale.
+    enabled:
+      type: boolean
+      description: Whether evaluation runs apply this rule.
+
 OrganizationSearchSettings:
   type: object
   description: The search ranking settings an organization's teams inherit.

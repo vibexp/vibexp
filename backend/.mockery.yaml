@@ -111,6 +111,7 @@ packages:
       InstanceAISummarySettingsServiceInterface:
       InstanceSearchSettingsServiceInterface:
       TeamSearchSettingsServiceInterface:
+      OrganizationFreshnessServiceInterface:
       OrganizationSearchSettingsServiceInterface:
       OrganizationAISummarySettingsServiceInterface:
       TeamSettingsAuditServiceInterface:
@@ -123,6 +124,10 @@ packages:
       ClientInfoCapturer:
       DropCounter:
       Recorder:
+  github.com/vibexp/vibexp/internal/services/freshness:
+    interfaces:
+      RuleResolver:
+      SettingsResolver:
   github.com/vibexp/vibexp/internal/services/resourceaccess:
     interfaces:
       ResourceAccessService:
@@ -163,6 +168,7 @@ packages:
       FreshnessAuditRepository:
       FreshnessCandidateRepository:
       FreshnessRuleRepository:
+      FreshnessScheduleRepository:
       GitHubAppConfigRepository:
       GitHubInstallationRepository:
       InstanceAISummarySettingsRepository:
@@ -216,6 +222,7 @@ packages:
       TeamRepository:
       TeamAISummarySettingsRepository:
       TeamSearchSettingsRepository:
+      OrganizationFreshnessRepository:
       OrganizationSearchSettingsRepository:
       OrganizationAISummarySettingsRepository:
       TeamSettingsAuditRepository:

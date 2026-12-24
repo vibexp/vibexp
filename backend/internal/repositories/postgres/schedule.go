@@ -63,10 +63,9 @@ func (r *ScheduleRepository) Upsert(ctx context.Context, s *models.Schedule) err
 // the storage floor on interval_seconds itself (CHECK >= 3600, migration 012):
 // same column, different guarantee. That CHECK is also why this expression can
 // never be zero or negative, so the spacing floor cannot silently become a
-// no-op. next_run_at alone cannot be
-// trusted as a rate limit: Upsert resets it to now() on every write, so a
-// feature that syncs its schedule from a settings save (FreshnessService does)
-// lets an admin keep one team permanently due just by saving repeatedly. tick
+// no-op. next_run_at alone cannot be trusted as a rate limit: a feature that
+// makes a team due when its settings are saved (FreshnessScheduleRepository
+// does) lets an admin keep one team permanently due just by saving repeatedly. tick
 // runs due schedules SERIALLY, so that team would evaluate on every tick
 // instead of on its own interval -- up to 1440x the intended cadence -- and
 // delay every other team's jobs behind it.

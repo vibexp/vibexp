@@ -366,7 +366,7 @@ func TestGetAdminTeamFreshnessConfig(t *testing.T) {
 		{
 			name: "inherited team with no rules serializes rules as []",
 			view: models.TeamFreshnessSettingsView{
-				Source: models.FreshnessSettingsSourceInstance, Values: defaults, Defaults: defaults,
+				Source: models.SettingSourceInstance, Values: defaults, Defaults: defaults,
 			},
 			rules:  []*models.FreshnessRule{},
 			source: "instance",
@@ -374,7 +374,7 @@ func TestGetAdminTeamFreshnessConfig(t *testing.T) {
 		{
 			name: "team override with project-scoped and team-wide rules",
 			view: models.TeamFreshnessSettingsView{
-				Source:   models.FreshnessSettingsSourceTeam,
+				Source:   models.SettingSourceTeam,
 				Values:   models.FreshnessSettingsValues{IntervalSeconds: 3600},
 				Defaults: defaults,
 			},
@@ -388,7 +388,8 @@ func TestGetAdminTeamFreshnessConfig(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			fresh := servicesmocks.NewMockFreshnessServiceInterface(t)
 			fresh.EXPECT().GetSettings(mock.Anything, teamID).Return(&tc.view, nil)
-			fresh.EXPECT().ListRules(mock.Anything, teamID).Return(tc.rules, nil)
+			fresh.EXPECT().ListRules(mock.Anything, teamID).Return(
+				&models.TeamFreshnessRulesView{Source: tc.view.Source, Rules: tc.rules}, nil)
 
 			req, rr := serveAdminConfig(t, &adminMockContainer{
 				teamRepo: adminConfigTeamRepo(t, teamID), freshnessService: fresh,
@@ -398,6 +399,7 @@ func TestGetAdminTeamFreshnessConfig(t *testing.T) {
 			var resp admingen.AdminTeamFreshnessConfig
 			require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 			assert.Equal(t, tc.source, string(resp.Source))
+			assert.Equal(t, tc.source, string(resp.RulesSource))
 			assert.Equal(t, tc.view.Values.IntervalSeconds, resp.Values.IntervalSeconds)
 			assert.Equal(t, 86400, resp.Defaults.IntervalSeconds)
 			require.Len(t, resp.Rules, len(tc.rules))
@@ -412,6 +414,7 @@ func TestGetAdminTeamFreshnessConfig(t *testing.T) {
 			want := append([]string{
 				"source", "values", "values.interval_seconds", "values.reversibility_enabled",
 				"defaults", "defaults.interval_seconds", "defaults.reversibility_enabled", "rules",
+				"rules_source",
 			}, tc.want...)
 			assertJSONKeyPaths(t, rr.Body.Bytes(), want...)
 			specconformance.AssertConformsToSpec(t, req, rr)
@@ -421,7 +424,7 @@ func TestGetAdminTeamFreshnessConfig(t *testing.T) {
 
 func TestGetAdminTeamFreshnessConfig_ServiceErrors(t *testing.T) {
 	teamID := uuid.NewString()
-	view := &models.TeamFreshnessSettingsView{Source: models.FreshnessSettingsSourceInstance}
+	view := &models.TeamFreshnessSettingsView{Source: models.SettingSourceInstance}
 
 	t.Run("settings", func(t *testing.T) {
 		fresh := servicesmocks.NewMockFreshnessServiceInterface(t)

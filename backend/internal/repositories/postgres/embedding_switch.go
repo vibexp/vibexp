@@ -95,15 +95,15 @@ func listSwitchTeams(
 }
 
 // Start implements repositories.EmbeddingSwitchRepository. It locks the
-// organization, so the provider cannot change between the choice of the teams
-// and their switches.
+// organization and its teams, so the provider cannot change and no team can
+// be deleted between the choice of the teams and their switches.
 func (r *EmbeddingSwitchRepository) Start(
 	ctx context.Context, organizationID, requestedBy string, teamIDs []string,
 ) (*models.EmbeddingProvider, []models.EmbeddingSwitchTeam, error) {
 	var provider *models.EmbeddingProvider
 	var started []models.EmbeddingSwitchTeam
 	err := runInTx(ctx, r.db, "embedding switch start", func(tx *sql.Tx) error {
-		if err := lockOrganizationForEmbeddingProvider(ctx, tx, organizationID); err != nil {
+		if err := lockOrganizationAndTeams(ctx, tx, organizationID); err != nil {
 			return err
 		}
 		stored, err := getOrganizationEmbeddingProvider(ctx, tx, organizationID)
@@ -247,7 +247,7 @@ func (r *EmbeddingSwitchRepository) Complete(
 ) (bool, error) {
 	completed := false
 	err := runInTx(ctx, r.db, "embedding switch completion", func(tx *sql.Tx) error {
-		err := lockOrganizationForEmbeddingProvider(ctx, tx, claimed.OrganizationID)
+		err := lockOrganization(ctx, tx, claimed.OrganizationID)
 		if errors.Is(err, repositories.ErrOrganizationNotFound) {
 			return nil
 		}

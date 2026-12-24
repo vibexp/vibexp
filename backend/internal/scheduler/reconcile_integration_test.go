@@ -136,7 +136,7 @@ func newReconcileIntegrationScheduler() *Scheduler {
 		Freshness: postgres.NewResourceFreshnessRepository(integrationDB),
 		Settings:  postgres.NewTeamFreshnessSettingsRepository(integrationDB),
 		Audit:     postgres.NewFreshnessAuditRepository(integrationDB),
-		Schedules: postgres.NewScheduleRepository(integrationDB),
+		Schedules: postgres.NewFreshnessScheduleRepository(integrationDB),
 		Projects:  postgres.NewProjectRepository(integrationDB),
 		Authz:     nil, // the reconcile path is system-invoked and authorizes nothing.
 		Logger:    discardLogger(),

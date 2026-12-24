@@ -3115,7 +3115,8 @@ type AdminProjectAccessMetricsGranularity string
 
 // AdminProjectConfig The configuration that applies to a project
 // (GET /api/v1/admin/projects/{id}/config): the freshness rules scoped to it
-// and the team-wide rules that also apply. Both lists are oldest first and
+// and the team-wide rules that also apply, among them the rules the team
+// inherits from its organization. Both lists are oldest first and
 // include disabled rules.
 type AdminProjectConfig struct {
 	// ProjectRules Rules scoped to this project. `[]` when there are none.
@@ -3670,8 +3671,13 @@ type AdminTeamFreshnessConfig struct {
 	// Defaults A team's freshness evaluation settings.
 	Defaults AdminFreshnessValues `json:"defaults"`
 
-	// Rules Every rule, oldest first. `[]` when the team has none.
+	// Rules The rules that apply to the team, disabled ones included, oldest first: its own or those of its organization. `[]` when there are none.
 	Rules []AdminFreshnessRule `json:"rules"`
+
+	// RulesSource Where the values in effect came from: `team` when the team stored its own
+	// profile and it applies, `organization` when it inherits the values of its
+	// organization, `instance` when it inherits the deployment defaults.
+	RulesSource AdminTeamConfigSource `json:"rules_source"`
 
 	// Source Where the values in effect came from: `team` when the team stored its own
 	// profile and it applies, `organization` when it inherits the values of its

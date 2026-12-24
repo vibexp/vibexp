@@ -182,12 +182,22 @@ type fakeRuleLister struct {
 	calls  int
 }
 
-func (f *fakeRuleLister) ListRules(_ context.Context, teamID string) ([]*models.FreshnessRule, error) {
+func (f *fakeRuleLister) ListRules(_ context.Context, teamID string) (*models.TeamFreshnessRulesView, error) {
 	f.calls++
 	if teamID != f.teamID {
 		return nil, errors.New("unexpected team " + teamID)
 	}
-	return f.rules, f.err
+	return &models.TeamFreshnessRulesView{Source: models.SettingSourceTeam, Rules: f.rules}, f.err
+}
+
+// fakeInheritedRules is a team whose rules come from its organization.
+type fakeInheritedRules struct{ FreshnessServiceInterface }
+
+func (*fakeInheritedRules) ListRules(context.Context, string) (*models.TeamFreshnessRulesView, error) {
+	return &models.TeamFreshnessRulesView{
+		Source:            models.SettingSourceOrganization,
+		OrganizationRules: []*models.OrganizationFreshnessRule{{ID: "inherited"}},
+	}, nil
 }
 
 func TestGetProjectConfig_PartitionsRulesAcrossProjects(t *testing.T) {
@@ -223,6 +233,17 @@ func TestGetProjectConfig_EdgeCases(t *testing.T) {
 		require.NotNil(t, got.TeamWideRules)
 		assert.Empty(t, got.ProjectRules)
 		assert.Empty(t, got.TeamWideRules)
+	})
+	t.Run("inherited rules are team-wide", func(t *testing.T) {
+		svc, repo := newInsightsService(t)
+		svc.freshness = &fakeInheritedRules{}
+		repo.On("ProjectTeamID", mock.Anything, "p").Return("team-1", true, nil)
+
+		got, err := svc.GetProjectConfig(context.Background(), "p")
+		require.NoError(t, err)
+		assert.Empty(t, got.ProjectRules)
+		require.Len(t, got.TeamWideRules, 1)
+		assert.Equal(t, "inherited", got.TeamWideRules[0].ID)
 	})
 	t.Run("unknown project is (nil, nil) without listing rules", func(t *testing.T) {
 		svc, repo := newInsightsService(t)

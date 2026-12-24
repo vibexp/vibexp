@@ -1926,6 +1926,7 @@ AdminTeamFreshnessConfig:
     - values
     - defaults
     - rules
+    - rules_source
   properties:
     source:
       $ref: '#/AdminTeamConfigSource'
@@ -1935,9 +1936,13 @@ AdminTeamFreshnessConfig:
       $ref: '#/AdminFreshnessValues'
     rules:
       type: array
-      description: Every rule, oldest first. `[]` when the team has none.
+      description: >
+        The rules that apply to the team, disabled ones included, oldest first:
+        its own or those of its organization. `[]` when there are none.
       items:
         $ref: '#/AdminFreshnessRule'
+    rules_source:
+      $ref: '#/AdminTeamConfigSource'
 
 AdminArtifactType:
   type: object
@@ -2625,7 +2630,8 @@ AdminProjectConfig:
   description: |
     The configuration that applies to a project
     (GET /api/v1/admin/projects/{id}/config): the freshness rules scoped to it
-    and the team-wide rules that also apply. Both lists are oldest first and
+    and the team-wide rules that also apply, among them the rules the team
+    inherits from its organization. Both lists are oldest first and
     include disabled rules.
   additionalProperties: false
   required:

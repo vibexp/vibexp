@@ -361,14 +361,13 @@ func newFreshnessAuditFixture(t *testing.T, authorizer AuthorizationServiceInter
 		settings: repomocks.NewMockTeamFreshnessSettingsRepository(t),
 		events:   &auditEvents{},
 	}
-	schedules := repomocks.NewMockScheduleRepository(t)
+	schedules := repomocks.NewMockFreshnessScheduleRepository(t)
 	// The schedule sync is best-effort and not under test here.
-	f.rules.EXPECT().ListByTeam(mock.Anything, settingsAuditTeam, mock.Anything).Return(nil, nil).Maybe()
 	f.settings.EXPECT().Get(mock.Anything, settingsAuditTeam).Return(nil, nil).Maybe()
-	schedules.EXPECT().Delete(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
-	schedules.EXPECT().Upsert(mock.Anything, mock.Anything).Return(nil).Maybe()
+	schedules.EXPECT().SyncTeam(mock.Anything, settingsAuditTeam).Return(nil).Maybe()
 	f.svc = NewFreshnessService(FreshnessServiceDeps{
 		Rules: f.rules, Settings: f.settings, Schedules: schedules,
+		Resolver:  NewFreshnessResolver(f.settings, f.rules, StubOrganizationFreshness{}, stubOverrides(true)),
 		Freshness: repomocks.NewMockResourceFreshnessRepository(t),
 		Authz:     authorizer, Logger: slog.New(slog.DiscardHandler), AuditRecorder: f.events,
 	})
@@ -445,6 +444,7 @@ func TestFreshnessAudit_ResetOfStoredSettingsRecordsTheReturnToTheDefaults(t *te
 	settings.EXPECT().Get(mock.Anything, settingsAuditTeam).Return(nil, nil).Maybe()
 	f := newFreshnessAuditFixture(t, allowAllAuthz{})
 	f.svc.settings = settings
+	f.svc.resolver = NewFreshnessResolver(settings, f.rules, StubOrganizationFreshness{}, stubOverrides(true))
 
 	require.NoError(t, f.svc.ResetSettings(context.Background(), settingsAuditActor, settingsAuditTeam))
 

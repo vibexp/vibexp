@@ -91,6 +91,51 @@ func (e EmbeddingSwitchTeamStatus) Valid() bool {
 	}
 }
 
+// Defines values for FreshnessRuleMedium.
+const (
+	Cli FreshnessRuleMedium = "cli"
+	Mcp FreshnessRuleMedium = "mcp"
+	Web FreshnessRuleMedium = "web"
+)
+
+// Valid indicates whether the value is a known member of the FreshnessRuleMedium enum.
+func (e FreshnessRuleMedium) Valid() bool {
+	switch e {
+	case Cli:
+		return true
+	case Mcp:
+		return true
+	case Web:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FreshnessRuleResourceType.
+const (
+	Artifact  FreshnessRuleResourceType = "artifact"
+	Blueprint FreshnessRuleResourceType = "blueprint"
+	Memory    FreshnessRuleResourceType = "memory"
+	Prompt    FreshnessRuleResourceType = "prompt"
+)
+
+// Valid indicates whether the value is a known member of the FreshnessRuleResourceType enum.
+func (e FreshnessRuleResourceType) Valid() bool {
+	switch e {
+	case Artifact:
+		return true
+	case Blueprint:
+		return true
+	case Memory:
+		return true
+	case Prompt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrganizationStatus.
 const (
 	OrganizationStatusActive    OrganizationStatus = "active"
@@ -139,6 +184,24 @@ func (e OrganizationEmailProviderResponseSource) Valid() bool {
 	case OrganizationEmailProviderSourceInstance:
 		return true
 	case OrganizationEmailProviderSourceOrganization:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrganizationFreshnessSettingsSource.
+const (
+	OrganizationFreshnessSettingsSourceInstance     OrganizationFreshnessSettingsSource = "instance"
+	OrganizationFreshnessSettingsSourceOrganization OrganizationFreshnessSettingsSource = "organization"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationFreshnessSettingsSource enum.
+func (e OrganizationFreshnessSettingsSource) Valid() bool {
+	switch e {
+	case OrganizationFreshnessSettingsSourceInstance:
+		return true
+	case OrganizationFreshnessSettingsSourceOrganization:
 		return true
 	default:
 		return false
@@ -530,6 +593,21 @@ type CreateModelProviderRequest struct {
 	ProviderType string `json:"provider_type"`
 }
 
+// CreateOrganizationFreshnessRuleRequest Create a freshness rule for an organization's teams.
+type CreateOrganizationFreshnessRuleRequest struct {
+	// Enabled Defaults to true when omitted.
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// Mediums Omit or send an empty array to match any medium.
+	Mediums *[]FreshnessRuleMedium `json:"mediums,omitempty"`
+
+	// ResourceTypes Resource types the rule applies to. Never empty.
+	ResourceTypes []FreshnessRuleResourceType `json:"resource_types"`
+
+	// ThresholdDays Days without a qualifying access after which a resource is stale.
+	ThresholdDays int32 `json:"threshold_days"`
+}
+
 // CreateOrganizationInvitationsRequest defines model for CreateOrganizationInvitationsRequest.
 type CreateOrganizationInvitationsRequest struct {
 	Emails []openapi_types.Email `json:"emails"`
@@ -675,6 +753,21 @@ type ErrorResponse struct {
 
 	// ValidationErrors Field-level validation errors (present for validation failures)
 	ValidationErrors *[]ValidationError `json:"validation_errors,omitempty"`
+}
+
+// FreshnessRuleMedium An access medium that counts as "accessed" for a freshness rule. Note this is narrower than the set of mediums recorded on the access path — `api` accesses are stored but are deliberately not selectable as rule criteria.
+type FreshnessRuleMedium string
+
+// FreshnessRuleResourceType A resource type a freshness rule can cover.
+type FreshnessRuleResourceType string
+
+// FreshnessSettingsValues The tunable freshness-evaluation values, shared by the current settings and the defaults.
+type FreshnessSettingsValues struct {
+	// IntervalSeconds How often the team's rules are evaluated. Storage enforces a one-hour floor, matching the scheduler's own floor; the 31536000 (365-day) ceiling keeps the value inside the int32 the column and the wire format use, and an interval longer than a year is indistinguishable from off.
+	IntervalSeconds int32 `json:"interval_seconds"`
+
+	// ReversibilityEnabled Whether accessing or editing a stale resource clears its stale state.
+	ReversibilityEnabled bool `json:"reversibility_enabled"`
 }
 
 // ListProviderModelsRequest Inline connection details for the provider whose models to list. The provider does not have to be saved yet: this is what lets a model be picked while the base URL and key are still being entered.
@@ -869,6 +962,51 @@ type OrganizationEmbeddingProvider struct {
 	RequestTimeoutSeconds int       `json:"request_timeout_seconds"`
 	UpdatedAt             time.Time `json:"updated_at"`
 }
+
+// OrganizationFreshnessRule A freshness rule an organization's teams inherit. It covers every project of a team; only a team's own rule can name one project.
+type OrganizationFreshnessRule struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Enabled Whether evaluation runs apply this rule.
+	Enabled bool `json:"enabled"`
+
+	// Id Rule identifier.
+	Id openapi_types.UUID `json:"id"`
+
+	// Mediums Access mediums that count as "accessed" for this rule. An EMPTY array means ANY medium counts.
+	Mediums []FreshnessRuleMedium `json:"mediums"`
+
+	// OrganizationId Organization the rule belongs to.
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+
+	// ResourceTypes Resource types the rule applies to. Never empty.
+	ResourceTypes []FreshnessRuleResourceType `json:"resource_types"`
+
+	// ThresholdDays Days without a qualifying access after which a resource is stale.
+	ThresholdDays int32     `json:"threshold_days"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// OrganizationFreshnessRuleListResponse The organization's freshness rules, oldest first.
+type OrganizationFreshnessRuleListResponse struct {
+	// Rules `[]` when the organization has none, never `null`.
+	Rules []OrganizationFreshnessRule `json:"rules"`
+}
+
+// OrganizationFreshnessSettings The freshness settings an organization's teams inherit.
+type OrganizationFreshnessSettings struct {
+	// InstanceDefaults The tunable freshness-evaluation values, shared by the current settings and the defaults.
+	InstanceDefaults FreshnessSettingsValues `json:"instance_defaults"`
+
+	// Source Where `values` come from: `organization` when the organization stored settings, `instance` when it has none and the built-in defaults apply.
+	Source OrganizationFreshnessSettingsSource `json:"source"`
+
+	// Values The tunable freshness-evaluation values, shared by the current settings and the defaults.
+	Values FreshnessSettingsValues `json:"values"`
+}
+
+// OrganizationFreshnessSettingsSource Where `values` come from: `organization` when the organization stored settings, `instance` when it has none and the built-in defaults apply.
+type OrganizationFreshnessSettingsSource string
 
 // OrganizationInvitation defines model for OrganizationInvitation.
 type OrganizationInvitation struct {
@@ -1337,6 +1475,21 @@ type UpdateOrganizationEmbeddingProviderRequest struct {
 	RequestTimeoutSeconds int `json:"request_timeout_seconds"`
 }
 
+// UpdateOrganizationFreshnessRuleRequest Replace an organization's freshness rule in full.
+type UpdateOrganizationFreshnessRuleRequest struct {
+	// Enabled Whether evaluation runs apply this rule.
+	Enabled bool `json:"enabled"`
+
+	// Mediums An empty array matches any medium.
+	Mediums []FreshnessRuleMedium `json:"mediums"`
+
+	// ResourceTypes Resource types the rule applies to. Never empty.
+	ResourceTypes []FreshnessRuleResourceType `json:"resource_types"`
+
+	// ThresholdDays Days without a qualifying access after which a resource is stale.
+	ThresholdDays int32 `json:"threshold_days"`
+}
+
 // UpdateOrganizationMemberRoleRequest defines model for UpdateOrganizationMemberRoleRequest.
 type UpdateOrganizationMemberRoleRequest struct {
 	// Role A user's role in the organization. It is separate from the role the user has
@@ -1361,6 +1514,13 @@ type UpdateTeamAISummarySettingsRequest struct {
 
 // UpdateTeamAISummarySettingsRequestStyle defines model for UpdateTeamAISummarySettingsRequest.Style.
 type UpdateTeamAISummarySettingsRequestStyle string
+
+// UpdateTeamFreshnessSettingsRequest Override the team's freshness settings.
+type UpdateTeamFreshnessSettingsRequest struct {
+	// IntervalSeconds Rejected below 3600 (one hour) or above 31536000 (365 days).
+	IntervalSeconds      int32 `json:"interval_seconds"`
+	ReversibilityEnabled bool  `json:"reversibility_enabled"`
+}
 
 // UpdateTeamSearchSettingsRequest A complete replacement ranking profile for the team or organization. There is no partial update: every field is required, and the whole profile is stored or replaced atomically. `rank_candidate_cap` is deliberately absent — it is instance-owned.
 type UpdateTeamSearchSettingsRequest struct {
@@ -1556,6 +1716,15 @@ type StartOrganizationEmbeddingSwitchOverJSONRequestBody = StartEmbeddingSwitchO
 // ValidateOrganizationEmbeddingProviderJSONRequestBody defines body for ValidateOrganizationEmbeddingProvider for application/json ContentType.
 type ValidateOrganizationEmbeddingProviderJSONRequestBody = ValidateEmbeddingProviderRequest
 
+// UpdateOrganizationFreshnessSettingsJSONRequestBody defines body for UpdateOrganizationFreshnessSettings for application/json ContentType.
+type UpdateOrganizationFreshnessSettingsJSONRequestBody = UpdateTeamFreshnessSettingsRequest
+
+// CreateOrganizationFreshnessRuleJSONRequestBody defines body for CreateOrganizationFreshnessRule for application/json ContentType.
+type CreateOrganizationFreshnessRuleJSONRequestBody = CreateOrganizationFreshnessRuleRequest
+
+// UpdateOrganizationFreshnessRuleJSONRequestBody defines body for UpdateOrganizationFreshnessRule for application/json ContentType.
+type UpdateOrganizationFreshnessRuleJSONRequestBody = UpdateOrganizationFreshnessRuleRequest
+
 // CreateOrganizationModelProviderJSONRequestBody defines body for CreateOrganizationModelProvider for application/json ContentType.
 type CreateOrganizationModelProviderJSONRequestBody = CreateModelProviderRequest
 
@@ -1660,6 +1829,27 @@ type ServerInterface interface {
 	// Test an embedding provider configuration
 	// (POST /api/v1/organizations/{organization_id}/settings/embedding-provider/validate)
 	ValidateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Reset the organization's freshness settings
+	// (DELETE /api/v1/organizations/{organization_id}/settings/freshness)
+	ResetOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Get the organization's freshness settings
+	// (GET /api/v1/organizations/{organization_id}/settings/freshness)
+	GetOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Replace the organization's freshness settings
+	// (PUT /api/v1/organizations/{organization_id}/settings/freshness)
+	UpdateOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// List the organization's freshness rules
+	// (GET /api/v1/organizations/{organization_id}/settings/freshness/rules)
+	ListOrganizationFreshnessRules(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Create an organization freshness rule
+	// (POST /api/v1/organizations/{organization_id}/settings/freshness/rules)
+	CreateOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Delete an organization freshness rule
+	// (DELETE /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id})
+	DeleteOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, ruleId openapi_types.UUID)
+	// Replace an organization freshness rule
+	// (PUT /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id})
+	UpdateOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, ruleId openapi_types.UUID)
 	// List the organization's model providers
 	// (GET /api/v1/organizations/{organization_id}/settings/model-providers)
 	ListOrganizationModelProviders(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -1867,6 +2057,48 @@ func (_ Unimplemented) StartOrganizationEmbeddingSwitchOver(w http.ResponseWrite
 // Test an embedding provider configuration
 // (POST /api/v1/organizations/{organization_id}/settings/embedding-provider/validate)
 func (_ Unimplemented) ValidateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Reset the organization's freshness settings
+// (DELETE /api/v1/organizations/{organization_id}/settings/freshness)
+func (_ Unimplemented) ResetOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get the organization's freshness settings
+// (GET /api/v1/organizations/{organization_id}/settings/freshness)
+func (_ Unimplemented) GetOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Replace the organization's freshness settings
+// (PUT /api/v1/organizations/{organization_id}/settings/freshness)
+func (_ Unimplemented) UpdateOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// List the organization's freshness rules
+// (GET /api/v1/organizations/{organization_id}/settings/freshness/rules)
+func (_ Unimplemented) ListOrganizationFreshnessRules(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Create an organization freshness rule
+// (POST /api/v1/organizations/{organization_id}/settings/freshness/rules)
+func (_ Unimplemented) CreateOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Delete an organization freshness rule
+// (DELETE /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id})
+func (_ Unimplemented) DeleteOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, ruleId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Replace an organization freshness rule
+// (PUT /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id})
+func (_ Unimplemented) UpdateOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, ruleId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2957,6 +3189,262 @@ func (siw *ServerInterfaceWrapper) ValidateOrganizationEmbeddingProvider(w http.
 	handler.ServeHTTP(w, r)
 }
 
+// ResetOrganizationFreshnessSettings operation middleware
+func (siw *ServerInterfaceWrapper) ResetOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResetOrganizationFreshnessSettings(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationFreshnessSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationFreshnessSettings(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrganizationFreshnessSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrganizationFreshnessSettings(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOrganizationFreshnessRules operation middleware
+func (siw *ServerInterfaceWrapper) ListOrganizationFreshnessRules(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrganizationFreshnessRules(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateOrganizationFreshnessRule operation middleware
+func (siw *ServerInterfaceWrapper) CreateOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateOrganizationFreshnessRule(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteOrganizationFreshnessRule operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rule_id" -------------
+	var ruleId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule_id", chi.URLParam(r, "rule_id"), &ruleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOrganizationFreshnessRule(w, r, organizationId, ruleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrganizationFreshnessRule operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "rule_id" -------------
+	var ruleId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule_id", chi.URLParam(r, "rule_id"), &ruleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrganizationFreshnessRule(w, r, organizationId, ruleId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrganizationModelProviders operation middleware
 func (siw *ServerInterfaceWrapper) ListOrganizationModelProviders(w http.ResponseWriter, r *http.Request) {
 
@@ -3940,6 +4428,27 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/embedding-provider/validate", wrapper.ValidateOrganizationEmbeddingProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness", wrapper.ResetOrganizationFreshnessSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness", wrapper.GetOrganizationFreshnessSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness", wrapper.UpdateOrganizationFreshnessSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness/rules", wrapper.ListOrganizationFreshnessRules)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness/rules", wrapper.CreateOrganizationFreshnessRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id}", wrapper.DeleteOrganizationFreshnessRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id}", wrapper.UpdateOrganizationFreshnessRule)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/model-providers", wrapper.ListOrganizationModelProviders)
@@ -6228,6 +6737,643 @@ func (response ValidateOrganizationEmbeddingProvider500ApplicationProblemPlusJSO
 	return err
 }
 
+type ResetOrganizationFreshnessSettingsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type ResetOrganizationFreshnessSettingsResponseObject interface {
+	VisitResetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error
+}
+
+type ResetOrganizationFreshnessSettings204Response struct {
+}
+
+func (response ResetOrganizationFreshnessSettings204Response) VisitResetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ResetOrganizationFreshnessSettings400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationFreshnessSettings400ApplicationProblemPlusJSONResponse) VisitResetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationFreshnessSettings401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationFreshnessSettings401ApplicationProblemPlusJSONResponse) VisitResetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationFreshnessSettings403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationFreshnessSettings403ApplicationProblemPlusJSONResponse) VisitResetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationFreshnessSettings404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationFreshnessSettings404ApplicationProblemPlusJSONResponse) VisitResetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationFreshnessSettings500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationFreshnessSettings500ApplicationProblemPlusJSONResponse) VisitResetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationFreshnessSettingsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type GetOrganizationFreshnessSettingsResponseObject interface {
+	VisitGetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationFreshnessSettings200JSONResponse OrganizationFreshnessSettings
+
+func (response GetOrganizationFreshnessSettings200JSONResponse) VisitGetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationFreshnessSettings400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationFreshnessSettings400ApplicationProblemPlusJSONResponse) VisitGetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationFreshnessSettings401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationFreshnessSettings401ApplicationProblemPlusJSONResponse) VisitGetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationFreshnessSettings403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationFreshnessSettings403ApplicationProblemPlusJSONResponse) VisitGetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationFreshnessSettings404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationFreshnessSettings404ApplicationProblemPlusJSONResponse) VisitGetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationFreshnessSettings500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationFreshnessSettings500ApplicationProblemPlusJSONResponse) VisitGetOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationFreshnessSettingsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *UpdateOrganizationFreshnessSettingsJSONRequestBody
+}
+
+type UpdateOrganizationFreshnessSettingsResponseObject interface {
+	VisitUpdateOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateOrganizationFreshnessSettings200JSONResponse OrganizationFreshnessSettings
+
+func (response UpdateOrganizationFreshnessSettings200JSONResponse) VisitUpdateOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationFreshnessSettings400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationFreshnessSettings400ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationFreshnessSettings401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationFreshnessSettings401ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationFreshnessSettings403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationFreshnessSettings403ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationFreshnessSettings404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationFreshnessSettings404ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationFreshnessSettings500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationFreshnessSettings500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationFreshnessRulesRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type ListOrganizationFreshnessRulesResponseObject interface {
+	VisitListOrganizationFreshnessRulesResponse(w http.ResponseWriter) error
+}
+
+type ListOrganizationFreshnessRules200JSONResponse OrganizationFreshnessRuleListResponse
+
+func (response ListOrganizationFreshnessRules200JSONResponse) VisitListOrganizationFreshnessRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationFreshnessRules400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationFreshnessRules400ApplicationProblemPlusJSONResponse) VisitListOrganizationFreshnessRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationFreshnessRules401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationFreshnessRules401ApplicationProblemPlusJSONResponse) VisitListOrganizationFreshnessRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationFreshnessRules403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationFreshnessRules403ApplicationProblemPlusJSONResponse) VisitListOrganizationFreshnessRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationFreshnessRules404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationFreshnessRules404ApplicationProblemPlusJSONResponse) VisitListOrganizationFreshnessRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationFreshnessRules500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationFreshnessRules500ApplicationProblemPlusJSONResponse) VisitListOrganizationFreshnessRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationFreshnessRuleRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *CreateOrganizationFreshnessRuleJSONRequestBody
+}
+
+type CreateOrganizationFreshnessRuleResponseObject interface {
+	VisitCreateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error
+}
+
+type CreateOrganizationFreshnessRule201JSONResponse OrganizationFreshnessRule
+
+func (response CreateOrganizationFreshnessRule201JSONResponse) VisitCreateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationFreshnessRule400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationFreshnessRule400ApplicationProblemPlusJSONResponse) VisitCreateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationFreshnessRule401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationFreshnessRule401ApplicationProblemPlusJSONResponse) VisitCreateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationFreshnessRule403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationFreshnessRule403ApplicationProblemPlusJSONResponse) VisitCreateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationFreshnessRule404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationFreshnessRule404ApplicationProblemPlusJSONResponse) VisitCreateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationFreshnessRule500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationFreshnessRule500ApplicationProblemPlusJSONResponse) VisitCreateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationFreshnessRuleRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	RuleId         openapi_types.UUID `json:"rule_id"`
+}
+
+type DeleteOrganizationFreshnessRuleResponseObject interface {
+	VisitDeleteOrganizationFreshnessRuleResponse(w http.ResponseWriter) error
+}
+
+type DeleteOrganizationFreshnessRule204Response struct {
+}
+
+func (response DeleteOrganizationFreshnessRule204Response) VisitDeleteOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteOrganizationFreshnessRule400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationFreshnessRule400ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationFreshnessRule401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationFreshnessRule401ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationFreshnessRule403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationFreshnessRule403ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationFreshnessRule404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationFreshnessRule404ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationFreshnessRule500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationFreshnessRule500ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationFreshnessRuleRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	RuleId         openapi_types.UUID `json:"rule_id"`
+	Body           *UpdateOrganizationFreshnessRuleJSONRequestBody
+}
+
+type UpdateOrganizationFreshnessRuleResponseObject interface {
+	VisitUpdateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error
+}
+
+type UpdateOrganizationFreshnessRule200JSONResponse OrganizationFreshnessRule
+
+func (response UpdateOrganizationFreshnessRule200JSONResponse) VisitUpdateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationFreshnessRule400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationFreshnessRule400ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationFreshnessRule401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationFreshnessRule401ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationFreshnessRule403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationFreshnessRule403ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationFreshnessRule404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationFreshnessRule404ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationFreshnessRule500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationFreshnessRule500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationModelProvidersRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 }
@@ -8226,6 +9372,27 @@ type StrictServerInterface interface {
 	// Test an embedding provider configuration
 	// (POST /api/v1/organizations/{organization_id}/settings/embedding-provider/validate)
 	ValidateOrganizationEmbeddingProvider(ctx context.Context, request ValidateOrganizationEmbeddingProviderRequestObject) (ValidateOrganizationEmbeddingProviderResponseObject, error)
+	// Reset the organization's freshness settings
+	// (DELETE /api/v1/organizations/{organization_id}/settings/freshness)
+	ResetOrganizationFreshnessSettings(ctx context.Context, request ResetOrganizationFreshnessSettingsRequestObject) (ResetOrganizationFreshnessSettingsResponseObject, error)
+	// Get the organization's freshness settings
+	// (GET /api/v1/organizations/{organization_id}/settings/freshness)
+	GetOrganizationFreshnessSettings(ctx context.Context, request GetOrganizationFreshnessSettingsRequestObject) (GetOrganizationFreshnessSettingsResponseObject, error)
+	// Replace the organization's freshness settings
+	// (PUT /api/v1/organizations/{organization_id}/settings/freshness)
+	UpdateOrganizationFreshnessSettings(ctx context.Context, request UpdateOrganizationFreshnessSettingsRequestObject) (UpdateOrganizationFreshnessSettingsResponseObject, error)
+	// List the organization's freshness rules
+	// (GET /api/v1/organizations/{organization_id}/settings/freshness/rules)
+	ListOrganizationFreshnessRules(ctx context.Context, request ListOrganizationFreshnessRulesRequestObject) (ListOrganizationFreshnessRulesResponseObject, error)
+	// Create an organization freshness rule
+	// (POST /api/v1/organizations/{organization_id}/settings/freshness/rules)
+	CreateOrganizationFreshnessRule(ctx context.Context, request CreateOrganizationFreshnessRuleRequestObject) (CreateOrganizationFreshnessRuleResponseObject, error)
+	// Delete an organization freshness rule
+	// (DELETE /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id})
+	DeleteOrganizationFreshnessRule(ctx context.Context, request DeleteOrganizationFreshnessRuleRequestObject) (DeleteOrganizationFreshnessRuleResponseObject, error)
+	// Replace an organization freshness rule
+	// (PUT /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id})
+	UpdateOrganizationFreshnessRule(ctx context.Context, request UpdateOrganizationFreshnessRuleRequestObject) (UpdateOrganizationFreshnessRuleResponseObject, error)
 	// List the organization's model providers
 	// (GET /api/v1/organizations/{organization_id}/settings/model-providers)
 	ListOrganizationModelProviders(ctx context.Context, request ListOrganizationModelProvidersRequestObject) (ListOrganizationModelProvidersResponseObject, error)
@@ -9004,6 +10171,211 @@ func (sh *strictHandler) ValidateOrganizationEmbeddingProvider(w http.ResponseWr
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ValidateOrganizationEmbeddingProviderResponseObject); ok {
 		if err := validResponse.VisitValidateOrganizationEmbeddingProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResetOrganizationFreshnessSettings operation middleware
+func (sh *strictHandler) ResetOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request ResetOrganizationFreshnessSettingsRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResetOrganizationFreshnessSettings(ctx, request.(ResetOrganizationFreshnessSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResetOrganizationFreshnessSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResetOrganizationFreshnessSettingsResponseObject); ok {
+		if err := validResponse.VisitResetOrganizationFreshnessSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationFreshnessSettings operation middleware
+func (sh *strictHandler) GetOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request GetOrganizationFreshnessSettingsRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationFreshnessSettings(ctx, request.(GetOrganizationFreshnessSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationFreshnessSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationFreshnessSettingsResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationFreshnessSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOrganizationFreshnessSettings operation middleware
+func (sh *strictHandler) UpdateOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request UpdateOrganizationFreshnessSettingsRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body UpdateOrganizationFreshnessSettingsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateOrganizationFreshnessSettings(ctx, request.(UpdateOrganizationFreshnessSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOrganizationFreshnessSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOrganizationFreshnessSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateOrganizationFreshnessSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListOrganizationFreshnessRules operation middleware
+func (sh *strictHandler) ListOrganizationFreshnessRules(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request ListOrganizationFreshnessRulesRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListOrganizationFreshnessRules(ctx, request.(ListOrganizationFreshnessRulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrganizationFreshnessRules")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOrganizationFreshnessRulesResponseObject); ok {
+		if err := validResponse.VisitListOrganizationFreshnessRulesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateOrganizationFreshnessRule operation middleware
+func (sh *strictHandler) CreateOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request CreateOrganizationFreshnessRuleRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body CreateOrganizationFreshnessRuleJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateOrganizationFreshnessRule(ctx, request.(CreateOrganizationFreshnessRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateOrganizationFreshnessRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateOrganizationFreshnessRuleResponseObject); ok {
+		if err := validResponse.VisitCreateOrganizationFreshnessRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteOrganizationFreshnessRule operation middleware
+func (sh *strictHandler) DeleteOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, ruleId openapi_types.UUID) {
+	var request DeleteOrganizationFreshnessRuleRequestObject
+
+	request.OrganizationId = organizationId
+	request.RuleId = ruleId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteOrganizationFreshnessRule(ctx, request.(DeleteOrganizationFreshnessRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteOrganizationFreshnessRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteOrganizationFreshnessRuleResponseObject); ok {
+		if err := validResponse.VisitDeleteOrganizationFreshnessRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOrganizationFreshnessRule operation middleware
+func (sh *strictHandler) UpdateOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, ruleId openapi_types.UUID) {
+	var request UpdateOrganizationFreshnessRuleRequestObject
+
+	request.OrganizationId = organizationId
+	request.RuleId = ruleId
+
+	var body UpdateOrganizationFreshnessRuleJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateOrganizationFreshnessRule(ctx, request.(UpdateOrganizationFreshnessRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOrganizationFreshnessRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOrganizationFreshnessRuleResponseObject); ok {
+		if err := validResponse.VisitUpdateOrganizationFreshnessRuleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

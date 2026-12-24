@@ -67,16 +67,20 @@ type FreshnessRuleInput struct {
 // other settings surfaces use, so no new permission constant enters the
 // published `permissions` enum.
 type FreshnessServiceInterface interface {
-	// ListRules returns the team's rules oldest first, never nil.
-	ListRules(ctx context.Context, teamID string) ([]*models.FreshnessRule, error)
-	// CreateRule validates and stores a new rule.
+	// ListRules returns the team's rules, those of its organization and which of
+	// the two lists applies, each oldest first and never nil.
+	ListRules(ctx context.Context, teamID string) (*models.TeamFreshnessRulesView, error)
+	// CreateRule validates and stores a new rule. CreateRule, UpdateRule and
+	// UpdateSettings return a *TeamOverrideRefusedError when the organization does
+	// not let its teams override freshness.
 	CreateRule(ctx context.Context, userID, teamID string, input FreshnessRuleInput) (*models.FreshnessRule, error)
 	// UpdateRule replaces a rule in full. It returns
 	// repositories.ErrFreshnessRuleNotFound when the team has no such rule.
 	UpdateRule(ctx context.Context, userID, teamID, ruleID string, input FreshnessRuleInput) (*models.FreshnessRule, error)
 	// DeleteRule removes a rule and strips it from any freshness state that
 	// matched it. It returns repositories.ErrFreshnessRuleNotFound when the
-	// team has no such rule.
+	// team has no such rule. The organization's rules apply once the last one is
+	// gone. It works whatever the override policy says, and so does ResetSettings.
 	DeleteRule(ctx context.Context, userID, teamID, ruleID string) error
 	// GetSettings returns the team's effective settings with their provenance
 	// and the defaults a reset would restore.
@@ -86,8 +90,8 @@ type FreshnessServiceInterface interface {
 	UpdateSettings(
 		ctx context.Context, userID, teamID string, values models.FreshnessSettingsValues,
 	) (*models.TeamFreshnessSettingsView, error)
-	// ResetSettings removes the team's stored settings so it inherits the
-	// defaults. Resetting a team that has none is a no-op, not an error.
+	// ResetSettings removes the team's stored settings so it inherits again.
+	// Resetting a team that has none is a no-op, not an error.
 	ResetSettings(ctx context.Context, userID, teamID string) error
 
 	// The five reads below back the analytics charts and the audit tab (#734).
@@ -104,8 +108,8 @@ type FreshnessServiceInterface interface {
 	// GetByProjectMetrics returns current stale counts for every project in
 	// the team, including projects with nothing stale.
 	GetByProjectMetrics(ctx context.Context, teamID string) (*models.FreshnessProjectMetrics, error)
-	// GetByRuleMetrics returns how many resources each of the team's rules
-	// currently marks, including rules matching nothing.
+	// GetByRuleMetrics returns how many resources each rule that applies to the
+	// team currently marks, including rules matching nothing.
 	GetByRuleMetrics(ctx context.Context, teamID string) (*models.FreshnessRuleMetrics, error)
 	// ListAudit returns one page of the team's audit log, newest first.
 	ListAudit(ctx context.Context, teamID string, page, limit int) (*models.FreshnessAuditPage, error)
@@ -121,8 +125,8 @@ type FreshnessServiceInterface interface {
 		ctx context.Context, teamID, resourceType string, resourceIDs []string,
 	) (map[string]*models.ResourceFreshnessState, error)
 
-	// ReconcileSchedules provisions a `freshness_evaluate` schedule for every
-	// team that has rules but no schedule row (#768). It is NOT an API
+	// ReconcileSchedules repairs the `freshness_evaluate` schedules of all teams
+	// (#768). It is NOT an API
 	// operation: the scheduler's reconcile loop is the only caller, so it
 	// takes no userID and authorizes nothing, like the evaluator the same loop
 	// drives. It satisfies scheduler.Reconciler.
@@ -135,7 +139,8 @@ type FreshnessService struct {
 	freshness repositories.ResourceFreshnessRepository
 	settings  repositories.TeamFreshnessSettingsRepository
 	audit     repositories.FreshnessAuditRepository
-	schedules repositories.ScheduleRepository
+	schedules repositories.FreshnessScheduleRepository
+	resolver  *FreshnessResolver
 	projects  repositories.ProjectRepository
 	authz     AuthorizationServiceInterface
 	logger    *slog.Logger
@@ -150,7 +155,8 @@ type FreshnessServiceDeps struct {
 	Freshness repositories.ResourceFreshnessRepository
 	Settings  repositories.TeamFreshnessSettingsRepository
 	Audit     repositories.FreshnessAuditRepository
-	Schedules repositories.ScheduleRepository
+	Schedules repositories.FreshnessScheduleRepository
+	Resolver  *FreshnessResolver
 	Projects  repositories.ProjectRepository
 	Authz     AuthorizationServiceInterface
 	Logger    *slog.Logger
@@ -158,6 +164,9 @@ type FreshnessServiceDeps struct {
 	// instance audit log (#1520).
 	AuditRecorder audit.Recorder
 }
+
+// freshnessAuditRuleID names the rule in the audit event of a rule change.
+const freshnessAuditRuleID = "rule_id"
 
 // NewFreshnessService creates a new FreshnessService.
 func NewFreshnessService(deps FreshnessServiceDeps) *FreshnessService {
@@ -167,6 +176,7 @@ func NewFreshnessService(deps FreshnessServiceDeps) *FreshnessService {
 		settings:            deps.Settings,
 		audit:               deps.Audit,
 		schedules:           deps.Schedules,
+		resolver:            deps.Resolver,
 		projects:            deps.Projects,
 		authz:               deps.Authz,
 		logger:              deps.Logger,
@@ -174,20 +184,29 @@ func NewFreshnessService(deps FreshnessServiceDeps) *FreshnessService {
 	}
 }
 
-// ListRules returns the team's rules, oldest first.
-func (s *FreshnessService) ListRules(ctx context.Context, teamID string) ([]*models.FreshnessRule, error) {
-	rules, err := s.rules.ListByTeam(ctx, teamID, false)
+// ListRules implements FreshnessServiceInterface.
+func (s *FreshnessService) ListRules(ctx context.Context, teamID string) (*models.TeamFreshnessRulesView, error) {
+	view, err := s.resolver.Rules(ctx, teamID)
 	if err != nil {
 		return nil, fmt.Errorf("FreshnessService.ListRules: %w", err)
 	}
-	return rules, nil
+	return view, nil
+}
+
+// authorizeOverride checks the permission and the organization's policy for a
+// write that gives the team rules or settings of its own.
+func (s *FreshnessService) authorizeOverride(ctx context.Context, userID, teamID string) error {
+	if err := s.authz.Can(ctx, userID, teamID, authz.TeamSettingsUpdate); err != nil {
+		return err
+	}
+	return s.resolver.authorizeOverride(ctx, teamID)
 }
 
 // CreateRule validates and stores a new rule.
 func (s *FreshnessService) CreateRule(
 	ctx context.Context, userID, teamID string, input FreshnessRuleInput,
 ) (*models.FreshnessRule, error) {
-	if err := s.authz.Can(ctx, userID, teamID, authz.TeamSettingsUpdate); err != nil {
+	if err := s.authorizeOverride(ctx, userID, teamID); err != nil {
 		return nil, err
 	}
 	if err := s.validateRule(ctx, userID, teamID, input); err != nil {
@@ -214,7 +233,7 @@ func (s *FreshnessService) CreateRule(
 func (s *FreshnessService) UpdateRule(
 	ctx context.Context, userID, teamID, ruleID string, input FreshnessRuleInput,
 ) (*models.FreshnessRule, error) {
-	if err := s.authz.Can(ctx, userID, teamID, authz.TeamSettingsUpdate); err != nil {
+	if err := s.authorizeOverride(ctx, userID, teamID); err != nil {
 		return nil, err
 	}
 	if err := s.validateRule(ctx, userID, teamID, input); err != nil {
@@ -298,7 +317,7 @@ func (s *FreshnessService) recordRuleChange(
 	s.record(ctx, teamSettingsChange{
 		TeamID: teamID, ActorID: userID, Surface: teamSettingsSurfaceFreshness, Action: action,
 		Before: freshnessRuleAuditValues(before), After: freshnessRuleAuditValues(after),
-		Details: map[string]any{"rule_id": ruleID},
+		Details: map[string]any{freshnessAuditRuleID: ruleID},
 	})
 }
 
@@ -325,51 +344,66 @@ func freshnessSettingsAuditValues(values models.FreshnessSettingsValues) map[str
 	}
 }
 
-// effectiveSettingsAuditValues reads the settings in effect before a write,
-// for the audit event's old values: the team's stored settings, or the
-// defaults it inherits when it stores none (inherited is then true, #1551);
-// nil when nothing is recorded or the read fails.
-func (s *FreshnessService) effectiveSettingsAuditValues(
+// storedOrInheritedAudit reads the settings a write replaces, for the audit
+// event's old side: the team's own row, whether or not it is in effect, or else
+// what the team inherits, with the marker of its source (#1551). It is nil when
+// nothing is recorded or a read fails: a missing old value must not fail the write.
+func (s *FreshnessService) storedOrInheritedAudit(
 	ctx context.Context, teamID string,
 ) (values map[string]any, source string) {
 	if !s.enabled() {
 		return nil, ""
 	}
-	stored, err := s.settings.Get(ctx, teamID)
+	own, err := s.resolver.settings.team(ctx, teamID)
 	if err != nil {
 		s.logger.WarnContext(ctx, "reading team freshness settings for the audit log", "team_id", teamID, "error", err)
 		return nil, ""
 	}
-	if stored == nil {
-		return freshnessSettingsAuditValues(models.DefaultFreshnessSettingsValues()), teamSettingsSourceInstanceDefault
+	if own == nil {
+		return s.inheritedAudit(ctx, teamID)
 	}
-	return freshnessSettingsAuditValues(models.FreshnessSettingsValues{
-		IntervalSeconds: stored.IntervalSeconds, ReversibilityEnabled: stored.ReversibilityEnabled,
-	}), ""
+	return freshnessSettingsAuditValues(*own), ""
+}
+
+// inheritedAudit is what a team without settings inherits, as audit values; nil
+// when nothing is recorded or a read fails.
+func (s *FreshnessService) inheritedAudit(
+	ctx context.Context, teamID string,
+) (values map[string]any, source string) {
+	if !s.enabled() {
+		return nil, ""
+	}
+	values, source, err := s.resolver.settings.inheritedAudit(
+		ctx, teamID, builtInFreshnessSettings, freshnessSettingsAuditValues)
+	if err != nil {
+		s.logger.WarnContext(ctx, "reading inherited freshness settings for the audit log",
+			"team_id", teamID, "error", err)
+		return nil, ""
+	}
+	return values, source
+}
+
+// builtInFreshnessSettings is the last tier: freshness has no instance settings.
+func builtInFreshnessSettings(context.Context) (models.FreshnessSettingsValues, error) {
+	return models.DefaultFreshnessSettingsValues(), nil
 }
 
 // GetSettings returns the team's effective settings and their provenance.
 func (s *FreshnessService) GetSettings(
 	ctx context.Context, teamID string,
 ) (*models.TeamFreshnessSettingsView, error) {
-	stored, err := s.settings.Get(ctx, teamID)
+	view, err := s.resolver.Settings(ctx, teamID)
 	if err != nil {
 		return nil, fmt.Errorf("FreshnessService.GetSettings: %w", err)
 	}
-	if stored == nil {
-		return s.view(models.FreshnessSettingsSourceInstance, models.DefaultFreshnessSettingsValues()), nil
-	}
-	return s.view(models.FreshnessSettingsSourceTeam, models.FreshnessSettingsValues{
-		IntervalSeconds:      stored.IntervalSeconds,
-		ReversibilityEnabled: stored.ReversibilityEnabled,
-	}), nil
+	return view, nil
 }
 
 // UpdateSettings validates and stores the team's settings.
 func (s *FreshnessService) UpdateSettings(
 	ctx context.Context, userID, teamID string, values models.FreshnessSettingsValues,
 ) (*models.TeamFreshnessSettingsView, error) {
-	if err := s.authz.Can(ctx, userID, teamID, authz.TeamSettingsUpdate); err != nil {
+	if err := s.authorizeOverride(ctx, userID, teamID); err != nil {
 		return nil, err
 	}
 	if err := ValidateFreshnessSettings(values); err != nil {
@@ -381,7 +415,7 @@ func (s *FreshnessService) UpdateSettings(
 		IntervalSeconds:      values.IntervalSeconds,
 		ReversibilityEnabled: values.ReversibilityEnabled,
 	}
-	before, beforeSource := s.effectiveSettingsAuditValues(ctx, teamID)
+	before, beforeSource := s.storedOrInheritedAudit(ctx, teamID)
 	if err := s.settings.Upsert(ctx, stored); err != nil {
 		return nil, fmt.Errorf("FreshnessService.UpdateSettings: %w", err)
 	}
@@ -390,194 +424,71 @@ func (s *FreshnessService) UpdateSettings(
 		Before: before, BeforeSource: beforeSource, After: freshnessSettingsAuditValues(values),
 	})
 	s.syncSchedule(ctx, teamID)
-	return s.view(models.FreshnessSettingsSourceTeam, values), nil
+	// Read after the write, and fail closed: the settings are stored, but a
+	// response with a guessed source would be wrong. A retry is safe.
+	view, err := s.resolver.Settings(ctx, teamID)
+	if err != nil {
+		return nil, fmt.Errorf("FreshnessService.UpdateSettings: %w", err)
+	}
+	return view, nil
 }
 
-// ResetSettings drops the team's stored settings so it inherits the defaults.
+// ResetSettings drops the team's stored settings so it inherits again. The
+// organization's override policy does not matter here, nor for DeleteRule.
 func (s *FreshnessService) ResetSettings(ctx context.Context, userID, teamID string) error {
 	if err := s.authz.Can(ctx, userID, teamID, authz.TeamSettingsUpdate); err != nil {
 		return err
 	}
-	before, beforeSource := s.effectiveSettingsAuditValues(ctx, teamID)
+	before, beforeSource := s.storedOrInheritedAudit(ctx, teamID)
 	if err := s.settings.Delete(ctx, teamID); err != nil {
 		return fmt.Errorf("FreshnessService.ResetSettings: %w", err)
 	}
+	after, afterSource := s.inheritedAudit(ctx, teamID)
 	s.record(ctx, teamSettingsChange{
 		TeamID: teamID, ActorID: userID, Surface: teamSettingsSurfaceFreshness, Action: teamSettingsActionReset,
-		Before: before, BeforeSource: beforeSource,
-		After:       freshnessSettingsAuditValues(models.DefaultFreshnessSettingsValues()),
-		AfterSource: teamSettingsSourceInstanceDefault,
+		Before: before, BeforeSource: beforeSource, After: after, AfterSource: afterSource,
 	})
 	s.syncSchedule(ctx, teamID)
 	return nil
 }
 
-// syncSchedule brings the team's `freshness_evaluate` schedule row in line
-// with its rules and settings. It is what connects the two halves of the
-// feature: the scheduler's timing comes entirely from the `schedules` table,
-// while a team configures freshness through its rules and
-// team_freshness_settings.interval_seconds, and nothing else bridges them.
+// syncSchedule makes the team due after a change of its rules or settings, or
+// removes its schedule when nothing is left to evaluate; the conditions are on
+// repositories.FreshnessScheduleRepository. The scheduler's timing comes from the
+// `schedules` table only, so without this a change has no effect until the next
+// regular run.
 //
-// The schedule exists while the team has ANY rule, enabled or not -- the
-// condition is deliberately NOT "has an enabled rule". Disabling the last
-// enabled rule does not clear the state it produced; the next evaluation run
-// does, because no rule matches anything any more. Dropping the schedule at
-// that moment would remove the only thing that ever calls the evaluator and
-// strand every stale flag the team had, with no audit entry and no way back
-// until someone re-enables a rule. A team whose rules are all disabled
-// therefore keeps a cheap two-query pass.
-//
-// Removing the LAST rule is different and does delete the schedule: DeleteRule
-// strips the rule from freshness state first, so by then there is nothing left
-// to clear.
-//
-// Failure is logged, not returned. The caller's write has already succeeded
-// and is the user-visible outcome; failing it because the schedule could not
-// be touched would report a successful rule change as an error.
-//
-// The drift is repaired either by the next rule or settings write, or -- when
-// the row is MISSING entirely rather than merely out of date -- by
-// ReconcileSchedules, the periodic sweep the scheduler drives (#768). That
-// sweep is what stops a failure on a team's very FIRST rule from being
-// permanent: before it existed such a team was never evaluated until someone
-// happened to write again, which might be never. A one-off seeding migration
-// used to cover the analogous case of rules created before this write path
-// existed, but it was dropped in the 013_consolidated squash: on that chain
-// `freshness_rules` is created empty in the same migration, so it could never
-// have matched a row.
+// Failure is logged, not returned. The caller's write has already succeeded and
+// is the user-visible outcome; failing it because the schedule could not be
+// touched would report a successful rule change as an error. ReconcileSchedules
+// repairs what is left behind.
 func (s *FreshnessService) syncSchedule(ctx context.Context, teamID string) {
-	log := s.logger.With("team_id", teamID, "job_type", models.JobTypeFreshnessEvaluate)
-
-	rules, err := s.rules.ListByTeam(ctx, teamID, false)
-	if err != nil {
-		log.Error("Failed to load freshness rules while syncing schedule", "error", err)
-		return
-	}
-
-	if len(rules) == 0 {
-		if delErr := s.schedules.Delete(ctx, teamID, models.JobTypeFreshnessEvaluate); delErr != nil {
-			log.Error("Failed to remove freshness evaluation schedule", "error", delErr)
-		}
-		return
-	}
-
-	if err := s.provisionSchedule(ctx, teamID); err != nil {
-		log.Error("Failed to provision freshness evaluation schedule", "error", err)
+	if err := s.schedules.SyncTeam(ctx, teamID); err != nil {
+		s.logger.Error("Failed to sync freshness evaluation schedule",
+			"team_id", teamID, "job_type", models.JobTypeFreshnessEvaluate, "error", err)
 	}
 }
 
-// provisionSchedule resolves the team's evaluation interval and writes its
-// `freshness_evaluate` schedule row. It is the SINGLE provisioning path:
-// syncSchedule (the user-write side) and ReconcileSchedules (the repair side)
-// both go through it, so the two can never drift into subtly different
-// versions of "what a freshness schedule looks like". It returns the error
-// rather than logging it, because its two callers report failure differently.
-//
-// NextRunAt is left zero, which the repository stamps with the database clock
-// -- so the team becomes due on the next tick. That is deliberate on every
-// write, not just the first: a rule the admin just changed takes effect within
-// a tick instead of up to a day later, and re-evaluating is idempotent by
-// construction, so the extra run costs a query and writes nothing.
-//
-// Repeating that reset cannot make the job run faster than its interval:
-// ListDue applies a run-spacing floor at last_run_at + interval_seconds
-// (#767), so saving settings in a loop no longer keeps the team permanently
-// due on the serial run loop. The floor is the engine's, and it is the single
-// definition of "too soon" -- do not add a second one here.
-func (s *FreshnessService) provisionSchedule(ctx context.Context, teamID string) error {
-	interval, err := s.effectiveIntervalSeconds(ctx, teamID)
-	if err != nil {
-		return fmt.Errorf("resolve freshness interval: %w", err)
-	}
-
-	if err := s.schedules.Upsert(ctx, &models.Schedule{
-		TeamID:          teamID,
-		JobType:         models.JobTypeFreshnessEvaluate,
-		IntervalSeconds: interval,
-	}); err != nil {
-		return fmt.Errorf("upsert freshness evaluation schedule: %w", err)
-	}
-	return nil
-}
-
-// ReconcileSchedules provisions a `freshness_evaluate` schedule for every team
-// that has freshness rules but no schedule row, healing the one drift
-// syncSchedule's best-effort contract cannot heal on its own: a failure while
-// a team creates its VERY FIRST rule leaves rules with no schedule, and
-// nothing evaluates that team until somebody happens to write again -- which
-// may be never (#768). The same end state is reachable by a manual DELETE, a
-// partial restore, or any future bug in the write path, so this is a standing
-// repair rather than a one-off backfill (the migration that used to cover the
-// historical case is gone; see syncSchedule).
-//
-// It is scoped STRICTLY to missing rows. A team whose schedule already exists
-// is not returned by the query and is not touched, so the sweep can never
-// reset a healthy row's next_run_at -- doing that instance-wide is #767's
-// monopolisation bug applied to every team at once. Broadening this to
-// "reconcile every team's interval too" would reintroduce it, and must not be
-// done without moving the re-arm decision out of Upsert first.
-//
-// One team's failure never aborts the sweep: a bad team is logged and the rest
-// still get their schedules. Only failing to LIST the teams is returned, since
-// then there is no sweep to speak of.
+// ReconcileSchedules repairs the `freshness_evaluate` schedules that are missing,
+// wrong or no longer needed: after a failed syncSchedule (#768), for a new team
+// that inherits its organization's rules, and for a team that moved to another
+// organization. Schedules that are right are not touched, so the sweep never
+// makes a healthy team due again (#767).
 //
 // System-invoked (the scheduler's reconcile loop), so there is no user to
 // authorize: it takes no userID and performs no permission check, exactly as
-// the freshness evaluator the scheduler drives does. It writes nothing a
-// team's own rules do not already entitle it to.
+// the freshness evaluator the scheduler drives does. It writes nothing the rules
+// that apply to a team do not already entitle it to.
 func (s *FreshnessService) ReconcileSchedules(ctx context.Context) error {
-	teamIDs, err := s.rules.ListTeamIDsMissingSchedule(ctx, models.JobTypeFreshnessEvaluate)
+	written, removed, err := s.schedules.SyncAll(ctx)
 	if err != nil {
 		return fmt.Errorf("FreshnessService.ReconcileSchedules: %w", err)
 	}
-	if len(teamIDs) == 0 {
-		return nil
-	}
-
-	s.logger.Info("Reconciling missing freshness evaluation schedules",
-		"job_type", models.JobTypeFreshnessEvaluate, "team_count", len(teamIDs))
-
-	for _, teamID := range teamIDs {
-		// A cancelled context makes every remaining Upsert fail identically,
-		// so keep-going would become a fast loop of identical log lines
-		// during shutdown. Stop instead; the next sweep picks the rest up.
-		if err := ctx.Err(); err != nil {
-			return fmt.Errorf("FreshnessService.ReconcileSchedules: %w", err)
-		}
-		if err := s.provisionSchedule(ctx, teamID); err != nil {
-			s.logger.Error("Failed to reconcile freshness evaluation schedule",
-				"team_id", teamID, "job_type", models.JobTypeFreshnessEvaluate, "error", err)
-			continue
-		}
-		s.logger.Info("Reconciled missing freshness evaluation schedule",
-			"team_id", teamID, "job_type", models.JobTypeFreshnessEvaluate)
+	if written > 0 || removed > 0 {
+		s.logger.Info("Reconciled freshness evaluation schedules",
+			"job_type", models.JobTypeFreshnessEvaluate, "written", written, "removed", removed)
 	}
 	return nil
-}
-
-// effectiveIntervalSeconds returns the team's evaluation interval, falling
-// back to the default when it stores no settings row -- the same "absent row
-// means inherit" rule GetSettings applies.
-func (s *FreshnessService) effectiveIntervalSeconds(ctx context.Context, teamID string) (int, error) {
-	stored, err := s.settings.Get(ctx, teamID)
-	if err != nil {
-		return 0, err
-	}
-	if stored == nil {
-		return models.DefaultFreshnessIntervalSeconds, nil
-	}
-	return stored.IntervalSeconds, nil
-}
-
-// view assembles the read model, attaching the defaults a reset would restore.
-func (s *FreshnessService) view(
-	source string, values models.FreshnessSettingsValues,
-) *models.TeamFreshnessSettingsView {
-	return &models.TeamFreshnessSettingsView{
-		Source:   source,
-		Values:   values,
-		Defaults: models.DefaultFreshnessSettingsValues(),
-	}
 }
 
 // validateRule rejects a rule definition, including a project outside the team.

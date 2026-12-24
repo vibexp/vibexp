@@ -91,6 +91,27 @@ func (e FreshnessMetricsRange) Valid() bool {
 	}
 }
 
+// Defines values for FreshnessRuleListResponseSource.
+const (
+	FreshnessRuleListResponseSourceInstance     FreshnessRuleListResponseSource = "instance"
+	FreshnessRuleListResponseSourceOrganization FreshnessRuleListResponseSource = "organization"
+	FreshnessRuleListResponseSourceTeam         FreshnessRuleListResponseSource = "team"
+)
+
+// Valid indicates whether the value is a known member of the FreshnessRuleListResponseSource enum.
+func (e FreshnessRuleListResponseSource) Valid() bool {
+	switch e {
+	case FreshnessRuleListResponseSourceInstance:
+		return true
+	case FreshnessRuleListResponseSourceOrganization:
+		return true
+	case FreshnessRuleListResponseSourceTeam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FreshnessRuleMedium.
 const (
 	Cli FreshnessRuleMedium = "cli"
@@ -138,16 +159,19 @@ func (e FreshnessRuleResourceType) Valid() bool {
 
 // Defines values for TeamFreshnessSettingsSource.
 const (
-	Instance TeamFreshnessSettingsSource = "instance"
-	Team     TeamFreshnessSettingsSource = "team"
+	TeamFreshnessSettingsSourceInstance     TeamFreshnessSettingsSource = "instance"
+	TeamFreshnessSettingsSourceOrganization TeamFreshnessSettingsSource = "organization"
+	TeamFreshnessSettingsSourceTeam         TeamFreshnessSettingsSource = "team"
 )
 
 // Valid indicates whether the value is a known member of the TeamFreshnessSettingsSource enum.
 func (e TeamFreshnessSettingsSource) Valid() bool {
 	switch e {
-	case Instance:
+	case TeamFreshnessSettingsSourceInstance:
 		return true
-	case Team:
+	case TeamFreshnessSettingsSourceOrganization:
+		return true
+	case TeamFreshnessSettingsSourceTeam:
 		return true
 	default:
 		return false
@@ -262,7 +286,7 @@ type FreshnessByProjectMetricsResponse struct {
 
 // FreshnessByRuleMetricsData defines model for FreshnessByRuleMetricsData.
 type FreshnessByRuleMetricsData struct {
-	// Counts One entry per rule the team has defined, including rules matching nothing, ordered by count descending then rule id. Serializes as `[]`, never `null`.
+	// Counts One entry per rule that applies to the team, the organization's when the team inherits them, including rules matching nothing, ordered by count descending then rule id. Serializes as `[]`, never `null`.
 	Counts []FreshnessRuleImpact `json:"counts"`
 
 	// TotalStale Distinct stale resources in the team. It is NOT the sum of the per-rule counts: a resource matched by two rules is counted once here and once under each rule, because staleness is a union across rules.
@@ -382,11 +406,23 @@ type FreshnessRuleImpact struct {
 	ThresholdDays int32                       `json:"threshold_days"`
 }
 
-// FreshnessRuleListResponse The team's freshness rules, oldest first.
+// FreshnessRuleListResponse The freshness rules of a team and of its organization, and which of the two lists applies to the team. The lists are never combined: a team with at least one rule of its own, enabled or not, gets none of the organization's. So a team that wants no rules at all, while its organization has some, keeps one disabled rule; when it deletes its last rule, the organization's rules apply at once.
 type FreshnessRuleListResponse struct {
-	// Rules Freshness rules. Serializes as `[]` when the team has none, never `null`.
+	// OrganizationRules The rules of the team's organization, oldest first, also when the team's own apply. `[]` when it has none, never `null`. They are read-only here.
+	OrganizationRules []OrganizationFreshnessRule `json:"organization_rules"`
+
+	// Rules The team's own rules, oldest first. `[]` when the team has none, never `null`. They have no effect while `team_override_allowed` is false.
 	Rules []FreshnessRule `json:"rules"`
+
+	// Source The list that applies: `team` is `rules`, `organization` is `organization_rules`, and `instance` means that there are no rules.
+	Source FreshnessRuleListResponseSource `json:"source"`
+
+	// TeamOverrideAllowed Whether the organization lets its teams have freshness rules and settings of their own. When false, creating or changing one is refused with `TEAM_OVERRIDE_NOT_ALLOWED`; deleting one always works.
+	TeamOverrideAllowed bool `json:"team_override_allowed"`
 }
+
+// FreshnessRuleListResponseSource The list that applies: `team` is `rules`, `organization` is `organization_rules`, and `instance` means that there are no rules.
+type FreshnessRuleListResponseSource string
 
 // FreshnessRuleMedium An access medium that counts as "accessed" for a freshness rule. Note this is narrower than the set of mediums recorded on the access path — `api` accesses are stored but are deliberately not selectable as rule criteria.
 type FreshnessRuleMedium string
@@ -411,18 +447,48 @@ type FreshnessTypeCount struct {
 	ResourceType FreshnessRuleResourceType `json:"resource_type"`
 }
 
-// TeamFreshnessSettings The freshness settings in effect for a team, with their provenance. A team that has never overridden them reports `source: instance` and the defaults.
-type TeamFreshnessSettings struct {
-	// Defaults The values a DELETE would restore. Present on every read so clients can preview a reset without a second call.
-	Defaults             FreshnessSettingsValues `json:"defaults"`
-	IntervalSeconds      int32                   `json:"interval_seconds"`
-	ReversibilityEnabled bool                    `json:"reversibility_enabled"`
+// OrganizationFreshnessRule A freshness rule an organization's teams inherit. It covers every project of a team; only a team's own rule can name one project.
+type OrganizationFreshnessRule struct {
+	CreatedAt time.Time `json:"created_at"`
 
-	// Source `team` when the team stores its own settings, `instance` when it inherits the defaults.
-	Source TeamFreshnessSettingsSource `json:"source"`
+	// Enabled Whether evaluation runs apply this rule.
+	Enabled bool `json:"enabled"`
+
+	// Id Rule identifier.
+	Id openapi_types.UUID `json:"id"`
+
+	// Mediums Access mediums that count as "accessed" for this rule. An EMPTY array means ANY medium counts.
+	Mediums []FreshnessRuleMedium `json:"mediums"`
+
+	// OrganizationId Organization the rule belongs to.
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+
+	// ResourceTypes Resource types the rule applies to. Never empty.
+	ResourceTypes []FreshnessRuleResourceType `json:"resource_types"`
+
+	// ThresholdDays Days without a qualifying access after which a resource is stale.
+	ThresholdDays int32     `json:"threshold_days"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-// TeamFreshnessSettingsSource `team` when the team stores its own settings, `instance` when it inherits the defaults.
+// TeamFreshnessSettings The freshness settings in effect for a team, with their provenance. They resolve separately from the rules (FreshnessRuleListResponse).
+type TeamFreshnessSettings struct {
+	// Defaults The built-in defaults: what applies when neither the team nor its organization has settings. Present on every read so clients can preview a reset without a second call.
+	Defaults        FreshnessSettingsValues `json:"defaults"`
+	IntervalSeconds int32                   `json:"interval_seconds"`
+
+	// OrganizationDefaults The settings of the team's organization. `null` means that the organization has none; a failed read is an error, never `null`. A reset lands on these values, or else on `defaults`.
+	OrganizationDefaults *FreshnessSettingsValues `json:"organization_defaults"`
+	ReversibilityEnabled bool                     `json:"reversibility_enabled"`
+
+	// Source Where the effective values come from: `team` is the team's own settings, `organization` those of its organization, and `instance` the built-in defaults. Stored team settings are ignored while `team_override_allowed` is false.
+	Source TeamFreshnessSettingsSource `json:"source"`
+
+	// TeamOverrideAllowed Whether the organization lets its teams have settings of their own. When false, storing them is refused with `TEAM_OVERRIDE_NOT_ALLOWED`; removing them with a reset always works.
+	TeamOverrideAllowed bool `json:"team_override_allowed"`
+}
+
+// TeamFreshnessSettingsSource Where the effective values come from: `team` is the team's own settings, `organization` those of its organization, and `instance` the built-in defaults. Stored team settings are ignored while `team_override_allowed` is false.
 type TeamFreshnessSettingsSource string
 
 // UpdateFreshnessRuleRequest Replace a freshness rule in full.
@@ -525,7 +591,7 @@ type ServerInterface interface {
 	// Replace a freshness rule
 	// (PUT /api/v1/{team_id}/freshness/rules/{rule_id})
 	UpdateFreshnessRule(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID, ruleId openapi_types.UUID)
-	// Reset the team's freshness settings to the defaults
+	// Reset the team's freshness settings
 	// (DELETE /api/v1/{team_id}/settings/freshness)
 	ResetTeamFreshnessSettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID)
 	// Get the team's freshness settings
@@ -594,7 +660,7 @@ func (_ Unimplemented) UpdateFreshnessRule(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// Reset the team's freshness settings to the defaults
+// Reset the team's freshness settings
 // (DELETE /api/v1/{team_id}/settings/freshness)
 func (_ Unimplemented) ResetTeamFreshnessSettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -2233,7 +2299,7 @@ type StrictServerInterface interface {
 	// Replace a freshness rule
 	// (PUT /api/v1/{team_id}/freshness/rules/{rule_id})
 	UpdateFreshnessRule(ctx context.Context, request UpdateFreshnessRuleRequestObject) (UpdateFreshnessRuleResponseObject, error)
-	// Reset the team's freshness settings to the defaults
+	// Reset the team's freshness settings
 	// (DELETE /api/v1/{team_id}/settings/freshness)
 	ResetTeamFreshnessSettings(ctx context.Context, request ResetTeamFreshnessSettingsRequestObject) (ResetTeamFreshnessSettingsResponseObject, error)
 	// Get the team's freshness settings
