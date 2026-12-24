@@ -201,6 +201,19 @@ func TestIntegrationEmbeddingSwitch_GetForTeam(t *testing.T) {
 		Model: "new", Switched: true, Status: models.EmbeddingSwitchDone, EmbeddedCount: 1,
 	})
 
+	// A provider of its own outranks the organization's, whatever the team points at.
+	insertLegacyTeamProvider(t, empty, "old", true, time.Now())
+	assertTeam(empty, models.TeamEmbeddingSwitchOver{Model: "new", Status: models.EmbeddingSwitchNotStarted})
+
+	workspace := f.team(t, "Private", true, "")
+	f.start(t, []string{empty})
+	require.NotNil(t, f.claim(t, "w1", time.Minute))
+	failed, err := f.repo.Fail(ctx, empty, "w1", models.EmbeddingSwitchProviderRejected, models.EmbeddingSwitchCounts{})
+	require.NoError(t, err)
+	require.True(t, failed)
+	assertTeam(empty, models.TeamEmbeddingSwitchOver{Model: "new", Status: models.EmbeddingSwitchFailed})
+	assertTeam(workspace, models.TeamEmbeddingSwitchOver{Model: "new", Status: models.EmbeddingSwitchNotStarted})
+
 	missing, err := f.repo.GetForTeam(ctx, uuid.NewString())
 	require.NoError(t, err)
 	assert.Nil(t, missing)
