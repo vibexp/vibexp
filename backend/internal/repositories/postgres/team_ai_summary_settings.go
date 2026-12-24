@@ -27,7 +27,7 @@ func NewTeamAISummarySettingsRepository(db *database.DB) *TeamAISummarySettingsR
 // Get retrieves a team's AI summary settings.
 //
 // When the team has no override row it returns (nil, nil) — not an error — so
-// callers can fall back to the instance defaults.
+// callers can fall back to the inherited settings.
 func (r *TeamAISummarySettingsRepository) Get(
 	ctx context.Context, teamID string,
 ) (*models.TeamAISummarySettings, error) {
@@ -104,7 +104,7 @@ func (r *TeamAISummarySettingsRepository) Upsert(
 	).Scan(&settings.CreatedAt, &settings.Version)
 }
 
-// Delete removes a team's override row, reverting it to the instance defaults.
+// Delete removes a team's override row, reverting it to the inherited settings.
 // Deleting when no row exists is a no-op, not an error.
 func (r *TeamAISummarySettingsRepository) Delete(ctx context.Context, teamID string) error {
 	_, err := r.db.ExecContext(ctx,

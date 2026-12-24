@@ -119,12 +119,13 @@ api-v1-team_id-settings-search:
       - TeamSettings
 
   delete:
-    summary: Reset the team's search ranking settings to the instance defaults
+    summary: Reset the team's search ranking settings to the inherited ones
     description: >
       Drops the team's stored profile so it inherits its organization's profile,
       or else the deployment defaults. This is allowed even while the
-      organization does not let its teams override the settings. Resetting a team that has no override is a no-op and still returns
-      204. Requires the `team.settings.update` permission.
+      organization does not let its teams override the settings. Resetting a
+      team that has no override is a no-op and still returns 204. Requires the
+      `team.settings.update` permission.
     operationId: resetTeamSearchSettings
     security:
       - ApiKeyAuth: []
@@ -285,12 +286,13 @@ api-v1-team_id-settings-ai-summary:
       - TeamSettings
 
   delete:
-    summary: Reset the team's AI summary settings to the instance defaults
+    summary: Reset the team's AI summary settings to the inherited ones
     description: >
       Drops the team's stored profile so it inherits its organization's profile,
       or else the deployment defaults. This is allowed even while the
-      organization does not let its teams override the settings. Resetting a team that has no override is a no-op and still
-      returns 204. Requires the `team.settings.update` permission.
+      organization does not let its teams override the settings. Resetting a
+      team that has no override is a no-op and still returns 204. Requires the
+      `team.settings.update` permission.
     operationId: resetTeamAISummarySettings
     security:
       - ApiKeyAuth: []

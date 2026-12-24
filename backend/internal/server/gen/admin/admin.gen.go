@@ -2587,7 +2587,10 @@ type AdminInstanceAISummarySettings struct {
 	// and the built-in defaults apply.
 	Source AdminInstanceSettingsSource `json:"source"`
 
-	// TeamsWithOverride How many teams store AI summary settings of their own, so a change to the team defaults does not reach them.
+	// TeamsWithOverride How many teams store AI summary settings of their own. A change to the
+	// team defaults does not reach those teams while their organization allows
+	// overrides, nor the teams of an organization with a profile of its own,
+	// which are not counted.
 	TeamsWithOverride int `json:"teams_with_override"`
 
 	// UpdatedAt When the values were last stored; null when `source` is `default`.
@@ -2902,7 +2905,10 @@ type AdminInstanceSearchSettings struct {
 	// and the built-in defaults apply.
 	Source AdminInstanceSettingsSource `json:"source"`
 
-	// TeamsWithOverride How many teams store search settings of their own, so a change here does not reach them.
+	// TeamsWithOverride How many teams store search settings of their own. A change here does not
+	// reach those teams while their organization allows overrides, nor the
+	// teams of an organization with a profile of its own, which are not
+	// counted.
 	TeamsWithOverride int `json:"teams_with_override"`
 
 	// UpdatedAt When the values were last stored; null when `source` is `default`.

@@ -211,3 +211,27 @@ func assertWarnLoggedWithTeamID(t *testing.T, output, teamID string) {
 	}
 	assert.True(t, found, "expected a WARN log carrying team_id=%s, got: %s", teamID, output)
 }
+
+func TestTeamSearchSettingsResolver_OrganizationRow(t *testing.T) {
+	for name, overrides := range map[string]services.StubOverrides{"no team row": true, "overrides off": false} {
+		t.Run(name, func(t *testing.T) {
+			repo := repomocks.NewMockTeamSearchSettingsRepository(t)
+			repo.EXPECT().Get(mock.Anything, testTeamID).Return(nil, nil).Maybe()
+			instance := servicemocks.NewMockInstanceSearchSettingsResolver(t)
+			instance.EXPECT().Resolve(mock.Anything).Return(resolverInstanceValues())
+			organization := services.StubOrganizationSearch{Row: &models.OrganizationSearchSettings{
+				Values: models.TeamSearchSettingsValues{
+					RankWeightRelevance: 0.2, RankWeightCreated: 0.5, RankWeightUpdated: 0.3, RankHalfLifeDays: 14,
+				},
+			}}
+
+			got := services.NewTeamSearchSettingsResolver(repo, organization, overrides, instance, testLogger(nil)).
+				Resolve(context.Background(), testTeamID)
+
+			assert.Equal(t, services.SearchRankingConfig{
+				WeightRelevance: 0.2, WeightCreated: 0.5, WeightUpdated: 0.3, HalfLife: 14 * 24 * time.Hour,
+				CandidateCap: instanceDefaults().CandidateCap,
+			}, got)
+		})
+	}
+}

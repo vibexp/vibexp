@@ -101,20 +101,27 @@ func TestIntegrationOrganizationAISummarySettings(t *testing.T) {
 	assert.Nil(t, row, "the profile goes with its organization")
 }
 
+// The migration that adds the two tables and the one before it. Update both
+// when it is renumbered.
+const (
+	migrationOrganizationProfiles         = 36
+	migrationOrganizationProfilesPrevious = 33
+)
+
 // Up, down and up again: the tables hold nothing another migration reads.
 func TestMigration_OrganizationSearchAISummarySettingsRoundTrip(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
-	require.NoError(t, m.Up())
+	require.NoError(t, m.Migrate(migrationOrganizationProfiles))
 	exists := func() (found bool) {
 		require.NoError(t, db.QueryRow(`SELECT to_regclass('organization_search_settings') IS NOT NULL
 			AND to_regclass('organization_ai_summary_settings') IS NOT NULL`).Scan(&found))
 		return found
 	}
 	assert.True(t, exists())
-	require.NoError(t, m.Steps(-1))
+	require.NoError(t, m.Migrate(migrationOrganizationProfilesPrevious))
 	assert.False(t, exists())
-	require.NoError(t, m.Steps(1))
+	require.NoError(t, m.Migrate(migrationOrganizationProfiles))
 	assert.True(t, exists())
 }

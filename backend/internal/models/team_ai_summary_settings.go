@@ -7,10 +7,11 @@ import "time"
 // stored).
 //
 // The override is whole-row, never per-field: a team either owns this complete
-// profile or has no row at all and inherits every instance default. That is the
-// same contract TeamSearchSettings carries, and for the same reason — blending a
-// team's TopN with the instance's Style would make "what is in effect" depend on
-// which columns happened to be written.
+// profile or has no row at all and inherits its organization's profile, or else
+// every instance default. That is the same contract TeamSearchSettings carries,
+// and for the same reason — blending a team's TopN with the instance's Style
+// would make "what is in effect" depend on which columns happened to be
+// written.
 //
 // There are deliberately no context-budget fields (per-document chars, total
 // context chars, request timeout): those size the context the server assembles
@@ -37,9 +38,10 @@ type TeamAISummarySettings struct {
 
 // Provenance of the AI summary settings in effect for a team.
 const (
-	// TeamAISummarySettingsSourceInstance means the team has no override and
-	// inherits the instance defaults (the instance settings, or the built-in
-	// defaults when none are stored).
+	// TeamAISummarySettingsSourceInstance means neither the team nor its
+	// organization has a profile that applies, so the team inherits the instance
+	// defaults (the instance settings, or the built-in defaults when none are
+	// stored).
 	TeamAISummarySettingsSourceInstance = "instance"
 	// TeamAISummarySettingsSourceTeam means the team has stored its own profile.
 	TeamAISummarySettingsSourceTeam = "team"
@@ -95,8 +97,7 @@ type TeamAISummarySettingsValues struct {
 // settings surface from one response — where the values came from, the defaults
 // a reset would restore, and the hard limits on TopN and MaxOutputTokens.
 type TeamAISummarySettingsView struct {
-	// Source is TeamAISummarySettingsSourceInstance or
-	// TeamAISummarySettingsSourceTeam.
+	// Source is one of the TeamAISummarySettingsSource constants.
 	Source           string
 	Values           TeamAISummarySettingsValues
 	InstanceDefaults TeamAISummarySettingsValues

@@ -21585,7 +21585,7 @@
     "/api/v1/admin/teams/{id}/config/search": {
       "get": {
         "summary": "Get a team's search ranking settings",
-        "description": "Returns the team's effective search ranking settings, where they came from\n(`team` or `instance`), the instance defaults and the instance-owned\ncandidate cap.\nRead-only. Instance-admin only; non-admin and unauthenticated requests\nreceive 404, as does an unknown team id.\n",
+        "description": "Returns the team's effective search ranking settings, where they came from\n(`team`, `organization` or `instance`), the instance defaults and the\ninstance-owned candidate cap. Read-only. Instance-admin only; non-admin\nand unauthenticated requests receive 404, as does an unknown team id.\n",
         "operationId": "getAdminTeamSearchConfig",
         "tags": [
           "Admin"
@@ -30672,7 +30672,7 @@
         ]
       },
       "delete": {
-        "summary": "Reset the team's search ranking settings to the instance defaults",
+        "summary": "Reset the team's search ranking settings to the inherited ones",
         "description": "Drops the team's stored profile so it inherits its organization's profile, or else the deployment defaults. This is allowed even while the organization does not let its teams override the settings. Resetting a team that has no override is a no-op and still returns 204. Requires the `team.settings.update` permission.\n",
         "operationId": "resetTeamSearchSettings",
         "security": [
@@ -30893,7 +30893,7 @@
         ]
       },
       "delete": {
-        "summary": "Reset the team's AI summary settings to the instance defaults",
+        "summary": "Reset the team's AI summary settings to the inherited ones",
         "description": "Drops the team's stored profile so it inherits its organization's profile, or else the deployment defaults. This is allowed even while the organization does not let its teams override the settings. Resetting a team that has no override is a no-op and still returns 204. Requires the `team.settings.update` permission.\n",
         "operationId": "resetTeamAISummarySettings",
         "security": [
@@ -53804,7 +53804,7 @@
           },
           "teams_with_override": {
             "type": "integer",
-            "description": "How many teams store search settings of their own, so a change here does not reach them.",
+            "description": "How many teams store search settings of their own. A change here does not\nreach those teams while their organization allows overrides, nor the\nteams of an organization with a profile of its own, which are not\ncounted.\n",
             "example": 3
           },
           "updated_at": {
@@ -54369,7 +54369,7 @@
           },
           "teams_with_override": {
             "type": "integer",
-            "description": "How many teams store AI summary settings of their own, so a change to the team defaults does not reach them.",
+            "description": "How many teams store AI summary settings of their own. A change to the\nteam defaults does not reach those teams while their organization allows\noverrides, nor the teams of an organization with a profile of its own,\nwhich are not counted.\n",
             "example": 2
           },
           "updated_at": {

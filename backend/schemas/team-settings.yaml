@@ -1,9 +1,10 @@
 # Team-level settings schemas (epic #487) — referenced from ../openapi.yaml.
 #
 # The search ranking settings are a per-team SINGLETON: a team either stores a
-# complete ranking profile or stores nothing and inherits the instance defaults
-# from config.yaml. There is deliberately no partial override, so every value
-# field is required on both the response and the update request.
+# complete ranking profile or stores nothing and inherits the profile of its
+# organization, or else the instance defaults. There is deliberately no partial
+# override, so every value field is required on both the response and the update
+# request.
 
 TeamSearchSettingsValues:
   type: object
@@ -143,9 +144,10 @@ TeamSearchSettings:
 UpdateTeamSearchSettingsRequest:
   type: object
   description: >
-    A complete replacement ranking profile for the team or organization. There is no partial
-    update: every field is required, and the whole profile is stored or replaced
-    atomically. `rank_candidate_cap` is deliberately absent — it is instance-owned.
+    A complete replacement ranking profile for the team or organization. There
+    is no partial update: every field is required, and the whole profile is
+    stored or replaced atomically. `rank_candidate_cap` is deliberately absent —
+    it is instance-owned.
   additionalProperties: false
   required:
     - recency_ranking_enabled
@@ -321,12 +323,12 @@ TeamAISummarySettings:
 UpdateTeamAISummarySettingsRequest:
   type: object
   description: >
-    A complete replacement AI summary profile for the team or organization. There is no
-    partial update: every field is required, and the whole profile is stored
-    or replaced atomically. `top_n` is at most 10 and `max_output_tokens` at
-    most 32768 (the hard limits; a larger value is rejected with 400).
-    `max_top_n`, `max_output_tokens_ceiling` and `available` are deliberately
-    absent — all are computed, not settable.
+    A complete replacement AI summary profile for the team or organization.
+    There is no partial update: every field is required, and the whole profile
+    is stored or replaced atomically. `top_n` is at most 10 and
+    `max_output_tokens` at most 32768 (the hard limits; a larger value is
+    rejected with 400). `max_top_n`, `max_output_tokens_ceiling` and `available`
+    are deliberately absent — all are computed, not settable.
   additionalProperties: false
   required:
     - enabled

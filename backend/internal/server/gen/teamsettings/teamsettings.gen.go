@@ -387,7 +387,7 @@ type UpdateTeamSearchSettingsJSONRequestBody = UpdateTeamSearchSettingsRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// Reset the team's AI summary settings to the instance defaults
+	// Reset the team's AI summary settings to the inherited ones
 	// (DELETE /api/v1/{team_id}/settings/ai-summary)
 	ResetTeamAISummarySettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID)
 	// Get the team's AI summary settings
@@ -399,7 +399,7 @@ type ServerInterface interface {
 	// List the team's settings audit log
 	// (GET /api/v1/{team_id}/settings/audit)
 	ListTeamSettingsAudit(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID, params ListTeamSettingsAuditParams)
-	// Reset the team's search ranking settings to the instance defaults
+	// Reset the team's search ranking settings to the inherited ones
 	// (DELETE /api/v1/{team_id}/settings/search)
 	ResetTeamSearchSettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID)
 	// Get the team's search ranking settings
@@ -414,7 +414,7 @@ type ServerInterface interface {
 
 type Unimplemented struct{}
 
-// Reset the team's AI summary settings to the instance defaults
+// Reset the team's AI summary settings to the inherited ones
 // (DELETE /api/v1/{team_id}/settings/ai-summary)
 func (_ Unimplemented) ResetTeamAISummarySettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -438,7 +438,7 @@ func (_ Unimplemented) ListTeamSettingsAudit(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// Reset the team's search ranking settings to the instance defaults
+// Reset the team's search ranking settings to the inherited ones
 // (DELETE /api/v1/{team_id}/settings/search)
 func (_ Unimplemented) ResetTeamSearchSettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -1409,7 +1409,7 @@ func (response UpdateTeamSearchSettings500ApplicationProblemPlusJSONResponse) Vi
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// Reset the team's AI summary settings to the instance defaults
+	// Reset the team's AI summary settings to the inherited ones
 	// (DELETE /api/v1/{team_id}/settings/ai-summary)
 	ResetTeamAISummarySettings(ctx context.Context, request ResetTeamAISummarySettingsRequestObject) (ResetTeamAISummarySettingsResponseObject, error)
 	// Get the team's AI summary settings
@@ -1421,7 +1421,7 @@ type StrictServerInterface interface {
 	// List the team's settings audit log
 	// (GET /api/v1/{team_id}/settings/audit)
 	ListTeamSettingsAudit(ctx context.Context, request ListTeamSettingsAuditRequestObject) (ListTeamSettingsAuditResponseObject, error)
-	// Reset the team's search ranking settings to the instance defaults
+	// Reset the team's search ranking settings to the inherited ones
 	// (DELETE /api/v1/{team_id}/settings/search)
 	ResetTeamSearchSettings(ctx context.Context, request ResetTeamSearchSettingsRequestObject) (ResetTeamSearchSettingsResponseObject, error)
 	// Get the team's search ranking settings
