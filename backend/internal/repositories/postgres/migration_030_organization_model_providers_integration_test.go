@@ -11,13 +11,13 @@ import (
 )
 
 const (
-	migrationOrgModelProvidersBefore = 30
-	migrationOrgModelProvidersAfter  = 33
+	migrationOrgModelProvidersBefore = 29
+	migrationOrgModelProvidersAfter  = 30
 )
 
 // The team's providers survive up and down unchanged; the organization's leave
 // with the column, and a team setting that named one falls back to NULL.
-func TestMigration033_OrganizationModelProviders(t *testing.T) {
+func TestMigration030_OrganizationModelProviders(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
