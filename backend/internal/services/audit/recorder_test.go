@@ -825,3 +825,62 @@ func TestNewSyncRecorder_FailureIsLoggedNotReturned(t *testing.T) {
 	assert.Equal(t, []string{DropReasonPersist}, drops.got())
 	assert.Contains(t, logs.String(), "failed to record audit event")
 }
+
+// The strict repository mock proves that Prepare stores nothing itself.
+func TestPrepare(t *testing.T) {
+	event := Event{
+		Operation: models.AuditOpOrganizationWorkspaceTransferred, OrganizationID: testOrganizationID,
+		Metadata: map[string]any{"owner_id": "heir"},
+	}
+	ctx := context.WithValue(userRequestCtx("cookie"), contextkeys.ClientIP, "203.0.113.7")
+
+	t.Run("the event is complete", func(t *testing.T) {
+		h := newHarness(t, nil)
+		h.expectUser("ada@example.com", "Ada")
+
+		got, err := Prepare(ctx, h.recorder, event)
+
+		require.NoError(t, err)
+		assert.Equal(t, event.Operation, got.Operation)
+		assert.Equal(t, ptr(testOrganizationID), got.OrganizationID)
+		assert.Equal(t, "ada@example.com", got.ActorEmail)
+		assert.Equal(t, "Ada", got.ActorName)
+		assert.Equal(t, models.AuditSourceWeb, got.Source)
+		assert.Equal(t, ptr("203.0.113.7"), got.IP)
+		assert.JSONEq(t, `{"owner_id":"heir"}`, string(got.Metadata))
+	})
+
+	t.Run("capture off stores no client info", func(t *testing.T) {
+		h := newHarness(t, captureFunc(func(context.Context) bool { return false }))
+		h.expectUser("ada@example.com", "Ada")
+
+		got, err := Prepare(ctx, h.recorder, event)
+
+		require.NoError(t, err)
+		assert.Nil(t, got.IP)
+	})
+
+	t.Run("a failed lookup leaves the name empty", func(t *testing.T) {
+		h := newHarness(t, nil)
+		h.users.EXPECT().GetByID(mock.Anything, testUserID).Return(nil, errors.New("db down"))
+
+		got, err := Prepare(ctx, h.recorder, event)
+
+		require.NoError(t, err)
+		assert.Empty(t, got.ActorName)
+		assert.Equal(t, ptr(testUserID), got.ActorUserID)
+		assert.Equal(t, []string{DropReasonLookup}, h.drops.got())
+	})
+
+	t.Run("an event outside the vocabulary is refused", func(t *testing.T) {
+		_, err := Prepare(ctx, newHarness(t, nil).recorder, Event{Operation: "prompt.read"})
+		assert.ErrorIs(t, err, ErrInvalidEvent)
+	})
+
+	t.Run("a recorder that cannot prepare is an error", func(t *testing.T) {
+		_, err := Prepare(ctx, recorderFunc(func(context.Context, Event) {}), event)
+		assert.Error(t, err)
+		_, err = Prepare(ctx, nil, event)
+		assert.Error(t, err)
+	})
+}

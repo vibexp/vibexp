@@ -51,4 +51,5 @@ func TestProvideAuditRecorder_IsAsynchronous(t *testing.T) {
 		t.Fatal("the event was never persisted")
 	}
 	require.NotNil(t, recorder)
+	require.Implements(t, (*audit.Preparer)(nil), recorder, "a workspace transfer stores its own event")
 }

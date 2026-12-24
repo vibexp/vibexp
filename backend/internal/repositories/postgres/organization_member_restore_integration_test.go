@@ -28,11 +28,26 @@ func (f *removalFixture) restore(t *testing.T) (*models.RestoredOrganizationMemb
 	}, allowRemovedMember)
 }
 
+// transferEvent is the audit event of a transfer as the recorder prepares it.
+func (f *removalFixture) transferEvent() *models.AuditEvent {
+	return &models.AuditEvent{
+		ActorType: models.AuditActorUser, ActorUserID: &f.inviter, OrganizationID: &f.orgID,
+		Operation: models.AuditOpOrganizationWorkspaceTransferred,
+		Source:    models.AuditSourceWeb, Outcome: models.AuditOutcomeSuccess,
+	}
+}
+
 func (f *removalFixture) transfer(t *testing.T, ownerID, slug string) (*models.OrganizationTeam, error) {
 	t.Helper()
+	return f.transferWith(ownerID, slug, f.transferEvent())
+}
+
+func (f *removalFixture) transferWith(
+	ownerID, slug string, event *models.AuditEvent,
+) (*models.OrganizationTeam, error) {
 	return f.orgs.TransferMemberWorkspace(context.Background(), repositories.OrganizationWorkspaceTransfer{
 		OrganizationID: f.orgID, ActorID: f.inviter, UserID: f.member, OwnerID: ownerID,
-		Name: "Leaver's notes", Slug: slug,
+		Name: "Leaver's notes", Slug: slug, Event: event,
 	}, allowRemovedMember)
 }
 
@@ -185,6 +200,129 @@ func TestIntegrationOrganizationTransfer_TakenSlug(t *testing.T) {
 	stored, err := NewTeamRepository(integrationDB).GetByID(context.Background(), f.workspace)
 	require.NoError(t, err)
 	assert.True(t, stored.IsPersonal, "a refused transfer changes nothing")
+}
+
+// privateEvent records something done in the workspace now, as the recorder does.
+func (f *removalFixture) privateEvent(t *testing.T) string {
+	t.Helper()
+	return insertAudit(t, NewAuditEventRepository(integrationDB), &models.AuditEvent{
+		ActorType: models.AuditActorUser, OrganizationID: &f.orgID, TeamID: &f.workspace,
+		Operation: models.AuditOpPromptCreate, Source: models.AuditSourceWeb, Outcome: models.AuditOutcomeSuccess,
+	})
+}
+
+// workspaceLog is what the organization's audit log shows of the workspace.
+func (f *removalFixture) workspaceLog(t *testing.T) []models.AuditEvent {
+	t.Helper()
+	events, _, err := NewAuditEventRepository(integrationDB).List(context.Background(),
+		models.AuditEventFilter{OrganizationID: &f.orgID, TeamID: &f.workspace})
+	require.NoError(t, err)
+	return events
+}
+
+// The transfer stores the event that hides the workspace's private past itself,
+// so no recorder has to succeed afterwards (#1875).
+func TestIntegrationOrganizationTransfer_HidesThePrivatePast(t *testing.T) {
+	f := newRemovalFixture(t)
+	f.privateEvent(t)
+	f.remove(t)
+
+	team, err := f.transfer(t, f.inviter, "notes")
+	require.NoError(t, err)
+
+	events := f.workspaceLog(t)
+	require.Len(t, events, 1)
+	assert.Equal(t, models.AuditOpOrganizationWorkspaceTransferred, events[0].Operation)
+	assert.Equal(t, team.ID, *events[0].ResourceID)
+	assert.Equal(t, "Leaver's notes", *events[0].ResourceName)
+	assert.Equal(t, "Leaver's notes", *events[0].TeamName)
+	since := f.privateEvent(t)
+	events = f.workspaceLog(t)
+	require.Len(t, events, 2)
+	assert.Equal(t, since, events[0].ID, "what happens after the transfer shows")
+}
+
+// A transfer whose event cannot be stored does not happen, and one that does
+// not happen leaves no event.
+func TestIntegrationOrganizationTransfer_EventAndTransferGoTogether(t *testing.T) {
+	tests := map[string]struct {
+		slug  string
+		event func(*removalFixture) *models.AuditEvent
+	}{
+		"the event is refused": {"notes", func(f *removalFixture) *models.AuditEvent {
+			event := f.transferEvent()
+			event.Outcome = "unknown" // violates a CHECK
+			return event
+		}},
+		"there is no event":       {"notes", func(*removalFixture) *models.AuditEvent { return nil }},
+		"the transfer is refused": {"taken", (*removalFixture).transferEvent},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := newRemovalFixture(t)
+			f.team(t, "taken", false)
+			f.privateEvent(t)
+			f.remove(t)
+
+			_, err := f.transferWith(f.inviter, tt.slug, tt.event(f))
+
+			require.Error(t, err)
+			stored, err := NewTeamRepository(integrationDB).GetByID(context.Background(), f.workspace)
+			require.NoError(t, err)
+			assert.True(t, stored.IsPersonal)
+			assert.Zero(t, f.count(t, `SELECT count(*) FROM audit_events WHERE team_id = $1 AND operation = $2`,
+				f.workspace, string(models.AuditOpOrganizationWorkspaceTransferred)))
+			assert.Empty(t, f.workspaceLog(t))
+		})
+	}
+}
+
+// A transfer that fails after its event was written, here at the commit, takes
+// the event with it.
+func TestIntegrationOrganizationTransfer_RollbackTakesTheEvent(t *testing.T) {
+	f := newRemovalFixture(t)
+	f.remove(t)
+	f.exec(t, `CREATE FUNCTION refuse_commit() RETURNS trigger LANGUAGE plpgsql AS
+		$$ BEGIN RAISE EXCEPTION 'refused at commit'; END $$`)
+	t.Cleanup(func() { f.exec(t, `DROP FUNCTION refuse_commit() CASCADE`) })
+	f.exec(t, `CREATE CONSTRAINT TRIGGER refuse_commit AFTER UPDATE ON teams
+		DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION refuse_commit()`)
+
+	_, err := f.transfer(t, f.inviter, "notes")
+
+	require.ErrorContains(t, err, "refused at commit")
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM audit_events WHERE team_id = $1`, f.workspace))
+}
+
+// A transfer that waits for a lock hides what is recorded while it waits: its
+// event carries the time it was written, not the time its transaction started.
+func TestIntegrationOrganizationTransfer_HidesWhatHappensWhileItWaits(t *testing.T) {
+	f := newRemovalFixture(t)
+	ctx := context.Background()
+	f.remove(t)
+	holder, err := integrationDB.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = holder.Rollback() }()
+	_, err = holder.ExecContext(ctx, `SELECT 1 FROM organization_members
+		WHERE organization_id = $1 AND user_id = $2 FOR UPDATE`, f.orgID, f.member)
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() {
+		_, transferErr := f.transferWith(f.inviter, "notes", f.transferEvent())
+		done <- transferErr
+	}()
+	require.Eventually(t, func() bool {
+		return f.count(t, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
+	}, 10*time.Second, 10*time.Millisecond, "the transfer never waited")
+	private := f.privateEvent(t)
+	require.NoError(t, holder.Rollback())
+	require.NoError(t, <-done)
+
+	events := f.workspaceLog(t)
+	require.Len(t, events, 1)
+	assert.NotEqual(t, private, events[0].ID)
 }
 
 // Outside the default organization nobody has a private workspace: a restore

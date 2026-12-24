@@ -220,13 +220,29 @@ func (r *OrganizationRepository) TransferMemberWorkspace(
 		if err = convertWorkspace(ctx, tx, teamID, transfer); err != nil {
 			return err
 		}
-		team, err = getOrganizationTeam(ctx, tx, teamID)
-		return err
+		if team, err = getOrganizationTeam(ctx, tx, teamID); err != nil {
+			return err
+		}
+		return insertTransferEvent(ctx, tx, transfer.Event, team)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return team, nil
+}
+
+// insertTransferEvent stores the audit event of a transfer with it, so that no
+// workspace is ever shared without the event that hides its private past.
+func insertTransferEvent(
+	ctx context.Context, tx *sql.Tx, prepared *models.AuditEvent, team *models.OrganizationTeam,
+) error {
+	if prepared == nil {
+		return errors.New("a workspace transfer needs its audit event")
+	}
+	event := *prepared // a transfer refused for its slug is tried again
+	event.TeamID, event.TeamName = &team.ID, &team.Name
+	event.ResourceID, event.ResourceName = &team.ID, &team.Name
+	return insertAuditEvent(ctx, tx, &event)
 }
 
 // convertWorkspace makes the workspace a shared team that only its new owner is
