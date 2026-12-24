@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -34,6 +35,11 @@ const (
 type MockTeamSettingsContainer struct {
 	BaseMockContainer
 	teamSearchSettingsService services.TeamSearchSettingsServiceInterface
+	overrides                 services.TeamOverridePolicyServiceInterface
+}
+
+func (c *MockTeamSettingsContainer) TeamOverridePolicyService() services.TeamOverridePolicyServiceInterface {
+	return c.overrides
 }
 
 func (c *MockTeamSettingsContainer) TeamSearchSettingsService() services.TeamSearchSettingsServiceInterface {
@@ -106,6 +112,45 @@ func sampleTeamView() *models.TeamSearchSettingsView {
 
 const validUpdateBody = `{"recency_ranking_enabled":false,"rank_weight_relevance":0.9,` +
 	`"rank_weight_created":0.05,"rank_weight_updated":0.05,"rank_half_life_days":7}`
+
+func getTestTeamOverridePolicy(
+	t *testing.T, scope *models.OrganizationTeamOverridePolicy, err error,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	svc := servicesmocks.NewMockTeamOverridePolicyServiceInterface(t)
+	svc.EXPECT().ForTeam(mock.Anything, testTeamSettingsTeamID).Return(scope, err)
+	srv := createTestTeamSettingsServer(nil)
+	srv.container = &MockTeamSettingsContainer{overrides: svc}
+	req := makeTeamSettingsRequest(http.MethodGet, "/api/v1/"+testTeamSettingsTeamID+"/settings/overrides", "")
+	w := httptest.NewRecorder()
+	srv.ServeHTTP(w, req)
+	specconformance.AssertConformsToSpec(t, req, w)
+	return w
+}
+
+func TestGetTeamOverridePolicy(t *testing.T) {
+	w := getTestTeamOverridePolicy(t, &models.OrganizationTeamOverridePolicy{
+		OrganizationID: "org-1",
+		Policy: models.TeamOverridePolicy{
+			models.OrganizationSettingGroupModelProviders: true,
+			models.OrganizationSettingGroupSearch:         false,
+			models.OrganizationSettingGroupAISummary:      true,
+			models.OrganizationSettingGroupEmail:          false,
+			models.OrganizationSettingGroupGitHub:         true,
+			models.OrganizationSettingGroupFreshness:      false,
+		},
+	}, nil)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	assert.JSONEq(t, `{"model_providers":true,"search":false,"ai_summary":true,
+		"email":false,"github":true,"freshness":false}`, w.Body.String())
+}
+
+func TestGetTeamOverridePolicy_ErrorReturns500(t *testing.T) {
+	w := getTestTeamOverridePolicy(t, nil, errors.New("db down"))
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.NotContains(t, w.Body.String(), "db down")
+}
 
 func TestGetTeamSearchSettings_NoOverrideReportsInstanceSource(t *testing.T) {
 	svc := servicesmocks.NewMockTeamSearchSettingsServiceInterface(t)

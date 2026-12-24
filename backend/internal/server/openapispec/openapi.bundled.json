@@ -32703,6 +32703,88 @@
         ]
       }
     },
+    "/api/v1/{team_id}/settings/overrides": {
+      "parameters": [
+        {
+          "name": "team_id",
+          "in": "path",
+          "required": true,
+          "description": "Team identifier",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Get which settings the team may override",
+        "description": "Returns, per setting group, whether the team's organization lets the team have settings of its own. Only the organization changes this. Any member of the team may read it.\n",
+        "operationId": "getTeamOverridePolicy",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Policy retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationTeamOverridePolicy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid team_id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Caller is not a member of the team",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to read the policy",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "TeamSettings"
+        ]
+      }
+    },
     "/api/v1/{team_id}/settings/search": {
       "parameters": [
         {
@@ -42697,6 +42779,45 @@
           "embedded_percent"
         ]
       },
+      "TeamEmbeddingSwitchOver": {
+        "type": "object",
+        "description": "Where a team stands in moving onto its organization's embedding provider. Until it is switched, it searches with the model it had, or by keyword.",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The embedding model of the organization's provider",
+            "example": "text-embedding-3-small"
+          },
+          "is_switched": {
+            "type": "boolean",
+            "description": "Whether the team searches with the organization's provider",
+            "example": false
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "pending",
+              "running",
+              "done",
+              "failed"
+            ],
+            "description": "The last switch of the team. A team without documents uses the provider from the start, so it can be switched and `not_started`.",
+            "example": "running"
+          },
+          "embedded_count": {
+            "type": "integer",
+            "description": "Documents the last switch has embedded so far",
+            "example": 42
+          }
+        },
+        "required": [
+          "model",
+          "is_switched",
+          "status",
+          "embedded_count"
+        ]
+      },
       "EmbeddingCoverageResponse": {
         "type": "object",
         "description": "Derived, team-scoped embedding coverage per entity type under the team's active provider model. Counts are computed from existing rows (no per-entity state); a non-decreasing pending count is the signal that embedding is stuck. When the team has no active provider, has_active_provider is false, active_model is null, and every type reports all entities as pending (0%).",
@@ -42718,12 +42839,22 @@
             "items": {
               "$ref": "#/components/schemas/EmbeddingCoverageItem"
             }
+          },
+          "switch_over": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamEmbeddingSwitchOver"
+              }
+            ],
+            "nullable": true,
+            "description": "The team's move onto its organization's embedding provider, or null when the organization has none."
           }
         },
         "required": [
           "has_active_provider",
           "active_model",
-          "coverage"
+          "coverage",
+          "switch_over"
         ]
       },
       "ClearEmbeddingsResponse": {

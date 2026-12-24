@@ -157,6 +157,55 @@ func TestIntegrationEmbeddingSwitch_Preview(t *testing.T) {
 	assert.Empty(t, f.start(t, nil), "a waiting switch is not queued twice")
 }
 
+// What a team sees of itself agrees with what its organization sees of it.
+func TestIntegrationEmbeddingSwitch_GetForTeam(t *testing.T) {
+	ctx := context.Background()
+	f := newSwitchFixture(t)
+	legacy := f.team(t, "Legacy", false, "old")
+	insertLegacyTeamProvider(t, legacy, "old", true, time.Now())
+	empty := f.team(t, "Empty", false)
+
+	over, err := f.repo.GetForTeam(ctx, legacy)
+	require.NoError(t, err)
+	assert.Nil(t, over, "the organization has no provider")
+
+	f.saveProvider(t, "new")
+	assertTeam := func(teamID string, want models.TeamEmbeddingSwitchOver) {
+		t.Helper()
+		got, getErr := f.repo.GetForTeam(ctx, teamID)
+		require.NoError(t, getErr)
+		require.NotNil(t, got)
+		assert.Equal(t, want, *got)
+		assert.Equal(t, f.states(t)[teamID].Switched, got.Switched)
+	}
+	assertTeam(legacy, models.TeamEmbeddingSwitchOver{Model: "new", Status: models.EmbeddingSwitchNotStarted})
+	assertTeam(empty, models.TeamEmbeddingSwitchOver{
+		Model: "new", Switched: true, Status: models.EmbeddingSwitchNotStarted,
+	})
+
+	f.start(t, []string{legacy})
+	assertTeam(legacy, models.TeamEmbeddingSwitchOver{Model: "new", Status: models.EmbeddingSwitchPending})
+	claimed := f.claim(t, "w1", time.Minute)
+	require.NotNil(t, claimed)
+	counts := models.EmbeddingSwitchCounts{Embedded: 1}
+	renewed, err := f.repo.Renew(ctx, legacy, "w1", time.Minute, counts)
+	require.NoError(t, err)
+	require.True(t, renewed)
+	assertTeam(legacy, models.TeamEmbeddingSwitchOver{
+		Model: "new", Status: models.EmbeddingSwitchRunning, EmbeddedCount: 1,
+	})
+	completed, err := f.repo.Complete(ctx, claimed, "w1", counts)
+	require.NoError(t, err)
+	require.True(t, completed)
+	assertTeam(legacy, models.TeamEmbeddingSwitchOver{
+		Model: "new", Switched: true, Status: models.EmbeddingSwitchDone, EmbeddedCount: 1,
+	})
+
+	missing, err := f.repo.GetForTeam(ctx, uuid.NewString())
+	require.NoError(t, err)
+	assert.Nil(t, missing)
+}
+
 // The preview counts exactly what a switch embeds.
 func TestIntegrationEmbeddingSwitch_CountsEveryEmbeddableType(t *testing.T) {
 	for _, entityType := range coverageEntityTypes {

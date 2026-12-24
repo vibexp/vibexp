@@ -6,6 +6,60 @@
 # modelled as GET / PUT (upsert) / DELETE (revert to instance defaults) on one
 # resource rather than as a collection.
 
+api-v1-team_id-settings-overrides:
+  parameters:
+    - name: team_id
+      in: path
+      required: true
+      description: Team identifier
+      schema:
+        type: string
+        format: uuid
+
+  get:
+    summary: Get which settings the team may override
+    description: >
+      Returns, per setting group, whether the team's organization lets the team
+      have settings of its own. Only the organization changes this. Any member
+      of the team may read it.
+    operationId: getTeamOverridePolicy
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    responses:
+      '200':
+        description: Policy retrieved successfully
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationTeamOverridePolicy'
+      '400':
+        description: Invalid team_id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: Caller is not a member of the team
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Failed to read the policy
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - TeamSettings
+
 api-v1-team_id-settings-search:
   parameters:
     - name: team_id

@@ -319,6 +319,8 @@ components:
       $ref: "./schemas/embedding-providers.yaml#/ValidateEmbeddingProviderResponse"
     EmbeddingCoverageItem:
       $ref: "./schemas/embedding-providers.yaml#/EmbeddingCoverageItem"
+    TeamEmbeddingSwitchOver:
+      $ref: "./schemas/embedding-providers.yaml#/TeamEmbeddingSwitchOver"
     EmbeddingCoverageResponse:
       $ref: "./schemas/embedding-providers.yaml#/EmbeddingCoverageResponse"
     ClearEmbeddingsResponse:
@@ -1916,6 +1918,8 @@ paths:
     $ref: "./paths/metadata.yaml#/api-v1-team_id-metadata-keys"
   /api/v1/{team_id}/metadata/values:
     $ref: "./paths/metadata.yaml#/api-v1-team_id-metadata-values"
+  /api/v1/{team_id}/settings/overrides:
+    $ref: "./paths/team-settings.yaml#/api-v1-team_id-settings-overrides"
   /api/v1/{team_id}/settings/search:
     $ref: "./paths/team-settings.yaml#/api-v1-team_id-settings-search"
   /api/v1/{team_id}/settings/ai-summary:

@@ -203,6 +203,65 @@ func (_c *MockEmbeddingSwitchRepository_Fail_Call) RunAndReturn(run func(context
 	return _c
 }
 
+// GetForTeam provides a mock function with given fields: ctx, teamID
+func (_m *MockEmbeddingSwitchRepository) GetForTeam(ctx context.Context, teamID string) (*models.TeamEmbeddingSwitchOver, error) {
+	ret := _m.Called(ctx, teamID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetForTeam")
+	}
+
+	var r0 *models.TeamEmbeddingSwitchOver
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.TeamEmbeddingSwitchOver, error)); ok {
+		return rf(ctx, teamID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.TeamEmbeddingSwitchOver); ok {
+		r0 = rf(ctx, teamID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.TeamEmbeddingSwitchOver)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, teamID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockEmbeddingSwitchRepository_GetForTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetForTeam'
+type MockEmbeddingSwitchRepository_GetForTeam_Call struct {
+	*mock.Call
+}
+
+// GetForTeam is a helper method to define mock.On call
+//   - ctx context.Context
+//   - teamID string
+func (_e *MockEmbeddingSwitchRepository_Expecter) GetForTeam(ctx interface{}, teamID interface{}) *MockEmbeddingSwitchRepository_GetForTeam_Call {
+	return &MockEmbeddingSwitchRepository_GetForTeam_Call{Call: _e.mock.On("GetForTeam", ctx, teamID)}
+}
+
+func (_c *MockEmbeddingSwitchRepository_GetForTeam_Call) Run(run func(ctx context.Context, teamID string)) *MockEmbeddingSwitchRepository_GetForTeam_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockEmbeddingSwitchRepository_GetForTeam_Call) Return(_a0 *models.TeamEmbeddingSwitchOver, _a1 error) *MockEmbeddingSwitchRepository_GetForTeam_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockEmbeddingSwitchRepository_GetForTeam_Call) RunAndReturn(run func(context.Context, string) (*models.TeamEmbeddingSwitchOver, error)) *MockEmbeddingSwitchRepository_GetForTeam_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListTeams provides a mock function with given fields: ctx, provider
 func (_m *MockEmbeddingSwitchRepository) ListTeams(ctx context.Context, provider *models.EmbeddingProvider) ([]models.EmbeddingSwitchTeam, error) {
 	ret := _m.Called(ctx, provider)

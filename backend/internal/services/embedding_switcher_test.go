@@ -256,6 +256,10 @@ func (w *switchWorld) Complete(
 	return true, nil
 }
 
+func (w *switchWorld) GetForTeam(context.Context, string) (*models.TeamEmbeddingSwitchOver, error) {
+	return nil, nil
+}
+
 var _ repositories.EmbeddingSwitchRepository = (*switchWorld)(nil)
 
 func (w *switchWorld) dispatcher(recorder *auditEvents, queue repositories.EmbeddingJobRepository) *EmbeddingDispatcher {

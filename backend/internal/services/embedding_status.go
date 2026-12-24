@@ -27,6 +27,7 @@ type EmbeddingCoverageGetter interface {
 type EmbeddingStatusService struct {
 	providerRepo repositories.EmbeddingProviderRepository
 	coverageRepo repositories.EmbeddingBackfillRepository
+	switches     repositories.EmbeddingSwitchRepository
 	logger       *slog.Logger
 }
 
@@ -36,11 +37,13 @@ var _ EmbeddingCoverageGetter = (*EmbeddingStatusService)(nil)
 func NewEmbeddingStatusService(
 	providerRepo repositories.EmbeddingProviderRepository,
 	coverageRepo repositories.EmbeddingBackfillRepository,
+	switches repositories.EmbeddingSwitchRepository,
 	logger *slog.Logger,
 ) *EmbeddingStatusService {
 	return &EmbeddingStatusService{
 		providerRepo: providerRepo,
 		coverageRepo: coverageRepo,
+		switches:     switches,
 		logger:       logger,
 	}
 }
@@ -72,8 +75,14 @@ func (s *EmbeddingStatusService) GetCoverage(
 		return nil, fmt.Errorf("failed to count embedding coverage: %w", err)
 	}
 
+	switchOver, err := s.switches.GetForTeam(ctx, teamID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve the embedding switch-over: %w", err)
+	}
+
 	resp := &models.EmbeddingCoverageResponse{
 		HasActiveProvider: hasProvider,
+		SwitchOver:        switchOver,
 		Coverage:          make([]models.EmbeddingCoverageItem, 0, len(counts)),
 	}
 	if hasProvider {

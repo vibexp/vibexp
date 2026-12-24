@@ -1445,9 +1445,10 @@ func ProvideEmbeddingBackfillService(
 func ProvideEmbeddingStatusService(
 	providerRepo repositories.EmbeddingProviderRepository,
 	coverageRepo repositories.EmbeddingBackfillRepository,
+	switches repositories.EmbeddingSwitchRepository,
 	logger *slog.Logger,
 ) services.EmbeddingCoverageGetter {
-	return services.NewEmbeddingStatusService(providerRepo, coverageRepo, logger)
+	return services.NewEmbeddingStatusService(providerRepo, coverageRepo, switches, logger)
 }
 
 // ProvideUserPreferencesService creates a new UserPreferencesService

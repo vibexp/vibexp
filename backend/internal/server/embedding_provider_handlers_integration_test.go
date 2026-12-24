@@ -466,6 +466,9 @@ func TestHandleGetEmbeddingCoverage_Success(t *testing.T) {
 			{EntityType: "blueprint", Total: 1, Embedded: 0, Pending: 1, EmbeddedPercent: 0},
 			{EntityType: "feed_item", Total: 3, Embedded: 1, Pending: 2, EmbeddedPercent: 33},
 		},
+		SwitchOver: &models.TeamEmbeddingSwitchOver{
+			Model: "org-model", Status: models.EmbeddingSwitchNotStarted,
+		},
 	}
 
 	mockContainer.embeddingStatusService.On("GetCoverage", mock.Anything, "11111111-2222-4333-8444-555555555555").
@@ -488,6 +491,7 @@ func TestHandleGetEmbeddingCoverage_Success(t *testing.T) {
 	require.NotNil(t, response.ActiveModel)
 	assert.Equal(t, "text-embedding-3-small", *response.ActiveModel)
 	require.Len(t, response.Coverage, 5)
+	assert.Equal(t, expected.SwitchOver, response.SwitchOver)
 	assert.Equal(t, "prompt", response.Coverage[0].EntityType)
 	assert.Equal(t, int64(2), response.Coverage[0].Pending)
 	assert.Equal(t, 75, response.Coverage[0].EmbeddedPercent)

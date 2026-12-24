@@ -5,6 +5,10 @@ package models
 type EmbeddingSwitchStatus string
 
 const (
+	// EmbeddingSwitchNotStarted is reported for a team that was never asked to
+	// switch; it is not stored.
+	EmbeddingSwitchNotStarted EmbeddingSwitchStatus = "not_started"
+
 	EmbeddingSwitchPending EmbeddingSwitchStatus = "pending"
 	EmbeddingSwitchRunning EmbeddingSwitchStatus = "running"
 	EmbeddingSwitchDone    EmbeddingSwitchStatus = "done"
@@ -79,6 +83,16 @@ func (t *EmbeddingSwitchTeam) Startable() bool {
 // also tries skipped items again, for example after the provider was changed.
 func (t *EmbeddingSwitchTeam) StartableByName() bool {
 	return !t.InProgress() && (!t.Switched || t.Missing > 0)
+}
+
+// TeamEmbeddingSwitchOver is what a team's members see of its move onto the
+// organization's embedding provider.
+type TeamEmbeddingSwitchOver struct {
+	// Model is the model of the organization's provider.
+	Model         string                `json:"model"`
+	Switched      bool                  `json:"is_switched"`
+	Status        EmbeddingSwitchStatus `json:"status"`
+	EmbeddedCount int                   `json:"embedded_count"`
 }
 
 // EmbeddingSwitchOver is where an organization stands in moving its teams onto

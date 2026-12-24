@@ -39,6 +39,18 @@ type teamSettingsStrictServer struct {
 
 var _ teamsettingsgen.StrictServerInterface = (*teamSettingsStrictServer)(nil)
 
+// GetTeamOverridePolicy handles GET /api/v1/{team_id}/settings/overrides. Like
+// the settings it is about, every member may read it.
+func (ts *teamSettingsStrictServer) GetTeamOverridePolicy(
+	ctx context.Context, request teamsettingsgen.GetTeamOverridePolicyRequestObject,
+) (teamsettingsgen.GetTeamOverridePolicyResponseObject, error) {
+	scope, err := ts.s.container.TeamOverridePolicyService().ForTeam(ctx, request.TeamId.String())
+	if err != nil {
+		return nil, ts.teamSettingsError("GetTeamOverridePolicy", err)
+	}
+	return teamsettingsgen.GetTeamOverridePolicy200JSONResponse(toGenTeamOverridePolicy(scope.Policy)), nil
+}
+
 // GetTeamSearchSettings handles GET /api/v1/{team_id}/settings/search. Any team
 // member may read; membership is enforced by the tenancy middleware, so there is
 // no permission check here.
