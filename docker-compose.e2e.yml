@@ -99,7 +99,8 @@ services:
   # A deterministic OpenAI-compatible model provider for the AI Summary journey
   # (backend/cmd/llm-test-provider, #1080), so no real LLM is ever contacted
   # from CI. It cites the first document it is given and echoes the style and
-  # document count it received; the key "e2e-bad-key" gets a 401. The small
+  # document count it received; the key "e2e-bad-key" gets a 401. It also serves
+  # embeddings, for the organization settings journey (#1767). The small
   # completion delay keeps the loading skeleton observable. Reachable from the
   # app for the same local-development reason as a2a-test-agent.
   llm-test-provider:

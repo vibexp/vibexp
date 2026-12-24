@@ -9,9 +9,12 @@
 //   - POST {base}/chat/completions → a fixed completion that cites the first
 //     document it was given and echoes the style and document count it
 //     received, so a spec can read the effect of a settings change in the UI
+//   - POST {base}/embeddings       → one vector per input, computed from its
+//     words alone: texts sharing words are close, and so are texts using the
+//     synonym below, which is how a spec tells semantic from keyword search
 //   - GET  /healthz                → the compose healthcheck
 //
-// The bearer key "e2e-bad-key" is answered with 401 on both provider routes,
+// The bearer key "e2e-bad-key" is answered with 401 on every provider route,
 // so a spec drives the unauthorized path by editing the provider's key rather
 // than by flipping shared state that parallel or retried tests could race.
 //
@@ -22,7 +25,9 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"hash/fnv"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"regexp"
@@ -38,7 +43,19 @@ const (
 	// maxRequestBytes bounds a chat/completions body; the summary context is
 	// capped far below this by the backend's own ai_summary budget.
 	maxRequestBytes = 4 << 20
+	// embeddingDimensions is the only width the backend stores
+	// (services.EmbeddingVectorDimensions).
+	embeddingDimensions = 1024
 )
+
+// synonyms are the words the stub embeds as another word. Keyword search knows
+// nothing of them, so a match across a pair proves a semantic search.
+var synonyms = map[string]string{
+	"automobile": "car",
+}
+
+// word matches what embed counts as a word, in lowercased text.
+var word = regexp.MustCompile(`[a-z0-9]+`)
 
 // styleMarkers maps a phrase of each style instruction the backend appends to
 // its system prompt (services.summaryStyleInstructions) to the style's id.
@@ -60,6 +77,11 @@ type chatMessage struct {
 type chatRequest struct {
 	Model    string        `json:"model"`
 	Messages []chatMessage `json:"messages"`
+}
+
+type embeddingsRequest struct {
+	Model string   `json:"model"`
+	Input []string `json:"input"`
 }
 
 // newHandler builds the stub's routes. delay is slept before every completion
@@ -114,7 +136,56 @@ func newHandler(delay time.Duration) http.Handler {
 			"usage": map[string]int{"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20},
 		})
 	})
+	mux.HandleFunc("POST /v1/embeddings", handleEmbeddings)
 	return mux
+}
+
+func handleEmbeddings(w http.ResponseWriter, r *http.Request) {
+	if rejected(w, r) {
+		return
+	}
+	var req embeddingsRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBytes)).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if len(req.Input) == 0 {
+		writeError(w, http.StatusBadRequest, "input is required")
+		return
+	}
+	data := make([]map[string]any, 0, len(req.Input))
+	for i, text := range req.Input {
+		data = append(data, map[string]any{"object": "embedding", "index": i, "embedding": embed(text)})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"object": "list", "model": req.Model, "data": data})
+}
+
+// embed counts the words of text into a unit vector, each word in the slot its
+// hash picks.
+func embed(text string) []float32 {
+	counts := make([]float64, embeddingDimensions)
+	words := word.FindAllString(strings.ToLower(text), -1)
+	for _, w := range words {
+		if same, ok := synonyms[w]; ok {
+			w = same
+		}
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(w))
+		counts[h.Sum32()%embeddingDimensions]++
+	}
+	if len(words) == 0 {
+		// Cosine distance to a zero vector is undefined.
+		counts[0] = 1
+	}
+	var sum float64
+	for _, c := range counts {
+		sum += c * c
+	}
+	vector := make([]float32, embeddingDimensions)
+	for i, c := range counts {
+		vector[i] = float32(c / math.Sqrt(sum))
+	}
+	return vector
 }
 
 // rejected answers 401 for the bad key and reports whether it did.

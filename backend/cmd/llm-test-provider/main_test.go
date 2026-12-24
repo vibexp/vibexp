@@ -136,3 +136,58 @@ func TestCompletionDelayHonoursCancellation(t *testing.T) {
 	}
 	assert.NotContains(t, rec.Body.String(), "E2E stub summary")
 }
+
+func postEmbeddings(t *testing.T, key, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/v1/embeddings", strings.NewReader(body))
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	rec := httptest.NewRecorder()
+	newHandler(0).ServeHTTP(rec, req)
+	return rec
+}
+
+func TestEmbeddings(t *testing.T) {
+	rec := postEmbeddings(t, "", `{"model":"m","input":["My car.","automobile","pasta",""]}`)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var got struct {
+		Data []struct {
+			Index     int       `json:"index"`
+			Embedding []float64 `json:"embedding"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	require.Len(t, got.Data, 4)
+	for i, item := range got.Data {
+		assert.Equal(t, i, item.Index)
+		assert.Len(t, item.Embedding, embeddingDimensions)
+		assert.InDelta(t, 1, dot(item.Embedding, item.Embedding), 1e-6, "input %d is not a unit vector", i)
+	}
+	car, automobile, pasta := got.Data[0].Embedding, got.Data[1].Embedding, got.Data[2].Embedding
+	assert.Greater(t, dot(automobile, car), 0.5, "a synonym is close")
+	assert.Zero(t, dot(automobile, pasta), "an unrelated word is not")
+}
+
+func dot(a, b []float64) float64 {
+	var sum float64
+	for i := range a {
+		sum += a[i] * b[i]
+	}
+	return sum
+}
+
+func TestEmbeddingsRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name, key, body string
+		want            int
+	}{
+		{"bad key", badKey, `{"model":"m","input":["a"]}`, http.StatusUnauthorized},
+		{"malformed body", "", "{", http.StatusBadRequest},
+		{"no input", "", `{"model":"m","input":[]}`, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, postEmbeddings(t, tc.key, tc.body).Code)
+		})
+	}
+}
