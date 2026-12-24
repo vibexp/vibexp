@@ -439,6 +439,8 @@ member. The team has two documents and no provider.
 | add the providers    | The admin adds a model and an embedding provider on the organization's pages; the first model provider becomes the default                 |
 | switch-over          | The team is "Not switched" and keeps keyword search until the admin switches it; the page follows the switch to "Switched", 2 of 2         |
 | semantic, AI summary | "automobile" now finds the car document first, and the organization's model summarises it; the team has no provider of its own             |
+| overrides off        | The organization's AI summary style reaches the team; its card reads "From organization", its fields are disabled and it cannot save       |
+| overrides on         | The team saves a style of its own, the next summary uses it, and "Use organization settings" goes back                                     |
 | organization status  | A status created for the organization is selectable on the team's artifact, and its badge shows the name                                   |
 
 **Telling semantic from keyword search.** The stack's `llm-test-provider`
@@ -449,8 +451,8 @@ come from embeddings.
 **Isolation.** All specs share the default organization, and its settings reach
 every team at once, so this is an instance journey (one at a time, after the
 parallel projects). It switches only its own team. `afterAll` removes the
-providers and the status and restores the override policy, pass or fail, reads
-everything again, and checks that the team is back on keyword search. After a
+providers and the status and restores the AI summary settings and the override
+policy, pass or fail, reads everything again, and checks that the team is back on keyword search. After a
 killed run, the next one first removes what is left, recognised by the name
 prefix "Org journey". Providers it did not create make it stop before it changes
 anything, because their keys cannot be read back.
@@ -458,7 +460,7 @@ anything, because their keys cannot be read back.
 **Running it alone** against a running stack:
 `npx playwright test --project=instance-journeys --no-deps e2e/journeys/organization-settings.journey.spec.ts`.
 
-**Not covered:** the other inherited groups (search ranking, email, freshness,
+**Not covered:** the read-only pages of the other groups (search ranking, email, freshness,
 GitHub App) and "Switch all"; their own tests cover them.
 
 ## Admin panel v3 (`admin-panel-v3.journey.spec.ts`)

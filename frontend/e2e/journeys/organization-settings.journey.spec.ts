@@ -20,6 +20,8 @@ import { currentOrganization } from '../helpers/organization'
  *        admin switches it and the page follows the switch to the end
  *     -> the same search now finds what keyword search could not, and is
  *        summarised by the organization's model
+ *     -> the organization's AI summary settings reach the team; with overrides
+ *        off the team can only read them, with overrides on it can use its own
  *     -> an organization status is selectable on a resource of the team
  *
  * ## Telling semantic from keyword search
@@ -35,7 +37,8 @@ import { currentOrganization } from '../helpers/organization'
  * removes what a killed run of this journey left behind (recognised by PREFIX),
  * then refuses to start beside providers it did not create: their keys cannot
  * be read, so they could not be put back. `afterAll` removes everything this
- * run added and restores the override policy, pass or fail, and checks it.
+ * run added and restores the AI summary settings and the override policy, pass
+ * or fail, and checks it.
  * Only this journey's own team is switched, never all of them.
  */
 
@@ -69,8 +72,13 @@ interface Status extends Named {
   slug: string
   is_system: boolean
 }
+interface AiSummarySettings {
+  source: 'organization' | 'instance'
+  values: Record<string, unknown>
+}
 interface OrganizationState {
   policy: Policy
+  aiSummary: AiSummarySettings
   modelProviders: Provider[]
   embeddingProvider: Provider | null
   statuses: Status[]
@@ -106,6 +114,11 @@ async function readOrganization(
   )
   return {
     policy: await api<Policy>(page, 'GET', `${settings}/overrides`),
+    aiSummary: await api<AiSummarySettings>(
+      page,
+      'GET',
+      `${settings}/ai-summary`
+    ),
     modelProviders: await api<Provider[]>(
       page,
       'GET',
@@ -119,10 +132,9 @@ async function readOrganization(
 }
 
 /** What this journey created, in this run or in one that was killed. */
-function ownParts(state: OrganizationState): OrganizationState {
+function ownParts(state: OrganizationState) {
   const own = (item: Named) => item.name.startsWith(PREFIX)
   return {
-    policy: state.policy,
     modelProviders: state.modelProviders.filter(own),
     embeddingProvider:
       state.embeddingProvider && own(state.embeddingProvider)
@@ -133,22 +145,33 @@ function ownParts(state: OrganizationState): OrganizationState {
 }
 
 /**
- * Deletes everything this journey created and stores `policy`. Every step runs
- * even when an earlier one fails; the first failure is thrown at the end.
+ * Deletes everything this journey created and puts the shared settings back to
+ * `original`. Without one (before the run) they are touched only when a killed
+ * run left something behind: they then go back to the stack's defaults. Every
+ * step runs even when an earlier one fails; the first failure is thrown at the
+ * end.
  */
 async function cleanUp(
   page: Page,
   settings: string,
-  policy?: Policy
+  original?: OrganizationState
 ): Promise<void> {
-  const own = ownParts(await readOrganization(page, settings))
+  const found = await readOrganization(page, settings)
+  const own = ownParts(found)
   const urls = [
     ...own.modelProviders.map(p => `${settings}/model-providers/${p.id}`),
     ...(own.embeddingProvider ? [`${settings}/embedding-provider`] : []),
     ...own.statuses.map(s => `${settings}/statuses/${s.id}`),
   ]
   const steps = urls.map(url => () => api(page, 'DELETE', url))
-  if (policy) {
+  if (original || urls.length > 0) {
+    const aiSummary = `${settings}/ai-summary`
+    if (original?.aiSummary.source === 'organization') {
+      steps.push(() => api(page, 'PUT', aiSummary, original.aiSummary.values))
+    } else if (found.aiSummary.source === 'organization') {
+      steps.push(() => api(page, 'DELETE', aiSummary))
+    }
+    const policy = original?.policy ?? { ...found.policy, ai_summary: true }
     steps.push(() => api(page, 'PUT', `${settings}/overrides`, policy))
   }
   const failures: unknown[] = []
@@ -219,6 +242,22 @@ test.describe.serial('Organization settings journey', () => {
 
   async function search(query: string) {
     await owner.goto(`/search?q=${encodeURIComponent(query)}`)
+  }
+
+  async function openTeamAiSummary() {
+    await owner.goto(`/teams/${teamId}/settings/model-providers`)
+    const card = owner.getByTestId('ai-summary-settings')
+    await expect(card).toBeVisible({ timeout: UI_TIMEOUT })
+    return card
+  }
+
+  /** A fresh summary; the stub echoes the style it was asked for. */
+  async function expectSummaryStyle(style: string) {
+    // The section was expanded before, and the app remembers that.
+    await search('automobile')
+    await expect(owner.getByText(`Style: ${style} ·`)).toBeVisible({
+      timeout: UI_TIMEOUT,
+    })
   }
 
   test.beforeAll(async ({ browser }, testInfo) => {
@@ -293,7 +332,7 @@ test.describe.serial('Organization settings journey', () => {
   test.afterAll(async () => {
     try {
       if (original) {
-        await cleanUp(admin, settings, original.policy)
+        await cleanUp(admin, settings, original)
         expect(await readOrganization(admin, settings)).toEqual(original)
         // The team is back on keyword search, not on a provider that is gone.
         if (projectId) expect(await foundTitles('automobile')).toEqual([])
@@ -402,6 +441,68 @@ test.describe.serial('Organization settings journey', () => {
     expect(providers.map(p => [p.name, p.inherited])).toEqual([
       [providerName, true],
     ])
+  })
+
+  test('with overrides off, the team can only read the organization’s settings', async () => {
+    await openOrganizationPage('ai-summary', 'AI Summary')
+    const organizationCard = admin.getByTestId('ai-summary-settings')
+    await organizationCard.getByLabel('Style').selectOption('detailed')
+    await organizationCard.getByRole('button', { name: 'Save changes' }).click()
+    await expect(
+      organizationCard.getByText('Saved', { exact: true })
+    ).toBeVisible({ timeout: UI_TIMEOUT })
+
+    await openOrganizationPage('overrides', 'Team Overrides')
+    const override = admin.getByRole('switch', { name: 'AI summary' })
+    await expect(override).toBeChecked()
+    await override.click()
+    await admin
+      .getByRole('alertdialog')
+      .getByRole('button', { name: 'Turn off' })
+      .click()
+    await expect(override).not.toBeChecked({ timeout: UI_TIMEOUT })
+
+    const card = await openTeamAiSummary()
+    await expect(card.getByText('From organization')).toBeVisible()
+    await expect(
+      card.getByText(/^Your organization sets this for its teams\./)
+    ).toBeVisible()
+    await expect(card.getByLabel('Style')).toHaveValue('detailed')
+    await expect(card.getByLabel('Style')).toBeDisabled()
+    await expect(
+      card.getByRole('button', { name: 'Save changes' })
+    ).toHaveCount(0)
+    // Only this group is off: the same page still takes a provider.
+    await expect(
+      owner.getByRole('button', { name: 'Add provider' }).first()
+    ).toBeEnabled()
+    await expectSummaryStyle('detailed')
+  })
+
+  test('with overrides on, the team can use its own settings and go back', async () => {
+    await openOrganizationPage('overrides', 'Team Overrides')
+    const override = admin.getByRole('switch', { name: 'AI summary' })
+    await expect(override).not.toBeChecked()
+    await override.click()
+    await expect(override).toBeChecked({ timeout: UI_TIMEOUT })
+
+    let card = await openTeamAiSummary()
+    await card.getByLabel('Style').selectOption('concise')
+    await card.getByRole('button', { name: 'Save changes' }).click()
+    const reset = card.getByRole('button', {
+      name: 'Use organization settings',
+    })
+    await expect(reset).toBeVisible({ timeout: UI_TIMEOUT })
+    await expect(card.getByText('From organization')).toHaveCount(0)
+    await expectSummaryStyle('concise')
+
+    card = await openTeamAiSummary()
+    await reset.click()
+    await expect(card.getByText('From organization')).toBeVisible({
+      timeout: UI_TIMEOUT,
+    })
+    await expect(card.getByLabel('Style')).toHaveValue('detailed')
+    await expect(reset).toHaveCount(0)
   })
 
   test('an organization status is selectable on an artifact of the team', async () => {
