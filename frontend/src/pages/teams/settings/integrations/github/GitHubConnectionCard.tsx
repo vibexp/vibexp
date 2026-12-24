@@ -2,6 +2,7 @@ import { AlertTriangle, ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
+import { StatusBadge } from '@/components/StatusBadge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -18,6 +19,10 @@ import type { GitHubConnectionStatus } from '@/services/githubConnectionApi'
 interface GitHubConnectionCardProps {
   status: GitHubConnectionStatus | null
   notConnectedText: string
+  /** The connection is the organization's, seen from a team. */
+  inherited: boolean
+  /** Whether the viewer may connect and disconnect. */
+  canManage: boolean
   onDisconnect: () => void
   isLoading: boolean
 }
@@ -32,45 +37,67 @@ function formatDate(dateString: string) {
   })
 }
 
+function ConnectionTitle({ inherited }: Readonly<{ inherited: boolean }>) {
+  return (
+    <CardTitle className="flex items-center gap-2 text-base">
+      <GitHubIcon className="size-5" />
+      GitHub Connection
+      {inherited && <StatusBadge tone="neutral">From organization</StatusBadge>}
+    </CardTitle>
+  )
+}
+
+export function GitHubConnectionSkeleton() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <GitHubIcon className="size-5" />
+          GitHub Connection
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="h-3 w-1/2" />
+      </CardContent>
+    </Card>
+  )
+}
+
+function notConnectedHint(inherited: boolean, canManage: boolean): string {
+  if (inherited) return 'Ask an organization owner or admin to install it.'
+  if (!canManage) return 'Ask a team owner or admin to connect it.'
+  return 'Connect your GitHub account to access repositories and enable GitHub-powered features.'
+}
+
 export function GitHubConnectionCard({
   status,
   notConnectedText,
+  inherited,
+  canManage,
   onDisconnect,
   isLoading,
 }: Readonly<GitHubConnectionCardProps>) {
   const [isExpanded, setIsExpanded] = useState(false)
 
   if (isLoading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <GitHubIcon className="size-5" />
-            GitHub Connection
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-3 w-1/2" />
-        </CardContent>
-      </Card>
-    )
+    return <GitHubConnectionSkeleton />
   }
 
   if (!status?.installed) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <GitHubIcon className="size-5" />
-            GitHub Connection
-          </CardTitle>
-          <CardDescription>{notConnectedText}</CardDescription>
+          <ConnectionTitle inherited={inherited} />
+          <CardDescription>
+            {inherited
+              ? 'Your organization has a GitHub App, but it is not connected to GitHub yet.'
+              : notConnectedText}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <p className="text-muted-foreground text-sm">
-            Connect your GitHub account to access repositories and enable
-            GitHub-powered features.
+            {notConnectedHint(inherited, canManage)}
           </p>
         </CardContent>
       </Card>
@@ -83,8 +110,9 @@ export function GitHubConnectionCard({
         <AlertTriangle className="size-4" />
         <AlertTitle>GitHub Integration Suspended</AlertTitle>
         <AlertDescription>
-          The GitHub App installation has been suspended. Please check your
-          GitHub App installation settings and restore access.
+          {inherited
+            ? 'The installation of your organization’s GitHub App has been suspended. Ask an organization owner or admin to restore access.'
+            : 'The GitHub App installation has been suspended. Please check your GitHub App installation settings and restore access.'}
         </AlertDescription>
       </Alert>
     )
@@ -93,10 +121,7 @@ export function GitHubConnectionCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <GitHubIcon className="size-5" />
-          GitHub Connection
-        </CardTitle>
+        <ConnectionTitle inherited={inherited} />
       </CardHeader>
       <CardContent>
         <button
@@ -138,12 +163,20 @@ export function GitHubConnectionCard({
                 </span>
               </div>
             )}
-            <Separator />
-            <div>
-              <Button variant="destructive" size="sm" onClick={onDisconnect}>
-                Disconnect GitHub
-              </Button>
-            </div>
+            {canManage && !inherited && (
+              <>
+                <Separator />
+                <div>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={onDisconnect}
+                  >
+                    Disconnect GitHub
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         )}
       </CardContent>

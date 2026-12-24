@@ -4,7 +4,6 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useAnalytics } from '@/hooks'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { toast } from '@/lib/toast'
-import type { GitHubConnectionStatus } from '@/services/githubConnectionApi'
 import type { GitHubInstallCallbackRequest } from '@/services/githubIntegrationService'
 import { ANALYTICS_EVENTS } from '@/types/analytics'
 import { safeRedirect } from '@/utils/urlValidation'
@@ -13,21 +12,20 @@ import { describeCallbackFailure } from './callbackMessages'
 import type { GitHubOwner } from './githubOwner'
 
 interface UseGitHubConnectionResult {
-  status: GitHubConnectionStatus | null
-  isLoading: boolean
-  reload: () => Promise<void>
   isLaunching: boolean
   /** Sends the browser to GitHub to install the App. */
   launchInstall: () => Promise<void>
 }
 
 /**
- * The installation of an owner's GitHub App: its status, the way to GitHub, and
- * the way back. GitHub returns the admin to the page this hook runs on, with
- * the installation in the query string.
+ * Installing an owner's GitHub App: the way to GitHub, and the way back. GitHub
+ * returns the admin to the page this hook runs on, with the installation in the
+ * query string.
  */
 export function useGitHubConnection(
-  owner: GitHubOwner
+  owner: GitHubOwner,
+  /** Refetches the App and its status once GitHub's answer is stored. */
+  reload: () => Promise<void>
 ): UseGitHubConnectionResult {
   const { api, text } = owner
   const navigate = useNavigate()
@@ -36,20 +34,7 @@ export function useGitHubConnection(
   const { trackEvent } = useAnalytics()
   const { handleError } = useErrorHandler()
 
-  const [status, setStatus] = useState<GitHubConnectionStatus | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
   const [isLaunching, setIsLaunching] = useState(false)
-
-  const reload = useCallback(async () => {
-    try {
-      setIsLoading(true)
-      setStatus(await api.getStatus())
-    } catch (error) {
-      handleError(error, 'Failed to load GitHub integration status')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [api, handleError])
 
   // Drops the callback query params while staying on whatever path this page is
   // mounted at. Deliberately NOT a hardcoded route: the intent is "strip the
@@ -90,10 +75,6 @@ export function useGitHubConnection(
     },
     [api, text, reload, clearCallbackParams, trackEvent]
   )
-
-  useEffect(() => {
-    void reload()
-  }, [reload])
 
   const installationIdStr = searchParams.get('installation_id')
   const setupAction = searchParams.get('setup_action')
@@ -154,5 +135,5 @@ export function useGitHubConnection(
     }
   }
 
-  return { status, isLoading, reload, isLaunching, launchInstall }
+  return { isLaunching, launchInstall }
 }

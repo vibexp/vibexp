@@ -1,4 +1,4 @@
-import { AlertTriangle, Loader2 } from 'lucide-react'
+import { AlertTriangle, Info, Loader2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -15,7 +15,8 @@ import {
 import { toast } from '@/lib/toast'
 import type { GitHubAppRegistration } from '@/services/githubConnectionApi'
 
-import type { GitHubOwner } from '../githubOwner'
+import type { GitHubAccess } from '../githubAccess'
+import type { GitHubOwner, GitHubOwnerText } from '../githubOwner'
 import { CopyableValue } from './CopyableValue'
 import { GitHubAppConfigDialog } from './GitHubAppConfigDialog'
 import { GitHubAppPostSaveDialog } from './GitHubAppPostSaveDialog'
@@ -26,6 +27,8 @@ export interface GitHubAppConfigCardProps {
   readonly owner: GitHubOwner
   /** The owner's registration, or null when it has none yet. */
   readonly config: GitHubAppRegistration | null
+  /** Whose App is in use, and whether the owner may use its own. */
+  readonly access: GitHubAccess
   /** Whether the viewer may mutate the registration (owner/admin). */
   readonly canManage: boolean
   /** Re-fetch after any mutation. */
@@ -44,6 +47,7 @@ export interface GitHubAppConfigCardProps {
 export function GitHubAppConfigCard({
   owner,
   config,
+  access,
   canManage,
   onChanged,
 }: GitHubAppConfigCardProps) {
@@ -114,8 +118,12 @@ export function GitHubAppConfigCard({
       <>
         <Card>
           <CardHeader>
-            <CardTitle>Connect a GitHub App</CardTitle>
-            <CardDescription>{text.noApp}</CardDescription>
+            <CardTitle>
+              {access.inherited
+                ? 'Use a GitHub App of the team’s own'
+                : 'Connect a GitHub App'}
+            </CardTitle>
+            <CardDescription>{setupDescription(text, access)}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <GitHubAppSetupGuide owner={owner} />
@@ -201,13 +209,24 @@ export function GitHubAppConfigCard({
             />
           </div>
 
-          <CopyableValue label="Callback URL" value={owner.callbackUrl} />
+          {access.canUseOwnApp ? (
+            <CopyableValue label="Callback URL" value={owner.callbackUrl} />
+          ) : (
+            <Alert data-testid="github-app-unused">
+              <Info className="size-4" />
+              <AlertTitle>This App is not in use</AlertTitle>
+              <AlertDescription>
+                Your organization does not let teams use a GitHub App of their
+                own. The App can only be removed.
+              </AlertDescription>
+            </Alert>
+          )}
 
-          {config.webhook_url ? (
+          {access.canUseOwnApp && config.webhook_url ? (
             <CopyableValue label="Webhook URL" value={config.webhook_url} />
           ) : null}
 
-          {!config.has_webhook_secret ? (
+          {access.canUseOwnApp && !config.has_webhook_secret ? (
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
               <AlertTitle>No webhook secret set</AlertTitle>
@@ -219,38 +238,42 @@ export function GitHubAppConfigCard({
 
           {canManage ? (
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setDialogOpen(true)
-                }}
-              >
-                Edit
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  void handleVerify()
-                }}
-                disabled={verifying}
-              >
-                {verifying ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Verifying…
-                  </>
-                ) : (
-                  'Verify'
-                )}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setConfirmRotate(true)
-                }}
-              >
-                Rotate webhook URL
-              </Button>
+              {access.canUseOwnApp ? (
+                <>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setDialogOpen(true)
+                    }}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      void handleVerify()
+                    }}
+                    disabled={verifying}
+                  >
+                    {verifying ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Verifying…
+                      </>
+                    ) : (
+                      'Verify'
+                    )}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setConfirmRotate(true)
+                    }}
+                  >
+                    Rotate webhook URL
+                  </Button>
+                </>
+              ) : null}
               <Button
                 variant="destructive"
                 onClick={() => {
@@ -295,7 +318,7 @@ export function GitHubAppConfigCard({
             open={confirmDelete}
             onOpenChange={setConfirmDelete}
             title="Remove this GitHub App?"
-            description={text.removeConsequence}
+            description={removeConsequence(text, access)}
             confirmLabel="Remove"
             variant="destructive"
             onConfirm={handleDelete}
@@ -317,6 +340,36 @@ export function GitHubAppConfigCard({
       ) : null}
     </>
   )
+}
+
+function setupDescription(text: GitHubOwnerText, access: GitHubAccess): string {
+  if (access.inherited) {
+    return 'The team uses the organization’s GitHub App now. As soon as you register one here, it stops using the organization’s, and its repositories are unreachable until you install the new App.'
+  }
+  if (access.privateWorkspace && text.noAppPrivate) {
+    return text.noAppPrivate
+  }
+  return text.noApp
+}
+
+/** What applies once the App is gone. */
+function removeConsequence(text: GitHubOwnerText, access: GitHubAccess) {
+  if (access.canUseOwnApp) {
+    // The status does not say whether the organization has an App while the
+    // team uses its own, so the shared-team text names both outcomes.
+    return access.privateWorkspace
+      ? (text.removeConsequencePrivate ?? text.removeConsequence)
+      : text.removeConsequence
+  }
+  const unused =
+    'This App is not in use, so the team loses nothing. Its own installation is disconnected.'
+  if (access.privateWorkspace) {
+    return `${unused} GitHub stays unavailable in this private workspace.`
+  }
+  if (access.inherited) {
+    return `${unused} The team keeps using the organization’s GitHub App.`
+  }
+  return `${unused} GitHub stays unavailable to the team until your organization sets up a GitHub App.`
 }
 
 /**

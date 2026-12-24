@@ -1,6 +1,14 @@
+import type { components } from '@vibexp/api-client'
+
 import { generatedClient, unwrap } from '../lib/apiClientGenerated'
 import type { CreateTypeRequest, Type } from './typeService'
 import { typeService } from './typeService'
+
+/** Where a status or a type comes from. */
+export type DefinitionSource = components['schemas']['DefinitionSource']
+
+/** Whose settings page manages the custom statuses and types. */
+export type DefinitionOwner = Exclude<DefinitionSource, 'system'>
 
 /**
  * The resource type operations of one owner. A team and an organization (#1765)
@@ -8,6 +16,8 @@ import { typeService } from './typeService'
  * of them: only a team can do that.
  */
 export interface TypeApi {
+  /** Entries with another source are read-only here. */
+  owner: DefinitionOwner
   /** System types first, then the custom ones. */
   list: (resourceType: string) => Promise<Type[]>
   create: (request: CreateTypeRequest) => Promise<Type>
@@ -16,6 +26,7 @@ export interface TypeApi {
 
 export function teamTypeApi(teamId: string): TypeApi {
   return {
+    owner: 'team',
     list: resourceType => typeService.getTypes(teamId, resourceType),
     create: request => typeService.createType(teamId, request),
     remove: id => typeService.deleteType(teamId, id),
@@ -26,6 +37,7 @@ export function teamTypeApi(teamId: string): TypeApi {
 export function organizationTypeApi(organizationId: string): TypeApi {
   const path = { organization_id: organizationId }
   return {
+    owner: 'organization',
     list: async resourceType => {
       const response = await unwrap(
         generatedClient.GET(

@@ -5,7 +5,6 @@ import { useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DataTable } from '@/components/DataTable'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -16,8 +15,11 @@ import { toast } from '@/lib/toast'
 import type { StatusApi } from '@/services/statusApi'
 import type { StatusDefinition } from '@/services/statusService'
 import { STATUS_DELETE_FALLBACK } from '@/services/statusService'
+import type { DefinitionOwner } from '@/services/typeApi'
 import { ApiError } from '@/types/errors'
 
+import { DefinitionOrigin } from './DefinitionOrigin'
+import { isOwnDefinition } from './definitionOwner'
 import {
   StatusDialog,
   type StatusFormErrorTarget,
@@ -43,6 +45,7 @@ interface RowActions {
 }
 
 function buildColumns(
+  owner: DefinitionOwner,
   actions: RowActions | null
 ): ColumnDef<StatusDefinition>[] {
   const columns: ColumnDef<StatusDefinition>[] = [
@@ -65,12 +68,13 @@ function buildColumns(
     {
       id: 'origin',
       header: 'Origin',
-      cell: ({ row }) =>
-        row.original.is_system ? (
-          <Badge variant="secondary">System</Badge>
-        ) : (
-          <Badge variant="outline">Custom</Badge>
-        ),
+      cell: ({ row }) => (
+        <DefinitionOrigin
+          definition={row.original}
+          owner={owner}
+          systemLabel="System"
+        />
+      ),
     },
     {
       accessorKey: 'usage_count',
@@ -89,9 +93,9 @@ function buildColumns(
     id: 'actions',
     enableHiding: false,
     cell: ({ row }) =>
-      // A system status is built in: it can be neither renamed nor deleted,
-      // whatever the caller may do.
-      row.original.is_system ? null : (
+      // Neither a system status nor one of the organization can be renamed or
+      // deleted here, whatever the caller may do.
+      !isOwnDefinition(row.original, owner) ? null : (
         <div className="flex justify-end gap-1">
           <Button
             variant="ghost"
@@ -252,6 +256,7 @@ function StatusPanel({
   }
 
   const columns = buildColumns(
+    api.owner,
     canManage
       ? {
           onRename: setRenameTarget,
@@ -310,8 +315,10 @@ function StatusPanel({
     <section className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <p className="text-muted-foreground text-sm">
-          The statuses a {type.singular} can have. System statuses are built in
-          and can&apos;t be renamed or removed.
+          The statuses a {type.singular} can have.{' '}
+          {api.owner === 'team'
+            ? 'Those built in or from your organization can’t be renamed or removed here.'
+            : 'System statuses are built in and can’t be renamed or removed.'}
         </p>
         {canManage && (
           <Button

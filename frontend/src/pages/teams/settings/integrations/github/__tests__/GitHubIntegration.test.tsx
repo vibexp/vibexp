@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import type { Mock } from 'vitest'
@@ -637,6 +637,31 @@ describe('GitHubIntegration — install callback via URL params', () => {
     })
   })
 
+  it('keeps the connection when the first load answers after the callback', async () => {
+    let answerFirstLoad: (status: GitHubInstallationStatus) => void = vi.fn()
+    ;(githubIntegrationService.getStatus as Mock)
+      .mockReturnValueOnce(
+        new Promise(resolve => {
+          answerFirstLoad = resolve
+        })
+      )
+      .mockResolvedValue(installed)
+    ;(githubIntegrationService.handleCallback as Mock).mockResolvedValue({
+      reconnected: false,
+    })
+    renderPage(
+      '/settings/integrations/github?installation_id=12345678&setup_action=install&state=st&code=c'
+    )
+    await screen.findByText('my-org')
+
+    await act(async () => {
+      answerFirstLoad(notInstalled)
+      await Promise.resolve()
+    })
+
+    expect(screen.getByText('my-org')).toBeInTheDocument()
+  })
+
   it('toasts the reconnect variant when the callback reports reconnected', async () => {
     ;(githubIntegrationService.handleCallback as Mock).mockResolvedValue({
       reconnected: true,
@@ -906,5 +931,303 @@ describe('GitHubIntegration — install callback targets the URL team (#584)', (
         expect.anything()
       )
     })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// #1766 — whose App the team uses, and what it may do about it
+// ---------------------------------------------------------------------------
+describe('GitHubIntegration — the App of the organization (#1766)', () => {
+  const inherited: GitHubInstallationStatus = {
+    ...installed,
+    account_login: 'orgco',
+    source: 'organization',
+    inherits_organization_app: true,
+  }
+  const none: GitHubInstallationStatus = {
+    ...notInstalled,
+    inherits_organization_app: true,
+  }
+  const asMember = () => {
+    mockUsePermissions.mockReturnValue({
+      can: vi.fn(() => false),
+      canDeleteResource: vi.fn(() => false),
+      canDeleteFeedContent: vi.fn(() => false),
+    })
+  }
+  /** What the server answers from now on. */
+  const serve = (status: GitHubInstallationStatus, hasOwnApp = false) => {
+    ;(githubIntegrationService.getStatus as Mock).mockResolvedValue(status)
+    if (!hasOwnApp) {
+      mockedGetAppConfig.mockRejectedValue(
+        new ApiError({
+          type: 'about:blank',
+          title: 'Conflict',
+          status: 409,
+          detail: 'no app',
+          code: 'GITHUB_APP_NOT_CONFIGURED',
+          request_id: 'r1',
+          timestamp: '2026-01-01T00:00:00Z',
+        })
+      )
+    }
+  }
+  const show = (status: GitHubInstallationStatus, hasOwnApp = false) => {
+    serve(status, hasOwnApp)
+    renderPage()
+  }
+  const button = (name: string) => screen.queryByRole('button', { name })
+
+  afterEach(() => {
+    mockUsePermissions.mockReset()
+    mockUsePermissions.mockImplementation(() => ({
+      can: vi.fn(() => true),
+      canDeleteResource: vi.fn(() => true),
+      canDeleteFeedContent: vi.fn(() => true),
+    }))
+  })
+
+  it('shows the connection and repositories without Disconnect, and warns before replacing the App', async () => {
+    ;(githubIntegrationService.getRepositories as Mock).mockResolvedValue({
+      repositories: [buildRepo()],
+      total_count: 1,
+    })
+    show(inherited)
+
+    expect(await screen.findByText('awesome-repo')).toBeInTheDocument()
+    expect(screen.getByText('From organization')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(screen.getByText('Installation ID')).toBeInTheDocument()
+    expect(button('Disconnect GitHub')).toBeNull()
+    expect(
+      screen.getByText(/As soon as you register one here, it stops using/)
+    ).toBeInTheDocument()
+    const register = screen.getByRole('button', { name: 'Register GitHub App' })
+    expect(
+      screen.getByText('awesome-repo').compareDocumentPosition(register)
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('offers no way to add an App when the organization does not allow it', async () => {
+    show({ ...inherited, team_override_allowed: false })
+
+    expect(
+      await screen.findByText(
+        'Your organization sets the GitHub App for its teams'
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByText('orgco')).toBeInTheDocument()
+    expect(button('Register GitHub App')).toBeNull()
+    expect(button('Connect GitHub')).toBeNull()
+  })
+
+  it('keeps Remove for an own App that is not allowed any more', async () => {
+    show({ ...inherited, team_override_allowed: false }, true)
+
+    expect(await screen.findByText('This App is not in use')).toBeVisible()
+    expect(button('Remove')).toBeInTheDocument()
+    for (const name of ['Edit', 'Verify', 'Connect GitHub']) {
+      expect(button(name)).toBeNull()
+    }
+  })
+
+  it.each([
+    [
+      'the organization has none and teams may not add one',
+      { ...none, team_override_allowed: false },
+      /has not set one up yet/,
+    ],
+    [
+      'a private workspace whose organization allows no own App',
+      { ...notInstalled, team_override_allowed: false },
+      /a private workspace never uses the organization/,
+    ],
+    ['nobody has an App', none, /Neither this team nor its organization/],
+    [
+      'a private workspace without an App',
+      notInstalled,
+      /This is a private workspace/,
+    ],
+    [
+      'the App of the organization is not installed',
+      { ...none, source: 'organization' as const },
+      /Ask an organization owner or admin to install it/,
+    ],
+    [
+      'the installation of the organization is suspended',
+      { ...inherited, suspended: true },
+      /Ask an organization owner or admin to restore access/,
+    ],
+  ])('says so when %s', async (_name, status, text) => {
+    show(status)
+
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(button('Connect GitHub')).toBeNull()
+  })
+
+  it('shows a member the inherited connection, and nothing to set up', async () => {
+    asMember()
+    show(inherited)
+
+    expect(await screen.findByText('From organization')).toBeInTheDocument()
+    expect(screen.queryByText('Use a GitHub App of the team’s own')).toBeNull()
+    expect(button('Register GitHub App')).toBeNull()
+  })
+
+  it('offers a member neither Connect nor Disconnect for the App of the team', async () => {
+    asMember()
+    show({ ...none, source: 'team' }, true)
+
+    expect(
+      await screen.findByText('Ask a team owner or admin to connect it.')
+    ).toBeInTheDocument()
+    expect(button('Connect GitHub')).toBeNull()
+  })
+
+  it('hides Disconnect from a member', async () => {
+    asMember()
+    show(installed, true)
+
+    await userEvent.click(
+      await screen.findByRole('button', { expanded: false })
+    )
+    expect(screen.getByText('Installation ID')).toBeInTheDocument()
+    expect(button('Disconnect GitHub')).toBeNull()
+  })
+
+  /** Removes the team's own App; the next load answers with `next`. */
+  const removeOwnApp = async (next: () => void) => {
+    ;(githubIntegrationService.getRepositories as Mock).mockResolvedValue({
+      repositories: [buildRepo({ name: 'team-repo' })],
+      total_count: 1,
+    })
+    show({ ...installed, inherits_organization_app: true }, true)
+    await screen.findByText('team-repo')
+    next()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
+  }
+
+  it('switches to the App and repositories of the organization once the own one is removed', async () => {
+    await removeOwnApp(() => {
+      ;(githubIntegrationService.getRepositories as Mock).mockResolvedValue({
+        repositories: [buildRepo({ name: 'org-repo' })],
+        total_count: 1,
+      })
+      serve({ ...inherited, installation_id: 502 })
+    })
+
+    expect(await screen.findByText('org-repo')).toBeInTheDocument()
+    expect(screen.getByText('From organization')).toBeInTheDocument()
+    expect(screen.queryByText('team-repo')).toBeNull()
+  })
+
+  it('claims nothing new while the status after a removal is unknown', async () => {
+    await removeOwnApp(() => {
+      serve({ ...inherited, installation_id: 502 })
+      ;(githubIntegrationService.getStatus as Mock).mockRejectedValueOnce(
+        new Error('down')
+      )
+    })
+
+    expect(
+      await screen.findByText('What you see below may be out of date.')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Neither this team nor/)).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('From organization')).toBeInTheDocument()
+    expect(screen.queryByTestId('github-status-error')).toBeNull()
+  })
+
+  it('does not take a failed App request for having no App', async () => {
+    serve(installed, true)
+    mockedGetAppConfig.mockRejectedValueOnce(new Error('down'))
+    renderPage()
+
+    expect(await screen.findByTestId('github-status-error')).toBeInTheDocument()
+    expect(button('Register GitHub App')).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(
+      await screen.findByRole('button', { name: 'Remove' })
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    ['works', false],
+    ['fails', true],
+  ])(
+    'shows the one-time secret after registering over the inherited App when the reload %s',
+    async (_name, reloadFails) => {
+      show(inherited)
+      const user = userEvent.setup()
+      await user.click(
+        await screen.findByRole('button', { name: 'Register GitHub App' })
+      )
+      for (const [label, value] of [
+        ['App ID', '123456'],
+        ['App slug', 'acme-app'],
+        ['Client ID', 'Iv1.abc'],
+        ['Client secret', 'cs-value'],
+        ['Private key', 'key-value'],
+      ]) {
+        await user.type(screen.getByLabelText(label), value)
+      }
+      ;(githubAppConfigService.createAppConfig as Mock).mockResolvedValue({
+        ...appConfigured,
+        webhook_secret: 'shown-once',
+      })
+      ;(githubAppConfigService.validateAppConfig as Mock).mockResolvedValue({
+        is_valid: true,
+      })
+      serve({ ...none, source: 'team' }, true)
+      mockedGetAppConfig.mockResolvedValue(appConfigured)
+      if (reloadFails) {
+        ;(githubIntegrationService.getStatus as Mock).mockRejectedValue(
+          new Error('down')
+        )
+      }
+      const form = screen.getByRole('dialog')
+      await user.click(within(form).getByRole('button', { name: /register/i }))
+
+      expect(await screen.findByText('shown-once')).toBeInTheDocument()
+    }
+  )
+
+  it('starts over for another team', async () => {
+    serve(installed, true)
+    const page = (id: string) => (
+      <MemoryRouter>
+        <GitHubIntegration team={{ ...urlTeam, id }} />
+      </MemoryRouter>
+    )
+    const { rerender } = render(page('team-1'))
+    await screen.findByText('my-org')
+    ;(githubIntegrationService.getStatus as Mock).mockRejectedValue(
+      new Error('down')
+    )
+    rerender(page('team-2'))
+
+    expect(await screen.findByTestId('github-status-error')).toBeInTheDocument()
+    expect(screen.queryByText('my-org')).toBeNull()
+  })
+
+  it('offers a retry when the status cannot be loaded', async () => {
+    ;(githubIntegrationService.getStatus as Mock).mockRejectedValueOnce(
+      new Error('down')
+    )
+    renderPage()
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Try again' })
+    )
+
+    expect(
+      await screen.findByText(
+        'No GitHub account connected to this team workspace.'
+      )
+    ).toBeInTheDocument()
   })
 })

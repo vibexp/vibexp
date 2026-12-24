@@ -109,6 +109,24 @@ it('lists system and custom types; only custom types are deletable', async () =>
   expect(deleteButtons[0]).toHaveAttribute('aria-label', 'Delete Bug report')
 })
 
+it('labels a type of the organization and offers no action on it', async () => {
+  mockedService.getTypes.mockResolvedValue([
+    systemType,
+    // It has an id, like any custom type: only the source tells it apart.
+    { ...customType, id: 'type-org', name: 'Runbook', source: 'organization' },
+    customType,
+  ])
+  render(<Customization team={urlTeam} />)
+
+  const row = (await screen.findByText('Runbook')).closest('tr')
+  assert(row)
+  expect(within(row).getByText('From organization')).toBeInTheDocument()
+  expect(within(row).queryByRole('button')).toBeNull()
+  expect(
+    screen.getAllByTestId('delete-type-button').map(b => b.ariaLabel)
+  ).toEqual(['Delete Bug report'])
+})
+
 it('deletes a custom type and reloads, surfacing the reassignment in the confirm copy', async () => {
   mockedService.deleteType.mockResolvedValue()
   const user = userEvent.setup()
@@ -218,6 +236,39 @@ describe('copy from another team (#833)', () => {
 
     await screen.findByText('Bug report')
     expect(screen.queryByTestId('copy-types-button')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['only organization types', 'nothing to copy', false],
+    ['organization types and its own', '1 type will be added', true],
+  ])('leaves organization types out: %s', async (_name, text, canConfirm) => {
+    const user = userEvent.setup()
+    const inherited: Type = {
+      ...sourceCustomType,
+      id: 'type-org',
+      slug: 'runbook',
+      name: 'Runbook',
+      source: 'organization',
+    }
+    mockedService.getTypes.mockImplementation((teamId: string) => {
+      if (teamId !== 'team-2') return Promise.resolve([systemType, customType])
+      return Promise.resolve([
+        systemType,
+        inherited,
+        ...(canConfirm ? [sourceCustomType] : []),
+      ])
+    })
+
+    render(<Customization team={urlTeam} />)
+    await openCopyDialog(user)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('copy-preview')).toHaveTextContent(text)
+    })
+    expect(screen.queryByText('Runbook')).toBeNull()
+    const confirm = screen.getByTestId('confirm-copy-from-team-button')
+    if (canConfirm) expect(confirm).toBeEnabled()
+    else expect(confirm).toBeDisabled()
   })
 
   it('previews what the copy will add and what already exists', async () => {

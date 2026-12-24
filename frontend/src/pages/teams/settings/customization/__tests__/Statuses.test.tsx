@@ -161,6 +161,22 @@ describe('Statuses — reading', () => {
     expect(within(inReview).getByTestId('status-usage')).toHaveTextContent('12')
   })
 
+  it('labels a status of the organization and offers no action on it', async () => {
+    mocked.list.mockResolvedValue([
+      // It has an id, like any custom status: only the source tells it apart.
+      custom({ id: 'status-org', name: 'Reviewed', source: 'organization' }),
+      custom(),
+    ])
+    render(<Statuses team={adminTeam} />)
+
+    await screen.findByText('Reviewed')
+    const [inherited, own] = rows()
+    expect(within(inherited).getByText('From organization')).toBeInTheDocument()
+    expect(within(inherited).queryByRole('button')).toBeNull()
+    expect(within(own).getByText('Custom')).toBeInTheDocument()
+    expect(within(own).getAllByRole('button')).toHaveLength(2)
+  })
+
   it('offers one tab per resource type', () => {
     render(<Statuses team={adminTeam} />)
 
