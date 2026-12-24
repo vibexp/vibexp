@@ -64,7 +64,7 @@ export function teamSettingsCardsFor(teamId: string): TeamSettingsCard[] {
     {
       title: 'Embedding Providers',
       description:
-        'Configure embedding vector providers for your AI applications.',
+        "See the provider behind your team's semantic search, and its coverage.",
       icon: Cpu,
       href: `${base}/embedding-providers`,
     },

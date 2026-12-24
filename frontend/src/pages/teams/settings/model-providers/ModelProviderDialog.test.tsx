@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { MockedFunction } from 'vitest'
 
 import { toast } from '@/lib/toast'
+import { teamModelProviderApi } from '@/services/modelProviderApi'
 import { modelProviderService } from '@/services/modelProviderService'
 
 import { ModelProviderDialog } from './ModelProviderDialog'
@@ -57,6 +58,8 @@ beforeAll(() => {
   Element.prototype.releasePointerCapture = vi.fn()
 })
 
+const api = teamModelProviderApi('team-1')
+
 const mockedValidate =
   modelProviderService.validateModelProvider as MockedFunction<
     typeof modelProviderService.validateModelProvider
@@ -86,7 +89,7 @@ const fillValidForm = async (user: ReturnType<typeof userEvent.setup>) => {
 const renderDialog = (onSubmit = vi.fn().mockResolvedValue(undefined)) => {
   render(
     <ModelProviderDialog
-      teamId="team-1"
+      api={api}
       open
       onOpenChange={vi.fn()}
       submitting={false}
@@ -178,7 +181,7 @@ describe('ModelProviderDialog', () => {
 
   it('prefills an edit, and opens empty for a new provider afterwards', () => {
     const props = {
-      teamId: 'team-1',
+      api,
       onOpenChange: vi.fn(),
       submitting: false,
       onSubmit: vi.fn(),
@@ -197,7 +200,7 @@ describe('ModelProviderDialog', () => {
     expect(name()).toHaveValue(existingProvider.name)
     expect(model()).toHaveValue(existingProvider.model)
     expect(baseUrl()).toHaveValue(existingProvider.base_url)
-    expect(screen.getByRole('checkbox')).toBeChecked()
+    expect(screen.getByLabelText('Use as default')).toBeChecked()
 
     rerender(<ModelProviderDialog {...props} open={false} />)
     rerender(<ModelProviderDialog {...props} open />)
@@ -205,7 +208,7 @@ describe('ModelProviderDialog', () => {
     expect(name()).toHaveValue('')
     expect(model()).toHaveValue('')
     expect(baseUrl()).toHaveValue('')
-    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(screen.getByLabelText('Use as default')).not.toBeChecked()
   })
 
   it('skips validation on a name-only edit (identity unchanged)', async () => {
@@ -213,7 +216,7 @@ describe('ModelProviderDialog', () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     render(
       <ModelProviderDialog
-        teamId="team-1"
+        api={api}
         open
         onOpenChange={vi.fn()}
         submitting={false}
@@ -235,11 +238,14 @@ describe('ModelProviderDialog', () => {
 
   it('validates when the model changes on edit', async () => {
     const user = userEvent.setup()
-    mockedValidate.mockResolvedValue({ is_valid: true, message: 'ok' })
+    mockedValidate.mockResolvedValue({
+      is_valid: false,
+      message: 'unauthorized',
+    })
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     render(
       <ModelProviderDialog
-        teamId="team-1"
+        api={api}
         open
         onOpenChange={vi.fn()}
         submitting={false}
@@ -253,6 +259,19 @@ describe('ModelProviderDialog', () => {
     await user.type(model, 'gpt-4o')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
+    // The probe runs without the stored key; only its failure asks for it.
+    expect(
+      await screen.findByText(/The test runs without the stored key/)
+    ).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    mockedValidate.mockResolvedValue({ is_valid: true, message: 'ok' })
+    await user.type(
+      screen.getByPlaceholderText('Leave blank to keep current key'),
+      'sk-again'
+    )
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
     await waitFor(() => {
       expect(mockedValidate).toHaveBeenCalledWith(
         'team-1',
@@ -260,6 +279,119 @@ describe('ModelProviderDialog', () => {
       )
     })
     expect(onSubmit).toHaveBeenCalled()
+  })
+
+  it('asks for the key before testing a new endpoint, and lists its models without the removed one', async () => {
+    const user = userEvent.setup()
+    mockedListModels.mockResolvedValue({ supported: true, models: [] })
+    render(
+      <ModelProviderDialog
+        api={api}
+        open
+        onOpenChange={vi.fn()}
+        submitting={false}
+        provider={existingProvider}
+        onSubmit={vi.fn()}
+      />
+    )
+    const baseUrl = screen.getByPlaceholderText('https://api.openai.com/v1')
+    await user.clear(baseUrl)
+    await user.type(baseUrl, 'http://localhost:11434/v1')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(
+      await screen.findByText('Enter the API key for the new endpoint')
+    ).toBeInTheDocument()
+    expect(mockedValidate).not.toHaveBeenCalled()
+
+    await user.click(screen.getByLabelText('Remove the stored key'))
+    await user.click(screen.getByRole('button', { name: 'Load models' }))
+    expect(mockedListModels).toHaveBeenCalledWith('team-1', {
+      provider_type: 'openai_compatible',
+      base_url: 'http://localhost:11434/v1',
+    })
+  })
+
+  it('saves nothing when it is closed during the test, and stays open during a save', async () => {
+    const user = userEvent.setup()
+    let answer: (result: { is_valid: boolean; message: string }) => void = () =>
+      undefined
+    mockedValidate.mockReturnValue(
+      new Promise(resolve => {
+        answer = resolve
+      })
+    )
+    const onSubmit = vi.fn()
+    const onOpenChange = vi.fn()
+    const props = { api, open: true, onOpenChange, onSubmit }
+    const { rerender } = render(
+      <ModelProviderDialog {...props} submitting={false} />
+    )
+    await fillValidForm(user)
+    await user.click(screen.getByRole('button', { name: 'Add provider' }))
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false)
+    await act(async () => {
+      answer({ is_valid: true, message: 'ok' })
+      await Promise.resolve()
+    })
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    rerender(<ModelProviderDialog {...props} submitting />)
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledOnce()
+  })
+
+  it('moves to an endpoint without a key by removing the stored one', async () => {
+    const user = userEvent.setup()
+    mockedValidate.mockResolvedValue({ is_valid: true, message: 'ok' })
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    render(
+      <ModelProviderDialog
+        api={api}
+        open
+        onOpenChange={vi.fn()}
+        submitting={false}
+        provider={existingProvider}
+        onSubmit={onSubmit}
+      />
+    )
+
+    const baseUrl = screen.getByPlaceholderText('https://api.openai.com/v1')
+    await user.clear(baseUrl)
+    await user.type(baseUrl, 'http://localhost:11434/v1')
+    await user.click(screen.getByLabelText('Remove the stored key'))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          base_url: 'http://localhost:11434/v1',
+          api_key: '',
+        })
+      )
+    })
+  })
+
+  it('leaves is_default to the server unless it is ticked for a new provider', async () => {
+    const user = userEvent.setup()
+    mockedValidate.mockResolvedValue({ is_valid: true, message: 'ok' })
+    const onSubmit = renderDialog()
+
+    await fillValidForm(user)
+    await user.click(screen.getByRole('button', { name: 'Add provider' }))
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ is_default: undefined })
+      )
+    })
+
+    await user.click(screen.getByLabelText('Use as default'))
+    await user.click(screen.getByRole('button', { name: 'Add provider' }))
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ is_default: true })
+      )
+    })
   })
 
   // -------------------------------------------------------------------------
@@ -402,7 +534,7 @@ describe('ModelProviderDialog', () => {
     mockedListModels.mockResolvedValue({ supported: true, models: [] })
     render(
       <ModelProviderDialog
-        teamId="team-1"
+        api={api}
         open
         onOpenChange={vi.fn()}
         submitting={false}

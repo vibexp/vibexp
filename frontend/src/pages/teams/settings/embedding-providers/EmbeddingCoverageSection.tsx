@@ -52,8 +52,10 @@ function StatCard({ label, value, hint }: Readonly<StatCardProps>) {
 
 function EmbeddingCoverageCards({
   coverage,
+  canReprocessHere,
 }: Readonly<{
   coverage: EmbeddingCoverageResponse
+  canReprocessHere: boolean
 }>) {
   const totals = coverage.coverage.reduce(
     (acc, item) => ({
@@ -99,8 +101,10 @@ function EmbeddingCoverageCards({
 
       <p className="text-muted-foreground text-xs">
         Pending is the number of items still waiting for an embedding. If it
-        isn&rsquo;t going down over time, embedding may be stuck &mdash; use
-        &ldquo;Reprocess pending&rdquo; to re-drive it.
+        isn&rsquo;t going down over time, embedding may be stuck &mdash;{' '}
+        {canReprocessHere
+          ? 'use “Reprocess pending” to re-drive it.'
+          : 'an owner or admin of your organization can start it again.'}
       </p>
     </div>
   )
@@ -110,6 +114,7 @@ interface CoverageSectionProps {
   coverage: EmbeddingCoverageResponse | null
   coverageLoading: boolean
   coverageError: string | null
+  showActions: boolean
   canReprocess: boolean
   reprocessing: boolean
   onReprocess: () => void
@@ -125,6 +130,7 @@ export function CoverageSection({
   coverage,
   coverageLoading,
   coverageError,
+  showActions,
   canReprocess,
   reprocessing,
   onReprocess,
@@ -151,7 +157,12 @@ export function CoverageSection({
       </Alert>
     )
   } else if (coverage) {
-    coverageContent = <EmbeddingCoverageCards coverage={coverage} />
+    coverageContent = (
+      <EmbeddingCoverageCards
+        coverage={coverage}
+        canReprocessHere={showActions}
+      />
+    )
   }
 
   return (
@@ -165,35 +176,37 @@ export function CoverageSection({
               : 'Embedding status across your content.'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!canReprocess || reprocessing}
-            onClick={onReprocess}
-          >
-            {reprocessing ? (
-              <Loader2 className="mr-2 size-4 animate-spin" />
-            ) : (
-              <RefreshCw className="mr-2 size-4" />
-            )}
-            Reprocess pending
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-destructive hover:text-destructive"
-            disabled={!canClear || clearing}
-            onClick={onClear}
-          >
-            {clearing ? (
-              <Loader2 className="mr-2 size-4 animate-spin" />
-            ) : (
-              <Trash2 className="mr-2 size-4" />
-            )}
-            Clear all embeddings
-          </Button>
-        </div>
+        {showActions && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!canReprocess || reprocessing}
+              onClick={onReprocess}
+            >
+              {reprocessing ? (
+                <Loader2 className="mr-2 size-4 animate-spin" />
+              ) : (
+                <RefreshCw className="mr-2 size-4" />
+              )}
+              Reprocess pending
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-destructive hover:text-destructive"
+              disabled={!canClear || clearing}
+              onClick={onClear}
+            >
+              {clearing ? (
+                <Loader2 className="mr-2 size-4 animate-spin" />
+              ) : (
+                <Trash2 className="mr-2 size-4" />
+              )}
+              Clear all embeddings
+            </Button>
+          </div>
+        )}
       </div>
 
       {coverageContent}

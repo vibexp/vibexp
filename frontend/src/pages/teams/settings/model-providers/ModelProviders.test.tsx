@@ -118,6 +118,17 @@ describe('ModelProviders', () => {
     expect(service.getModelProviders).toHaveBeenCalledWith('team-1')
   })
 
+  it('offers no change to a provider the team inherits', async () => {
+    service.getModelProviders.mockResolvedValue([
+      { ...provider, inherited: true, organization_id: 'org-1' },
+    ])
+    renderPage()
+
+    expect(await screen.findByText('From organization')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+  })
+
   it('renders the empty state when there are no providers', async () => {
     service.getModelProviders.mockResolvedValue([])
 

@@ -1,24 +1,23 @@
 import type { ColumnDef } from '@tanstack/react-table'
-import { Cpu, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Cpu } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { ListTable } from '@/components/patterns/list-page'
 import { StatusBadge } from '@/components/StatusBadge'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { toast } from '@/lib/toast'
 import { CoverageSection } from '@/pages/teams/settings/embedding-providers/EmbeddingCoverageSection'
-import { EmbeddingProviderDialog } from '@/pages/teams/settings/embedding-providers/EmbeddingProviderDialog'
 import type {
-  CreateEmbeddingProviderRequest,
   EmbeddingCoverageResponse,
   EmbeddingProviderResponse,
-  UpdateEmbeddingProviderRequest,
 } from '@/services/embeddingProviderService'
 import { embeddingProviderService } from '@/services/embeddingProviderService'
 import type { Team } from '@/services/teamService'
@@ -34,160 +33,60 @@ function formatDate(value: string) {
   })
 }
 
-function buildProviderColumns(
-  onEdit: (provider: EmbeddingProviderResponse) => void,
-  onDelete: (provider: EmbeddingProviderResponse) => void
-): ColumnDef<EmbeddingProviderResponse>[] {
-  return [
-    {
-      accessorKey: 'name',
-      header: 'Name',
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{row.original.name}</span>
-          {row.original.is_default && (
-            <StatusBadge tone="success">Default</StatusBadge>
-          )}
-        </div>
+const COLUMNS: ColumnDef<EmbeddingProviderResponse>[] = [
+  {
+    accessorKey: 'name',
+    header: 'Name',
+    cell: ({ row }) => (
+      <div className="flex items-center gap-2">
+        <span className="text-sm font-medium">{row.original.name}</span>
+        {row.original.is_default && (
+          <StatusBadge tone="success">Default</StatusBadge>
+        )}
+      </div>
+    ),
+  },
+  {
+    accessorKey: 'provider_type',
+    header: 'Type',
+    cell: ({ row }) => (
+      <span className="text-muted-foreground text-sm">
+        {row.original.provider_type}
+      </span>
+    ),
+  },
+  {
+    id: 'base_url',
+    header: 'Base URL',
+    cell: ({ row }) =>
+      row.original.base_url ? (
+        <code className="bg-muted rounded-sm px-2 py-0.5 font-mono text-xs">
+          {row.original.base_url}
+        </code>
+      ) : (
+        <span className="text-muted-foreground text-xs">—</span>
       ),
-    },
-    {
-      accessorKey: 'provider_type',
-      header: 'Type',
-      cell: ({ row }) => (
-        <span className="text-muted-foreground text-sm">
-          {row.original.provider_type}
-        </span>
+  },
+  {
+    id: 'api_key',
+    header: 'API key',
+    cell: ({ row }) =>
+      row.original.has_api_key ? (
+        <StatusBadge tone="success">Set</StatusBadge>
+      ) : (
+        <StatusBadge tone="warning">Not set</StatusBadge>
       ),
-    },
-    {
-      id: 'base_url',
-      header: 'Base URL',
-      cell: ({ row }) =>
-        row.original.base_url ? (
-          <code className="bg-muted rounded-sm px-2 py-0.5 font-mono text-xs">
-            {row.original.base_url}
-          </code>
-        ) : (
-          <span className="text-muted-foreground text-xs">—</span>
-        ),
-    },
-    {
-      id: 'api_key',
-      header: 'API key',
-      cell: ({ row }) =>
-        row.original.has_api_key ? (
-          <StatusBadge tone="success">Set</StatusBadge>
-        ) : (
-          <StatusBadge tone="warning">Not set</StatusBadge>
-        ),
-    },
-    {
-      accessorKey: 'updated_at',
-      header: 'Updated',
-      cell: ({ row }) => (
-        <span className="text-muted-foreground text-sm">
-          {formatDate(row.original.updated_at)}
-        </span>
-      ),
-    },
-    {
-      id: 'actions',
-      cell: ({ row }) => (
-        <div className="flex justify-end gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Edit"
-            onClick={() => {
-              onEdit(row.original)
-            }}
-          >
-            <Pencil className="size-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Delete"
-            onClick={() => {
-              onDelete(row.original)
-            }}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        </div>
-      ),
-    },
-  ]
-}
-
-// The page's two destructive confirmations (delete a provider, clear every
-// embedding). Extracted so the page component stays under the
-// max-lines-per-function cap.
-function DestructiveConfirmDialogs({
-  toDelete,
-  deleting,
-  onCancelDelete,
-  onConfirmDelete,
-  clearOpen,
-  clearing,
-  onClearOpenChange,
-  onConfirmClear,
-}: Readonly<{
-  toDelete: EmbeddingProviderResponse | null
-  deleting: boolean
-  onCancelDelete: () => void
-  onConfirmDelete: () => Promise<void>
-  clearOpen: boolean
-  clearing: boolean
-  onClearOpenChange: (open: boolean) => void
-  onConfirmClear: () => Promise<void>
-}>) {
-  return (
-    <>
-      <ConfirmDialog
-        open={!!toDelete}
-        onOpenChange={open => {
-          if (!open) onCancelDelete()
-        }}
-        title="Delete provider?"
-        description={
-          <>
-            This will permanently delete{' '}
-            <span className="font-medium">
-              {toDelete?.name ?? 'this provider'}
-            </span>
-            {'. Anything using it for embeddings will stop working.'}
-          </>
-        }
-        confirmLabel="Delete"
-        variant="destructive"
-        loading={deleting}
-        onConfirm={onConfirmDelete}
-      />
-
-      <ConfirmDialog
-        open={clearOpen}
-        onOpenChange={open => {
-          if (!clearing) onClearOpenChange(open)
-        }}
-        title="Clear all embeddings?"
-        description={
-          <>
-            This permanently deletes{' '}
-            <span className="font-medium">every stored embedding</span> for this
-            team. Semantic search will return nothing until you re-embed with
-            &ldquo;Reprocess pending&rdquo;. This can&rsquo;t be undone.
-          </>
-        }
-        confirmLabel="Clear all"
-        variant="destructive"
-        loading={clearing}
-        onConfirm={onConfirmClear}
-      />
-    </>
-  )
-}
+  },
+  {
+    accessorKey: 'updated_at',
+    header: 'Updated',
+    cell: ({ row }) => (
+      <span className="text-muted-foreground text-sm">
+        {formatDate(row.original.updated_at)}
+      </span>
+    ),
+  },
+]
 
 /**
  * `team` is the team `TeamScopeLayout` resolved from the URL (#584). Do not
@@ -204,15 +103,7 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
 
   const [providers, setProviders] = useState<EmbeddingProviderResponse[]>([])
   const [loading, setLoading] = useState(true)
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [editing, setEditing] = useState<
-    EmbeddingProviderResponse | undefined
-  >()
-  const [submitting, setSubmitting] = useState(false)
-  const [toDelete, setToDelete] = useState<EmbeddingProviderResponse | null>(
-    null
-  )
-  const [deleting, setDeleting] = useState(false)
+  const [listError, setListError] = useState<string | null>(null)
 
   const [coverage, setCoverage] = useState<EmbeddingCoverageResponse | null>(
     null
@@ -226,15 +117,18 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
   const loadProviders = useCallback(async () => {
     try {
       setLoading(true)
+      setListError(null)
       const data = await embeddingProviderService.getEmbeddingProviders(teamId)
       setProviders(data)
     } catch (error) {
-      handleError(error, 'Failed to load embedding providers')
+      setListError(
+        getErrorMessage(error, 'Failed to load the embedding provider')
+      )
       setProviders([])
     } finally {
       setLoading(false)
     }
-  }, [handleError, teamId])
+  }, [teamId])
 
   // Coverage failures surface inline (Alert) rather than as a toast so a status
   // hiccup never blanks the providers table below.
@@ -259,58 +153,6 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
   useEffect(() => {
     void loadCoverage()
   }, [loadCoverage])
-
-  const handleSubmit = async (
-    data: CreateEmbeddingProviderRequest | UpdateEmbeddingProviderRequest
-  ) => {
-    try {
-      setSubmitting(true)
-      if (editing) {
-        await embeddingProviderService.updateEmbeddingProvider(
-          teamId,
-          editing.id,
-          data as UpdateEmbeddingProviderRequest
-        )
-        toast.success('Provider updated')
-      } else {
-        await embeddingProviderService.createEmbeddingProvider(
-          teamId,
-          data as CreateEmbeddingProviderRequest
-        )
-        toast.success('Provider created')
-      }
-      setDialogOpen(false)
-      setEditing(undefined)
-      await loadProviders()
-      await loadCoverage()
-    } catch (error) {
-      handleError(
-        error,
-        editing ? 'Failed to update provider' : 'Failed to create provider'
-      )
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  const handleDelete = async () => {
-    if (!toDelete) return
-    try {
-      setDeleting(true)
-      await embeddingProviderService.deleteEmbeddingProvider(
-        teamId,
-        toDelete.id
-      )
-      toast.success('Provider deleted')
-      await loadProviders()
-      await loadCoverage()
-    } catch (error) {
-      handleError(error, 'Failed to delete provider')
-    } finally {
-      setDeleting(false)
-      setToDelete(null)
-    }
-  }
 
   const defaultProviderId = providers.find(p => p.is_default)?.id
   const canReprocess =
@@ -361,83 +203,87 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
     }
   }
 
-  const columns = useMemo<ColumnDef<EmbeddingProviderResponse>[]>(
-    () =>
-      buildProviderColumns(
-        provider => {
-          setEditing(provider)
-          setDialogOpen(true)
-        },
-        provider => {
-          setToDelete(provider)
-        }
-      ),
-    []
-  )
+  // A team on its organization's provider has none of its own to list; the
+  // coverage is what tells it from a team without any.
+  const usesOrganizationProvider =
+    !listError && providers.length === 0 && !!coverage?.has_active_provider
 
-  const providersContent =
-    providers.length === 0 ? (
-      <EmptyState
-        icon={Cpu}
-        title="No embedding providers yet"
-        description="Add your first provider to start generating vector embeddings."
-        actions={
+  let providersContent: ReactNode = null
+  if (listError) {
+    providersContent = (
+      <Alert variant="destructive">
+        <AlertTitle>Couldn&rsquo;t load the embedding provider</AlertTitle>
+        <AlertDescription className="space-y-2">
+          <p>{listError}</p>
           <Button
+            variant="outline"
+            size="sm"
             onClick={() => {
-              setEditing(undefined)
-              setDialogOpen(true)
+              void loadProviders()
             }}
           >
-            <Plus className="mr-2 size-4" />
-            Add provider
+            Try again
           </Button>
-        }
-      />
-    ) : (
+        </AlertDescription>
+      </Alert>
+    )
+  } else if (providers.length > 0) {
+    providersContent = (
       <Card>
         <CardContent className="p-4">
-          <ListTable rows={providers} columns={columns} />
+          <ListTable rows={providers} columns={COLUMNS} />
         </CardContent>
       </Card>
     )
+  } else if (usesOrganizationProvider) {
+    providersContent = (
+      <Card>
+        <CardContent className="text-muted-foreground p-4 text-sm">
+          This team uses its organization&apos;s embedding provider.
+        </CardContent>
+      </Card>
+    )
+  } else if (coverage) {
+    providersContent = (
+      <EmptyState
+        icon={Cpu}
+        title="No embedding provider"
+        description="Search matches keywords only. An owner or admin of your organization can set a provider up and switch this team to it."
+      />
+    )
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Embedding Providers"
-        description="Configure providers used for vector embeddings and semantic search."
-        actions={
-          <Button
-            onClick={() => {
-              setEditing(undefined)
-              setDialogOpen(true)
-            }}
-          >
-            <Plus className="mr-2 size-4" />
-            Add provider
-          </Button>
-        }
+        description="The provider behind this team's semantic search. Your organization's owners and admins set it up."
       />
 
-      {!loading && providers.length > 0 && (
-        <CoverageSection
-          coverage={coverage}
-          coverageLoading={coverageLoading}
-          coverageError={coverageError}
-          canReprocess={canReprocess}
-          reprocessing={reprocessing}
-          onReprocess={() => {
-            void handleReprocess()
-          }}
-          canClear={canClear}
-          clearing={clearing}
-          onClear={() => {
-            setClearOpen(true)
-          }}
-        />
-      )}
+      {!loading &&
+        (providers.length > 0 || usesOrganizationProvider || coverageError) && (
+          <CoverageSection
+            coverage={coverage}
+            coverageLoading={coverageLoading}
+            coverageError={coverageError}
+            // Both need a provider of the team's own: the organization embeds
+            // what is missing for the teams on its provider.
+            showActions={providers.length > 0}
+            canReprocess={canReprocess}
+            reprocessing={reprocessing}
+            onReprocess={() => {
+              void handleReprocess()
+            }}
+            canClear={canClear}
+            clearing={clearing}
+            onClear={() => {
+              setClearOpen(true)
+            }}
+          />
+        )}
 
-      {loading ? (
+      {loading ||
+      (!listError && providers.length === 0 && coverageLoading && !coverage) ? (
         <Card>
           <CardContent className="space-y-3 p-6">
             {Array.from({ length: 3 }).map((_, i) => (
@@ -449,30 +295,24 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
         providersContent
       )}
 
-      <EmbeddingProviderDialog
-        teamId={teamId}
-        teamName={team.name}
-        open={dialogOpen}
+      <ConfirmDialog
+        open={clearOpen}
         onOpenChange={open => {
-          setDialogOpen(open)
-          if (!open) setEditing(undefined)
+          if (!clearing) setClearOpen(open)
         }}
-        provider={editing}
-        submitting={submitting}
-        onSubmit={handleSubmit}
-      />
-
-      <DestructiveConfirmDialogs
-        toDelete={toDelete}
-        deleting={deleting}
-        onCancelDelete={() => {
-          setToDelete(null)
-        }}
-        onConfirmDelete={handleDelete}
-        clearOpen={clearOpen}
-        clearing={clearing}
-        onClearOpenChange={setClearOpen}
-        onConfirmClear={handleClearEmbeddings}
+        title="Clear all embeddings?"
+        description={
+          <>
+            This permanently deletes{' '}
+            <span className="font-medium">every stored embedding</span> for this
+            team. Semantic search will return nothing until you re-embed with
+            &ldquo;Reprocess pending&rdquo;. This can&rsquo;t be undone.
+          </>
+        }
+        confirmLabel="Clear all"
+        variant="destructive"
+        loading={clearing}
+        onConfirm={handleClearEmbeddings}
       />
     </div>
   )

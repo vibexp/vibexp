@@ -1,11 +1,4 @@
-import { ApiError } from '../../types/errors'
-import type {
-  CreateEmbeddingProviderRequest,
-  EmbeddingProviderResponse,
-  UpdateEmbeddingProviderRequest,
-  ValidateEmbeddingProviderRequest,
-  ValidateEmbeddingProviderResponse,
-} from '../embeddingProviderService'
+import type { EmbeddingProviderResponse } from '../embeddingProviderService'
 
 // Mock the generated client; unwrap stays real so service tests exercise the
 // same success/error resolution production uses.
@@ -34,11 +27,6 @@ const base = '/api/v1/{team_id}/settings/embedding-providers'
 const byId = `${base}/{id}`
 
 const okResponse = { ok: true, status: 200, statusText: 'OK' } as Response
-const noContent = {
-  ok: true,
-  status: 204,
-  statusText: 'No Content',
-} as Response
 
 const success = <T>(data: T, response: Response = okResponse) =>
   Promise.resolve({ data, response })
@@ -83,51 +71,6 @@ describe('EmbeddingProviderService', () => {
     vi.clearAllMocks()
   })
 
-  describe('createEmbeddingProvider', () => {
-    const request: CreateEmbeddingProviderRequest = {
-      name: 'OpenAI Provider',
-      provider_type: 'openai',
-      model: 'text-embedding-3-small',
-      is_default: true,
-      base_url: 'https://api.openai.com/v1',
-      api_key: 'sk-test-key',
-      configuration: { model: 'text-embedding-ada-002' },
-    }
-
-    it('posts to the team-scoped settings endpoint and returns the provider', async () => {
-      mockGeneratedClient.POST.mockReturnValue(success(provider))
-
-      const result = await embeddingProviderService.createEmbeddingProvider(
-        teamId,
-        request
-      )
-
-      expect(mockGeneratedClient.POST).toHaveBeenCalledWith(base, {
-        params: { path: { team_id: teamId } },
-        body: request,
-      })
-      expect(result).toEqual(provider)
-    })
-
-    it('throws ApiError with the backend detail on a validation failure', async () => {
-      mockGeneratedClient.POST.mockReturnValue(
-        problem(400, 'Invalid API key format', 'VALIDATION_FAILED')
-      )
-
-      await expect(
-        embeddingProviderService.createEmbeddingProvider(teamId, request)
-      ).rejects.toThrow('Invalid API key format')
-    })
-
-    it('maps a network failure to a friendly message', async () => {
-      mockGeneratedClient.POST.mockRejectedValue(new TypeError('fetch failed'))
-
-      await expect(
-        embeddingProviderService.createEmbeddingProvider(teamId, request)
-      ).rejects.toThrow('Network error: Unable to connect to server')
-    })
-  })
-
   describe('getEmbeddingProviders', () => {
     it('lists providers as a bare array from the settings endpoint', async () => {
       const providers = [provider, { ...provider, id: 'provider-2' }]
@@ -150,163 +93,6 @@ describe('EmbeddingProviderService', () => {
       await expect(
         embeddingProviderService.getEmbeddingProviders(teamId)
       ).rejects.toThrow('Failed to retrieve embedding providers')
-    })
-  })
-
-  describe('getEmbeddingProvider', () => {
-    it('fetches a single provider by id', async () => {
-      mockGeneratedClient.GET.mockReturnValue(success(provider))
-
-      const result = await embeddingProviderService.getEmbeddingProvider(
-        teamId,
-        providerId
-      )
-
-      expect(mockGeneratedClient.GET).toHaveBeenCalledWith(byId, {
-        params: { path: { team_id: teamId, id: providerId } },
-      })
-      expect(result).toEqual(provider)
-    })
-
-    it('throws a not-found ApiError', async () => {
-      mockGeneratedClient.GET.mockReturnValue(
-        problem(404, 'Embedding provider not found', 'PROVIDER_NOT_FOUND')
-      )
-
-      const error = (await embeddingProviderService
-        .getEmbeddingProvider(teamId, providerId)
-        .catch((e: unknown) => e)) as ApiError
-      expect(error).toBeInstanceOf(ApiError)
-      expect(error.status).toBe(404)
-      expect(error.message).toContain('Embedding provider not found')
-    })
-  })
-
-  describe('updateEmbeddingProvider', () => {
-    const request: UpdateEmbeddingProviderRequest = {
-      name: 'Updated OpenAI Provider',
-      is_default: false,
-    }
-
-    it('puts the changed fields to the by-id endpoint', async () => {
-      const updated = { ...provider, name: 'Updated OpenAI Provider' }
-      mockGeneratedClient.PUT.mockReturnValue(success(updated))
-
-      const result = await embeddingProviderService.updateEmbeddingProvider(
-        teamId,
-        providerId,
-        request
-      )
-
-      expect(mockGeneratedClient.PUT).toHaveBeenCalledWith(byId, {
-        params: { path: { team_id: teamId, id: providerId } },
-        body: request,
-      })
-      expect(result.name).toBe('Updated OpenAI Provider')
-    })
-
-    it('throws ApiError on a validation failure', async () => {
-      mockGeneratedClient.PUT.mockReturnValue(
-        problem(400, 'Invalid configuration format', 'VALIDATION_FAILED')
-      )
-
-      await expect(
-        embeddingProviderService.updateEmbeddingProvider(
-          teamId,
-          providerId,
-          request
-        )
-      ).rejects.toThrow('Invalid configuration format')
-    })
-  })
-
-  describe('deleteEmbeddingProvider', () => {
-    it('deletes by id and resolves void on a 204', async () => {
-      mockGeneratedClient.DELETE.mockReturnValue(success(undefined, noContent))
-
-      await expect(
-        embeddingProviderService.deleteEmbeddingProvider(teamId, providerId)
-      ).resolves.toBeUndefined()
-
-      expect(mockGeneratedClient.DELETE).toHaveBeenCalledWith(byId, {
-        params: { path: { team_id: teamId, id: providerId } },
-      })
-    })
-
-    it('surfaces the last-provider guard as an ApiError', async () => {
-      mockGeneratedClient.DELETE.mockReturnValue(
-        problem(
-          400,
-          'Cannot delete the last embedding provider',
-          'PROVIDER_LAST_DELETE_BLOCKED'
-        )
-      )
-
-      await expect(
-        embeddingProviderService.deleteEmbeddingProvider(teamId, providerId)
-      ).rejects.toThrow('Cannot delete the last embedding provider')
-    })
-  })
-
-  describe('validateEmbeddingProvider', () => {
-    const request: ValidateEmbeddingProviderRequest = {
-      provider_type: 'openai',
-      model: 'text-embedding-3-small',
-      base_url: 'https://api.openai.com/v1',
-      api_key: 'sk-test-key',
-    }
-
-    it('posts to the validate endpoint and returns the outcome', async () => {
-      const response: ValidateEmbeddingProviderResponse = {
-        is_valid: true,
-        message: 'Provider configuration is valid',
-        details: { response_time_ms: 150, status_code: 200, dimension: 1024 },
-      }
-      mockGeneratedClient.POST.mockReturnValue(success(response))
-
-      const result = await embeddingProviderService.validateEmbeddingProvider(
-        teamId,
-        request
-      )
-
-      expect(mockGeneratedClient.POST).toHaveBeenCalledWith(
-        `${base}/validate`,
-        {
-          params: { path: { team_id: teamId } },
-          body: request,
-        }
-      )
-      expect(result).toEqual(response)
-    })
-
-    it('returns an is_valid:false outcome without throwing (200 body)', async () => {
-      const response: ValidateEmbeddingProviderResponse = {
-        is_valid: false,
-        message: 'Invalid API key',
-        details: { status_code: 401, error_details: 'Unauthorized' },
-      }
-      mockGeneratedClient.POST.mockReturnValue(success(response))
-
-      const result = await embeddingProviderService.validateEmbeddingProvider(
-        teamId,
-        request
-      )
-
-      expect(result.is_valid).toBe(false)
-    })
-
-    it('throws ApiError on an internal service error', async () => {
-      mockGeneratedClient.POST.mockReturnValue(
-        problem(
-          500,
-          'Validation service is temporarily unavailable',
-          'INTERNAL_ERROR'
-        )
-      )
-
-      await expect(
-        embeddingProviderService.validateEmbeddingProvider(teamId, request)
-      ).rejects.toThrow('Validation service is temporarily unavailable')
     })
   })
 

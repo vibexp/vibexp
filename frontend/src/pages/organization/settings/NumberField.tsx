@@ -9,7 +9,8 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import type { EmbeddingProviderFormValues } from '@/pages/teams/settings/embedding-providers/embeddingProviderForm'
+
+import type { EmbeddingProviderFormValues } from './embeddingProviderForm'
 
 // Numeric form field with the string↔number coercion an <input type="number">
 // needs (it yields strings, but the schema wants a number).
@@ -22,7 +23,12 @@ export function NumberField({
   max,
 }: Readonly<{
   control: Control<EmbeddingProviderFormValues>
-  name: 'concurrency' | 'batch_size' | 'request_timeout_seconds'
+  name:
+    | 'chunk_size'
+    | 'chunk_overlap'
+    | 'concurrency'
+    | 'batch_size'
+    | 'request_timeout_seconds'
   label: string
   description: string
   min: number

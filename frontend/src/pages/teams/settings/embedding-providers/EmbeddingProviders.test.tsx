@@ -52,7 +52,6 @@ vi.mock('@/services/embeddingProviderService', async () => ({
     getEmbeddingCoverage: vi.fn(),
     reprocessEmbeddingProvider: vi.fn(),
     clearEmbeddings: vi.fn(),
-    validateEmbeddingProvider: vi.fn(),
   },
 }))
 
@@ -115,6 +114,67 @@ beforeEach(() => {
   service.getEmbeddingCoverage.mockResolvedValue(coverage)
   service.reprocessEmbeddingProvider.mockResolvedValue(undefined)
   service.clearEmbeddings.mockResolvedValue({ deleted_count: 160 })
+})
+
+describe('whose provider it is (#1763)', () => {
+  it('lists the provider the team still has, and offers no change to it', async () => {
+    renderPage()
+
+    await screen.findByText('OpenAI')
+    expect(
+      screen.queryByRole('button', { name: /add|edit|delete/i })
+    ).toBeNull()
+  })
+
+  it('says so when the team uses its organization’s provider', async () => {
+    service.getEmbeddingProviders.mockResolvedValue([])
+    renderPage()
+
+    expect(
+      await screen.findByText(/uses its organization.s embedding provider/)
+    ).toBeInTheDocument()
+    expect(screen.getByText('Embedding coverage')).toBeInTheDocument()
+    // The team could not embed again what it cleared.
+    expect(
+      screen.queryByRole('button', { name: /reprocess|clear all/i })
+    ).toBeNull()
+  })
+
+  it('says that search matches keywords without any provider', async () => {
+    service.getEmbeddingProviders.mockResolvedValue([])
+    service.getEmbeddingCoverage.mockResolvedValue({
+      has_active_provider: false,
+      active_model: null,
+      coverage: [],
+    })
+    renderPage()
+
+    expect(await screen.findByText('No embedding provider')).toBeInTheDocument()
+    expect(screen.queryByText('Embedding coverage')).toBeNull()
+  })
+
+  it('claims nothing about the provider when the list cannot be read', async () => {
+    const user = userEvent.setup()
+    service.getEmbeddingProviders.mockRejectedValueOnce(new Error('boom'))
+    renderPage()
+
+    expect(
+      await screen.findByText(/load the embedding provider/)
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/uses its organization/)).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('OpenAI')).toBeInTheDocument()
+  })
+
+  it('claims nothing about the provider when the coverage cannot be read', async () => {
+    service.getEmbeddingProviders.mockResolvedValue([])
+    service.getEmbeddingCoverage.mockRejectedValue(new Error('boom'))
+    renderPage()
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByText('No embedding provider')).toBeNull()
+  })
 })
 
 describe('EmbeddingProviders coverage', () => {

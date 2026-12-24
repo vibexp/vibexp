@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { z } from 'zod'
 
+import type { ModelProviderApi } from '@/services/modelProviderApi'
 import type {
   ListProviderModelsRequest,
   ModelProviderResponse,
   ProviderModel,
   ProviderModelList,
 } from '@/services/modelProviderService'
-import { modelProviderService } from '@/services/modelProviderService'
 
 type ModelListFailure = NonNullable<ProviderModelList['message']>
 
@@ -47,12 +47,14 @@ interface Stored {
 
 interface Options {
   open: boolean
-  teamId: string
+  listModels: ModelProviderApi['listModels']
   /** The saved provider being edited, if any. */
   provider?: ModelProviderResponse
   providerType: string
   baseUrl: string
   apiKey: string | undefined
+  /** The stored key is being removed, so the listing goes without any key. */
+  removeApiKey: boolean
 }
 
 /**
@@ -65,11 +67,12 @@ interface Options {
  */
 export function useProviderModelList({
   open,
-  teamId,
+  listModels,
   provider,
   providerType,
   baseUrl,
   apiKey,
+  removeApiKey,
 }: Options) {
   const [stored, setStored] = useState<Stored>({
     generation: 0,
@@ -87,8 +90,13 @@ export function useProviderModelList({
   }
 
   const trimmedBaseUrl = baseUrl.trim()
-  const trimmedApiKey = apiKey?.trim() ?? ''
-  const key = JSON.stringify([providerType, trimmedBaseUrl, trimmedApiKey])
+  const trimmedApiKey = removeApiKey ? '' : (apiKey?.trim() ?? '')
+  const key = JSON.stringify([
+    providerType,
+    trimmedBaseUrl,
+    trimmedApiKey,
+    removeApiKey,
+  ])
   const state = stored.key === key ? stored.value : IDLE
   const canLoad =
     state.status !== 'loading' && z.url().safeParse(trimmedBaseUrl).success
@@ -101,16 +109,13 @@ export function useProviderModelList({
       base_url: trimmedBaseUrl,
     }
     if (trimmedApiKey !== '') request.api_key = trimmedApiKey
-    if (provider) request.provider_id = provider.id
+    if (provider && !removeApiKey) request.provider_id = provider.id
 
     const { generation } = stored
     setStored({ generation, key, value: { status: 'loading' } })
     let next: ModelListState
     try {
-      const result = await modelProviderService.listProviderModels(
-        teamId,
-        request
-      )
+      const result = await listModels(request)
       if (result.supported) {
         next = { status: 'loaded', models: result.models }
       } else if (result.message) {

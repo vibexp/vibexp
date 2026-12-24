@@ -1,29 +1,22 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { MockedFunction } from 'vitest'
 
 import { toast } from '@/lib/toast'
-import { embeddingProviderService } from '@/services/embeddingProviderService'
 
-import { EmbeddingProviderDialog } from './EmbeddingProviderDialog'
+import { organizationEmbeddingService } from '../embeddingProviderService'
+import { OrganizationEmbeddingDialog } from '../OrganizationEmbeddingDialog'
+import { embeddingProvider } from './embeddingFixtures'
 
-vi.mock('@/services/embeddingProviderService', async () => ({
-  // Keep EMBEDDING_VECTOR_DIMENSIONS (and any other exports) real; only the
-  // service singleton is mocked so validate-on-save can be asserted.
-  ...(await vi.importActual('@/services/embeddingProviderService')),
-  embeddingProviderService: {
-    validateEmbeddingProvider: vi.fn(),
-  },
+vi.mock('../embeddingProviderService', () => ({
+  organizationEmbeddingService: { validate: vi.fn() },
 }))
 
 vi.mock('@/lib/toast', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
-const mockedValidate =
-  embeddingProviderService.validateEmbeddingProvider as MockedFunction<
-    typeof embeddingProviderService.validateEmbeddingProvider
-  >
+const mockedValidate = vi.mocked(organizationEmbeddingService.validate)
 const mockedToastError = toast.error as MockedFunction<typeof toast.error>
 
 const fillValidForm = async (user: ReturnType<typeof userEvent.setup>) => {
@@ -44,9 +37,8 @@ const fillValidForm = async (user: ReturnType<typeof userEvent.setup>) => {
 
 const renderDialog = (onSubmit = vi.fn().mockResolvedValue(undefined)) => {
   render(
-    <EmbeddingProviderDialog
-      teamId="team-1"
-      teamName="Team"
+    <OrganizationEmbeddingDialog
+      organizationId="org-1"
       open
       onOpenChange={vi.fn()}
       submitting={false}
@@ -60,17 +52,7 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
-describe('EmbeddingProviderDialog', () => {
-  it('shows the model field and a read-only 1024 dimension', () => {
-    renderDialog()
-    expect(
-      screen.getByPlaceholderText('e.g., text-embedding-3-small')
-    ).toBeInTheDocument()
-    const dimension = screen.getByLabelText('Embedding vector dimension')
-    expect(dimension).toHaveValue('1024')
-    expect(dimension).toBeDisabled()
-  })
-
+describe('OrganizationEmbeddingDialog', () => {
   it('validates on save and submits when the provider returns 1024 dims', async () => {
     const user = userEvent.setup()
     mockedValidate.mockResolvedValue({
@@ -85,7 +67,7 @@ describe('EmbeddingProviderDialog', () => {
 
     await waitFor(() => {
       expect(mockedValidate).toHaveBeenCalledWith(
-        'team-1',
+        'org-1',
         expect.objectContaining({ model: 'text-embedding-3-small' })
       )
     })
@@ -138,7 +120,7 @@ describe('EmbeddingProviderDialog', () => {
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith(expected)
     })
-    expect(mockedValidate).toHaveBeenCalledWith('team-1', expected)
+    expect(mockedValidate).toHaveBeenCalledWith('org-1', expected)
   })
 
   // The inputs carry the server's bounds as min/max, so the browser refuses to
@@ -184,31 +166,17 @@ describe('EmbeddingProviderDialog', () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
-  const existingProvider = {
-    id: 'p1',
-    user_id: 'u1',
+  const existingProvider = embeddingProvider({
     name: 'Existing',
-    provider_type: 'openai_compatible',
-    model: 'text-embedding-3-small',
-    chunk_size: 1000,
-    chunk_overlap: 200,
     concurrency: 5,
     batch_size: 8,
     request_timeout_seconds: 120,
-    is_default: false,
-    base_url: 'https://api.openai.com/v1',
-    configuration: '{}',
-    has_api_key: true,
-    created_at: '2024-01-01T00:00:00Z',
-    updated_at: '2024-01-01T00:00:00Z',
-    version: 1,
-  }
+  })
 
   it('prefills concurrency from the provider on edit', () => {
     render(
-      <EmbeddingProviderDialog
-        teamId="team-1"
-        teamName="Team"
+      <OrganizationEmbeddingDialog
+        organizationId="org-1"
         open
         onOpenChange={vi.fn()}
         submitting={false}
@@ -223,17 +191,16 @@ describe('EmbeddingProviderDialog', () => {
 
   it('prefills an edit, and opens empty for a new provider afterwards', () => {
     const props = {
-      teamId: 'team-1',
-      teamName: 'Team',
+      organizationId: 'org-1',
       onOpenChange: vi.fn(),
       submitting: false,
       onSubmit: vi.fn(),
     }
     const { rerender } = render(
-      <EmbeddingProviderDialog
+      <OrganizationEmbeddingDialog
         {...props}
         open
-        provider={{ ...existingProvider, is_default: true }}
+        provider={existingProvider}
       />
     )
     const name = () => screen.getByPlaceholderText('e.g., OpenAI Embeddings')
@@ -244,24 +211,21 @@ describe('EmbeddingProviderDialog', () => {
     expect(name()).toHaveValue(existingProvider.name)
     expect(model()).toHaveValue(existingProvider.model)
     expect(baseUrl()).toHaveValue(existingProvider.base_url)
-    expect(screen.getByRole('checkbox')).toBeChecked()
 
-    rerender(<EmbeddingProviderDialog {...props} open={false} />)
-    rerender(<EmbeddingProviderDialog {...props} open />)
+    rerender(<OrganizationEmbeddingDialog {...props} open={false} />)
+    rerender(<OrganizationEmbeddingDialog {...props} open />)
 
     expect(name()).toHaveValue('')
     expect(model()).toHaveValue('')
     expect(baseUrl()).toHaveValue('')
-    expect(screen.getByRole('checkbox')).not.toBeChecked()
   })
 
   it('skips validation on a name-only edit (identity unchanged)', async () => {
     const user = userEvent.setup()
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     render(
-      <EmbeddingProviderDialog
-        teamId="team-1"
-        teamName="Team"
+      <OrganizationEmbeddingDialog
+        organizationId="org-1"
         open
         onOpenChange={vi.fn()}
         submitting={false}
@@ -281,14 +245,13 @@ describe('EmbeddingProviderDialog', () => {
     expect(mockedValidate).not.toHaveBeenCalled()
   })
 
-  it('confirms re-embed, then validates, when the model changes on edit', async () => {
+  it('confirms, then validates, when the model changes on edit', async () => {
     const user = userEvent.setup()
     mockedValidate.mockResolvedValue({ is_valid: true, message: 'ok' })
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     render(
-      <EmbeddingProviderDialog
-        teamId="team-1"
-        teamName="Team"
+      <OrganizationEmbeddingDialog
+        organizationId="org-1"
         open
         onOpenChange={vi.fn()}
         submitting={false}
@@ -302,9 +265,9 @@ describe('EmbeddingProviderDialog', () => {
     await user.type(model, 'text-embedding-3-large')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
-    // A model change first prompts the re-embed confirmation; nothing runs yet.
+    // A model change first prompts a confirmation; nothing runs yet.
     const confirm = await screen.findByRole('button', {
-      name: 'Save & re-embed',
+      name: 'Change model',
     })
     expect(mockedValidate).not.toHaveBeenCalled()
 
@@ -312,7 +275,7 @@ describe('EmbeddingProviderDialog', () => {
 
     await waitFor(() => {
       expect(mockedValidate).toHaveBeenCalledWith(
-        'team-1',
+        'org-1',
         expect.objectContaining({ model: 'text-embedding-3-large' })
       )
     })
@@ -344,13 +307,10 @@ describe('EmbeddingProviderDialog', () => {
     })
   })
 
-  it('confirms re-embed and skips validation on a document-prefix-only edit', async () => {
-    const user = userEvent.setup()
-    const onSubmit = vi.fn().mockResolvedValue(undefined)
+  const renderEdit = (onSubmit = vi.fn().mockResolvedValue(undefined)) => {
     render(
-      <EmbeddingProviderDialog
-        teamId="team-1"
-        teamName="Team"
+      <OrganizationEmbeddingDialog
+        organizationId="org-1"
         open
         onOpenChange={vi.fn()}
         submitting={false}
@@ -358,53 +318,108 @@ describe('EmbeddingProviderDialog', () => {
         onSubmit={onSubmit}
       />
     )
+    return onSubmit
+  }
 
-    await user.type(screen.getByLabelText('Document prefix'), 'passage: ')
+  it('asks for the key again when the base URL changes, before any request', async () => {
+    const user = userEvent.setup()
+    mockedValidate.mockResolvedValue({ is_valid: true, message: 'ok' })
+    const onSubmit = renderEdit()
+
+    const baseUrl = screen.getByPlaceholderText('https://api.openai.com/v1')
+    await user.clear(baseUrl)
+    await user.type(baseUrl, 'https://other.test/v1')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
-    // A document-prefix change re-indexes documents, so it prompts the same
-    // re-embed confirmation as an identity change.
-    const confirm = await screen.findByRole('button', {
-      name: 'Save & re-embed',
-    })
-    await user.click(confirm)
+    expect(
+      await screen.findByText('Enter the API key for the new base URL')
+    ).toBeInTheDocument()
+    expect(mockedValidate).not.toHaveBeenCalled()
 
+    await user.type(
+      screen.getByPlaceholderText('Leave blank to keep current key'),
+      'sk-new'
+    )
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith(
-        expect.objectContaining({ document_prefix: 'passage: ' })
+        expect.objectContaining({
+          base_url: 'https://other.test/v1',
+          api_key: 'sk-new',
+        })
       )
     })
-    // The embedding identity did not change, so no validate probe is needed.
-    expect(mockedValidate).not.toHaveBeenCalled()
   })
 
-  it('does not re-embed for a query-prefix-only edit and submits directly', async () => {
+  it('removes the stored key when asked to', async () => {
     const user = userEvent.setup()
-    const onSubmit = vi.fn().mockResolvedValue(undefined)
-    render(
-      <EmbeddingProviderDialog
-        teamId="team-1"
-        teamName="Team"
-        open
-        onOpenChange={vi.fn()}
-        submitting={false}
-        provider={existingProvider}
-        onSubmit={onSubmit}
-      />
-    )
+    mockedValidate.mockResolvedValue({ is_valid: true, message: 'ok' })
+    const onSubmit = renderEdit()
 
-    await user.type(screen.getByLabelText('Query prefix'), 'query: ')
+    await user.click(screen.getByLabelText('Remove the stored key'))
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith(
-        expect.objectContaining({ query_prefix: 'query: ' })
+        expect.objectContaining({ api_key: '' })
       )
     })
-    // A query-prefix change affects only the query side: no confirmation, no probe.
-    expect(
-      screen.queryByRole('button', { name: 'Save & re-embed' })
-    ).not.toBeInTheDocument()
-    expect(mockedValidate).not.toHaveBeenCalled()
+    expect(mockedValidate).toHaveBeenCalledWith(
+      'org-1',
+      expect.objectContaining({ api_key: '' })
+    )
+  })
+
+  it('tests the connection without saving', async () => {
+    const user = userEvent.setup()
+    mockedValidate.mockResolvedValue({ is_valid: true, message: 'ok' })
+    const onSubmit = renderEdit()
+
+    await user.click(screen.getByRole('button', { name: 'Test connection' }))
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith('The provider works')
+    })
+    expect(mockedValidate).toHaveBeenCalledWith(
+      'org-1',
+      // The stored key is used by leaving it out.
+      expect.objectContaining({
+        model: existingProvider.model,
+        api_key: undefined,
+      })
+    )
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('saves nothing when it is closed during the test', async () => {
+    const user = userEvent.setup()
+    let answer: (result: { is_valid: boolean; message: string }) => void = () =>
+      undefined
+    mockedValidate.mockReturnValue(
+      new Promise(resolve => {
+        answer = resolve
+      })
+    )
+    const onSubmit = vi.fn()
+    const onOpenChange = vi.fn()
+    render(
+      <OrganizationEmbeddingDialog
+        organizationId="org-1"
+        open
+        onOpenChange={onOpenChange}
+        submitting={false}
+        onSubmit={onSubmit}
+      />
+    )
+    await fillValidForm(user)
+    await user.click(screen.getByRole('button', { name: 'Add provider' }))
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+
+    await act(async () => {
+      answer({ is_valid: true, message: 'ok' })
+      await Promise.resolve()
+    })
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 })
