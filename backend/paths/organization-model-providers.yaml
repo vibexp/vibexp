@@ -1,0 +1,391 @@
+# Model providers of an organization (#1754, epic #1727). They belong to the
+# Organizations domain and reuse the schemas of the teams' model providers.
+
+api-v1-organizations-organization_id-settings-model-providers:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  get:
+    summary: List the organization's model providers
+    description: |
+      Returns every model provider the organization owns, the default first, as
+      a bare JSON array. Requires `org.settings.update`: owners and admins of the
+      organization. API keys are never returned; `has_api_key` says whether one is
+      stored.
+
+      The organization's teams inherit these providers. A team without a default
+      provider of its own, or whose organization does not let teams override
+      model providers, uses the organization's default.
+    operationId: listOrganizationModelProviders
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    responses:
+      '200':
+        description: The organization's model providers
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ModelProviderResponseList'
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  post:
+    summary: Create an organization model provider
+    description: |
+      Stores a model provider for the organization. Requires
+      `org.settings.update`. The API key is encrypted at rest and never returned.
+      With `is_default` the new provider replaces the organization's current
+      default.
+    operationId: createOrganizationModelProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/CreateModelProviderRequest'
+    responses:
+      '201':
+        description: The stored model provider
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ModelProviderResponse'
+      '400':
+        description: Invalid organization id, malformed JSON body (`BAD_REQUEST`), or a missing or too long field (`MODEL_PROVIDER_VALIDATION_FAILED` with `validation_errors`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The organization already has a provider with this name (`MODEL_PROVIDER_ALREADY_EXISTS`), or its default was changed at the same time (`RESOURCE_CONFLICT`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-model-providers-provider_id:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+    - name: provider_id
+      in: path
+      required: true
+      description: Model provider identifier
+      schema:
+        type: string
+        format: uuid
+  patch:
+    summary: Update an organization model provider
+    description: |
+      Changes the fields that are sent and keeps the others. Requires
+      `org.settings.update`.
+
+      Leaving `api_key` out keeps the stored key, and an empty string clears it.
+      A stored key only stays valid for the provider it was entered for: a
+      request that changes `base_url` or `provider_type` has to send `api_key`
+      too, and is rejected otherwise.
+    operationId: updateOrganizationModelProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/UpdateModelProviderRequest'
+    responses:
+      '200':
+        description: The stored model provider
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ModelProviderResponse'
+      '400':
+        description: Invalid id, malformed JSON body (`BAD_REQUEST`), or an empty or too long field, or a missing `api_key` (`MODEL_PROVIDER_VALIDATION_FAILED` with `validation_errors`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`), or the organization has no such provider (`MODEL_PROVIDER_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The organization already has a provider with this name (`MODEL_PROVIDER_ALREADY_EXISTS`), or the provider or the default was changed at the same time (`RESOURCE_CONFLICT`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  delete:
+    summary: Delete an organization model provider
+    description: |
+      Deletes the provider and its stored API key. Requires
+      `org.settings.update`. The last provider can be deleted too: the teams that
+      inherited it are then without one. AI summary settings that name the
+      deleted provider fall back to the default provider.
+    operationId: deleteOrganizationModelProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    responses:
+      '204':
+        description: The provider was deleted (no body)
+      '400':
+        description: Invalid id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`), or the organization has no such provider (`MODEL_PROVIDER_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-model-providers-validate:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  post:
+    summary: Validate an organization model provider configuration
+    description: |
+      Tests a configuration (connectivity and credentials) without storing it.
+      Requires `org.settings.update`. The outcome, also of an invalid
+      configuration, is in the 200 response body. A stored API key is never used:
+      send the key to test with.
+    operationId: validateOrganizationModelProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ValidateModelProviderRequest'
+    responses:
+      '200':
+        description: Validation completed (check `is_valid` for the outcome)
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ValidateModelProviderResponse'
+      '400':
+        description: Invalid organization id, malformed JSON body (`BAD_REQUEST`), or missing required fields (`MODEL_PROVIDER_VALIDATION_FAILED` with `validation_errors`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-model-providers-models:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  post:
+    summary: List the models of an organization model provider
+    description: |
+      Lists the models behind inline connection details, so a model can be picked
+      before the provider is saved. Requires `org.settings.update`. A provider
+      that cannot list its models is reported in the 200 response body.
+
+      A blank `api_key` with a `provider_id` uses the stored key of that provider
+      of the organization, but only when `base_url` and `provider_type` are the
+      stored ones. Otherwise `api_key` is required.
+    operationId: listOrganizationProviderModels
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ListProviderModelsRequest'
+    responses:
+      '200':
+        description: Listing completed (check `supported` for the outcome)
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ProviderModelList'
+      '400':
+        description: Invalid organization id, malformed JSON body (`BAD_REQUEST`), or missing required fields, `api_key` included (`MODEL_PROVIDER_VALIDATION_FAILED` with `validation_errors`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`), or the organization has no such provider (`MODEL_PROVIDER_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

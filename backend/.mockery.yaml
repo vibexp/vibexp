@@ -43,6 +43,7 @@ packages:
       OrganizationAuthorizationServiceInterface:
       TeamOverridePolicyServiceInterface:
       TeamOverrideChecker:
+      OrganizationModelProviderServiceInterface:
       AuthServiceInterface:
       BlueprintServiceInterface:
       CardFetcher:

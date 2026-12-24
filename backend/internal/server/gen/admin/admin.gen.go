@@ -1744,7 +1744,7 @@ type AdminAISummaryValues struct {
 	Enabled         bool `json:"enabled"`
 	MaxOutputTokens int  `json:"max_output_tokens"`
 
-	// ModelProviderId The selected model provider; `null` means the team's default provider.
+	// ModelProviderId The selected model provider; `null` means the default provider, the team's or else its organization's.
 	ModelProviderId *openapi_types.UUID       `json:"model_provider_id"`
 	Style           AdminAISummaryValuesStyle `json:"style"`
 	TopN            int                       `json:"top_n"`
@@ -3483,7 +3483,7 @@ type AdminTableStat struct {
 
 // AdminTeamAISummaryConfig A team's effective AI summary settings (GET /api/v1/admin/teams/{id}/config/ai-summary).
 type AdminTeamAISummaryConfig struct {
-	// Available Whether the team has at least one model provider (existence, not health).
+	// Available Whether the team has at least one model provider it can use, its own or its organization's (existence, not health).
 	Available bool `json:"available"`
 
 	// InstanceDefaults A complete AI summary profile.

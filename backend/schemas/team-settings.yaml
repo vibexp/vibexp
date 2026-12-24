@@ -188,9 +188,11 @@ TeamAISummarySettingsValues:
       format: uuid
       nullable: true
       description: >
-        Which of the team's model providers to use. `null` means "use the
-        team's default provider". Must belong to this team — a provider id
-        from another team is rejected with 400.
+        Which model provider to use: one of the team's own or one it inherits
+        from its organization; any other id is rejected with 400. `null` means
+        "use the default provider", the team's or else its organization's. A
+        provider of the team is ignored, and the organization's default used,
+        while the organization does not let teams override model providers.
       example: null
     top_n:
       type: integer
@@ -270,7 +272,8 @@ TeamAISummarySettings:
     available:
       type: boolean
       description: >
-        Whether the team has at least one model provider configured
+        Whether the team has at least one model provider it can use, its own
+        or one of its organization's
         (existence, not health) — AI summaries cannot run without one
         regardless of `enabled`.
       example: true

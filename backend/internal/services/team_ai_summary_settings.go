@@ -35,7 +35,7 @@ type TeamAISummarySettingsServiceInterface interface {
 	// Update stores a complete replacement profile for the team. Requires
 	// authz.TeamSettingsUpdate; returns an ErrInvalidAISummarySettings-wrapped
 	// error for a profile outside the hard limits, or for a
-	// model_provider_id that is not one of the team's own providers.
+	// model_provider_id that belongs neither to the team nor to its organization.
 	Update(
 		ctx context.Context, userID, teamID string, values models.TeamAISummarySettingsValues,
 	) (*models.TeamAISummarySettingsView, error)
@@ -80,10 +80,11 @@ type AISummaryAvailabilityResolver interface {
 // team row is read that way there.
 type TeamAISummarySettingsService struct {
 	repo repositories.TeamAISummarySettingsRepository
-	// providers resolves a submitted model_provider_id WITHIN the team, which
-	// is the only tenancy check on that column: the FK references
-	// model_providers(id) alone and therefore proves existence, not ownership.
-	providers repositories.ModelProviderRepository
+	// providers resolves a submitted model_provider_id within the team and its
+	// organization, which is the only tenancy check on that column: the FK
+	// references model_providers(id) alone and therefore proves existence, not
+	// ownership.
+	providers *ModelProviderResolver
 	authz     AuthorizationServiceInterface
 	instance  InstanceAISummarySettingsReader
 	logger    *slog.Logger
@@ -108,7 +109,7 @@ var (
 // NewTeamAISummarySettingsService creates a new TeamAISummarySettingsService.
 func NewTeamAISummarySettingsService(
 	repo repositories.TeamAISummarySettingsRepository,
-	providers repositories.ModelProviderRepository,
+	providers *ModelProviderResolver,
 	authzService AuthorizationServiceInterface,
 	instance InstanceAISummarySettingsReader,
 	logger *slog.Logger,
@@ -147,16 +148,12 @@ func teamAISummarySettingsView(
 	}
 }
 
-// availability reports whether the team has at least one model provider row
-// (D9 — existence, not health). AI summaries cannot run without one
+// availability reports whether the team has at least one model provider row it
+// can use, its own or its organization's (D9 — existence, not health). AI summaries cannot run without one
 // regardless of Values.Enabled, so callers surface it alongside the profile
 // rather than making a client infer it from a separate request.
 func (s *TeamAISummarySettingsService) availability(ctx context.Context, teamID string) (bool, error) {
-	count, err := s.providers.Count(ctx, teamID)
-	if err != nil {
-		return false, fmt.Errorf("counting model providers: %w", err)
-	}
-	return count > 0, nil
+	return s.providers.Available(ctx, teamID)
 }
 
 // availabilityOrFalse is availability's fail-open counterpart, for Resolve:
@@ -166,7 +163,7 @@ func (s *TeamAISummarySettingsService) availabilityOrFalse(ctx context.Context, 
 	available, err := s.availability(ctx, teamID)
 	if err != nil {
 		s.logger.With("team_id", teamID, "error", err).
-			Warn("failed to count team model providers; reporting AI summary unavailable")
+			Warn("failed to look up the team's model providers; reporting AI summary unavailable")
 		return false
 	}
 	return available
@@ -240,7 +237,7 @@ func (s *TeamAISummarySettingsService) Resolve(
 
 // Availability implements AISummaryAvailabilityResolver.
 //
-// Available means the team has at least one model provider row; Enabled means
+// Available means the team has at least one model provider it can use; Enabled means
 // the team's effective settings (via the fail-open Resolve) have the feature
 // on. Either lookup failing degrades to available=false — logged at warn —
 // rather than an error: this is a UI affordance flag on a search response, and
@@ -255,15 +252,9 @@ func (s *TeamAISummarySettingsService) Availability(
 		return models.AISummaryAvailability{}
 	}
 
-	count, err := s.providers.Count(ctx, teamID)
-	if err != nil {
-		s.logger.With("team_id", teamID, "error", err).
-			Warn("failed to count team model providers; reporting AI summary as unavailable")
-		return models.AISummaryAvailability{Enabled: view.Values.Enabled}
-	}
-
+	// Resolve has already looked the providers up, and logged a failure.
 	return models.AISummaryAvailability{
-		Available: count > 0,
+		Available: view.Available,
 		Enabled:   view.Values.Enabled,
 	}
 }
@@ -377,26 +368,25 @@ func aiSummarySettingsAuditValues(values models.TeamAISummarySettingsValues) map
 	}
 }
 
-// requireOwnedProvider rejects a model_provider_id that is not one of teamID's
-// own providers.
+// requireOwnedProvider rejects a model_provider_id that belongs neither to
+// teamID nor to its organization.
 //
 // The column's foreign key is REFERENCES model_providers(id) — it proves the
 // provider EXISTS, not that it belongs to this team — so without this check a
 // team admin could point their summaries at another team's provider row and,
 // through the generator (#1073), at that team's base_url and encrypted API key.
-// Every other query in ModelProviderRepository carries `AND team_id = $2` for
-// the same reason; this is that predicate applied to the one place a provider
-// id arrives from a client. A nil id is the "use the team default" value and
-// needs no lookup.
+// Every query in ModelProviderRepository is scoped to one owner for the same
+// reason; this is that scope applied to the one place a provider id arrives from
+// a client. A nil id is the "use the default provider" value and needs no lookup.
 func (s *TeamAISummarySettingsService) requireOwnedProvider(
 	ctx context.Context, teamID string, providerID *string,
 ) error {
 	if providerID == nil {
 		return nil
 	}
-	if _, err := s.providers.GetByID(ctx, teamID, *providerID); err != nil {
+	if _, err := s.providers.OwnedByTeamOrOrganization(ctx, teamID, *providerID); err != nil {
 		if errors.Is(err, repositories.ErrModelProviderNotFound) {
-			return fmt.Errorf("%w: model_provider_id %q is not a model provider of this team",
+			return fmt.Errorf("%w: model_provider_id %q is not a model provider of this team or its organization",
 				ErrInvalidAISummarySettings, *providerID)
 		}
 		return fmt.Errorf("TeamAISummarySettingsService.Update: resolving model provider: %w", err)

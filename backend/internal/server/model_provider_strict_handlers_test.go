@@ -225,7 +225,7 @@ func TestHandleListModelProviders_EmptyListIsArrayNotNull(t *testing.T) {
 			mockContainer := newMockModelProviderContainer(t)
 			// A nil slice from the service is the case that would marshal `null`.
 			mockContainer.modelProviderService.
-				On("GetModelProvidersByTeamID", mock.Anything, testModelProviderTeamID).
+				On("ListForTeam", mock.Anything, testModelProviderTeamID).
 				Return(([]models.ModelProviderResponse)(nil), nil)
 
 			srv := createTestModelProviderServer(mockContainer)

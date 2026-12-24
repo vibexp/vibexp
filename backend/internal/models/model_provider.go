@@ -4,10 +4,13 @@ import (
 	"time"
 )
 
+// ModelProvider is a stored model provider. A team or an organization owns it:
+// exactly one of TeamID and OrganizationID is set (#1754).
 type ModelProvider struct {
 	ID              string    `json:"id" db:"id"`
 	UserID          string    `json:"user_id" db:"user_id"`
 	TeamID          *string   `json:"team_id,omitempty" db:"team_id"`
+	OrganizationID  *string   `json:"organization_id,omitempty" db:"organization_id"`
 	Name            string    `json:"name" db:"name"`
 	ProviderType    string    `json:"provider_type" db:"provider_type"`
 	Model           string    `json:"model" db:"model"`
@@ -45,6 +48,8 @@ type UpdateModelProviderRequest struct {
 type ModelProviderResponse struct {
 	ModelProvider
 	HasAPIKey bool `json:"has_api_key"`
+	// Inherited marks a provider of the team's organization in a team's reads.
+	Inherited bool `json:"inherited"`
 }
 
 type ModelProviderListResponse struct {

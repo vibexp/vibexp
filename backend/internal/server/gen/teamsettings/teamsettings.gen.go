@@ -156,7 +156,7 @@ type ErrorResponse struct {
 
 // TeamAISummarySettings The AI summary settings in effect for a team, with enough context for a client to render the whole settings surface from this one response: the effective values, where they came from, the instance defaults to preview a reset against, and whether the team can currently use AI summaries at all. `max_top_n` and `max_output_tokens_ceiling` are deprecated and report the hard code limits.
 type TeamAISummarySettings struct {
-	// Available Whether the team has at least one model provider configured (existence, not health) — AI summaries cannot run without one regardless of `enabled`.
+	// Available Whether the team has at least one model provider it can use, its own or one of its organization's (existence, not health) — AI summaries cannot run without one regardless of `enabled`.
 	Available bool `json:"available"`
 
 	// InstanceDefaults A complete AI summary profile.
@@ -188,7 +188,7 @@ type TeamAISummarySettingsValues struct {
 	// MaxOutputTokens Upper bound on tokens the summarizer may generate. At most 32768 (the hard limit).
 	MaxOutputTokens int `json:"max_output_tokens"`
 
-	// ModelProviderId Which of the team's model providers to use. `null` means "use the team's default provider". Must belong to this team — a provider id from another team is rejected with 400.
+	// ModelProviderId Which model provider to use: one of the team's own or one it inherits from its organization; any other id is rejected with 400. `null` means "use the default provider", the team's or else its organization's. A provider of the team is ignored, and the organization's default used, while the organization does not let teams override model providers.
 	ModelProviderId *openapi_types.UUID `json:"model_provider_id"`
 
 	// Style Requested length/depth of the generated summary.

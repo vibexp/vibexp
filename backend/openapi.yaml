@@ -1632,6 +1632,14 @@ paths:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-invitations-invitation_id-resend"
   /api/v1/organizations/{organization_id}/settings/overrides:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-overrides"
+  /api/v1/organizations/{organization_id}/settings/model-providers:
+    $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers"
+  /api/v1/organizations/{organization_id}/settings/model-providers/{provider_id}:
+    $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers-provider_id"
+  /api/v1/organizations/{organization_id}/settings/model-providers/validate:
+    $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers-validate"
+  /api/v1/organizations/{organization_id}/settings/model-providers/models:
+    $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers-models"
   /api/v1/teams/{id}/members/{userId}/role:
     $ref: "./paths/teams.yaml#/api-v1-teams-id-members-userId-role"
   /api/v1/teams/{id}/transfer-ownership:

@@ -288,8 +288,13 @@ var (
 	// lookups/updates/deletes when no provider row matches the given identifier.
 	ErrModelProviderNotFound = errors.New("model provider not found")
 
+	// ErrModelProviderConflict is returned by ModelProviderRepository.Update
+	// when the row is gone or was changed since the caller read it.
+	ErrModelProviderConflict = errors.New("model provider not found or version mismatch")
+
 	// ErrDefaultModelProviderNotFound is returned by
-	// ModelProviderRepository.GetDefault when the team has no default provider.
+	// ModelProviderRepository.GetDefault and GetDefaultForOrganization when the
+	// team or the organization has no default provider.
 	ErrDefaultModelProviderNotFound = errors.New("no default model provider found")
 
 	// ErrTeamEmailProviderNotFound is returned by TeamEmailProviderRepository
@@ -1321,15 +1326,20 @@ type EmbeddingProviderFilters struct {
 	Limit        int
 }
 
-// ModelProviderRepository defines the interface for model provider data access operations
+// ModelProviderRepository defines the interface for model provider data access
+// operations. A team or an organization owns a provider (#1754). The methods
+// taking a teamID see that team's own providers only, and the ForOrganization
+// ones that organization's only, so an id of any other owner is not found.
 type ModelProviderRepository interface {
+	// Create and Update store the provider for the owner it names. When
+	// IsDefault is set they clear the owner's previous default in the same
+	// transaction.
 	Create(ctx context.Context, provider *models.ModelProvider) error
 	GetByID(ctx context.Context, teamID, providerID string) (*models.ModelProvider, error)
 	List(ctx context.Context, teamID string, filters ModelProviderFilters) ([]models.ModelProvider, int, error)
 	Update(ctx context.Context, provider *models.ModelProvider) error
 	Delete(ctx context.Context, teamID, providerID string) error
 	GetDefault(ctx context.Context, teamID string) (*models.ModelProvider, error)
-	SetDefault(ctx context.Context, teamID, providerID string) error
 	UnsetAllDefaults(ctx context.Context, teamID string) error
 	Count(ctx context.Context, teamID string) (int, error)
 	// ListNames returns every provider name held by the team.
@@ -1342,6 +1352,14 @@ type ModelProviderRepository interface {
 	// page reads as "no collisions" and would silently hand back a name the
 	// destination already holds.
 	ListNames(ctx context.Context, teamID string) ([]string, error)
+
+	GetByIDForOrganization(ctx context.Context, organizationID, providerID string) (*models.ModelProvider, error)
+	// ListForOrganization returns every provider of the organization, the
+	// default first. Never nil.
+	ListForOrganization(ctx context.Context, organizationID string) ([]models.ModelProvider, error)
+	DeleteForOrganization(ctx context.Context, organizationID, providerID string) error
+	GetDefaultForOrganization(ctx context.Context, organizationID string) (*models.ModelProvider, error)
+	CountForOrganization(ctx context.Context, organizationID string) (int, error)
 }
 
 // ModelProviderFilters represents filters for model provider queries

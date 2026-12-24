@@ -1804,7 +1804,7 @@ AdminAISummaryValues:
       type: string
       format: uuid
       nullable: true
-      description: The selected model provider; `null` means the team's default provider.
+      description: The selected model provider; `null` means the default provider, the team's or else its organization's.
     top_n:
       type: integer
     style:
@@ -1858,7 +1858,7 @@ AdminTeamAISummaryConfig:
         client compatibility, to be removed in a later minor.
     available:
       type: boolean
-      description: Whether the team has at least one model provider (existence, not health).
+      description: Whether the team has at least one model provider it can use, its own or its organization's (existence, not health).
 
 AdminFreshnessValues:
   type: object

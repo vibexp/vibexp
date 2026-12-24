@@ -159,7 +159,7 @@ func TestTeamSettingsAuditor_EveryRecorderOptionSetsTheRecorder(t *testing.T) {
 			Logger:        nil,
 			AuditRecorder: events,
 		}).teamSettingsAuditor,
-		"model_provider": NewModelProviderService(nil, nil, localDevProviderConfig(), nil, nil,
+		"model_provider": NewModelProviderService(nil, nil, localDevProviderConfig(), nil, nil, nil,
 			WithModelProviderAuditRecorder(events)).teamSettingsAuditor,
 		"embedding_provider": NewEmbeddingProviderService(nil, nil, localDevProviderConfig(), nil, nil, nil,
 			WithEmbeddingProviderAuditRecorder(events)).teamSettingsAuditor,

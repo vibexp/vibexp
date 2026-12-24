@@ -118,21 +118,24 @@ type WireContainer struct {
 	organizationMemberService     services.OrganizationMemberServiceInterface
 	organizationInvitationService services.OrganizationInvitationServiceInterface
 	teamOverridePolicyService     services.TeamOverridePolicyServiceInterface
-	teamService                   services.TeamServiceInterface
-	teamInvitationService         *services.TeamInvitationService
-	projectService                services.ProjectServiceInterface
-	projectMigrationService       services.ProjectMigrationServiceInterface
-	githubAppService              services.GitHubAppServiceInterface
-	feedService                   services.FeedServiceInterface
-	feedItemService               services.FeedItemServiceInterface
-	feedItemReplyService          services.FeedItemReplyServiceInterface
-	commentService                services.CommentServiceInterface
-	relationService               services.RelationServiceInterface
-	relationSeedService           services.RelationSeedServiceInterface
-	notificationService           notifications.NotificationServiceInterface
-	digestRunner                  *notifications.DigestRunner
-	scheduler                     *scheduler.Scheduler
-	schedulerRegistry             *scheduler.Registry
+
+	organizationModelProviderService services.OrganizationModelProviderServiceInterface
+
+	teamService             services.TeamServiceInterface
+	teamInvitationService   *services.TeamInvitationService
+	projectService          services.ProjectServiceInterface
+	projectMigrationService services.ProjectMigrationServiceInterface
+	githubAppService        services.GitHubAppServiceInterface
+	feedService             services.FeedServiceInterface
+	feedItemService         services.FeedItemServiceInterface
+	feedItemReplyService    services.FeedItemReplyServiceInterface
+	commentService          services.CommentServiceInterface
+	relationService         services.RelationServiceInterface
+	relationSeedService     services.RelationSeedServiceInterface
+	notificationService     notifications.NotificationServiceInterface
+	digestRunner            *notifications.DigestRunner
+	scheduler               *scheduler.Scheduler
+	schedulerRegistry       *scheduler.Registry
 
 	// Instance settings (#1188, #1189)
 	instanceSettingsAuditRepo    repositories.InstanceSettingsAuditRepository
@@ -699,6 +702,12 @@ func (c *WireContainer) OrganizationInvitationService() services.OrganizationInv
 // override policy
 func (c *WireContainer) TeamOverridePolicyService() services.TeamOverridePolicyServiceInterface {
 	return c.teamOverridePolicyService
+}
+
+// OrganizationModelProviderService returns the service behind the model
+// providers an organization owns
+func (c *WireContainer) OrganizationModelProviderService() services.OrganizationModelProviderServiceInterface {
+	return c.organizationModelProviderService
 }
 
 func (c *WireContainer) TeamService() services.TeamServiceInterface {

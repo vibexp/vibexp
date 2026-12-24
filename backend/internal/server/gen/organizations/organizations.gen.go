@@ -241,6 +241,43 @@ func (e OrganizationTeamAssignmentRole) Valid() bool {
 	}
 }
 
+// Defines values for ProviderModelListMessage.
+const (
+	ConnectionFailed      ProviderModelListMessage = "connection_failed"
+	DestinationNotAllowed ProviderModelListMessage = "destination_not_allowed"
+	MisconfiguredProvider ProviderModelListMessage = "misconfigured_provider"
+	Unauthorized          ProviderModelListMessage = "unauthorized"
+)
+
+// Valid indicates whether the value is a known member of the ProviderModelListMessage enum.
+func (e ProviderModelListMessage) Valid() bool {
+	switch e {
+	case ConnectionFailed:
+		return true
+	case DestinationNotAllowed:
+		return true
+	case MisconfiguredProvider:
+		return true
+	case Unauthorized:
+		return true
+	default:
+		return false
+	}
+}
+
+// CreateModelProviderRequest defines model for CreateModelProviderRequest.
+type CreateModelProviderRequest struct {
+	ApiKey        *string                 `json:"api_key,omitempty"`
+	BaseUrl       *string                 `json:"base_url,omitempty"`
+	Configuration *map[string]interface{} `json:"configuration,omitempty"`
+	IsDefault     *bool                   `json:"is_default,omitempty"`
+
+	// Model Chat/completion model to use.
+	Model        string `json:"model"`
+	Name         string `json:"name"`
+	ProviderType string `json:"provider_type"`
+}
+
 // CreateOrganizationInvitationsRequest defines model for CreateOrganizationInvitationsRequest.
 type CreateOrganizationInvitationsRequest struct {
 	Emails []openapi_types.Email `json:"emails"`
@@ -288,6 +325,74 @@ type ErrorResponse struct {
 	// ValidationErrors Field-level validation errors (present for validation failures)
 	ValidationErrors *[]ValidationError `json:"validation_errors,omitempty"`
 }
+
+// ListProviderModelsRequest Inline connection details for the provider whose models to list. The provider does not have to be saved yet: this is what lets a model be picked while the base URL and key are still being entered.
+type ListProviderModelsRequest struct {
+	// ApiKey Bearer key for the provider. Leave it blank together with `provider_id` to reuse that saved provider's stored key — the same rule an update applies to a blank key.
+	ApiKey  *string `json:"api_key,omitempty"`
+	BaseUrl string  `json:"base_url"`
+
+	// ProviderId A saved provider of this team, or of this organization on the organization endpoint, whose stored API key is used when `api_key` is blank. A provider the team inherits is not accepted. Ignored when `api_key` is supplied.
+	ProviderId   *openapi_types.UUID `json:"provider_id,omitempty"`
+	ProviderType string              `json:"provider_type"`
+}
+
+// ModelProvider defines model for ModelProvider.
+type ModelProvider struct {
+	BaseUrl       *string   `json:"base_url,omitempty"`
+	Configuration string    `json:"configuration"`
+	CreatedAt     time.Time `json:"created_at"`
+	Id            string    `json:"id"`
+	IsDefault     bool      `json:"is_default"`
+
+	// Model Chat/completion model this provider requests.
+	Model string `json:"model"`
+	Name  string `json:"name"`
+
+	// OrganizationId Organization that owns this provider. Absent when a team owns it.
+	OrganizationId *openapi_types.UUID `json:"organization_id,omitempty"`
+	ProviderType   string              `json:"provider_type"`
+
+	// TeamId Team that owns this provider. Absent when an organization owns it.
+	TeamId    *openapi_types.UUID `json:"team_id,omitempty"`
+	UpdatedAt time.Time           `json:"updated_at"`
+	UserId    string              `json:"user_id"`
+
+	// Version Optimistic-concurrency version counter, incremented on each update. Note: create responses currently return 0 (the persisted row starts at 1) — read it from get/list/update responses instead.
+	Version int64 `json:"version"`
+}
+
+// ModelProviderResponse defines model for ModelProviderResponse.
+type ModelProviderResponse struct {
+	BaseUrl       *string   `json:"base_url,omitempty"`
+	Configuration string    `json:"configuration"`
+	CreatedAt     time.Time `json:"created_at"`
+	HasApiKey     bool      `json:"has_api_key"`
+	Id            string    `json:"id"`
+
+	// Inherited Whether a team sees this provider because its organization owns it. The team can use an inherited provider but not change it, and `base_url` is left out and `configuration` empty. `is_default` then means the organization's default, so a team's list can hold two defaults: its own and the inherited one. Always `false` in the organization's own responses.
+	Inherited bool `json:"inherited"`
+	IsDefault bool `json:"is_default"`
+
+	// Model Chat/completion model this provider requests.
+	Model string `json:"model"`
+	Name  string `json:"name"`
+
+	// OrganizationId Organization that owns this provider. Absent when a team owns it.
+	OrganizationId *openapi_types.UUID `json:"organization_id,omitempty"`
+	ProviderType   string              `json:"provider_type"`
+
+	// TeamId Team that owns this provider. Absent when an organization owns it.
+	TeamId    *openapi_types.UUID `json:"team_id,omitempty"`
+	UpdatedAt time.Time           `json:"updated_at"`
+	UserId    string              `json:"user_id"`
+
+	// Version Optimistic-concurrency version counter, incremented on each update. Note: create responses currently return 0 (the persisted row starts at 1) — read it from get/list/update responses instead.
+	Version int64 `json:"version"`
+}
+
+// ModelProviderResponseList defines model for ModelProviderResponseList.
+type ModelProviderResponseList = []ModelProviderResponse
 
 // Organization An organization, the level above teams: every team belongs to exactly one.
 // `role` and `permissions` describe the requesting user, not the organization.
@@ -494,6 +599,30 @@ type OrganizationTeamOwner struct {
 	UserId openapi_types.UUID  `json:"user_id"`
 }
 
+// ProviderModel defines model for ProviderModel.
+type ProviderModel struct {
+	// Id Model identifier, exactly as the provider reports it.
+	Id string `json:"id"`
+
+	// OwnedBy Owner the provider reports for the model, when it reports one.
+	OwnedBy *string `json:"owned_by,omitempty"`
+}
+
+// ProviderModelList defines model for ProviderModelList.
+type ProviderModelList struct {
+	// Message Why the listing failed, as a fixed category — never the provider's raw response or the URL. Omitted on success and when the provider simply does not implement model listing.
+	Message *ProviderModelListMessage `json:"message,omitempty"`
+
+	// Models Every model the provider reported, sorted by `id` and unfiltered. Empty when `supported` is `false`.
+	Models []ProviderModel `json:"models"`
+
+	// Supported Whether the provider answered its model listing. `false` when it does not implement `GET {base_url}/models` (many gateways expose only `/chat/completions`) or could not be reached; a client falls back to free-text model entry.
+	Supported bool `json:"supported"`
+}
+
+// ProviderModelListMessage Why the listing failed, as a fixed category — never the provider's raw response or the URL. Omitted on success and when the provider simply does not implement model listing.
+type ProviderModelListMessage string
+
 // TransferOrganizationMemberWorkspaceRequest defines model for TransferOrganizationMemberWorkspaceRequest.
 type TransferOrganizationMemberWorkspaceRequest struct {
 	// Name Name of the team the workspace becomes
@@ -509,11 +638,44 @@ type TransferOrganizationOwnershipRequest struct {
 	NewOwnerId openapi_types.UUID `json:"new_owner_id"`
 }
 
+// UpdateModelProviderRequest defines model for UpdateModelProviderRequest.
+type UpdateModelProviderRequest struct {
+	ApiKey        *string                 `json:"api_key,omitempty"`
+	BaseUrl       *string                 `json:"base_url,omitempty"`
+	Configuration *map[string]interface{} `json:"configuration,omitempty"`
+	IsDefault     *bool                   `json:"is_default,omitempty"`
+	Model         *string                 `json:"model,omitempty"`
+	Name          *string                 `json:"name,omitempty"`
+	ProviderType  *string                 `json:"provider_type,omitempty"`
+}
+
 // UpdateOrganizationMemberRoleRequest defines model for UpdateOrganizationMemberRoleRequest.
 type UpdateOrganizationMemberRoleRequest struct {
 	// Role A user's role in the organization. It is separate from the role the user has
 	// in any of the organization's teams.
 	Role OrganizationRole `json:"role"`
+}
+
+// ValidateModelProviderRequest defines model for ValidateModelProviderRequest.
+type ValidateModelProviderRequest struct {
+	ApiKey        *string                 `json:"api_key,omitempty"`
+	BaseUrl       string                  `json:"base_url"`
+	Configuration *map[string]interface{} `json:"configuration,omitempty"`
+
+	// Model Chat/completion model to probe for reachability and auth.
+	Model        string `json:"model"`
+	ProviderType string `json:"provider_type"`
+}
+
+// ValidateModelProviderResponse defines model for ValidateModelProviderResponse.
+type ValidateModelProviderResponse struct {
+	Details *struct {
+		ErrorDetails   *string `json:"error_details,omitempty"`
+		ResponseTimeMs *int    `json:"response_time_ms,omitempty"`
+		StatusCode     *int    `json:"status_code,omitempty"`
+	} `json:"details,omitempty"`
+	IsValid bool   `json:"is_valid"`
+	Message string `json:"message"`
 }
 
 // ValidationError Field-level validation error details
@@ -594,6 +756,18 @@ type UpdateOrganizationMemberRoleJSONRequestBody = UpdateOrganizationMemberRoleR
 // TransferOrganizationMemberWorkspaceJSONRequestBody defines body for TransferOrganizationMemberWorkspace for application/json ContentType.
 type TransferOrganizationMemberWorkspaceJSONRequestBody = TransferOrganizationMemberWorkspaceRequest
 
+// CreateOrganizationModelProviderJSONRequestBody defines body for CreateOrganizationModelProvider for application/json ContentType.
+type CreateOrganizationModelProviderJSONRequestBody = CreateModelProviderRequest
+
+// ListOrganizationProviderModelsJSONRequestBody defines body for ListOrganizationProviderModels for application/json ContentType.
+type ListOrganizationProviderModelsJSONRequestBody = ListProviderModelsRequest
+
+// ValidateOrganizationModelProviderJSONRequestBody defines body for ValidateOrganizationModelProvider for application/json ContentType.
+type ValidateOrganizationModelProviderJSONRequestBody = ValidateModelProviderRequest
+
+// UpdateOrganizationModelProviderJSONRequestBody defines body for UpdateOrganizationModelProvider for application/json ContentType.
+type UpdateOrganizationModelProviderJSONRequestBody = UpdateModelProviderRequest
+
 // UpdateOrganizationTeamOverridePolicyJSONRequestBody defines body for UpdateOrganizationTeamOverridePolicy for application/json ContentType.
 type UpdateOrganizationTeamOverridePolicyJSONRequestBody = OrganizationTeamOverridePolicy
 
@@ -635,6 +809,24 @@ type ServerInterface interface {
 	// Transfer a removed member's private workspace to the organization
 	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 	TransferOrganizationMemberWorkspace(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
+	// List the organization's model providers
+	// (GET /api/v1/organizations/{organization_id}/settings/model-providers)
+	ListOrganizationModelProviders(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Create an organization model provider
+	// (POST /api/v1/organizations/{organization_id}/settings/model-providers)
+	CreateOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// List the models of an organization model provider
+	// (POST /api/v1/organizations/{organization_id}/settings/model-providers/models)
+	ListOrganizationProviderModels(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Validate an organization model provider configuration
+	// (POST /api/v1/organizations/{organization_id}/settings/model-providers/validate)
+	ValidateOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Delete an organization model provider
+	// (DELETE /api/v1/organizations/{organization_id}/settings/model-providers/{provider_id})
+	DeleteOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, providerId openapi_types.UUID)
+	// Update an organization model provider
+	// (PATCH /api/v1/organizations/{organization_id}/settings/model-providers/{provider_id})
+	UpdateOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, providerId openapi_types.UUID)
 	// Get the team override policy
 	// (GET /api/v1/organizations/{organization_id}/settings/overrides)
 	GetOrganizationTeamOverridePolicy(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -716,6 +908,42 @@ func (_ Unimplemented) RestoreOrganizationMember(w http.ResponseWriter, r *http.
 // Transfer a removed member's private workspace to the organization
 // (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 func (_ Unimplemented) TransferOrganizationMemberWorkspace(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// List the organization's model providers
+// (GET /api/v1/organizations/{organization_id}/settings/model-providers)
+func (_ Unimplemented) ListOrganizationModelProviders(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Create an organization model provider
+// (POST /api/v1/organizations/{organization_id}/settings/model-providers)
+func (_ Unimplemented) CreateOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// List the models of an organization model provider
+// (POST /api/v1/organizations/{organization_id}/settings/model-providers/models)
+func (_ Unimplemented) ListOrganizationProviderModels(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Validate an organization model provider configuration
+// (POST /api/v1/organizations/{organization_id}/settings/model-providers/validate)
+func (_ Unimplemented) ValidateOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Delete an organization model provider
+// (DELETE /api/v1/organizations/{organization_id}/settings/model-providers/{provider_id})
+func (_ Unimplemented) DeleteOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, providerId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Update an organization model provider
+// (PATCH /api/v1/organizations/{organization_id}/settings/model-providers/{provider_id})
+func (_ Unimplemented) UpdateOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, providerId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1268,6 +1496,228 @@ func (siw *ServerInterfaceWrapper) TransferOrganizationMemberWorkspace(w http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListOrganizationModelProviders operation middleware
+func (siw *ServerInterfaceWrapper) ListOrganizationModelProviders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrganizationModelProviders(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateOrganizationModelProvider operation middleware
+func (siw *ServerInterfaceWrapper) CreateOrganizationModelProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateOrganizationModelProvider(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOrganizationProviderModels operation middleware
+func (siw *ServerInterfaceWrapper) ListOrganizationProviderModels(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrganizationProviderModels(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ValidateOrganizationModelProvider operation middleware
+func (siw *ServerInterfaceWrapper) ValidateOrganizationModelProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ValidateOrganizationModelProvider(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteOrganizationModelProvider operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOrganizationModelProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "provider_id" -------------
+	var providerId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider_id", chi.URLParam(r, "provider_id"), &providerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOrganizationModelProvider(w, r, organizationId, providerId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrganizationModelProvider operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrganizationModelProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "provider_id" -------------
+	var providerId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "provider_id", chi.URLParam(r, "provider_id"), &providerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrganizationModelProvider(w, r, organizationId, providerId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOrganizationTeamOverridePolicy operation middleware
 func (siw *ServerInterfaceWrapper) GetOrganizationTeamOverridePolicy(w http.ResponseWriter, r *http.Request) {
 
@@ -1591,6 +2041,24 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace", wrapper.TransferOrganizationMemberWorkspace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/model-providers", wrapper.ListOrganizationModelProviders)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/model-providers", wrapper.CreateOrganizationModelProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/model-providers/models", wrapper.ListOrganizationProviderModels)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/model-providers/validate", wrapper.ValidateOrganizationModelProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/model-providers/{provider_id}", wrapper.DeleteOrganizationModelProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/model-providers/{provider_id}", wrapper.UpdateOrganizationModelProvider)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/overrides", wrapper.GetOrganizationTeamOverridePolicy)
@@ -2661,6 +3129,586 @@ func (response TransferOrganizationMemberWorkspace500ApplicationProblemPlusJSONR
 	return err
 }
 
+type ListOrganizationModelProvidersRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type ListOrganizationModelProvidersResponseObject interface {
+	VisitListOrganizationModelProvidersResponse(w http.ResponseWriter) error
+}
+
+type ListOrganizationModelProviders200JSONResponse ModelProviderResponseList
+
+func (response ListOrganizationModelProviders200JSONResponse) VisitListOrganizationModelProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationModelProviders400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationModelProviders400ApplicationProblemPlusJSONResponse) VisitListOrganizationModelProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationModelProviders401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationModelProviders401ApplicationProblemPlusJSONResponse) VisitListOrganizationModelProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationModelProviders403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationModelProviders403ApplicationProblemPlusJSONResponse) VisitListOrganizationModelProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationModelProviders404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationModelProviders404ApplicationProblemPlusJSONResponse) VisitListOrganizationModelProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationModelProviders500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationModelProviders500ApplicationProblemPlusJSONResponse) VisitListOrganizationModelProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationModelProviderRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *CreateOrganizationModelProviderJSONRequestBody
+}
+
+type CreateOrganizationModelProviderResponseObject interface {
+	VisitCreateOrganizationModelProviderResponse(w http.ResponseWriter) error
+}
+
+type CreateOrganizationModelProvider201JSONResponse ModelProviderResponse
+
+func (response CreateOrganizationModelProvider201JSONResponse) VisitCreateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationModelProvider400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationModelProvider400ApplicationProblemPlusJSONResponse) VisitCreateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationModelProvider401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationModelProvider401ApplicationProblemPlusJSONResponse) VisitCreateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationModelProvider403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationModelProvider403ApplicationProblemPlusJSONResponse) VisitCreateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationModelProvider404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationModelProvider404ApplicationProblemPlusJSONResponse) VisitCreateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationModelProvider409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationModelProvider409ApplicationProblemPlusJSONResponse) VisitCreateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationModelProvider500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationModelProvider500ApplicationProblemPlusJSONResponse) VisitCreateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationProviderModelsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *ListOrganizationProviderModelsJSONRequestBody
+}
+
+type ListOrganizationProviderModelsResponseObject interface {
+	VisitListOrganizationProviderModelsResponse(w http.ResponseWriter) error
+}
+
+type ListOrganizationProviderModels200JSONResponse ProviderModelList
+
+func (response ListOrganizationProviderModels200JSONResponse) VisitListOrganizationProviderModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationProviderModels400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationProviderModels400ApplicationProblemPlusJSONResponse) VisitListOrganizationProviderModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationProviderModels401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationProviderModels401ApplicationProblemPlusJSONResponse) VisitListOrganizationProviderModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationProviderModels403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationProviderModels403ApplicationProblemPlusJSONResponse) VisitListOrganizationProviderModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationProviderModels404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationProviderModels404ApplicationProblemPlusJSONResponse) VisitListOrganizationProviderModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationProviderModels500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListOrganizationProviderModels500ApplicationProblemPlusJSONResponse) VisitListOrganizationProviderModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationModelProviderRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *ValidateOrganizationModelProviderJSONRequestBody
+}
+
+type ValidateOrganizationModelProviderResponseObject interface {
+	VisitValidateOrganizationModelProviderResponse(w http.ResponseWriter) error
+}
+
+type ValidateOrganizationModelProvider200JSONResponse ValidateModelProviderResponse
+
+func (response ValidateOrganizationModelProvider200JSONResponse) VisitValidateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationModelProvider400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationModelProvider400ApplicationProblemPlusJSONResponse) VisitValidateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationModelProvider401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationModelProvider401ApplicationProblemPlusJSONResponse) VisitValidateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationModelProvider403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationModelProvider403ApplicationProblemPlusJSONResponse) VisitValidateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationModelProvider404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationModelProvider404ApplicationProblemPlusJSONResponse) VisitValidateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationModelProvider500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationModelProvider500ApplicationProblemPlusJSONResponse) VisitValidateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationModelProviderRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	ProviderId     openapi_types.UUID `json:"provider_id"`
+}
+
+type DeleteOrganizationModelProviderResponseObject interface {
+	VisitDeleteOrganizationModelProviderResponse(w http.ResponseWriter) error
+}
+
+type DeleteOrganizationModelProvider204Response struct {
+}
+
+func (response DeleteOrganizationModelProvider204Response) VisitDeleteOrganizationModelProviderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteOrganizationModelProvider400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationModelProvider400ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationModelProvider401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationModelProvider401ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationModelProvider403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationModelProvider403ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationModelProvider404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationModelProvider404ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationModelProvider500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationModelProvider500ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationModelProviderRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	ProviderId     openapi_types.UUID `json:"provider_id"`
+	Body           *UpdateOrganizationModelProviderJSONRequestBody
+}
+
+type UpdateOrganizationModelProviderResponseObject interface {
+	VisitUpdateOrganizationModelProviderResponse(w http.ResponseWriter) error
+}
+
+type UpdateOrganizationModelProvider200JSONResponse ModelProviderResponse
+
+func (response UpdateOrganizationModelProvider200JSONResponse) VisitUpdateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationModelProvider400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationModelProvider400ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationModelProvider401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationModelProvider401ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationModelProvider403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationModelProvider403ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationModelProvider404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationModelProvider404ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationModelProvider409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationModelProvider409ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationModelProvider500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationModelProvider500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetOrganizationTeamOverridePolicyRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 }
@@ -3067,6 +4115,24 @@ type StrictServerInterface interface {
 	// Transfer a removed member's private workspace to the organization
 	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 	TransferOrganizationMemberWorkspace(ctx context.Context, request TransferOrganizationMemberWorkspaceRequestObject) (TransferOrganizationMemberWorkspaceResponseObject, error)
+	// List the organization's model providers
+	// (GET /api/v1/organizations/{organization_id}/settings/model-providers)
+	ListOrganizationModelProviders(ctx context.Context, request ListOrganizationModelProvidersRequestObject) (ListOrganizationModelProvidersResponseObject, error)
+	// Create an organization model provider
+	// (POST /api/v1/organizations/{organization_id}/settings/model-providers)
+	CreateOrganizationModelProvider(ctx context.Context, request CreateOrganizationModelProviderRequestObject) (CreateOrganizationModelProviderResponseObject, error)
+	// List the models of an organization model provider
+	// (POST /api/v1/organizations/{organization_id}/settings/model-providers/models)
+	ListOrganizationProviderModels(ctx context.Context, request ListOrganizationProviderModelsRequestObject) (ListOrganizationProviderModelsResponseObject, error)
+	// Validate an organization model provider configuration
+	// (POST /api/v1/organizations/{organization_id}/settings/model-providers/validate)
+	ValidateOrganizationModelProvider(ctx context.Context, request ValidateOrganizationModelProviderRequestObject) (ValidateOrganizationModelProviderResponseObject, error)
+	// Delete an organization model provider
+	// (DELETE /api/v1/organizations/{organization_id}/settings/model-providers/{provider_id})
+	DeleteOrganizationModelProvider(ctx context.Context, request DeleteOrganizationModelProviderRequestObject) (DeleteOrganizationModelProviderResponseObject, error)
+	// Update an organization model provider
+	// (PATCH /api/v1/organizations/{organization_id}/settings/model-providers/{provider_id})
+	UpdateOrganizationModelProvider(ctx context.Context, request UpdateOrganizationModelProviderRequestObject) (UpdateOrganizationModelProviderResponseObject, error)
 	// Get the team override policy
 	// (GET /api/v1/organizations/{organization_id}/settings/overrides)
 	GetOrganizationTeamOverridePolicy(ctx context.Context, request GetOrganizationTeamOverridePolicyRequestObject) (GetOrganizationTeamOverridePolicyResponseObject, error)
@@ -3417,6 +4483,192 @@ func (sh *strictHandler) TransferOrganizationMemberWorkspace(w http.ResponseWrit
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(TransferOrganizationMemberWorkspaceResponseObject); ok {
 		if err := validResponse.VisitTransferOrganizationMemberWorkspaceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListOrganizationModelProviders operation middleware
+func (sh *strictHandler) ListOrganizationModelProviders(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request ListOrganizationModelProvidersRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListOrganizationModelProviders(ctx, request.(ListOrganizationModelProvidersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrganizationModelProviders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOrganizationModelProvidersResponseObject); ok {
+		if err := validResponse.VisitListOrganizationModelProvidersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateOrganizationModelProvider operation middleware
+func (sh *strictHandler) CreateOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request CreateOrganizationModelProviderRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body CreateOrganizationModelProviderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateOrganizationModelProvider(ctx, request.(CreateOrganizationModelProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateOrganizationModelProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateOrganizationModelProviderResponseObject); ok {
+		if err := validResponse.VisitCreateOrganizationModelProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListOrganizationProviderModels operation middleware
+func (sh *strictHandler) ListOrganizationProviderModels(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request ListOrganizationProviderModelsRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body ListOrganizationProviderModelsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListOrganizationProviderModels(ctx, request.(ListOrganizationProviderModelsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrganizationProviderModels")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOrganizationProviderModelsResponseObject); ok {
+		if err := validResponse.VisitListOrganizationProviderModelsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ValidateOrganizationModelProvider operation middleware
+func (sh *strictHandler) ValidateOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request ValidateOrganizationModelProviderRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body ValidateOrganizationModelProviderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ValidateOrganizationModelProvider(ctx, request.(ValidateOrganizationModelProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ValidateOrganizationModelProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ValidateOrganizationModelProviderResponseObject); ok {
+		if err := validResponse.VisitValidateOrganizationModelProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteOrganizationModelProvider operation middleware
+func (sh *strictHandler) DeleteOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, providerId openapi_types.UUID) {
+	var request DeleteOrganizationModelProviderRequestObject
+
+	request.OrganizationId = organizationId
+	request.ProviderId = providerId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteOrganizationModelProvider(ctx, request.(DeleteOrganizationModelProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteOrganizationModelProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteOrganizationModelProviderResponseObject); ok {
+		if err := validResponse.VisitDeleteOrganizationModelProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOrganizationModelProvider operation middleware
+func (sh *strictHandler) UpdateOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, providerId openapi_types.UUID) {
+	var request UpdateOrganizationModelProviderRequestObject
+
+	request.OrganizationId = organizationId
+	request.ProviderId = providerId
+
+	var body UpdateOrganizationModelProviderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateOrganizationModelProvider(ctx, request.(UpdateOrganizationModelProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOrganizationModelProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOrganizationModelProviderResponseObject); ok {
+		if err := validResponse.VisitUpdateOrganizationModelProviderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

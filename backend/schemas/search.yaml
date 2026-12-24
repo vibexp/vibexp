@@ -149,7 +149,7 @@ SearchAISummaryAvailability:
   properties:
     available:
       type: boolean
-      description: The team has at least one model provider configured
+      description: The team has at least one model provider it can use, its own or its organization's
       example: true
     enabled:
       type: boolean

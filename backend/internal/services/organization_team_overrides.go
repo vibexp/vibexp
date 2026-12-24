@@ -141,22 +141,16 @@ func (s *TeamOverridePolicyService) Update(
 func (s *TeamOverridePolicyService) recordChange(
 	ctx context.Context, userID, organizationID string, previous, next models.TeamOverridePolicy,
 ) {
-	metadata := teamSettingsChangeMetadata(teamSettingsChange{
+	change := teamSettingsChange{
+		ActorID: userID,
 		Surface: organizationSettingsSurfaceTeamOverrides,
 		Action:  teamSettingsActionUpdate,
 		Before:  teamOverrideAuditFields(previous),
 		After:   teamOverrideAuditFields(next),
-	})
+	}
 	s.logger.Info("Team override policy changed", "organization_id", organizationID, "user_id", userID,
-		teamSettingsMetaChangedFields, metadata[teamSettingsMetaChangedFields])
-	audit.SafeRecord(ctx, s.audit, audit.Event{
-		Operation:      models.AuditOpOrganizationSettingsUpdated,
-		Actor:          auditActorID(userID),
-		OrganizationID: organizationID,
-		ResourceType:   models.AuditResourceTypeOrganizationSettings,
-		ResourceName:   organizationSettingsLabelTeamOverrides,
-		Metadata:       metadata,
-	})
+		teamSettingsMetaChangedFields, changedSettingsFields(change.Before, change.After))
+	recordOrganizationSettingsChange(ctx, s.audit, organizationID, organizationSettingsLabelTeamOverrides, change)
 }
 
 // teamOverrideAuditFields is the policy as audit fields: every group by name.

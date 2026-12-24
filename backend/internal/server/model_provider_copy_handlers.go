@@ -90,6 +90,9 @@ func (m *modelProvidersStrictServer) CopyModelProviderFromTeam(
 // writeIfPermissionDenied does for the chi handlers in this domain — otherwise
 // an authorization failure is reported as a generic "copy failed" 500.
 func (m *modelProvidersStrictServer) copyError(teamID string, err error) error {
+	if refused, ok := teamOverrideRefusedError(err); ok {
+		return refused
+	}
 	switch {
 	case errors.Is(err, services.ErrPermissionDenied):
 		return apierrors.NewForbiddenError(modelProviderMsgCopyForbidden)

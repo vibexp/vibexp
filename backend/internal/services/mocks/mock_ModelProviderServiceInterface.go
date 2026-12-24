@@ -371,6 +371,65 @@ func (_c *MockModelProviderServiceInterface_GetModelProvidersByTeamID_Call) RunA
 	return _c
 }
 
+// ListForTeam provides a mock function with given fields: ctx, teamID
+func (_m *MockModelProviderServiceInterface) ListForTeam(ctx context.Context, teamID string) ([]models.ModelProviderResponse, error) {
+	ret := _m.Called(ctx, teamID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListForTeam")
+	}
+
+	var r0 []models.ModelProviderResponse
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) ([]models.ModelProviderResponse, error)); ok {
+		return rf(ctx, teamID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) []models.ModelProviderResponse); ok {
+		r0 = rf(ctx, teamID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.ModelProviderResponse)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, teamID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockModelProviderServiceInterface_ListForTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListForTeam'
+type MockModelProviderServiceInterface_ListForTeam_Call struct {
+	*mock.Call
+}
+
+// ListForTeam is a helper method to define mock.On call
+//   - ctx context.Context
+//   - teamID string
+func (_e *MockModelProviderServiceInterface_Expecter) ListForTeam(ctx interface{}, teamID interface{}) *MockModelProviderServiceInterface_ListForTeam_Call {
+	return &MockModelProviderServiceInterface_ListForTeam_Call{Call: _e.mock.On("ListForTeam", ctx, teamID)}
+}
+
+func (_c *MockModelProviderServiceInterface_ListForTeam_Call) Run(run func(ctx context.Context, teamID string)) *MockModelProviderServiceInterface_ListForTeam_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockModelProviderServiceInterface_ListForTeam_Call) Return(_a0 []models.ModelProviderResponse, _a1 error) *MockModelProviderServiceInterface_ListForTeam_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockModelProviderServiceInterface_ListForTeam_Call) RunAndReturn(run func(context.Context, string) ([]models.ModelProviderResponse, error)) *MockModelProviderServiceInterface_ListForTeam_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListProviderModels provides a mock function with given fields: ctx, teamID, userID, req
 func (_m *MockModelProviderServiceInterface) ListProviderModels(ctx context.Context, teamID string, userID string, req models.ListProviderModelsRequest) (*models.ProviderModelList, error) {
 	ret := _m.Called(ctx, teamID, userID, req)

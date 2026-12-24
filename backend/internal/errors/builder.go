@@ -49,6 +49,15 @@ func NewResourceNotFoundError(resourceType, detail string) *APIError {
 	return NewAPIError(CodeResourceNotFound, GetErrorTitle(CodeResourceNotFound), detail, http.StatusNotFound)
 }
 
+// NewResourceConflictError reports that the resource was changed by someone
+// else at the same time and nothing was stored.
+func NewResourceConflictError(resourceType, detail string) *APIError {
+	if detail == "" {
+		detail = resourceType + " was modified concurrently"
+	}
+	return NewAPIError(CodeResourceConflict, GetErrorTitle(CodeResourceConflict), detail, http.StatusConflict)
+}
+
 // NewResourceExistsError creates a resource already exists error
 func NewResourceExistsError(resourceType, detail string) *APIError {
 	if detail == "" {

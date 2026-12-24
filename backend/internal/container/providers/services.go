@@ -277,12 +277,32 @@ func ProvideEmbeddingProviderService(
 // summary (#1073) is its first consumer, through the services.LLMCompleter
 // binding in wire.go; it has no container accessor of its own.
 func ProvideLLMService(
-	repo repositories.ModelProviderRepository,
+	modelProviders *services.ModelProviderResolver,
 	enc services.EncryptionServiceInterface,
 	cfg *config.Config,
 	logger *slog.Logger,
 ) *services.LLMService {
-	return services.NewLLMService(repo, enc, cfg, logger)
+	return services.NewLLMService(modelProviders, enc, cfg, logger)
+}
+
+// ProvideModelProviderResolver creates the resolver that decides which model
+// providers a team may use, its own or its organization's (#1754).
+func ProvideModelProviderResolver(
+	repo repositories.ModelProviderRepository, overrides services.TeamOverrideChecker,
+) *services.ModelProviderResolver {
+	return services.NewModelProviderResolver(repo, overrides)
+}
+
+// ProvideOrganizationModelProviderService creates the service behind the model
+// providers an organization owns (#1754).
+func ProvideOrganizationModelProviderService(
+	repo repositories.ModelProviderRepository,
+	enc services.EncryptionServiceInterface,
+	cfg *config.Config,
+	authorizer services.OrganizationAuthorizationServiceInterface,
+	recorder audit.Recorder,
+) services.OrganizationModelProviderServiceInterface {
+	return services.NewOrganizationModelProviderService(repo, enc, cfg, authorizer, recorder)
 }
 
 // ProvideModelProviderService creates a new ModelProviderService. Secret
@@ -293,10 +313,11 @@ func ProvideModelProviderService(
 	enc services.EncryptionServiceInterface,
 	cfg *config.Config,
 	authzSvc services.AuthorizationServiceInterface,
+	overrides services.TeamOverrideChecker,
 	audit services.TeamSettingsAuditServiceInterface,
 	recorder audit.Recorder,
 ) services.ModelProviderServiceInterface {
-	return services.NewModelProviderService(repo, enc, cfg, authzSvc, audit,
+	return services.NewModelProviderService(repo, enc, cfg, authzSvc, overrides, audit,
 		services.WithModelProviderAuditRecorder(recorder))
 }
 
@@ -909,7 +930,7 @@ func ProvideInstanceAISummarySettingsService(
 // service (#1071). The instance reader supplies, per request, both the
 // fallback for a team with no stored profile and the instance_defaults reported
 // on every read.
-// The model provider repository is the tenancy check on a submitted
+// The model provider resolver is the tenancy check on a submitted
 // model_provider_id: the column's FK proves existence, not ownership.
 //
 // It returns the CONCRETE type because the service satisfies two interfaces —
@@ -919,7 +940,7 @@ func ProvideInstanceAISummarySettingsService(
 // each is allowed to use rather than sharing one that offers both reads.
 func ProvideTeamAISummarySettingsService(
 	repo repositories.TeamAISummarySettingsRepository,
-	modelProviders repositories.ModelProviderRepository,
+	modelProviders *services.ModelProviderResolver,
 	authzService services.AuthorizationServiceInterface,
 	instance services.InstanceAISummarySettingsReader,
 	logger *slog.Logger,

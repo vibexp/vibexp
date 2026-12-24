@@ -122,7 +122,7 @@ type ListProviderModelsRequest struct {
 	ApiKey  *string `json:"api_key,omitempty"`
 	BaseUrl string  `json:"base_url"`
 
-	// ProviderId A saved provider in this team whose stored API key is used when `api_key` is blank. Ignored when `api_key` is supplied.
+	// ProviderId A saved provider of this team, or of this organization on the organization endpoint, whose stored API key is used when `api_key` is blank. A provider the team inherits is not accepted. Ignored when `api_key` is supplied.
 	ProviderId   *openapi_types.UUID `json:"provider_id,omitempty"`
 	ProviderType string              `json:"provider_type"`
 }
@@ -136,11 +136,14 @@ type ModelProvider struct {
 	IsDefault     bool      `json:"is_default"`
 
 	// Model Chat/completion model this provider requests.
-	Model        string `json:"model"`
-	Name         string `json:"name"`
-	ProviderType string `json:"provider_type"`
+	Model string `json:"model"`
+	Name  string `json:"name"`
 
-	// TeamId Team that owns this provider.
+	// OrganizationId Organization that owns this provider. Absent when a team owns it.
+	OrganizationId *openapi_types.UUID `json:"organization_id,omitempty"`
+	ProviderType   string              `json:"provider_type"`
+
+	// TeamId Team that owns this provider. Absent when an organization owns it.
 	TeamId    *openapi_types.UUID `json:"team_id,omitempty"`
 	UpdatedAt time.Time           `json:"updated_at"`
 	UserId    string              `json:"user_id"`
@@ -156,14 +159,20 @@ type ModelProviderResponse struct {
 	CreatedAt     time.Time `json:"created_at"`
 	HasApiKey     bool      `json:"has_api_key"`
 	Id            string    `json:"id"`
-	IsDefault     bool      `json:"is_default"`
+
+	// Inherited Whether a team sees this provider because its organization owns it. The team can use an inherited provider but not change it, and `base_url` is left out and `configuration` empty. `is_default` then means the organization's default, so a team's list can hold two defaults: its own and the inherited one. Always `false` in the organization's own responses.
+	Inherited bool `json:"inherited"`
+	IsDefault bool `json:"is_default"`
 
 	// Model Chat/completion model this provider requests.
-	Model        string `json:"model"`
-	Name         string `json:"name"`
-	ProviderType string `json:"provider_type"`
+	Model string `json:"model"`
+	Name  string `json:"name"`
 
-	// TeamId Team that owns this provider.
+	// OrganizationId Organization that owns this provider. Absent when a team owns it.
+	OrganizationId *openapi_types.UUID `json:"organization_id,omitempty"`
+	ProviderType   string              `json:"provider_type"`
+
+	// TeamId Team that owns this provider. Absent when an organization owns it.
 	TeamId    *openapi_types.UUID `json:"team_id,omitempty"`
 	UpdatedAt time.Time           `json:"updated_at"`
 	UserId    string              `json:"user_id"`

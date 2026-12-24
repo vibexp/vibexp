@@ -98,6 +98,17 @@ var ErrGitHubAppConfigConflict = errors.New("GitHub App configuration was modifi
 // ErrModelProviderAlreadyExists is returned when trying to create a model provider that already exists
 var ErrModelProviderAlreadyExists = errors.New("model provider already exists")
 
+// ErrModelProviderConflict is returned when a model provider, or the choice of
+// the default one, was changed by someone else at the same time. Nothing was
+// stored; re-read and retry.
+var ErrModelProviderConflict = errors.New("model provider was modified concurrently")
+
+// ErrModelProviderKeyRequired is returned when an organization's provider would
+// send its stored API key to another base_url or provider_type than the one the
+// key was entered for (#1754).
+var ErrModelProviderKeyRequired = errors.New(
+	"api_key is required when base_url or provider_type differs from the stored provider")
+
 // ErrLastModelProviderDelete is returned when trying to delete the last model provider
 var ErrLastModelProviderDelete = errors.New("cannot delete the last model provider")
 
