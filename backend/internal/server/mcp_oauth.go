@@ -289,7 +289,7 @@ func (s *Server) handleMCPAuthorizationServerMetadata(w http.ResponseWriter, r *
 // middleware runs immediately after RequireBearerToken and turns the resolved
 // internal user ID into an authenticated context.
 //
-// It goes through s.authenticateUser like every other auth path, so a suspended
+// It goes through s.authenticateToken, and so s.authenticateUser, like every other auth path, so a suspended
 // account cannot use an unexpired MCP bearer token (#454). Before that it
 // hand-rolled the same three context keys, which made it a silent suspension
 // bypass; the guardrail in middleware_suspension_guardrail_test.go now prevents
@@ -303,8 +303,8 @@ func (s *Server) mcpTokenContextMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		ctx, err := s.authenticateUser(
-			r.Context(), tokenInfo.UserID, authTypeOAuth, nil, nil, mcptoken.IssuedAt(tokenInfo),
+		ctx, err := s.authenticateToken(
+			r.Context(), tokenInfo.UserID, mcptoken.OrganizationID(tokenInfo), mcptoken.IssuedAt(tokenInfo),
 		)
 		if err != nil {
 			s.logSuspendedRejection(r.Context(), "mcpTokenContextMiddleware", authTypeOAuth, tokenInfo.UserID, err)

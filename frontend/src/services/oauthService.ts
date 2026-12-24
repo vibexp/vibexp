@@ -131,17 +131,19 @@ class OAuthService {
    * Submit the user's approve/deny decision. Returns the URL the browser must
    * navigate to so the OAuth client receives the authorization code (approve) or
    * error=access_denied (deny) at its callback. The CSRF token comes from
-   * getConsent and is verified server-side.
+   * getConsent and is verified server-side. organizationId is needed to approve
+   * when the user belongs to several organizations.
    */
   async submitConsent(
     login: string,
     csrf: string,
-    action: OAuthConsentAction
+    action: OAuthConsentAction,
+    organizationId?: string
   ): Promise<OAuthConsentDecisionResponse> {
     return consentRequest<OAuthConsentDecisionResponse>(
       'POST',
       '/oauth/consent',
-      { login, csrf, action }
+      { login, csrf, action, organization_id: organizationId }
     )
   }
 }

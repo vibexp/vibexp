@@ -420,6 +420,7 @@ func newOAuthAuthorizationServer(
 			SigningKeys:   postgres.NewOAuthSigningKeyRepository(db),
 			LoginSessions: postgres.NewOAuthLoginSessionRepository(db),
 			AccessPolicy:  newConsentAccessChecker(c),
+			Organizations: c.OrganizationService(),
 			Logger:        logger,
 			Audit:         c.AuditRecorder(),
 		},

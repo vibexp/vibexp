@@ -158,13 +158,18 @@ func TestIntegrationOrganizationRemoval_EndsAccessAndPassesTeamsOn(t *testing.T)
 	assert.ErrorIs(t, err, repositories.ErrOrganizationMemberNotFound, "a second removal")
 }
 
-// Someone who stays in another organization loses only this one's keys.
+// Someone who stays in another organization loses only this one's keys and
+// OAuth grants.
 func TestIntegrationOrganizationRemoval_KeepsKeysOfOtherOrganizations(t *testing.T) {
 	f := newRemovalFixture(t)
 	second := secondOrganization(t, f.member)
 	for hash, organizationID := range map[string]string{"here": f.orgID, "there": second} {
 		f.exec(t, `INSERT INTO api_keys (user_id, name, key_hash, key_prefix, organization_id) VALUES ($1, 'k', $2, 'p', $3)`,
 			f.member, hash, organizationID)
+		for _, table := range oauthSubjectTables {
+			f.exec(t, `INSERT INTO `+table+` (signature, request_id, client_id, subject, organization_id)
+				VALUES ($2, 'r', 'c', $1, $3)`, f.member, hash+"-"+f.member, organizationID)
+		}
 	}
 
 	removed := f.remove(t)
@@ -175,6 +180,11 @@ func TestIntegrationOrganizationRemoval_KeepsKeysOfOtherOrganizations(t *testing
 	require.NoError(t, err)
 	require.Len(t, keys, 1)
 	assert.Equal(t, second, keys[0].OrganizationID)
+	for _, table := range oauthSubjectTables {
+		assert.Zero(t, f.count(t, `SELECT count(*) FROM `+table+` WHERE subject = $1 AND organization_id = $2`,
+			f.member, f.orgID), table)
+		assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM `+table+` WHERE subject = $1`, f.member), table)
+	}
 }
 
 func TestIntegrationOrganizationRemoval_NewOwnerNeedNotBeInTheTeam(t *testing.T) {
@@ -505,4 +515,41 @@ func TestIntegrationAdminDeleteUser_ConcurrentDemotion(t *testing.T) {
 		wg.Wait()
 		require.Positive(t, f.count(t, `SELECT count(*) FROM organization_members WHERE role = 'owner' AND removed_at IS NULL`))
 	}
+}
+
+// A refresh that has read its grant and stores the next one while the member is
+// being removed must not leave them a grant.
+func TestIntegrationOrganizationRemoval_NoOAuthGrantSlipsIn(t *testing.T) {
+	f := newRemovalFixture(t)
+	secondOrganization(t, f.member)
+	ctx := context.Background()
+	grant := func(signature string) *models.OAuthRequest {
+		return &models.OAuthRequest{
+			Signature: signature, RequestID: "r", ClientID: "c", Subject: f.member, OrganizationID: f.orgID,
+			RequestedAt: time.Now(), FormData: []byte(`{}`), SessionData: []byte(`{}`), Active: true,
+		}
+	}
+	refresh := NewOAuthRefreshTokenRepository(integrationDB)
+	require.NoError(t, refresh.Create(ctx, grant("before-"+f.member)))
+
+	// Hold the removal open after its deletes, and store a grant meanwhile.
+	tx, err := integrationDB.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `UPDATE organization_members SET removed_at = now(), purge_after = now()
+		WHERE organization_id = $1 AND user_id = $2`, f.orgID, f.member)
+	require.NoError(t, err)
+	_, err = tx.ExecContext(ctx, `DELETE FROM oauth_refresh_tokens WHERE subject = $1`, f.member)
+	require.NoError(t, err)
+	stored := make(chan error, 1)
+	go func() { stored <- refresh.Create(ctx, grant("during-"+f.member)) }()
+	select {
+	case err = <-stored:
+		t.Fatalf("the grant did not wait for the removal: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	require.NoError(t, tx.Commit())
+
+	require.ErrorIs(t, <-stored, repositories.ErrOrganizationMemberNotFound)
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM oauth_refresh_tokens WHERE subject = $1`, f.member))
 }

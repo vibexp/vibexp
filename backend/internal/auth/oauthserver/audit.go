@@ -29,8 +29,11 @@ func (s *Service) auditClientRegistered(ctx context.Context, client *models.OAut
 
 // auditConsentDecision records a user granting or denying an MCP client. The
 // consent endpoint is reached through the login session rather than the
-// request's own authentication, so the actor is the session's user.
-func (s *Service) auditConsentDecision(ctx context.Context, ar fosite.AuthorizeRequester, action, userID string) {
+// request's own authentication, so the actor is the session's user. A denial has
+// no organization.
+func (s *Service) auditConsentDecision(
+	ctx context.Context, ar fosite.AuthorizeRequester, action, userID, organizationID string,
+) {
 	op := models.AuditOpAuthMCPConsentDenied
 	if action == consentApprove {
 		op = models.AuditOpAuthMCPConsentGranted
@@ -38,9 +41,10 @@ func (s *Service) auditConsentDecision(ctx context.Context, ar fosite.AuthorizeR
 	clientID := ar.GetClient().GetID()
 	clientName := s.clientDisplayName(ctx, clientID)
 	audit.SafeRecord(ctx, s.audit, audit.Event{
-		Operation:    op,
-		Actor:        &audit.Actor{UserID: &userID},
-		ResourceType: models.AuditResourceTypeOAuthClient, ResourceID: clientID, ResourceName: clientName,
+		Operation:      op,
+		Actor:          &audit.Actor{UserID: &userID},
+		OrganizationID: organizationID,
+		ResourceType:   models.AuditResourceTypeOAuthClient, ResourceID: clientID, ResourceName: clientName,
 		Metadata: map[string]any{
 			"client_id": clientID, "client_name": clientName, "scopes": []string(ar.GetRequestedScopes()),
 		},

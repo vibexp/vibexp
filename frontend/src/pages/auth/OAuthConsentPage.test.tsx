@@ -63,6 +63,7 @@ const buildDetails = (
   client_name: 'Claude Code',
   redirect_host: 'claude.ai',
   scopes: ['mcp'],
+  organizations: [{ id: 'org-1', name: 'Acme' }],
   csrf: 'csrf-token-123',
   ...overrides,
 })
@@ -95,6 +96,9 @@ describe('OAuthConsentPage', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // Radix Select needs these; jsdom has neither.
+    Element.prototype.hasPointerCapture = () => false
+    Element.prototype.scrollIntoView = () => {}
     mockLogin = 'login-abc'
     consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
   })
@@ -118,6 +122,94 @@ describe('OAuthConsentPage', () => {
     expect(mockGetConsent).toHaveBeenCalledWith('login-abc')
     // Already bound — no attach needed.
     expect(mockAttach).not.toHaveBeenCalled()
+  })
+
+  it('asks which organization when the user belongs to several', async () => {
+    const user = userEvent.setup()
+    mockGetConsent.mockResolvedValueOnce(
+      buildDetails({
+        organizations: [
+          { id: 'org-1', name: 'Acme' },
+          { id: 'org-2', name: 'Globex' },
+        ],
+      })
+    )
+    mockSubmitConsent.mockResolvedValueOnce({ redirect_to: 'https://c/cb' })
+    renderPage()
+
+    const approve = await screen.findByRole('button', { name: /approve/i })
+    expect(approve).toBeDisabled()
+    expect(screen.getByRole('button', { name: /deny/i })).toBeEnabled()
+
+    await user.click(screen.getByRole('combobox', { name: 'Organization' }))
+    await user.click(await screen.findByRole('option', { name: 'Globex' }))
+    await user.click(approve)
+
+    expect(mockSubmitConsent).toHaveBeenCalledWith(
+      'login-abc',
+      'csrf-token-123',
+      'approve',
+      'org-2'
+    )
+  })
+
+  it('names the only organization instead of asking', async () => {
+    mockGetConsent.mockResolvedValueOnce(buildDetails())
+    renderPage()
+
+    expect(
+      await screen.findByRole('button', { name: /approve/i })
+    ).toBeEnabled()
+    expect(screen.getByText('Acme')).toBeInTheDocument()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('lets the user choose again when the organization is refused', async () => {
+    const user = userEvent.setup()
+    mockGetConsent
+      .mockResolvedValueOnce(buildDetails())
+      .mockResolvedValueOnce(
+        buildDetails({ organizations: [{ id: 'org-2', name: 'Globex' }] })
+      )
+    mockSubmitConsent
+      .mockRejectedValueOnce(
+        new ApiError({
+          type: 'about:blank',
+          title: 'Bad Request',
+          status: 400,
+          detail: 'HTTP 400 error',
+          code: 'UNKNOWN_ERROR',
+          request_id: '',
+          timestamp: '2026-06-29T00:00:00Z',
+        })
+      )
+      .mockResolvedValueOnce({ redirect_to: 'https://c/cb' })
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: /approve/i }))
+    expect(
+      await screen.findByText(/no longer use this organization/i)
+    ).toBeInTheDocument()
+    expect(screen.getByText('Globex')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /approve/i }))
+    expect(mockSubmitConsent).toHaveBeenLastCalledWith(
+      'login-abc',
+      'csrf-token-123',
+      'approve',
+      'org-2'
+    )
+  })
+
+  it('cannot be approved by a user without an organization', async () => {
+    mockGetConsent.mockResolvedValueOnce(buildDetails({ organizations: [] }))
+    renderPage()
+
+    expect(
+      await screen.findByText(/do not belong to an organization/i)
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /approve/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /deny/i })).toBeEnabled()
   })
 
   it('attaches the session then renders when not yet bound but signed in', async () => {
@@ -205,7 +297,8 @@ describe('OAuthConsentPage', () => {
       expect(mockSubmitConsent).toHaveBeenCalledWith(
         'login-abc',
         'csrf-token-123',
-        'approve'
+        'approve',
+        'org-1'
       )
     })
     expect(mockHardRedirect).toHaveBeenCalledWith(
@@ -229,7 +322,8 @@ describe('OAuthConsentPage', () => {
       expect(mockSubmitConsent).toHaveBeenCalledWith(
         'login-abc',
         'csrf-token-123',
-        'deny'
+        'deny',
+        undefined
       )
     })
     expect(mockHardRedirect).toHaveBeenCalledWith(

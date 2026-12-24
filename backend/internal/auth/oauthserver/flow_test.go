@@ -57,6 +57,8 @@ type harnessOpt func(*harnessOptions)
 type harnessOptions struct {
 	access ConsentAccessChecker
 	audit  audit.Recorder
+	// organizations defaults to membership of org-1 only.
+	organizations OrganizationLister
 }
 
 // withAudit installs an audit recorder (#1514).
@@ -75,6 +77,9 @@ func newTestHarness(t *testing.T, opts ...harnessOpt) *testHarness {
 	var ho harnessOptions
 	for _, opt := range opts {
 		opt(&ho)
+	}
+	if ho.organizations == nil {
+		ho.organizations = memberOf("org-1")
 	}
 	encKey := []byte("0123456789abcdef0123456789abcdef") // 32 bytes
 	clients := newMemClientRepo()
@@ -98,6 +103,7 @@ func newTestHarness(t *testing.T, opts ...harnessOpt) *testHarness {
 			SigningKeys:   newMemSigningKeyRepo(),
 			LoginSessions: newMemLoginSessionRepo(),
 			AccessPolicy:  ho.access,
+			Organizations: ho.organizations,
 			Logger:        slog.New(slog.DiscardHandler),
 			Audit:         ho.audit,
 		},
@@ -471,6 +477,7 @@ func TestMCPVerifierAcceptsASMintedToken(t *testing.T) {
 			SigningKeys:   newMemSigningKeyRepo(),
 			LoginSessions: newMemLoginSessionRepo(),
 			AccessPolicy:  nil, // no allowlist configured: attach-time re-check disabled
+			Organizations: memberOf("org-1"),
 			Logger:        slog.New(slog.DiscardHandler),
 		},
 	)
@@ -506,6 +513,7 @@ func TestMCPVerifierAcceptsASMintedToken(t *testing.T) {
 		httptest.NewRequest(http.MethodGet, "/mcp/v1/common", nil))
 	require.NoError(t, err, "an AS-minted token must pass the MCP resource server's verifier")
 	assert.Equal(t, "user-1", info.UserID, "the MCP call must run as the token's subject user (users.id)")
+	assert.Equal(t, "org-1", mcptoken.OrganizationID(info), "the MCP call must stay in the token's organization")
 }
 
 // --- HTTP + assertion helpers ---

@@ -8,6 +8,7 @@ import (
 	"github.com/ory/fosite"
 	"github.com/ory/fosite/compose"
 
+	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services/audit"
 )
@@ -56,6 +57,12 @@ type ConsentAccessChecker interface {
 	AllowUser(ctx context.Context, userID string) (bool, error)
 }
 
+// OrganizationLister lists the organizations a connection can be approved for:
+// those the user is a member of.
+type OrganizationLister interface {
+	ListForUser(ctx context.Context, userID string) ([]models.UserOrganization, error)
+}
+
 // Service is the embedded OAuth 2.1 Authorization Server.
 type Service struct {
 	provider      fosite.OAuth2Provider
@@ -64,6 +71,7 @@ type Service struct {
 	clients       repositories.OAuthClientRepository
 	loginSessions repositories.OAuthLoginSessionRepository
 	access        ConsentAccessChecker
+	organizations OrganizationLister
 	cfg           Config
 	consentMACKey []byte
 	logger        *slog.Logger
@@ -83,7 +91,9 @@ type Dependencies struct {
 	// AccessPolicy re-checks the access allowlist at consent-attach; leave nil to
 	// disable the re-check (an unconfigured allowlist is open access anyway).
 	AccessPolicy ConsentAccessChecker
-	Logger       *slog.Logger
+	// Organizations is what the user chooses from when approving a connection.
+	Organizations OrganizationLister
+	Logger        *slog.Logger
 	// Audit records client registrations and consent decisions (#1514); nil
 	// records nothing.
 	Audit audit.Recorder
@@ -103,6 +113,7 @@ func NewService(cfg Config, encKey []byte, deps Dependencies) *Service {
 		clients:       deps.Clients,
 		loginSessions: deps.LoginSessions,
 		access:        deps.AccessPolicy,
+		organizations: deps.Organizations,
 		cfg:           cfg,
 		consentMACKey: deriveSecret(encKey, consentMACTag),
 		logger:        deps.Logger,

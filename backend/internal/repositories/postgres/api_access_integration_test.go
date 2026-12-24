@@ -42,7 +42,8 @@ func seedAPIAccess(t *testing.T, userID, clientID string) {
 	require.NoError(t, err)
 	for _, table := range oauthSubjectTables {
 		_, err = integrationDB.ExecContext(ctx, // #nosec G202 -- test-only, fixed identifiers
-			"INSERT INTO "+table+" (signature, request_id, client_id, subject) VALUES ($1, $2, $3, $4)",
+			"INSERT INTO "+table+` (signature, request_id, client_id, subject, organization_id)
+				VALUES ($1, $2, $3, $4, (SELECT id FROM organizations WHERE is_default))`,
 			uuid.New().String(), uuid.New().String(), clientID, userID)
 		require.NoError(t, err, table)
 	}

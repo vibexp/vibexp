@@ -51,23 +51,42 @@ func NewOAuthPKCERepository(db *database.DB) repositories.OAuthRequestRepository
 	return &oauthRequestRepository{db: db, table: oauthPKCESessionsTable}
 }
 
-// Create persists a request session.
+// Create persists a request session of a member of its organization, and returns
+// ErrOrganizationMemberNotFound for anyone else. It locks the membership, so a
+// member being removed at the same moment either has this grant deleted too or
+// does not get it.
 func (r *oauthRequestRepository) Create(ctx context.Context, req *models.OAuthRequest) error {
 	// #nosec G201 -- r.table is an internal constant (one of the oauth*Table values), not user input.
 	query := fmt.Sprintf(`
+		WITH member AS (
+			SELECT organization_id FROM organization_members
+			WHERE organization_id = $14 AND user_id = $15 AND removed_at IS NULL
+			FOR SHARE
+		)
 		INSERT INTO %s
 			(signature, request_id, client_id, subject, requested_scope, granted_scope,
-			 requested_audience, granted_audience, requested_at, form_data, session_data, active, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`, r.table)
+			 requested_audience, granted_audience, requested_at, form_data, session_data, active, expires_at,
+			 organization_id)
+		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, organization_id FROM member`, r.table)
 
-	_, err := r.db.ExecContext(ctx, query,
+	// The user id is passed twice: subject is text, organization_members.user_id is
+	// a uuid, and a placeholder can have only one type.
+	result, err := r.db.ExecContext(ctx, query,
 		req.Signature, req.RequestID, req.ClientID, req.Subject,
 		pq.Array(nonNilArray(req.RequestedScope)), pq.Array(nonNilArray(req.GrantedScope)),
 		pq.Array(nonNilArray(req.RequestedAudience)), pq.Array(nonNilArray(req.GrantedAudience)),
 		req.RequestedAt, req.FormData, req.SessionData, req.Active, nullableTime(req.ExpiresAt),
+		req.OrganizationID, req.Subject,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create oauth request in %s: %w", r.table, err)
+	}
+	created, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to read affected rows creating an oauth request in %s: %w", r.table, err)
+	}
+	if created == 0 {
+		return fmt.Errorf("failed to create oauth request in %s: %w", r.table, repositories.ErrOrganizationMemberNotFound)
 	}
 	return nil
 }
@@ -112,7 +131,8 @@ func (r *oauthRequestRepository) Get(ctx context.Context, signature string) (*mo
 	// #nosec G201 -- r.table is an internal constant, not user input.
 	query := fmt.Sprintf(`
 		SELECT signature, request_id, client_id, subject, requested_scope, granted_scope,
-		       requested_audience, granted_audience, requested_at, form_data, session_data, active
+		       requested_audience, granted_audience, requested_at, form_data, session_data, active,
+		       organization_id
 		FROM %s WHERE signature = $1`, r.table)
 
 	var req models.OAuthRequest
@@ -121,6 +141,7 @@ func (r *oauthRequestRepository) Get(ctx context.Context, signature string) (*mo
 		pq.Array(&req.RequestedScope), pq.Array(&req.GrantedScope),
 		pq.Array(&req.RequestedAudience), pq.Array(&req.GrantedAudience),
 		&req.RequestedAt, &req.FormData, &req.SessionData, &req.Active,
+		&req.OrganizationID,
 	)
 	if err != nil {
 		return nil, mapNoRows(fmt.Errorf("failed to get oauth request from %s: %w", r.table, err),

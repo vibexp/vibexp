@@ -277,7 +277,7 @@ func (s *Server) authenticateWithOAuthJWT(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	ctx, err := s.authenticateUser(r.Context(), info.UserID, authTypeOAuth, nil, nil, info.IssuedAt)
+	ctx, err := s.authenticateToken(r.Context(), info.UserID, info.OrganizationID, info.IssuedAt)
 	if err != nil {
 		s.logSuspendedRejection(r.Context(), "authenticateWithOAuthJWT", authTypeOAuth, info.UserID, err)
 		s.writeSuspensionAuthError(w, r, err)
@@ -501,7 +501,7 @@ func (s *Server) optionalSessionContext(r *http.Request) (context.Context, bool)
 func (s *Server) optionalOAuthJWTContext(r *http.Request, token string) (context.Context, bool) {
 	info, err := s.apiTokenVerifier.Verify(r.Context(), token)
 	if err == nil {
-		ctx, authErr := s.authenticateUser(r.Context(), info.UserID, authTypeOAuth, nil, nil, info.IssuedAt)
+		ctx, authErr := s.authenticateToken(r.Context(), info.UserID, info.OrganizationID, info.IssuedAt)
 		if authErr != nil {
 			s.logSuspendedRejection(r.Context(), "optionalAuthMiddleware", authTypeOAuth, info.UserID, authErr)
 			return nil, false
