@@ -255,8 +255,8 @@ func (r *EmbeddingSwitchRepository) Complete(
 			return err
 		}
 		// Before the switch, like a deletion of the team does, so that the two
-		// cannot deadlock.
-		if _, err = tx.ExecContext(ctx, `SELECT 1 FROM teams WHERE id = $1 FOR UPDATE`, claimed.TeamID); err != nil {
+		// cannot deadlock. New content of the team is not held up by this lock.
+		if _, err = tx.ExecContext(ctx, `SELECT 1 FROM teams WHERE id = $1 FOR NO KEY UPDATE`, claimed.TeamID); err != nil {
 			return fmt.Errorf("failed to lock the team to switch: %w", err)
 		}
 		result, err := tx.ExecContext(ctx, `

@@ -86,7 +86,7 @@ func (q *fakeQueue) Claim(
 	return out, nil
 }
 
-func (q *fakeQueue) Extend(context.Context, string, string, time.Duration) (bool, error) {
+func (q *fakeQueue) Extend(context.Context, string, string, int, time.Duration) (bool, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.extended++

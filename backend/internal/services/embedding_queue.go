@@ -317,7 +317,7 @@ func (d *EmbeddingDispatcher) embedWithCurrentProviders(
 // deadline of its own. False means that newer text was enqueued, and its job
 // does the rest.
 func (d *EmbeddingDispatcher) extendJob(job *models.EmbeddingJob) bool {
-	held, err := d.queue.Extend(context.Background(), job.ID, d.workerID, d.queueCfg.LeaseDuration)
+	held, err := d.queue.Extend(context.Background(), job.ID, d.workerID, job.Attempts, d.queueCfg.LeaseDuration)
 	if err != nil {
 		d.jobLogger(job).With("error", fmt.Sprintf("%+v", err)).Warn("Failed to extend the lease of an embedding job")
 		return true

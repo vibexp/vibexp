@@ -137,12 +137,13 @@ func (r *EmbeddingJobRepository) Claim(
 
 // Extend implements repositories.EmbeddingJobRepository.
 func (r *EmbeddingJobRepository) Extend(
-	ctx context.Context, id, workerID string, lease time.Duration,
+	ctx context.Context, id, workerID string, attempts int, lease time.Duration,
 ) (bool, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE embedding_jobs
 		SET lease_expires_at = now() + make_interval(secs => $3)
-		WHERE id = $1 AND state = 'claimed' AND claimed_by = $2`, id, workerID, lease.Seconds())
+		WHERE id = $1 AND state = 'claimed' AND claimed_by = $2 AND attempts = $4`,
+		id, workerID, lease.Seconds(), attempts)
 	if err != nil {
 		return false, fmt.Errorf("failed to extend embedding job: %w", err)
 	}

@@ -3869,9 +3869,11 @@ type InstanceSettingsAuditRepository interface {
 // rather than a boot-time sweep, and attempts is incremented at claim time so a
 // job whose worker keeps dying is still bounded.
 type EmbeddingJobRepository interface {
-	// Extend renews the lease of a claimed job. It returns false when workerID no
-	// longer holds it, for example because newer text was enqueued.
-	Extend(ctx context.Context, id, workerID string, lease time.Duration) (bool, error)
+	// Extend renews the lease of a claimed job. It returns false when the claim is
+	// over, for example because newer text was enqueued. attempts is the job's
+	// count from that claim: it tells the claim from a later one by the same
+	// worker.
+	Extend(ctx context.Context, id, workerID string, attempts int, lease time.Duration) (bool, error)
 	// Enqueue durably records one unit of embedding work and returns the stored
 	// row. A re-enqueue of an entity that already has an OUTSTANDING job
 	// (pending or claimed) coalesces onto that row and refreshes its payload,

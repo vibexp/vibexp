@@ -249,9 +249,9 @@ func (_c *MockEmbeddingJobRepository_Enqueue_Call) RunAndReturn(run func(context
 	return _c
 }
 
-// Extend provides a mock function with given fields: ctx, id, workerID, lease
-func (_m *MockEmbeddingJobRepository) Extend(ctx context.Context, id string, workerID string, lease time.Duration) (bool, error) {
-	ret := _m.Called(ctx, id, workerID, lease)
+// Extend provides a mock function with given fields: ctx, id, workerID, attempts, lease
+func (_m *MockEmbeddingJobRepository) Extend(ctx context.Context, id string, workerID string, attempts int, lease time.Duration) (bool, error) {
+	ret := _m.Called(ctx, id, workerID, attempts, lease)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Extend")
@@ -259,17 +259,17 @@ func (_m *MockEmbeddingJobRepository) Extend(ctx context.Context, id string, wor
 
 	var r0 bool
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, time.Duration) (bool, error)); ok {
-		return rf(ctx, id, workerID, lease)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, time.Duration) (bool, error)); ok {
+		return rf(ctx, id, workerID, attempts, lease)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, time.Duration) bool); ok {
-		r0 = rf(ctx, id, workerID, lease)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, time.Duration) bool); ok {
+		r0 = rf(ctx, id, workerID, attempts, lease)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, time.Duration) error); ok {
-		r1 = rf(ctx, id, workerID, lease)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, int, time.Duration) error); ok {
+		r1 = rf(ctx, id, workerID, attempts, lease)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -286,14 +286,15 @@ type MockEmbeddingJobRepository_Extend_Call struct {
 //   - ctx context.Context
 //   - id string
 //   - workerID string
+//   - attempts int
 //   - lease time.Duration
-func (_e *MockEmbeddingJobRepository_Expecter) Extend(ctx interface{}, id interface{}, workerID interface{}, lease interface{}) *MockEmbeddingJobRepository_Extend_Call {
-	return &MockEmbeddingJobRepository_Extend_Call{Call: _e.mock.On("Extend", ctx, id, workerID, lease)}
+func (_e *MockEmbeddingJobRepository_Expecter) Extend(ctx interface{}, id interface{}, workerID interface{}, attempts interface{}, lease interface{}) *MockEmbeddingJobRepository_Extend_Call {
+	return &MockEmbeddingJobRepository_Extend_Call{Call: _e.mock.On("Extend", ctx, id, workerID, attempts, lease)}
 }
 
-func (_c *MockEmbeddingJobRepository_Extend_Call) Run(run func(ctx context.Context, id string, workerID string, lease time.Duration)) *MockEmbeddingJobRepository_Extend_Call {
+func (_c *MockEmbeddingJobRepository_Extend_Call) Run(run func(ctx context.Context, id string, workerID string, attempts int, lease time.Duration)) *MockEmbeddingJobRepository_Extend_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(time.Duration))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(int), args[4].(time.Duration))
 	})
 	return _c
 }
@@ -303,7 +304,7 @@ func (_c *MockEmbeddingJobRepository_Extend_Call) Return(_a0 bool, _a1 error) *M
 	return _c
 }
 
-func (_c *MockEmbeddingJobRepository_Extend_Call) RunAndReturn(run func(context.Context, string, string, time.Duration) (bool, error)) *MockEmbeddingJobRepository_Extend_Call {
+func (_c *MockEmbeddingJobRepository_Extend_Call) RunAndReturn(run func(context.Context, string, string, int, time.Duration) (bool, error)) *MockEmbeddingJobRepository_Extend_Call {
 	_c.Call.Return(run)
 	return _c
 }

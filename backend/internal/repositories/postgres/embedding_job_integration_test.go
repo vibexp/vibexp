@@ -443,15 +443,23 @@ func TestIntegrationEmbeddingJob_ExtendHoldsTheClaim(t *testing.T) {
 	require.Len(t, claimed, 1)
 	expireLease(t, job.ID)
 
-	held, err := repo.Extend(ctx, job.ID, "worker-a", time.Minute)
+	held, err := repo.Extend(ctx, job.ID, "worker-a", claimed[0].Attempts, time.Minute)
 	require.NoError(t, err)
 	assert.True(t, held)
-	claimed, err = repo.Claim(ctx, "worker-b", 1, time.Minute, 5)
+	none, err := repo.Claim(ctx, "worker-b", 1, time.Minute, 5)
 	require.NoError(t, err)
-	assert.Empty(t, claimed)
+	assert.Empty(t, none)
 
+	lost := func(why string) {
+		held, err := repo.Extend(ctx, job.ID, "worker-a", claimed[0].Attempts, time.Minute)
+		require.NoError(t, err)
+		assert.False(t, held, why)
+	}
 	enqueueEmbeddingJob(t, repo, newEmbeddingJob("memory", "m1", "newer"))
-	held, err = repo.Extend(ctx, job.ID, "worker-a", time.Minute)
+	lost("newer text takes the job away")
+	again, err := repo.Claim(ctx, "worker-a", 1, time.Minute, 5)
 	require.NoError(t, err)
-	assert.False(t, held, "newer text takes the job away")
+	require.Len(t, again, 1)
+	require.NotEqual(t, claimed[0].Attempts, again[0].Attempts)
+	lost("also when the same worker claims it again")
 }

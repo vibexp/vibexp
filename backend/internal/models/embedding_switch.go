@@ -69,9 +69,10 @@ func (t *EmbeddingSwitchTeam) InProgress() bool {
 }
 
 // Startable reports whether a start of all teams includes this one. Items that
-// were skipped would only be skipped again.
+// were skipped would only be skipped again, unless the whole switch failed.
 func (t *EmbeddingSwitchTeam) Startable() bool {
-	return !t.InProgress() && (!t.Switched || t.Missing > t.Counts.Skipped)
+	failed := t.Status != nil && *t.Status == EmbeddingSwitchFailed
+	return t.StartableByName() && (!t.Switched || failed || t.Missing > t.Counts.Skipped)
 }
 
 // StartableByName reports whether a start that names the team does something: it
