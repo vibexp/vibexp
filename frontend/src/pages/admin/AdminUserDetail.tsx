@@ -272,7 +272,8 @@ export function AdminUserDetail() {
               className="text-muted-foreground text-sm"
               data-testid="user-retired-note"
             >
-              This account was retired and can no longer be changed.
+              This account was retired: it can no longer be suspended,
+              reactivated or sent links.
             </p>
           )}
           {signInNote && (

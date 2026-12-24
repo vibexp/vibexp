@@ -277,7 +277,11 @@ func TestAdminAccount_IssueSetupLink(t *testing.T) {
 			delivery: AdminLinkByEmail, want: ErrAdminAccountSuspended,
 		},
 		"a retired account": {
-			arrange:  func(f *adminSetupFixture) { f.status = models.UserStatusDeleted },
+			// As the repository reports it: never pending setup (#1831).
+			arrange: func(f *adminSetupFixture) {
+				f.status = models.UserStatusDeleted
+				f.signIn = models.AdminUserSignIn{Methods: []string{}}
+			},
 			delivery: AdminLinkByCopy, want: ErrAdminAccountSuspended,
 		},
 	}

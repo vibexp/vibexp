@@ -1750,7 +1750,8 @@ type BackofficeRepository interface {
 type AdminUserFilters struct {
 	Search *string
 	// PendingSetup, when set, keeps only accounts with (true) or without
-	// (false) a way to sign in yet (#1436).
+	// (false) a way to sign in yet (#1436). A retired (deleted) account is
+	// never pending, so false includes it (#1831).
 	PendingSetup *bool
 	IDPProvider  *string
 	Status       *string

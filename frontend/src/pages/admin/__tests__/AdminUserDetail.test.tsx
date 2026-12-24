@@ -737,7 +737,7 @@ describe('a retired account (#1831)', () => {
     renderDetail()
 
     expect(await screen.findByTestId('user-retired-note')).toHaveTextContent(
-      'This account was retired and can no longer be changed.'
+      'This account was retired: it can no longer be suspended, reactivated or sent links.'
     )
     expect(screen.queryByRole('button', { name: /Suspend/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Reactivate/ })).toBeNull()
