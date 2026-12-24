@@ -3,7 +3,8 @@ import { defineConfig, devices } from '@playwright/test'
 /*
  * Journeys that change INSTANCE-WIDE state (#1567): the admin settings every
  * team and every sign-in reads (auth allowlist and providers, the email
- * provider, the audit-log retention, the search defaults, the site info).
+ * provider, the audit-log retention, the search defaults, the site info), and
+ * the settings of the default organization, which every team inherits.
  * They run in their own project, one at a time, so no other spec runs while
  * the instance is reconfigured under it; in CI they get a stack of their own.
  * A journey that writes /admin/settings belongs here (the password journeys
@@ -16,6 +17,7 @@ const INSTANCE_JOURNEYS = [
   '**/journeys/audit-log.journey.spec.ts',
   '**/journeys/instance-settings.journey.spec.ts',
   '**/journeys/organization-membership.journey.spec.ts',
+  '**/journeys/organization-settings.journey.spec.ts',
   '**/journeys/site-info.journey.spec.ts',
   '**/journeys/sso-role-mapping.journey.spec.ts',
 ]

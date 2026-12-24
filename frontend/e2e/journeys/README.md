@@ -12,7 +12,7 @@ e2e/journeys/
 ├── upgrade-subscription.journey.spec.ts     # Full Stripe lifecycle (gated)
 ├── team-collaboration.journey.spec.ts       # Team collaboration workflow
 ├── resource-freshness.journey.spec.ts       # Freshness loop (gated on the docker stack)
-├── cross-team-settings-copy.journey.spec.ts # Copying settings between two teams
+├── cross-team-settings-copy.journey.spec.ts # Copying artifact types between two teams
 ├── ai-summary.journey.spec.ts               # AI Summary on search (gated on the docker stack)
 ├── admin-panel-v3.journey.spec.ts           # Admin filters, presets, CSV export, detail pages
 ├── admin-email-settings.journey.spec.ts     # Admin → Settings → Email against the stack's Mailpit
@@ -24,6 +24,7 @@ e2e/journeys/
 ├── audit-log.journey.spec.ts                # Admin → Audit: a user's events, filters, drawer, CSV export
 ├── sso-role-mapping.journey.spec.ts         # Provider sign-in through the stack's fake OIDC issuer: role mapping, re-check
 ├── organization-membership.journey.spec.ts  # Org admin: create a team, invite with a team, remove and restore
+├── organization-settings.journey.spec.ts    # Org providers and statuses reach a team: switch-over, semantic search, AI summary
 ├── password-*.journey.spec.ts               # Password sign-in journeys (#1444), their own project, see below
 └── README.md                                # This file
 ```
@@ -257,25 +258,16 @@ code and are covered by the unit and integration tests of #1265–#1270.
 ## Cross-team settings copy (`cross-team-settings-copy.journey.spec.ts`)
 
 The ship gate for epic #827: one owner, two teams, the custom artifact types
-copied through their settings-page dialog, and a model provider copied through
-its deprecated API operation (the page offers that copy no longer, #1762).
+copied through their settings-page dialog. The type slug the destination already
+owns is skipped, not failed, and Settings › Audit lists the copy with the actor
+and the source team, which spans several services, a migration and a page.
 
-Two of its assertions are the reason this is an e2e at all:
+Providers are not copied between teams any more: they belong to the
+organization (#1755, #1762). The deprecated API operation for model providers is
+covered by the backend tests, including that no response carries the key.
 
-- **The credential never leaves the server.** Every `/api/v1/` response body the
-  run observes is recorded — the browser's via a context `response` listener,
-  and the spec's own `page.request` calls explicitly, since those bypass the
-  page's network stack and would otherwise sit outside the search — and the
-  seeded key is searched for across all of them. That is a claim about a whole
-  session, not about one handler, so no unit test can make it. It is paired with
-  a check that the recorder saw a substantial amount of traffic, including a
-  payload carrying `has_api_key`; without that a run recording nothing would
-  pass just as happily.
-- **The audit trail records the copy**, with the actor and the source team, which
-  spans several services, a migration and a page.
-
-It is deterministic without controlling time: the destination team starts empty,
-and the type-slug collision is seeded before the copy rather than discovered.
+It is deterministic without controlling time: the type-slug collision is seeded
+before the copy rather than discovered.
 
 Names that a locator matches on are scoped per **attempt**, not per file:
 `describe.serial` re-runs `beforeAll` on a retry, and a file-scoped team name
@@ -434,6 +426,40 @@ through `inviteToTeam` (`e2e/helpers/organization.ts`): an organization
 invitation with the team assigned, replacing the deprecated team invitation
 endpoint (`sendTeamInvitations`, #1742). The accept paths after it are
 unchanged.
+
+## Organization settings (`organization-settings.journey.spec.ts`)
+
+The ship gate for epic #1727: what an organization sets reaches its teams. An
+organization **admin** and the **owner** of a team, who is a plain organization
+member. The team has two documents and no provider.
+
+| Test                 | What it proves                                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| without providers    | Searching "car" finds the document, "automobile" finds nothing (keyword search), and the owner sees the hint to configure a model provider |
+| add the providers    | The admin adds a model and an embedding provider on the organization's pages; the first model provider becomes the default                 |
+| switch-over          | The team is "Not switched" and keeps keyword search until the admin switches it; the page follows the switch to "Switched", 2 of 2         |
+| semantic, AI summary | "automobile" now finds the car document first, and the organization's model summarises it; the team has no provider of its own             |
+| organization status  | A status created for the organization is selectable on the team's artifact, and its badge shows the name                                   |
+
+**Telling semantic from keyword search.** The stack's `llm-test-provider`
+answers `/v1/embeddings` with vectors computed from the words, and embeds
+"automobile" as "car". Keyword search knows no synonyms, so that match can only
+come from embeddings.
+
+**Isolation.** All specs share the default organization, and its settings reach
+every team at once, so this is an instance journey (one at a time, after the
+parallel projects). It switches only its own team. `afterAll` removes the
+providers and the status and restores the override policy, pass or fail, reads
+everything again, and checks that the team is back on keyword search. After a
+killed run, the next one first removes what is left, recognised by the name
+prefix "Org journey". Providers it did not create make it stop before it changes
+anything, because their keys cannot be read back.
+
+**Running it alone** against a running stack:
+`npx playwright test --project=instance-journeys --no-deps e2e/journeys/organization-settings.journey.spec.ts`.
+
+**Not covered:** the other inherited groups (search ranking, email, freshness,
+GitHub App) and "Switch all"; their own tests cover them.
 
 ## Admin panel v3 (`admin-panel-v3.journey.spec.ts`)
 
