@@ -10,11 +10,11 @@ import (
 )
 
 const (
-	migrationOrgEmbeddingBefore = 34
-	migrationOrgEmbeddingAfter  = 35
+	migrationOrgEmbeddingBefore = 29
+	migrationOrgEmbeddingAfter  = 30
 )
 
-func TestMigration035_OrganizationEmbeddingProvider(t *testing.T) {
+func TestMigration030_OrganizationEmbeddingProvider(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)

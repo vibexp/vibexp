@@ -254,8 +254,8 @@ func TestIntegrationOrganizationFreshness_WriteDuringTeamDelete(t *testing.T) {
 // The migration that adds the two tables and the one before it. Update both
 // when it is renumbered.
 const (
-	migrationOrganizationFreshness         = 39
-	migrationOrganizationFreshnessPrevious = 38
+	migrationOrganizationFreshness         = 30
+	migrationOrganizationFreshnessPrevious = 29
 )
 
 func TestMigration_OrganizationFreshnessRoundTrip(t *testing.T) {

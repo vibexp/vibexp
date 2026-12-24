@@ -104,8 +104,8 @@ func TestIntegrationOrganizationAISummarySettings(t *testing.T) {
 // The migration that adds the two tables and the one before it. Update both
 // when it is renumbered.
 const (
-	migrationOrganizationProfiles         = 36
-	migrationOrganizationProfilesPrevious = 35
+	migrationOrganizationProfiles         = 30
+	migrationOrganizationProfilesPrevious = 29
 )
 
 // Up, down and up again: the tables hold nothing another migration reads.

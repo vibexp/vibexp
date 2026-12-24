@@ -1,2 +1,0 @@
-DROP TABLE organization_freshness_rules;
-DROP TABLE organization_freshness_settings;

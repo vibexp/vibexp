@@ -1,2 +1,0 @@
-DROP TABLE organization_ai_summary_settings;
-DROP TABLE organization_search_settings;
