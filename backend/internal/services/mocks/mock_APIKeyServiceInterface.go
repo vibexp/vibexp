@@ -70,9 +70,9 @@ func (_c *MockAPIKeyServiceInterface_DeleteAPIKey_Call) RunAndReturn(run func(co
 	return _c
 }
 
-// GenerateAPIKey provides a mock function with given fields: ctx, userID, name, integrationCodes
-func (_m *MockAPIKeyServiceInterface) GenerateAPIKey(ctx context.Context, userID string, name string, integrationCodes []string) (*models.APIKey, string, error) {
-	ret := _m.Called(ctx, userID, name, integrationCodes)
+// GenerateAPIKey provides a mock function with given fields: ctx, userID, organizationID, name, integrationCodes
+func (_m *MockAPIKeyServiceInterface) GenerateAPIKey(ctx context.Context, userID string, organizationID string, name string, integrationCodes []string) (*models.APIKey, string, error) {
+	ret := _m.Called(ctx, userID, organizationID, name, integrationCodes)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GenerateAPIKey")
@@ -81,25 +81,25 @@ func (_m *MockAPIKeyServiceInterface) GenerateAPIKey(ctx context.Context, userID
 	var r0 *models.APIKey
 	var r1 string
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, []string) (*models.APIKey, string, error)); ok {
-		return rf(ctx, userID, name, integrationCodes)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, []string) (*models.APIKey, string, error)); ok {
+		return rf(ctx, userID, organizationID, name, integrationCodes)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, []string) *models.APIKey); ok {
-		r0 = rf(ctx, userID, name, integrationCodes)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, []string) *models.APIKey); ok {
+		r0 = rf(ctx, userID, organizationID, name, integrationCodes)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.APIKey)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, []string) string); ok {
-		r1 = rf(ctx, userID, name, integrationCodes)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string, []string) string); ok {
+		r1 = rf(ctx, userID, organizationID, name, integrationCodes)
 	} else {
 		r1 = ret.Get(1).(string)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, string, string, []string) error); ok {
-		r2 = rf(ctx, userID, name, integrationCodes)
+	if rf, ok := ret.Get(2).(func(context.Context, string, string, string, []string) error); ok {
+		r2 = rf(ctx, userID, organizationID, name, integrationCodes)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -115,15 +115,16 @@ type MockAPIKeyServiceInterface_GenerateAPIKey_Call struct {
 // GenerateAPIKey is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
+//   - organizationID string
 //   - name string
 //   - integrationCodes []string
-func (_e *MockAPIKeyServiceInterface_Expecter) GenerateAPIKey(ctx interface{}, userID interface{}, name interface{}, integrationCodes interface{}) *MockAPIKeyServiceInterface_GenerateAPIKey_Call {
-	return &MockAPIKeyServiceInterface_GenerateAPIKey_Call{Call: _e.mock.On("GenerateAPIKey", ctx, userID, name, integrationCodes)}
+func (_e *MockAPIKeyServiceInterface_Expecter) GenerateAPIKey(ctx interface{}, userID interface{}, organizationID interface{}, name interface{}, integrationCodes interface{}) *MockAPIKeyServiceInterface_GenerateAPIKey_Call {
+	return &MockAPIKeyServiceInterface_GenerateAPIKey_Call{Call: _e.mock.On("GenerateAPIKey", ctx, userID, organizationID, name, integrationCodes)}
 }
 
-func (_c *MockAPIKeyServiceInterface_GenerateAPIKey_Call) Run(run func(ctx context.Context, userID string, name string, integrationCodes []string)) *MockAPIKeyServiceInterface_GenerateAPIKey_Call {
+func (_c *MockAPIKeyServiceInterface_GenerateAPIKey_Call) Run(run func(ctx context.Context, userID string, organizationID string, name string, integrationCodes []string)) *MockAPIKeyServiceInterface_GenerateAPIKey_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].([]string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].([]string))
 	})
 	return _c
 }
@@ -133,14 +134,14 @@ func (_c *MockAPIKeyServiceInterface_GenerateAPIKey_Call) Return(_a0 *models.API
 	return _c
 }
 
-func (_c *MockAPIKeyServiceInterface_GenerateAPIKey_Call) RunAndReturn(run func(context.Context, string, string, []string) (*models.APIKey, string, error)) *MockAPIKeyServiceInterface_GenerateAPIKey_Call {
+func (_c *MockAPIKeyServiceInterface_GenerateAPIKey_Call) RunAndReturn(run func(context.Context, string, string, string, []string) (*models.APIKey, string, error)) *MockAPIKeyServiceInterface_GenerateAPIKey_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// GenerateAPIKeyLegacy provides a mock function with given fields: ctx, userID, name, usageType
-func (_m *MockAPIKeyServiceInterface) GenerateAPIKeyLegacy(ctx context.Context, userID string, name string, usageType string) (*models.APIKey, string, error) {
-	ret := _m.Called(ctx, userID, name, usageType)
+// GenerateAPIKeyLegacy provides a mock function with given fields: ctx, userID, organizationID, name, usageType
+func (_m *MockAPIKeyServiceInterface) GenerateAPIKeyLegacy(ctx context.Context, userID string, organizationID string, name string, usageType string) (*models.APIKey, string, error) {
+	ret := _m.Called(ctx, userID, organizationID, name, usageType)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GenerateAPIKeyLegacy")
@@ -149,25 +150,25 @@ func (_m *MockAPIKeyServiceInterface) GenerateAPIKeyLegacy(ctx context.Context, 
 	var r0 *models.APIKey
 	var r1 string
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) (*models.APIKey, string, error)); ok {
-		return rf(ctx, userID, name, usageType)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, string) (*models.APIKey, string, error)); ok {
+		return rf(ctx, userID, organizationID, name, usageType)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) *models.APIKey); ok {
-		r0 = rf(ctx, userID, name, usageType)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, string) *models.APIKey); ok {
+		r0 = rf(ctx, userID, organizationID, name, usageType)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.APIKey)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, string) string); ok {
-		r1 = rf(ctx, userID, name, usageType)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string, string) string); ok {
+		r1 = rf(ctx, userID, organizationID, name, usageType)
 	} else {
 		r1 = ret.Get(1).(string)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, string, string, string) error); ok {
-		r2 = rf(ctx, userID, name, usageType)
+	if rf, ok := ret.Get(2).(func(context.Context, string, string, string, string) error); ok {
+		r2 = rf(ctx, userID, organizationID, name, usageType)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -183,15 +184,16 @@ type MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call struct {
 // GenerateAPIKeyLegacy is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
+//   - organizationID string
 //   - name string
 //   - usageType string
-func (_e *MockAPIKeyServiceInterface_Expecter) GenerateAPIKeyLegacy(ctx interface{}, userID interface{}, name interface{}, usageType interface{}) *MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call {
-	return &MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call{Call: _e.mock.On("GenerateAPIKeyLegacy", ctx, userID, name, usageType)}
+func (_e *MockAPIKeyServiceInterface_Expecter) GenerateAPIKeyLegacy(ctx interface{}, userID interface{}, organizationID interface{}, name interface{}, usageType interface{}) *MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call {
+	return &MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call{Call: _e.mock.On("GenerateAPIKeyLegacy", ctx, userID, organizationID, name, usageType)}
 }
 
-func (_c *MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call) Run(run func(ctx context.Context, userID string, name string, usageType string)) *MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call {
+func (_c *MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call) Run(run func(ctx context.Context, userID string, organizationID string, name string, usageType string)) *MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].(string))
 	})
 	return _c
 }
@@ -201,7 +203,7 @@ func (_c *MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call) Return(_a0 *mode
 	return _c
 }
 
-func (_c *MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call) RunAndReturn(run func(context.Context, string, string, string) (*models.APIKey, string, error)) *MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call {
+func (_c *MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call) RunAndReturn(run func(context.Context, string, string, string, string) (*models.APIKey, string, error)) *MockAPIKeyServiceInterface_GenerateAPIKeyLegacy_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -382,15 +382,17 @@ func (r *TeamRepository) ListByOwnerID(
 // ListByUserID retrieves all teams where the user is a member, with pagination
 // Uses EXISTS subqueries to avoid Cartesian product with multi-member teams
 func (r *TeamRepository) ListByUserID(
-	ctx context.Context, userID string, limit, offset int,
+	ctx context.Context, userID, organizationID string, limit, offset int,
 ) ([]models.Team, int, error) {
+	organization := sql.NullString{String: organizationID, Valid: organizationID != ""}
 	countQuery := `
 		SELECT COUNT(*)
 		FROM teams t
 		WHERE EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
+		  AND ($2::uuid IS NULL OR t.organization_id = $2)
 	`
 	var totalCount int
-	err := r.db.QueryRowContext(ctx, countQuery, userID).Scan(&totalCount)
+	err := r.db.QueryRowContext(ctx, countQuery, userID, organization).Scan(&totalCount)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to count teams: %w", err)
 	}
@@ -400,11 +402,12 @@ func (r *TeamRepository) ListByUserID(
 		t.created_at, t.updated_at
 		FROM teams t
 		WHERE EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
+		  AND ($2::uuid IS NULL OR t.organization_id = $2)
 		ORDER BY t.created_at DESC
-		LIMIT $2 OFFSET $3
+		LIMIT $3 OFFSET $4
 	`
 
-	rows, err := r.db.QueryContext(ctx, query, userID, limit, offset)
+	rows, err := r.db.QueryContext(ctx, query, userID, organization, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("failed to list teams: %w", err)
 	}

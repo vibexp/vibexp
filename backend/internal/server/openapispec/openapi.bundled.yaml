@@ -1436,7 +1436,9 @@ paths:
   /api/v1/api-keys:
     post:
       summary: Create new API key
-      description: Creates a new API key for the authenticated user
+      description: |
+        Creates a new API key for the authenticated user, bound to one
+        organization. The key reaches only teams of that organization.
       operationId: createAPIKey
       requestBody:
         required: true
@@ -1463,11 +1465,19 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Organization not found, or the caller is not a member of it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
       tags:
         - API Keys
     get:
       summary: List API keys
-      description: Retrieves all API keys for the authenticated user
+      description: |
+        Retrieves the API keys of the authenticated user. A caller using an API
+        key gets only the keys of that key's organization.
       operationId: listAPIKeys
       parameters:
         - name: page
@@ -1536,7 +1546,9 @@ paths:
   /api/v1/settings/api-keys:
     post:
       summary: Create new API key
-      description: Creates a new API key for the authenticated user
+      description: |
+        Creates a new API key for the authenticated user, bound to one
+        organization. The key reaches only teams of that organization.
       operationId: createAPIKeySettings
       requestBody:
         required: true
@@ -1563,11 +1575,19 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Organization not found, or the caller is not a member of it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
       tags:
         - API Keys
     get:
       summary: List API keys
-      description: Retrieves all API keys for the authenticated user
+      description: |
+        Retrieves the API keys of the authenticated user. A caller using an API
+        key gets only the keys of that key's organization.
       operationId: listAPIKeysSettings
       parameters:
         - name: page
@@ -13902,10 +13922,10 @@ paths:
         and every assigned team that still exists, all or nothing; someone who is
         already a member keeps a higher organization role and the roles they have in
         teams. An organization invitation that cannot be used is a `404`. The invitation must have been sent to the authenticated user's email
-        address.
+        address. An API key reaches one organization and cannot accept an
+        invitation: that is a `403` `cookie_session_required`.
       operationId: acceptInvitation
       security:
-        - ApiKeyAuth: []
         - CookieAuth: []
       parameters:
         - name: token
@@ -13934,7 +13954,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Invitation was sent to a different email address
+          description: Invitation was sent to a different email address, or the caller used an API key
           content:
             application/problem+json:
               schema:
@@ -13968,10 +13988,12 @@ paths:
   /api/v1/invitations/{token}/reject:
     post:
       summary: Reject an invitation
-      description: Rejects a pending team or organization invitation by token. Only the invited user can reject it.
+      description: |
+        Rejects a pending team or organization invitation by token. Only the
+        invited user can reject it. An API key cannot: that is a `403`
+        `cookie_session_required`.
       operationId: rejectInvitation
       security:
-        - ApiKeyAuth: []
         - CookieAuth: []
       parameters:
         - name: token
@@ -13996,7 +14018,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Not authorized to reject this invitation
+          description: Not authorized to reject this invitation, or the caller used an API key
           content:
             application/problem+json:
               schema:
@@ -27920,6 +27942,14 @@ components:
         user_id:
           type: string
           example: user_123
+        organization_id:
+          type: string
+          format: uuid
+          description: The only organization the key can reach
+          example: 711a9fde-0980-40e7-af59-ceec839589b1
+        organization_name:
+          type: string
+          example: Acme
         name:
           type: string
           example: Development Setup
@@ -27973,6 +28003,8 @@ components:
       required:
         - id
         - user_id
+        - organization_id
+        - organization_name
         - name
         - key_prefix
         - integrations
@@ -28001,6 +28033,13 @@ components:
           example:
             - cli
             - mcp_server
+        organization_id:
+          type: string
+          format: uuid
+          description: |
+            Organization the key is bound to. May be left out by a member of exactly
+            one organization, and by a caller whose own credential is bound to one.
+          example: 711a9fde-0980-40e7-af59-ceec839589b1
       required:
         - name
         - integration_codes

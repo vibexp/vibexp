@@ -29,6 +29,11 @@ const (
 	// Authentication metadata context keys
 	AuthType ContextKey = "auth_type"
 	APIKeyID ContextKey = "api_key_id"
+	// BoundOrganization holds the ID of the one organization the caller's
+	// credential is bound to (#1768). It is absent for a cookie session, which
+	// reaches every organization of its user. Set it with
+	// WithCredentialOrganization and read it with the functions beside that.
+	BoundOrganization ContextKey = "bound_organization"
 
 	// SetupSession marks a request admitted on a first-run setup session
 	// (#1236) rather than on a user's credentials. Such a request has no user:
@@ -122,6 +127,26 @@ func GetLoggerFromContext(ctx context.Context) *slog.Logger {
 		logger = logger.With("request_id", requestID)
 	}
 	return logger
+}
+
+// WithCredentialOrganization returns ctx for a request whose credential is bound
+// to organizationID.
+func WithCredentialOrganization(ctx context.Context, organizationID string) context.Context {
+	return context.WithValue(ctx, BoundOrganization, organizationID)
+}
+
+// GetCredentialOrganization returns the organization the request's credential is
+// bound to, and false when it is not bound to one.
+func GetCredentialOrganization(ctx context.Context) (string, bool) {
+	organizationID, bound := ctx.Value(BoundOrganization).(string)
+	return organizationID, bound
+}
+
+// CredentialAllowsOrganization reports whether the request's credential may
+// reach organizationID. A credential bound to an empty ID reaches nothing.
+func CredentialAllowsOrganization(ctx context.Context, organizationID string) bool {
+	bound, ok := GetCredentialOrganization(ctx)
+	return !ok || (bound != "" && bound == organizationID)
 }
 
 // GetAuthMethod returns how the caller's cookie session was signed in, or ""

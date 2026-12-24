@@ -232,6 +232,7 @@ func (s *Server) authenticateWithAPIKey(w http.ResponseWriter, r *http.Request, 
 
 	// Set user context from API key
 	ctx := context.WithValue(r.Context(), contextkeys.APIKeyID, apiKey.ID)
+	ctx = contextkeys.WithCredentialOrganization(ctx, apiKey.OrganizationID)
 	ctx, err = s.authenticateUser(ctx, apiKey.UserID, "api_key", []any{"api_key_id", apiKey.ID}, nil, time.Time{})
 	if err != nil {
 		s.logSuspendedRejection(r.Context(), "authenticateWithAPIKey", "api_key", apiKey.UserID, err)
@@ -454,6 +455,7 @@ func (s *Server) optionalAPIKeyContext(r *http.Request, token string) (context.C
 		return nil, false
 	}
 	ctx := context.WithValue(r.Context(), contextkeys.APIKeyID, apiKey.ID)
+	ctx = contextkeys.WithCredentialOrganization(ctx, apiKey.OrganizationID)
 	ctx, err = s.authenticateUser(ctx, apiKey.UserID, "api_key", []any{"api_key_id", apiKey.ID}, nil, time.Time{})
 	if err != nil {
 		// Suspended (or unverifiable) accounts proceed ANONYMOUS here, which is

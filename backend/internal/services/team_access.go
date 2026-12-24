@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/vibexp/vibexp/internal/authz"
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 )
@@ -16,7 +17,8 @@ type TeamAccessLevel string
 
 const (
 	// TeamAccessNone is no access. It covers a user who is not in the team, a
-	// team that does not exist, and every user of a suspended organization;
+	// team that does not exist, a credential bound to another organization than
+	// the team's, and every user of a suspended organization;
 	// callers must not tell the client which.
 	TeamAccessNone TeamAccessLevel = "none"
 	// TeamAccessMember is team membership, in any role.
@@ -108,7 +110,8 @@ func (r *MembershipTeamAccessResolver) ResolveTeamAccess(
 	if err != nil {
 		return none, fmt.Errorf("failed to resolve team access: %w", err)
 	}
-	if member == nil || member.OrganizationStatus == models.OrganizationStatusSuspended {
+	if member == nil || member.OrganizationStatus == models.OrganizationStatusSuspended ||
+		!contextkeys.CredentialAllowsOrganization(ctx, member.OrganizationID) {
 		return none, nil
 	}
 	return TeamAccess{UserID: userID, TeamID: teamID, Level: TeamAccessMember, Role: member.Role}, nil
@@ -126,7 +129,7 @@ func (r *MembershipTeamAccessResolver) isManager(ctx context.Context, userID, te
 	if err != nil {
 		return false, fmt.Errorf("failed to resolve team access: %w", err)
 	}
-	if team.IsPersonal {
+	if team.IsPersonal || !contextkeys.CredentialAllowsOrganization(ctx, team.OrganizationID) {
 		return false, nil
 	}
 

@@ -278,6 +278,7 @@ func (s *OrganizationMemberService) recordRemoval(
 		auditMetaTargetUserID: removed.UserID, auditMetaTargetEmail: removed.Email,
 		auditMetaOldRole:     string(removed.Role),
 		"api_access_revoked": removed.APIAccessRevoked,
+		"deleted_api_keys":   removed.DeletedAPIKeys,
 		"purge_after":        removed.PurgeAfter.UTC().Format(time.RFC3339),
 	}
 	if len(removed.TransferredTeams) > 0 {

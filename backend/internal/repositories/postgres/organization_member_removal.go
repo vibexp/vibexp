@@ -52,7 +52,7 @@ func (r *OrganizationRepository) RemoveMember(
 	if err = markMemberRemoved(ctx, tx, removal, removed); err != nil {
 		return nil, err
 	}
-	if removed.APIAccessRevoked, err = revokeAPIAccessWithoutOrganization(ctx, tx, removal.UserID); err != nil {
+	if err = endAPIAccess(ctx, tx, removal, removed); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -248,6 +248,36 @@ func markMemberRemoved(
 		return fmt.Errorf("failed to mark an organization member as removed: %w", err)
 	}
 	return nil
+}
+
+// endAPIAccess ends the person's API access to the organization.
+func endAPIAccess(
+	ctx context.Context, tx *sql.Tx, removal repositories.OrganizationMemberRemoval,
+	removed *models.RemovedOrganizationMember,
+) error {
+	var err error
+	if removed.DeletedAPIKeys, err = deleteAPIKeysOf(ctx, tx, removal); err != nil {
+		return err
+	}
+	removed.APIAccessRevoked, err = revokeAPIAccessWithoutOrganization(ctx, tx, removal.UserID)
+	return err
+}
+
+// deleteAPIKeysOf deletes the person's API keys for the organization and returns
+// how many there were. Their keys for other organizations keep working.
+func deleteAPIKeysOf(
+	ctx context.Context, tx *sql.Tx, removal repositories.OrganizationMemberRemoval,
+) (int64, error) {
+	result, err := tx.ExecContext(ctx, `DELETE FROM api_keys WHERE organization_id = $1 AND user_id = $2`,
+		removal.OrganizationID, removal.UserID)
+	if err != nil {
+		return 0, fmt.Errorf("failed to delete the API keys of an organization member: %w", err)
+	}
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("failed to count the deleted API keys of an organization member: %w", err)
+	}
+	return deleted, nil
 }
 
 // revokeAPIAccessWithoutOrganization ends the person's API keys and tokens when

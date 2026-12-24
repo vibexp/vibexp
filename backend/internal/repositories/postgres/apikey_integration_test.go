@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 )
 
 // Behavior-level parity suite for APIKeyRepository against real Postgres
@@ -19,15 +20,17 @@ import (
 // (e.g. the sqlc PoC, #1588) must satisfy — they assert rows in/out and error
 // semantics, never SQL text.
 
-func newIntegrationAPIKey(userID, name string, createdAt time.Time, integrations []string) *models.APIKey {
+func newIntegrationAPIKey(t *testing.T, userID, name string, createdAt time.Time, integrations []string) *models.APIKey {
+	t.Helper()
 	return &models.APIKey{
-		UserID:       userID,
-		Name:         name,
-		KeyHash:      "hash-" + uuid.New().String(),
-		KeyPrefix:    "vxp_test",
-		Integrations: integrations,
-		CreatedAt:    createdAt,
-		UpdatedAt:    createdAt,
+		UserID:         userID,
+		OrganizationID: defaultOrganizationID(t),
+		Name:           name,
+		KeyHash:        "hash-" + uuid.New().String(),
+		KeyPrefix:      "vxp_test",
+		Integrations:   integrations,
+		CreatedAt:      createdAt,
+		UpdatedAt:      createdAt,
 	}
 }
 
@@ -38,8 +41,8 @@ func TestIntegrationAPIKey_CreateAndGetByUserID(t *testing.T) {
 	ctx := context.Background()
 
 	now := time.Now().UTC()
-	older := newIntegrationAPIKey(userID, "older-key", now.Add(-time.Minute), []string{"mcp_server", "cli"})
-	newer := newIntegrationAPIKey(userID, "newer-key", now, nil)
+	older := newIntegrationAPIKey(t, userID, "older-key", now.Add(-time.Minute), []string{"mcp_server", "cli"})
+	newer := newIntegrationAPIKey(t, userID, "newer-key", now, nil)
 
 	require.NoError(t, repo.Create(ctx, older))
 	require.NoError(t, repo.Create(ctx, newer))
@@ -81,7 +84,7 @@ func TestIntegrationAPIKey_Create_UnknownIntegrationRollsBack(t *testing.T) {
 	userID := insertTestUser(t)
 	ctx := context.Background()
 
-	key := newIntegrationAPIKey(userID, "doomed-key", time.Now().UTC(), []string{"not_in_catalog"})
+	key := newIntegrationAPIKey(t, userID, "doomed-key", time.Now().UTC(), []string{"not_in_catalog"})
 
 	err := repo.Create(ctx, key)
 	require.Error(t, err, "an integration code missing from the catalog must fail the create")
@@ -97,7 +100,7 @@ func TestIntegrationAPIKey_GetByKeyHash(t *testing.T) {
 	userID := insertTestUser(t)
 	ctx := context.Background()
 
-	key := newIntegrationAPIKey(userID, "auth-key", time.Now().UTC(), []string{"mcp_server"})
+	key := newIntegrationAPIKey(t, userID, "auth-key", time.Now().UTC(), []string{"mcp_server"})
 	require.NoError(t, repo.Create(ctx, key))
 
 	t.Run("found", func(t *testing.T) {
@@ -144,7 +147,7 @@ func TestIntegrationAPIKey_Delete(t *testing.T) {
 	userID := insertTestUser(t)
 	ctx := context.Background()
 
-	key := newIntegrationAPIKey(userID, "revoke-me", time.Now().UTC(), []string{"cli"})
+	key := newIntegrationAPIKey(t, userID, "revoke-me", time.Now().UTC(), []string{"cli"})
 	require.NoError(t, repo.Create(ctx, key))
 
 	t.Run("another user's delete does not revoke", func(t *testing.T) {
@@ -186,9 +189,9 @@ func TestIntegrationAPIKey_GetNamesByIDs(t *testing.T) {
 	ctx := context.Background()
 
 	now := time.Now().UTC()
-	mine1 := newIntegrationAPIKey(userID, "mine-one", now, nil)
-	mine2 := newIntegrationAPIKey(userID, "mine-two", now, nil)
-	theirs := newIntegrationAPIKey(otherUserID, "theirs", now, nil)
+	mine1 := newIntegrationAPIKey(t, userID, "mine-one", now, nil)
+	mine2 := newIntegrationAPIKey(t, userID, "mine-two", now, nil)
+	theirs := newIntegrationAPIKey(t, otherUserID, "theirs", now, nil)
 	require.NoError(t, repo.Create(ctx, mine1))
 	require.NoError(t, repo.Create(ctx, mine2))
 	require.NoError(t, repo.Create(ctx, theirs))
@@ -209,4 +212,87 @@ func TestIntegrationAPIKey_GetNamesByIDs(t *testing.T) {
 			mine2.ID: "mine-two",
 		}, got)
 	})
+}
+
+// secondOrganization creates an organization with userIDs as its members.
+func secondOrganization(t *testing.T, userIDs ...string) string {
+	t.Helper()
+	ctx := context.Background()
+	var id string
+	require.NoError(t, integrationDB.QueryRowContext(ctx,
+		`INSERT INTO organizations (name, slug) VALUES ('Second', $1) RETURNING id`, "second-"+uuid.NewString()).Scan(&id))
+	t.Cleanup(func() {
+		for _, statement := range []string{
+			`DELETE FROM teams WHERE organization_id = $1`, `DELETE FROM organizations WHERE id = $1`,
+		} {
+			_, err := integrationDB.ExecContext(ctx, statement, id)
+			assert.NoError(t, err)
+		}
+	})
+	for _, userID := range userIDs {
+		_, err := integrationDB.ExecContext(ctx,
+			`INSERT INTO organization_members (organization_id, user_id) VALUES ($1, $2)`, id, userID)
+		require.NoError(t, err)
+	}
+	return id
+}
+
+func TestIntegrationAPIKey_Organization(t *testing.T) {
+	resetIntegrationTables(t)
+	ctx := context.Background()
+	repo := NewAPIKeyRepository(integrationDB)
+	userID, outsider := insertTestUser(t), insertTestUser(t)
+	second := secondOrganization(t, userID)
+
+	key := newIntegrationAPIKey(t, userID, "second", time.Now(), []string{"cli"})
+	key.OrganizationID = second
+	require.NoError(t, repo.Create(ctx, key))
+	assert.Equal(t, "Second", key.OrganizationName)
+
+	byHash, err := repo.GetByKeyHash(ctx, key.KeyHash)
+	require.NoError(t, err)
+	assert.Equal(t, []string{second, "Second"}, []string{byHash.OrganizationID, byHash.OrganizationName})
+	listed, err := repo.GetByUserID(ctx, userID)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, []string{second, "Second"}, []string{listed[0].OrganizationID, listed[0].OrganizationName})
+
+	foreign := newIntegrationAPIKey(t, outsider, "foreign", time.Now(), nil)
+	foreign.OrganizationID = second
+	require.ErrorIs(t, repo.Create(ctx, foreign), repositories.ErrOrganizationMemberNotFound)
+
+	_, err = integrationDB.ExecContext(ctx,
+		`UPDATE organization_members SET removed_at = now(), purge_after = now() WHERE organization_id = $1 AND user_id = $2`,
+		second, userID)
+	require.NoError(t, err)
+	late := newIntegrationAPIKey(t, userID, "late", time.Now(), nil)
+	late.OrganizationID = second
+	require.ErrorIs(t, repo.Create(ctx, late), repositories.ErrOrganizationMemberNotFound, "a removed member")
+}
+
+func TestIntegrationTeam_ListByUserIDInOneOrganization(t *testing.T) {
+	resetIntegrationTables(t)
+	ctx := context.Background()
+	userID := insertTestUser(t)
+	second := secondOrganization(t, userID)
+	first := defaultOrganizationID(t)
+	for _, organizationID := range []string{first, second} {
+		_, err := integrationDB.ExecContext(ctx, `
+			WITH t AS (
+				INSERT INTO teams (organization_id, owner_id, name, slug) VALUES ($1, $2, 'Eng', 'eng')
+				RETURNING id, organization_id, owner_id)
+			INSERT INTO team_members (team_id, organization_id, user_id, role)
+			SELECT id, organization_id, owner_id, 'owner' FROM t`, organizationID, userID)
+		require.NoError(t, err)
+	}
+	repo := NewTeamRepository(integrationDB)
+	for organizationID, want := range map[string]int{first: 1, second: 1, "": 2, uuid.NewString(): 0} {
+		teams, total, err := repo.ListByUserID(ctx, userID, organizationID, 10, 0)
+		require.NoError(t, err)
+		assert.Equal(t, want, total)
+		require.Len(t, teams, want)
+		if organizationID != "" && want == 1 {
+			assert.Equal(t, organizationID, teams[0].OrganizationID)
+		}
+	}
 }

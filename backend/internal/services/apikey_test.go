@@ -165,11 +165,11 @@ func TestAPIKeyService_GenerateAPIKey_New(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := &mocks.MockAPIKeyRepository{}
-			service := NewAPIKeyService(mockRepo, func() *slog.Logger { l, _ := logtest.New(); return l }())
+			service := NewAPIKeyService(mockRepo, nil, func() *slog.Logger { l, _ := logtest.New(); return l }())
 			tt.setupMocks(mockRepo)
 
 			ctx := context.Background()
-			apiKey, fullKey, err := service.GenerateAPIKeyLegacy(ctx, tt.userID, tt.keyName, tt.usageType)
+			apiKey, fullKey, err := service.GenerateAPIKeyLegacy(ctx, tt.userID, "org-1", tt.keyName, tt.usageType)
 
 			assertGeneratedAPIKey(t, tt, apiKey, fullKey, err)
 
@@ -239,7 +239,7 @@ func TestAPIKeyService_GetAPIKeysByUserID_New(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := &mocks.MockAPIKeyRepository{}
-			service := NewAPIKeyService(mockRepo, func() *slog.Logger { l, _ := logtest.New(); return l }())
+			service := NewAPIKeyService(mockRepo, nil, func() *slog.Logger { l, _ := logtest.New(); return l }())
 			tt.setupMocks(mockRepo)
 
 			ctx := context.Background()
@@ -298,7 +298,7 @@ func TestAPIKeyService_ValidateAPIKey_New(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := &mocks.MockAPIKeyRepository{}
-			service := NewAPIKeyService(mockRepo, func() *slog.Logger { l, _ := logtest.New(); return l }())
+			service := NewAPIKeyService(mockRepo, nil, func() *slog.Logger { l, _ := logtest.New(); return l }())
 			tt.setupMocks(mockRepo)
 
 			ctx := context.Background()
@@ -348,7 +348,7 @@ func TestAPIKeyService_DeleteAPIKey_New(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := &mocks.MockAPIKeyRepository{}
-			service := NewAPIKeyService(mockRepo, func() *slog.Logger { l, _ := logtest.New(); return l }())
+			service := NewAPIKeyService(mockRepo, nil, func() *slog.Logger { l, _ := logtest.New(); return l }())
 			tt.setupMocks(mockRepo)
 
 			ctx := context.Background()
@@ -498,7 +498,7 @@ func TestAPIKeyService_ValidateAPIKeyForIntegration(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := &mocks.MockAPIKeyRepository{}
-			service := NewAPIKeyService(mockRepo, func() *slog.Logger { l, _ := logtest.New(); return l }())
+			service := NewAPIKeyService(mockRepo, nil, func() *slog.Logger { l, _ := logtest.New(); return l }())
 			tt.setupMocks(mockRepo)
 
 			ctx := context.Background()
@@ -526,7 +526,7 @@ func TestAPIKeyService_NilServiceCheck(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("GenerateAPIKey with nil service", func(t *testing.T) {
-		key, fullKey, err := service.GenerateAPIKey(ctx, "user-123", "test-key", []string{"cli"})
+		key, fullKey, err := service.GenerateAPIKey(ctx, "user-123", "org-1", "test-key", []string{"cli"})
 		assert.Error(t, err)
 		assert.Nil(t, key)
 		assert.Empty(t, fullKey)
@@ -563,12 +563,12 @@ func TestAPIKeyService_NilServiceCheck(t *testing.T) {
 
 func TestAPIKeyService_NilRepoCheck(t *testing.T) {
 	logger, _ := logtest.New()
-	service := NewAPIKeyService(nil, logger)
+	service := NewAPIKeyService(nil, nil, logger)
 
 	ctx := context.Background()
 
 	t.Run("GenerateAPIKey with nil repo", func(t *testing.T) {
-		key, fullKey, err := service.GenerateAPIKey(ctx, "user-123", "test-key", []string{"cli"})
+		key, fullKey, err := service.GenerateAPIKey(ctx, "user-123", "org-1", "test-key", []string{"cli"})
 		assert.Error(t, err)
 		assert.Nil(t, key)
 		assert.Empty(t, fullKey)

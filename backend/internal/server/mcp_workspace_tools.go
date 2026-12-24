@@ -228,7 +228,7 @@ func (s *Server) listWorkspace(ctx context.Context, userID string, q workspaceQu
 	}
 
 	offset := (q.page - 1) * q.limit
-	teamRows, _, err := s.container.TeamRepository().ListByUserID(ctx, userID, q.limit, offset)
+	teamRows, _, err := s.container.TeamRepository().ListByUserID(ctx, userID, "", q.limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list teams: %w", err)
 	}
@@ -378,7 +378,7 @@ func (s *Server) nameTeamsHoldingHits(
 		return nil, nil
 	}
 
-	owned, _, err := s.container.TeamRepository().ListByUserID(ctx, userID, workspaceTeamLookupLimit, 0)
+	owned, _, err := s.container.TeamRepository().ListByUserID(ctx, userID, "", workspaceTeamLookupLimit, 0)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load teams for project hits: %w", err)
 	}

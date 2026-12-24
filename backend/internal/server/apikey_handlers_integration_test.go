@@ -200,7 +200,7 @@ func TestHandleCreateAPIKey_Success(t *testing.T) {
 	fullKey := "ak_newkey_secretpart123456789" // gitleaks:allow - test fixture data
 
 	mockContainer.apiKeyService.On(
-		"GenerateAPIKey", mock.Anything, "user-123", "New API Key",
+		"GenerateAPIKey", mock.Anything, "user-123", "", "New API Key",
 		[]string{"cli", "mcp_server"},
 	).Return(expectedAPIKey, fullKey, nil)
 
@@ -332,7 +332,7 @@ func TestHandleCreateAPIKey_ServiceError(t *testing.T) {
 	}
 
 	mockContainer.apiKeyService.On(
-		"GenerateAPIKey", mock.Anything, "user-123", "New API Key",
+		"GenerateAPIKey", mock.Anything, "user-123", "", "New API Key",
 		[]string{"cli", "mcp_server"},
 	).Return((*models.APIKey)(nil), "", errors.New("database error"))
 

@@ -109,7 +109,8 @@ func TestIntegrationOrganizationRemoval_EndsAccessAndPassesTeamsOn(t *testing.T)
 	addMember(owned, other, models.TeamMemberRoleMember)
 	addMember(f.workspace, other, models.TeamMemberRoleMember)
 	require.NoError(t, NewUserRepository(integrationDB).UpdateDefaultTeamID(ctx, f.member, owned))
-	f.exec(t, `INSERT INTO api_keys (user_id, name, key_hash, key_prefix) VALUES ($1, 'k', 'h', 'p')`, f.member)
+	f.exec(t, `INSERT INTO api_keys (user_id, name, key_hash, key_prefix, organization_id) VALUES ($1, 'k', 'h', 'p', $2)`,
+		f.member, f.orgID)
 	f.requireWorkspaceOpen(t, true)
 
 	removal := f.removal(other)
@@ -155,6 +156,25 @@ func TestIntegrationOrganizationRemoval_EndsAccessAndPassesTeamsOn(t *testing.T)
 
 	_, err = f.orgs.RemoveMember(ctx, removal, allowRemoval)
 	assert.ErrorIs(t, err, repositories.ErrOrganizationMemberNotFound, "a second removal")
+}
+
+// Someone who stays in another organization loses only this one's keys.
+func TestIntegrationOrganizationRemoval_KeepsKeysOfOtherOrganizations(t *testing.T) {
+	f := newRemovalFixture(t)
+	second := secondOrganization(t, f.member)
+	for hash, organizationID := range map[string]string{"here": f.orgID, "there": second} {
+		f.exec(t, `INSERT INTO api_keys (user_id, name, key_hash, key_prefix, organization_id) VALUES ($1, 'k', $2, 'p', $3)`,
+			f.member, hash, organizationID)
+	}
+
+	removed := f.remove(t)
+
+	assert.EqualValues(t, 1, removed.DeletedAPIKeys)
+	assert.False(t, removed.APIAccessRevoked)
+	keys, err := NewAPIKeyRepository(integrationDB).GetByUserID(context.Background(), f.member)
+	require.NoError(t, err)
+	require.Len(t, keys, 1)
+	assert.Equal(t, second, keys[0].OrganizationID)
 }
 
 func TestIntegrationOrganizationRemoval_NewOwnerNeedNotBeInTheTeam(t *testing.T) {

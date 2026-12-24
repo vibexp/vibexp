@@ -748,7 +748,7 @@ func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeOK(w, &models.CurrentUserResponse{
-		User:                user,
+		User:                s.withReachableDefaultTeam(r.Context(), user),
 		IsInstanceAdmin:     isAdmin,
 		IsRootInstanceAdmin: resolver.IsVerifiedRootAdmin(user),
 		KnowledgeLoop:       s.knowledgeLoop(r.Context(), userID),

@@ -637,8 +637,9 @@ func (s *Server) setupOAuthASRoutes() {
 		r.Post(oauthserver.ConsentAPIPath, s.oauthAS.ConsentDecision)
 		// The attach endpoint binds the authenticated app user to the login session;
 		// it requires a vx_session (standard /api auth middleware), unlike the rest
-		// of the protocol-authenticated AS routes.
-		r.With(s.flexibleAuthMiddleware).Post(oauthserver.ConsentAttachPath, s.oauthAS.ConsentAttach)
+		// of the protocol-authenticated AS routes. An API key or token must not get
+		// here: it would obtain a token that reaches further than it does.
+		r.With(s.flexibleAuthMiddleware, requireCookieSession).Post(oauthserver.ConsentAttachPath, s.oauthAS.ConsentAttach)
 		r.Post(oauthserver.TokenPath, s.oauthAS.Token)
 		r.Post(oauthserver.RegisterPath, s.oauthAS.Register)
 		r.Get(oauthserver.JWKSPath, s.oauthAS.JWKS)

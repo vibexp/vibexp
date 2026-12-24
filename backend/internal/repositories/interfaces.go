@@ -873,8 +873,9 @@ type OrganizationRepository interface {
 	// check has agreed to it. They lose every team membership, the teams they own
 	// pass to removal.TeamOwnerID, their pending invitations are revoked and their
 	// links to prompts of shared teams end.
-	// Nobody can open their private workspace, whose content is kept. When they
-	// are in no other organization, all their API access is revoked. Returns
+	// Nobody can open their private workspace, whose content is kept. Their API
+	// keys for this organization are deleted; when they are in no other
+	// organization, all their API access is revoked. Returns
 	// ErrOrganizationNotFound or ErrOrganizationMemberNotFound.
 	RemoveMember(
 		ctx context.Context, removal OrganizationMemberRemoval, check OrganizationRemovalCheck,
@@ -1084,7 +1085,9 @@ type TeamRepository interface {
 	TransferOwnership(ctx context.Context, teamID, fromUserID, toUserID string) error
 	Delete(ctx context.Context, ownerID, teamID string) error
 	ListByOwnerID(ctx context.Context, ownerID string, limit, offset int) ([]models.Team, int, error)
-	ListByUserID(ctx context.Context, userID string, limit, offset int) ([]models.Team, int, error)
+	// ListByUserID returns the teams the user belongs to, newest first, and how
+	// many there are. A non-empty organizationID leaves out other organizations.
+	ListByUserID(ctx context.Context, userID, organizationID string, limit, offset int) ([]models.Team, int, error)
 	// SearchTeams returns the teams the user belongs to that match a keyword
 	// query, most relevant first, capped at limit. It runs the shared ranking
 	// ladder (exact identifier -> strict FTS -> relaxed FTS -> trigram), stopping
@@ -1165,6 +1168,9 @@ type TeamInvitationRepository interface {
 
 // APIKeyRepository defines the interface for API key data access operations
 type APIKeyRepository interface {
+	// Create stores the key and sets its generated fields and
+	// OrganizationName. Returns ErrOrganizationMemberNotFound when the user is
+	// not a member of the key's organization.
 	Create(ctx context.Context, apiKey *models.APIKey) error
 	GetByUserID(ctx context.Context, userID string) ([]models.APIKey, error)
 	GetByKeyHash(ctx context.Context, keyHash string) (*models.APIKey, error)

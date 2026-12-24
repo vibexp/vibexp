@@ -5,32 +5,40 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 )
 
 type APIKeyService struct {
-	apiKeyRepo repositories.APIKeyRepository
-	logger     *slog.Logger
+	apiKeyRepo    repositories.APIKeyRepository
+	organizations repositories.OrganizationRepository
+	logger        *slog.Logger
 }
 
 // Ensure APIKeyService implements APIKeyServiceInterface
 var _ APIKeyServiceInterface = (*APIKeyService)(nil)
 
-func NewAPIKeyService(apiKeyRepo repositories.APIKeyRepository, logger *slog.Logger) *APIKeyService {
+func NewAPIKeyService(
+	apiKeyRepo repositories.APIKeyRepository, organizations repositories.OrganizationRepository, logger *slog.Logger,
+) *APIKeyService {
 	return &APIKeyService{
-		apiKeyRepo: apiKeyRepo,
-		logger:     logger,
+		apiKeyRepo:    apiKeyRepo,
+		organizations: organizations,
+		logger:        logger,
 	}
 }
 
-// GenerateAPIKey creates a new API key with multi-integration support
+// GenerateAPIKey creates a new API key with multi-integration support, bound to
+// organizationID or, when that is empty, to the user's only organization.
 func (aks *APIKeyService) GenerateAPIKey(
-	ctx context.Context, userID, name string, integrationCodes []string,
+	ctx context.Context, userID, organizationID, name string, integrationCodes []string,
 ) (*models.APIKey, string, error) {
 	// Check if the service is nil
 	if aks == nil {
@@ -60,6 +68,11 @@ func (aks *APIKeyService) GenerateAPIKey(
 		}
 	}
 
+	organizationID, err = organizationToCreateIn(ctx, aks.organizations, userID, organizationID)
+	if err != nil {
+		return nil, "", err
+	}
+
 	// Generate a 32-byte random key
 	keyBytes := make([]byte, 32)
 	if _, readErr := rand.Read(keyBytes); readErr != nil {
@@ -78,18 +91,22 @@ func (aks *APIKeyService) GenerateAPIKey(
 
 	// Create API key model with integrations
 	apiKey := &models.APIKey{
-		UserID:       userID,
-		Name:         name,
-		KeyHash:      keyHash,
-		KeyPrefix:    keyPrefix,
-		Integrations: integrationCodes,
-		IsLegacy:     false,
-		CreatedAt:    time.Now(),
-		UpdatedAt:    time.Now(),
+		UserID:         userID,
+		OrganizationID: organizationID,
+		Name:           name,
+		KeyHash:        keyHash,
+		KeyPrefix:      keyPrefix,
+		Integrations:   integrationCodes,
+		IsLegacy:       false,
+		CreatedAt:      time.Now(),
+		UpdatedAt:      time.Now(),
 	}
 
 	// Create using repository (will handle integration permissions in transaction)
 	err = aks.apiKeyRepo.Create(ctx, apiKey)
+	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
+		return nil, "", ErrOrganizationNotFound
+	}
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to create API key: %w", err)
 	}
@@ -101,7 +118,7 @@ func (aks *APIKeyService) GenerateAPIKey(
 //
 // Deprecated: Use GenerateAPIKey with integrationCodes instead
 func (aks *APIKeyService) GenerateAPIKeyLegacy(
-	ctx context.Context, userID, name, usageType string,
+	ctx context.Context, userID, organizationID, name, usageType string,
 ) (*models.APIKey, string, error) {
 	// Map legacy usage type to integration codes
 	var integrationCodes []string
@@ -117,9 +134,11 @@ func (aks *APIKeyService) GenerateAPIKeyLegacy(
 		return nil, "", fmt.Errorf("invalid usage type: %s", usageType)
 	}
 
-	return aks.GenerateAPIKey(ctx, userID, name, integrationCodes)
+	return aks.GenerateAPIKey(ctx, userID, organizationID, name, integrationCodes)
 }
 
+// GetAPIKeysByUserID returns the user's API keys. A credential bound to an
+// organization sees only the keys of that organization.
 func (aks *APIKeyService) GetAPIKeysByUserID(ctx context.Context, userID string) ([]models.APIKey, error) {
 	// Check if the service is nil
 	if aks == nil {
@@ -129,7 +148,13 @@ func (aks *APIKeyService) GetAPIKeysByUserID(ctx context.Context, userID string)
 		return nil, fmt.Errorf("apiKeyRepo is nil")
 	}
 
-	return aks.apiKeyRepo.GetByUserID(ctx, userID)
+	keys, err := aks.apiKeyRepo.GetByUserID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(keys, func(key models.APIKey) bool {
+		return !contextkeys.CredentialAllowsOrganization(ctx, key.OrganizationID)
+	}), nil
 }
 
 func (aks *APIKeyService) ValidateAPIKey(ctx context.Context, key string) (*models.APIKey, error) {
@@ -217,6 +242,8 @@ func (aks *APIKeyService) ValidateAPIKeyForIntegration(
 	return apiKey, nil
 }
 
+// DeleteAPIKey deletes one of the user's API keys. To a credential bound to an
+// organization, a key of another one does not exist.
 func (aks *APIKeyService) DeleteAPIKey(ctx context.Context, userID, apiKeyID string) error {
 	// Check if the service is nil
 	if aks == nil {
@@ -224,6 +251,16 @@ func (aks *APIKeyService) DeleteAPIKey(ctx context.Context, userID, apiKeyID str
 	}
 	if aks.apiKeyRepo == nil {
 		return fmt.Errorf("apiKeyRepo is nil")
+	}
+
+	if _, bound := contextkeys.GetCredentialOrganization(ctx); bound {
+		keys, err := aks.GetAPIKeysByUserID(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(keys, func(key models.APIKey) bool { return key.ID == apiKeyID }) {
+			return repositories.ErrAPIKeyNotFound
+		}
 	}
 
 	return aks.apiKeyRepo.Delete(ctx, userID, apiKeyID)

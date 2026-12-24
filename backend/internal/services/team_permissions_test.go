@@ -120,7 +120,7 @@ func TestTeamService_ListTeams_PopulatesPermissionsPerTeamRole(t *testing.T) {
 	memberRepo := mocks.NewMockTeamMemberRepository(t)
 	userRepo := mocks.NewMockUserRepository(t)
 
-	teamRepo.EXPECT().ListByUserID(mock.Anything, "user-123", 20, 0).Return(
+	teamRepo.EXPECT().ListByUserID(mock.Anything, "user-123", "", 20, 0).Return(
 		[]models.Team{{ID: "team-1", Name: "Owned"}, {ID: "team-2", Name: "Joined"}}, 2, nil,
 	).Once()
 
@@ -157,7 +157,7 @@ func TestTeamService_ListTeams_RoleLookupFailureDegradesToMemberPermissions(t *t
 	memberRepo := mocks.NewMockTeamMemberRepository(t)
 	userRepo := mocks.NewMockUserRepository(t)
 
-	teamRepo.EXPECT().ListByUserID(mock.Anything, "user-123", 20, 0).Return(
+	teamRepo.EXPECT().ListByUserID(mock.Anything, "user-123", "", 20, 0).Return(
 		[]models.Team{{ID: "team-1", Name: "Team"}}, 1, nil,
 	).Once()
 	memberRepo.EXPECT().GetByTeamAndUser(mock.Anything, "team-1", "user-123").

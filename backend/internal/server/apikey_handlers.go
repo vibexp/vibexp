@@ -11,6 +11,7 @@ import (
 	"github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
+	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/services/activities"
 )
 
@@ -44,8 +45,22 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !normalizeOptionalUUID(w, fieldOrganizationID, &req.OrganizationID) {
+		return
+	}
+
 	apiKey, fullKey, err := s.container.APIKeyService().
-		GenerateAPIKey(r.Context(), userID, req.Name, req.IntegrationCodes)
+		GenerateAPIKey(r.Context(), userID, req.OrganizationID, req.Name, req.IntegrationCodes)
+	if stderrors.Is(err, services.ErrOrganizationNotFound) {
+		errors.WriteJSONError(w, r, errors.NewResourceNotFoundError("organization", "Organization not found"))
+		return
+	}
+	if stderrors.Is(err, services.ErrOrganizationRequired) {
+		errors.WriteJSONError(w, r, errors.NewValidationError(
+			"organization_id is required because you are in several organizations",
+			[]errors.ValidationError{errors.NewRequiredFieldError(fieldOrganizationID)}))
+		return
+	}
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,
@@ -73,7 +88,7 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 		r.Context(), userID, activities.ActivityTypeAPIKeyCreated,
 		apiKey.ID, "Created new API key: "+req.Name, r,
 	)
-	s.auditAPIKey(r.Context(), models.AuditOpAuthAPIKeyCreated, apiKey.ID, apiKey.Name)
+	s.auditAPIKey(r.Context(), models.AuditOpAuthAPIKeyCreated, apiKey.OrganizationID, apiKey.ID, apiKey.Name)
 	if s.metrics != nil {
 		s.metrics.RecordAPIKeyCreated(r.Context())
 	}
@@ -242,7 +257,7 @@ func (s *Server) handleDeleteAPIKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	keyName := s.apiKeyAuditName(r.Context(), userID, apiKeyID) // gone after the delete
+	deleted := s.apiKeyForAudit(r.Context(), userID, apiKeyID) // gone after the delete
 	if err := s.container.APIKeyService().DeleteAPIKey(r.Context(), userID, apiKeyID); err != nil {
 		s.writeDeleteAPIKeyError(w, r, userID, apiKeyID, err)
 		return
@@ -261,7 +276,7 @@ func (s *Server) handleDeleteAPIKey(w http.ResponseWriter, r *http.Request) {
 		r.Context(), userID, activities.ActivityTypeAPIKeyDeleted,
 		apiKeyID, "Deleted API key: "+apiKeyID, r,
 	)
-	s.auditAPIKey(r.Context(), models.AuditOpAuthAPIKeyRevoked, apiKeyID, keyName)
+	s.auditAPIKey(r.Context(), models.AuditOpAuthAPIKeyRevoked, deleted.OrganizationID, apiKeyID, deleted.Name)
 
 	writeNoContent(w)
 }

@@ -44,8 +44,8 @@ func insertAPIKeyCreatedAt(t *testing.T, userID string, createdAt time.Time) {
 	t.Helper()
 	id := uuid.New().String()
 	_, err := integrationDB.ExecContext(context.Background(),
-		"INSERT INTO api_keys (id, user_id, name, key_hash, key_prefix, created_at) "+
-			"VALUES ($1, $2, $3, $4, $5, $6)",
+		"INSERT INTO api_keys (id, user_id, name, key_hash, key_prefix, created_at, organization_id) "+
+			"VALUES ($1, $2, $3, $4, $5, $6, (SELECT id FROM organizations WHERE is_default))",
 		id, userID, "key-"+id[:8], "hash-"+id, "vbx_"+id[:8], createdAt)
 	require.NoError(t, err)
 }
