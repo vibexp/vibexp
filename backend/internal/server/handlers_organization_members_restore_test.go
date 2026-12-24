@@ -112,7 +112,7 @@ func TestTransferOrganizationMemberWorkspace(t *testing.T) {
 	team := models.OrganizationTeam{
 		ID: orgTestTeamID, Name: "Jane's notes", Slug: "janes-notes", Description: "",
 		OwnerID: orgTestHeirID, OwnerName: "Heir", OwnerEmail: "heir@example.com", MemberCount: 1,
-		CreatedAt: time.Unix(0, 0).UTC(),
+		CreatedAt: time.Unix(0, 0).UTC(), Permissions: []string{"team.update"},
 	}
 	t.Run("to a named owner", func(t *testing.T) {
 		svc := mocks.NewMockOrganizationMemberServiceInterface(t)
@@ -125,7 +125,7 @@ func TestTransferOrganizationMemberWorkspace(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		assert.JSONEq(t, `{"id":"`+orgTestTeamID+`","name":"Jane's notes","slug":"janes-notes","description":"",
 			"owner":{"user_id":"`+orgTestHeirID+`","name":"Heir","email":"heir@example.com"},"member_count":1,
-			"created_at":"1970-01-01T00:00:00Z"}`, rec.Body.String())
+			"created_at":"1970-01-01T00:00:00Z","permissions":["team.update"]}`, rec.Body.String())
 	})
 	t.Run("to the caller", func(t *testing.T) {
 		svc := mocks.NewMockOrganizationMemberServiceInterface(t)

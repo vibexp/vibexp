@@ -84,6 +84,12 @@ type OrganizationTeam struct {
 	OwnerID, OwnerName, OwnerEmail string
 	MemberCount                    int
 	CreatedAt                      time.Time
+	// CallerRole is the requesting user's role in the team, empty when they
+	// are not in it.
+	CallerRole TeamMemberRole
+	// Permissions is what the requesting user may do in the team, expanded
+	// from CallerRole by the service.
+	Permissions []string
 }
 
 // UpdateTeamRequest represents the request body for updating a team

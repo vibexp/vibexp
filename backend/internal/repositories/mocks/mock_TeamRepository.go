@@ -593,9 +593,9 @@ func (_c *MockTeamRepository_IsSlugTaken_Call) RunAndReturn(run func(context.Con
 	return _c
 }
 
-// ListByOrganization provides a mock function with given fields: ctx, organizationID, filter
-func (_m *MockTeamRepository) ListByOrganization(ctx context.Context, organizationID string, filter repositories.OrganizationTeamFilter) ([]models.OrganizationTeam, int, error) {
-	ret := _m.Called(ctx, organizationID, filter)
+// ListByOrganization provides a mock function with given fields: ctx, organizationID, callerID, filter
+func (_m *MockTeamRepository) ListByOrganization(ctx context.Context, organizationID string, callerID string, filter repositories.OrganizationTeamFilter) ([]models.OrganizationTeam, int, error) {
+	ret := _m.Called(ctx, organizationID, callerID, filter)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListByOrganization")
@@ -604,25 +604,25 @@ func (_m *MockTeamRepository) ListByOrganization(ctx context.Context, organizati
 	var r0 []models.OrganizationTeam
 	var r1 int
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, repositories.OrganizationTeamFilter) ([]models.OrganizationTeam, int, error)); ok {
-		return rf(ctx, organizationID, filter)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, repositories.OrganizationTeamFilter) ([]models.OrganizationTeam, int, error)); ok {
+		return rf(ctx, organizationID, callerID, filter)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, repositories.OrganizationTeamFilter) []models.OrganizationTeam); ok {
-		r0 = rf(ctx, organizationID, filter)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, repositories.OrganizationTeamFilter) []models.OrganizationTeam); ok {
+		r0 = rf(ctx, organizationID, callerID, filter)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]models.OrganizationTeam)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, repositories.OrganizationTeamFilter) int); ok {
-		r1 = rf(ctx, organizationID, filter)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, repositories.OrganizationTeamFilter) int); ok {
+		r1 = rf(ctx, organizationID, callerID, filter)
 	} else {
 		r1 = ret.Get(1).(int)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, string, repositories.OrganizationTeamFilter) error); ok {
-		r2 = rf(ctx, organizationID, filter)
+	if rf, ok := ret.Get(2).(func(context.Context, string, string, repositories.OrganizationTeamFilter) error); ok {
+		r2 = rf(ctx, organizationID, callerID, filter)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -638,14 +638,15 @@ type MockTeamRepository_ListByOrganization_Call struct {
 // ListByOrganization is a helper method to define mock.On call
 //   - ctx context.Context
 //   - organizationID string
+//   - callerID string
 //   - filter repositories.OrganizationTeamFilter
-func (_e *MockTeamRepository_Expecter) ListByOrganization(ctx interface{}, organizationID interface{}, filter interface{}) *MockTeamRepository_ListByOrganization_Call {
-	return &MockTeamRepository_ListByOrganization_Call{Call: _e.mock.On("ListByOrganization", ctx, organizationID, filter)}
+func (_e *MockTeamRepository_Expecter) ListByOrganization(ctx interface{}, organizationID interface{}, callerID interface{}, filter interface{}) *MockTeamRepository_ListByOrganization_Call {
+	return &MockTeamRepository_ListByOrganization_Call{Call: _e.mock.On("ListByOrganization", ctx, organizationID, callerID, filter)}
 }
 
-func (_c *MockTeamRepository_ListByOrganization_Call) Run(run func(ctx context.Context, organizationID string, filter repositories.OrganizationTeamFilter)) *MockTeamRepository_ListByOrganization_Call {
+func (_c *MockTeamRepository_ListByOrganization_Call) Run(run func(ctx context.Context, organizationID string, callerID string, filter repositories.OrganizationTeamFilter)) *MockTeamRepository_ListByOrganization_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(repositories.OrganizationTeamFilter))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(repositories.OrganizationTeamFilter))
 	})
 	return _c
 }
@@ -655,7 +656,7 @@ func (_c *MockTeamRepository_ListByOrganization_Call) Return(_a0 []models.Organi
 	return _c
 }
 
-func (_c *MockTeamRepository_ListByOrganization_Call) RunAndReturn(run func(context.Context, string, repositories.OrganizationTeamFilter) ([]models.OrganizationTeam, int, error)) *MockTeamRepository_ListByOrganization_Call {
+func (_c *MockTeamRepository_ListByOrganization_Call) RunAndReturn(run func(context.Context, string, string, repositories.OrganizationTeamFilter) ([]models.OrganizationTeam, int, error)) *MockTeamRepository_ListByOrganization_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -90,6 +90,11 @@ func (s *OrganizationMemberService) TransferMemberWorkspace(
 	if err != nil {
 		return nil, err
 	}
+	// The transferred workspace's only member is its new owner.
+	if team.OwnerID == userID {
+		team.CallerRole = models.TeamMemberRoleOwner
+	}
+	setOrganizationTeamPermissions(team)
 	s.logger.Info("Private workspace transferred", "organization_id", organizationID, "user_id", targetUserID,
 		"team_id", team.ID)
 	audit.SafeRecord(ctx, s.audit, audit.Event{

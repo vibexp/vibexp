@@ -56,5 +56,24 @@ func (s *TeamService) ListOrganizationTeams(
 	if err := s.authorizeOrganization(ctx, userID, organizationID, authz.OrganizationTeamManage); err != nil {
 		return nil, 0, err
 	}
-	return s.teamRepo.ListByOrganization(ctx, organizationID, filter)
+	teams, total, err := s.teamRepo.ListByOrganization(ctx, organizationID, userID, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range teams {
+		setOrganizationTeamPermissions(&teams[i])
+	}
+	return teams, total, nil
+}
+
+// setOrganizationTeamPermissions expands team.CallerRole into
+// team.Permissions. Only a caller holding an organization permission that
+// lets them run teams reads an OrganizationTeam, and that is what makes one
+// who is not in the team its manager (#1744).
+func setOrganizationTeamPermissions(team *models.OrganizationTeam) {
+	role := team.CallerRole
+	if role == "" {
+		role = authz.RoleManager
+	}
+	team.Permissions = authz.RolePermissionStrings(role)
 }
