@@ -369,6 +369,10 @@ components:
       $ref: "./schemas/github-app-config.yaml#/ValidateGitHubAppConfigResponse"
     ValidateGitHubAppConfigDetails:
       $ref: "./schemas/github-app-config.yaml#/ValidateGitHubAppConfigDetails"
+    OrganizationGitHubAppConfig:
+      $ref: "./schemas/github-app-config.yaml#/OrganizationGitHubAppConfig"
+    CreateOrganizationGitHubAppConfigResponse:
+      $ref: "./schemas/github-app-config.yaml#/CreateOrganizationGitHubAppConfigResponse"
 
     # Import per-team email provider schemas
     SMTPProviderSettings:
@@ -524,6 +528,10 @@ components:
     # Import GitHub integration schemas
     GitHubInstallationStatus:
       $ref: "./schemas/github.yaml#/GitHubInstallationStatus"
+    OrganizationGitHubInstallationStatus:
+      $ref: "./schemas/github.yaml#/OrganizationGitHubInstallationStatus"
+    OrganizationGitHubCallbackRequest:
+      $ref: "./schemas/github.yaml#/OrganizationGitHubCallbackRequest"
     GitHubRepository:
       $ref: "./schemas/github.yaml#/GitHubRepository"
     GitHubRepositoriesResponse:
@@ -1692,6 +1700,20 @@ paths:
     $ref: "./paths/organization-email-provider.yaml#/api-v1-organizations-organization_id-settings-email-provider"
   /api/v1/organizations/{organization_id}/settings/email-provider/test:
     $ref: "./paths/organization-email-provider.yaml#/api-v1-organizations-organization_id-settings-email-provider-test"
+  /api/v1/organizations/{organization_id}/settings/integrations/github/status:
+    $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-status"
+  /api/v1/organizations/{organization_id}/settings/integrations/github/install-url:
+    $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-install-url"
+  /api/v1/organizations/{organization_id}/settings/integrations/github/callback:
+    $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-callback"
+  /api/v1/organizations/{organization_id}/settings/integrations/github/disconnect:
+    $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-disconnect"
+  /api/v1/organizations/{organization_id}/settings/integrations/github/app:
+    $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-app"
+  /api/v1/organizations/{organization_id}/settings/integrations/github/app/validate:
+    $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-app-validate"
+  /api/v1/organizations/{organization_id}/settings/integrations/github/app/rotate-webhook-token:
+    $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-app-rotate-webhook-token"
   /api/v1/organizations/{organization_id}/settings/statuses:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-statuses"
   /api/v1/organizations/{organization_id}/settings/statuses/{id}:

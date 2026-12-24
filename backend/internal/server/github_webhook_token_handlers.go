@@ -68,7 +68,7 @@ func (s *Server) handleGitHubWebhookByToken(w http.ResponseWriter, r *http.Reque
 
 	signature := r.Header.Get(githubWebhookSignatureHeader)
 	if signature == "" {
-		s.logger.With("team_id", target.TeamID).Warn("Missing GitHub webhook signature")
+		s.logger.With(target.Owner.LogAttrs()...).Warn("Missing GitHub webhook signature")
 		writeErrorResponse(w, r, "unauthorized", "Missing signature", http.StatusUnauthorized)
 		return
 	}
@@ -80,7 +80,7 @@ func (s *Server) handleGitHubWebhookByToken(w http.ResponseWriter, r *http.Reque
 
 	// (3) Verify against THIS App's secret, constant-time.
 	if !verifyGitHubSignature(body, signature, target.WebhookSecret) {
-		s.logger.With("team_id", target.TeamID).Warn("Invalid GitHub webhook signature")
+		s.logger.With(target.Owner.LogAttrs()...).Warn("Invalid GitHub webhook signature")
 		writeErrorResponse(w, r, "unauthorized", "Invalid signature", http.StatusUnauthorized)
 		return
 	}

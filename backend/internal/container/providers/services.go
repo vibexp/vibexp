@@ -339,10 +339,11 @@ func ProvideGitHubAppConfigService(
 	enc services.EncryptionServiceInterface,
 	cfg *config.Config,
 	authzSvc services.AuthorizationServiceInterface,
+	overrides services.TeamOverrideChecker,
 	clients services.GitHubAppClientResolver,
 	recorder audit.Recorder,
 ) services.GitHubAppConfigServiceInterface {
-	return services.NewGitHubAppConfigService(repo, enc, authzSvc, clients, cfg.Frontend.BaseURL,
+	return services.NewGitHubAppConfigService(repo, enc, authzSvc, overrides, clients, cfg.Frontend.BaseURL,
 		services.WithGitHubAppConfigAuditRecorder(recorder))
 }
 
@@ -1690,10 +1691,19 @@ func ProvideProjectMigrationService(
 // rather than instance config, so it takes no *config.Config.
 func ProvideGitHubAppClientResolver(
 	repo repositories.GitHubAppConfigRepository,
+	overrides services.TeamOverrideChecker,
 	enc services.EncryptionServiceInterface,
 	logger *slog.Logger,
 ) services.GitHubAppClientResolver {
-	return services.NewGitHubAppClientResolver(repo, enc, logger)
+	return services.NewGitHubAppClientResolver(repo, overrides, enc, logger)
+}
+
+// ProvideOrganizationGitHubAppService creates the service behind an
+// organization's GitHub App (#1759).
+func ProvideOrganizationGitHubAppService(
+	deps services.OrganizationGitHubAppServiceDeps,
+) services.OrganizationGitHubAppServiceInterface {
+	return services.NewOrganizationGitHubAppService(deps)
 }
 
 // ProvideGitHubAppService creates a new GitHubAppService. Wire fills the deps

@@ -52,7 +52,7 @@ func (s *GitHubAppService) ImportProjectFromRepository(
 	}
 
 	// Get repository details from GitHub API
-	client, err := s.resolveClient(ctx, teamID)
+	client, err := s.resolveClient(ctx, installation.Owner())
 	if err != nil {
 		return nil, false, err
 	}
@@ -85,12 +85,12 @@ func (s *GitHubAppService) ImportProjectFromRepository(
 	return project, created, nil
 }
 
-// getTeamInstallation retrieves the GitHub installation for a team
+// getTeamInstallation retrieves the GitHub installation a team uses
 func (s *GitHubAppService) getTeamInstallation(
 	ctx context.Context,
 	teamID string,
 ) (*models.GitHubInstallation, error) {
-	installation, err := s.installationRepo.GetByTeamID(ctx, teamID)
+	installation, err := s.installationForTeam(ctx, teamID)
 	if err != nil {
 		if errors.Is(err, repositories.ErrGitHubInstallationNotFound) {
 			return nil, repositories.ErrGitHubInstallationNotFound

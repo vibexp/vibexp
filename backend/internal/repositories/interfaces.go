@@ -86,6 +86,11 @@ var (
 	// ErrGitHubInstallationNotFound is returned when a GitHub installation is not found
 	ErrGitHubInstallationNotFound = errors.New("GitHub installation not found")
 
+	// ErrGitHubInstallationTaken is returned by GitHubInstallationRepository.Create
+	// when the owner or the App already has this installation, because another
+	// request stored it first.
+	ErrGitHubInstallationTaken = errors.New("GitHub installation is already connected")
+
 	// ErrGitHubRepositoryNotFound is returned when a GitHub repository is not found or not accessible
 	ErrGitHubRepositoryNotFound = errors.New("GitHub repository not found or not accessible")
 
@@ -100,7 +105,7 @@ var (
 	// (unique_github_app_id). A GitHub App has exactly one hook_url, so sharing
 	// one App across teams would leave the second team's webhook token dead;
 	// callers surface this as a 409 rather than storing a broken integration.
-	ErrGitHubAppAlreadyRegistered = errors.New("GitHub App is already registered by another team")
+	ErrGitHubAppAlreadyRegistered = errors.New("GitHub App is already registered by another team or organization")
 
 	// ErrGitHubAppConfigVersionConflict is returned by
 	// GitHubAppConfigRepository.Update when the supplied version no longer
@@ -121,11 +126,11 @@ var (
 	// instead of having to recognise a raw pq error by its message text.
 	ErrGitHubAppWebhookTokenTaken = errors.New("GitHub App webhook token already in use")
 
-	// ErrGitHubAppConfigTeamTaken is returned by GitHubAppConfigRepository.Create
-	// when the team already has an App registered (unique_team_github_app). One
-	// App per team is the design, so the caller should update the existing
+	// ErrGitHubAppConfigOwnerTaken is returned by GitHubAppConfigRepository.Create
+	// when the team or organization already has an App registered. One App per
+	// owner is the design, so the caller should update the existing
 	// config instead of creating a second one.
-	ErrGitHubAppConfigTeamTaken = errors.New("team already has a GitHub App configured")
+	ErrGitHubAppConfigOwnerTaken = errors.New("the owner already has a GitHub App configured")
 
 	// ErrProjectNotFoundForRepo is returned when no project exists for a given repository
 	ErrProjectNotFoundForRepo = errors.New("project not found for repository")
@@ -2374,6 +2379,8 @@ type WebhookEventRepository interface {
 type GitHubInstallationRepository interface {
 	Create(ctx context.Context, installation *models.GitHubInstallation) error
 	GetByTeamID(ctx context.Context, teamID string) (*models.GitHubInstallation, error)
+	// GetByOrganizationID returns the installation of an organization's App.
+	GetByOrganizationID(ctx context.Context, organizationID string) (*models.GitHubInstallation, error)
 	GetByInstallationID(ctx context.Context, installationID int64) (*models.GitHubInstallation, error)
 	// GetByAppConfigAndInstallationID resolves an installation within ONE App.
 	// installation_id is only unique per App since #477, so a webhook delivery
@@ -2383,39 +2390,47 @@ type GitHubInstallationRepository interface {
 		ctx context.Context, appConfigID string, installationID int64,
 	) (*models.GitHubInstallation, error)
 	Update(ctx context.Context, installation *models.GitHubInstallation) error
-	Delete(ctx context.Context, teamID string) error
+	// SetSuspended stores when GitHub suspended the installation, or nil when it is
+	// active again. Like Delete it applies while the row still holds installationID.
+	SetSuspended(ctx context.Context, id string, installationID int64, suspendedAt *time.Time) error
+	// Delete removes the row with id while it still holds installationID. It
+	// returns ErrGitHubInstallationNotFound when it does not.
+	Delete(ctx context.Context, id string, installationID int64) error
 }
 
-// GitHubAppConfigRepository defines the data access operations for a team's own
-// GitHub App registration (#477).
+// GitHubAppConfigRepository defines the data access operations for the GitHub App
+// registration of a team (#477) or of an organization (#1759).
 //
-// Every method except GetByWebhookToken takes a teamID and puts it in the WHERE
-// clause: an under-scoped query here hands another team's GitHub credentials
+// Every method except GetByWebhookToken takes the owner and puts it in the WHERE
+// clause: an under-scoped query here hands another owner's GitHub credentials
 // out, so tenancy is enforced by construction rather than by the caller
 // remembering to check. The repository stores whatever ciphertext it is handed
 // and never encrypts or decrypts.
 type GitHubAppConfigRepository interface {
 	// Create inserts a config, filling ID/CreatedAt/UpdatedAt/Version on the
-	// passed struct. Returns ErrGitHubAppConfigTeamTaken when the team already
+	// passed struct. Returns ErrGitHubAppConfigOwnerTaken when the owner already
 	// has one, and ErrGitHubAppAlreadyRegistered when the App id is taken.
 	Create(ctx context.Context, config *models.GitHubAppConfig) error
 	// GetByTeamID returns the team's config, or ErrGitHubAppConfigNotFound.
 	GetByTeamID(ctx context.Context, teamID string) (*models.GitHubAppConfig, error)
+	// GetByOrganizationID returns the organization's config, or
+	// ErrGitHubAppConfigNotFound.
+	GetByOrganizationID(ctx context.Context, organizationID string) (*models.GitHubAppConfig, error)
 	// GetByID returns the config only when it belongs to teamID; a foreign id
 	// yields ErrGitHubAppConfigNotFound, never the row.
 	GetByID(ctx context.Context, teamID, configID string) (*models.GitHubAppConfig, error)
 	// Update applies an optimistic-locked update keyed on
-	// (id, team_id, version), refreshing UpdatedAt/Version on success. Returns
+	// (id, owner, version), refreshing UpdatedAt/Version on success. Returns
 	// ErrGitHubAppConfigVersionConflict when the version is stale or the config
-	// does not belong to teamID, and ErrGitHubAppAlreadyRegistered on an App-id
+	// does not belong to its owner, and ErrGitHubAppAlreadyRegistered on an App-id
 	// collision.
 	Update(ctx context.Context, config *models.GitHubAppConfig) error
-	// Delete removes the team's config by id, cascading to its installations.
+	// Delete removes the owner's config by id, cascading to its installations.
 	// Returns ErrGitHubAppConfigNotFound when nothing matched.
-	Delete(ctx context.Context, teamID, configID string) error
+	Delete(ctx context.Context, owner models.GitHubAppOwner, configID string) error
 	// GetByWebhookToken resolves a config from the opaque token embedded in its
-	// webhook URL. This is the ONE deliberately un-team-scoped read: the public
-	// webhook route has no team context until this lookup supplies it. Returns
+	// webhook URL. This is the ONE deliberately unscoped read: the public
+	// webhook route has no owner context until this lookup supplies it. Returns
 	// ErrGitHubAppConfigNotFound for an unknown token.
 	GetByWebhookToken(ctx context.Context, token string) (*models.GitHubAppConfig, error)
 }

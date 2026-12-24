@@ -30,7 +30,7 @@ func newGitHubInstallationMockRepo(t *testing.T) (repositories.GitHubInstallatio
 // githubInstallationColumns mirrors the 14-column projection scanned by
 // GetByTeamID and GetByInstallationID.
 var githubInstallationColumns = []string{
-	"id", "team_id", "app_config_id", "installation_id", "account_login", "account_type", "target_type",
+	"id", "team_id", "organization_id", "app_config_id", "installation_id", "account_login", "account_type", "target_type",
 	"encrypted_access_token", "token_expires_at", "permissions", "events", "suspended_at",
 	"created_at", "updated_at",
 }
@@ -71,7 +71,7 @@ func TestGitHubInstallationRepository_Create(t *testing.T) {
 			WithArgs(
 				inst.ID, inst.TeamID, inst.AppConfigID, inst.InstallationID, inst.AccountLogin,
 				inst.AccountType, inst.TargetType, inst.EncryptedAccessToken, inst.TokenExpiresAt,
-				[]byte(`{"contents":"read","metadata":"read"}`), pq.Array(inst.Events), nil,
+				[]byte(`{"contents":"read","metadata":"read"}`), pq.Array(inst.Events), nil, "",
 			).
 			WillReturnRows(sqlmock.NewRows([]string{"created_at", "updated_at"}).
 				AddRow(now, now.Add(time.Minute)))
@@ -117,7 +117,7 @@ var (
 
 func githubInstallationHappyRows() *sqlmock.Rows {
 	return sqlmock.NewRows(githubInstallationColumns).AddRow(
-		"inst-1", "team-1", "cfg-1", int64(4242), "octo-org", "Organization", "organization",
+		"inst-1", "team-1", "", "cfg-1", int64(4242), "octo-org", "Organization", "organization",
 		"enc-token", githubInstallationTestExpires, []byte(`{"contents":"read"}`), []byte(`{push,pull_request}`),
 		nil, githubInstallationTestNow, githubInstallationTestNow,
 	)
@@ -125,7 +125,7 @@ func githubInstallationHappyRows() *sqlmock.Rows {
 
 func githubInstallationBadPermissionsRows() *sqlmock.Rows {
 	return sqlmock.NewRows(githubInstallationColumns).AddRow(
-		"inst-1", "team-1", "cfg-1", int64(4242), "octo-org", "Organization", "organization",
+		"inst-1", "team-1", "", "cfg-1", int64(4242), "octo-org", "Organization", "organization",
 		"enc-token", githubInstallationTestExpires, []byte(`{not json`), []byte(`{push}`),
 		nil, githubInstallationTestNow, githubInstallationTestNow,
 	)
@@ -312,7 +312,7 @@ func TestGitHubInstallationRepository_Update(t *testing.T) {
 }
 
 func TestGitHubInstallationRepository_Delete(t *testing.T) {
-	deletePattern := `DELETE FROM github_installations WHERE team_id = \$1`
+	deletePattern := `DELETE FROM github_installations WHERE id = \$1 AND installation_id = \$2`
 
 	cases := []struct {
 		name      string
@@ -323,14 +323,14 @@ func TestGitHubInstallationRepository_Delete(t *testing.T) {
 		{
 			name: "success",
 			setupMock: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec(deletePattern).WithArgs("team-1").
+				mock.ExpectExec(deletePattern).WithArgs("inst-1", int64(4242)).
 					WillReturnResult(sqlmock.NewResult(0, 1))
 			},
 		},
 		{
 			name: "zero rows affected maps to the not-found sentinel",
 			setupMock: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec(deletePattern).WithArgs("team-1").
+				mock.ExpectExec(deletePattern).WithArgs("inst-1", int64(4242)).
 					WillReturnResult(sqlmock.NewResult(0, 0))
 			},
 			wantIs: repositories.ErrGitHubInstallationNotFound,
@@ -338,7 +338,7 @@ func TestGitHubInstallationRepository_Delete(t *testing.T) {
 		{
 			name: "driver error is wrapped",
 			setupMock: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec(deletePattern).WithArgs("team-1").WillReturnError(sql.ErrConnDone)
+				mock.ExpectExec(deletePattern).WithArgs("inst-1", int64(4242)).WillReturnError(sql.ErrConnDone)
 			},
 			wantIs:  sql.ErrConnDone,
 			wantSub: "failed to delete GitHub installation",
@@ -346,7 +346,7 @@ func TestGitHubInstallationRepository_Delete(t *testing.T) {
 		{
 			name: "rows-affected error is wrapped",
 			setupMock: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec(deletePattern).WithArgs("team-1").
+				mock.ExpectExec(deletePattern).WithArgs("inst-1", int64(4242)).
 					WillReturnResult(sqlmock.NewErrorResult(sql.ErrConnDone))
 			},
 			wantIs:  sql.ErrConnDone,
@@ -361,7 +361,7 @@ func TestGitHubInstallationRepository_Delete(t *testing.T) {
 
 			tc.setupMock(mock)
 
-			err := repo.Delete(context.Background(), "team-1")
+			err := repo.Delete(context.Background(), "inst-1", 4242)
 			assertGitHubInstallationError(t, err, tc.wantIs, tc.wantSub)
 			assert.NoError(t, mock.ExpectationsWereMet())
 		})
@@ -406,4 +406,8 @@ func TestGitHubInstallationRepository_GetByAppConfigAndInstallationID(t *testing
 		assert.ErrorIs(t, err, repositories.ErrGitHubInstallationNotFound)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
+}
+
+func TestGitHubInstallationProjectionsMatch(t *testing.T) {
+	assert.Contains(t, getInstallationByOrganizationQuery, "SELECT "+githubInstallationColumnList+"\n")
 }

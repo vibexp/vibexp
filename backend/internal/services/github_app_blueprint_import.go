@@ -50,8 +50,8 @@ func (s *GitHubAppService) ImportBlueprintsFromRepository(
 		return nil, err
 	}
 
-	// 2. Resolve the team's App and fetch repository details through it
-	client, repo, err := s.resolveRepositoryForImport(ctx, teamID, installation.InstallationID, repoID)
+	// 2. Resolve the installation's App and fetch repository details through it
+	client, repo, err := s.resolveRepositoryForImport(ctx, installation, repoID)
 	if err != nil {
 		return nil, err
 	}
@@ -108,19 +108,19 @@ func (s *GitHubAppService) ImportBlueprintsFromRepository(
 	return report, nil
 }
 
-// resolveRepositoryForImport resolves the team's App client and loads the
+// resolveRepositoryForImport resolves the installation's App client and loads the
 // repository through it. Extracted so the import entry point stays readable:
 // both steps are prerequisites that fail the whole run, and neither is
 // interesting to a reader following the import itself.
 func (s *GitHubAppService) resolveRepositoryForImport(
-	ctx context.Context, teamID string, installationID, repoID int64,
+	ctx context.Context, installation *models.GitHubInstallation, repoID int64,
 ) (external.GitHubAppClient, *models.GitHubRepository, error) {
-	client, err := s.resolveClient(ctx, teamID)
+	client, err := s.resolveClient(ctx, installation.Owner())
 	if err != nil {
 		return nil, nil, err
 	}
 
-	repo, err := client.GetRepository(ctx, installationID, repoID)
+	repo, err := client.GetRepository(ctx, installation.InstallationID, repoID)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to get repository: %w", err)
 	}

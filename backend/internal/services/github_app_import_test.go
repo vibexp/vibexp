@@ -70,8 +70,25 @@ func (m *MockGitHubInstallationRepository) Update(ctx context.Context, installat
 	return mockErrCall(&m.Mock, "Update", ctx, installation)
 }
 
-func (m *MockGitHubInstallationRepository) Delete(ctx context.Context, teamID string) error {
-	args := m.Called(ctx, teamID)
+func (m *MockGitHubInstallationRepository) GetByOrganizationID(
+	ctx context.Context,
+	organizationID string,
+) (*models.GitHubInstallation, error) {
+	args := m.Called(ctx, organizationID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.GitHubInstallation), args.Error(1)
+}
+
+func (m *MockGitHubInstallationRepository) SetSuspended(
+	ctx context.Context, id string, installationID int64, suspendedAt *time.Time,
+) error {
+	return m.Called(ctx, id, installationID, suspendedAt).Error(0)
+}
+
+func (m *MockGitHubInstallationRepository) Delete(ctx context.Context, id string, installationID int64) error {
+	args := m.Called(ctx, id, installationID)
 	return args.Error(0)
 }
 
@@ -225,8 +242,15 @@ type staticGitHubAppResolver struct {
 	evicted     []string
 }
 
-func (r *staticGitHubAppResolver) ResolveForTeam(
-	_ context.Context, _ string,
+// ForTeam says that every team uses its own App.
+func (r *staticGitHubAppResolver) ForTeam(_ context.Context, teamID string) (*models.TeamGitHubApp, error) {
+	return &models.TeamGitHubApp{
+		Owner: models.TeamGitHubAppOwner(teamID), TeamOverrideAllowed: true, InheritsOrganizationApp: true,
+	}, nil
+}
+
+func (r *staticGitHubAppResolver) Resolve(
+	_ context.Context, _ models.GitHubAppOwner,
 ) (*ResolvedGitHubApp, error) {
 	if r.err != nil {
 		return nil, r.err
@@ -613,6 +637,7 @@ func setupTestService(
 		ProjectRepo:      projectRepo,
 		BlueprintRepo:    blueprintRepo,
 		Clients:          resolverFor(githubClient),
+		Overrides:        stubOverrides(true),
 		EncryptionSvc:    encryptionSvc,
 		EventManager:     eventManager,
 		Authz:            allowAllAuthz{},
@@ -1547,6 +1572,7 @@ func TestGitHubAppService_ImportBlueprintsFromRepository(t *testing.T) {
 				ProjectRepo:      projectRepo,
 				BlueprintRepo:    blueprintRepo,
 				Clients:          resolverFor(githubClient),
+				Overrides:        stubOverrides(true),
 				EncryptionSvc:    encryptionSvc,
 				EventManager:     eventManager,
 				Authz:            allowAllAuthz{},
@@ -1785,6 +1811,7 @@ func TestGitHubAppService_ImportSingleFile_FrontMatter(t *testing.T) {
 				ProjectRepo:      projectRepo,
 				BlueprintRepo:    blueprintRepo,
 				Clients:          resolverFor(githubClient),
+				Overrides:        stubOverrides(true),
 				EncryptionSvc:    encryptionSvc,
 				EventManager:     eventManager,
 				Authz:            allowAllAuthz{},

@@ -47,7 +47,7 @@ const githubStateMACDomain = "vx-github-install-state-mac-v2"
 const githubStateTTL = time.Hour
 
 // githubStateParts is the number of colon-separated fields in a state:
-// teamID:appConfigID:installationID:timestamp:signature.
+// owner:appConfigID:installationID:timestamp:signature.
 const githubStateParts = 5
 
 // githubStateMACKey derives the install-state signing key from the instance
@@ -68,28 +68,39 @@ func (s *Server) githubStateMACKey() []byte {
 // githubStateMessage is the signed portion of a state, shared by the signer and
 // the verifier so the two layouts cannot drift apart.
 //
-// teamID and appConfigID MUST be colon-free — both are UUIDs, which is what
-// makes this safe. The MAC covers the joined string, so a field containing a
-// colon would move the field boundaries without changing the signature, and a
-// state for one (team, App) pair could verify as another. Anything less
-// constrained than a UUID does not belong in this message.
-func githubStateMessage(teamID, appConfigID string, installationID, timestamp int64) string {
-	return fmt.Sprintf("%s:%s:%d:%d", teamID, appConfigID, installationID, timestamp)
+// owner and appConfigID MUST be colon-free — both are UUIDs, the first with a
+// fixed prefix for an organization, which is what makes this safe. The MAC covers
+// the joined string, so a field containing a colon would move the field
+// boundaries without changing the signature, and a state for one (owner, App)
+// pair could verify as another. Anything less constrained than a UUID does not
+// belong in this message.
+func githubStateMessage(owner, appConfigID string, installationID, timestamp int64) string {
+	return fmt.Sprintf("%s:%s:%d:%d", owner, appConfigID, installationID, timestamp)
+}
+
+// githubStateOwner is the owner field of a state: a team id as it is, and an
+// organization id behind a prefix, so that a state made for one kind of owner is
+// never one for the other (#1759).
+func githubStateOwner(owner models.GitHubAppOwner) string {
+	if owner.IsOrganization() {
+		return "organization." + owner.OrganizationID
+	}
+	return owner.TeamID
 }
 
 // signGitHubState creates an HMAC-signed state parameter for CSRF protection.
-// Format: teamID:appConfigID:installationID:timestamp:signature
+// Format: owner:appConfigID:installationID:timestamp:signature
 //
 // appConfigID binds the state to the App config it was minted for, so a state
-// cannot be redeemed after the team replaces or rotates its App (#482).
+// cannot be redeemed after the owner replaces its App (#482).
 //
 // installationID is 0 at mint time, because the install URL is generated before
 // GitHub has created the installation. A non-zero value binds the state to one
 // installation and is rejected on mismatch; the actual authority guarantee is
 // the user-token check in the service (#463), this is defence in depth.
-func (s *Server) signGitHubState(teamID, appConfigID string, installationID int64) string {
+func (s *Server) signGitHubState(owner, appConfigID string, installationID int64) string {
 	timestamp := time.Now().Unix()
-	message := githubStateMessage(teamID, appConfigID, installationID, timestamp)
+	message := githubStateMessage(owner, appConfigID, installationID, timestamp)
 
 	mac := hmac.New(sha256.New, s.githubStateMACKey())
 	mac.Write([]byte(message))
@@ -98,10 +109,10 @@ func (s *Server) signGitHubState(teamID, appConfigID string, installationID int6
 	return message + ":" + signature
 }
 
-// githubState is what a verified state carries: the team it was minted for, the
+// githubState is what a verified state carries: the owner it was minted for, the
 // App config it is bound to, and the installation it is bound to (0 = unbound).
 type githubState struct {
-	teamID         string
+	owner          string
 	appConfigID    string
 	installationID int64
 }
@@ -114,7 +125,7 @@ func (s *Server) verifyGitHubState(state string) (githubState, bool) {
 		return githubState{}, false
 	}
 
-	teamID := parts[0]
+	owner := parts[0]
 	appConfigID := parts[1]
 	installationIDStr := parts[2]
 	timestampStr := parts[3]
@@ -137,7 +148,7 @@ func (s *Server) verifyGitHubState(state string) (githubState, bool) {
 	}
 
 	// Verify signature
-	message := githubStateMessage(teamID, appConfigID, installationID, timestamp)
+	message := githubStateMessage(owner, appConfigID, installationID, timestamp)
 	mac := hmac.New(sha256.New, s.githubStateMACKey())
 	mac.Write([]byte(message))
 	expectedSignature := base64.URLEncoding.EncodeToString(mac.Sum(nil))
@@ -146,7 +157,7 @@ func (s *Server) verifyGitHubState(state string) (githubState, bool) {
 		return githubState{}, false
 	}
 
-	return githubState{teamID: teamID, appConfigID: appConfigID, installationID: installationID}, true
+	return githubState{owner: owner, appConfigID: appConfigID, installationID: installationID}, true
 }
 
 // handleGitHubStatus returns the GitHub App installation status for a team
@@ -183,6 +194,19 @@ func (s *Server) handleGitHubInstallURL(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	// A team whose organization does not let it use its own App may not connect
+	// one either (#1759).
+	if err := s.container.TeamOverridePolicyService().AuthorizeTeamWrite(
+		r.Context(), teamID, models.OrganizationSettingGroupGitHub,
+	); err != nil {
+		if apiErr, ok := teamOverrideRefusedError(err); ok {
+			apierrors.WriteJSONError(w, r, apiErr)
+			return
+		}
+		s.writeGitHubInstallAppConfigError(w, r, "handleGitHubInstallURL", teamID, err)
+		return
+	}
+
 	// The install link must point at the team's OWN App: with per-team Apps an
 	// instance-wide slug would send every team to an App they do not own (#482).
 	appConfig, err := s.container.GitHubAppConfigService().GetAppConfig(r.Context(), teamID)
@@ -191,19 +215,22 @@ func (s *Server) handleGitHubInstallURL(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Generate HMAC-signed state to prevent CSRF. The installation does not
-	// exist yet, so the state is minted unbound (installation id 0), but it is
-	// bound to the App config so it cannot survive that App being replaced.
-	state := s.signGitHubState(teamID, appConfig.ID, 0)
-
-	installURL := fmt.Sprintf("https://github.com/apps/%s/installations/new?state=%s",
-		appConfig.AppSlug, url.QueryEscape(state))
-
 	response := map[string]string{
-		"install_url": installURL,
+		"install_url": s.gitHubInstallURL(models.TeamGitHubAppOwner(teamID), appConfig),
 	}
 
 	writeOK(w, response, s.logger)
+}
+
+// gitHubInstallURL builds the link that installs owner's App.
+//
+// It carries an HMAC-signed state to prevent CSRF. The installation does not
+// exist yet, so the state is minted unbound (installation id 0), but it is bound
+// to the App config so it cannot survive that App being replaced.
+func (s *Server) gitHubInstallURL(owner models.GitHubAppOwner, appConfig *models.GitHubAppConfigResponse) string {
+	state := s.signGitHubState(githubStateOwner(owner), appConfig.ID, 0)
+	return fmt.Sprintf("https://github.com/apps/%s/installations/new?state=%s",
+		appConfig.AppSlug, url.QueryEscape(state))
 }
 
 // writeGitHubInstallAppConfigError maps a failed App-config lookup in the
@@ -238,7 +265,19 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.validateGitHubCallbackRequest(w, r, &req, teamID) {
+	owner := models.TeamGitHubAppOwner(teamID)
+	stateAppConfigID, apiErr := s.checkGitHubCallbackRequest(req, owner)
+	if apiErr != nil {
+		apierrors.WriteJSONError(w, r, apiErr)
+		return
+	}
+	appConfig, err := s.container.GitHubAppConfigService().GetAppConfig(r.Context(), teamID)
+	if err != nil {
+		s.writeGitHubInstallAppConfigError(w, r, "handleGitHubCallback", teamID, err)
+		return
+	}
+	if apiErr := s.checkGitHubCallbackAppConfig(owner, stateAppConfigID, appConfig.ID); apiErr != nil {
+		apierrors.WriteJSONError(w, r, apiErr)
 		return
 	}
 
@@ -255,48 +294,40 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 	}, s.logger)
 }
 
-// validateGitHubCallbackRequest checks the callback's required fields and the
-// signed state. It writes the error response and returns false on rejection.
+// checkGitHubCallbackRequest checks the callback's required fields and the
+// signed state against the owner of the URL. It returns the App config the
+// state was minted for.
 //
 // None of this establishes who the caller is on GitHub — that is the service's
 // user-token check (#463). These are the cheap, local preconditions.
-func (s *Server) validateGitHubCallbackRequest(
-	w http.ResponseWriter, r *http.Request,
-	req *models.GitHubInstallCallbackRequest, teamID string,
-) bool {
+func (s *Server) checkGitHubCallbackRequest(
+	req models.GitHubInstallCallbackRequest, owner models.GitHubAppOwner,
+) (appConfigID string, apiErr *apierrors.APIError) {
 	if req.InstallationID == 0 {
-		writeErrorResponse(w, r, "invalid_request", "installation_id is required", http.StatusBadRequest)
-		return false
+		return "", gitHubInvalidRequestError("installation_id is required")
 	}
 
 	// Verify HMAC-signed state parameter for CSRF protection
 	if req.State == "" {
-		writeErrorResponse(w, r, "invalid_request", "state parameter is required", http.StatusBadRequest)
-		return false
+		return "", gitHubInvalidRequestError("state parameter is required")
 	}
 
 	// The authorization code proves who is calling; without it the caller's
 	// authority over the installation cannot be established.
 	if req.Code == "" {
-		writeErrorResponse(w, r, "invalid_request", "code is required", http.StatusBadRequest)
-		return false
+		return "", gitHubInvalidRequestError("code is required")
 	}
 
 	state, valid := s.verifyGitHubState(req.State)
 	if !valid {
 		s.logger.With("state", req.State).Warn("Invalid or expired state parameter")
-		writeErrorResponse(w, r, "invalid_request", "Invalid or expired state parameter", http.StatusBadRequest)
-		return false
+		return "", gitHubInvalidRequestError("Invalid or expired state parameter")
 	}
 
-	// Verify state matches the team ID from URL
-	if state.teamID != teamID {
-		s.logger.With(
-			"state_team_id", state.teamID,
-			"url_team_id", teamID,
-		).Warn("State team ID mismatch")
-		writeErrorResponse(w, r, "forbidden", "State parameter does not match team", http.StatusForbidden)
-		return false
+	// Verify state matches the team or organization of the URL
+	if state.owner != githubStateOwner(owner) {
+		s.logger.With("state_owner", state.owner).With(owner.LogAttrs()...).Warn("State owner mismatch")
+		return "", apierrors.NewForbiddenError("State parameter does not match " + gitHubOwnerNoun(owner))
 	}
 
 	// A state bound to an installation may only be replayed against that one.
@@ -305,69 +336,85 @@ func (s *Server) validateGitHubCallbackRequest(
 			"state_installation_id", state.installationID,
 			"request_installation_id", req.InstallationID,
 		).Warn("State installation ID mismatch")
-		writeErrorResponse(w, r, "invalid_request",
-			"State parameter does not match installation", http.StatusBadRequest)
-		return false
+		return "", gitHubInvalidRequestError("State parameter does not match installation")
 	}
-
-	return s.validateGitHubCallbackAppConfig(w, r, teamID, state.appConfigID)
+	return state.appConfigID, nil
 }
 
-// validateGitHubCallbackAppConfig rejects a state that was minted for a
-// different App config than the team currently has.
+// checkGitHubCallbackAppConfig rejects a state that was minted for a different
+// App config than its owner currently has.
 //
 // The signature already proves nobody forged the id, so this is a freshness
-// check rather than an authenticity one: replacing or rotating a team's App
-// must retire the install states minted against the previous one, instead of
-// letting a stale state complete an install against credentials that have since
-// changed hands (#482).
+// check rather than an authenticity one: replacing an owner's App must retire
+// the install states minted against the previous one, instead of letting a stale
+// state complete an install against credentials that have since changed hands
+// (#482).
 //
-// It is the last check because it is the only one that touches the database —
+// It is the last check because it is the only one that needs the database —
 // everything cheap and local has already had its chance to reject.
-func (s *Server) validateGitHubCallbackAppConfig(
-	w http.ResponseWriter, r *http.Request, teamID, stateAppConfigID string,
-) bool {
-	appConfig, err := s.container.GitHubAppConfigService().GetAppConfig(r.Context(), teamID)
-	if err != nil {
-		s.writeGitHubInstallAppConfigError(w, r, "handleGitHubCallback", teamID, err)
-		return false
+func (s *Server) checkGitHubCallbackAppConfig(
+	owner models.GitHubAppOwner, stateAppConfigID, currentAppConfigID string,
+) *apierrors.APIError {
+	if stateAppConfigID == currentAppConfigID {
+		return nil
 	}
+	s.logger.With(
+		"state_app_config_id", stateAppConfigID,
+		"current_app_config_id", currentAppConfigID,
+	).Warn("State App config mismatch")
+	return gitHubInvalidRequestError(
+		fmt.Sprintf("State parameter does not match the %s's GitHub App", gitHubOwnerNoun(owner)))
+}
 
-	if stateAppConfigID != appConfig.ID {
-		s.logger.With(
-			"state_app_config_id", stateAppConfigID,
-			"team_app_config_id", appConfig.ID,
-		).Warn("State App config mismatch")
-		writeErrorResponse(w, r, "invalid_request",
-			"State parameter does not match the team's GitHub App", http.StatusBadRequest)
-		return false
+func gitHubInvalidRequestError(detail string) *apierrors.APIError {
+	const code = "invalid_request"
+	return apierrors.NewAPIError(code, code, detail, http.StatusBadRequest)
+}
+
+func gitHubOwnerNoun(owner models.GitHubAppOwner) string {
+	if owner.IsOrganization() {
+		return string(models.SettingSourceOrganization)
 	}
-
-	return true
+	return string(models.SettingSourceTeam)
 }
 
 // handleGitHubCallbackError maps installation-callback service errors to responses.
 func (s *Server) handleGitHubCallbackError(w http.ResponseWriter, r *http.Request, err error) {
+	if apiErr, ok := teamOverrideRefusedError(err); ok {
+		apierrors.WriteJSONError(w, r, apiErr)
+		return
+	}
+	if errors.Is(err, services.ErrPermissionDenied) {
+		writeErrorResponse(w, r, "forbidden", githubMsgPermissionDenied, http.StatusForbidden)
+		return
+	}
+	if apiErr, ok := gitHubConnectError(err); ok {
+		apierrors.WriteJSONError(w, r, apiErr)
+		return
+	}
+	s.logger.Error("Failed to handle installation callback", "error", err)
+	writeErrorResponse(w, r, "internal_error", "Failed to complete installation", http.StatusInternalServerError)
+}
+
+// gitHubConnectError maps what connecting an installation can fail with, for a
+// team and for an organization. The second result is false for any other error.
+func gitHubConnectError(err error) (*apierrors.APIError, bool) {
+	code, detail, status := "", "", 0
 	switch {
 	case errors.Is(err, services.ErrInstallationAlreadyConnected):
-		const conflictMsg = "This GitHub organization is already connected to another team." +
-			" Each GitHub org/account can only be connected to one team."
-		writeErrorResponse(w, r, "installation_already_connected", conflictMsg, http.StatusConflict)
+		code, status = "installation_already_connected", http.StatusConflict
+		detail = "This GitHub organization is already connected to another team or organization." +
+			" Each GitHub org/account can only be connected once."
 	case errors.Is(err, services.ErrInstallationNotAuthorized):
-		writeErrorResponse(w, r, "installation_not_authorized",
-			"You are not authorized to connect this GitHub installation.", http.StatusForbidden)
-	case errors.Is(err, services.ErrPermissionDenied):
-		writeErrorResponse(w, r, "forbidden",
-			githubMsgPermissionDenied, http.StatusForbidden)
+		code, status = "installation_not_authorized", http.StatusForbidden
+		detail = "You are not authorized to connect this GitHub installation."
 	case errors.Is(err, services.ErrGitHubUserAuthUnavailable):
-		s.logger.Error("GitHub App user authorization is not configured; install callback rejected")
-		writeErrorResponse(w, r, "github_user_auth_not_configured",
-			"GitHub App user authorization is not configured on this instance.",
-			http.StatusServiceUnavailable)
+		code, status = "github_user_auth_not_configured", http.StatusServiceUnavailable
+		detail = "GitHub App user authorization is not configured on this instance."
 	default:
-		s.logger.Error("Failed to handle installation callback", "error", err)
-		writeErrorResponse(w, r, "internal_error", "Failed to complete installation", http.StatusInternalServerError)
+		return nil, false
 	}
+	return apierrors.NewAPIError(code, code, detail, status), true
 }
 
 // handleGitHubRepositories lists repositories accessible by the installation
@@ -397,7 +444,9 @@ func (s *Server) handleGitHubRepositories(w http.ResponseWriter, r *http.Request
 	writeOK(w, repos, s.logger)
 }
 
-// handleGitHubDisconnect disconnects the GitHub App installation
+// handleGitHubDisconnect disconnects the team's own GitHub App installation.
+// Having none is what the caller asked for: a team that uses its organization's
+// App shows as installed and has nothing of its own to remove.
 func (s *Server) handleGitHubDisconnect(w http.ResponseWriter, r *http.Request) {
 	userID := s.getUserIDFromContext(r)
 	teamID := chi.URLParam(r, "team_id")
@@ -406,6 +455,10 @@ func (s *Server) handleGitHubDisconnect(w http.ResponseWriter, r *http.Request) 
 		if errors.Is(err, services.ErrPermissionDenied) {
 			writeErrorResponse(w, r, "forbidden",
 				githubMsgPermissionDenied, http.StatusForbidden)
+			return
+		}
+		if errors.Is(err, repositories.ErrGitHubInstallationNotFound) {
+			writeNoContent(w)
 			return
 		}
 		s.logger.Error("Failed to disconnect GitHub installation", "error", err)

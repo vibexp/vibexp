@@ -26,7 +26,9 @@ import (
 )
 
 // GitHubAppConfigService owns a team's own GitHub App credentials (#478):
-// authorization, encryption, secret lifecycle, and the GET /app probe.
+// authorization, encryption, secret lifecycle, and the GET /app probe. Its
+// unexported methods take the owner and check no permission;
+// OrganizationGitHubAppService uses them for an organization's App.
 //
 // There is no ssrfGuard here, unlike the provider services. Those take a
 // caller-supplied base_url, so the destination is attacker-chosen; this one
@@ -37,6 +39,8 @@ type GitHubAppConfigService struct {
 	repo  repositories.GitHubAppConfigRepository
 	enc   EncryptionServiceInterface
 	authz AuthorizationServiceInterface
+	// overrides says whether the organization lets the team use its own App.
+	overrides TeamOverrideChecker
 	// clients is the per-team client cache, notified when a config is deleted.
 	// Credential EDITS need no notification — the cache keys on the config's
 	// version, so a bumped version invalidates itself. A DELETE has no new
@@ -104,6 +108,7 @@ func NewGitHubAppConfigService(
 	repo repositories.GitHubAppConfigRepository,
 	enc EncryptionServiceInterface,
 	authzSvc AuthorizationServiceInterface,
+	overrides TeamOverrideChecker,
 	clients GitHubAppClientResolver,
 	webhookBaseURL string,
 	opts ...GitHubAppConfigServiceOption,
@@ -112,6 +117,7 @@ func NewGitHubAppConfigService(
 		repo:           repo,
 		enc:            enc,
 		authz:          authzSvc,
+		overrides:      overrides,
 		clients:        clients,
 		apiBaseURL:     githubAPIBaseURL,
 		httpClient:     &http.Client{Timeout: validateGitHubAppTimeout},
@@ -138,6 +144,25 @@ func (s *GitHubAppConfigService) authorizeAppConfigMutation(
 		return fmt.Errorf("%w: authorization service is not configured", ErrPermissionDenied)
 	}
 	return s.authz.Can(ctx, userID, teamID, authz.TeamSettingsUpdate)
+}
+
+// authorizeAppConfigOverride gates everything but reading and deleting: the
+// caller's permission and, on top, an organization that lets its teams use a
+// GitHub App of their own (#1759). A team may always delete its App.
+func (s *GitHubAppConfigService) authorizeAppConfigOverride(ctx context.Context, userID, teamID string) error {
+	if err := s.authorizeAppConfigMutation(ctx, userID, teamID); err != nil {
+		return err
+	}
+	return authorizeGitHubAppOverride(ctx, s.overrides, teamID)
+}
+
+// authorizeGitHubAppOverride refuses a team whose organization does not let its
+// teams use a GitHub App of their own.
+func authorizeGitHubAppOverride(ctx context.Context, overrides TeamOverrideChecker, teamID string) error {
+	if overrides == nil {
+		return errTeamOverridesNotConfigured
+	}
+	return overrides.AuthorizeTeamWrite(ctx, teamID, models.OrganizationSettingGroupGitHub)
 }
 
 // generateSecret returns githubAppSecretBytes of crypto/rand, hex-encoded.
@@ -211,10 +236,16 @@ func requiredFieldError(field string) error {
 func (s *GitHubAppConfigService) CreateAppConfig(
 	ctx context.Context, teamID, userID string, req models.CreateGitHubAppConfigRequest,
 ) (*models.GitHubAppConfigCreated, error) {
-	if authzErr := s.authorizeAppConfigMutation(ctx, userID, teamID); authzErr != nil {
-		return nil, authzErr
+	if err := s.authorizeAppConfigOverride(ctx, userID, teamID); err != nil {
+		return nil, err
 	}
+	return s.createApp(ctx, models.TeamGitHubAppOwner(teamID), userID, req)
+}
 
+// createApp is CreateAppConfig without the permission check.
+func (s *GitHubAppConfigService) createApp(
+	ctx context.Context, owner models.GitHubAppOwner, userID string, req models.CreateGitHubAppConfigRequest,
+) (*models.GitHubAppConfigCreated, error) {
 	// Parse before storing: a key that cannot sign a JWT is useless, and finding
 	// out at install time is a far worse experience than a 400 here.
 	if _, err := parsePrivateKey(req.PrivateKey); err != nil {
@@ -230,11 +261,16 @@ func (s *GitHubAppConfigService) CreateAppConfig(
 	}
 
 	config := &models.GitHubAppConfig{
-		TeamID:   teamID,
-		UserID:   &userID,
-		AppID:    req.AppID,
-		AppSlug:  req.AppSlug,
-		ClientID: req.ClientID,
+		TeamID:         owner.TeamID,
+		OrganizationID: owner.OrganizationID,
+		AppID:          req.AppID,
+		AppSlug:        req.AppSlug,
+		ClientID:       req.ClientID,
+	}
+	// An organization's App has no such column value: who registered it is in the
+	// audit log.
+	if !owner.IsOrganization() {
+		config.UserID = &userID
 	}
 	if err := s.encryptSecretsInto(config, req.PrivateKey, req.ClientSecret, webhookSecret); err != nil {
 		return nil, err
@@ -297,10 +333,10 @@ func (s *GitHubAppConfigService) createWithTokenRetry(
 			return nil
 		case errors.Is(err, repositories.ErrGitHubAppAlreadyRegistered):
 			return ErrGitHubAppAlreadyRegistered
-		case errors.Is(err, repositories.ErrGitHubAppConfigTeamTaken):
+		case errors.Is(err, repositories.ErrGitHubAppConfigOwnerTaken):
 			return ErrGitHubAppConfigExists
 		case errors.Is(err, repositories.ErrGitHubAppWebhookTokenTaken) && attempt == 0:
-			slog.Warn("GitHub App webhook token collision; re-minting", "team_id", config.TeamID)
+			slog.Warn("GitHub App webhook token collision; re-minting", config.Owner().LogAttrs()...)
 			continue
 		default:
 			return fmt.Errorf("failed to create GitHub App config: %w", err)
@@ -315,12 +351,15 @@ func (s *GitHubAppConfigService) createWithTokenRetry(
 func (s *GitHubAppConfigService) GetAppConfig(
 	ctx context.Context, teamID string,
 ) (*models.GitHubAppConfigResponse, error) {
-	config, err := s.repo.GetByTeamID(ctx, teamID)
+	return s.getApp(ctx, models.TeamGitHubAppOwner(teamID))
+}
+
+func (s *GitHubAppConfigService) getApp(
+	ctx context.Context, owner models.GitHubAppOwner,
+) (*models.GitHubAppConfigResponse, error) {
+	config, err := gitHubAppConfigOf(ctx, s.repo, owner)
 	if err != nil {
-		if errors.Is(err, repositories.ErrGitHubAppConfigNotFound) {
-			return nil, ErrGitHubAppNotConfigured
-		}
-		return nil, fmt.Errorf("failed to get GitHub App config: %w", err)
+		return nil, err
 	}
 
 	response := s.toResponse(config)
@@ -328,11 +367,11 @@ func (s *GitHubAppConfigService) GetAppConfig(
 }
 
 // WebhookDeliveryTarget is what an inbound webhook token resolves to: the App
-// the delivery belongs to, the team that owns it, and the secret its signature
-// must verify against.
+// the delivery belongs to, the team or organization that owns it, and the secret
+// its signature must verify against.
 type WebhookDeliveryTarget struct {
 	AppConfigID string
-	TeamID      string
+	Owner       models.GitHubAppOwner
 	// #nosec G117 - resolved secret used to verify an inbound signature
 	WebhookSecret string
 }
@@ -362,7 +401,7 @@ func (s *GitHubAppConfigService) ResolveWebhookToken(
 
 	return &WebhookDeliveryTarget{
 		AppConfigID:   config.ID,
-		TeamID:        config.TeamID,
+		Owner:         config.Owner(),
 		WebhookSecret: secret,
 	}, nil
 }
@@ -371,16 +410,19 @@ func (s *GitHubAppConfigService) ResolveWebhookToken(
 func (s *GitHubAppConfigService) UpdateAppConfig(
 	ctx context.Context, teamID, userID string, req models.UpdateGitHubAppConfigRequest,
 ) (*models.GitHubAppConfigResponse, error) {
-	if authzErr := s.authorizeAppConfigMutation(ctx, userID, teamID); authzErr != nil {
-		return nil, authzErr
+	if err := s.authorizeAppConfigOverride(ctx, userID, teamID); err != nil {
+		return nil, err
 	}
+	return s.updateApp(ctx, models.TeamGitHubAppOwner(teamID), userID, req)
+}
 
-	config, err := s.repo.GetByTeamID(ctx, teamID)
+// updateApp is UpdateAppConfig without the permission check.
+func (s *GitHubAppConfigService) updateApp(
+	ctx context.Context, owner models.GitHubAppOwner, userID string, req models.UpdateGitHubAppConfigRequest,
+) (*models.GitHubAppConfigResponse, error) {
+	config, err := gitHubAppConfigOf(ctx, s.repo, owner)
 	if err != nil {
-		if errors.Is(err, repositories.ErrGitHubAppConfigNotFound) {
-			return nil, ErrGitHubAppNotConfigured
-		}
-		return nil, fmt.Errorf("failed to get GitHub App config: %w", err)
+		return nil, err
 	}
 	before := *config
 
@@ -417,8 +459,8 @@ func (s *GitHubAppConfigService) recordAppConfigChange(
 	ctx context.Context, userID string, config *models.GitHubAppConfig, action string,
 	before, after *models.GitHubAppConfig, secrets ...string,
 ) {
-	s.record(ctx, teamSettingsChange{
-		TeamID: config.TeamID, ActorID: userID, Surface: teamSettingsSurfaceGitHubApp, Action: action,
+	s.recordFor(ctx, config.Owner(), teamSettingsChange{
+		ActorID: userID, Surface: teamSettingsSurfaceGitHubApp, Action: action,
 		Before: gitHubAppConfigAuditValues(before), After: gitHubAppConfigAuditValues(after),
 		Withheld: secrets, Details: map[string]any{"app_config_id": config.ID},
 	})
@@ -498,19 +540,22 @@ func applyRequiredStringUpdate(incoming *string, field string, target *string) e
 // github_installations cascades, so this also disconnects every installation
 // made through the App.
 func (s *GitHubAppConfigService) DeleteAppConfig(ctx context.Context, teamID, userID string) error {
-	if authzErr := s.authorizeAppConfigMutation(ctx, userID, teamID); authzErr != nil {
-		return authzErr
+	if err := s.authorizeAppConfigMutation(ctx, userID, teamID); err != nil {
+		return err
 	}
+	return s.deleteApp(ctx, models.TeamGitHubAppOwner(teamID), userID)
+}
 
-	config, err := s.repo.GetByTeamID(ctx, teamID)
+// deleteApp is DeleteAppConfig without the permission check.
+func (s *GitHubAppConfigService) deleteApp(
+	ctx context.Context, owner models.GitHubAppOwner, userID string,
+) error {
+	config, err := gitHubAppConfigOf(ctx, s.repo, owner)
 	if err != nil {
-		if errors.Is(err, repositories.ErrGitHubAppConfigNotFound) {
-			return ErrGitHubAppNotConfigured
-		}
-		return fmt.Errorf("failed to get GitHub App config: %w", err)
+		return err
 	}
 
-	if err := s.repo.Delete(ctx, teamID, config.ID); err != nil {
+	if err := s.repo.Delete(ctx, owner, config.ID); err != nil {
 		if errors.Is(err, repositories.ErrGitHubAppConfigNotFound) {
 			return ErrGitHubAppNotConfigured
 		}
@@ -533,11 +578,17 @@ func (s *GitHubAppConfigService) DeleteAppConfig(ctx context.Context, teamID, us
 func (s *GitHubAppConfigService) RotateWebhookToken(
 	ctx context.Context, teamID, userID string,
 ) (*models.GitHubAppConfigResponse, error) {
-	if authzErr := s.authorizeAppConfigMutation(ctx, userID, teamID); authzErr != nil {
-		return nil, authzErr
+	if err := s.authorizeAppConfigOverride(ctx, userID, teamID); err != nil {
+		return nil, err
 	}
+	return s.rotateToken(ctx, models.TeamGitHubAppOwner(teamID), userID)
+}
 
-	config, err := s.loadForRotation(ctx, teamID)
+// rotateToken is RotateWebhookToken without the permission check.
+func (s *GitHubAppConfigService) rotateToken(
+	ctx context.Context, owner models.GitHubAppOwner, userID string,
+) (*models.GitHubAppConfigResponse, error) {
+	config, err := gitHubAppConfigOf(ctx, s.repo, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -549,7 +600,7 @@ func (s *GitHubAppConfigService) RotateWebhookToken(
 	config.WebhookToken = token
 
 	if err := s.repo.Update(ctx, config); err != nil {
-		return nil, fmt.Errorf("failed to rotate webhook token: %w", err)
+		return nil, gitHubAppRotationError("token", err)
 	}
 	s.recordAppConfigChange(ctx, userID, config, teamSettingsActionRotate, config, config, "webhook_token")
 
@@ -563,11 +614,17 @@ func (s *GitHubAppConfigService) RotateWebhookToken(
 func (s *GitHubAppConfigService) RotateWebhookSecret(
 	ctx context.Context, teamID, userID string,
 ) (*models.GitHubAppConfigCreated, error) {
-	if authzErr := s.authorizeAppConfigMutation(ctx, userID, teamID); authzErr != nil {
-		return nil, authzErr
+	if err := s.authorizeAppConfigOverride(ctx, userID, teamID); err != nil {
+		return nil, err
 	}
+	return s.rotateSecret(ctx, models.TeamGitHubAppOwner(teamID), userID)
+}
 
-	config, err := s.loadForRotation(ctx, teamID)
+// rotateSecret is RotateWebhookSecret without the permission check.
+func (s *GitHubAppConfigService) rotateSecret(
+	ctx context.Context, owner models.GitHubAppOwner, userID string,
+) (*models.GitHubAppConfigCreated, error) {
+	config, err := gitHubAppConfigOf(ctx, s.repo, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -583,7 +640,7 @@ func (s *GitHubAppConfigService) RotateWebhookSecret(
 	config.WebhookSecretEncrypted = encrypted
 
 	if err := s.repo.Update(ctx, config); err != nil {
-		return nil, fmt.Errorf("failed to rotate webhook secret: %w", err)
+		return nil, gitHubAppRotationError("secret", err)
 	}
 	s.recordAppConfigChange(ctx, userID, config, teamSettingsActionRotate, config, config, "webhook_secret")
 
@@ -593,17 +650,13 @@ func (s *GitHubAppConfigService) RotateWebhookSecret(
 	}, nil
 }
 
-func (s *GitHubAppConfigService) loadForRotation(
-	ctx context.Context, teamID string,
-) (*models.GitHubAppConfig, error) {
-	config, err := s.repo.GetByTeamID(ctx, teamID)
-	if err != nil {
-		if errors.Is(err, repositories.ErrGitHubAppConfigNotFound) {
-			return nil, ErrGitHubAppNotConfigured
-		}
-		return nil, fmt.Errorf("failed to get GitHub App config: %w", err)
+// gitHubAppRotationError reports a change made by somebody else at the same time
+// as the conflict it is.
+func gitHubAppRotationError(what string, err error) error {
+	if errors.Is(err, repositories.ErrGitHubAppConfigVersionConflict) {
+		return ErrGitHubAppConfigConflict
 	}
-	return config, nil
+	return fmt.Errorf("failed to rotate webhook %s: %w", what, err)
 }
 
 // toResponse projects a config into its API view: secrets replaced by has_*
@@ -638,21 +691,24 @@ func (s *GitHubAppConfigService) webhookURL(token string) string {
 func (s *GitHubAppConfigService) ValidateAppConfig(
 	ctx context.Context, teamID, userID string,
 ) (*models.ValidateGitHubAppResponse, error) {
-	if authzErr := s.authorizeAppConfigMutation(ctx, userID, teamID); authzErr != nil {
-		return nil, authzErr
+	if err := s.authorizeAppConfigOverride(ctx, userID, teamID); err != nil {
+		return nil, err
 	}
+	return s.validateApp(ctx, models.TeamGitHubAppOwner(teamID))
+}
 
-	config, err := s.repo.GetByTeamID(ctx, teamID)
+// validateApp is ValidateAppConfig without the permission check.
+func (s *GitHubAppConfigService) validateApp(
+	ctx context.Context, owner models.GitHubAppOwner,
+) (*models.ValidateGitHubAppResponse, error) {
+	config, err := gitHubAppConfigOf(ctx, s.repo, owner)
 	if err != nil {
-		if errors.Is(err, repositories.ErrGitHubAppConfigNotFound) {
-			return nil, ErrGitHubAppNotConfigured
-		}
-		return nil, fmt.Errorf("failed to get GitHub App config: %w", err)
+		return nil, err
 	}
 
 	privateKeyPEM, err := s.decrypt(config.PrivateKeyEncrypted)
 	if err != nil {
-		logGitHubAppValidationFailure(teamID, "decrypt private key", err)
+		logGitHubAppValidationFailure(owner, "decrypt private key", err)
 		return failedValidation(
 			"The stored private key could not be read", githubAppErrInvalidCredentials, 0,
 		), nil
@@ -660,13 +716,13 @@ func (s *GitHubAppConfigService) ValidateAppConfig(
 
 	token, err := s.mintAppJWT(config.AppID, privateKeyPEM)
 	if err != nil {
-		logGitHubAppValidationFailure(teamID, "mint app JWT", err)
+		logGitHubAppValidationFailure(owner, "mint app JWT", err)
 		return failedValidation(
 			"The stored private key is not a usable RSA key", githubAppErrInvalidCredentials, 0,
 		), nil
 	}
 
-	return s.probeApp(ctx, teamID, config.AppSlug, token)
+	return s.probeApp(ctx, owner, config.AppSlug, token)
 }
 
 // mintAppJWT signs the short-lived RS256 JWT GitHub accepts as App
@@ -699,13 +755,13 @@ type githubAppPayload struct {
 var githubAppRequiredPermissions = []string{"contents", "metadata"}
 
 func (s *GitHubAppConfigService) probeApp(
-	ctx context.Context, teamID, expectedSlug, token string,
+	ctx context.Context, owner models.GitHubAppOwner, expectedSlug, token string,
 ) (*models.ValidateGitHubAppResponse, error) {
 	started := time.Now()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.apiBaseURL+"/app", nil)
 	if err != nil {
-		logGitHubAppValidationFailure(teamID, "build request", err)
+		logGitHubAppValidationFailure(owner, "build request", err)
 		return failedValidation("Could not reach GitHub", githubAppErrConnectionFailed, 0), nil
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -713,7 +769,7 @@ func (s *GitHubAppConfigService) probeApp(
 
 	resp, err := s.httpClient.Do(req)
 	if err != nil {
-		logGitHubAppValidationFailure(teamID, "probe GET /app", err)
+		logGitHubAppValidationFailure(owner, "probe GET /app", err)
 		return failedValidation("Could not reach GitHub", githubAppErrConnectionFailed, 0), nil
 	}
 	defer func() {
@@ -725,20 +781,20 @@ func (s *GitHubAppConfigService) probeApp(
 	elapsed := int(time.Since(started).Milliseconds())
 
 	if categorised := categoriseProbeStatus(resp.StatusCode, elapsed); categorised != nil {
-		logGitHubAppValidationFailure(teamID, "probe GET /app",
+		logGitHubAppValidationFailure(owner, "probe GET /app",
 			fmt.Errorf("unexpected status %d", resp.StatusCode))
 		return categorised, nil
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		logGitHubAppValidationFailure(teamID, "read probe body", err)
+		logGitHubAppValidationFailure(owner, "read probe body", err)
 		return failedValidation("Could not read GitHub's response", githubAppErrConnectionFailed, elapsed), nil
 	}
 
 	var payload githubAppPayload
 	if err := json.Unmarshal(body, &payload); err != nil {
-		logGitHubAppValidationFailure(teamID, "decode probe body", err)
+		logGitHubAppValidationFailure(owner, "decode probe body", err)
 		return failedValidation("Could not read GitHub's response", githubAppErrConnectionFailed, elapsed), nil
 	}
 
@@ -832,9 +888,8 @@ func withStatus(
 
 // logGitHubAppValidationFailure records the real failure server-side, where the
 // detail is useful, instead of returning it to the caller.
-func logGitHubAppValidationFailure(teamID, stage string, err error) {
-	slog.Warn("GitHub App validation probe failed",
-		"team_id", teamID,
+func logGitHubAppValidationFailure(owner models.GitHubAppOwner, stage string, err error) {
+	slog.With(owner.LogAttrs()...).Warn("GitHub App validation probe failed",
 		"stage", stage,
 		"error", err,
 	)

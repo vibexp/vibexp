@@ -7,11 +7,11 @@ api-v1-webhooks-github:
     summary: Retired — use the per-App webhook URL
     description: |
       **Retired (410 Gone).** This endpoint verified deliveries against a single
-      instance-wide webhook secret. Each team now registers its own GitHub App
-      with its own secret, so there is no single secret left to verify against
+      instance-wide webhook secret. Teams and organizations now register their own
+      GitHub Apps, each with its own secret, so there is no single secret left to verify against
       and this path cannot be made to work.
 
-      Each team's webhook URL is shown in its GitHub App settings; update it on
+      The webhook URL of each App is shown in its GitHub App settings; update it on
       GitHub. This path is kept for a release or two so misdirected deliveries
       get an explanation rather than a signature error.
     operationId: handleGitHubWebhook
@@ -26,7 +26,7 @@ api-v1-webhooks-github:
             additionalProperties: true
     responses:
       '410':
-        description: Endpoint retired; use the team's per-App webhook URL
+        description: Endpoint retired; use the per-App webhook URL
         content:
           application/problem+json:
             schema:
@@ -40,19 +40,19 @@ api-v1-webhooks-github-token:
       in: path
       required: true
       description: >-
-        Opaque routing token identifying which team's GitHub App this delivery
-        belongs to. Minted as unpadded URL-safe base64, so it needs no
+        Opaque routing token identifying which GitHub App this delivery belongs to: a team's
+        or an organization's. Minted as unpadded URL-safe base64, so it needs no
         percent-encoding. Treat it as a secret: it selects the secret the
         signature is verified against, and it is redacted from access logs.
       schema:
         type: string
         pattern: '^[A-Za-z0-9_-]{1,64}$'
   post:
-    summary: Handle a GitHub webhook delivery for one team's App
+    summary: Handle a GitHub webhook delivery for one App
     description: |
       Receives a GitHub webhook delivery for the App identified by the routing
-      token in the path. Each team registers its own GitHub App with its own
-      webhook secret, so the token is what selects which secret the
+      token in the path. Teams and organizations register their own GitHub Apps,
+      each with its own webhook secret, so the token is what selects which secret the
       `X-Hub-Signature-256` HMAC is verified against.
 
       Public and unauthenticated by necessity — GitHub posts with no session.

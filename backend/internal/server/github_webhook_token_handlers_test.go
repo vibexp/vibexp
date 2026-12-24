@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/vibexp/vibexp/internal/config"
+	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 	"github.com/vibexp/vibexp/internal/services"
@@ -93,7 +94,7 @@ func webhookRequest(token, body, signature string) *http.Request {
 func validTarget() *services.WebhookDeliveryTarget {
 	return &services.WebhookDeliveryTarget{
 		AppConfigID:   webhookTestAppCfg,
-		TeamID:        webhookTestTeamID,
+		Owner:         models.TeamGitHubAppOwner(webhookTestTeamID),
 		WebhookSecret: webhookTestSecret,
 	}
 }
@@ -233,7 +234,7 @@ func TestWebhookByToken_DeliveryIsScopedToTheOwningApp(t *testing.T) {
 	c.appConfigSvc.EXPECT().ResolveWebhookToken(mock.Anything, "token-for-team-b").
 		Return(&services.WebhookDeliveryTarget{
 			AppConfigID:   "cfg-team-b",
-			TeamID:        "team-b",
+			Owner:         models.TeamGitHubAppOwner("team-b"),
 			WebhookSecret: "team-b-secret",
 		}, nil)
 	c.webhookRepo.EXPECT().IsProcessed(mock.Anything, "delivery-1").Return(false, nil)
@@ -259,7 +260,7 @@ func TestWebhookByToken_EmptySecretRejectsAll(t *testing.T) {
 	c := newMockWebhookContainer(t)
 	c.appConfigSvc.EXPECT().ResolveWebhookToken(mock.Anything, webhookTestRoutingSegment).
 		Return(&services.WebhookDeliveryTarget{
-			AppConfigID: webhookTestAppCfg, TeamID: webhookTestTeamID, WebhookSecret: "",
+			AppConfigID: webhookTestAppCfg, Owner: models.TeamGitHubAppOwner(webhookTestTeamID), WebhookSecret: "",
 		}, nil)
 
 	w := httptest.NewRecorder()

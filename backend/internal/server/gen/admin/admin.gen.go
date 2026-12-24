@@ -706,19 +706,19 @@ func (e AdminSavedFilterListName) Valid() bool {
 
 // Defines values for AdminTeamConfigSource.
 const (
-	Instance     AdminTeamConfigSource = "instance"
-	Organization AdminTeamConfigSource = "organization"
-	Team         AdminTeamConfigSource = "team"
+	AdminTeamConfigSourceInstance     AdminTeamConfigSource = "instance"
+	AdminTeamConfigSourceOrganization AdminTeamConfigSource = "organization"
+	AdminTeamConfigSourceTeam         AdminTeamConfigSource = "team"
 )
 
 // Valid indicates whether the value is a known member of the AdminTeamConfigSource enum.
 func (e AdminTeamConfigSource) Valid() bool {
 	switch e {
-	case Instance:
+	case AdminTeamConfigSourceInstance:
 		return true
-	case Organization:
+	case AdminTeamConfigSourceOrganization:
 		return true
-	case Team:
+	case AdminTeamConfigSourceTeam:
 		return true
 	default:
 		return false
@@ -740,6 +740,27 @@ func (e AdminTeamEmailProviderConfigStatus) Valid() bool {
 	case Healthy:
 		return true
 	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminTeamGitHubConfigSource.
+const (
+	AdminTeamGitHubConfigSourceLessThannil  AdminTeamGitHubConfigSource = "<nil>"
+	AdminTeamGitHubConfigSourceOrganization AdminTeamGitHubConfigSource = "organization"
+	AdminTeamGitHubConfigSourceTeam         AdminTeamGitHubConfigSource = "team"
+)
+
+// Valid indicates whether the value is a known member of the AdminTeamGitHubConfigSource enum.
+func (e AdminTeamGitHubConfigSource) Valid() bool {
+	switch e {
+	case AdminTeamGitHubConfigSourceLessThannil:
+		return true
+	case AdminTeamGitHubConfigSourceOrganization:
+		return true
+	case AdminTeamGitHubConfigSourceTeam:
 		return true
 	default:
 		return false
@@ -3695,7 +3716,13 @@ type AdminTeamGitHubConfig struct {
 
 	// Installation The team's GitHub App installation, as last recorded (no live GitHub call).
 	Installation AdminGitHubInstallation `json:"installation"`
+
+	// Source Whose GitHub App the team uses; `null` when it has none to use. `app_config` and `installation` are always the team's own, also when its organization's App is the one in use.
+	Source *AdminTeamGitHubConfigSource `json:"source"`
 }
+
+// AdminTeamGitHubConfigSource Whose GitHub App the team uses; `null` when it has none to use. `app_config` and `installation` are always the team's own, also when its organization's App is the one in use.
+type AdminTeamGitHubConfigSource string
 
 // AdminTeamListItem One team in the instance-wide admin team listing.
 type AdminTeamListItem struct {

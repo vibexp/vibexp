@@ -22,15 +22,20 @@ func NewGitHubAppConfigRepository(db *database.DB) repositories.GitHubAppConfigR
 
 // githubAppConfigColumns is the full projection, shared by every read so a
 // column added to one query can never be forgotten in another.
-const githubAppConfigColumns = `id, team_id, user_id, app_id, app_slug, client_id,
+const githubAppConfigColumns = `id, COALESCE(team_id::text, ''), COALESCE(organization_id::text, ''),
+	user_id, app_id, app_slug, client_id,
 	private_key_encrypted, client_secret_encrypted, webhook_secret_encrypted,
 	webhook_token, created_at, updated_at, version`
+
+const getGitHubAppConfigByOrganizationQuery = `SELECT ` + githubAppConfigColumns + `
+	FROM github_app_configs
+	WHERE organization_id = $1`
 
 // scanGitHubAppConfig reads one row in githubAppConfigColumns order.
 func scanGitHubAppConfig(row rowScanner) (*models.GitHubAppConfig, error) {
 	var config models.GitHubAppConfig
 	err := row.Scan(
-		&config.ID, &config.TeamID, &config.UserID, &config.AppID, &config.AppSlug,
+		&config.ID, &config.TeamID, &config.OrganizationID, &config.UserID, &config.AppID, &config.AppSlug,
 		&config.ClientID, &config.PrivateKeyEncrypted, &config.ClientSecretEncrypted,
 		&config.WebhookSecretEncrypted, &config.WebhookToken,
 		&config.CreatedAt, &config.UpdatedAt, &config.Version,
@@ -54,8 +59,9 @@ func mapGitHubAppConfigUniqueViolation(err error) error {
 	switch {
 	case strings.Contains(pqErr.Constraint, "unique_github_app_id"):
 		return repositories.ErrGitHubAppAlreadyRegistered
-	case strings.Contains(pqErr.Constraint, "unique_team_github_app"):
-		return repositories.ErrGitHubAppConfigTeamTaken
+	case strings.Contains(pqErr.Constraint, "unique_team_github_app"),
+		strings.Contains(pqErr.Constraint, "unique_organization_github_app"):
+		return repositories.ErrGitHubAppConfigOwnerTaken
 	case strings.Contains(pqErr.Constraint, "idx_github_app_configs_webhook_token"):
 		return repositories.ErrGitHubAppWebhookTokenTaken
 	default:
@@ -63,20 +69,20 @@ func mapGitHubAppConfigUniqueViolation(err error) error {
 	}
 }
 
-// Create inserts a new GitHub App config for a team.
+// Create inserts a new GitHub App config for its owner.
 func (r *GitHubAppConfigRepository) Create(ctx context.Context, config *models.GitHubAppConfig) error {
 	query := `
 		INSERT INTO github_app_configs
 		(team_id, user_id, app_id, app_slug, client_id,
-		private_key_encrypted, client_secret_encrypted, webhook_secret_encrypted, webhook_token)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		private_key_encrypted, client_secret_encrypted, webhook_secret_encrypted, webhook_token, organization_id)
+		VALUES (NULLIF($1, '')::uuid, $2, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, '')::uuid)
 		RETURNING id, created_at, updated_at, version
 	`
 
 	err := r.db.QueryRowContext(ctx, query,
 		config.TeamID, config.UserID, config.AppID, config.AppSlug, config.ClientID,
 		config.PrivateKeyEncrypted, config.ClientSecretEncrypted,
-		config.WebhookSecretEncrypted, config.WebhookToken,
+		config.WebhookSecretEncrypted, config.WebhookToken, config.OrganizationID,
 	).Scan(&config.ID, &config.CreatedAt, &config.UpdatedAt, &config.Version)
 
 	if err != nil {
@@ -108,6 +114,22 @@ func (r *GitHubAppConfigRepository) GetByTeamID(
 	return config, nil
 }
 
+// GetByOrganizationID retrieves the GitHub App config of an organization.
+func (r *GitHubAppConfigRepository) GetByOrganizationID(
+	ctx context.Context, organizationID string,
+) (*models.GitHubAppConfig, error) {
+	config, err := scanGitHubAppConfig(
+		r.db.QueryRowContext(ctx, getGitHubAppConfigByOrganizationQuery, organizationID))
+	if err != nil {
+		return nil, mapNoRows(
+			fmt.Errorf("failed to get GitHub App config by organization: %w", err),
+			repositories.ErrGitHubAppConfigNotFound,
+		)
+	}
+
+	return config, nil
+}
+
 // GetByID retrieves a GitHub App config by its ID, scoped to the owning team.
 func (r *GitHubAppConfigRepository) GetByID(
 	ctx context.Context, teamID, configID string,
@@ -130,9 +152,9 @@ func (r *GitHubAppConfigRepository) GetByID(
 // GetByWebhookToken resolves a GitHub App config from the opaque token embedded
 // in its webhook URL.
 //
-// This is the only read in this repository without a team_id predicate, and
+// This is the only read in this repository without an owner predicate, and
 // deliberately so: GitHub posts deliveries to a public route that carries no
-// team context, so the token IS the team resolution. The unique index on
+// team context, so the token IS the owner resolution. The unique index on
 // webhook_token makes the lookup exact, and the token is 32 bytes of
 // crypto/rand, so it is not guessable.
 func (r *GitHubAppConfigRepository) GetByWebhookToken(
@@ -153,10 +175,11 @@ func (r *GitHubAppConfigRepository) GetByWebhookToken(
 	return config, nil
 }
 
-// Update applies an optimistic-locked update to a team's GitHub App config.
+// Update applies an optimistic-locked update to the GitHub App config of its
+// owner.
 //
 // The version predicate collapses three failure modes into one conflict
-// sentinel -- stale version, wrong team, missing row -- because none of them
+// sentinel -- stale version, wrong owner, missing row -- because none of them
 // should tell the caller anything about a config they may not own.
 func (r *GitHubAppConfigRepository) Update(ctx context.Context, config *models.GitHubAppConfig) error {
 	query := `
@@ -165,7 +188,9 @@ func (r *GitHubAppConfigRepository) Update(ctx context.Context, config *models.G
 		private_key_encrypted = $7, client_secret_encrypted = $8,
 		webhook_secret_encrypted = $9, webhook_token = $10,
 		updated_at = CURRENT_TIMESTAMP, version = version + 1
-		WHERE id = $1 AND team_id = $2 AND version = $3
+		WHERE id = $1 AND version = $3
+		AND team_id IS NOT DISTINCT FROM NULLIF($2, '')::uuid
+		AND organization_id IS NOT DISTINCT FROM NULLIF($11, '')::uuid
 		RETURNING updated_at, version
 	`
 
@@ -173,7 +198,7 @@ func (r *GitHubAppConfigRepository) Update(ctx context.Context, config *models.G
 		config.ID, config.TeamID, config.Version,
 		config.AppID, config.AppSlug, config.ClientID,
 		config.PrivateKeyEncrypted, config.ClientSecretEncrypted,
-		config.WebhookSecretEncrypted, config.WebhookToken,
+		config.WebhookSecretEncrypted, config.WebhookToken, config.OrganizationID,
 	).Scan(&config.UpdatedAt, &config.Version)
 
 	if err != nil {
@@ -189,13 +214,18 @@ func (r *GitHubAppConfigRepository) Update(ctx context.Context, config *models.G
 	return nil
 }
 
-// Delete removes a team's GitHub App config. The FK from github_installations
+// Delete removes the GitHub App config of owner. The FK from github_installations
 // is ON DELETE CASCADE, so this also disconnects every installation made
 // through the App.
-func (r *GitHubAppConfigRepository) Delete(ctx context.Context, teamID, configID string) error {
-	query := `DELETE FROM github_app_configs WHERE id = $1 AND team_id = $2`
+func (r *GitHubAppConfigRepository) Delete(
+	ctx context.Context, owner models.GitHubAppOwner, configID string,
+) error {
+	query := `DELETE FROM github_app_configs
+		WHERE id = $1
+		AND team_id IS NOT DISTINCT FROM NULLIF($2, '')::uuid
+		AND organization_id IS NOT DISTINCT FROM NULLIF($3, '')::uuid`
 
-	result, err := r.db.ExecContext(ctx, query, configID, teamID)
+	result, err := r.db.ExecContext(ctx, query, configID, owner.TeamID, owner.OrganizationID)
 	if err != nil {
 		return fmt.Errorf("failed to delete GitHub App config: %w", err)
 	}

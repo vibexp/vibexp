@@ -3,11 +3,68 @@
 # GitHub installation status
 GitHubInstallationStatus:
   type: object
-  description: Status of the GitHub App installation for a team
+  description: >-
+    The GitHub App installation a team uses: its own, or its organization's.
   properties:
     installed:
       type: boolean
-      description: Whether the GitHub App is installed for the team
+      description: Whether the GitHub App is installed for the App in effect
+      example: true
+    account_login:
+      type: string
+      description: GitHub account or organization login that installed the app (present when installed is true)
+      example: "my-org"
+    installation_id:
+      type: integer
+      format: int64
+      description: GitHub installation ID (present when installed is true)
+      example: 12345678
+    suspended:
+      type: boolean
+      description: Whether the installation is currently suspended
+      example: false
+    installed_at:
+      type: string
+      format: date-time
+      description: When the GitHub App was installed (present when installed is true)
+      example: "2024-01-15T10:30:00Z"
+    source:
+      type: string
+      nullable: true
+      enum:
+        - team
+        - organization
+        - null
+      description: >-
+        Whose GitHub App the team uses. `null` when it has none to use: neither
+        its own nor one inherited from its organization.
+    team_override_allowed:
+      type: boolean
+      description: >-
+        Whether the organization lets its teams use a GitHub App of their own.
+        When it does not, the team cannot register, change or connect one, and
+        one it already has is not used. It can still delete it.
+    inherits_organization_app:
+      type: boolean
+      description: >-
+        Whether the team uses its organization's App when it has none of its own.
+        False for a private workspace, which never gets access to the
+        organization's repositories. With `team_override_allowed` also false,
+        GitHub is not available in the workspace at all.
+  required:
+    - installed
+    - source
+    - team_override_allowed
+    - inherits_organization_app
+
+# GitHub installation of an organization (#1759)
+OrganizationGitHubInstallationStatus:
+  type: object
+  description: Status of the installation of an organization's GitHub App
+  properties:
+    installed:
+      type: boolean
+      description: Whether the GitHub App is installed for the organization
       example: true
     account_login:
       type: string
@@ -128,6 +185,32 @@ GitHubCallbackResponse:
       example: false
   required:
     - reconnected
+
+# Request that completes the installation of an organization's App (#1759)
+OrganizationGitHubCallbackRequest:
+  type: object
+  description: What GitHub appended to the redirect after the installation.
+  required:
+    - installation_id
+    - state
+    - code
+  properties:
+    installation_id:
+      type: integer
+      format: int64
+      example: 12345678
+    setup_action:
+      type: string
+      description: Accepted and ignored.
+      example: "install"
+    state:
+      type: string
+      description: The signed state from the organization's install URL.
+    code:
+      type: string
+      description: >-
+        OAuth authorization code, exchanged for a user access token to check the
+        caller's access to the installation.
 
 # Response containing GitHub App install URL
 GitHubInstallURL:

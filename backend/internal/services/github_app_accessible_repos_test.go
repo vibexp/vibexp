@@ -24,6 +24,7 @@ func buildGitHubAppServiceForURLTest(
 	return NewGitHubAppService(GitHubAppServiceDeps{
 		InstallationRepo: installationRepo,
 		Clients:          resolverFor(githubClient),
+		Overrides:        stubOverrides(true),
 		Authz:            allowAllAuthz{},
 		Logger:           logger,
 	})

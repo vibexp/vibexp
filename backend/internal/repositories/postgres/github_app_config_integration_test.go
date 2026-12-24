@@ -114,7 +114,7 @@ func TestGitHubAppConfigRepositoryIntegration_UniqueTeam(t *testing.T) {
 	require.NoError(t, repo.Create(ctx, buildGitHubAppConfig(teamID, userID, "200001")))
 
 	err := repo.Create(ctx, buildGitHubAppConfig(teamID, userID, "200002"))
-	assert.ErrorIs(t, err, repositories.ErrGitHubAppConfigTeamTaken,
+	assert.ErrorIs(t, err, repositories.ErrGitHubAppConfigOwnerTaken,
 		"unique_team_github_app must surface as the mapped sentinel, not a raw pq error")
 }
 
@@ -260,8 +260,8 @@ func TestGitHubAppConfigRepositoryIntegration_DeleteAndUnknownReads(t *testing.T
 	config := buildGitHubAppConfig(teamID, userID, "700001")
 	require.NoError(t, repo.Create(ctx, config))
 
-	require.NoError(t, repo.Delete(ctx, teamID, config.ID))
-	assert.ErrorIs(t, repo.Delete(ctx, teamID, config.ID), repositories.ErrGitHubAppConfigNotFound,
+	require.NoError(t, repo.Delete(ctx, models.TeamGitHubAppOwner(teamID), config.ID))
+	assert.ErrorIs(t, repo.Delete(ctx, models.TeamGitHubAppOwner(teamID), config.ID), repositories.ErrGitHubAppConfigNotFound,
 		"re-delete must report not-found")
 
 	_, err := repo.GetByTeamID(ctx, teamID)
@@ -337,7 +337,7 @@ func TestGitHubAppConfigRepositoryIntegration_TeamTenancy(t *testing.T) {
 	err = repo.Update(ctx, &hijack)
 	assert.ErrorIs(t, err, repositories.ErrGitHubAppConfigVersionConflict)
 
-	err = repo.Delete(ctx, foreignTeam, config.ID)
+	err = repo.Delete(ctx, models.TeamGitHubAppOwner(foreignTeam), config.ID)
 	assert.ErrorIs(t, err, repositories.ErrGitHubAppConfigNotFound)
 
 	// The owner's row survived both attempts intact.

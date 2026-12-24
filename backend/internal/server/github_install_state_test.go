@@ -63,7 +63,7 @@ func TestGitHubState_RoundTrip(t *testing.T) {
 		got, ok := srv.verifyGitHubState(state)
 
 		assert.True(t, ok, "freshly signed state should verify")
-		assert.Equal(t, githubTestTeamID, got.teamID)
+		assert.Equal(t, githubTestTeamID, got.owner)
 		assert.Equal(t, githubStateTestAppConfigID, got.appConfigID)
 		assert.Equal(t, installationID, got.installationID)
 	}
@@ -77,7 +77,7 @@ func TestGitHubState_Tampered(t *testing.T) {
 	state := srv.signGitHubState(githubTestTeamID, githubStateTestAppConfigID, 4242)
 	parts := strings.Split(state, ":")
 	require.Len(t, parts, githubStateParts,
-		"state layout is teamID:appConfigID:installationID:timestamp:signature")
+		"state layout is owner:appConfigID:installationID:timestamp:signature")
 
 	tests := []struct {
 		name  string

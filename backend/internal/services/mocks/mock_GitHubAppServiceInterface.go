@@ -130,23 +130,23 @@ func (_c *MockGitHubAppServiceInterface_GetAccessibleRepoURLs_Call) RunAndReturn
 }
 
 // GetInstallationStatus provides a mock function with given fields: ctx, teamID
-func (_m *MockGitHubAppServiceInterface) GetInstallationStatus(ctx context.Context, teamID string) (*models.GitHubInstallationStatus, error) {
+func (_m *MockGitHubAppServiceInterface) GetInstallationStatus(ctx context.Context, teamID string) (*models.TeamGitHubStatus, error) {
 	ret := _m.Called(ctx, teamID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetInstallationStatus")
 	}
 
-	var r0 *models.GitHubInstallationStatus
+	var r0 *models.TeamGitHubStatus
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.GitHubInstallationStatus, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.TeamGitHubStatus, error)); ok {
 		return rf(ctx, teamID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) *models.GitHubInstallationStatus); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.TeamGitHubStatus); ok {
 		r0 = rf(ctx, teamID)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*models.GitHubInstallationStatus)
+			r0 = ret.Get(0).(*models.TeamGitHubStatus)
 		}
 	}
 
@@ -178,12 +178,71 @@ func (_c *MockGitHubAppServiceInterface_GetInstallationStatus_Call) Run(run func
 	return _c
 }
 
-func (_c *MockGitHubAppServiceInterface_GetInstallationStatus_Call) Return(_a0 *models.GitHubInstallationStatus, _a1 error) *MockGitHubAppServiceInterface_GetInstallationStatus_Call {
+func (_c *MockGitHubAppServiceInterface_GetInstallationStatus_Call) Return(_a0 *models.TeamGitHubStatus, _a1 error) *MockGitHubAppServiceInterface_GetInstallationStatus_Call {
 	_c.Call.Return(_a0, _a1)
 	return _c
 }
 
-func (_c *MockGitHubAppServiceInterface_GetInstallationStatus_Call) RunAndReturn(run func(context.Context, string) (*models.GitHubInstallationStatus, error)) *MockGitHubAppServiceInterface_GetInstallationStatus_Call {
+func (_c *MockGitHubAppServiceInterface_GetInstallationStatus_Call) RunAndReturn(run func(context.Context, string) (*models.TeamGitHubStatus, error)) *MockGitHubAppServiceInterface_GetInstallationStatus_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetOwnInstallationStatus provides a mock function with given fields: ctx, teamID
+func (_m *MockGitHubAppServiceInterface) GetOwnInstallationStatus(ctx context.Context, teamID string) (*models.GitHubInstallationStatus, error) {
+	ret := _m.Called(ctx, teamID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOwnInstallationStatus")
+	}
+
+	var r0 *models.GitHubInstallationStatus
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.GitHubInstallationStatus, error)); ok {
+		return rf(ctx, teamID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.GitHubInstallationStatus); ok {
+		r0 = rf(ctx, teamID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.GitHubInstallationStatus)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, teamID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockGitHubAppServiceInterface_GetOwnInstallationStatus_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOwnInstallationStatus'
+type MockGitHubAppServiceInterface_GetOwnInstallationStatus_Call struct {
+	*mock.Call
+}
+
+// GetOwnInstallationStatus is a helper method to define mock.On call
+//   - ctx context.Context
+//   - teamID string
+func (_e *MockGitHubAppServiceInterface_Expecter) GetOwnInstallationStatus(ctx interface{}, teamID interface{}) *MockGitHubAppServiceInterface_GetOwnInstallationStatus_Call {
+	return &MockGitHubAppServiceInterface_GetOwnInstallationStatus_Call{Call: _e.mock.On("GetOwnInstallationStatus", ctx, teamID)}
+}
+
+func (_c *MockGitHubAppServiceInterface_GetOwnInstallationStatus_Call) Run(run func(ctx context.Context, teamID string)) *MockGitHubAppServiceInterface_GetOwnInstallationStatus_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockGitHubAppServiceInterface_GetOwnInstallationStatus_Call) Return(_a0 *models.GitHubInstallationStatus, _a1 error) *MockGitHubAppServiceInterface_GetOwnInstallationStatus_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockGitHubAppServiceInterface_GetOwnInstallationStatus_Call) RunAndReturn(run func(context.Context, string) (*models.GitHubInstallationStatus, error)) *MockGitHubAppServiceInterface_GetOwnInstallationStatus_Call {
 	_c.Call.Return(run)
 	return _c
 }

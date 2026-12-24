@@ -2503,6 +2503,7 @@ AdminTeamGitHubConfig:
   required:
     - app_config
     - installation
+    - source
   properties:
     app_config:
       allOf:
@@ -2511,6 +2512,17 @@ AdminTeamGitHubConfig:
       description: '`null` when the team has not registered a GitHub App.'
     installation:
       $ref: '#/AdminGitHubInstallation'
+    source:
+      type: string
+      nullable: true
+      enum:
+        - team
+        - organization
+        - null
+      description: >-
+        Whose GitHub App the team uses; `null` when it has none to use.
+        `app_config` and `installation` are always the team's own, also when its
+        organization's App is the one in use.
 
 # --- Project detail analytics and configuration, read-only (#1145) ---
 

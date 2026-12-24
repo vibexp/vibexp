@@ -15,7 +15,7 @@ import (
 
 // ErrInstallationNotAuthorized is returned when the caller cannot be shown to
 // have access to the GitHub App installation they are trying to bind to their
-// team.
+// team or organization.
 var ErrInstallationNotAuthorized = errors.New("you are not authorized to connect this GitHub installation")
 
 // ErrGitHubUserAuthUnavailable is returned when the GitHub App's OAuth
@@ -36,7 +36,17 @@ func (s *GitHubAppService) HandleInstallationCallback(
 	if authzErr := s.authz.Can(ctx, userID, teamID, authz.TeamUpdate); authzErr != nil {
 		return false, authzErr
 	}
+	if err := authorizeGitHubAppOverride(ctx, s.overrides, teamID); err != nil {
+		return false, err
+	}
+	return s.connect(ctx, models.TeamGitHubAppOwner(teamID), userID, installationID, code)
+}
 
+// connect binds installationID to owner's own App once the caller has shown
+// access to it. The caller's permission has been checked.
+func (s *GitHubAppService) connect(
+	ctx context.Context, owner models.GitHubAppOwner, userID string, installationID int64, code string,
+) (bool, error) {
 	// Establish that the caller is an insider of this installation BEFORE
 	// touching it. The signed state only proves a VibeXP user started an install
 	// flow for a team they can access — it says nothing about who owns
@@ -44,12 +54,12 @@ func (s *GitHubAppService) HandleInstallationCallback(
 	// resolves every installation regardless of who is asking. The check lives
 	// here rather than in the handler so no future caller can reach the store
 	// path without it (#463).
-	// Resolve the team's own App once: the SAME resolution supplies both the
+	// Resolve the owner's App once: the SAME resolution supplies both the
 	// client that talks to GitHub and the app_config_id persisted on the
 	// installation row, so an installation can never be recorded against a
 	// different App than the one that produced it (#477 made that column NOT
 	// NULL).
-	resolved, err := s.clients.ResolveForTeam(ctx, teamID)
+	resolved, err := s.clients.Resolve(ctx, owner)
 	if err != nil {
 		return false, err
 	}
@@ -66,8 +76,8 @@ func (s *GitHubAppService) HandleInstallationCallback(
 		return false, fmt.Errorf("failed to get installation info: %w", err)
 	}
 
-	// Cross-team conflict detection: check if this installationID is already connected to a different team
-	reconnected, err := s.detectInstallationReconnection(ctx, installationID, teamID)
+	// Conflict detection: check if this installationID is already connected to a different owner
+	reconnected, err := s.detectInstallationReconnection(ctx, installationID, owner)
 	if err != nil {
 		return false, err
 	}
@@ -78,9 +88,9 @@ func (s *GitHubAppService) HandleInstallationCallback(
 	}
 
 	installation := newInstallationRecord(
-		teamID, resolved.AppConfigID, installationID, installationInfo, encryptedToken, expiresAt)
+		owner, resolved.AppConfigID, installationID, installationInfo, encryptedToken, expiresAt)
 
-	updated, err := s.upsertInstallation(ctx, teamID, installation)
+	updated, err := s.upsertInstallation(ctx, owner, installation)
 	if err != nil {
 		return false, err
 	}
@@ -88,16 +98,13 @@ func (s *GitHubAppService) HandleInstallationCallback(
 		reconnected = true
 	}
 
-	s.recordConnect(ctx, userID, teamID, installationID, installationInfo.AccountLogin, reconnected)
+	s.recordConnect(ctx, userID, owner, installationID, installationInfo.AccountLogin, reconnected)
 
 	// NOTE: Token caching removed since ghinstallation manages tokens automatically
 
 	// Emit event
-	payload := map[string]interface{}{
-		"team_id":         teamID,
-		"installation_id": installationID,
-		"account_login":   installationInfo.AccountLogin,
-	}
+	payload := installationEventPayload(owner, installationID)
+	payload["account_login"] = installationInfo.AccountLogin
 	event := events.NewBaseEvent("github.installation.created", payload, userID)
 	if err := s.eventManager.Publish(ctx, event); err != nil {
 		s.logger.Warn("Failed to publish installation created event", "error", err)
@@ -157,10 +164,10 @@ func (s *GitHubAppService) verifyCallerCanAccessInstallation(
 }
 
 // detectInstallationReconnection checks whether installationID is already connected.
-// It returns true when the same team is reconnecting an existing installation, and
-// ErrInstallationAlreadyConnected when the installation belongs to a different team.
+// It returns true when the same owner is reconnecting an existing installation, and
+// ErrInstallationAlreadyConnected when the installation belongs to a different one.
 func (s *GitHubAppService) detectInstallationReconnection(
-	ctx context.Context, installationID int64, teamID string,
+	ctx context.Context, installationID int64, owner models.GitHubAppOwner,
 ) (bool, error) {
 	existingByInstallID, err := s.installationRepo.GetByInstallationID(ctx, installationID)
 	if err != nil && !errors.Is(err, repositories.ErrGitHubInstallationNotFound) {
@@ -169,21 +176,21 @@ func (s *GitHubAppService) detectInstallationReconnection(
 	if existingByInstallID == nil {
 		return false, nil
 	}
-	if existingByInstallID.TeamID != teamID {
-		// This GitHub org/account is already connected to a different team
+	if existingByInstallID.Owner() != owner {
+		// This GitHub org/account is already connected to a different owner
 		return false, ErrInstallationAlreadyConnected
 	}
-	// Same team reconnecting an existing installation
+	// Same owner reconnecting an existing installation
 	return true, nil
 }
 
-// upsertInstallation stores the installation for the team, updating the existing
+// upsertInstallation stores the installation for its owner, updating the existing
 // record when one exists (returning updated=true) and creating it otherwise.
 func (s *GitHubAppService) upsertInstallation(
-	ctx context.Context, teamID string, installation *models.GitHubInstallation,
+	ctx context.Context, owner models.GitHubAppOwner, installation *models.GitHubInstallation,
 ) (bool, error) {
-	// Check if installation already exists for this team (upsert logic)
-	existing, err := s.installationRepo.GetByTeamID(ctx, teamID)
+	// Check if installation already exists for this owner (upsert logic)
+	existing, err := s.installationOf(ctx, owner)
 	if err != nil && !errors.Is(err, repositories.ErrGitHubInstallationNotFound) {
 		return false, fmt.Errorf("failed to check existing installation: %w", err)
 	}
@@ -197,10 +204,9 @@ func (s *GitHubAppService) upsertInstallation(
 		return true, nil
 	}
 
-	// Create new installation — also handle race condition: pq unique constraint on installation_id
+	// Create new installation — also handle the race with another request that stored it first
 	if err := s.installationRepo.Create(ctx, installation); err != nil {
-		if isUniqueViolationOnInstallationID(err) {
-			// Race condition: another team connected this installation between our check and create
+		if errors.Is(err, repositories.ErrGitHubInstallationTaken) {
 			return false, ErrInstallationAlreadyConnected
 		}
 		return false, fmt.Errorf("failed to create installation: %w", err)

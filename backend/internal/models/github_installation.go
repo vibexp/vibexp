@@ -2,10 +2,14 @@ package models
 
 import "time"
 
-// GitHubInstallation represents a GitHub App installation for a team
+// GitHubInstallation represents a GitHub App installation for a team or an
+// organization
 type GitHubInstallation struct {
 	ID     string `json:"id" db:"id"`
 	TeamID string `json:"team_id" db:"team_id"`
+	// OrganizationID is set, and TeamID empty, for the installation of an
+	// organization's App (#1759).
+	OrganizationID string `json:"organization_id,omitempty" db:"organization_id"`
 	// AppConfigID binds the installation to the team's GitHubAppConfig that
 	// produced it (#477). Installations are only meaningful in the context of
 	// the App they were installed from, and installation_id is unique per App,
@@ -23,6 +27,11 @@ type GitHubInstallation struct {
 	SuspendedAt          *time.Time             `json:"suspended_at,omitempty" db:"suspended_at"`
 	CreatedAt            time.Time              `json:"created_at" db:"created_at"`
 	UpdatedAt            time.Time              `json:"updated_at" db:"updated_at"`
+}
+
+// Owner is who the installation belongs to.
+func (i *GitHubInstallation) Owner() GitHubAppOwner {
+	return GitHubAppOwner{TeamID: i.TeamID, OrganizationID: i.OrganizationID}
 }
 
 // GitHubRepository represents a repository accessible through the installation
@@ -56,6 +65,19 @@ type GitHubInstallationStatus struct {
 	InstallationID int64     `json:"installation_id,omitempty"`
 	Suspended      bool      `json:"suspended,omitempty"`
 	InstalledAt    time.Time `json:"installed_at,omitempty"`
+}
+
+// TeamGitHubStatus is the GitHub integration a team uses: the installation in
+// effect and whose it is (#1759).
+type TeamGitHubStatus struct {
+	GitHubInstallationStatus
+	// Source is team or organization, null when the team has no App to use.
+	Source *SettingSource `json:"source"`
+	// TeamOverrideAllowed says whether the organization lets its teams use an
+	// App of their own.
+	TeamOverrideAllowed bool `json:"team_override_allowed"`
+	// InheritsOrganizationApp is false for a private workspace.
+	InheritsOrganizationApp bool `json:"inherits_organization_app"`
 }
 
 // GitHubInstallCallbackRequest represents the callback request from GitHub OAuth flow

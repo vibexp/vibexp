@@ -335,6 +335,8 @@ type EmbeddingProviderServiceInterface interface {
 // -- and so is ValidateAppConfig, which makes the server perform an
 // authenticated outbound call on the team's behalf.
 type GitHubAppConfigServiceInterface interface {
+	// Create, update, validate and rotate return a *TeamOverrideRefusedError when
+	// the organization does not let its teams use an App of their own (#1759).
 	// CreateAppConfig registers the team's App. The webhook secret is generated
 	// server-side and disclosed exactly once, in the returned payload.
 	CreateAppConfig(ctx context.Context, teamID, userID string,
@@ -874,11 +876,18 @@ type SourceDocumentSearcher interface {
 
 // GitHubAppServiceInterface defines the interface for GitHub App operations
 type GitHubAppServiceInterface interface {
-	GetInstallationStatus(ctx context.Context, teamID string) (*models.GitHubInstallationStatus, error)
+	// GetInstallationStatus describes the installation the team uses, its own or
+	// its organization's, and which of the two it is (#1759).
+	GetInstallationStatus(ctx context.Context, teamID string) (*models.TeamGitHubStatus, error)
+	// GetOwnInstallationStatus describes the team's own installation, also when it
+	// is not the one in use.
+	GetOwnInstallationStatus(ctx context.Context, teamID string) (*models.GitHubInstallationStatus, error)
 	// HandleInstallationCallback processes the GitHub App installation callback.
 	// code is the authorization code GitHub appends to the post-install
 	// redirect; it is exchanged for a user access token to establish that the
 	// caller has access to installationID before anything is stored (#463).
+	// It connects the team's own App only, so it needs an organization that lets
+	// its teams use one.
 	// Returns (reconnected, error) where reconnected=true indicates the same team reconnected an existing installation.
 	HandleInstallationCallback(
 		ctx context.Context, userID, teamID string, installationID int64, code string,

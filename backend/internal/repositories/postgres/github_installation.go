@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/lib/pq"
 
@@ -34,8 +35,8 @@ func (r *GitHubInstallationRepository) Create(ctx context.Context, installation 
 	query := `
 		INSERT INTO github_installations (
 			id, team_id, app_config_id, installation_id, account_login, account_type, target_type,
-			encrypted_access_token, token_expires_at, permissions, events, suspended_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			encrypted_access_token, token_expires_at, permissions, events, suspended_at, organization_id
+		) VALUES ($1, NULLIF($2, '')::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULLIF($13, '')::uuid)
 		RETURNING created_at, updated_at
 	`
 
@@ -53,9 +54,13 @@ func (r *GitHubInstallationRepository) Create(ctx context.Context, installation 
 		permissionsJSON,
 		pq.Array(installation.Events),
 		installation.SuspendedAt,
+		installation.OrganizationID,
 	).Scan(&installation.CreatedAt, &installation.UpdatedAt)
 
 	if err != nil {
+		if pqErr := uniqueViolation(err); pqErr != nil {
+			return fmt.Errorf("%w: %s", repositories.ErrGitHubInstallationTaken, pqErr.Constraint)
+		}
 		return fmt.Errorf("failed to create GitHub installation: %w", err)
 	}
 
@@ -65,11 +70,12 @@ func (r *GitHubInstallationRepository) Create(ctx context.Context, installation 
 // githubInstallationColumnList is the projection every installation read uses.
 // One definition keeps the three readers from drifting apart — a column added
 // to one and forgotten in another scans into the wrong field.
-const githubInstallationColumnList = `id, team_id, app_config_id, installation_id, account_login,
+const githubInstallationColumnList = `id, COALESCE(team_id::text, ''),
+	COALESCE(organization_id::text, ''), app_config_id, installation_id, account_login,
 	account_type, target_type, encrypted_access_token, token_expires_at, permissions, events,
 	suspended_at, created_at, updated_at`
 
-// The three read queries are package-level CONSTANTS, not strings assembled at
+// The queries are package-level CONSTANTS, not strings assembled at
 // call time. Every part is a compile-time constant, so no caller input can
 // reach the SQL text — and building them here rather than inline keeps that
 // obvious to a reader (and to static analysis) instead of looking like dynamic
@@ -88,6 +94,16 @@ const (
 		WHERE app_config_id = $1 AND installation_id = $2`
 )
 
+// getInstallationByOrganizationQuery selects githubInstallationColumnList. It is
+// written out because static analysis reads the concatenation as dynamic SQL
+// (go:S2077); TestGitHubInstallationProjectionsMatch keeps the two equal.
+const getInstallationByOrganizationQuery = `SELECT id, COALESCE(team_id::text, ''),
+	COALESCE(organization_id::text, ''), app_config_id, installation_id, account_login,
+	account_type, target_type, encrypted_access_token, token_expires_at, permissions, events,
+	suspended_at, created_at, updated_at
+	FROM github_installations
+	WHERE organization_id = $1`
+
 // scanInstallation reads one row in githubInstallationColumnList order and
 // unmarshals the JSONB permissions blob.
 func scanInstallation(row rowScanner) (*models.GitHubInstallation, error) {
@@ -97,6 +113,7 @@ func scanInstallation(row rowScanner) (*models.GitHubInstallation, error) {
 	err := row.Scan(
 		&installation.ID,
 		&installation.TeamID,
+		&installation.OrganizationID,
 		&installation.AppConfigID,
 		&installation.InstallationID,
 		&installation.AccountLogin,
@@ -130,6 +147,14 @@ func (r *GitHubInstallationRepository) GetByTeamID(
 	teamID string,
 ) (*models.GitHubInstallation, error) {
 	return scanInstallation(r.db.QueryRowContext(ctx, getInstallationByTeamQuery, teamID))
+}
+
+// GetByOrganizationID retrieves the installation of an organization's App.
+func (r *GitHubInstallationRepository) GetByOrganizationID(
+	ctx context.Context,
+	organizationID string,
+) (*models.GitHubInstallation, error) {
+	return scanInstallation(r.db.QueryRowContext(ctx, getInstallationByOrganizationQuery, organizationID))
 }
 
 // GetByInstallationID retrieves a GitHub installation by installation ID.
@@ -204,11 +229,35 @@ func (r *GitHubInstallationRepository) Update(ctx context.Context, installation 
 	return nil
 }
 
-// Delete removes a GitHub installation
-func (r *GitHubInstallationRepository) Delete(ctx context.Context, teamID string) error {
-	query := `DELETE FROM github_installations WHERE team_id = $1`
+// SetSuspended implements repositories.GitHubInstallationRepository.
+func (r *GitHubInstallationRepository) SetSuspended(
+	ctx context.Context, id string, installationID int64, suspendedAt *time.Time,
+) error {
+	result, err := r.db.ExecContext(ctx, setGitHubInstallationSuspendedQuery, id, installationID, suspendedAt)
+	if err != nil {
+		return fmt.Errorf("failed to set the suspension of the GitHub installation: %w", err)
+	}
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+	if rowsAffected == 0 {
+		return repositories.ErrGitHubInstallationNotFound
+	}
+	return nil
+}
 
-	result, err := r.db.ExecContext(ctx, query, teamID)
+const setGitHubInstallationSuspendedQuery = `UPDATE github_installations
+	SET suspended_at = $3, updated_at = NOW()
+	WHERE id = $1 AND installation_id = $2`
+
+// Delete removes one installation. The row keeps its id when its owner connects
+// another GitHub account, so installationID keeps a late report about the old
+// account from removing the new connection.
+func (r *GitHubInstallationRepository) Delete(ctx context.Context, id string, installationID int64) error {
+	query := `DELETE FROM github_installations WHERE id = $1 AND installation_id = $2`
+
+	result, err := r.db.ExecContext(ctx, query, id, installationID)
 	if err != nil {
 		return fmt.Errorf("failed to delete GitHub installation: %w", err)
 	}

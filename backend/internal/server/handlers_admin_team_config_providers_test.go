@@ -444,7 +444,13 @@ func serveAdminGitHub(
 	configs := servicesmocks.NewMockGitHubAppConfigServiceInterface(t)
 	configs.EXPECT().GetAppConfig(mock.Anything, teamID).Return(cfg, cfgErr)
 	apps := servicesmocks.NewMockGitHubAppServiceInterface(t)
-	apps.EXPECT().GetInstallationStatus(mock.Anything, teamID).Return(status, nil)
+	apps.EXPECT().GetOwnInstallationStatus(mock.Anything, teamID).Return(status, nil)
+	inUse := &models.TeamGitHubStatus{}
+	if cfg != nil {
+		source := models.SettingSourceOrganization
+		inUse.Source = &source
+	}
+	apps.EXPECT().GetInstallationStatus(mock.Anything, teamID).Return(inUse, nil)
 
 	req, rr := serveAdminConfig(t, &adminMockContainer{
 		teamRepo: adminConfigTeamRepo(t, teamID), githubAppConfigService: configs, githubAppService: apps,
@@ -487,9 +493,11 @@ func TestGetAdminTeamGitHubConfig_Configured(t *testing.T) {
 	assert.Equal(t, "acme", *resp.Installation.AccountLogin)
 	assert.Equal(t, int64(987), *resp.Installation.InstallationId)
 	assert.True(t, resp.Installation.Suspended)
+	require.NotNil(t, resp.Source)
+	assert.Equal(t, admingen.AdminTeamGitHubConfigSourceOrganization, *resp.Source)
 	assert.WithinDuration(t, installedAt, *resp.Installation.InstalledAt, time.Second)
 
-	assertJSONKeyPaths(t, body, append(append([]string{"app_config"}, adminGitHubAppConfigPaths...),
+	assertJSONKeyPaths(t, body, append(append([]string{"app_config", "source"}, adminGitHubAppConfigPaths...),
 		adminGitHubInstallationPaths...)...)
 	assertBodyExcludes(t, body, allProviderSentinels...)
 	assert.NotContains(t, string(body), "webhook_url")
@@ -502,7 +510,7 @@ func TestGetAdminTeamGitHubConfig_NotConfiguredNotInstalled(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, code)
 	assert.JSONEq(t, `{"app_config":null,"installation":{"installed":false,"account_login":null,`+
-		`"installation_id":null,"suspended":false,"installed_at":null}}`, string(body))
+		`"installation_id":null,"suspended":false,"installed_at":null},"source":null}`, string(body))
 }
 
 func TestGetAdminTeamGitHubConfig_NoWebhookURL(t *testing.T) {
@@ -539,7 +547,7 @@ func TestGetAdminTeamGitHubConfig_Errors(t *testing.T) {
 		configs := servicesmocks.NewMockGitHubAppConfigServiceInterface(t)
 		configs.EXPECT().GetAppConfig(mock.Anything, teamID).Return(nil, services.ErrGitHubAppNotConfigured)
 		apps := servicesmocks.NewMockGitHubAppServiceInterface(t)
-		apps.EXPECT().GetInstallationStatus(mock.Anything, teamID).Return(nil, errors.New("db down"))
+		apps.EXPECT().GetOwnInstallationStatus(mock.Anything, teamID).Return(nil, errors.New("db down"))
 
 		req, rr := serveAdminConfig(t, &adminMockContainer{
 			teamRepo: adminConfigTeamRepo(t, teamID), githubAppConfigService: configs, githubAppService: apps,

@@ -119,6 +119,18 @@ func (a teamSettingsAuditor) enabled() bool {
 	return a.recorder != nil
 }
 
+// recordFor records change against the owner of a GitHub App: the team or, as
+// organization.settings.updated, the organization (#1759).
+func (a teamSettingsAuditor) recordFor(ctx context.Context, owner models.GitHubAppOwner, change teamSettingsChange) {
+	if owner.IsOrganization() {
+		recordOrganizationSettingsChange(
+			ctx, a.recorder, owner.OrganizationID, teamSettingsSurfaceLabels[change.Surface], change)
+		return
+	}
+	change.TeamID = owner.TeamID
+	a.record(ctx, change)
+}
+
 // record records change as team.settings.updated. Call it only after the
 // write has committed; it never fails the caller.
 func (a teamSettingsAuditor) record(ctx context.Context, change teamSettingsChange) {
