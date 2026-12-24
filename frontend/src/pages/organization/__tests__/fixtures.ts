@@ -66,6 +66,9 @@ export function team(
     owner: { user_id: 'user-ada', name: 'Ada', email: 'ada@example.com' },
     member_count: 3,
     created_at: '2026-10-01T10:00:00Z',
+    // Required by the API since #1832. Nothing reads it yet; #1830 gates the
+    // row actions on it.
+    permissions: [],
     ...overrides,
   }
 }
