@@ -34,12 +34,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { toast } from '@/lib/toast'
+import type { ModelProviderApi } from '@/services/modelProviderApi'
 import type {
   CreateModelProviderRequest,
   ModelProviderResponse,
   UpdateModelProviderRequest,
 } from '@/services/modelProviderService'
-import { modelProviderService } from '@/services/modelProviderService'
 
 import { ModelCombobox } from './ModelCombobox'
 import type { ModelListState } from './useProviderModelList'
@@ -169,7 +169,7 @@ const EMPTY_VALUES: ModelProviderFormValues = {
 }
 
 interface Props {
-  teamId: string
+  api: Pick<ModelProviderApi, 'validate' | 'listModels'>
   open: boolean
   onOpenChange: (open: boolean) => void
   provider?: ModelProviderResponse
@@ -180,7 +180,7 @@ interface Props {
 }
 
 export function ModelProviderDialog({
-  teamId,
+  api,
   open,
   onOpenChange,
   provider,
@@ -217,7 +217,7 @@ export function ModelProviderDialog({
   })
   const modelList = useProviderModelList({
     open,
-    teamId,
+    listModels: api.listModels,
     provider,
     providerType,
     baseUrl,
@@ -245,15 +245,12 @@ export function ModelProviderDialog({
     if (!provider || identityChanged(values)) {
       setValidating(true)
       try {
-        const result = await modelProviderService.validateModelProvider(
-          teamId,
-          {
-            provider_type: values.provider_type,
-            model,
-            base_url: baseUrl,
-            api_key: apiKey === '' ? undefined : apiKey,
-          }
-        )
+        const result = await api.validate({
+          provider_type: values.provider_type,
+          model,
+          base_url: baseUrl,
+          api_key: apiKey === '' ? undefined : apiKey,
+        })
         if (!result.is_valid) {
           toast.error(result.message, {
             description: result.details?.error_details,

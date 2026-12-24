@@ -23,6 +23,12 @@ vi.mock('../OrganizationMembers', () => ({
 vi.mock('../OrganizationTeams', () => ({
   OrganizationTeams: () => <div data-testid="teams-page" />,
 }))
+vi.mock('../settings/OrganizationModelProviders', () => ({
+  OrganizationModelProviders: () => <div data-testid="model-providers" />,
+}))
+vi.mock('../settings/OrganizationEmbeddingProvider', () => ({
+  OrganizationEmbeddingProvider: () => <div data-testid="embedding-provider" />,
+}))
 vi.mock('@/pages/errors/NotFound', () => ({
   NotFound: () => <div data-testid="not-found" />,
 }))
@@ -86,5 +92,49 @@ describe('OrganizationRoutes', () => {
         screen.queryByRole('navigation', { name: 'Organization sections' })
       ).not.toBeInTheDocument()
     })
+  })
+
+  describe('the Settings section', () => {
+    it.each([
+      ['/organization/settings/model-providers', 'model-providers'],
+      ['/organization/settings/embedding-provider', 'embedding-provider'],
+    ])('serves %s to a holder of org.settings.update', (path, page) => {
+      auth.organizations = [
+        organization({ permissions: ['org.settings.update'] }),
+      ]
+      renderAt(path)
+      expect(screen.getByTestId(page)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+    })
+
+    it('lists its pages on the hub', () => {
+      auth.organizations = [
+        organization({ permissions: ['org.settings.update'] }),
+      ]
+      renderAt('/organization/settings')
+      expect(screen.getByText('Model Providers')).toBeInTheDocument()
+      expect(screen.getByText('Embedding Provider')).toBeInTheDocument()
+    })
+
+    it.each([
+      '/organization/settings',
+      '/organization/settings/model-providers',
+      '/organization/settings/embedding-provider',
+    ])(
+      'hides %s without org.settings.update, even from an owner role',
+      path => {
+        auth.organizations = [
+          organization({ role: 'owner', permissions: ['org.team.manage'] }),
+        ]
+        renderAt(path)
+        expect(screen.getByTestId('not-found')).toBeInTheDocument()
+        expect(
+          screen.queryByRole('link', { name: 'Settings' })
+        ).not.toBeInTheDocument()
+      }
+    )
   })
 })

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import type { MockedFunction } from 'vitest'
 
 import { toast } from '@/lib/toast'
+import { teamModelProviderApi } from '@/services/modelProviderApi'
 import { modelProviderService } from '@/services/modelProviderService'
 
 import { ModelProviderDialog } from './ModelProviderDialog'
@@ -57,6 +58,8 @@ beforeAll(() => {
   Element.prototype.releasePointerCapture = vi.fn()
 })
 
+const api = teamModelProviderApi('team-1')
+
 const mockedValidate =
   modelProviderService.validateModelProvider as MockedFunction<
     typeof modelProviderService.validateModelProvider
@@ -86,7 +89,7 @@ const fillValidForm = async (user: ReturnType<typeof userEvent.setup>) => {
 const renderDialog = (onSubmit = vi.fn().mockResolvedValue(undefined)) => {
   render(
     <ModelProviderDialog
-      teamId="team-1"
+      api={api}
       open
       onOpenChange={vi.fn()}
       submitting={false}
@@ -178,7 +181,7 @@ describe('ModelProviderDialog', () => {
 
   it('prefills an edit, and opens empty for a new provider afterwards', () => {
     const props = {
-      teamId: 'team-1',
+      api,
       onOpenChange: vi.fn(),
       submitting: false,
       onSubmit: vi.fn(),
@@ -213,7 +216,7 @@ describe('ModelProviderDialog', () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     render(
       <ModelProviderDialog
-        teamId="team-1"
+        api={api}
         open
         onOpenChange={vi.fn()}
         submitting={false}
@@ -239,7 +242,7 @@ describe('ModelProviderDialog', () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     render(
       <ModelProviderDialog
-        teamId="team-1"
+        api={api}
         open
         onOpenChange={vi.fn()}
         submitting={false}
@@ -402,7 +405,7 @@ describe('ModelProviderDialog', () => {
     mockedListModels.mockResolvedValue({ supported: true, models: [] })
     render(
       <ModelProviderDialog
-        teamId="team-1"
+        api={api}
         open
         onOpenChange={vi.fn()}
         submitting={false}

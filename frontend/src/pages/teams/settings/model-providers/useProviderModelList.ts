@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { z } from 'zod'
 
+import type { ModelProviderApi } from '@/services/modelProviderApi'
 import type {
   ListProviderModelsRequest,
   ModelProviderResponse,
   ProviderModel,
   ProviderModelList,
 } from '@/services/modelProviderService'
-import { modelProviderService } from '@/services/modelProviderService'
 
 type ModelListFailure = NonNullable<ProviderModelList['message']>
 
@@ -47,7 +47,7 @@ interface Stored {
 
 interface Options {
   open: boolean
-  teamId: string
+  listModels: ModelProviderApi['listModels']
   /** The saved provider being edited, if any. */
   provider?: ModelProviderResponse
   providerType: string
@@ -65,7 +65,7 @@ interface Options {
  */
 export function useProviderModelList({
   open,
-  teamId,
+  listModels,
   provider,
   providerType,
   baseUrl,
@@ -107,10 +107,7 @@ export function useProviderModelList({
     setStored({ generation, key, value: { status: 'loading' } })
     let next: ModelListState
     try {
-      const result = await modelProviderService.listProviderModels(
-        teamId,
-        request
-      )
+      const result = await listModels(request)
       if (result.supported) {
         next = { status: 'loaded', models: result.models }
       } else if (result.message) {

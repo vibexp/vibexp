@@ -10,6 +10,7 @@ import { OrganizationMembers } from './OrganizationMembers'
 import type { OrganizationTab } from './OrganizationTabs'
 import { OrganizationTabs } from './OrganizationTabs'
 import { OrganizationTeams } from './OrganizationTeams'
+import { OrganizationSettingsRoutes } from './settings/OrganizationSettingsRoutes'
 
 /**
  * The Organization area (`/organization/*`, #1749). There is no organization
@@ -18,18 +19,23 @@ import { OrganizationTeams } from './OrganizationTeams'
  *
  * The Teams section (#1751) needs `org.team.manage`: without it there is no
  * tab, and a direct visit is not found rather than a request that answers 403.
+ * The Settings section (#1763) needs `org.settings.update` in the same way.
  */
 export function OrganizationRoutes() {
   const organization = useCurrentOrganization()
   const { can } = useOrganizationPermissions(organization)
   if (!organization) return <NotFound />
   const canManageTeams = can('org.team.manage')
+  const canUpdateSettings = can('org.settings.update')
 
   const tabs: OrganizationTab[] = [
     { label: 'Members', href: '/organization/members' },
   ]
   if (canManageTeams) {
     tabs.push({ label: 'Teams', href: '/organization/teams' })
+  }
+  if (canUpdateSettings) {
+    tabs.push({ label: 'Settings', href: '/organization/settings' })
   }
 
   return (
@@ -53,6 +59,19 @@ export function OrganizationRoutes() {
           element={
             canManageTeams ? (
               <OrganizationTeams
+                key={organization.id}
+                organization={organization}
+              />
+            ) : (
+              <NotFound />
+            )
+          }
+        />
+        <Route
+          path="settings/*"
+          element={
+            canUpdateSettings ? (
+              <OrganizationSettingsRoutes
                 key={organization.id}
                 organization={organization}
               />
