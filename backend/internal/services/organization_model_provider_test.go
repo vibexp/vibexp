@@ -227,6 +227,7 @@ func TestOrganizationModelProviders_WriteErrors(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, repo, events := newOrgProviders(t, models.OrganizationRoleAdmin)
+			repo.EXPECT().GetDefaultForOrganization(mock.Anything, testAuthzOrgID).Return(storedOrgProvider(t, ""), nil)
 			repo.EXPECT().Create(mock.Anything, mock.Anything).Return(tt.stored)
 			_, err := svc.Create(context.Background(), testAuthzUserID, testAuthzOrgID, models.CreateModelProviderRequest{})
 			require.ErrorIs(t, err, tt.want)
@@ -239,4 +240,40 @@ func TestOrganizationModelProviders_WriteErrors(t *testing.T) {
 			assert.Empty(t, events.got)
 		})
 	}
+}
+
+// Teams inherit the default only, so a first provider becomes it unless the
+// caller says otherwise.
+func TestOrganizationModelProviders_CreateWithoutIsDefault(t *testing.T) {
+	yes, no := true, false
+	for name, tt := range map[string]struct {
+		isDefault *bool
+		lookupErr error
+		looksUp   bool
+		want      bool
+	}{
+		"the first becomes the default":   {nil, repositories.ErrDefaultModelProviderNotFound, true, true},
+		"a later one does not replace it": {nil, nil, true, false},
+		"explicitly not":                  {&no, nil, false, false},
+		"explicitly":                      {&yes, nil, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, repo, _ := newOrgProviders(t, models.OrganizationRoleAdmin)
+			if tt.looksUp {
+				repo.EXPECT().GetDefaultForOrganization(mock.Anything, testAuthzOrgID).
+					Return(storedOrgProvider(t, ""), tt.lookupErr)
+			}
+			repo.EXPECT().Create(mock.Anything, mock.Anything).Return(nil)
+			got, err := svc.Create(context.Background(), testAuthzUserID, testAuthzOrgID,
+				models.CreateModelProviderRequest{IsDefault: tt.isDefault})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got.IsDefault)
+		})
+	}
+
+	svc, repo, _ := newOrgProviders(t, models.OrganizationRoleAdmin)
+	down := errors.New("database is down")
+	repo.EXPECT().GetDefaultForOrganization(mock.Anything, testAuthzOrgID).Return(nil, down)
+	_, err := svc.Create(context.Background(), testAuthzUserID, testAuthzOrgID, models.CreateModelProviderRequest{})
+	require.ErrorIs(t, err, down)
 }

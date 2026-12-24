@@ -91,8 +91,8 @@ func DefaultInstanceAISummarySettings() InstanceAISummarySettingsValues {
 }
 
 // TeamValues projects the instance defaults onto the team-overridable profile.
-// ModelProviderID is always nil: the instance has no opinion on which of a
-// team's model providers to use, so inheriting means "the team default".
+// ModelProviderID is always nil: the instance has no opinion on which model
+// provider a team uses, so inheriting means "the default provider".
 func (v InstanceAISummarySettingsValues) TeamValues() TeamAISummarySettingsValues {
 	return TeamAISummarySettingsValues{
 		Enabled:         v.Enabled,

@@ -145,7 +145,8 @@ func TestModelProviderService_DeleteModelProvider_LastBlocked(t *testing.T) {
 	mockRepo.On("GetByID", mock.Anything, "team-1", "provider-1").
 		Return(&models.ModelProvider{ID: "provider-1"}, nil)
 	mockRepo.On("Count", mock.Anything, "team-1").Return(1, nil)
-	mockRepo.On("CountForOrganization", mock.Anything, testProviderOrgID).Return(0, nil)
+	mockRepo.On("GetDefaultForOrganization", mock.Anything, testProviderOrgID).
+		Return(nil, repositories.ErrDefaultModelProviderNotFound)
 
 	err := svc.DeleteModelProvider(context.Background(), "team-1", testProviderUserID, "provider-1")
 	require.ErrorIs(t, err, ErrLastModelProviderDelete)

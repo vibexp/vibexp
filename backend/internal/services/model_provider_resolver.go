@@ -121,16 +121,6 @@ func (r *ModelProviderResolver) OwnedByTeamOrOrganization(
 	return r.find(ctx, teamID, scope.OrganizationID, providerID)
 }
 
-// OwnedByOrganization returns the provider when the organization itself owns
-// it, and repositories.ErrModelProviderNotFound otherwise, also for a provider
-// of one of the organization's teams. It is the check for a setting of the
-// organization that names a provider.
-func (r *ModelProviderResolver) OwnedByOrganization(
-	ctx context.Context, organizationID, providerID string,
-) (*models.ModelProvider, error) {
-	return r.repo.GetByIDForOrganization(ctx, organizationID, providerID)
-}
-
 func (r *ModelProviderResolver) find(
 	ctx context.Context, teamID, organizationID, providerID string,
 ) (*models.ModelProvider, error) {
@@ -150,21 +140,32 @@ func (r *ModelProviderResolver) Available(ctx context.Context, teamID string) (b
 		return false, err
 	}
 	if teamModelProvidersAllowed(scope) {
-		own, err := r.repo.Count(ctx, teamID)
-		if err != nil {
-			return false, fmt.Errorf("counting model providers: %w", err)
+		own, countErr := r.repo.Count(ctx, teamID)
+		if countErr != nil {
+			return false, fmt.Errorf("counting model providers: %w", countErr)
 		}
 		if own > 0 {
 			return true, nil
 		}
 	}
-	return r.organizationHasProvider(ctx, scope.OrganizationID)
-}
-
-func (r *ModelProviderResolver) organizationHasProvider(ctx context.Context, organizationID string) (bool, error) {
-	count, err := r.repo.CountForOrganization(ctx, organizationID)
+	inherited, err := r.repo.CountForOrganization(ctx, scope.OrganizationID)
 	if err != nil {
 		return false, fmt.Errorf("counting the organization's model providers: %w", err)
 	}
-	return count > 0, nil
+	return inherited > 0, nil
+}
+
+// organizationHasDefaultProvider reports whether a team without a provider of its own
+// would inherit one.
+func organizationHasDefaultProvider(
+	ctx context.Context, repo repositories.ModelProviderRepository, organizationID string,
+) (bool, error) {
+	_, err := repo.GetDefaultForOrganization(ctx, organizationID)
+	if errors.Is(err, repositories.ErrDefaultModelProviderNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to load the organization's default model provider: %w", err)
+	}
+	return true, nil
 }

@@ -4474,7 +4474,7 @@
             }
           },
           "409": {
-            "description": "AI summaries are disabled for the team (`AI_SUMMARY_DISABLED`), or the team has no model provider (`AI_SUMMARY_NO_PROVIDER`)",
+            "description": "AI summaries are disabled for the team (`AI_SUMMARY_DISABLED`), or the team has no model provider it can use, its own or its organization's (`AI_SUMMARY_NO_PROVIDER`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15541,7 +15541,7 @@
       },
       "post": {
         "summary": "Create an organization model provider",
-        "description": "Stores a model provider for the organization. Requires\n`org.settings.update`. The API key is encrypted at rest and never returned.\nWith `is_default` the new provider replaces the organization's current\ndefault.\n",
+        "description": "Stores a model provider for the organization. Requires\n`org.settings.update`. The API key is encrypted at rest and never returned.\nWith `is_default: true` the new provider replaces the organization's\ncurrent default. When `is_default` is omitted, the provider becomes the\ndefault only if the organization has none.\n",
         "operationId": "createOrganizationModelProvider",
         "security": [
           {

@@ -459,7 +459,7 @@ func (mps *ModelProviderService) requireDeletableProvider(ctx context.Context, t
 	if count > 1 {
 		return nil
 	}
-	inherits, err := mps.providers.organizationHasProvider(ctx, scope.OrganizationID)
+	inherits, err := organizationHasDefaultProvider(ctx, mps.repo, scope.OrganizationID)
 	if err != nil {
 		return err
 	}

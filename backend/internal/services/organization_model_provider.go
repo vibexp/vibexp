@@ -113,6 +113,14 @@ func (s *OrganizationModelProviderService) Create(
 		return nil, err
 	}
 	provider.OrganizationID = &organizationID
+	if req.IsDefault == nil {
+		// Without a default the teams would inherit nothing.
+		hasDefault, err := organizationHasDefaultProvider(ctx, s.repo, organizationID)
+		if err != nil {
+			return nil, err
+		}
+		provider.IsDefault = !hasDefault
+	}
 	if err := s.repo.Create(ctx, provider); err != nil {
 		return nil, organizationModelProviderWriteError(err, provider.Name)
 	}

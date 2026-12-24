@@ -651,7 +651,7 @@ func aiSummaryErrorShape(code string) (int, string) {
 	case CodeAISummaryDisabled:
 		return http.StatusConflict, "AI summaries are disabled for this team"
 	case CodeAISummaryNoProvider:
-		return http.StatusConflict, "This team has no model provider configured for AI summaries"
+		return http.StatusConflict, "This team has no model provider it can use for AI summaries"
 	case CodeAISummaryNoResults:
 		return http.StatusUnprocessableEntity, "The search returned no documents to summarize"
 	case CodeAISummaryProviderUnreachable:

@@ -334,7 +334,25 @@ func TestTeamAISummarySettingsService_Update_RejectsProviderOwnedByAnotherTeam(t
 	assert.Contains(t, err.Error(), "model_provider_id")
 }
 
-// A nil provider means "use the team default", so it needs no lookup at all —
+func TestTeamAISummarySettingsService_Update_AcceptsAProviderOfTheOrganization(t *testing.T) {
+	svc, repo, providers := newAISummarySettingsService(t, allowAllAuthz{}, nil)
+	providers.EXPECT().GetByID(mock.Anything, testTeamID, aiSummaryTestProviderID).
+		Return(nil, repositories.ErrModelProviderNotFound)
+	providers.EXPECT().GetByIDForOrganization(mock.Anything, aiSummaryTestOrgID, aiSummaryTestProviderID).
+		Return(&models.ModelProvider{ID: aiSummaryTestProviderID}, nil)
+	repo.EXPECT().Upsert(mock.Anything, mock.MatchedBy(func(s *models.TeamAISummarySettings) bool {
+		return s.ModelProviderID != nil && *s.ModelProviderID == aiSummaryTestProviderID
+	})).Return(nil).Once()
+	providers.EXPECT().Count(mock.Anything, testTeamID).Return(0, nil)
+	providers.EXPECT().CountForOrganization(mock.Anything, aiSummaryTestOrgID).Return(1, nil)
+
+	view, err := svc.Update(context.Background(), testAISummaryUserID, testTeamID, aiSummaryTeamProfile())
+
+	require.NoError(t, err)
+	assert.True(t, view.Available)
+}
+
+// A nil provider means "use the default provider", so it needs no lookup at all —
 // asserting the mock was never called is what proves we do not pay a query for
 // the common case.
 func TestTeamAISummarySettingsService_Update_NilProviderSkipsTheLookup(t *testing.T) {

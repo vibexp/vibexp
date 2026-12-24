@@ -252,18 +252,19 @@ func TestModelProviderService_OverridesOffRefusesTeamWrites(t *testing.T) {
 func TestModelProviderService_DeleteOfTheLastProvider(t *testing.T) {
 	for name, tt := range map[string]struct {
 		overrides stubOverrides
-		org       int
+		orgErr    error
 		blocked   bool
 	}{
-		"overrides off":                 {overrides: false},
-		"overrides on, inherits one":    {overrides: true, org: 1},
-		"overrides on, nothing to fall": {overrides: true, org: 0, blocked: true},
+		"overrides off":                       {overrides: false},
+		"overrides on, inherits one":          {overrides: true},
+		"overrides on, no default to inherit": {overrides: true, orgErr: repositories.ErrDefaultModelProviderNotFound, blocked: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, repo, events := newTeamProviderService(t, tt.overrides)
 			repo.EXPECT().GetByID(mock.Anything, testProviderTeamID, "p").Return(teamOwnedProvider("p"), nil)
 			repo.EXPECT().Count(mock.Anything, testProviderTeamID).Return(1, nil).Maybe()
-			repo.EXPECT().CountForOrganization(mock.Anything, testProviderOrgID).Return(tt.org, nil).Maybe()
+			repo.EXPECT().GetDefaultForOrganization(mock.Anything, testProviderOrgID).
+				Return(organizationOwnedProvider("org"), tt.orgErr).Maybe()
 			if !tt.blocked {
 				repo.EXPECT().Delete(mock.Anything, testProviderTeamID, "p").Return(nil).Once()
 			}

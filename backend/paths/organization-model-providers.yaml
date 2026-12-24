@@ -69,8 +69,9 @@ api-v1-organizations-organization_id-settings-model-providers:
     description: |
       Stores a model provider for the organization. Requires
       `org.settings.update`. The API key is encrypted at rest and never returned.
-      With `is_default` the new provider replaces the organization's current
-      default.
+      With `is_default: true` the new provider replaces the organization's
+      current default. When `is_default` is omitted, the provider becomes the
+      default only if the organization has none.
     operationId: createOrganizationModelProvider
     security:
       - ApiKeyAuth: []

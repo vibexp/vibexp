@@ -285,9 +285,10 @@ var ErrEncryptionUnavailable = errors.New("encryption service is not configured"
 // identically and none of them ever sees a raw provider body (#464).
 
 // ErrNoModelProvider is returned when the team has nothing to complete with:
-// no provider by the requested id, or no default configured. It is deliberately
-// NOT a fallback signal — there is no other provider to try, because spending a
-// team's credits on a model they did not choose is worse than failing.
+// no provider of the team or its organization by the requested id, or no default
+// at either. It is deliberately NOT a fallback signal: the organization's
+// default was already considered, and spending credits on a model nobody chose
+// is worse than failing.
 var ErrNoModelProvider = errors.New("no model provider available for this team")
 
 // ErrProviderUnreachable is returned when the request never got an answer: a
