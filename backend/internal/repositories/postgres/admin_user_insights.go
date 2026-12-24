@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -30,12 +31,15 @@ func (r *AdminRepository) UserExists(ctx context.Context, id string) (bool, erro
 	return exists, nil
 }
 
-// adminUserResourceCountsQuery counts a user's authored resources per
+// adminUserResourceCountsQueryFmt counts a user's authored resources per
 // (type, team, project). Only the four types with a NOT NULL project_id are
 // attributed to a project; the others use NULL::uuid and count per team only.
 // attachments.user_id is nullable (ON DELETE SET NULL), and a NULL author never
 // equals $1, so those rows count for nobody — as in the admin user list.
-const adminUserResourceCountsQuery = `
+//
+// The single %[1]s narrows the joined teams: empty for the instance-wide counts,
+// organizationTeamJoinFilter for one organization's.
+const adminUserResourceCountsQueryFmt = `
 SELECT c.resource_type, c.team_id, t.name, (tm.user_id IS NOT NULL) AS is_member,
 	c.project_id, p.name, c.n
 FROM (
@@ -66,7 +70,7 @@ FROM (
 	SELECT 'attachment', team_id, NULL::uuid, COUNT(*)
 		FROM attachments WHERE user_id = $1 GROUP BY team_id
 ) c
-JOIN teams t ON t.id = c.team_id
+JOIN teams t ON t.id = c.team_id%[1]s
 LEFT JOIN projects p ON p.id = c.project_id
 LEFT JOIN team_members tm ON tm.team_id = c.team_id AND tm.user_id = $1
 ORDER BY t.name, c.team_id, p.name NULLS FIRST, c.project_id, c.resource_type
@@ -78,26 +82,14 @@ ORDER BY t.name, c.team_id, p.name NULLS FIRST, c.project_id, c.resource_type
 func (r *AdminRepository) GetUserResourceCounts(
 	ctx context.Context, userID string,
 ) ([]models.AdminUserResourceCountRow, error) {
-	rows, err := r.db.QueryContext(ctx, adminUserResourceCountsQuery, userID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query user resource counts: %w", err)
-	}
-	defer closeAdminRows(rows, "user resource counts")
+	return queryAdminRows(ctx, r.db, "user resource counts", scanAdminUserResourceCount,
+		fmt.Sprintf(adminUserResourceCountsQueryFmt, ""), userID)
+}
 
-	counts := make([]models.AdminUserResourceCountRow, 0)
-	for rows.Next() {
-		var c models.AdminUserResourceCountRow
-		if scanErr := rows.Scan(
-			&c.ResourceType, &c.TeamID, &c.TeamName, &c.IsMember, &c.ProjectID, &c.ProjectName, &c.Count,
-		); scanErr != nil {
-			return nil, fmt.Errorf("failed to scan user resource count: %w", scanErr)
-		}
-		counts = append(counts, c)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to iterate user resource counts: %w", err)
-	}
-	return counts, nil
+func scanAdminUserResourceCount(rows *sql.Rows) (models.AdminUserResourceCountRow, error) {
+	var c models.AdminUserResourceCountRow
+	err := rows.Scan(&c.ResourceType, &c.TeamID, &c.TeamName, &c.IsMember, &c.ProjectID, &c.ProjectName, &c.Count)
+	return c, err
 }
 
 // adminUserCreationQueryFmt counts a user's newly created resources per type per
@@ -108,35 +100,36 @@ func (r *AdminRepository) GetUserResourceCounts(
 // with a timestamptz column would be inferred as timestamptz and the
 // `::timestamp` cast would then convert in the session timezone.
 //
-// The single %[1]s is the date_trunc unit from adminTruncUnit's allowlist.
+// %[1]s is the date_trunc unit from adminTruncUnit's allowlist. %[2]s narrows
+// every branch to some teams: empty for the instance-wide series.
 const adminUserCreationQueryFmt = `
 SELECT resource_type, bucket, COUNT(*) AS count FROM (
 	SELECT 'prompt' AS resource_type, date_trunc('%[1]s', created_at AT TIME ZONE 'UTC') AS bucket
-		FROM prompts WHERE user_id = $1 AND created_at >= $2 AND created_at < $3
+		FROM prompts WHERE user_id = $1 AND created_at >= $2 AND created_at < $3%[2]s
 	UNION ALL
 	SELECT 'memory', date_trunc('%[1]s', created_at)
-		FROM memories WHERE user_id = $1 AND created_at >= $4::timestamp AND created_at < $5::timestamp
+		FROM memories WHERE user_id = $1 AND created_at >= $4::timestamp AND created_at < $5::timestamp%[2]s
 	UNION ALL
 	SELECT 'artifact', date_trunc('%[1]s', created_at AT TIME ZONE 'UTC')
-		FROM artifacts WHERE user_id = $1 AND created_at >= $2 AND created_at < $3
+		FROM artifacts WHERE user_id = $1 AND created_at >= $2 AND created_at < $3%[2]s
 	UNION ALL
 	SELECT 'blueprint', date_trunc('%[1]s', created_at AT TIME ZONE 'UTC')
-		FROM blueprints WHERE user_id = $1 AND created_at >= $2 AND created_at < $3
+		FROM blueprints WHERE user_id = $1 AND created_at >= $2 AND created_at < $3%[2]s
 	UNION ALL
 	SELECT 'agent', date_trunc('%[1]s', created_at AT TIME ZONE 'UTC')
-		FROM agents WHERE user_id = $1 AND created_at >= $2 AND created_at < $3
+		FROM agents WHERE user_id = $1 AND created_at >= $2 AND created_at < $3%[2]s
 	UNION ALL
 	SELECT 'feed', date_trunc('%[1]s', created_at AT TIME ZONE 'UTC')
-		FROM feeds WHERE created_by_user_id = $1 AND created_at >= $2 AND created_at < $3
+		FROM feeds WHERE created_by_user_id = $1 AND created_at >= $2 AND created_at < $3%[2]s
 	UNION ALL
 	SELECT 'feed_item', date_trunc('%[1]s', posted_at AT TIME ZONE 'UTC')
-		FROM feed_items WHERE posted_by_user_id = $1 AND posted_at >= $2 AND posted_at < $3
+		FROM feed_items WHERE posted_by_user_id = $1 AND posted_at >= $2 AND posted_at < $3%[2]s
 	UNION ALL
 	SELECT 'comment', date_trunc('%[1]s', created_at AT TIME ZONE 'UTC')
-		FROM comments WHERE user_id = $1 AND created_at >= $2 AND created_at < $3
+		FROM comments WHERE user_id = $1 AND created_at >= $2 AND created_at < $3%[2]s
 	UNION ALL
 	SELECT 'attachment', date_trunc('%[1]s', created_at AT TIME ZONE 'UTC')
-		FROM attachments WHERE user_id = $1 AND created_at >= $2 AND created_at < $3
+		FROM attachments WHERE user_id = $1 AND created_at >= $2 AND created_at < $3%[2]s
 ) g
 GROUP BY resource_type, bucket
 ORDER BY bucket, resource_type
@@ -148,7 +141,7 @@ ORDER BY bucket, resource_type
 func (r *AdminRepository) GetUserCreationSeries(
 	ctx context.Context, userID string, from, to time.Time, granularity string,
 ) ([]models.AdminGrowthCount, error) {
-	query := fmt.Sprintf(adminUserCreationQueryFmt, adminTruncUnit(granularity))
+	query := fmt.Sprintf(adminUserCreationQueryFmt, adminTruncUnit(granularity), "")
 	return queryAdminRows(ctx, r.db, "user creation series", scanAdminGrowthCount,
 		query, userID, from, to, from.UTC(), to.UTC())
 }

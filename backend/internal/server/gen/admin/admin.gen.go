@@ -3949,9 +3949,10 @@ type AdminTopAccessedResourcesResponse struct {
 	To time.Time `json:"to"`
 }
 
-// AdminUserAccessMetrics Resource accesses by the user per bucket and source, across every team
-// (GET /api/v1/admin/users/{id}/resource-access-metrics). Every bucket in the
-// range is present with an explicit 0 for each source that appears.
+// AdminUserAccessMetrics Resource accesses by the user per bucket and source. Every bucket in the
+// range is present with an explicit 0 for each source that appears. The
+// instance-wide operation counts every team; the organization one only that
+// organization's teams, without private workspaces.
 type AdminUserAccessMetrics struct {
 	// AccessBySource One point per (bucket, source), ascending by bucket then source.
 	AccessBySource []AdminSourcePoint `json:"access_by_source"`
@@ -4293,9 +4294,10 @@ type AdminUserResetLinkRequest struct {
 // here once.
 type AdminUserResetLinkRequestDelivery string
 
-// AdminUserResourceCreationMetrics Resources the user created per bucket, stacked by type
-// (GET /api/v1/admin/users/{id}/resource-creation-metrics). Every bucket in
-// the range is present with an explicit 0 for every type.
+// AdminUserResourceCreationMetrics Resources the user created per bucket, stacked by type. Every bucket in the
+// range is present with an explicit 0 for every type. The instance-wide
+// operation counts every team; the organization one only that organization's
+// teams, without private workspaces.
 type AdminUserResourceCreationMetrics struct {
 	// From Inclusive start of the range actually used, snapped DOWN to the start of
 	// its bucket (same rule as AdminTimeseriesResponse.from).

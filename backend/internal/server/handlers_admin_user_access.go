@@ -46,7 +46,7 @@ func (a *adminStrictServer) GetAdminUserResourceAccessMetrics(
 		To:                 metrics.To,
 		Granularity:        admingen.AdminUserAccessMetricsGranularity(metrics.Granularity),
 		AccessBySource:     toGenAdminSourcePoints(metrics.AccessBySource),
-		EarliestRetainedAt: a.accessEventsEarliestRetainedAt(),
+		EarliestRetainedAt: a.s.accessEventsEarliestRetainedAt(),
 	}), nil
 }
 
@@ -77,7 +77,7 @@ func (a *adminStrictServer) GetAdminUserTopAccessedResources(
 		From:               top.From,
 		To:                 top.To,
 		Items:              items,
-		EarliestRetainedAt: a.accessEventsEarliestRetainedAt(),
+		EarliestRetainedAt: a.s.accessEventsEarliestRetainedAt(),
 	}), nil
 }
 
@@ -93,8 +93,8 @@ func (a *adminStrictServer) adminRangeOrInternalError(handler string, err error)
 
 // accessEventsEarliestRetainedAt is the oldest access event retention keeps,
 // computed as the dashboard's data window computes it.
-func (a *adminStrictServer) accessEventsEarliestRetainedAt() time.Time {
-	retention := a.s.config.Retention
+func (s *Server) accessEventsEarliestRetainedAt() time.Time {
+	retention := s.config.Retention
 	return services.AdminDataWindowFor(time.Now(), retention.ActivityDays, retention.AccessEventDays).
 		AccessBySourceEarliestRetainedAt
 }

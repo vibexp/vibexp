@@ -176,7 +176,7 @@ func TestIntegrationAccountToken_DisablePassword(t *testing.T) {
 
 	t.Run("a link issued afterwards completes and lifts the mark", func(t *testing.T) {
 		// The administrator's link: the owner's own reset is refused while
-		// the mark is set (TestIntegrationAccountToken_SelfServiceResetRefusedForADisabledPassword).
+		// the mark is set (TestIntegrationAccountToken_SelfServiceLinkRefusedForADisabledPassword).
 		adminID := insertTestUser(t)
 		fresh := accountTokenHash(uuid.NewString())
 		require.NoError(t, repo.Replace(ctx, &models.AccountToken{
@@ -252,11 +252,12 @@ func TestIntegrationSignInMethod_RemovePasswordOptions(t *testing.T) {
 	})
 }
 
-// The owner's own reset request must not reach a disabled password: one that
+// A link no instance administrator issued (the owner's reset request, or a link
+// an organization administrator asked for) must not reach a disabled password: one that
 // passed the mailer's screening before an administrator's disable is refused
 // when it is stored, under the lock the disable takes. An administrator's link
 // (CreatedBy set) is what lifts the mark, so it is stored.
-func TestIntegrationAccountToken_SelfServiceResetRefusedForADisabledPassword(t *testing.T) {
+func TestIntegrationAccountToken_SelfServiceLinkRefusedForADisabledPassword(t *testing.T) {
 	resetIntegrationTables(t)
 	repo := NewAccountTokenRepository(integrationDB)
 	ctx := context.Background()
@@ -269,12 +270,12 @@ func TestIntegrationAccountToken_SelfServiceResetRefusedForADisabledPassword(t *
 			TokenHash: accountTokenHash(uuid.NewString()), ExpiresAt: accountTokenTestNow.Add(time.Hour), CreatedBy: createdBy}
 	}
 
-	err = repo.Replace(ctx, token(nil, models.AccountTokenPurposeReset), 0)
-	require.ErrorIs(t, err, repositories.ErrUserCredentialDisabled)
+	for _, purpose := range []string{models.AccountTokenPurposeReset, models.AccountTokenPurposeSetup} {
+		err = repo.Replace(ctx, token(nil, purpose), 0)
+		require.ErrorIs(t, err, repositories.ErrUserCredentialDisabled, purpose)
+	}
 	assert.Zero(t, countAccountTokens(t, "user_id = $1", userID), "nothing stored")
 
 	require.NoError(t, repo.Replace(ctx, token(&adminID, models.AccountTokenPurposeReset), 0),
 		"an administrator's link is stored")
-	require.NoError(t, repo.Replace(ctx, token(nil, models.AccountTokenPurposeSetup), 0),
-		"the rule is about the owner's reset only")
 }

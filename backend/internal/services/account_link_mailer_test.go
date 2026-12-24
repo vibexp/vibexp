@@ -752,3 +752,93 @@ func TestAccountEmailRunnersAreSeparate(t *testing.T) {
 	close(release)
 	runners.Shutdown(context.Background())
 }
+
+func TestAccountLinkMailer_EmailMemberLink(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("emails the link of each purpose, issued by nobody", func(t *testing.T) {
+		f := newMailerFixture(t)
+		_, err := f.mailer.EmailMemberLink(ctx, pwTestUserID, models.AccountTokenPurposeReset)
+		require.NoError(t, err)
+		_, err = f.mailer.EmailMemberLink(ctx, pwTestUserID, models.AccountTokenPurposeSetup)
+		require.NoError(t, err)
+
+		setups, resets, _ := f.sent.counts()
+		assert.Equal(t, 1, setups)
+		assert.Equal(t, 1, resets)
+		for _, row := range f.tokens.all() {
+			assert.Nil(t, row.CreatedBy)
+		}
+	})
+
+	t.Run("a second one within the interval is refused, whoever asks", func(t *testing.T) {
+		f := newMailerFixture(t)
+		_, err := f.mailer.EmailMemberLink(ctx, pwTestUserID, models.AccountTokenPurposeReset)
+		require.NoError(t, err)
+
+		_, err = f.mailer.EmailMemberLink(ctx, pwTestUserID, models.AccountTokenPurposeReset)
+
+		require.ErrorIs(t, err, ErrAccountLinkTooRecent)
+		_, resets, _ := f.sent.counts()
+		assert.Equal(t, 1, resets)
+	})
+
+	t.Run("a password disabled in the meantime is refused by the store", func(t *testing.T) {
+		f := newMailerFixture(t)
+		f.tokens.failing, f.tokens.failOn = repositories.ErrUserCredentialDisabled, map[string]bool{"Replace": true}
+
+		_, err := f.mailer.EmailMemberLink(ctx, pwTestUserID, models.AccountTokenPurposeReset)
+
+		require.ErrorIs(t, err, ErrAccountLinkIneligible)
+		_, resets, _ := f.sent.counts()
+		assert.Zero(t, resets)
+	})
+
+	t.Run("a send that fails is returned without the link, which is withdrawn", func(t *testing.T) {
+		f := newMailerFixture(t)
+		boom := errors.New("smtp: connection refused")
+		f.sent.err = boom
+
+		_, err := f.mailer.EmailMemberLink(ctx, pwTestUserID, models.AccountTokenPurposeReset)
+
+		require.ErrorIs(t, err, boom)
+		assert.NotContains(t, err.Error(), "token=")
+		assert.Empty(t, f.tokens.all())
+	})
+
+	for name, tc := range map[string]struct {
+		allowed []string
+		arrange func(f *mailerFixture)
+		want    error
+	}{
+		"no instance email": {arrange: func(f *mailerFixture) {
+			f.policy.channel = PasswordResetByAdmin
+		}, want: ErrAccountEmailUnavailable},
+		"a suspended account": {arrange: func(f *mailerFixture) {
+			f.user.Status = models.UserStatusSuspended
+		}, want: ErrAccountLinkIneligible},
+		"a password an instance administrator disabled": {arrange: func(f *mailerFixture) {
+			f.passwords.status = PasswordStatus{Set: true, Usable: false}
+		}, want: ErrAccountLinkIneligible},
+		"an address the allowlist does not admit": {
+			allowed: []string{"someone-else@example.com"}, want: ErrAccountLinkIneligible,
+		},
+		"an unverified address someone signs in to with a provider": {arrange: func(f *mailerFixture) {
+			f.linked = []models.UserIdentity{{UserID: pwTestUserID, Provider: "corp-sso", Subject: "sub-1"}}
+		}, want: ErrAccountLinkIneligible},
+	} {
+		t.Run("refuses "+name, func(t *testing.T) {
+			f := newMailerFixture(t, tc.allowed...)
+			if tc.arrange != nil {
+				tc.arrange(f)
+			}
+			for _, purpose := range []string{models.AccountTokenPurposeReset, models.AccountTokenPurposeSetup} {
+				_, err := f.mailer.EmailMemberLink(ctx, pwTestUserID, purpose)
+				require.ErrorIs(t, err, tc.want, purpose)
+			}
+			assert.Empty(t, f.tokens.all())
+			setups, resets, _ := f.sent.counts()
+			assert.Zero(t, setups+resets)
+		})
+	}
+}

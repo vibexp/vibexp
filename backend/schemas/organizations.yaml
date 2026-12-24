@@ -1059,3 +1059,100 @@ StartEmbeddingSwitchOverRequest:
         format: uuid
   required:
     - team_ids
+
+OrganizationMemberTeam:
+  type: object
+  description: A team of the organization the member is in.
+  required:
+    - id
+    - name
+    - role
+  properties:
+    id:
+      type: string
+      format: uuid
+    name:
+      type: string
+      example: "Platform"
+    role:
+      type: string
+      enum:
+        - owner
+        - admin
+        - member
+      description: The member's role in the team
+
+OrganizationMemberProfile:
+  type: object
+  description: What an organization's administrators see of one member.
+  required:
+    - member
+    - teams
+    - needs_setup
+  properties:
+    member:
+      $ref: '#/OrganizationMember'
+    teams:
+      type: array
+      description: The organization's teams the member is in, by name. Private workspaces are left out.
+      items:
+        $ref: '#/OrganizationMemberTeam'
+    needs_setup:
+      type: boolean
+      description: Whether the member has no way to sign in yet and needs a setup link
+
+OrganizationMemberTeamResourceCounts:
+  type: object
+  description: How many resources the member created in one team.
+  required:
+    - team_id
+    - team_name
+    - is_member
+    - counts
+  properties:
+    team_id:
+      type: string
+      format: uuid
+    team_name:
+      type: string
+      example: "Platform"
+    is_member:
+      type: boolean
+      description: |
+        Whether the member is still in the team. What they created there stays
+        in the team after they leave it, and is still counted.
+    counts:
+      $ref: './admin.yaml#/AdminResourceCounts'
+
+OrganizationMemberInsights:
+  type: object
+  description: |
+    How many resources of each type a member created in the organization's
+    teams. The per-team counts add up to `totals`. Private workspaces are left
+    out.
+  required:
+    - user_id
+    - totals
+    - teams
+  properties:
+    user_id:
+      type: string
+      format: uuid
+    totals:
+      $ref: './admin.yaml#/AdminResourceCounts'
+    teams:
+      type: array
+      description: The teams the member created resources in, by name.
+      items:
+        $ref: '#/OrganizationMemberTeamResourceCounts'
+
+OrganizationMemberLink:
+  type: object
+  description: A setup or password reset link that was emailed to a member.
+  required:
+    - expires_at
+  properties:
+    expires_at:
+      type: string
+      format: date-time
+      description: When the link stops working

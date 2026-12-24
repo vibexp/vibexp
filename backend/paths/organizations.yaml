@@ -174,6 +174,70 @@ api-v1-organizations-organization_id-members:
       - Organizations
 
 api-v1-organizations-organization_id-members-user_id:
+  get:
+    summary: Get a member
+    description: |
+      Requires `org.member.role.update`. Returns the member's directory entry, the
+      organization's teams they are in, and whether their account still has to be
+      set up. Their private workspace and their other organizations are left out.
+    operationId: getOrganizationMember
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: user_id
+        in: path
+        required: true
+        description: User ID of the member
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The member
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationMemberProfile'
+      '400':
+        description: Invalid id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage members
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or the user is not a current member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
   patch:
     summary: Change a member's organization role
     description: |
@@ -2276,6 +2340,433 @@ api-v1-organizations-organization_id-settings-embedding-provider-switch-over:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '500':
         description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-members-user_id-insights:
+  get:
+    summary: Get a member's resource counts
+    description: |
+      Requires `org.member.role.update`. Returns how many resources of each type
+      the member created, in total and per team. Counts only what is in the organization's teams: nothing from another
+      organization, and nothing from a private workspace.
+    operationId: getOrganizationMemberInsights
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: user_id
+        in: path
+        required: true
+        description: User ID of the member
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: Resource counts per type, in total and per team
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationMemberInsights'
+      '400':
+        description: Invalid id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage members
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or the user is not a current member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-members-user_id-resource-creation-metrics:
+  get:
+    summary: Get a member's resource creation over time
+    description: |
+      Requires `org.member.role.update`. Returns how many resources of each type
+      the member created per bucket, by default over the last 30 days. Every
+      bucket is present with an explicit 0 for every type. Counts only what is in the organization's teams: nothing from another
+      organization, and nothing from a private workspace.
+    operationId: getOrganizationMemberResourceCreationMetrics
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: user_id
+        in: path
+        required: true
+        description: User ID of the member
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        description: Inclusive start of the range. Defaults to 30 days before `to`.
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        description: Exclusive end of the range. Defaults to now.
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: granularity
+        in: query
+        description: Bucket size.
+        required: false
+        schema:
+          type: string
+          enum:
+            - day
+            - week
+            - month
+          default: day
+    responses:
+      '200':
+        description: Bucketed creation counts per type
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminUserResourceCreationMetrics'
+      '400':
+        description: Invalid id, range or granularity
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage members
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or the user is not a current member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-members-user_id-resource-access-metrics:
+  get:
+    summary: Get a member's resource accesses by source
+    description: |
+      Requires `org.member.role.update`. Returns how often the member opened
+      resources per bucket and source (web, cli, mcp, api), by default over the
+      last 30 days. Counts only what is in the organization's teams: nothing from another
+      organization, and nothing from a private workspace.
+
+      Access events are deleted after a retention time; buckets before
+      `earliest_retained_at` read as zeros.
+    operationId: getOrganizationMemberResourceAccessMetrics
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: user_id
+        in: path
+        required: true
+        description: User ID of the member
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        description: Inclusive start of the range. Defaults to 30 days before `to`.
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        description: Exclusive end of the range. Defaults to now.
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: granularity
+        in: query
+        description: Bucket size.
+        required: false
+        schema:
+          type: string
+          enum:
+            - day
+            - week
+            - month
+          default: day
+    responses:
+      '200':
+        description: Bucketed access counts per source
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminUserAccessMetrics'
+      '400':
+        description: Invalid id, range or granularity
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage members
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or the user is not a current member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-members-user_id-setup-link:
+  post:
+    summary: Email a member a setup link
+    description: |
+      Requires `org.member.role.update`; only an owner may do it for an owner.
+      Emails the member a one-time link to set up their account, through
+      the instance's email provider. The link is never returned: it opens the
+      member's account, which may belong to other organizations too.
+
+      Answers 409 when password sign-in is off (code `password_login_disabled`),
+      when the instance has no email provider (`email_unavailable`), and when
+      this link cannot be sent for the account (`RESOURCE_CONFLICT`), for example
+      because the account can already sign in. The answer does not say
+      which reason applies. Answers 429 (`RATE_LIMIT_EXCEEDED`) when a link of
+      this kind was emailed to the account in the last 5 minutes, whoever asked
+      for it, and has not been used.
+    operationId: emailOrganizationMemberSetupLink
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: user_id
+        in: path
+        required: true
+        description: User ID of the member
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The link was emailed
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationMemberLink'
+      '400':
+        description: Invalid id, or the member is the caller
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage members, or is not an owner and the member is one
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or the user is not a current member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: No link can be sent; see the description
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '429':
+        description: A link was emailed to the account a few minutes ago
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error, or the email could not be sent
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-members-user_id-reset-link:
+  post:
+    summary: Email a member a password reset link
+    description: |
+      Requires `org.member.role.update`; only an owner may do it for an owner.
+      Emails the member a one-time link to choose a new password, through
+      the instance's email provider. The link is never returned: it opens the
+      member's account, which may belong to other organizations too.
+
+      Answers 409 when password sign-in is off (code `password_login_disabled`),
+      when the instance has no email provider (`email_unavailable`), and when
+      this link cannot be sent for the account (`RESOURCE_CONFLICT`), for example
+      because the account still has to be set up. The answer does not say
+      which reason applies. Answers 429 (`RATE_LIMIT_EXCEEDED`) when a link of
+      this kind was emailed to the account in the last 5 minutes, whoever asked
+      for it, and has not been used.
+    operationId: emailOrganizationMemberResetLink
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: user_id
+        in: path
+        required: true
+        description: User ID of the member
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The link was emailed
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationMemberLink'
+      '400':
+        description: Invalid id, or the member is the caller
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage members, or is not an owner and the member is one
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or the user is not a current member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: No link can be sent; see the description
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '429':
+        description: A link was emailed to the account a few minutes ago
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error, or the email could not be sent
         content:
           application/problem+json:
             schema:

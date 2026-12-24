@@ -122,7 +122,12 @@ api-v1-admin-users:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
   get:
     summary: List instance users
+    deprecated: true
     description: |
+      **Deprecated**: use `listOrganizationMembers`
+      (`GET /api/v1/organizations/{organization_id}/members`).
+      This operation will be removed in a later release.
+
       Returns a paginated, instance-wide listing of users with each user's team
       and project counts, per-type authored-resource counts and the time of their
       most recent resource. Supports case-insensitive search, typed filters, and allowlisted
@@ -595,7 +600,12 @@ api-v1-admin-users-id:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
   get:
     summary: Get an instance user
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationMember`
+      (`GET /api/v1/organizations/{organization_id}/members/{user_id}`).
+      This operation will be removed in a later release.
+
       Returns one user with their team memberships (team name + the user's role
       in each team). Instance-admin only; non-admin and unauthenticated requests
       receive 404, as does an unknown user id.
@@ -1837,7 +1847,12 @@ api-v1-admin-projects-id:
 api-v1-admin-users-id-insights:
   get:
     summary: Get a user's resource counts
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationMemberInsights`
+      (`GET /api/v1/organizations/{organization_id}/members/{user_id}/insights`).
+      This operation will be removed in a later release.
+
       Returns how many resources of each of the nine counted types (prompts,
       memories, artifacts, blueprints, agents, feeds, feed items, comments,
       attachments) the user authored: instance-wide totals, per team, and per
@@ -1889,7 +1904,12 @@ api-v1-admin-users-id-insights:
 api-v1-admin-users-id-resource-creation-metrics:
   get:
     summary: Get a user's resource creation series
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationMemberResourceCreationMetrics`
+      (`GET /api/v1/organizations/{organization_id}/members/{user_id}/resource-creation-metrics`).
+      This operation will be removed in a later release.
+
       Returns how many resources of each type the user created per bucket over a
       time range. Omitting the parameters yields the last 30 days at `day`
       granularity, and the range rules match getAdminDashboardTimeseries. Every
@@ -1967,7 +1987,11 @@ api-v1-admin-users-id-resource-creation-metrics:
 api-v1-admin-users-id-timeline:
   get:
     summary: Get a user's resource timeline
+    deprecated: true
     description: |
+      **Deprecated**, with no replacement: organization administrators see counts only.
+      This operation will be removed in a later release.
+
       Returns an opaque, newest-first timeline of the resources the user created
       or updated: resource type, action, team, project and the first 8 characters
       of the resource id — never a title, slug or content. Cursor-paginated: pass
@@ -2047,7 +2071,12 @@ api-v1-admin-users-id-timeline:
 api-v1-admin-users-id-resource-access-metrics:
   get:
     summary: Get a user's resource access series by source
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationMemberResourceAccessMetrics`
+      (`GET /api/v1/organizations/{organization_id}/members/{user_id}/resource-access-metrics`).
+      This operation will be removed in a later release.
+
       Returns how many times the user accessed (opened) resources per bucket and
       per access source (web, cli, mcp, api), across every team. Omitting the
       parameters yields the last 30 days at `day` granularity, and the range
@@ -2129,7 +2158,11 @@ api-v1-admin-users-id-resource-access-metrics:
 api-v1-admin-users-id-top-accessed-resources:
   get:
     summary: Get the resources a user accessed most
+    deprecated: true
     description: |
+      **Deprecated**, with no replacement: organization administrators see counts only.
+      This operation will be removed in a later release.
+
       Returns the resources the user accessed most often in a time range, across
       every team, ranked by access count (ties broken by resource id). Rows are
       OPAQUE: resource type, team, project and the first 8 characters of the

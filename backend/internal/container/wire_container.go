@@ -89,35 +89,36 @@ type WireContainer struct {
 	auditRecorder            audit.Recorder
 	// instanceSettingsAuditObserver is held so Wire builds it: building it
 	// registers it with the database handle (#1515).
-	instanceSettingsAuditObserver repositories.InstanceSettingsAuditObserver
-	agentService                  services.AgentServiceInterface
-	agentCardFetcher              services.CardFetcher
-	agentInvocationService        services.AgentInvocationServiceInterface
-	memoryService                 services.MemoryServiceInterface
-	embeddingService              services.EmbeddingServiceInterface
-	searchService                 services.Searcher
-	searchSummaryService          services.SearchSummaryServiceInterface
-	aiSummaryAvailability         services.AISummaryAvailabilityResolver
-	teamEmailProviderService      services.TeamEmailProviderServiceInterface
-	emailSenderResolver           services.EmailSenderResolver
-	teamSearchSettingsService     services.TeamSearchSettingsServiceInterface
-	teamAISummarySettingsService  services.TeamAISummarySettingsServiceInterface
-	teamSettingsAuditService      services.TeamSettingsAuditServiceInterface
-	freshnessService              services.FreshnessServiceInterface
-	metadataCatalogService        services.MetadataCatalogServiceInterface
-	knowledgePulseService         services.KnowledgePulseServiceInterface
-	environmentService            *services.EnvironmentService
-	backofficeService             services.UsageAndGrowthGetter
-	adminService                  services.AdminServiceInterface
-	embeddingBackfillService      services.EmbeddingBackfiller
-	embeddingStatusService        services.EmbeddingCoverageGetter
-	userPreferencesService        services.UserPreferencesServiceInterface
-	authorizationService          services.AuthorizationServiceInterface
-	teamAccessResolver            services.TeamAccessResolver
-	organizationService           services.OrganizationServiceInterface
-	organizationMemberService     services.OrganizationMemberServiceInterface
-	organizationInvitationService services.OrganizationInvitationServiceInterface
-	teamOverridePolicyService     services.TeamOverridePolicyServiceInterface
+	instanceSettingsAuditObserver    repositories.InstanceSettingsAuditObserver
+	agentService                     services.AgentServiceInterface
+	agentCardFetcher                 services.CardFetcher
+	agentInvocationService           services.AgentInvocationServiceInterface
+	memoryService                    services.MemoryServiceInterface
+	embeddingService                 services.EmbeddingServiceInterface
+	searchService                    services.Searcher
+	searchSummaryService             services.SearchSummaryServiceInterface
+	aiSummaryAvailability            services.AISummaryAvailabilityResolver
+	teamEmailProviderService         services.TeamEmailProviderServiceInterface
+	emailSenderResolver              services.EmailSenderResolver
+	teamSearchSettingsService        services.TeamSearchSettingsServiceInterface
+	teamAISummarySettingsService     services.TeamAISummarySettingsServiceInterface
+	teamSettingsAuditService         services.TeamSettingsAuditServiceInterface
+	freshnessService                 services.FreshnessServiceInterface
+	metadataCatalogService           services.MetadataCatalogServiceInterface
+	knowledgePulseService            services.KnowledgePulseServiceInterface
+	environmentService               *services.EnvironmentService
+	backofficeService                services.UsageAndGrowthGetter
+	adminService                     services.AdminServiceInterface
+	embeddingBackfillService         services.EmbeddingBackfiller
+	embeddingStatusService           services.EmbeddingCoverageGetter
+	userPreferencesService           services.UserPreferencesServiceInterface
+	authorizationService             services.AuthorizationServiceInterface
+	teamAccessResolver               services.TeamAccessResolver
+	organizationService              services.OrganizationServiceInterface
+	organizationMemberService        services.OrganizationMemberServiceInterface
+	organizationMemberAccountService services.OrganizationMemberAccountServiceInterface
+	organizationInvitationService    services.OrganizationInvitationServiceInterface
+	teamOverridePolicyService        services.TeamOverridePolicyServiceInterface
 
 	organizationModelProviderService     services.OrganizationModelProviderServiceInterface
 	organizationFreshnessService         services.OrganizationFreshnessServiceInterface
@@ -702,6 +703,12 @@ func (c *WireContainer) OrganizationService() services.OrganizationServiceInterf
 // organization roles
 func (c *WireContainer) OrganizationMemberService() services.OrganizationMemberServiceInterface {
 	return c.organizationMemberService
+}
+
+// OrganizationMemberAccountService returns the service behind what organization
+// administrators see of a member and do for their sign-in
+func (c *WireContainer) OrganizationMemberAccountService() services.OrganizationMemberAccountServiceInterface {
+	return c.organizationMemberAccountService
 }
 
 // OrganizationInvitationService returns the service behind organization invitations
