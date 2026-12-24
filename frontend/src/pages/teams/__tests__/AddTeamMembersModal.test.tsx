@@ -222,16 +222,27 @@ describe('AddTeamMembersModal (#1816)', () => {
     renderModal({ existingMemberIds: new Set() })
     await flushSearch()
 
-    for (const m of many.slice(0, MAX_MEMBERS_PER_REQUEST)) {
-      fireEvent.click(
-        screen.getByRole('checkbox', { name: `Select ${m.name}` })
-      )
-    }
+    // One lookup, and one act for all clicks: a query and a re-render of every
+    // row per click is slow enough to time out in CI.
+    const checkboxes = screen.getAllByRole('checkbox', { name: /^Select / })
+    expect(checkboxes).toHaveLength(many.length)
+    const [last] = checkboxes.slice(MAX_MEMBERS_PER_REQUEST)
+    expect(last).toBeEnabled()
+    act(() => {
+      for (const checkbox of checkboxes.slice(0, MAX_MEMBERS_PER_REQUEST)) {
+        fireEvent.click(checkbox)
+      }
+    })
 
-    const [last] = many.slice(MAX_MEMBERS_PER_REQUEST)
     expect(
-      screen.getByRole('checkbox', { name: `Select ${last.name}` })
-    ).toBeDisabled()
+      screen.getByRole('button', {
+        name: `Add ${String(MAX_MEMBERS_PER_REQUEST)}`,
+      })
+    ).toBeEnabled()
+    expect(last).toHaveAccessibleName(
+      `Select Person ${String(MAX_MEMBERS_PER_REQUEST)}`
+    )
+    expect(last).toBeDisabled()
     expect(screen.getByText(/at most 50 people at a time/)).toBeInTheDocument()
   })
 
