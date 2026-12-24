@@ -1,44 +1,43 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { useErrorHandler } from '@/hooks/useErrorHandler'
-import type { GitHubAppConfigResponse } from '@/services/githubAppConfigService'
-import {
-  githubAppConfigService,
-  isGitHubAppNotConfigured,
-} from '@/services/githubAppConfigService'
+import { isGitHubAppNotConfigured } from '@/services/githubAppConfigService'
+import type {
+  GitHubAppRegistration,
+  GitHubConnectionApi,
+} from '@/services/githubConnectionApi'
 
 export interface UseGitHubAppConfigResult {
   /**
-   * The team's registration, `null` once loaded and there is none, `undefined`
+   * The owner's registration, `null` once loaded and there is none, `undefined`
    * while still loading.
    *
    * The three-state value is what keeps the install affordance from flashing in
    * before the answer is known — "no App" and "not asked yet" must not render
    * the same way.
    */
-  appConfig: GitHubAppConfigResponse | null | undefined
+  appConfig: GitHubAppRegistration | null | undefined
   reload: () => Promise<void>
 }
 
 /**
- * Loads the team's own GitHub App configuration (#484).
+ * Loads the GitHub App a team (#484) or an organization registered.
  *
- * A team with no App comes back as a 409, which is the documented empty state
+ * An owner with no App comes back as a 409, which is the documented empty state
  * rather than a failure — reporting it as an error would put a red toast in
- * front of every team that has simply not set one up yet.
+ * front of everyone who has simply not set one up yet.
  */
 export function useGitHubAppConfig(
-  teamId: string | undefined
+  api: GitHubConnectionApi
 ): UseGitHubAppConfigResult {
   const { handleError } = useErrorHandler()
   const [appConfig, setAppConfig] = useState<
-    GitHubAppConfigResponse | null | undefined
+    GitHubAppRegistration | null | undefined
   >(undefined)
 
   const reload = useCallback(async () => {
-    if (!teamId) return
     try {
-      setAppConfig(await githubAppConfigService.getAppConfig(teamId))
+      setAppConfig(await api.getApp())
     } catch (error) {
       if (isGitHubAppNotConfigured(error)) {
         setAppConfig(null)
@@ -47,7 +46,7 @@ export function useGitHubAppConfig(
       handleError(error, 'Failed to load the GitHub App configuration')
       setAppConfig(null)
     }
-  }, [teamId, handleError])
+  }, [api, handleError])
 
   useEffect(() => {
     void reload()

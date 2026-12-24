@@ -137,4 +137,26 @@ describe('OrganizationRoutes', () => {
       }
     )
   })
+
+  // GitHub has installed the App by then: do not hide that it is not connected.
+  it.each([
+    ['without org.settings.update', () => [organization()]],
+    ['without an organization', () => []],
+  ])('says that GitHub is not connected on the way back %s', (_name, orgs) => {
+    auth.organizations = orgs()
+    renderAt(
+      '/organization/settings/github?installation_id=5&setup_action=install&code=c&state=s'
+    )
+    expect(screen.getByText('GitHub is not connected')).toBeInTheDocument()
+    expect(screen.queryByTestId('not-found')).toBeNull()
+  })
+
+  it.each([
+    '/organization/settings/github',
+    // Changing the repositories of an App that is connected already.
+    '/organization/settings/github?installation_id=5&setup_action=update',
+  ])('is not found without org.settings.update: %s', path => {
+    renderAt(path)
+    expect(screen.getByTestId('not-found')).toBeInTheDocument()
+  })
 })

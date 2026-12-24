@@ -1,9 +1,11 @@
 import { ApiError } from '@/types/errors'
 
-import {
-  describeCallbackFailure,
-  MISSING_CODE_MESSAGE,
-} from './callbackMessages'
+import { describeCallbackFailure as describeFailure } from './callbackMessages'
+import { teamGitHubOwner } from './githubOwner'
+
+const messages = teamGitHubOwner('team-1').text.callback
+const describeCallbackFailure = (error: unknown) =>
+  describeFailure(error, messages)
 
 const apiError = (status: number, code: string) =>
   new ApiError({
@@ -75,8 +77,8 @@ describe('describeCallbackFailure', () => {
   })
 })
 
-describe('MISSING_CODE_MESSAGE', () => {
+describe('the missing-code message', () => {
   it('tells the admin to restart the install rather than retry', () => {
-    expect(MISSING_CODE_MESSAGE).toMatch(/Start the install again/i)
+    expect(messages.missingCode).toMatch(/Start the install again/i)
   })
 })

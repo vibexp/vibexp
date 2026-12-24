@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 
+import type { StatusApi } from '@/services/statusApi'
 import type { StatusDefinition } from '@/services/statusService'
 
 const mockList = vi.hoisted(() => vi.fn())
@@ -7,7 +8,11 @@ vi.mock('@/services/statusService', () => ({
   statusService: { list: (...args: unknown[]) => mockList(...args) },
 }))
 
+import { teamStatusApi } from '@/services/statusApi'
+
 import { useStatuses } from '../useStatuses'
+
+const team1 = teamStatusApi('team-1')
 
 const status = (slug: string): StatusDefinition => ({
   resource_type: 'prompt',
@@ -38,7 +43,7 @@ describe('useStatuses', () => {
   it('loads the statuses of the given team and resource type', async () => {
     mockList.mockResolvedValue([status('draft')])
 
-    const { result } = renderHook(() => useStatuses('team-1', 'prompt'))
+    const { result } = renderHook(() => useStatuses(team1, 'prompt'))
 
     expect(result.current.isLoading).toBe(true)
     expect(result.current.statuses).toEqual([])
@@ -55,7 +60,7 @@ describe('useStatuses', () => {
     const failure = new Error('statuses down')
     mockList.mockRejectedValue(failure)
 
-    const { result } = renderHook(() => useStatuses('team-1', 'prompt'))
+    const { result } = renderHook(() => useStatuses(team1, 'prompt'))
 
     await waitFor(() => {
       expect(result.current.isLoading).toBe(false)
@@ -66,7 +71,7 @@ describe('useStatuses', () => {
 
   it('reload refetches and keeps the current list on screen meanwhile', async () => {
     mockList.mockResolvedValueOnce([status('draft')])
-    const { result } = renderHook(() => useStatuses('team-1', 'prompt'))
+    const { result } = renderHook(() => useStatuses(team1, 'prompt'))
     await waitFor(() => {
       expect(result.current.isLoading).toBe(false)
     })
@@ -96,8 +101,8 @@ describe('useStatuses', () => {
   it('goes back to loading, without the old rows, when the team changes', async () => {
     mockList.mockResolvedValueOnce([status('draft')])
     const { result, rerender } = renderHook(
-      ({ teamId }: { teamId: string }) => useStatuses(teamId, 'prompt'),
-      { initialProps: { teamId: 'team-1' } }
+      ({ api }: { api: StatusApi }) => useStatuses(api, 'prompt'),
+      { initialProps: { api: team1 } }
     )
     await waitFor(() => {
       expect(result.current.isLoading).toBe(false)
@@ -105,7 +110,7 @@ describe('useStatuses', () => {
 
     const next = deferred<StatusDefinition[]>()
     mockList.mockReturnValueOnce(next.promise)
-    rerender({ teamId: 'team-2' })
+    rerender({ api: teamStatusApi('team-2') })
 
     expect(result.current.isLoading).toBe(true)
     expect(result.current.statuses).toEqual([])
@@ -123,12 +128,12 @@ describe('useStatuses', () => {
     const slow = deferred<StatusDefinition[]>()
     mockList.mockReturnValueOnce(slow.promise)
     const { result, rerender } = renderHook(
-      ({ teamId }: { teamId: string }) => useStatuses(teamId, 'prompt'),
-      { initialProps: { teamId: 'team-1' } }
+      ({ api }: { api: StatusApi }) => useStatuses(api, 'prompt'),
+      { initialProps: { api: team1 } }
     )
 
     mockList.mockResolvedValueOnce([status('published')])
-    rerender({ teamId: 'team-2' })
+    rerender({ api: teamStatusApi('team-2') })
     await waitFor(() => {
       expect(result.current.statuses).toEqual([status('published')])
     })

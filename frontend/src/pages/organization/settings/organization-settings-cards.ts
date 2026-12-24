@@ -1,8 +1,16 @@
-import { Bot, Cpu } from 'lucide-react'
+import { Bot, Cpu, Shapes, Workflow } from 'lucide-react'
 
+import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import type { SettingItem } from '@/components/settings/SettingsGrid'
 
 const BASE = '/organization/settings'
+
+/**
+ * The GitHub App page. GitHub sends the admin back here after an install, and
+ * the address is stored in the App's settings on github.com: moving the page
+ * breaks every App registered before the move.
+ */
+export const ORGANIZATION_GITHUB_PATH = `${BASE}/github`
 
 /**
  * The cards on the organization settings hub (#1763). Every page behind them
@@ -21,5 +29,24 @@ export const ORGANIZATION_SETTINGS_CARDS: SettingItem[] = [
     description: 'The provider for semantic search, and which teams use it.',
     icon: Cpu,
     href: `${BASE}/embedding-provider`,
+  },
+  {
+    title: 'GitHub App',
+    description: 'One GitHub App for the teams that have none of their own.',
+    icon: GitHubIcon,
+    href: ORGANIZATION_GITHUB_PATH,
+  },
+  {
+    title: 'Artifact Types',
+    description: 'Custom artifact categories for every team.',
+    icon: Shapes,
+    href: `${BASE}/artifact-types`,
+  },
+  {
+    title: 'Statuses',
+    description:
+      'Custom statuses for prompts and other resources in every team.',
+    icon: Workflow,
+    href: `${BASE}/statuses`,
   },
 ]

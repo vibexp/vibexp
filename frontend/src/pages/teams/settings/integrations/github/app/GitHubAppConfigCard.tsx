@@ -13,9 +13,9 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { toast } from '@/lib/toast'
-import type { GitHubAppConfigResponse } from '@/services/githubAppConfigService'
-import { githubAppConfigService } from '@/services/githubAppConfigService'
+import type { GitHubAppRegistration } from '@/services/githubConnectionApi'
 
+import type { GitHubOwner } from '../githubOwner'
 import { CopyableValue } from './CopyableValue'
 import { GitHubAppConfigDialog } from './GitHubAppConfigDialog'
 import { GitHubAppPostSaveDialog } from './GitHubAppPostSaveDialog'
@@ -23,9 +23,9 @@ import { GitHubAppSetupGuide } from './GitHubAppSetupGuide'
 import { describeValidationFailure } from './validationMessages'
 
 export interface GitHubAppConfigCardProps {
-  readonly teamId: string
-  /** The team's registration, or null when it has none yet. */
-  readonly config: GitHubAppConfigResponse | null
+  readonly owner: GitHubOwner
+  /** The owner's registration, or null when it has none yet. */
+  readonly config: GitHubAppRegistration | null
   /** Whether the viewer may mutate the registration (owner/admin). */
   readonly canManage: boolean
   /** Re-fetch after any mutation. */
@@ -33,7 +33,7 @@ export interface GitHubAppConfigCardProps {
 }
 
 /**
- * The team's GitHub App registration: the setup guide when there is none, the
+ * A GitHub App registration: the setup guide when there is none, the
  * current state and its controls when there is.
  *
  * Every mutating affordance is gated on `canManage`. That gating is convenience
@@ -42,11 +42,12 @@ export interface GitHubAppConfigCardProps {
  * provider settings pages do exactly that. This one does not copy them.
  */
 export function GitHubAppConfigCard({
-  teamId,
+  owner,
   config,
   canManage,
   onChanged,
 }: GitHubAppConfigCardProps) {
+  const { api, text } = owner
   const [dialogOpen, setDialogOpen] = useState(false)
   const [postSave, setPostSave] = useState<{
     webhookUrl: string
@@ -60,7 +61,7 @@ export function GitHubAppConfigCard({
   const handleRotate = async () => {
     setBusy(true)
     try {
-      const rotated = await githubAppConfigService.rotateWebhookToken(teamId)
+      const rotated = await api.rotateWebhookToken()
       setConfirmRotate(false)
       await onChanged()
       setPostSave({ webhookUrl: rotated.webhook_url })
@@ -77,7 +78,7 @@ export function GitHubAppConfigCard({
   const handleDelete = async () => {
     setBusy(true)
     try {
-      await githubAppConfigService.deleteAppConfig(teamId)
+      await api.removeApp()
       setConfirmDelete(false)
       await onChanged()
       toast.success('GitHub App removed')
@@ -91,7 +92,7 @@ export function GitHubAppConfigCard({
   const handleVerify = async () => {
     setVerifying(true)
     try {
-      const result = await githubAppConfigService.validateAppConfig(teamId)
+      const result = await api.validateApp()
       if (result.is_valid) {
         toast.success('GitHub App verified')
         return
@@ -114,13 +115,10 @@ export function GitHubAppConfigCard({
         <Card>
           <CardHeader>
             <CardTitle>Connect a GitHub App</CardTitle>
-            <CardDescription>
-              This team has no GitHub App yet. Each team brings its own App, so
-              its repositories stay under its own control.
-            </CardDescription>
+            <CardDescription>{text.noApp}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            <GitHubAppSetupGuide teamId={teamId} />
+            <GitHubAppSetupGuide owner={owner} />
             {canManage ? (
               <Button
                 onClick={() => {
@@ -145,7 +143,7 @@ export function GitHubAppConfigCard({
           <GitHubAppConfigDialog
             open={dialogOpen}
             onOpenChange={setDialogOpen}
-            teamId={teamId}
+            api={api}
             onSaved={async result => {
               await onChanged()
               setPostSave(result)
@@ -159,7 +157,7 @@ export function GitHubAppConfigCard({
             onOpenChange={open => {
               if (!open) setPostSave(null)
             }}
-            teamId={teamId}
+            api={api}
             webhookUrl={postSave.webhookUrl}
             webhookSecret={postSave.webhookSecret}
           />
@@ -173,9 +171,7 @@ export function GitHubAppConfigCard({
       <Card>
         <CardHeader>
           <CardTitle>GitHub App</CardTitle>
-          <CardDescription>
-            The App this team uses to reach GitHub.
-          </CardDescription>
+          <CardDescription>{text.app}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <dl className="grid gap-3 sm:grid-cols-2">
@@ -204,6 +200,8 @@ export function GitHubAppConfigCard({
               present={config.has_webhook_secret}
             />
           </div>
+
+          <CopyableValue label="Callback URL" value={owner.callbackUrl} />
 
           {config.webhook_url ? (
             <CopyableValue label="Webhook URL" value={config.webhook_url} />
@@ -275,7 +273,7 @@ export function GitHubAppConfigCard({
           <GitHubAppConfigDialog
             open={dialogOpen}
             onOpenChange={setDialogOpen}
-            teamId={teamId}
+            api={api}
             config={config}
             onSaved={async result => {
               await onChanged()
@@ -297,7 +295,7 @@ export function GitHubAppConfigCard({
             open={confirmDelete}
             onOpenChange={setConfirmDelete}
             title="Remove this GitHub App?"
-            description="The team's installations are disconnected and its repositories become unreachable from VibeXP. You will need to register an App and install it again to restore the integration."
+            description={text.removeConsequence}
             confirmLabel="Remove"
             variant="destructive"
             onConfirm={handleDelete}
@@ -312,7 +310,7 @@ export function GitHubAppConfigCard({
           onOpenChange={open => {
             if (!open) setPostSave(null)
           }}
-          teamId={teamId}
+          api={api}
           webhookUrl={postSave.webhookUrl}
           webhookSecret={postSave.webhookSecret}
         />

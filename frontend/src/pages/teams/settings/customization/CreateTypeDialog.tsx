@@ -97,7 +97,7 @@ export function CreateTypeDialog({
         <DialogHeader>
           <DialogTitle>Create artifact type</DialogTitle>
           <DialogDescription>
-            Add a custom category your team can assign to artifacts.
+            Add a custom category for artifacts.
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>

@@ -29,7 +29,8 @@ export function GitHubUninstallStepDialog({
       ? `https://github.com/settings/installations/${String(installationId)}`
       : 'https://github.com/settings/installations'
 
-  const isOrg = accountType === 'Organization'
+  // The hint says "may", so it also fits when the account type is unknown.
+  const mayBeOrganization = accountType !== 'User'
 
   return (
     <Dialog
@@ -58,7 +59,7 @@ export function GitHubUninstallStepDialog({
           </AlertDescription>
         </Alert>
 
-        {isOrg && (
+        {mayBeOrganization && (
           <Alert>
             <Info className="size-4" />
             <AlertTitle>Organization installation</AlertTitle>
