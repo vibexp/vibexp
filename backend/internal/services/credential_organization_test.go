@@ -168,3 +168,11 @@ func TestCredentialOrganization_Teams(t *testing.T) {
 	_, err = service.ListTeams(boundContext(), "user", 1, 20)
 	require.NoError(t, err)
 }
+
+// The member list needs no permission, so it checks the credential itself.
+func TestCredentialOrganization_MemberList(t *testing.T) {
+	// No repository call is expected: the refusal comes first.
+	service := &OrganizationMemberService{organizations: mocks.NewMockOrganizationRepository(t)}
+	_, _, err := service.ListMembers(boundContext(), "user", otherOrgID, repositories.OrganizationMemberFilter{})
+	require.ErrorIs(t, err, ErrOrganizationNotFound)
+}
