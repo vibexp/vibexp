@@ -21,8 +21,12 @@ var ErrExecutionNotCancelable = errors.New("execution is already terminal and ca
 
 // AgentInvocationServiceInterface defines the interface for agent invocation
 type AgentInvocationServiceInterface interface {
+	// InvokeAgent runs an agent of the team for its creator. For anyone else, and
+	// for an agent of another team, it returns ErrAgentNotFound. conversationID
+	// continues a conversation with the same agent; an unknown one is
+	// ErrConversationNotFound.
 	InvokeAgent(
-		ctx context.Context, userID, agentID string,
+		ctx context.Context, userID, teamID, agentID string,
 		input map[string]interface{}, conversationID *string,
 	) (*models.AgentExecution, error)
 	// CancelExecution cancels a running execution: it aborts local streaming,
@@ -72,12 +76,12 @@ func NewAgentInvocationService(
 // 2. Including the context_id in the A2A message to maintain conversation continuity
 func (s *AgentInvocationService) InvokeAgent(
 	ctx context.Context,
-	userID, agentID string,
+	userID, teamID, agentID string,
 	input map[string]interface{},
 	conversationID *string,
 ) (*models.AgentExecution, error) {
 	// 1. Get and validate agent
-	agent, err := s.getAndValidateAgent(ctx, userID, agentID)
+	agent, err := s.getAndValidateAgent(ctx, userID, teamID, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -96,8 +100,6 @@ func (s *AgentInvocationService) InvokeAgent(
 	if err != nil {
 		return nil, err
 	}
-
-	execution.TeamID = agent.TeamID
 
 	// 5. Set conversation ID for new conversations
 	if err := s.setupConversationID(ctx, execution, conversationID); err != nil {
@@ -129,16 +131,17 @@ func (s *AgentInvocationService) InvokeAgent(
 	return s.invokeAgentSync(ctx, agent, execution, input, contextID)
 }
 
-// getAndValidateAgent retrieves and validates the agent
-// Note: This method needs to determine the teamID. Since agents are team-scoped,
-// we need to get the user's default team or handle this differently in the future.
-// For now, we pass empty teamID which will require the repository to search across teams.
+// getAndValidateAgent loads the agent within the team. Only its creator may
+// invoke it, because it runs with the credentials stored on it; the repository
+// admits every member of the team, so that is checked here.
 func (s *AgentInvocationService) getAndValidateAgent(
 	ctx context.Context,
-	userID, agentID string,
+	userID, teamID, agentID string,
 ) (*models.Agent, error) {
-	// Search across all user's teams
-	agent, err := s.agentRepo.GetByIDCrossTeam(ctx, userID, agentID)
+	agent, err := s.agentRepo.GetByID(ctx, userID, teamID, agentID)
+	if err == nil && agent.UserID != userID {
+		err = repositories.ErrAgentNotFound
+	}
 	if err != nil {
 		s.logger.With(
 			"service", logServiceVibeXPAPI,
@@ -174,7 +177,7 @@ func (s *AgentInvocationService) getContextIDForConversation(
 		return nil, nil
 	}
 
-	firstExecution, err := s.executionRepo.GetFirstExecutionInConversation(ctx, userID, *conversationID)
+	firstExecution, err := s.executionRepo.GetFirstExecutionInConversation(ctx, userID, agentID, *conversationID)
 	if err != nil {
 		s.logger.With(
 			"service", logServiceVibeXPAPI,

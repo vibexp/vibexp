@@ -41,7 +41,7 @@ func newSyncTestFixture(t *testing.T) *syncTestFixture {
 	agent := &models.Agent{ID: "agent-1", UserID: "user-1", Status: "active", AgentCard: &models.AgentCard{}}
 	input := map[string]interface{}{"text": "question"}
 
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
 	a2aClient.On("SupportsStreaming", agent).Return(false)
 	execRepo.On("Create", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
 		args.Get(1).(*models.AgentExecution).ID = "exec-1"
@@ -63,7 +63,7 @@ func TestInvokeAgentSync_MessageReplyPersisted(t *testing.T) {
 	})).Return(nil)
 	f.execRepo.On("UpdateArtifacts", mock.Anything, "exec-1", sampleReplyArtifacts).Return(nil).Once()
 
-	result, err := f.service.InvokeAgent(context.Background(), "user-1", "agent-1", f.input, nil)
+	result, err := f.service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", f.input, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "success", result.Status)
@@ -91,7 +91,7 @@ func TestInvokeAgentSync_NonTerminalTask_PollsToCompleted(t *testing.T) {
 	})).Return(nil)
 	f.execRepo.On("UpdateArtifacts", mock.Anything, "exec-1", sampleReplyArtifacts).Return(nil).Once()
 
-	result, err := f.service.InvokeAgent(context.Background(), "user-1", "agent-1", f.input, nil)
+	result, err := f.service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", f.input, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "success", result.Status)
@@ -114,7 +114,7 @@ func TestInvokeAgentSync_NonTerminalTask_PollsToFailed(t *testing.T) {
 		return e.Status == "error"
 	})).Return(nil)
 
-	result, err := f.service.InvokeAgent(context.Background(), "user-1", "agent-1", f.input, nil)
+	result, err := f.service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", f.input, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "error", result.Status)
@@ -138,7 +138,7 @@ func TestInvokeAgentSync_PollTimeout(t *testing.T) {
 		return e.Status == "error" && e.Error != nil
 	})).Return(nil)
 
-	result, err := f.service.InvokeAgent(context.Background(), "user-1", "agent-1", f.input, nil)
+	result, err := f.service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", f.input, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "error", result.Status)

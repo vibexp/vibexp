@@ -64,7 +64,7 @@ func (h *e2eHarness) invoke(
 	ctx context.Context, t *testing.T, conversationID *string,
 ) *models.AgentExecution {
 	t.Helper()
-	exec, err := h.svc.InvokeAgent(ctx, h.agent.UserID, h.agent.ID, map[string]interface{}{"text": "hello"}, conversationID)
+	exec, err := h.svc.InvokeAgent(ctx, h.agent.UserID, h.agent.TeamID, h.agent.ID, map[string]interface{}{"text": "hello"}, conversationID)
 	require.NoError(t, err)
 	require.NotNil(t, exec)
 	return exec
@@ -72,7 +72,7 @@ func (h *e2eHarness) invoke(
 
 func (h *e2eHarness) stored(t *testing.T, executionID string) *models.AgentExecution {
 	t.Helper()
-	exec, err := h.execStore.GetByID(context.Background(), h.agent.UserID, executionID)
+	exec, err := h.execStore.GetByID(context.Background(), h.agent.UserID, h.agent.TeamID, executionID)
 	require.NoError(t, err)
 	return exec
 }

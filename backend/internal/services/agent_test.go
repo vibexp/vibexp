@@ -1024,7 +1024,7 @@ func TestAgentService_CompleteExecution(t *testing.T) {
 			) {
 				execution := createTestAgentExecution()
 				execution.Status = "running" // Set initial status
-				mockExecutionRepo.On("GetByID", mock.Anything, "user-123", "execution-123").
+				mockExecutionRepo.On("GetByID", mock.Anything, "user-123", "team-123", "execution-123").
 					Return(execution, nil)
 				mockExecutionRepo.On("Update", mock.Anything, mock.MatchedBy(func(exec *models.AgentExecution) bool {
 					return exec.Status == "success" && exec.EndedAt != nil && exec.Duration != nil
@@ -1044,7 +1044,7 @@ func TestAgentService_CompleteExecution(t *testing.T) {
 				mockExecutionRepo *repoMocks.MockAgentExecutionRepository,
 				mockCardFetcher *MockAgentCardFetcher,
 			) {
-				mockExecutionRepo.On("GetByID", mock.Anything, "user-123", "non-existent").
+				mockExecutionRepo.On("GetByID", mock.Anything, "user-123", "team-123", "non-existent").
 					Return(nil, fmt.Errorf("agent execution not found"))
 			},
 			expectError: true,
@@ -1059,7 +1059,7 @@ func TestAgentService_CompleteExecution(t *testing.T) {
 			service := createTestAgentService(mockAgentRepo, mockExecutionRepo, mockCardFetcher)
 			tt.setup(mockAgentRepo, mockExecutionRepo, mockCardFetcher)
 
-			execution, err := service.CompleteExecution(context.Background(), tt.userID, tt.executionID, tt.request)
+			execution, err := service.CompleteExecution(context.Background(), tt.userID, "team-123", tt.executionID, tt.request)
 
 			if tt.expectError {
 				assert.Error(t, err)
@@ -1105,7 +1105,7 @@ func TestAgentService_GetExecution(t *testing.T) {
 				mockCardFetcher *MockAgentCardFetcher,
 			) {
 				execution := createTestAgentExecution()
-				mockExecutionRepo.On("GetByID", mock.Anything, "user-123", "execution-123").
+				mockExecutionRepo.On("GetByID", mock.Anything, "user-123", "team-123", "execution-123").
 					Return(execution, nil)
 			},
 			expectError: false,
@@ -1119,7 +1119,7 @@ func TestAgentService_GetExecution(t *testing.T) {
 				mockExecutionRepo *repoMocks.MockAgentExecutionRepository,
 				mockCardFetcher *MockAgentCardFetcher,
 			) {
-				mockExecutionRepo.On("GetByID", mock.Anything, "user-123", "non-existent").
+				mockExecutionRepo.On("GetByID", mock.Anything, "user-123", "team-123", "non-existent").
 					Return(nil, fmt.Errorf("agent execution not found"))
 			},
 			expectError: true,
@@ -1134,7 +1134,7 @@ func TestAgentService_GetExecution(t *testing.T) {
 			service := createTestAgentService(mockAgentRepo, mockExecutionRepo, mockCardFetcher)
 			tt.setup(mockAgentRepo, mockExecutionRepo, mockCardFetcher)
 
-			execution, err := service.GetExecution(context.Background(), tt.userID, tt.executionID)
+			execution, err := service.GetExecution(context.Background(), tt.userID, "team-123", tt.executionID)
 
 			if tt.expectError {
 				assert.Error(t, err)
@@ -1189,7 +1189,7 @@ func TestAgentService_ListExecutions(t *testing.T) {
 					{ID: "execution-1", UserID: "user-123"},
 					{ID: "execution-2", UserID: "user-123"},
 				}
-				mockExecutionRepo.On("List", mock.Anything, "user-123", repositories.AgentExecutionFilters{
+				mockExecutionRepo.On("List", mock.Anything, "user-123", "team-123", repositories.AgentExecutionFilters{
 					Page:  1,
 					Limit: 10,
 				}).Return(executions, 2, nil)
@@ -1209,7 +1209,7 @@ func TestAgentService_ListExecutions(t *testing.T) {
 				mockExecutionRepo *repoMocks.MockAgentExecutionRepository,
 				mockCardFetcher *MockAgentCardFetcher,
 			) {
-				mockExecutionRepo.On("List", mock.Anything, "user-123", mock.Anything).
+				mockExecutionRepo.On("List", mock.Anything, "user-123", "team-123", mock.Anything).
 					Return(nil, 0, fmt.Errorf("database error"))
 			},
 			expectError: true,
@@ -1224,7 +1224,7 @@ func TestAgentService_ListExecutions(t *testing.T) {
 			service := createTestAgentService(mockAgentRepo, mockExecutionRepo, mockCardFetcher)
 			tt.setup(mockAgentRepo, mockExecutionRepo, mockCardFetcher)
 
-			executions, totalCount, err := service.ListExecutions(context.Background(), tt.userID, tt.filters)
+			executions, totalCount, err := service.ListExecutions(context.Background(), tt.userID, "team-123", tt.filters)
 
 			if tt.expectError {
 				assert.Error(t, err)

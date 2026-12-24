@@ -883,6 +883,7 @@ func TestHandleCompleteAgentExecution_Success(t *testing.T) {
 		"CompleteExecution",
 		mock.Anything,
 		"user-123",
+		mock.Anything,
 		"execution-1",
 		mock.MatchedBy(func(req *models.UpdateAgentExecutionRequest) bool {
 			return req.Status == "success"
@@ -934,6 +935,7 @@ func TestHandleCompleteAgentExecution_WithError(t *testing.T) {
 		"CompleteExecution",
 		mock.Anything,
 		"user-123",
+		mock.Anything,
 		"execution-1",
 		mock.MatchedBy(func(req *models.UpdateAgentExecutionRequest) bool {
 			return req.Status == "error"
@@ -995,7 +997,7 @@ func TestHandleCompleteAgentExecution_NotFound(t *testing.T) {
 		Status: "success",
 	}
 
-	mockContainer.agentService.On("CompleteExecution", mock.Anything, "user-123", "non-existent", mock.Anything).
+	mockContainer.agentService.On("CompleteExecution", mock.Anything, "user-123", mock.Anything, "non-existent", mock.Anything).
 		Return(
 			(*models.AgentExecution)(nil),
 			fmt.Errorf("failed to get execution: %w", repositories.ErrAgentExecutionNotFound),
@@ -1036,7 +1038,7 @@ func TestHandleGetAgentExecution_Success(t *testing.T) {
 		EndedAt:   timePtr(time.Now()),
 	}
 
-	mockContainer.agentService.On("GetExecution", mock.Anything, "user-123", "execution-1").
+	mockContainer.agentService.On("GetExecution", mock.Anything, "user-123", mock.Anything, "execution-1").
 		Return(expectedExecution, nil)
 
 	srv := createTestAgentServer(mockContainer)
@@ -1065,7 +1067,7 @@ func TestHandleGetAgentExecution_NotFound(t *testing.T) {
 	teamID := "550e8400-e29b-41d4-a716-446655440000"
 	setupDefaultTeamMock(mockContainer, "user-123", teamID)
 
-	mockContainer.agentService.On("GetExecution", mock.Anything, "user-123", "non-existent").
+	mockContainer.agentService.On("GetExecution", mock.Anything, "user-123", mock.Anything, "non-existent").
 		Return(
 			(*models.AgentExecution)(nil),
 			fmt.Errorf("failed to get execution: %w", repositories.ErrAgentExecutionNotFound),
@@ -1422,7 +1424,7 @@ func TestHandleCompleteAgentExecution_AcceptedStatuses(t *testing.T) {
 		t.Run("status "+status, func(t *testing.T) {
 			mockContainer := newMockAgentContainer(t)
 			setupDefaultTeamMock(mockContainer, "user-123", teamID)
-			mockContainer.agentService.On("CompleteExecution", mock.Anything, "user-123", "execution-1", mock.Anything).
+			mockContainer.agentService.On("CompleteExecution", mock.Anything, "user-123", mock.Anything, "execution-1", mock.Anything).
 				Return(&models.AgentExecution{ID: "execution-1", AgentID: "agent-1", Status: status}, nil)
 			srv := createTestAgentServer(mockContainer)
 

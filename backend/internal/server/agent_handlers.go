@@ -471,12 +471,14 @@ func (s *Server) handleStartAgentExecution(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleCompleteAgentExecution(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(contextKeyUserID).(string)
+	teamID := chi.URLParam(r, "team_id") // Already validated by middleware
 	executionID := chi.URLParam(r, "execution_id")
 
 	s.logger.With(
 		"service", serverLogServiceName,
 		"handler", "handleCompleteAgentExecution",
 		"user_id", userID,
+		"team_id", teamID,
 		"execution_id", executionID,
 	).Info("Complete agent execution request received")
 
@@ -499,7 +501,7 @@ func (s *Server) handleCompleteAgentExecution(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	execution, err := s.container.AgentService().CompleteExecution(r.Context(), userID, executionID, &req)
+	execution, err := s.container.AgentService().CompleteExecution(r.Context(), userID, teamID, executionID, &req)
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,
@@ -521,7 +523,7 @@ func (s *Server) handleCompleteAgentExecution(w http.ResponseWriter, r *http.Req
 		activityType = activities.ActivityTypeAgentExecutionFailed
 	}
 	s.recordAgentActivity(r.Context(), agentActivityParams{
-		userID: userID, teamID: execution.TeamID, activityType: activityType,
+		userID: userID, teamID: teamID, activityType: activityType,
 		agentID: execution.AgentID, description: "Execution " + req.Status,
 	}, r)
 
@@ -530,18 +532,20 @@ func (s *Server) handleCompleteAgentExecution(w http.ResponseWriter, r *http.Req
 
 func (s *Server) handleListAgentExecutions(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(contextKeyUserID).(string)
+	teamID := chi.URLParam(r, "team_id") // Already validated by middleware
 	agentID := chi.URLParam(r, "id")
 
 	s.logger.With(
 		"service", serverLogServiceName,
 		"handler", "handleListAgentExecutions",
 		"user_id", userID,
+		"team_id", teamID,
 		"agent_id", agentID,
 	).Info("List agent executions request received")
 
 	filters := s.buildAgentExecutionFilters(r, agentID)
 
-	executions, totalCount, err := s.container.AgentService().ListExecutions(r.Context(), userID, filters)
+	executions, totalCount, err := s.container.AgentService().ListExecutions(r.Context(), userID, teamID, filters)
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,
@@ -569,16 +573,18 @@ func (s *Server) handleListAgentExecutions(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleGetAgentExecution(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(contextKeyUserID).(string)
+	teamID := chi.URLParam(r, "team_id") // Already validated by middleware
 	executionID := chi.URLParam(r, "execution_id")
 
 	s.logger.With(
 		"service", serverLogServiceName,
 		"handler", "handleGetAgentExecution",
 		"user_id", userID,
+		"team_id", teamID,
 		"execution_id", executionID,
 	).Info("Get agent execution request received")
 
-	execution, err := s.container.AgentService().GetExecution(r.Context(), userID, executionID)
+	execution, err := s.container.AgentService().GetExecution(r.Context(), userID, teamID, executionID)
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,
@@ -655,12 +661,14 @@ func (s *Server) handlePreviewAgentCard(w http.ResponseWriter, r *http.Request) 
 //   - Returns final result with status='success' or 'error'
 func (s *Server) handleExecuteAgent(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(contextKeyUserID).(string)
+	teamID := chi.URLParam(r, "team_id") // Already validated by middleware
 	agentID := chi.URLParam(r, "id")
 
 	s.logger.With(
 		"service", serverLogServiceName,
 		"handler", "handleExecuteAgent",
 		"user_id", userID,
+		"team_id", teamID,
 		"agent_id", agentID,
 	).
 		Info("Execute agent request received")
@@ -675,7 +683,7 @@ func (s *Server) handleExecuteAgent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	execution, err := s.container.AgentInvocationService().InvokeAgent(
-		r.Context(), userID, agentID, req.Input, req.ConversationID,
+		r.Context(), userID, teamID, agentID, req.Input, req.ConversationID,
 	)
 	if err != nil {
 		s.handleExecuteAgentError(w, userID, agentID, err)
@@ -687,7 +695,7 @@ func (s *Server) handleExecuteAgent(w http.ResponseWriter, r *http.Request) {
 		activityType = activities.ActivityTypeAgentExecutionFailed
 	}
 	s.recordAgentActivity(r.Context(), agentActivityParams{
-		userID: userID, teamID: execution.TeamID, activityType: activityType,
+		userID: userID, teamID: teamID, activityType: activityType,
 		agentID: agentID, description: "Executed agent",
 	}, r)
 
@@ -1070,6 +1078,10 @@ func (s *Server) handleExecuteAgentError(w http.ResponseWriter, userID, agentID 
 	errMsg := err.Error()
 	if strings.Contains(errMsg, "agent not found") {
 		writeErrorResponse(w, nil, "not_found", agentMsgNotFound, http.StatusNotFound)
+		return
+	}
+	if errors.Is(err, repositories.ErrConversationNotFound) {
+		writeErrorResponse(w, nil, "not_found", "Conversation not found", http.StatusNotFound)
 		return
 	}
 	if strings.Contains(errMsg, "agent is not active") {
