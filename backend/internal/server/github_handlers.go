@@ -500,6 +500,7 @@ func (s *Server) handleGitHubImportProject(w http.ResponseWriter, r *http.Reques
 		s.recordAuditWrite(r.Context(), imported)
 		s.recordGitHubImportActivity(r.Context(), resourceActivityParams{
 			userID:       userID,
+			teamID:       teamID,
 			activityType: activities.ActivityTypeGitHubProjectImported,
 			entityType:   activities.EntityTypeProject,
 			entityID:     &project.ID,
@@ -595,6 +596,7 @@ func (s *Server) handleGitHubImportBlueprints(w http.ResponseWriter, r *http.Req
 	if report.TotalSuccessful > 0 {
 		s.recordGitHubImportActivity(r.Context(), resourceActivityParams{
 			userID:       userID,
+			teamID:       teamID,
 			activityType: activities.ActivityTypeGitHubBlueprintsImported,
 			entityType:   activities.EntityTypeBlueprint,
 			// entityID stays nil: the import has no single blueprint entity.

@@ -101,10 +101,14 @@ func (f *lockFixture) install(t *testing.T) {
 // against the resource.
 func (f *lockFixture) expectActivity(activityType string) {
 	resourceID := f.resourceID
-	f.activity.On("RecordResourceActivity",
-		mock.Anything, f.userID, activityType, f.entityType, &resourceID, mock.Anything,
-		map[string]interface{}{"resource_type": f.resourceType, "slug": f.slug},
-	).Return(nil).Once()
+	f.activity.On("RecordActivity", mock.Anything, f.userID, activities.CreateActivityRequest{
+		ActivityType: activityType,
+		EntityType:   f.entityType,
+		EntityID:     &resourceID,
+		Description:  lockActivityDescriptions[activityType] + ": " + f.slug,
+		Metadata:     map[string]interface{}{"resource_type": f.resourceType, "slug": f.slug},
+		TeamID:       &f.teamID,
+	}).Return(&activities.Activity{}, nil).Once()
 }
 
 type lockDomain struct {
@@ -691,8 +695,8 @@ func TestResourceLock_ActivityFailureDoesNotFailTheRequest(t *testing.T) {
 	f.locks.EXPECT().Lock(mock.Anything, f.userID, f.teamID, f.resourceType, f.resourceID, lockTestComment).
 		Return(nil).Once()
 	f.expectLoad(heldLock(), nil)
-	f.activity.On("RecordResourceActivity", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything, mock.Anything, mock.Anything).Return(errors.New("activity store down")).Once()
+	f.activity.On("RecordActivity", mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, errors.New("activity store down")).Once()
 
 	_, w := f.do(http.MethodPost, f.url+"/lock", lockRequestBody)
 

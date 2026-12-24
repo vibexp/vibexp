@@ -97,6 +97,8 @@ func (s *AgentInvocationService) InvokeAgent(
 		return nil, err
 	}
 
+	execution.TeamID = agent.TeamID
+
 	// 5. Set conversation ID for new conversations
 	if err := s.setupConversationID(ctx, execution, conversationID); err != nil {
 		// Log warning but continue

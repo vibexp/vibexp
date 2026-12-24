@@ -81,6 +81,7 @@ func (s *Service) RecordActivity(ctx context.Context, userID string, req CreateA
 		Metadata:     req.Metadata,
 		SourceIP:     req.SourceIP,
 		UserAgent:    req.UserAgent,
+		TeamID:       req.TeamID,
 	}
 
 	err := s.repo.Create(ctx, activity)
@@ -125,7 +126,8 @@ func (s *Service) RecordAuthActivity(
 	return err
 }
 
-// RecordResourceActivity records resource management activities
+// RecordResourceActivity records resource management activities that belong to
+// no team.
 func (s *Service) RecordResourceActivity(
 	ctx context.Context, userID, activityType, entityType string,
 	entityID *string, description string, metadata map[string]interface{},
@@ -146,16 +148,17 @@ func (s *Service) RecordResourceActivity(
 func (s *Service) GetActivities(ctx context.Context, filters ActivityFilters) (*ActivityListResponse, error) {
 	// Convert service filters to repository filters
 	repoFilters := repositories.ActivityFilters{
-		UserID:       filters.UserID,
-		ActivityType: filters.ActivityType,
-		EntityType:   filters.EntityType,
-		EntityID:     filters.EntityID,
-		SessionID:    filters.SessionID,
-		Search:       filters.Search,
-		DateFrom:     convertTimeToString(filters.DateFrom),
-		DateTo:       convertTimeToString(filters.DateTo),
-		Limit:        filters.Limit,
-		Offset:       filters.Offset,
+		UserID:         filters.UserID,
+		OrganizationID: filters.OrganizationID,
+		ActivityType:   filters.ActivityType,
+		EntityType:     filters.EntityType,
+		EntityID:       filters.EntityID,
+		SessionID:      filters.SessionID,
+		Search:         filters.Search,
+		DateFrom:       convertTimeToString(filters.DateFrom),
+		DateTo:         convertTimeToString(filters.DateTo),
+		Limit:          filters.Limit,
+		Offset:         filters.Offset,
 	}
 
 	response, err := s.repo.List(ctx, repoFilters)

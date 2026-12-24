@@ -84,6 +84,7 @@ func (s *Server) handleMigrateProject(w http.ResponseWriter, r *http.Request) {
 	ar := NewActivityRecorder(s.activityService)
 	ar.RecordResourceActivity(r.Context(), resourceActivityParams{
 		userID:       userID,
+		teamID:       teamID,
 		activityType: activities.ActivityTypeProjectMigrated,
 		entityType:   activities.EntityTypeProject,
 		entityID:     &projectID,

@@ -113,7 +113,8 @@ func nullIntPtr(i sql.NullInt64) *int {
 func (r *agentExecutionRepository) GetByID(ctx context.Context, userID, executionID string) (*models.AgentExecution, error) { //nolint:lll
 	query := `
 		SELECT id, agent_id, user_id, status, input, error, started_at, ended_at, duration,
-		       task_id, context_id, current_state, artifacts, conversation_id, version
+		       task_id, context_id, current_state, artifacts, conversation_id, version,
+		       (SELECT team_id FROM agents WHERE agents.id = agent_executions.agent_id)
 		FROM agent_executions
 		WHERE id = $1 AND user_id = $2
 	`
@@ -127,7 +128,8 @@ func (r *agentExecutionRepository) GetByID(ctx context.Context, userID, executio
 	err := r.db.QueryRowContext(ctx, query, executionID, userID).Scan(
 		&execution.ID, &execution.AgentID, &execution.UserID, &execution.Status,
 		&inputJSON, &errorMsg, &execution.StartedAt, &endedAt, &duration,
-		&taskID, &contextID, &currentState, &artifactsJSON, &conversationID, &execution.Version)
+		&taskID, &contextID, &currentState, &artifactsJSON, &conversationID, &execution.Version,
+		&execution.TeamID)
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

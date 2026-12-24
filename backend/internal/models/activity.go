@@ -17,6 +17,10 @@ type Activity struct {
 	SourceIP     *string                `json:"source_ip,omitempty" db:"source_ip"`
 	UserAgent    *string                `json:"user_agent,omitempty" db:"user_agent"`
 	CreatedAt    time.Time              `json:"created_at" db:"created_at"`
+	// TeamID is the team a new activity happened in. Only Create reads it, to
+	// store the team's organization (#1774); the team itself is not stored.
+	// Nil for an activity that belongs to no team.
+	TeamID *string `json:"-" db:"-"`
 }
 
 // CreateActivityRequest represents the request to create a new activity

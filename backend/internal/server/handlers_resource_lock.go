@@ -156,14 +156,17 @@ func (s *Server) recordLockActivity(ctx context.Context, userID, activityType st
 		return
 	}
 	resourceID := target.resourceID
-	err := s.activityService.RecordResourceActivity(
-		ctx, userID, activityType, lockEntityTypes[target.resourceType], &resourceID,
-		lockActivityDescriptions[activityType]+": "+target.slug,
-		map[string]interface{}{
+	_, err := s.activityService.RecordActivity(ctx, userID, activities.CreateActivityRequest{
+		ActivityType: activityType,
+		EntityType:   lockEntityTypes[target.resourceType],
+		EntityID:     &resourceID,
+		Description:  lockActivityDescriptions[activityType] + ": " + target.slug,
+		Metadata: map[string]interface{}{
 			"resource_type": target.resourceType,
 			"slug":          target.slug,
 		},
-	)
+		TeamID: activityTeamID(target.teamID),
+	})
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,

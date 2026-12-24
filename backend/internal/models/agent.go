@@ -147,7 +147,11 @@ type AgentActivity struct {
 type AgentExecution struct {
 	ID      string `json:"id" db:"id"`
 	AgentID string `json:"agent_id" db:"agent_id"`
-	UserID  string `json:"user_id" db:"user_id"`
+	// TeamID is the agent's team, which need not be the team in the request
+	// path. It is not part of the API and only set by InvokeAgent and by the
+	// repository's GetByID.
+	TeamID string `json:"-" db:"-"`
+	UserID string `json:"user_id" db:"user_id"`
 	// running, success, error, pending, submitted, working, completed, failed, cancelled
 	Status    string                 `json:"status" db:"status"`
 	Input     map[string]interface{} `json:"input,omitempty" db:"input"`

@@ -105,11 +105,15 @@ func (m *lockToolMocks) expectLock(c lockToolCase, comment string, err error) {
 
 func (m *lockToolMocks) expectLockedActivity(c lockToolCase) {
 	resourceID := c.resourceID
-	m.activity.On("RecordResourceActivity",
-		mock.Anything, testMemberUserID, activities.ActivityTypeResourceLocked, c.entityType, &resourceID,
-		"Locked resource: "+c.slug,
-		map[string]interface{}{"resource_type": c.resourceType, "slug": c.slug},
-	).Return(nil).Once()
+	teamID := testTeamUUID
+	m.activity.On("RecordActivity", mock.Anything, testMemberUserID, activities.CreateActivityRequest{
+		ActivityType: activities.ActivityTypeResourceLocked,
+		EntityType:   c.entityType,
+		EntityID:     &resourceID,
+		Description:  "Locked resource: " + c.slug,
+		Metadata:     map[string]interface{}{"resource_type": c.resourceType, "slug": c.slug},
+		TeamID:       &teamID,
+	}).Return(&activities.Activity{}, nil).Once()
 }
 
 // assertLockRefused asserts an IsError result with no structured payload and
@@ -120,7 +124,7 @@ func assertLockRefused(t *testing.T, m *lockToolMocks, result *mcp.CallToolResul
 	require.NotNil(t, result)
 	assert.True(t, result.IsError, "expected an IsError result")
 	assert.Nil(t, structured)
-	m.activity.AssertNotCalled(t, "RecordResourceActivity")
+	m.activity.AssertNotCalled(t, "RecordActivity")
 	return extractText(t, result)
 }
 

@@ -6,7 +6,8 @@ import (
 
 // ActivityTracker defines the interface for recording activities
 type ActivityTracker interface {
-	// RecordActivity records a new activity
+	// RecordActivity records a new activity. Activity in a team must name it in
+	// req.TeamID, which gives the activity its organization.
 	RecordActivity(ctx context.Context, userID string, req CreateActivityRequest) (*Activity, error)
 
 	// RecordAuthActivity records authentication-related activities
@@ -15,7 +16,9 @@ type ActivityTracker interface {
 		metadata map[string]interface{}, sourceIP, userAgent *string,
 	) error
 
-	// RecordResourceActivity records resource management activities
+	// RecordResourceActivity records resource management activities that belong
+	// to no team, such as those of an instance admin. Activity in a team goes
+	// through RecordActivity.
 	RecordResourceActivity(
 		ctx context.Context, userID, activityType, entityType string,
 		entityID *string, description string, metadata map[string]interface{},

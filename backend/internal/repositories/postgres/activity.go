@@ -26,7 +26,9 @@ func NewActivityRepository(db *database.DB) repositories.ActivityRepository {
 	return &activityRepository{db: db}
 }
 
-// Create creates a new activity record
+// Create creates a new activity record. The organization is the one of
+// activity.TeamID at this moment; without a team, or when the team is gone by
+// now, it stays NULL and the activity is recorded all the same.
 func (r *activityRepository) Create(ctx context.Context, activity *models.Activity) error {
 	if r.db == nil {
 		return fmt.Errorf("database connection is nil")
@@ -42,8 +44,10 @@ func (r *activityRepository) Create(ctx context.Context, activity *models.Activi
 
 	query := `
 		INSERT INTO activities
-		(id, user_id, activity_type, entity_type, entity_id, session_id, description, metadata, source_ip, user_agent)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		(id, user_id, activity_type, entity_type, entity_id, session_id, description, metadata, source_ip, user_agent,
+		 organization_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+		        (SELECT organization_id FROM teams WHERE id = $11))
 		RETURNING created_at`
 
 	err := r.db.QueryRowContext(ctx, query,
@@ -57,6 +61,7 @@ func (r *activityRepository) Create(ctx context.Context, activity *models.Activi
 		metadataJSON,
 		activity.SourceIP,
 		activity.UserAgent,
+		activity.TeamID,
 	).Scan(&activity.CreatedAt)
 
 	if err != nil {
@@ -585,6 +590,9 @@ func buildActivityListConditions(filters repositories.ActivityFilters) squirrel.
 
 	if filters.UserID != nil {
 		conditions = append(conditions, squirrel.Eq{"user_id": *filters.UserID})
+	}
+	if filters.OrganizationID != nil {
+		conditions = append(conditions, squirrel.Eq{auditOrganizationColumn: *filters.OrganizationID})
 	}
 	if filters.ActivityType != nil {
 		conditions = append(conditions, squirrel.Eq{"activity_type": *filters.ActivityType})
