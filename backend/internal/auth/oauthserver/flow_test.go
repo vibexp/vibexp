@@ -161,8 +161,8 @@ func registerTestClient(t *testing.T, clients *memClientRepo) string {
 func testMux(svc *Service) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+AuthorizePath, svc.Authorize)
-	mux.HandleFunc("GET "+ConsentAPIPath, svc.ConsentDetails)
-	mux.HandleFunc("POST "+ConsentAPIPath, svc.ConsentDecision)
+	mux.Handle("GET "+ConsentAPIPath, injectTestUser(http.HandlerFunc(svc.ConsentDetails)))
+	mux.Handle("POST "+ConsentAPIPath, injectTestUser(http.HandlerFunc(svc.ConsentDecision)))
 	mux.Handle("POST "+ConsentAttachPath, injectTestUser(http.HandlerFunc(svc.ConsentAttach)))
 	mux.HandleFunc("POST "+TokenPath, svc.Token)
 	mux.HandleFunc("POST "+RegisterPath, svc.Register)
@@ -483,8 +483,8 @@ func TestMCPVerifierAcceptsASMintedToken(t *testing.T) {
 	)
 	require.NoError(t, svc.keys.EnsureActiveKey(context.Background()))
 	mux.HandleFunc("GET "+AuthorizePath, svc.Authorize)
-	mux.HandleFunc("GET "+ConsentAPIPath, svc.ConsentDetails)
-	mux.HandleFunc("POST "+ConsentAPIPath, svc.ConsentDecision)
+	mux.Handle("GET "+ConsentAPIPath, injectTestUser(http.HandlerFunc(svc.ConsentDetails)))
+	mux.Handle("POST "+ConsentAPIPath, injectTestUser(http.HandlerFunc(svc.ConsentDecision)))
 	mux.Handle("POST "+ConsentAttachPath, injectTestUser(http.HandlerFunc(svc.ConsentAttach)))
 	mux.HandleFunc("POST "+TokenPath, svc.Token)
 	mux.HandleFunc("GET "+JWKSPath, svc.JWKS)
@@ -539,9 +539,35 @@ func (h *testHarness) postForm(t *testing.T, form url.Values) httpResult {
 // postConsentJSON posts a JSON body to the consent decision endpoint.
 func (h *testHarness) postConsentJSON(t *testing.T, payload any) httpResult {
 	t.Helper()
+	return h.postConsentAs(t, testUserID, payload)
+}
+
+// postConsentAs posts a consent decision from userID's browser session, or from
+// none when it is empty.
+func (h *testHarness) postConsentAs(t *testing.T, userID string, payload any) httpResult {
+	t.Helper()
 	data, err := json.Marshal(payload)
 	require.NoError(t, err)
-	resp, err := h.client.Post(h.server.URL+ConsentAPIPath, "application/json", bytes.NewReader(data))
+	req, err := http.NewRequest(http.MethodPost, h.server.URL+ConsentAPIPath, bytes.NewReader(data))
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "application/json")
+	return h.doAs(t, userID, req)
+}
+
+// getConsentAs fetches the consent details, with the same userID rule.
+func (h *testHarness) getConsentAs(t *testing.T, userID, loginID string) httpResult {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, h.server.URL+ConsentAPIPath+"?login="+url.QueryEscape(loginID), nil)
+	require.NoError(t, err)
+	return h.doAs(t, userID, req)
+}
+
+func (h *testHarness) doAs(t *testing.T, userID string, req *http.Request) httpResult {
+	t.Helper()
+	if userID != "" {
+		req.Header.Set(testUserHeader, userID)
+	}
+	resp, err := h.client.Do(req)
 	require.NoError(t, err)
 	defer func() { require.NoError(t, resp.Body.Close()) }()
 	return readResult(t, resp)

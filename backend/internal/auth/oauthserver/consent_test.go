@@ -18,7 +18,7 @@ func TestConsentDetails_ReturnsApprovalScreenJSON(t *testing.T) {
 
 	loginID := h.authorizeToConsent(t, pkceChallenge())
 
-	res := h.get(t, ConsentAPIPath+"?login="+url.QueryEscape(loginID))
+	res := h.getConsentAs(t, testUserID, loginID)
 	require.Equal(t, http.StatusOK, res.status)
 	assert.Equal(t, "no-store", res.header.Get("Cache-Control"),
 		"the CSRF-bearing details response must not be cached")

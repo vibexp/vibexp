@@ -59,7 +59,7 @@ func TestConsent_ChoiceBetweenOrganizations(t *testing.T) {
 	defer h.close()
 	loginID := h.authorizeToConsent(t, pkceChallenge())
 
-	details := jsonBody(t, h.get(t, ConsentAPIPath+"?login="+loginID))
+	details := jsonBody(t, h.getConsentAs(t, testUserID, loginID))
 	assert.Equal(t, []any{
 		map[string]any{"id": "org-1", "name": "Name of org-1"},
 		map[string]any{"id": "org-2", "name": "Name of org-2"},
