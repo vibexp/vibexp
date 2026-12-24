@@ -16,6 +16,10 @@ import (
 	"github.com/vibexp/vibexp/internal/repositories"
 )
 
+// testWorkspace drafts the private workspace an acceptance gives someone back
+// whose own was transferred.
+var testWorkspace = models.Team{Name: "Private Workspace", Slug: models.PersonalTeamSlug, Description: "fresh"}
+
 // team creates a team of the organization owned by the inviter.
 func (f *orgInvitationFixture) team(t *testing.T, name string, personal bool) string {
 	t.Helper()
@@ -63,7 +67,7 @@ func TestIntegrationOrganizationInvitationAccept_JoinsOrganizationAndTeams(t *te
 	f.exec(t, `DELETE FROM organization_members WHERE user_id = $1`, user)
 	inv := f.offer(t, models.OrganizationRoleAdmin, first, second)
 
-	got, err := f.repo.Accept(ctx, inv, user)
+	got, err := f.repo.Accept(ctx, inv, user, testWorkspace)
 
 	require.NoError(t, err)
 	assert.Equal(t, []models.OrganizationInvitationTeam{{ID: first, Name: "first"}, {ID: second, Name: "second"}}, got.Teams)
@@ -75,7 +79,7 @@ func TestIntegrationOrganizationInvitationAccept_JoinsOrganizationAndTeams(t *te
 		assert.Equal(t, models.TeamMemberRoleMember, member.Role)
 	}
 
-	_, err = f.repo.Accept(ctx, inv, user)
+	_, err = f.repo.Accept(ctx, inv, user, testWorkspace)
 	require.ErrorIs(t, err, repositories.ErrOrganizationInvitationNotPending, "a link works once")
 	require.ErrorIs(t, f.repo.Reject(ctx, inv.ID), repositories.ErrOrganizationInvitationNotPending)
 }
@@ -95,7 +99,7 @@ func TestIntegrationOrganizationInvitationAccept_ExistingMembership(t *testing.T
 			user := createOrgTestUser(t, "existing").ID
 			f.exec(t, `UPDATE organization_members SET role = $2 WHERE user_id = $1`, user, tc.current)
 
-			got, err := f.repo.Accept(context.Background(), f.offer(t, tc.offered), user)
+			got, err := f.repo.Accept(context.Background(), f.offer(t, tc.offered), user, testWorkspace)
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, f.role(t, user))
@@ -110,7 +114,7 @@ func TestIntegrationOrganizationInvitationAccept_ExistingMembership(t *testing.T
 		f.exec(t, `UPDATE organization_members SET role = 'admin', removed_at = now(), purge_after = now()
 			WHERE user_id = $1`, user)
 
-		_, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), user)
+		_, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), user, testWorkspace)
 
 		require.NoError(t, err)
 		assert.Equal(t, models.OrganizationRoleMember, f.role(t, user), "the earlier admin role does not come back")
@@ -131,7 +135,7 @@ func TestIntegrationOrganizationInvitationAccept_SkipsUnusableTeams(t *testing.T
 	f.exec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'admin')`,
 		kept, f.orgID, user)
 
-	got, err := f.repo.Accept(ctx, inv, user)
+	got, err := f.repo.Accept(ctx, inv, user, testWorkspace)
 
 	require.NoError(t, err)
 	assert.Equal(t, []models.OrganizationInvitationTeam{{ID: kept, Name: "kept"}}, got.Teams)
@@ -154,7 +158,7 @@ func TestIntegrationOrganizationInvitationAccept_FailureLeavesNothing(t *testing
 		{TeamID: first, Role: models.TeamMemberRoleMember}, {TeamID: second, Role: "not-a-role"},
 	}
 
-	_, err := f.repo.Accept(ctx, &broken, user)
+	_, err := f.repo.Accept(ctx, &broken, user, testWorkspace)
 
 	require.Error(t, err)
 	_, err = NewOrganizationRepository(integrationDB).GetMember(ctx, f.orgID, user)
@@ -172,7 +176,7 @@ func TestIntegrationOrganizationInvitationAccept_ConcurrentAcceptsJoinOnce(t *te
 	errs := make([]error, 5)
 	var wg sync.WaitGroup
 	for i := range errs {
-		wg.Go(func() { _, errs[i] = f.repo.Accept(context.Background(), inv, user) })
+		wg.Go(func() { _, errs[i] = f.repo.Accept(context.Background(), inv, user, testWorkspace) })
 	}
 	wg.Wait()
 
@@ -218,7 +222,7 @@ func TestIntegrationOrganizationInvitation_UsableLookups(t *testing.T) {
 			list, err := f.repo.ListUsableByEmail(ctx, email)
 			require.NoError(t, err)
 			assert.Empty(t, list)
-			_, err = f.repo.Accept(ctx, usable, f.inviter)
+			_, err = f.repo.Accept(ctx, usable, f.inviter, testWorkspace)
 			require.ErrorIs(t, err, repositories.ErrOrganizationInvitationNotPending)
 		})
 	}

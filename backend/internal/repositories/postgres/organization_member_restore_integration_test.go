@@ -264,7 +264,7 @@ func TestIntegrationWorkspacePurge_SkipsAMemberInvitedBack(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, due, 1)
 
-	_, err = f.repo.Accept(ctx, f.offer(t, models.OrganizationRoleMember), f.member)
+	_, err = f.repo.Accept(ctx, f.offer(t, models.OrganizationRoleMember), f.member, testWorkspace)
 	require.NoError(t, err)
 
 	again, err := f.orgs.ListWorkspacesDueForPurge(ctx, nil, 10)
@@ -296,4 +296,85 @@ func TestIntegrationWorkspacePurgeLock(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, acquired, "free again after release")
 	require.NoError(t, release())
+}
+
+// The person was removed and their workspace transferred, then invited back
+// (#1829): accepting gives them a new, empty private workspace, as restore does.
+func TestIntegrationOrganizationInvitationAccept_AfterTransferGivesANewWorkspace(t *testing.T) {
+	for name, assigned := range map[string]bool{"without a team": false, "with a team": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newRemovalFixture(t)
+			ctx := context.Background()
+			f.remove(t)
+			_, err := f.transfer(t, f.inviter, "notes")
+			require.NoError(t, err)
+			var teams []string
+			if assigned {
+				teams = append(teams, f.team(t, "shared", false))
+			}
+			inv := f.invitation("leaver@example.com")
+			for _, id := range teams {
+				inv.TeamAssignments = append(inv.TeamAssignments,
+					models.OrganizationTeamAssignment{TeamID: id, Role: models.TeamMemberRoleMember})
+			}
+
+			got, err := f.repo.Accept(ctx, f.create(t, inv)[0], f.member, testWorkspace)
+
+			require.NoError(t, err)
+			require.NotNil(t, got.Workspace)
+			assert.True(t, got.WorkspaceCreated)
+			assert.NotEqual(t, f.workspace, got.Workspace.ID, "the transferred team stays transferred")
+			assert.Equal(t, "Private Workspace", got.Workspace.Name)
+			if assigned {
+				assert.Equal(t, []models.OrganizationInvitationTeam{{ID: teams[0], Name: "shared"}}, got.Teams)
+			} else {
+				assert.Empty(t, got.Teams)
+			}
+			team, err := NewTeamRepository(integrationDB).GetByID(ctx, got.Workspace.ID)
+			require.NoError(t, err)
+			assert.True(t, team.IsPersonal)
+			assert.Equal(t, models.PersonalTeamSlug, team.Slug)
+			assert.Equal(t, f.member, team.OwnerID)
+			assert.Zero(t, f.count(t, `SELECT count(*) FROM prompts WHERE team_id = $1`, team.ID), "it is empty")
+			owner, err := NewTeamMemberRepository(integrationDB).GetByTeamAndUser(ctx, team.ID, f.member)
+			require.NoError(t, err)
+			assert.Equal(t, models.TeamMemberRoleOwner, owner.Role)
+			user, err := NewUserRepository(integrationDB).GetByID(ctx, f.member)
+			require.NoError(t, err)
+			require.NotNil(t, user.DefaultTeamID)
+			assert.Equal(t, team.ID, *user.DefaultTeamID)
+			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM organization_members
+				WHERE organization_id = $1 AND user_id = $2 AND default_team_id = $3 AND removed_at IS NULL`,
+				f.orgID, f.member, team.ID))
+		})
+	}
+}
+
+func TestIntegrationOrganizationInvitationAccept_WorkspaceNotTransferred(t *testing.T) {
+	f := newRemovalFixture(t)
+	f.remove(t)
+
+	got, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), f.member, testWorkspace)
+
+	require.NoError(t, err)
+	require.NotNil(t, got.Workspace)
+	assert.Equal(t, f.workspace, got.Workspace.ID, "the old workspace comes back")
+	assert.False(t, got.WorkspaceCreated)
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE owner_id = $1 AND is_personal`, f.member))
+	f.requireWorkspaceOpen(t, true)
+}
+
+func TestIntegrationOrganizationInvitationAccept_OutsideTheDefaultOrganization(t *testing.T) {
+	f := newRemovalFixture(t)
+	f.exec(t, `DELETE FROM teams WHERE id = $1`, f.workspace)
+	f.remove(t)
+	inv := f.offer(t, models.OrganizationRoleMember)
+	f.exec(t, `UPDATE organizations SET is_default = false WHERE id = $1`, f.orgID)
+	t.Cleanup(func() { f.exec(t, `UPDATE organizations SET is_default = true WHERE id = $1`, f.orgID) })
+
+	got, err := f.repo.Accept(context.Background(), inv, f.member, testWorkspace)
+
+	require.NoError(t, err)
+	assert.Nil(t, got.Workspace)
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM teams WHERE owner_id = $1 AND is_personal`, f.member))
 }

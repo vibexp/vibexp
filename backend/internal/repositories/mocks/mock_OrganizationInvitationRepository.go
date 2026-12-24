@@ -24,9 +24,9 @@ func (_m *MockOrganizationInvitationRepository) EXPECT() *MockOrganizationInvita
 	return &MockOrganizationInvitationRepository_Expecter{mock: &_m.Mock}
 }
 
-// Accept provides a mock function with given fields: ctx, invitation, userID
-func (_m *MockOrganizationInvitationRepository) Accept(ctx context.Context, invitation *models.OrganizationInvitation, userID string) (*models.OrganizationInvitationAcceptance, error) {
-	ret := _m.Called(ctx, invitation, userID)
+// Accept provides a mock function with given fields: ctx, invitation, userID, workspace
+func (_m *MockOrganizationInvitationRepository) Accept(ctx context.Context, invitation *models.OrganizationInvitation, userID string, workspace models.Team) (*models.OrganizationInvitationAcceptance, error) {
+	ret := _m.Called(ctx, invitation, userID, workspace)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Accept")
@@ -34,19 +34,19 @@ func (_m *MockOrganizationInvitationRepository) Accept(ctx context.Context, invi
 
 	var r0 *models.OrganizationInvitationAcceptance
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, *models.OrganizationInvitation, string) (*models.OrganizationInvitationAcceptance, error)); ok {
-		return rf(ctx, invitation, userID)
+	if rf, ok := ret.Get(0).(func(context.Context, *models.OrganizationInvitation, string, models.Team) (*models.OrganizationInvitationAcceptance, error)); ok {
+		return rf(ctx, invitation, userID, workspace)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, *models.OrganizationInvitation, string) *models.OrganizationInvitationAcceptance); ok {
-		r0 = rf(ctx, invitation, userID)
+	if rf, ok := ret.Get(0).(func(context.Context, *models.OrganizationInvitation, string, models.Team) *models.OrganizationInvitationAcceptance); ok {
+		r0 = rf(ctx, invitation, userID, workspace)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.OrganizationInvitationAcceptance)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, *models.OrganizationInvitation, string) error); ok {
-		r1 = rf(ctx, invitation, userID)
+	if rf, ok := ret.Get(1).(func(context.Context, *models.OrganizationInvitation, string, models.Team) error); ok {
+		r1 = rf(ctx, invitation, userID, workspace)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -63,13 +63,14 @@ type MockOrganizationInvitationRepository_Accept_Call struct {
 //   - ctx context.Context
 //   - invitation *models.OrganizationInvitation
 //   - userID string
-func (_e *MockOrganizationInvitationRepository_Expecter) Accept(ctx interface{}, invitation interface{}, userID interface{}) *MockOrganizationInvitationRepository_Accept_Call {
-	return &MockOrganizationInvitationRepository_Accept_Call{Call: _e.mock.On("Accept", ctx, invitation, userID)}
+//   - workspace models.Team
+func (_e *MockOrganizationInvitationRepository_Expecter) Accept(ctx interface{}, invitation interface{}, userID interface{}, workspace interface{}) *MockOrganizationInvitationRepository_Accept_Call {
+	return &MockOrganizationInvitationRepository_Accept_Call{Call: _e.mock.On("Accept", ctx, invitation, userID, workspace)}
 }
 
-func (_c *MockOrganizationInvitationRepository_Accept_Call) Run(run func(ctx context.Context, invitation *models.OrganizationInvitation, userID string)) *MockOrganizationInvitationRepository_Accept_Call {
+func (_c *MockOrganizationInvitationRepository_Accept_Call) Run(run func(ctx context.Context, invitation *models.OrganizationInvitation, userID string, workspace models.Team)) *MockOrganizationInvitationRepository_Accept_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(*models.OrganizationInvitation), args[2].(string))
+		run(args[0].(context.Context), args[1].(*models.OrganizationInvitation), args[2].(string), args[3].(models.Team))
 	})
 	return _c
 }
@@ -79,7 +80,7 @@ func (_c *MockOrganizationInvitationRepository_Accept_Call) Return(_a0 *models.O
 	return _c
 }
 
-func (_c *MockOrganizationInvitationRepository_Accept_Call) RunAndReturn(run func(context.Context, *models.OrganizationInvitation, string) (*models.OrganizationInvitationAcceptance, error)) *MockOrganizationInvitationRepository_Accept_Call {
+func (_c *MockOrganizationInvitationRepository_Accept_Call) RunAndReturn(run func(context.Context, *models.OrganizationInvitation, string, models.Team) (*models.OrganizationInvitationAcceptance, error)) *MockOrganizationInvitationRepository_Accept_Call {
 	_c.Call.Return(run)
 	return _c
 }

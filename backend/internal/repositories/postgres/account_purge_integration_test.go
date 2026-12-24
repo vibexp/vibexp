@@ -81,7 +81,7 @@ func TestIntegrationAccountPurge_ListsOnlyAccountsDue(t *testing.T) {
 		},
 		"invited back": {
 			arrange: func(t *testing.T, f *accountPurgeFixture) {
-				_, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), f.member)
+				_, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), f.member, testWorkspace)
 				require.NoError(t, err)
 				f.exec(t, `DELETE FROM teams WHERE owner_id = $1 AND is_personal`, f.member)
 			},
@@ -189,7 +189,7 @@ func TestIntegrationAccountPurge_RetireAnonymisesAndKeepsContent(t *testing.T) {
 
 func TestIntegrationAccountPurge_RetireChecksAgain(t *testing.T) {
 	f := newAccountPurgeFixture(t)
-	_, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), f.member)
+	_, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), f.member, testWorkspace)
 	require.NoError(t, err)
 
 	retired, err := f.accounts.RetireAccount(context.Background(), f.member)

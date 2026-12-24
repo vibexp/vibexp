@@ -86,7 +86,7 @@ func TestOrganizationInvitationLink_Accept(t *testing.T) {
 		f := newOrgInvites(t, nil)
 		inv := f.link("ada@example.com")
 		teams := []models.OrganizationInvitationTeam{{ID: "t1", Name: "One"}, {ID: "t2", Name: "Two"}}
-		f.repo.EXPECT().Accept(mock.Anything, inv, "ada").Return(&models.OrganizationInvitationAcceptance{
+		f.repo.EXPECT().Accept(mock.Anything, inv, "ada", privateWorkspaceDraft()).Return(&models.OrganizationInvitationAcceptance{
 			Teams: teams, RoleChange: &models.OrganizationRoleChange{
 				OrganizationID: "org", UserID: "ada", OldRole: roleMember, NewRole: roleAdmin,
 			},
@@ -107,10 +107,29 @@ func TestOrganizationInvitationLink_Accept(t *testing.T) {
 		assert.Equal(t, "invitation_accepted", raised.Metadata["trigger"])
 	})
 
+	t.Run("someone invited back lands on the private workspace they were given", func(t *testing.T) {
+		f := newOrgInvites(t, nil)
+		inv := f.link("ada@example.com")
+		workspace := models.OrganizationInvitationTeam{ID: "ws", Name: "Private Workspace"}
+		f.repo.EXPECT().Accept(mock.Anything, inv, "ada", models.Team{
+			Name: "Private Workspace", Slug: models.PersonalTeamSlug,
+			Description: "Your personal workspace for individual projects and resources",
+		}).Return(&models.OrganizationInvitationAcceptance{Workspace: &workspace, WorkspaceCreated: true}, nil).Once()
+
+		// The account was read before accepting: it has no default team yet.
+		got, err := f.svc.Accept(ctx, "ada", "tok")
+
+		require.NoError(t, err)
+		assert.Equal(t, workspace, got.LandingTeam)
+		require.Len(t, f.audit.got, 1)
+		assert.Equal(t, "ws", f.audit.got[0].Metadata["workspace_id"])
+		assert.Equal(t, true, f.audit.got[0].Metadata["workspace_created"])
+	})
+
 	t.Run("a link used at the same moment is unusable", func(t *testing.T) {
 		f := newOrgInvites(t, nil)
 		inv := f.link("ada@example.com")
-		f.repo.EXPECT().Accept(mock.Anything, inv, "ada").Return(nil, repositories.ErrOrganizationInvitationNotPending)
+		f.repo.EXPECT().Accept(mock.Anything, inv, "ada", privateWorkspaceDraft()).Return(nil, repositories.ErrOrganizationInvitationNotPending)
 		_, err := f.svc.Accept(ctx, "ada", "tok")
 		require.ErrorIs(t, err, ErrInvitationUnusable)
 		assert.Empty(t, f.audit.got)
@@ -124,11 +143,29 @@ func TestLandingTeam_WithoutAssignedTeams(t *testing.T) {
 	teams.EXPECT().GetByID(mock.Anything, "broken").Return(nil, errors.New("db down"))
 	home, broken := "home", "broken"
 	land := func(defaultTeam *string) models.OrganizationInvitationTeam {
-		return landingTeam(context.Background(), teams, f.svc.deps.Logger, nil, &models.User{DefaultTeamID: defaultTeam})
+		return landingTeam(context.Background(), teams, f.svc.deps.Logger,
+			&models.OrganizationInvitationAcceptance{}, &models.User{DefaultTeamID: defaultTeam})
 	}
 	assert.Equal(t, models.OrganizationInvitationTeam{ID: "home", Name: "Private Workspace"}, land(&home))
 	assert.Empty(t, land(&broken))
 	assert.Empty(t, land(nil))
+}
+
+func TestLandingTeam_Order(t *testing.T) {
+	f := newOrgInvites(t, nil)
+	teams := mocks.NewMockTeamRepository(t) // no lookups expected: the default team is the last resort
+	assigned := models.OrganizationInvitationTeam{ID: "t1", Name: "One"}
+	workspace := models.OrganizationInvitationTeam{ID: "ws", Name: "Private Workspace"}
+	home := "home"
+	user := &models.User{DefaultTeamID: &home}
+	land := func(acceptance *models.OrganizationInvitationAcceptance) models.OrganizationInvitationTeam {
+		return landingTeam(context.Background(), teams, f.svc.deps.Logger, acceptance, user)
+	}
+	assert.Equal(t, assigned, land(&models.OrganizationInvitationAcceptance{
+		Teams: []models.OrganizationInvitationTeam{assigned}, Workspace: &workspace,
+	}), "an assigned team comes first")
+	assert.Equal(t, workspace, land(&models.OrganizationInvitationAcceptance{Workspace: &workspace}),
+		"then the workspace the acceptance gave back, not the stale default team")
 }
 
 func TestOrganizationInvitationLink_Reject(t *testing.T) {

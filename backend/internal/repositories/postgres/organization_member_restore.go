@@ -131,7 +131,9 @@ func (r *OrganizationRepository) RestoreMember(
 		if err != nil {
 			return fmt.Errorf("failed to restore an organization member: %w", err)
 		}
-		return restoreWorkspace(ctx, tx, restore, member.defaultOrganization, restored)
+		restored.WorkspaceID, restored.WorkspaceCreated, err = restoreWorkspace(
+			ctx, tx, restore.OrganizationID, restore.UserID, restore.Workspace, member.defaultOrganization)
+		return err
 	})
 	if err != nil {
 		return nil, err
@@ -139,52 +141,54 @@ func (r *OrganizationRepository) RestoreMember(
 	return restored, nil
 }
 
-// restoreWorkspace gives a restored member their private workspace back and
-// records it in restored. Without one, in the default organization it was
-// transferred and they get a new one; anywhere else they never had one.
+// restoreWorkspace gives a member who is back in the organization (restored,
+// or invited again) their private workspace back, and returns its id and
+// whether it was created. Without one, in the default organization it was
+// transferred and they get a new one, drafted as workspace; anywhere else they
+// never had one and the id is "". The organization must be locked.
 func restoreWorkspace(
-	ctx context.Context, tx *sql.Tx, restore repositories.OrganizationMemberRestore, defaultOrganization bool,
-	restored *models.RestoredOrganizationMember,
-) error {
-	var err error
-	if restored.WorkspaceID, err = lockPrivateWorkspace(ctx, tx, restore.OrganizationID, restore.UserID); err != nil {
-		return err
+	ctx context.Context, tx *sql.Tx, organizationID, userID string, workspace models.Team, defaultOrganization bool,
+) (workspaceID string, created bool, err error) {
+	if workspaceID, err = lockPrivateWorkspace(ctx, tx, organizationID, userID); err != nil {
+		return "", false, err
 	}
-	if restored.WorkspaceID == "" && defaultOrganization {
-		if restored.WorkspaceID, err = createPrivateWorkspace(ctx, tx, restore); err != nil {
-			return err
+	if workspaceID == "" && defaultOrganization {
+		if workspaceID, err = createPrivateWorkspace(ctx, tx, organizationID, userID, workspace); err != nil {
+			return "", false, err
 		}
-		restored.WorkspaceCreated = true
+		created = true
 	}
-	if restored.WorkspaceID == "" {
-		return nil
+	if workspaceID == "" {
+		return "", false, nil
 	}
-	if err := restoreWorkspaceAccess(ctx, tx, restore.OrganizationID, restore.UserID); err != nil {
-		return err
+	if err := restoreWorkspaceAccess(ctx, tx, organizationID, userID); err != nil {
+		return "", false, err
 	}
-	return defaultToWorkspace(ctx, tx, restore.OrganizationID, restore.UserID, restored.WorkspaceID)
+	if err := defaultToWorkspace(ctx, tx, organizationID, userID, workspaceID); err != nil {
+		return "", false, err
+	}
+	return workspaceID, created, nil
 }
 
-// createPrivateWorkspace gives a restored member whose workspace was
-// transferred a new, empty one. restoreWorkspaceAccess then lets them in.
+// createPrivateWorkspace gives a member whose workspace was transferred a new,
+// empty one. restoreWorkspaceAccess then lets them in.
 func createPrivateWorkspace(
-	ctx context.Context, tx *sql.Tx, restore repositories.OrganizationMemberRestore,
+	ctx context.Context, tx *sql.Tx, organizationID, userID string, workspace models.Team,
 ) (string, error) {
 	var id string
 	err := tx.QueryRowContext(ctx, `
 		INSERT INTO teams (organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, $5, true, now(), now())
 		RETURNING id`,
-		restore.OrganizationID, restore.UserID, restore.Workspace.Name, restore.Workspace.Slug,
-		restore.Workspace.Description).Scan(&id)
+		organizationID, userID, workspace.Name, workspace.Slug, workspace.Description).Scan(&id)
 	if err != nil {
 		return "", fmt.Errorf("failed to create a private workspace: %w", err)
 	}
 	return id, nil
 }
 
-// defaultToWorkspace makes the workspace the default team of a restored member
-// where they have none.
+// defaultToWorkspace makes the workspace the default team of a member who is
+// back in the organization where they have none.
 func defaultToWorkspace(ctx context.Context, tx *sql.Tx, organizationID, userID, workspaceID string) error {
 	_, err := tx.ExecContext(ctx, `
 		UPDATE organization_members SET default_team_id = $3, updated_at = now()

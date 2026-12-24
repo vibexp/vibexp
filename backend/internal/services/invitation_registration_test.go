@@ -550,7 +550,7 @@ func TestInvitationRegistration_OrganizationInvitation(t *testing.T) {
 		if acceptErr == nil {
 			acceptance = &models.OrganizationInvitationAcceptance{Teams: joined}
 		}
-		f.orgInvites.EXPECT().Accept(mock.Anything, f.orgInvite, "new").Return(acceptance, acceptErr)
+		f.orgInvites.EXPECT().Accept(mock.Anything, f.orgInvite, "new", privateWorkspaceDraft()).Return(acceptance, acceptErr)
 		got, err := f.svc.Register(ctx, invRegToken, "a long invited passphrase", "")
 		require.NoError(t, err)
 		assert.Equal(t, "org", got.OrganizationID)

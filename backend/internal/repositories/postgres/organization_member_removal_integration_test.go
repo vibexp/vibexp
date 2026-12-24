@@ -203,7 +203,7 @@ func TestIntegrationOrganizationRemoval_RevokesInvitations(t *testing.T) {
 	removed := f.remove(t)
 
 	assert.ElementsMatch(t, []string{mine.ID, toTeam.ID, toWorkspace.ID}, removed.RevokedInvitationIDs)
-	_, err := f.repo.Accept(ctx, mine, f.member)
+	_, err := f.repo.Accept(ctx, mine, f.member, testWorkspace)
 	assert.ErrorIs(t, err, repositories.ErrOrganizationInvitationNotPending)
 	now := time.Now()
 	err = NewTeamInvitationRepository(integrationDB).Accept(ctx, toTeam.ID, &models.TeamMember{
@@ -221,7 +221,7 @@ func TestIntegrationOrganizationRemoval_RevokesInvitations(t *testing.T) {
 func TestIntegrationOrganizationRemoval_InvitedAgain(t *testing.T) {
 	accept := map[string]func(*testing.T, *removalFixture){
 		"organization invitation": func(t *testing.T, f *removalFixture) {
-			_, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), f.member)
+			_, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), f.member, testWorkspace)
 			require.NoError(t, err)
 		},
 		"team invitation": func(t *testing.T, f *removalFixture) {
@@ -329,7 +329,7 @@ func TestIntegrationOrganizationRemoval_NothingSlipsInMeanwhile(t *testing.T) {
 			meanwhile: func(t *testing.T, f *removalFixture) func() error {
 				inv := f.create(t, f.invitation("leaver@example.com"))[0]
 				return func() error {
-					_, err := f.repo.Accept(ctx, inv, f.member)
+					_, err := f.repo.Accept(ctx, inv, f.member, testWorkspace)
 					return err
 				}
 			},
