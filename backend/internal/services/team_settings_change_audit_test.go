@@ -145,9 +145,9 @@ func TestTeamSettingsAuditor_RecordsOneEventAndIsANoOpWithoutARecorder(t *testin
 func TestTeamSettingsAuditor_EveryRecorderOptionSetsTheRecorder(t *testing.T) {
 	events := &auditEvents{}
 	auditors := map[string]teamSettingsAuditor{
-		"search": NewTeamSearchSettingsService(nil, nil, nil, nil,
+		"search": NewTeamSearchSettingsService(nil, nil, nil, nil, nil, nil,
 			WithTeamSearchSettingsAuditRecorder(events)).teamSettingsAuditor,
-		"ai_summary": NewTeamAISummarySettingsService(nil, nil, nil, nil, nil,
+		"ai_summary": NewTeamAISummarySettingsService(nil, nil, nil, nil, nil, nil, nil,
 			WithTeamAISummarySettingsAuditRecorder(events)).teamSettingsAuditor,
 		"email_provider": NewTeamEmailProviderService(TeamEmailProviderServiceDeps{
 			Repo:          nil,

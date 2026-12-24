@@ -109,6 +109,8 @@ packages:
       InstanceAISummarySettingsServiceInterface:
       InstanceSearchSettingsServiceInterface:
       TeamSearchSettingsServiceInterface:
+      OrganizationSearchSettingsServiceInterface:
+      OrganizationAISummarySettingsServiceInterface:
       TeamSettingsAuditServiceInterface:
       TeamServiceInterface:
       TypeServiceInterface:
@@ -210,6 +212,8 @@ packages:
       TeamRepository:
       TeamAISummarySettingsRepository:
       TeamSearchSettingsRepository:
+      OrganizationSearchSettingsRepository:
+      OrganizationAISummarySettingsRepository:
       TeamSettingsAuditRepository:
       TeamStatusRepository:
       TypeRepository:

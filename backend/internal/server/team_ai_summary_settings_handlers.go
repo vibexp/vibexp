@@ -86,7 +86,7 @@ func aiSummaryValuesFromGenRequest(
 // toGenTeamAISummarySettings converts the service read model to the generated
 // response type.
 func toGenTeamAISummarySettings(view *models.TeamAISummarySettingsView) teamsettingsgen.TeamAISummarySettings {
-	return teamsettingsgen.TeamAISummarySettings{
+	out := teamsettingsgen.TeamAISummarySettings{
 		Source:           teamsettingsgen.TeamAISummarySettingsSource(view.Source),
 		Values:           toGenTeamAISummarySettingsValues(view.Values),
 		InstanceDefaults: toGenTeamAISummarySettingsValues(view.InstanceDefaults),
@@ -94,7 +94,13 @@ func toGenTeamAISummarySettings(view *models.TeamAISummarySettingsView) teamsett
 		MaxTopN:                view.MaxTopN,
 		MaxOutputTokensCeiling: view.MaxOutputTokensCeiling,
 		Available:              view.Available,
+		TeamOverrideAllowed:    view.TeamOverrideAllowed,
 	}
+	if view.OrganizationDefaults != nil {
+		defaults := toGenTeamAISummarySettingsValues(*view.OrganizationDefaults)
+		out.OrganizationDefaults = &defaults
+	}
+	return out
 }
 
 func toGenTeamAISummarySettingsValues(
@@ -114,6 +120,9 @@ func toGenTeamAISummarySettingsValues(
 // teamSettingsError for the search-settings surface: an authorization failure
 // is 403, a degenerate profile is 400, anything else is a logged 500.
 func (ts *teamSettingsStrictServer) teamAISummarySettingsError(op string, err error) error {
+	if refused, ok := teamOverrideRefusedError(err); ok {
+		return refused
+	}
 	switch {
 	case errors.Is(err, services.ErrPermissionDenied):
 		return apierrors.NewForbiddenError(teamSettingsMsgForbidden)
@@ -134,6 +143,10 @@ var aiSummarySettingsBodyFields = []string{
 	"style",
 	"max_output_tokens",
 }
+
+// aiSummarySettingsNullableFields are the ones that may be null: no provider
+// named means the default one.
+var aiSummarySettingsNullableFields = []string{"model_provider_id"}
 
 // aiSummarySettingsBodyProblem returns the 400 message for a decoded update
 // body that is not a complete, exact profile, or "" when the body is

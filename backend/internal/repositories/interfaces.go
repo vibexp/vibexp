@@ -1952,8 +1952,8 @@ type AdminRepository interface {
 	// entities (users, teams, prompts, artifacts, memories).
 	GetInstanceCounts(ctx context.Context) (models.InstanceCounts, error)
 	// CountTeamsWithSearchSettingsOverride returns how many teams store search
-	// settings of their own (a team_search_settings row), so ignore the
-	// instance defaults. Unscoped, like GetInstanceCounts.
+	// settings of their own (a team_search_settings row), in effect or not.
+	// Unscoped, like GetInstanceCounts.
 	CountTeamsWithSearchSettingsOverride(ctx context.Context) (int, error)
 	// CountTeamsWithAISummarySettingsOverride returns how many teams store AI
 	// summary settings of their own (a team_ai_summary_settings row).
@@ -2189,10 +2189,11 @@ type UserPreferencesRepository interface {
 // ranking override data access operations.
 //
 // The override is whole-row: a team either has a complete profile stored or no
-// row at all, in which case it inherits the instance defaults from config.yaml.
+// row at all, in which case it inherits its organization's profile, or else the
+// instance defaults.
 type TeamSearchSettingsRepository interface {
 	// Get returns (nil, nil) — not an error — when the team has no override
-	// row, so callers can fall back to the instance defaults.
+	// row, so callers can fall back to the inherited settings.
 	Get(ctx context.Context, teamID string) (*models.TeamSearchSettings, error)
 	Upsert(ctx context.Context, settings *models.TeamSearchSettings) error
 	// Delete removes the team's override row. Deleting when no row exists is a
@@ -2204,16 +2205,39 @@ type TeamSearchSettingsRepository interface {
 // override data access operations (#1071).
 //
 // The override is whole-row: a team either has a complete profile stored or no
-// row at all, in which case it inherits the instance defaults
-// (instance_ai_summary_settings, or the built-in defaults when none is stored).
+// row at all, in which case it inherits its organization's profile, or else the
+// instance defaults (instance_ai_summary_settings, or the built-in defaults
+// when none is stored).
 type TeamAISummarySettingsRepository interface {
 	// Get returns (nil, nil) — not an error — when the team has no override
-	// row, so callers can fall back to the instance defaults.
+	// row, so callers can fall back to the inherited settings.
 	Get(ctx context.Context, teamID string) (*models.TeamAISummarySettings, error)
 	Upsert(ctx context.Context, settings *models.TeamAISummarySettings) error
 	// Delete removes the team's override row. Deleting when no row exists is a
 	// no-op, not an error.
 	Delete(ctx context.Context, teamID string) error
+}
+
+// OrganizationSearchSettingsRepository stores the search ranking profile an
+// organization's teams inherit (#1757): one complete row per organization, or none.
+type OrganizationSearchSettingsRepository interface {
+	// Get returns (nil, nil), not an error, when the organization has no row.
+	Get(ctx context.Context, organizationID string) (*models.OrganizationSearchSettings, error)
+	// Upsert replaces the whole row and sets the timestamps and Version.
+	Upsert(ctx context.Context, settings *models.OrganizationSearchSettings) error
+	// Delete is a no-op, not an error, when no row exists.
+	Delete(ctx context.Context, organizationID string) error
+}
+
+// OrganizationAISummarySettingsRepository stores the AI summary profile an
+// organization's teams inherit (#1757): one complete row per organization, or none.
+type OrganizationAISummarySettingsRepository interface {
+	// Get returns (nil, nil), not an error, when the organization has no row.
+	Get(ctx context.Context, organizationID string) (*models.OrganizationAISummarySettings, error)
+	// Upsert replaces the whole row and sets the timestamps and Version.
+	Upsert(ctx context.Context, settings *models.OrganizationAISummarySettings) error
+	// Delete is a no-op, not an error, when no row exists.
+	Delete(ctx context.Context, organizationID string) error
 }
 
 // MetadataCatalogRepository enumerates the metadata keys and values in use

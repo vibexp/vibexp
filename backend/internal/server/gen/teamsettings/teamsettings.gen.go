@@ -24,14 +24,17 @@ const (
 
 // Defines values for TeamAISummarySettingsSource.
 const (
-	TeamAISummarySettingsSourceInstance TeamAISummarySettingsSource = "instance"
-	TeamAISummarySettingsSourceTeam     TeamAISummarySettingsSource = "team"
+	TeamAISummarySettingsSourceInstance     TeamAISummarySettingsSource = "instance"
+	TeamAISummarySettingsSourceOrganization TeamAISummarySettingsSource = "organization"
+	TeamAISummarySettingsSourceTeam         TeamAISummarySettingsSource = "team"
 )
 
 // Valid indicates whether the value is a known member of the TeamAISummarySettingsSource enum.
 func (e TeamAISummarySettingsSource) Valid() bool {
 	switch e {
 	case TeamAISummarySettingsSourceInstance:
+		return true
+	case TeamAISummarySettingsSourceOrganization:
 		return true
 	case TeamAISummarySettingsSourceTeam:
 		return true
@@ -63,14 +66,17 @@ func (e TeamAISummarySettingsValuesStyle) Valid() bool {
 
 // Defines values for TeamSearchSettingsSource.
 const (
-	TeamSearchSettingsSourceInstance TeamSearchSettingsSource = "instance"
-	TeamSearchSettingsSourceTeam     TeamSearchSettingsSource = "team"
+	TeamSearchSettingsSourceInstance     TeamSearchSettingsSource = "instance"
+	TeamSearchSettingsSourceOrganization TeamSearchSettingsSource = "organization"
+	TeamSearchSettingsSourceTeam         TeamSearchSettingsSource = "team"
 )
 
 // Valid indicates whether the value is a known member of the TeamSearchSettingsSource enum.
 func (e TeamSearchSettingsSource) Valid() bool {
 	switch e {
 	case TeamSearchSettingsSourceInstance:
+		return true
+	case TeamSearchSettingsSourceOrganization:
 		return true
 	case TeamSearchSettingsSourceTeam:
 		return true
@@ -170,14 +176,20 @@ type TeamAISummarySettings struct {
 	// Deprecated: Reports the hard code limit; kept for client compatibility until a later minor removes it (#1199).
 	MaxTopN int `json:"max_top_n"`
 
-	// Source Where the effective values come from. `instance` means the team has no override and inherits the instance defaults; `team` means the team has stored its own profile.
+	// OrganizationDefaults The profile of the team's organization. `null` means that the organization has none; a failed read is an error, never `null`. A reset lands on this profile, or else on `instance_defaults`.
+	OrganizationDefaults *TeamAISummarySettingsValues `json:"organization_defaults"`
+
+	// Source Where the effective values come from: `team` is the team's own profile, `organization` the profile of its organization, and `instance` the instance defaults. A stored team profile is ignored while `team_override_allowed` is false.
 	Source TeamAISummarySettingsSource `json:"source"`
+
+	// TeamOverrideAllowed Whether the organization lets its teams have a profile of their own. When false, storing one is refused with `TEAM_OVERRIDE_NOT_ALLOWED`; removing one with a reset always works.
+	TeamOverrideAllowed bool `json:"team_override_allowed"`
 
 	// Values A complete AI summary profile.
 	Values TeamAISummarySettingsValues `json:"values"`
 }
 
-// TeamAISummarySettingsSource Where the effective values come from. `instance` means the team has no override and inherits the instance defaults; `team` means the team has stored its own profile.
+// TeamAISummarySettingsSource Where the effective values come from: `team` is the team's own profile, `organization` the profile of its organization, and `instance` the instance defaults. A stored team profile is ignored while `team_override_allowed` is false.
 type TeamAISummarySettingsSource string
 
 // TeamAISummarySettingsValues A complete AI summary profile.
@@ -206,30 +218,36 @@ type TeamSearchSettings struct {
 	// InstanceDefaults A complete search ranking profile. The three weights are normalized by their sum at ranking time, so they need not pre-sum to 1.
 	InstanceDefaults TeamSearchSettingsValues `json:"instance_defaults"`
 
+	// OrganizationDefaults The profile of the team's organization. `null` means that the organization has none; a failed read is an error, never `null`. A reset lands on this profile, or else on `instance_defaults`.
+	OrganizationDefaults *TeamSearchSettingsValues `json:"organization_defaults"`
+
 	// RankCandidateCap How many top-by-relevance rows are pulled and re-ranked in memory per query. Instance-owned and NOT team-configurable — one team must not be able to raise the whole deployment's per-query cost. Exposed so clients can explain why pagination is clamped to this many results when recency ranking is on.
 	// Deliberately NOT marked `readOnly`: the update request uses a separate schema that has no such field, which is what actually makes the cap unsettable. Marking it readOnly additionally makes oapi-codegen emit it as an optional pointer, which would let a required field serialize as absent.
 	RankCandidateCap int `json:"rank_candidate_cap"`
 
-	// RankHalfLifeDays Effective value — the team's when source is `team`, otherwise the instance default.
+	// RankHalfLifeDays Effective value, from the tier `source` names.
 	RankHalfLifeDays float64 `json:"rank_half_life_days"`
 
-	// RankWeightCreated Effective value — the team's when source is `team`, otherwise the instance default.
+	// RankWeightCreated Effective value, from the tier `source` names.
 	RankWeightCreated float64 `json:"rank_weight_created"`
 
-	// RankWeightRelevance Effective value — the team's when source is `team`, otherwise the instance default.
+	// RankWeightRelevance Effective value, from the tier `source` names.
 	RankWeightRelevance float64 `json:"rank_weight_relevance"`
 
-	// RankWeightUpdated Effective value — the team's when source is `team`, otherwise the instance default.
+	// RankWeightUpdated Effective value, from the tier `source` names.
 	RankWeightUpdated float64 `json:"rank_weight_updated"`
 
-	// RecencyRankingEnabled Effective value — the team's when source is `team`, otherwise the instance default.
+	// RecencyRankingEnabled Effective value, from the tier `source` names.
 	RecencyRankingEnabled bool `json:"recency_ranking_enabled"`
 
-	// Source Where the effective values come from. `instance` means the team has no override and inherits the deployment defaults; `team` means the team has stored its own profile.
+	// Source Where the effective values come from: `team` is the team's own profile, `organization` the profile of its organization, and `instance` the deployment defaults. A stored team profile is ignored while `team_override_allowed` is false.
 	Source TeamSearchSettingsSource `json:"source"`
+
+	// TeamOverrideAllowed Whether the organization lets its teams have a profile of their own. When false, storing one is refused with `TEAM_OVERRIDE_NOT_ALLOWED`; removing one with a reset always works.
+	TeamOverrideAllowed bool `json:"team_override_allowed"`
 }
 
-// TeamSearchSettingsSource Where the effective values come from. `instance` means the team has no override and inherits the deployment defaults; `team` means the team has stored its own profile.
+// TeamSearchSettingsSource Where the effective values come from: `team` is the team's own profile, `organization` the profile of its organization, and `instance` the deployment defaults. A stored team profile is ignored while `team_override_allowed` is false.
 type TeamSearchSettingsSource string
 
 // TeamSearchSettingsValues A complete search ranking profile. The three weights are normalized by their sum at ranking time, so they need not pre-sum to 1.
@@ -304,7 +322,7 @@ type TeamSettingsAuditListResponse struct {
 // TeamSettingsAuditSurface Which settings surface the entry is about. `embedding_provider`, `model_provider` and `custom_types` record a copy from another team; `custom_statuses` records a custom status being created, renamed or deleted in this team.
 type TeamSettingsAuditSurface string
 
-// UpdateTeamAISummarySettingsRequest A complete replacement AI summary profile for the team. There is no partial update: every field is required, and the whole profile is stored or replaced atomically. `top_n` is at most 10 and `max_output_tokens` at most 32768 (the hard limits; a larger value is rejected with 400). `max_top_n`, `max_output_tokens_ceiling` and `available` are deliberately absent — all are computed, not settable.
+// UpdateTeamAISummarySettingsRequest A complete replacement AI summary profile for the team or organization. There is no partial update: every field is required, and the whole profile is stored or replaced atomically. `top_n` is at most 10 and `max_output_tokens` at most 32768 (the hard limits; a larger value is rejected with 400). `max_top_n`, `max_output_tokens_ceiling` and `available` are deliberately absent — all are computed, not settable.
 type UpdateTeamAISummarySettingsRequest struct {
 	Enabled         bool                                    `json:"enabled"`
 	MaxOutputTokens int                                     `json:"max_output_tokens"`
@@ -316,7 +334,7 @@ type UpdateTeamAISummarySettingsRequest struct {
 // UpdateTeamAISummarySettingsRequestStyle defines model for UpdateTeamAISummarySettingsRequest.Style.
 type UpdateTeamAISummarySettingsRequestStyle string
 
-// UpdateTeamSearchSettingsRequest A complete replacement ranking profile for the team. There is no partial update: every field is required, and the whole profile is stored or replaced atomically. `rank_candidate_cap` is deliberately absent — it is instance-owned.
+// UpdateTeamSearchSettingsRequest A complete replacement ranking profile for the team or organization. There is no partial update: every field is required, and the whole profile is stored or replaced atomically. `rank_candidate_cap` is deliberately absent — it is instance-owned.
 type UpdateTeamSearchSettingsRequest struct {
 	RankHalfLifeDays      float64 `json:"rank_half_life_days"`
 	RankWeightCreated     float64 `json:"rank_weight_created"`
@@ -369,7 +387,7 @@ type UpdateTeamSearchSettingsJSONRequestBody = UpdateTeamSearchSettingsRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// Reset the team's AI summary settings to the instance defaults
+	// Reset the team's AI summary settings to the inherited ones
 	// (DELETE /api/v1/{team_id}/settings/ai-summary)
 	ResetTeamAISummarySettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID)
 	// Get the team's AI summary settings
@@ -381,7 +399,7 @@ type ServerInterface interface {
 	// List the team's settings audit log
 	// (GET /api/v1/{team_id}/settings/audit)
 	ListTeamSettingsAudit(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID, params ListTeamSettingsAuditParams)
-	// Reset the team's search ranking settings to the instance defaults
+	// Reset the team's search ranking settings to the inherited ones
 	// (DELETE /api/v1/{team_id}/settings/search)
 	ResetTeamSearchSettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID)
 	// Get the team's search ranking settings
@@ -396,7 +414,7 @@ type ServerInterface interface {
 
 type Unimplemented struct{}
 
-// Reset the team's AI summary settings to the instance defaults
+// Reset the team's AI summary settings to the inherited ones
 // (DELETE /api/v1/{team_id}/settings/ai-summary)
 func (_ Unimplemented) ResetTeamAISummarySettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -420,7 +438,7 @@ func (_ Unimplemented) ListTeamSettingsAudit(w http.ResponseWriter, r *http.Requ
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
-// Reset the team's search ranking settings to the instance defaults
+// Reset the team's search ranking settings to the inherited ones
 // (DELETE /api/v1/{team_id}/settings/search)
 func (_ Unimplemented) ResetTeamSearchSettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -1391,7 +1409,7 @@ func (response UpdateTeamSearchSettings500ApplicationProblemPlusJSONResponse) Vi
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// Reset the team's AI summary settings to the instance defaults
+	// Reset the team's AI summary settings to the inherited ones
 	// (DELETE /api/v1/{team_id}/settings/ai-summary)
 	ResetTeamAISummarySettings(ctx context.Context, request ResetTeamAISummarySettingsRequestObject) (ResetTeamAISummarySettingsResponseObject, error)
 	// Get the team's AI summary settings
@@ -1403,7 +1421,7 @@ type StrictServerInterface interface {
 	// List the team's settings audit log
 	// (GET /api/v1/{team_id}/settings/audit)
 	ListTeamSettingsAudit(ctx context.Context, request ListTeamSettingsAuditRequestObject) (ListTeamSettingsAuditResponseObject, error)
-	// Reset the team's search ranking settings to the instance defaults
+	// Reset the team's search ranking settings to the inherited ones
 	// (DELETE /api/v1/{team_id}/settings/search)
 	ResetTeamSearchSettings(ctx context.Context, request ResetTeamSearchSettingsRequestObject) (ResetTeamSearchSettingsResponseObject, error)
 	// Get the team's search ranking settings

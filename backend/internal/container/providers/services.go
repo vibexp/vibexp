@@ -904,17 +904,19 @@ func ProvideInstanceAuditSettingsService(
 }
 
 // ProvideTeamSearchSettingsService creates the team search settings service.
-// The instance reader supplies, per request, both the fallback for a team with
-// no stored profile and the instance_defaults reported on every read; the
+// The instance reader supplies, per request, both the last fallback, after the
+// organization's profile, and the instance_defaults reported on every read; the
 // service reads them fail-closed, so an unreadable instance row is an error.
 func ProvideTeamSearchSettingsService(
 	repo repositories.TeamSearchSettingsRepository,
+	organizations repositories.OrganizationSearchSettingsRepository,
+	overrides services.TeamOverrideChecker,
 	authzService services.AuthorizationServiceInterface,
 	instance services.InstanceSearchSettingsReader,
 	logger *slog.Logger,
 	recorder audit.Recorder,
 ) services.TeamSearchSettingsServiceInterface {
-	return services.NewTeamSearchSettingsService(repo, authzService, instance, logger,
+	return services.NewTeamSearchSettingsService(repo, organizations, overrides, authzService, instance, logger,
 		services.WithTeamSearchSettingsAuditRecorder(recorder))
 }
 
@@ -936,8 +938,8 @@ func ProvideInstanceAISummarySettingsService(
 }
 
 // ProvideTeamAISummarySettingsService creates the team AI summary settings
-// service (#1071). The instance reader supplies, per request, both the
-// fallback for a team with no stored profile and the instance_defaults reported
+// service (#1071). The instance reader supplies, per request, both the last
+// fallback, after the organization's profile, and the instance_defaults reported
 // on every read.
 // The model provider resolver is the tenancy check on a submitted
 // model_provider_id: the column's FK proves existence, not ownership.
@@ -949,6 +951,8 @@ func ProvideInstanceAISummarySettingsService(
 // each is allowed to use rather than sharing one that offers both reads.
 func ProvideTeamAISummarySettingsService(
 	repo repositories.TeamAISummarySettingsRepository,
+	organizations repositories.OrganizationAISummarySettingsRepository,
+	overrides services.TeamOverrideChecker,
 	modelProviders *services.ModelProviderResolver,
 	authzService services.AuthorizationServiceInterface,
 	instance services.InstanceAISummarySettingsReader,
@@ -956,8 +960,31 @@ func ProvideTeamAISummarySettingsService(
 	recorder audit.Recorder,
 ) *services.TeamAISummarySettingsService {
 	return services.NewTeamAISummarySettingsService(
-		repo, modelProviders, authzService, instance, logger,
+		repo, organizations, overrides, modelProviders, authzService, instance, logger,
 		services.WithTeamAISummarySettingsAuditRecorder(recorder))
+}
+
+// ProvideOrganizationSearchSettingsService creates the service behind the
+// search ranking profile an organization's teams inherit (#1757).
+func ProvideOrganizationSearchSettingsService(
+	repo repositories.OrganizationSearchSettingsRepository,
+	instance services.InstanceSearchSettingsReader,
+	authorizer services.OrganizationAuthorizationServiceInterface,
+	recorder audit.Recorder,
+) services.OrganizationSearchSettingsServiceInterface {
+	return services.NewOrganizationSearchSettingsService(repo, instance, authorizer, recorder)
+}
+
+// ProvideOrganizationAISummarySettingsService creates the service behind the AI
+// summary profile an organization's teams inherit (#1757).
+func ProvideOrganizationAISummarySettingsService(
+	repo repositories.OrganizationAISummarySettingsRepository,
+	providers repositories.ModelProviderRepository,
+	instance services.InstanceAISummarySettingsReader,
+	authorizer services.OrganizationAuthorizationServiceInterface,
+	recorder audit.Recorder,
+) services.OrganizationAISummarySettingsServiceInterface {
+	return services.NewOrganizationAISummarySettingsService(repo, providers, instance, authorizer, recorder)
 }
 
 // ProvideTeamSettingsAuditService creates the team settings audit log service
@@ -977,15 +1004,17 @@ func ProvideTeamSettingsAuditService(
 }
 
 // ProvideSearchSettingsResolver creates the per-team ranking resolver. The
-// instance resolver supplies the INSTANCE DEFAULTS per request, returned for
-// any team that has not stored an override of its own, so a change to them
+// instance resolver supplies the INSTANCE DEFAULTS per request, returned when
+// neither the team nor its organization has a profile that applies, so a change to them
 // applies to the next search without a restart.
 func ProvideSearchSettingsResolver(
 	repo repositories.TeamSearchSettingsRepository,
+	organizations repositories.OrganizationSearchSettingsRepository,
+	overrides services.TeamOverrideChecker,
 	instance services.InstanceSearchSettingsResolver,
 	logger *slog.Logger,
 ) services.SearchSettingsResolver {
-	return services.NewTeamSearchSettingsResolver(repo, instance, logger)
+	return services.NewTeamSearchSettingsResolver(repo, organizations, overrides, instance, logger)
 }
 
 // ProvideSearchService creates a new SearchService. Ranking is no longer baked

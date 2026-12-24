@@ -1735,9 +1735,11 @@ AdminTeamConfigSource:
   type: string
   description: |
     Where the values in effect came from: `team` when the team stored its own
-    profile, `instance` when it has none and inherits the deployment defaults.
+    profile and it applies, `organization` when it inherits the values of its
+    organization, `instance` when it inherits the deployment defaults.
   enum:
     - team
+    - organization
     - instance
   example: instance
 
@@ -3599,7 +3601,11 @@ AdminInstanceSearchSettings:
       $ref: '#/AdminInstanceSearchLimits'
     teams_with_override:
       type: integer
-      description: How many teams store search settings of their own, so a change here does not reach them.
+      description: |
+        How many teams store search settings of their own. A change here does not
+        reach those teams while their organization allows overrides, nor the
+        teams of an organization with a profile of its own, which are not
+        counted.
       example: 3
     updated_at:
       type: string
@@ -4142,7 +4148,11 @@ AdminInstanceAISummarySettings:
       $ref: '#/AdminInstanceAISummaryLimits'
     teams_with_override:
       type: integer
-      description: How many teams store AI summary settings of their own, so a change to the team defaults does not reach them.
+      description: |
+        How many teams store AI summary settings of their own. A change to the
+        team defaults does not reach those teams while their organization allows
+        overrides, nor the teams of an organization with a profile of its own,
+        which are not counted.
       example: 2
     updated_at:
       type: string

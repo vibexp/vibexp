@@ -21,9 +21,9 @@ api-v1-team_id-settings-search:
     description: >
       Returns the search ranking settings in effect for the team, together with
       their provenance (`source`), the instance defaults, and the instance-owned
-      candidate cap. A team that has never overridden the settings gets
-      `source: instance` and the deployment defaults. Any member of the team may
-      read them.
+      candidate cap. A team without a profile of its own, or whose organization
+      does not allow one, gets the profile of its organization, or else the
+      deployment defaults. Any member of the team may read them.
     operationId: getTeamSearchSettings
     security:
       - ApiKeyAuth: []
@@ -101,7 +101,10 @@ api-v1-team_id-settings-search:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Caller's role does not grant team.settings.update
+        description: |
+          Caller's role does not grant team.settings.update, or the
+          organization does not let its teams override these settings
+          (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -116,11 +119,13 @@ api-v1-team_id-settings-search:
       - TeamSettings
 
   delete:
-    summary: Reset the team's search ranking settings to the instance defaults
+    summary: Reset the team's search ranking settings to the inherited ones
     description: >
-      Drops the team's stored profile so it inherits the deployment defaults
-      again. Resetting a team that has no override is a no-op and still returns
-      204. Requires the `team.settings.update` permission.
+      Drops the team's stored profile so it inherits its organization's profile,
+      or else the deployment defaults. This is allowed even while the
+      organization does not let its teams override the settings. Resetting a
+      team that has no override is a no-op and still returns 204. Requires the
+      `team.settings.update` permission.
     operationId: resetTeamSearchSettings
     security:
       - ApiKeyAuth: []
@@ -180,9 +185,9 @@ api-v1-team_id-settings-ai-summary:
       Returns the AI summary settings in effect for the team, together with
       their provenance (`source`), the instance defaults, the instance-owned
       `top_n` cap, and whether the team currently has a model provider
-      available. A team that has never overridden the settings gets
-      `source: instance` and the deployment defaults. Any member of the team
-      may read them.
+      available. A team without a profile of its own, or whose organization
+      does not allow one, gets the profile of its organization, or else the
+      deployment defaults. Any member of the team may read them.
     operationId: getTeamAISummarySettings
     security:
       - ApiKeyAuth: []
@@ -250,7 +255,8 @@ api-v1-team_id-settings-ai-summary:
         description: >
           Invalid profile — `top_n` outside `1..max_top_n`, an unknown
           `style`, `max_output_tokens` outside `1..max_output_tokens_ceiling`,
-          or a `model_provider_id` that does not belong to this team
+          or a `model_provider_id` that belongs neither to this team nor to its
+          organization
         content:
           application/problem+json:
             schema:
@@ -262,7 +268,10 @@ api-v1-team_id-settings-ai-summary:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Caller's role does not grant team.settings.update
+        description: |
+          Caller's role does not grant team.settings.update, or the
+          organization does not let its teams override these settings
+          (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -277,11 +286,13 @@ api-v1-team_id-settings-ai-summary:
       - TeamSettings
 
   delete:
-    summary: Reset the team's AI summary settings to the instance defaults
+    summary: Reset the team's AI summary settings to the inherited ones
     description: >
-      Drops the team's stored profile so it inherits the deployment defaults
-      again. Resetting a team that has no override is a no-op and still
-      returns 204. Requires the `team.settings.update` permission.
+      Drops the team's stored profile so it inherits its organization's profile,
+      or else the deployment defaults. This is allowed even while the
+      organization does not let its teams override the settings. Resetting a
+      team that has no override is a no-op and still returns 204. Requires the
+      `team.settings.update` permission.
     operationId: resetTeamAISummarySettings
     security:
       - ApiKeyAuth: []

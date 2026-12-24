@@ -35,13 +35,15 @@ type TeamAISummarySettingsServiceInterface interface {
 	// Update stores a complete replacement profile for the team. Requires
 	// authz.TeamSettingsUpdate; returns an ErrInvalidAISummarySettings-wrapped
 	// error for a profile outside the hard limits, or for a
-	// model_provider_id that belongs neither to the team nor to its organization.
+	// model_provider_id that belongs neither to the team nor to its organization,
+	// and a *TeamOverrideRefusedError when the organization does not let its
+	// teams override the group.
 	Update(
 		ctx context.Context, userID, teamID string, values models.TeamAISummarySettingsValues,
 	) (*models.TeamAISummarySettingsView, error)
-	// Reset drops the team's profile so it inherits the instance defaults again.
-	// Requires authz.TeamSettingsUpdate. Resetting a team with no profile is a
-	// no-op, not an error.
+	// Reset drops the team's profile so it inherits again. Requires
+	// authz.TeamSettingsUpdate, whatever the override policy says. Resetting a
+	// team with no profile is a no-op, not an error.
 	Reset(ctx context.Context, userID, teamID string) error
 }
 
@@ -72,7 +74,7 @@ type AISummaryAvailabilityResolver interface {
 // AISummarySettingsResolver and AISummaryAvailabilityResolver.
 //
 // instance reads the instance AI summary defaults per call (#1199). They are
-// both the fallback for a team with no stored profile and the instance_defaults
+// both the last fallback (after the organization's profile) and the instance_defaults
 // reported on every read, so a client can preview a reset without a second
 // request, and a change to them applies on the next call without a restart.
 // Resolve and Availability read them fail-open (instance.Resolve); Get and the
@@ -85,6 +87,7 @@ type TeamAISummarySettingsService struct {
 	// references model_providers(id) alone and therefore proves existence, not
 	// ownership.
 	providers *ModelProviderResolver
+	tiers     settingTiers[models.TeamAISummarySettingsValues]
 	authz     AuthorizationServiceInterface
 	instance  InstanceAISummarySettingsReader
 	logger    *slog.Logger
@@ -109,6 +112,8 @@ var (
 // NewTeamAISummarySettingsService creates a new TeamAISummarySettingsService.
 func NewTeamAISummarySettingsService(
 	repo repositories.TeamAISummarySettingsRepository,
+	organizations repositories.OrganizationAISummarySettingsRepository,
+	overrides TeamOverrideChecker,
 	providers *ModelProviderResolver,
 	authzService AuthorizationServiceInterface,
 	instance InstanceAISummarySettingsReader,
@@ -118,6 +123,7 @@ func NewTeamAISummarySettingsService(
 	s := &TeamAISummarySettingsService{
 		repo:      repo,
 		providers: providers,
+		tiers:     aiSummarySettingTiers(repo, organizations, overrides),
 		authz:     authzService,
 		instance:  instance,
 		logger:    logger,
@@ -129,17 +135,20 @@ func NewTeamAISummarySettingsService(
 }
 
 // teamAISummarySettingsView assembles the response shape from the effective
-// values, their source, the instance defaults and the team's current AI summary
-// availability. The caller resolves the instance defaults once per request, so
-// every field of one response comes from the same snapshot.
+// profile, what the team inherits, the instance defaults and the team's current
+// AI summary availability. The caller resolves the instance defaults once per
+// request, so every field of one response comes from the same snapshot.
 func teamAISummarySettingsView(
-	source string, values models.TeamAISummarySettingsValues,
+	effective effectiveSetting[models.TeamAISummarySettingsValues],
+	from inheritedTier[models.TeamAISummarySettingsValues],
 	instance models.InstanceAISummarySettingsValues, available bool,
 ) *models.TeamAISummarySettingsView {
 	return &models.TeamAISummarySettingsView{
-		Source:           source,
-		Values:           values,
-		InstanceDefaults: instance.TeamValues(),
+		Source:               string(effective.Source),
+		Values:               effective.Values,
+		InstanceDefaults:     instance.TeamValues(),
+		OrganizationDefaults: from.Organization,
+		TeamOverrideAllowed:  from.OverrideAllowed,
 		// Deprecated on the wire (#1199): both report the hard code limits,
 		// which are all that bound a team now.
 		MaxTopN:                models.MaxAISummaryTopN,
@@ -180,7 +189,11 @@ func (s *TeamAISummarySettingsService) availabilityOrFalse(ctx context.Context, 
 func (s *TeamAISummarySettingsService) Get(
 	ctx context.Context, teamID string,
 ) (*models.TeamAISummarySettingsView, error) {
-	stored, err := s.repo.Get(ctx, teamID)
+	from, err := s.tiers.inherited(ctx, teamID)
+	if err != nil {
+		return nil, fmt.Errorf("TeamAISummarySettingsService.Get: %w", err)
+	}
+	own, err := s.tiers.own(ctx, teamID, from)
 	if err != nil {
 		return nil, fmt.Errorf("TeamAISummarySettingsService.Get: %w", err)
 	}
@@ -192,21 +205,20 @@ func (s *TeamAISummarySettingsService) Get(
 	if err != nil {
 		return nil, fmt.Errorf("TeamAISummarySettingsService.Get: reading instance defaults: %w", err)
 	}
-	if stored == nil {
-		return teamAISummarySettingsView(
-			models.TeamAISummarySettingsSourceInstance, instance.Values.TeamValues(), instance.Values, available), nil
-	}
 	return teamAISummarySettingsView(
-		models.TeamAISummarySettingsSourceTeam, aiSummaryValuesFromStored(stored), instance.Values, available), nil
+		s.tiers.pick(own, from, instance.Values.TeamValues()), from, instance.Values, available), nil
 }
 
 // Resolve implements AISummarySettingsResolver.
 //
-// It FAILS OPEN: a repository error logs at warn and yields the instance
-// defaults instead of an error (and the instance resolver fails open to the
-// built-in defaults in turn). Summarisation is a tuning surface over work the
-// caller is doing anyway, so a blip reading one settings row must degrade the
+// It FAILS OPEN: a tier that cannot be read logs at warn and the next one
+// applies, down to the instance defaults (and the instance resolver fails open
+// to the built-in defaults in turn). Summarisation is a tuning surface over work
+// the caller is doing anyway, so a blip reading one settings row must degrade the
 // tuning rather than fail the request that asked for the summary.
+//
+// The view carries the effective profile only: OrganizationDefaults and
+// TeamOverrideAllowed describe a settings page and stay unset here.
 //
 // The error in the signature is therefore ALWAYS nil today. It is part of the
 // read shape issue #1071 specifies, shared with Get so a caller can move
@@ -218,21 +230,9 @@ func (s *TeamAISummarySettingsService) Resolve(
 	ctx context.Context, teamID string,
 ) (*models.TeamAISummarySettingsView, error) {
 	instance := s.instance.Resolve(ctx)
-	stored, err := s.repo.Get(ctx, teamID)
-	if err != nil {
-		s.logger.With("team_id", teamID, "error", err).
-			Warn("failed to read team AI summary settings; falling back to instance defaults")
-		stored = nil
-	}
-	available := s.availabilityOrFalse(ctx, teamID)
-	if stored == nil {
-		// No override row (or it could not be read): the team inherits the
-		// instance defaults entirely.
-		return teamAISummarySettingsView(
-			models.TeamAISummarySettingsSourceInstance, instance.TeamValues(), instance, available), nil
-	}
-	return teamAISummarySettingsView(
-		models.TeamAISummarySettingsSourceTeam, aiSummaryValuesFromStored(stored), instance, available), nil
+	effective := s.tiers.resolveOpen(ctx, s.logger, teamID, instance.TeamValues())
+	return teamAISummarySettingsView(effective, inheritedTier[models.TeamAISummarySettingsValues]{}, instance,
+		s.availabilityOrFalse(ctx, teamID)), nil
 }
 
 // Availability implements AISummaryAvailabilityResolver.
@@ -266,6 +266,9 @@ func (s *TeamAISummarySettingsService) Update(
 	if err := s.authz.Can(ctx, userID, teamID, authz.TeamSettingsUpdate); err != nil {
 		return nil, err
 	}
+	if err := authorizeTeamOverride(ctx, s.tiers.overrides, teamID, models.OrganizationSettingGroupAISummary); err != nil {
+		return nil, err
+	}
 	if err := ValidateAISummarySettings(values); err != nil {
 		return nil, err
 	}
@@ -281,14 +284,18 @@ func (s *TeamAISummarySettingsService) Update(
 		Style:           values.Style,
 		MaxOutputTokens: values.MaxOutputTokens,
 	}
-	before, inherited := s.effectiveAuditValues(ctx, teamID)
+	before, beforeSource := s.storedOrInheritedAudit(ctx, teamID)
 	if err := s.repo.Upsert(ctx, stored); err != nil {
 		return nil, fmt.Errorf("TeamAISummarySettingsService.Update: %w", err)
 	}
 	s.record(ctx, teamSettingsChange{
 		TeamID: teamID, ActorID: userID, Surface: teamSettingsSurfaceAISummary, Action: teamSettingsActionUpdate,
-		Before: before, BeforeInherited: inherited, After: aiSummarySettingsAuditValues(values),
+		Before: before, BeforeSource: beforeSource, After: aiSummarySettingsAuditValues(values),
 	})
+	from, err := s.tiers.inherited(ctx, teamID)
+	if err != nil {
+		return nil, fmt.Errorf("TeamAISummarySettingsService.Update: %w", err)
+	}
 	available, err := s.availability(ctx, teamID)
 	if err != nil {
 		return nil, fmt.Errorf("TeamAISummarySettingsService.Update: %w", err)
@@ -299,7 +306,7 @@ func (s *TeamAISummarySettingsService) Update(
 	}
 
 	return teamAISummarySettingsView(
-		models.TeamAISummarySettingsSourceTeam, aiSummaryValuesFromStored(stored), instance.Values, available), nil
+		s.tiers.pick(&values, from, instance.Values.TeamValues()), from, instance.Values, available), nil
 }
 
 // Reset implements TeamAISummarySettingsServiceInterface.
@@ -307,53 +314,61 @@ func (s *TeamAISummarySettingsService) Reset(ctx context.Context, userID, teamID
 	if err := s.authz.Can(ctx, userID, teamID, authz.TeamSettingsUpdate); err != nil {
 		return err
 	}
-	before, inherited := s.effectiveAuditValues(ctx, teamID)
+	before, beforeSource := s.storedOrInheritedAudit(ctx, teamID)
 	if err := s.repo.Delete(ctx, teamID); err != nil {
 		return fmt.Errorf("TeamAISummarySettingsService.Reset: %w", err)
 	}
-	after := s.inheritedAuditValues(ctx)
+	after, afterSource := s.inheritedAudit(ctx, teamID)
 	s.record(ctx, teamSettingsChange{
 		TeamID: teamID, ActorID: userID, Surface: teamSettingsSurfaceAISummary, Action: teamSettingsActionReset,
-		Before: before, BeforeInherited: inherited, After: after, AfterInherited: after != nil,
+		Before: before, BeforeSource: beforeSource, After: after, AfterSource: afterSource,
 	})
 	return nil
 }
 
-// effectiveAuditValues reads the settings in effect before a write, for the
-// audit event's old values: the team's stored settings, or the instance
-// defaults it inherits when it stores none (inherited is then true, #1551).
-// It is nil when nothing is recorded or a read fails: a missing old value must
-// not fail the write.
-func (s *TeamAISummarySettingsService) effectiveAuditValues(
+// storedOrInheritedAudit reads the values a write replaces, for the audit
+// event's old side: the team's own row, whether or not it is in effect, or else
+// what the team inherits, with the marker of its source (#1551). It is nil when
+// nothing is recorded or a read fails: a missing old value must not fail the write.
+func (s *TeamAISummarySettingsService) storedOrInheritedAudit(
 	ctx context.Context, teamID string,
-) (values map[string]any, inherited bool) {
+) (values map[string]any, source string) {
 	if !s.enabled() {
-		return nil, false
+		return nil, ""
 	}
-	stored, err := s.repo.Get(ctx, teamID)
+	own, err := s.tiers.team(ctx, teamID)
 	if err != nil {
-		s.logger.WarnContext(ctx, "reading team AI summary settings for the audit log", "team_id", teamID, "error", err)
-		return nil, false
+		s.logger.WarnContext(ctx, "reading team settings for the audit log", "team_id", teamID, "error", err)
+		return nil, ""
 	}
-	if stored == nil {
-		values = s.inheritedAuditValues(ctx)
-		return values, values != nil
+	if own == nil {
+		return s.inheritedAudit(ctx, teamID)
 	}
-	return aiSummarySettingsAuditValues(aiSummaryValuesFromStored(stored)), false
+	return aiSummarySettingsAuditValues(*own), ""
 }
 
-// inheritedAuditValues are the instance defaults a team without settings
-// inherits, as audit values; nil when nothing is recorded or the read fails.
-func (s *TeamAISummarySettingsService) inheritedAuditValues(ctx context.Context) map[string]any {
+// inheritedAudit is what a team without a row inherits, as audit values; nil
+// when nothing is recorded or a read fails.
+func (s *TeamAISummarySettingsService) inheritedAudit(
+	ctx context.Context, teamID string,
+) (values map[string]any, source string) {
 	if !s.enabled() {
-		return nil
+		return nil, ""
 	}
-	instance, err := s.instance.Get(ctx)
+	values, source, err := s.tiers.inheritedAudit(ctx, teamID, s.instanceValues, aiSummarySettingsAuditValues)
 	if err != nil {
-		s.logger.WarnContext(ctx, "reading instance AI summary defaults for the audit log", "error", err)
-		return nil
+		s.logger.WarnContext(ctx, "reading inherited settings for the audit log", "team_id", teamID, "error", err)
+		return nil, ""
 	}
-	return aiSummarySettingsAuditValues(instance.Values.TeamValues())
+	return values, source
+}
+
+func (s *TeamAISummarySettingsService) instanceValues(ctx context.Context) (models.TeamAISummarySettingsValues, error) {
+	view, err := s.instance.Get(ctx)
+	if err != nil {
+		return models.TeamAISummarySettingsValues{}, err
+	}
+	return view.Values.TeamValues(), nil
 }
 
 // aiSummarySettingsAuditValues is the audited field allowlist of the AI

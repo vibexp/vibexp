@@ -195,6 +195,8 @@ type Container interface {
 	OrganizationStatusService() services.OrganizationStatusServiceInterface
 	OrganizationTypeService() services.OrganizationTypeServiceInterface
 	OrganizationEmbeddingProviderService() services.OrganizationEmbeddingProviderServiceInterface
+	OrganizationSearchSettingsService() services.OrganizationSearchSettingsServiceInterface
+	OrganizationAISummarySettingsService() services.OrganizationAISummarySettingsServiceInterface
 	TeamService() services.TeamServiceInterface
 	TeamInvitationService() *services.TeamInvitationService
 	ProjectService() services.ProjectServiceInterface

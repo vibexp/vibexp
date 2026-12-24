@@ -107,7 +107,7 @@ func valuesFromGenRequest(
 // toGenTeamSearchSettings converts the service read model to the generated
 // response type.
 func toGenTeamSearchSettings(view *models.TeamSearchSettingsView) teamsettingsgen.TeamSearchSettings {
-	return teamsettingsgen.TeamSearchSettings{
+	out := teamsettingsgen.TeamSearchSettings{
 		Source:                teamsettingsgen.TeamSearchSettingsSource(view.Source),
 		RecencyRankingEnabled: view.Values.RecencyRankingEnabled,
 		RankWeightRelevance:   view.Values.RankWeightRelevance,
@@ -116,7 +116,13 @@ func toGenTeamSearchSettings(view *models.TeamSearchSettingsView) teamsettingsge
 		RankHalfLifeDays:      view.Values.RankHalfLifeDays,
 		InstanceDefaults:      toGenTeamSearchSettingsValues(view.InstanceDefaults),
 		RankCandidateCap:      view.RankCandidateCap,
+		TeamOverrideAllowed:   view.TeamOverrideAllowed,
 	}
+	if view.OrganizationDefaults != nil {
+		defaults := toGenTeamSearchSettingsValues(*view.OrganizationDefaults)
+		out.OrganizationDefaults = &defaults
+	}
+	return out
 }
 
 func toGenTeamSearchSettingsValues(
@@ -136,6 +142,9 @@ func toGenTeamSearchSettingsValues(
 // a degenerate profile as 400 — reporting either as a generic 500 would leave
 // the caller unable to tell a role problem from an outage.
 func (ts *teamSettingsStrictServer) teamSettingsError(op string, err error) error {
+	if refused, ok := teamOverrideRefusedError(err); ok {
+		return refused
+	}
 	switch {
 	case errors.Is(err, services.ErrPermissionDenied):
 		return apierrors.NewForbiddenError(teamSettingsMsgForbidden)

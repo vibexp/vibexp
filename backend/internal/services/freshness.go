@@ -331,21 +331,21 @@ func freshnessSettingsAuditValues(values models.FreshnessSettingsValues) map[str
 // nil when nothing is recorded or the read fails.
 func (s *FreshnessService) effectiveSettingsAuditValues(
 	ctx context.Context, teamID string,
-) (values map[string]any, inherited bool) {
+) (values map[string]any, source string) {
 	if !s.enabled() {
-		return nil, false
+		return nil, ""
 	}
 	stored, err := s.settings.Get(ctx, teamID)
 	if err != nil {
 		s.logger.WarnContext(ctx, "reading team freshness settings for the audit log", "team_id", teamID, "error", err)
-		return nil, false
+		return nil, ""
 	}
 	if stored == nil {
-		return freshnessSettingsAuditValues(models.DefaultFreshnessSettingsValues()), true
+		return freshnessSettingsAuditValues(models.DefaultFreshnessSettingsValues()), teamSettingsSourceInstanceDefault
 	}
 	return freshnessSettingsAuditValues(models.FreshnessSettingsValues{
 		IntervalSeconds: stored.IntervalSeconds, ReversibilityEnabled: stored.ReversibilityEnabled,
-	}), false
+	}), ""
 }
 
 // GetSettings returns the team's effective settings and their provenance.
@@ -381,13 +381,13 @@ func (s *FreshnessService) UpdateSettings(
 		IntervalSeconds:      values.IntervalSeconds,
 		ReversibilityEnabled: values.ReversibilityEnabled,
 	}
-	before, inherited := s.effectiveSettingsAuditValues(ctx, teamID)
+	before, beforeSource := s.effectiveSettingsAuditValues(ctx, teamID)
 	if err := s.settings.Upsert(ctx, stored); err != nil {
 		return nil, fmt.Errorf("FreshnessService.UpdateSettings: %w", err)
 	}
 	s.record(ctx, teamSettingsChange{
 		TeamID: teamID, ActorID: userID, Surface: teamSettingsSurfaceFreshness, Action: teamSettingsActionUpdate,
-		Before: before, BeforeInherited: inherited, After: freshnessSettingsAuditValues(values),
+		Before: before, BeforeSource: beforeSource, After: freshnessSettingsAuditValues(values),
 	})
 	s.syncSchedule(ctx, teamID)
 	return s.view(models.FreshnessSettingsSourceTeam, values), nil
@@ -398,14 +398,15 @@ func (s *FreshnessService) ResetSettings(ctx context.Context, userID, teamID str
 	if err := s.authz.Can(ctx, userID, teamID, authz.TeamSettingsUpdate); err != nil {
 		return err
 	}
-	before, inherited := s.effectiveSettingsAuditValues(ctx, teamID)
+	before, beforeSource := s.effectiveSettingsAuditValues(ctx, teamID)
 	if err := s.settings.Delete(ctx, teamID); err != nil {
 		return fmt.Errorf("FreshnessService.ResetSettings: %w", err)
 	}
 	s.record(ctx, teamSettingsChange{
 		TeamID: teamID, ActorID: userID, Surface: teamSettingsSurfaceFreshness, Action: teamSettingsActionReset,
-		Before: before, BeforeInherited: inherited,
-		After: freshnessSettingsAuditValues(models.DefaultFreshnessSettingsValues()), AfterInherited: true,
+		Before: before, BeforeSource: beforeSource,
+		After:       freshnessSettingsAuditValues(models.DefaultFreshnessSettingsValues()),
+		AfterSource: teamSettingsSourceInstanceDefault,
 	})
 	s.syncSchedule(ctx, teamID)
 	return nil

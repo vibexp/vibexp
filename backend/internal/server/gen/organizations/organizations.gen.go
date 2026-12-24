@@ -61,6 +61,24 @@ func (e OrganizationStatus) Valid() bool {
 	}
 }
 
+// Defines values for OrganizationAISummarySettingsSource.
+const (
+	OrganizationAISummarySettingsSourceInstance     OrganizationAISummarySettingsSource = "instance"
+	OrganizationAISummarySettingsSourceOrganization OrganizationAISummarySettingsSource = "organization"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationAISummarySettingsSource enum.
+func (e OrganizationAISummarySettingsSource) Valid() bool {
+	switch e {
+	case OrganizationAISummarySettingsSourceInstance:
+		return true
+	case OrganizationAISummarySettingsSourceOrganization:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrganizationInvitationStatus.
 const (
 	Accepted OrganizationInvitationStatus = "accepted"
@@ -175,6 +193,24 @@ func (e OrganizationRole) Valid() bool {
 	case OrganizationRoleMember:
 		return true
 	case OrganizationRoleOwner:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrganizationSearchSettingsSource.
+const (
+	OrganizationSearchSettingsSourceInstance     OrganizationSearchSettingsSource = "instance"
+	OrganizationSearchSettingsSourceOrganization OrganizationSearchSettingsSource = "organization"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationSearchSettingsSource enum.
+func (e OrganizationSearchSettingsSource) Valid() bool {
+	switch e {
+	case OrganizationSearchSettingsSourceInstance:
+		return true
+	case OrganizationSearchSettingsSourceOrganization:
 		return true
 	default:
 		return false
@@ -304,6 +340,48 @@ func (e StatusResourceType) Valid() bool {
 	case StatusResourceTypeMemory:
 		return true
 	case StatusResourceTypePrompt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TeamAISummarySettingsValuesStyle.
+const (
+	TeamAISummarySettingsValuesStyleBalanced TeamAISummarySettingsValuesStyle = "balanced"
+	TeamAISummarySettingsValuesStyleConcise  TeamAISummarySettingsValuesStyle = "concise"
+	TeamAISummarySettingsValuesStyleDetailed TeamAISummarySettingsValuesStyle = "detailed"
+)
+
+// Valid indicates whether the value is a known member of the TeamAISummarySettingsValuesStyle enum.
+func (e TeamAISummarySettingsValuesStyle) Valid() bool {
+	switch e {
+	case TeamAISummarySettingsValuesStyleBalanced:
+		return true
+	case TeamAISummarySettingsValuesStyleConcise:
+		return true
+	case TeamAISummarySettingsValuesStyleDetailed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateTeamAISummarySettingsRequestStyle.
+const (
+	UpdateTeamAISummarySettingsRequestStyleBalanced UpdateTeamAISummarySettingsRequestStyle = "balanced"
+	UpdateTeamAISummarySettingsRequestStyleConcise  UpdateTeamAISummarySettingsRequestStyle = "concise"
+	UpdateTeamAISummarySettingsRequestStyleDetailed UpdateTeamAISummarySettingsRequestStyle = "detailed"
+)
+
+// Valid indicates whether the value is a known member of the UpdateTeamAISummarySettingsRequestStyle enum.
+func (e UpdateTeamAISummarySettingsRequestStyle) Valid() bool {
+	switch e {
+	case UpdateTeamAISummarySettingsRequestStyleBalanced:
+		return true
+	case UpdateTeamAISummarySettingsRequestStyleConcise:
+		return true
+	case UpdateTeamAISummarySettingsRequestStyleDetailed:
 		return true
 	default:
 		return false
@@ -500,6 +578,21 @@ type Organization struct {
 // OrganizationStatus A suspended organization blocks access to all of its teams.
 type OrganizationStatus string
 
+// OrganizationAISummarySettings The AI summary settings an organization's teams inherit.
+type OrganizationAISummarySettings struct {
+	// InstanceDefaults A complete AI summary profile.
+	InstanceDefaults TeamAISummarySettingsValues `json:"instance_defaults"`
+
+	// Source Where `values` come from: `organization` when the organization stored a profile, `instance` when it has none and the instance defaults apply.
+	Source OrganizationAISummarySettingsSource `json:"source"`
+
+	// Values A complete AI summary profile.
+	Values TeamAISummarySettingsValues `json:"values"`
+}
+
+// OrganizationAISummarySettingsSource Where `values` come from: `organization` when the organization stored a profile, `instance` when it has none and the instance defaults apply.
+type OrganizationAISummarySettingsSource string
+
 // OrganizationEmbeddingProvider The embedding provider of an organization, used by its teams.
 type OrganizationEmbeddingProvider struct {
 	// BaseUrl HTTP or HTTPS base URL of the provider's API.
@@ -646,6 +739,21 @@ type OrganizationPermissions = []OrganizationPermission
 // in any of the organization's teams.
 type OrganizationRole string
 
+// OrganizationSearchSettings The search ranking settings an organization's teams inherit.
+type OrganizationSearchSettings struct {
+	// InstanceDefaults A complete search ranking profile. The three weights are normalized by their sum at ranking time, so they need not pre-sum to 1.
+	InstanceDefaults TeamSearchSettingsValues `json:"instance_defaults"`
+
+	// Source Where `values` come from: `organization` when the organization stored a profile, `instance` when it has none and the instance defaults apply.
+	Source OrganizationSearchSettingsSource `json:"source"`
+
+	// Values A complete search ranking profile. The three weights are normalized by their sum at ranking time, so they need not pre-sum to 1.
+	Values TeamSearchSettingsValues `json:"values"`
+}
+
+// OrganizationSearchSettingsSource Where `values` come from: `organization` when the organization stored a profile, `instance` when it has none and the instance defaults apply.
+type OrganizationSearchSettingsSource string
+
 // OrganizationTeam A team as the organization's team list shows it
 type OrganizationTeam struct {
 	CreatedAt   time.Time          `json:"created_at"`
@@ -788,6 +896,45 @@ type StatusListResponse struct {
 // StatusResourceType A resource type that carries a status. Singular, as in the comment and relation APIs.
 type StatusResourceType string
 
+// TeamAISummarySettingsValues A complete AI summary profile.
+type TeamAISummarySettingsValues struct {
+	// Enabled Explicit on/off, independent of whether the team has a usable model provider configured.
+	Enabled bool `json:"enabled"`
+
+	// MaxOutputTokens Upper bound on tokens the summarizer may generate. At most 32768 (the hard limit).
+	MaxOutputTokens int `json:"max_output_tokens"`
+
+	// ModelProviderId Which model provider to use: one of the team's own or one it inherits from its organization; any other id is rejected with 400. `null` means "use the default provider", the team's or else its organization's. A provider of the team is ignored, and the organization's default used, while the organization does not let teams override model providers.
+	ModelProviderId *openapi_types.UUID `json:"model_provider_id"`
+
+	// Style Requested length/depth of the generated summary.
+	Style TeamAISummarySettingsValuesStyle `json:"style"`
+
+	// TopN How many top-ranked documents are fed to the summarizer. At most 10 (the hard limit).
+	TopN int `json:"top_n"`
+}
+
+// TeamAISummarySettingsValuesStyle Requested length/depth of the generated summary.
+type TeamAISummarySettingsValuesStyle string
+
+// TeamSearchSettingsValues A complete search ranking profile. The three weights are normalized by their sum at ranking time, so they need not pre-sum to 1.
+type TeamSearchSettingsValues struct {
+	// RankHalfLifeDays Half-life in days for the exponential freshness decay applied to both created_at and updated_at. An item exactly one half-life old scores 0.5.
+	RankHalfLifeDays float64 `json:"rank_half_life_days"`
+
+	// RankWeightCreated Weight of how recently the resource was created.
+	RankWeightCreated float64 `json:"rank_weight_created"`
+
+	// RankWeightRelevance Weight of semantic relevance. Expected to be the dominant weight.
+	RankWeightRelevance float64 `json:"rank_weight_relevance"`
+
+	// RankWeightUpdated Weight of how recently the resource was updated.
+	RankWeightUpdated float64 `json:"rank_weight_updated"`
+
+	// RecencyRankingEnabled When false, results keep relevance-only ordering. When true they are re-ranked by a weighted blend of relevance and freshness.
+	RecencyRankingEnabled bool `json:"recency_ranking_enabled"`
+}
+
 // TransferOrganizationMemberWorkspaceRequest defines model for TransferOrganizationMemberWorkspaceRequest.
 type TransferOrganizationMemberWorkspaceRequest struct {
 	// Name Name of the team the workspace becomes
@@ -900,6 +1047,27 @@ type UpdateOrganizationMemberRoleRequest struct {
 type UpdateStatusRequest struct {
 	// Name New display name. Surrounding whitespace is trimmed, and what remains must be 1 to 50 characters.
 	Name string `json:"name"`
+}
+
+// UpdateTeamAISummarySettingsRequest A complete replacement AI summary profile for the team or organization. There is no partial update: every field is required, and the whole profile is stored or replaced atomically. `top_n` is at most 10 and `max_output_tokens` at most 32768 (the hard limits; a larger value is rejected with 400). `max_top_n`, `max_output_tokens_ceiling` and `available` are deliberately absent — all are computed, not settable.
+type UpdateTeamAISummarySettingsRequest struct {
+	Enabled         bool                                    `json:"enabled"`
+	MaxOutputTokens int                                     `json:"max_output_tokens"`
+	ModelProviderId *openapi_types.UUID                     `json:"model_provider_id"`
+	Style           UpdateTeamAISummarySettingsRequestStyle `json:"style"`
+	TopN            int                                     `json:"top_n"`
+}
+
+// UpdateTeamAISummarySettingsRequestStyle defines model for UpdateTeamAISummarySettingsRequest.Style.
+type UpdateTeamAISummarySettingsRequestStyle string
+
+// UpdateTeamSearchSettingsRequest A complete replacement ranking profile for the team or organization. There is no partial update: every field is required, and the whole profile is stored or replaced atomically. `rank_candidate_cap` is deliberately absent — it is instance-owned.
+type UpdateTeamSearchSettingsRequest struct {
+	RankHalfLifeDays      float64 `json:"rank_half_life_days"`
+	RankWeightCreated     float64 `json:"rank_weight_created"`
+	RankWeightRelevance   float64 `json:"rank_weight_relevance"`
+	RankWeightUpdated     float64 `json:"rank_weight_updated"`
+	RecencyRankingEnabled bool    `json:"recency_ranking_enabled"`
 }
 
 // ValidateEmbeddingProviderRequest defines model for ValidateEmbeddingProviderRequest.
@@ -1044,6 +1212,9 @@ type UpdateOrganizationMemberRoleJSONRequestBody = UpdateOrganizationMemberRoleR
 // TransferOrganizationMemberWorkspaceJSONRequestBody defines body for TransferOrganizationMemberWorkspace for application/json ContentType.
 type TransferOrganizationMemberWorkspaceJSONRequestBody = TransferOrganizationMemberWorkspaceRequest
 
+// UpdateOrganizationAISummarySettingsJSONRequestBody defines body for UpdateOrganizationAISummarySettings for application/json ContentType.
+type UpdateOrganizationAISummarySettingsJSONRequestBody = UpdateTeamAISummarySettingsRequest
+
 // UpdateOrganizationEmbeddingProviderJSONRequestBody defines body for UpdateOrganizationEmbeddingProvider for application/json ContentType.
 type UpdateOrganizationEmbeddingProviderJSONRequestBody = UpdateOrganizationEmbeddingProviderRequest
 
@@ -1064,6 +1235,9 @@ type UpdateOrganizationModelProviderJSONRequestBody = UpdateModelProviderRequest
 
 // UpdateOrganizationTeamOverridePolicyJSONRequestBody defines body for UpdateOrganizationTeamOverridePolicy for application/json ContentType.
 type UpdateOrganizationTeamOverridePolicyJSONRequestBody = OrganizationTeamOverridePolicy
+
+// UpdateOrganizationSearchSettingsJSONRequestBody defines body for UpdateOrganizationSearchSettings for application/json ContentType.
+type UpdateOrganizationSearchSettingsJSONRequestBody = UpdateTeamSearchSettingsRequest
 
 // CreateOrganizationStatusJSONRequestBody defines body for CreateOrganizationStatus for application/json ContentType.
 type CreateOrganizationStatusJSONRequestBody = CreateStatusRequest
@@ -1112,6 +1286,15 @@ type ServerInterface interface {
 	// Transfer a removed member's private workspace to the organization
 	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 	TransferOrganizationMemberWorkspace(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
+	// Reset the organization's AI summary settings
+	// (DELETE /api/v1/organizations/{organization_id}/settings/ai-summary)
+	ResetOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Get the organization's AI summary settings
+	// (GET /api/v1/organizations/{organization_id}/settings/ai-summary)
+	GetOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Replace the organization's AI summary settings
+	// (PUT /api/v1/organizations/{organization_id}/settings/ai-summary)
+	UpdateOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// Delete the organization's embedding provider
 	// (DELETE /api/v1/organizations/{organization_id}/settings/embedding-provider)
 	DeleteOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -1148,6 +1331,15 @@ type ServerInterface interface {
 	// Replace the team override policy
 	// (PUT /api/v1/organizations/{organization_id}/settings/overrides)
 	UpdateOrganizationTeamOverridePolicy(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Reset the organization's search ranking settings
+	// (DELETE /api/v1/organizations/{organization_id}/settings/search)
+	ResetOrganizationSearchSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Get the organization's search ranking settings
+	// (GET /api/v1/organizations/{organization_id}/settings/search)
+	GetOrganizationSearchSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Replace the organization's search ranking settings
+	// (PUT /api/v1/organizations/{organization_id}/settings/search)
+	UpdateOrganizationSearchSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// List the statuses an organization defines
 	// (GET /api/v1/organizations/{organization_id}/settings/statuses)
 	ListOrganizationStatuses(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params ListOrganizationStatusesParams)
@@ -1247,6 +1439,24 @@ func (_ Unimplemented) TransferOrganizationMemberWorkspace(w http.ResponseWriter
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// Reset the organization's AI summary settings
+// (DELETE /api/v1/organizations/{organization_id}/settings/ai-summary)
+func (_ Unimplemented) ResetOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get the organization's AI summary settings
+// (GET /api/v1/organizations/{organization_id}/settings/ai-summary)
+func (_ Unimplemented) GetOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Replace the organization's AI summary settings
+// (PUT /api/v1/organizations/{organization_id}/settings/ai-summary)
+func (_ Unimplemented) UpdateOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // Delete the organization's embedding provider
 // (DELETE /api/v1/organizations/{organization_id}/settings/embedding-provider)
 func (_ Unimplemented) DeleteOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
@@ -1316,6 +1526,24 @@ func (_ Unimplemented) GetOrganizationTeamOverridePolicy(w http.ResponseWriter, 
 // Replace the team override policy
 // (PUT /api/v1/organizations/{organization_id}/settings/overrides)
 func (_ Unimplemented) UpdateOrganizationTeamOverridePolicy(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Reset the organization's search ranking settings
+// (DELETE /api/v1/organizations/{organization_id}/settings/search)
+func (_ Unimplemented) ResetOrganizationSearchSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get the organization's search ranking settings
+// (GET /api/v1/organizations/{organization_id}/settings/search)
+func (_ Unimplemented) GetOrganizationSearchSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Replace the organization's search ranking settings
+// (PUT /api/v1/organizations/{organization_id}/settings/search)
+func (_ Unimplemented) UpdateOrganizationSearchSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1898,6 +2126,108 @@ func (siw *ServerInterfaceWrapper) TransferOrganizationMemberWorkspace(w http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ResetOrganizationAISummarySettings operation middleware
+func (siw *ServerInterfaceWrapper) ResetOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResetOrganizationAISummarySettings(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationAISummarySettings operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationAISummarySettings(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrganizationAISummarySettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrganizationAISummarySettings(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteOrganizationEmbeddingProvider operation middleware
 func (siw *ServerInterfaceWrapper) DeleteOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request) {
 
@@ -2315,6 +2645,108 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationTeamOverridePolicy(w http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganizationTeamOverridePolicy(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResetOrganizationSearchSettings operation middleware
+func (siw *ServerInterfaceWrapper) ResetOrganizationSearchSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResetOrganizationSearchSettings(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationSearchSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationSearchSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationSearchSettings(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrganizationSearchSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrganizationSearchSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrganizationSearchSettings(w, r, organizationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2878,6 +3310,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace", wrapper.TransferOrganizationMemberWorkspace)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/ai-summary", wrapper.ResetOrganizationAISummarySettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/ai-summary", wrapper.GetOrganizationAISummarySettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/ai-summary", wrapper.UpdateOrganizationAISummarySettings)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/embedding-provider", wrapper.DeleteOrganizationEmbeddingProvider)
 	})
 	r.Group(func(r chi.Router) {
@@ -2912,6 +3353,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/overrides", wrapper.UpdateOrganizationTeamOverridePolicy)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/search", wrapper.ResetOrganizationSearchSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/search", wrapper.GetOrganizationSearchSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/search", wrapper.UpdateOrganizationSearchSettings)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/statuses", wrapper.ListOrganizationStatuses)
@@ -3986,6 +4436,277 @@ func (response TransferOrganizationMemberWorkspace409ApplicationProblemPlusJSONR
 type TransferOrganizationMemberWorkspace500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response TransferOrganizationMemberWorkspace500ApplicationProblemPlusJSONResponse) VisitTransferOrganizationMemberWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationAISummarySettingsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type ResetOrganizationAISummarySettingsResponseObject interface {
+	VisitResetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error
+}
+
+type ResetOrganizationAISummarySettings204Response struct {
+}
+
+func (response ResetOrganizationAISummarySettings204Response) VisitResetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ResetOrganizationAISummarySettings400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationAISummarySettings400ApplicationProblemPlusJSONResponse) VisitResetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationAISummarySettings401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationAISummarySettings401ApplicationProblemPlusJSONResponse) VisitResetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationAISummarySettings403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationAISummarySettings403ApplicationProblemPlusJSONResponse) VisitResetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationAISummarySettings404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationAISummarySettings404ApplicationProblemPlusJSONResponse) VisitResetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationAISummarySettings500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationAISummarySettings500ApplicationProblemPlusJSONResponse) VisitResetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationAISummarySettingsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type GetOrganizationAISummarySettingsResponseObject interface {
+	VisitGetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationAISummarySettings200JSONResponse OrganizationAISummarySettings
+
+func (response GetOrganizationAISummarySettings200JSONResponse) VisitGetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationAISummarySettings400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationAISummarySettings400ApplicationProblemPlusJSONResponse) VisitGetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationAISummarySettings401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationAISummarySettings401ApplicationProblemPlusJSONResponse) VisitGetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationAISummarySettings403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationAISummarySettings403ApplicationProblemPlusJSONResponse) VisitGetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationAISummarySettings404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationAISummarySettings404ApplicationProblemPlusJSONResponse) VisitGetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationAISummarySettings500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationAISummarySettings500ApplicationProblemPlusJSONResponse) VisitGetOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationAISummarySettingsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *UpdateOrganizationAISummarySettingsJSONRequestBody
+}
+
+type UpdateOrganizationAISummarySettingsResponseObject interface {
+	VisitUpdateOrganizationAISummarySettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateOrganizationAISummarySettings200JSONResponse OrganizationAISummarySettings
+
+func (response UpdateOrganizationAISummarySettings200JSONResponse) VisitUpdateOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationAISummarySettings400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationAISummarySettings400ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationAISummarySettings401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationAISummarySettings401ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationAISummarySettings403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationAISummarySettings403ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationAISummarySettings404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationAISummarySettings404ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationAISummarySettings500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationAISummarySettings500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -5126,6 +5847,277 @@ func (response UpdateOrganizationTeamOverridePolicy500ApplicationProblemPlusJSON
 	return err
 }
 
+type ResetOrganizationSearchSettingsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type ResetOrganizationSearchSettingsResponseObject interface {
+	VisitResetOrganizationSearchSettingsResponse(w http.ResponseWriter) error
+}
+
+type ResetOrganizationSearchSettings204Response struct {
+}
+
+func (response ResetOrganizationSearchSettings204Response) VisitResetOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ResetOrganizationSearchSettings400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationSearchSettings400ApplicationProblemPlusJSONResponse) VisitResetOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationSearchSettings401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationSearchSettings401ApplicationProblemPlusJSONResponse) VisitResetOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationSearchSettings403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationSearchSettings403ApplicationProblemPlusJSONResponse) VisitResetOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationSearchSettings404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationSearchSettings404ApplicationProblemPlusJSONResponse) VisitResetOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResetOrganizationSearchSettings500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ResetOrganizationSearchSettings500ApplicationProblemPlusJSONResponse) VisitResetOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationSearchSettingsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type GetOrganizationSearchSettingsResponseObject interface {
+	VisitGetOrganizationSearchSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationSearchSettings200JSONResponse OrganizationSearchSettings
+
+func (response GetOrganizationSearchSettings200JSONResponse) VisitGetOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationSearchSettings400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationSearchSettings400ApplicationProblemPlusJSONResponse) VisitGetOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationSearchSettings401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationSearchSettings401ApplicationProblemPlusJSONResponse) VisitGetOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationSearchSettings403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationSearchSettings403ApplicationProblemPlusJSONResponse) VisitGetOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationSearchSettings404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationSearchSettings404ApplicationProblemPlusJSONResponse) VisitGetOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationSearchSettings500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationSearchSettings500ApplicationProblemPlusJSONResponse) VisitGetOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationSearchSettingsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *UpdateOrganizationSearchSettingsJSONRequestBody
+}
+
+type UpdateOrganizationSearchSettingsResponseObject interface {
+	VisitUpdateOrganizationSearchSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateOrganizationSearchSettings200JSONResponse OrganizationSearchSettings
+
+func (response UpdateOrganizationSearchSettings200JSONResponse) VisitUpdateOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationSearchSettings400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationSearchSettings400ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationSearchSettings401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationSearchSettings401ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationSearchSettings403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationSearchSettings403ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationSearchSettings404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationSearchSettings404ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationSearchSettings500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationSearchSettings500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationSearchSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationStatusesRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 	Params         ListOrganizationStatusesParams
@@ -6049,6 +7041,15 @@ type StrictServerInterface interface {
 	// Transfer a removed member's private workspace to the organization
 	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 	TransferOrganizationMemberWorkspace(ctx context.Context, request TransferOrganizationMemberWorkspaceRequestObject) (TransferOrganizationMemberWorkspaceResponseObject, error)
+	// Reset the organization's AI summary settings
+	// (DELETE /api/v1/organizations/{organization_id}/settings/ai-summary)
+	ResetOrganizationAISummarySettings(ctx context.Context, request ResetOrganizationAISummarySettingsRequestObject) (ResetOrganizationAISummarySettingsResponseObject, error)
+	// Get the organization's AI summary settings
+	// (GET /api/v1/organizations/{organization_id}/settings/ai-summary)
+	GetOrganizationAISummarySettings(ctx context.Context, request GetOrganizationAISummarySettingsRequestObject) (GetOrganizationAISummarySettingsResponseObject, error)
+	// Replace the organization's AI summary settings
+	// (PUT /api/v1/organizations/{organization_id}/settings/ai-summary)
+	UpdateOrganizationAISummarySettings(ctx context.Context, request UpdateOrganizationAISummarySettingsRequestObject) (UpdateOrganizationAISummarySettingsResponseObject, error)
 	// Delete the organization's embedding provider
 	// (DELETE /api/v1/organizations/{organization_id}/settings/embedding-provider)
 	DeleteOrganizationEmbeddingProvider(ctx context.Context, request DeleteOrganizationEmbeddingProviderRequestObject) (DeleteOrganizationEmbeddingProviderResponseObject, error)
@@ -6085,6 +7086,15 @@ type StrictServerInterface interface {
 	// Replace the team override policy
 	// (PUT /api/v1/organizations/{organization_id}/settings/overrides)
 	UpdateOrganizationTeamOverridePolicy(ctx context.Context, request UpdateOrganizationTeamOverridePolicyRequestObject) (UpdateOrganizationTeamOverridePolicyResponseObject, error)
+	// Reset the organization's search ranking settings
+	// (DELETE /api/v1/organizations/{organization_id}/settings/search)
+	ResetOrganizationSearchSettings(ctx context.Context, request ResetOrganizationSearchSettingsRequestObject) (ResetOrganizationSearchSettingsResponseObject, error)
+	// Get the organization's search ranking settings
+	// (GET /api/v1/organizations/{organization_id}/settings/search)
+	GetOrganizationSearchSettings(ctx context.Context, request GetOrganizationSearchSettingsRequestObject) (GetOrganizationSearchSettingsResponseObject, error)
+	// Replace the organization's search ranking settings
+	// (PUT /api/v1/organizations/{organization_id}/settings/search)
+	UpdateOrganizationSearchSettings(ctx context.Context, request UpdateOrganizationSearchSettingsRequestObject) (UpdateOrganizationSearchSettingsResponseObject, error)
 	// List the statuses an organization defines
 	// (GET /api/v1/organizations/{organization_id}/settings/statuses)
 	ListOrganizationStatuses(ctx context.Context, request ListOrganizationStatusesRequestObject) (ListOrganizationStatusesResponseObject, error)
@@ -6457,6 +7467,91 @@ func (sh *strictHandler) TransferOrganizationMemberWorkspace(w http.ResponseWrit
 	}
 }
 
+// ResetOrganizationAISummarySettings operation middleware
+func (sh *strictHandler) ResetOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request ResetOrganizationAISummarySettingsRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResetOrganizationAISummarySettings(ctx, request.(ResetOrganizationAISummarySettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResetOrganizationAISummarySettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResetOrganizationAISummarySettingsResponseObject); ok {
+		if err := validResponse.VisitResetOrganizationAISummarySettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationAISummarySettings operation middleware
+func (sh *strictHandler) GetOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request GetOrganizationAISummarySettingsRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationAISummarySettings(ctx, request.(GetOrganizationAISummarySettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationAISummarySettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationAISummarySettingsResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationAISummarySettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOrganizationAISummarySettings operation middleware
+func (sh *strictHandler) UpdateOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request UpdateOrganizationAISummarySettingsRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body UpdateOrganizationAISummarySettingsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateOrganizationAISummarySettings(ctx, request.(UpdateOrganizationAISummarySettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOrganizationAISummarySettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOrganizationAISummarySettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateOrganizationAISummarySettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteOrganizationEmbeddingProvider operation middleware
 func (sh *strictHandler) DeleteOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	var request DeleteOrganizationEmbeddingProviderRequestObject
@@ -6813,6 +7908,91 @@ func (sh *strictHandler) UpdateOrganizationTeamOverridePolicy(w http.ResponseWri
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationTeamOverridePolicyResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationTeamOverridePolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResetOrganizationSearchSettings operation middleware
+func (sh *strictHandler) ResetOrganizationSearchSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request ResetOrganizationSearchSettingsRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResetOrganizationSearchSettings(ctx, request.(ResetOrganizationSearchSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResetOrganizationSearchSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResetOrganizationSearchSettingsResponseObject); ok {
+		if err := validResponse.VisitResetOrganizationSearchSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationSearchSettings operation middleware
+func (sh *strictHandler) GetOrganizationSearchSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request GetOrganizationSearchSettingsRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationSearchSettings(ctx, request.(GetOrganizationSearchSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationSearchSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationSearchSettingsResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationSearchSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOrganizationSearchSettings operation middleware
+func (sh *strictHandler) UpdateOrganizationSearchSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request UpdateOrganizationSearchSettingsRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body UpdateOrganizationSearchSettingsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateOrganizationSearchSettings(ctx, request.(UpdateOrganizationSearchSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOrganizationSearchSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOrganizationSearchSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateOrganizationSearchSettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

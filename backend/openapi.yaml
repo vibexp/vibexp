@@ -805,6 +805,10 @@ components:
       $ref: "./schemas/organizations.yaml#/CreateOrganizationInvitationsRequest"
     CreateOrganizationInvitationsResponse:
       $ref: "./schemas/organizations.yaml#/CreateOrganizationInvitationsResponse"
+    OrganizationSearchSettings:
+      $ref: "./schemas/organizations.yaml#/OrganizationSearchSettings"
+    OrganizationAISummarySettings:
+      $ref: "./schemas/organizations.yaml#/OrganizationAISummarySettings"
     OrganizationTeamOverridePolicy:
       $ref: "./schemas/organizations.yaml#/OrganizationTeamOverridePolicy"
     OrganizationEmbeddingProvider:
@@ -1642,6 +1646,10 @@ paths:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-embedding-provider-validate"
   /api/v1/organizations/{organization_id}/settings/overrides:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-overrides"
+  /api/v1/organizations/{organization_id}/settings/search:
+    $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-search"
+  /api/v1/organizations/{organization_id}/settings/ai-summary:
+    $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-ai-summary"
   /api/v1/organizations/{organization_id}/settings/model-providers:
     $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers"
   /api/v1/organizations/{organization_id}/settings/model-providers/{provider_id}:
