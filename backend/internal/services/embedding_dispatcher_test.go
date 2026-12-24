@@ -55,6 +55,8 @@ func (p *countingProvider) Type() string    { return ProviderTypeOpenAICompatibl
 type perTeamResolver struct {
 	providers   map[string]EmbeddingProvider
 	concurrency map[string]int
+	// sharedID is the provider id of every team; empty gives each team its own.
+	sharedID string
 }
 
 func (r *perTeamResolver) ResolveActiveProvider(
@@ -64,7 +66,12 @@ func (r *perTeamResolver) ResolveActiveProvider(
 	if !ok {
 		return nil, nil
 	}
+	id := r.sharedID
+	if id == "" {
+		id = "provider-of-" + teamID
+	}
 	return &ResolvedEmbeddingProvider{
+		ID:           id,
 		Provider:     prov,
 		ChunkSize:    1000,
 		ChunkOverlap: 200,
@@ -282,6 +289,33 @@ func TestEmbeddingDispatcher_ResolveFailureLogsEntityID(t *testing.T) {
 	assert.Contains(t, out, "prompt-resolve-99", "resolve-failure log names the entity id")
 	assert.Contains(t, out, `"level":"ERROR"`)
 	assert.Equal(t, 0, svc.savedCount())
+}
+
+// An organization's provider serves many teams; its concurrency is one limit for
+// all of them, not one each (#1755).
+func TestEmbeddingDispatcher_TeamsShareTheirProvidersLimit(t *testing.T) {
+	t.Parallel()
+
+	provider := &countingProvider{delay: 2 * time.Millisecond}
+	resolver := &perTeamResolver{
+		providers:   map[string]EmbeddingProvider{"team-a": provider, "team-b": provider, "team-c": provider},
+		concurrency: map[string]int{"team-a": 1, "team-b": 1, "team-c": 1},
+		sharedID:    "organization-provider",
+	}
+	svc := newRecordingEmbeddingService(func(id string) string { return "team-" + id[:1] })
+	d := newDispatcher(resolver, svc, slog.New(slog.DiscardHandler),
+		EmbeddingRetryConfig{MaxRetries: 3, BaseBackoff: time.Millisecond})
+	defer d.Stop()
+
+	const per = 15
+	for i := 0; i < per; i++ {
+		for _, team := range []string{"a", "b", "c"} {
+			require.NoError(t, d.ProcessEvent(context.Background(), promptEvent(fmt.Sprintf("%s%d", team, i))))
+		}
+	}
+
+	waitFor(t, func() bool { return svc.savedCount() == 3*per }, "every team's entities are embedded")
+	assert.Equal(t, int32(1), provider.tracker.max.Load(), "one request in flight across all teams")
 }
 
 // dynamicConcurrencyResolver reports a concurrency that can change between

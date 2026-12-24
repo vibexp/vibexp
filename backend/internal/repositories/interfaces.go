@@ -318,12 +318,8 @@ var (
 	ErrInvalidResourceLockEvent = errors.New("invalid resource lock event")
 
 	// ErrEmbeddingProviderNotFound is returned by EmbeddingProviderRepository
-	// lookups/updates/deletes when no provider row matches the given identifier.
+	// lookups and deletes when no provider row matches the given identifier.
 	ErrEmbeddingProviderNotFound = errors.New("embedding provider not found")
-
-	// ErrDefaultEmbeddingProviderNotFound is returned by
-	// EmbeddingProviderRepository.GetDefault when the user has no default provider.
-	ErrDefaultEmbeddingProviderNotFound = errors.New("no default embedding provider found")
 
 	// ErrNoActiveEmbeddingProvider is returned by
 	// EmbeddingProviderRepository.GetActiveProvider when no embedding provider is
@@ -1342,29 +1338,39 @@ type ArtifactFilters struct {
 }
 
 // EmbeddingProviderRepository defines the interface for embedding provider data access operations
+//
+// A provider belongs to a team or to an organization (#1755). Team providers
+// are legacy and read-only, so only the organization's can be written.
 type EmbeddingProviderRepository interface {
-	Create(ctx context.Context, provider *models.EmbeddingProvider) error
+	// GetByID and List return a team's own providers, never its organization's.
 	GetByID(ctx context.Context, teamID, providerID string) (*models.EmbeddingProvider, error)
 	List(ctx context.Context, teamID string, filters EmbeddingProviderFilters) ([]models.EmbeddingProvider, int, error)
-	Update(ctx context.Context, provider *models.EmbeddingProvider) error
-	Delete(ctx context.Context, teamID, providerID string) error
-	GetDefault(ctx context.Context, teamID string) (*models.EmbeddingProvider, error)
 	// GetActiveProvider resolves the embedding provider used to generate document
-	// and query embeddings for a team. It prefers the team's default-flagged
-	// provider, then its most recently updated one. Returns
-	// ErrNoActiveEmbeddingProvider when the team has none.
+	// and query embeddings for a team: the team's own provider while it has one
+	// (its default-flagged one, then its most recently updated one), otherwise its
+	// organization's once the team has been switched to it. Returns
+	// ErrNoActiveEmbeddingProvider when neither applies.
 	GetActiveProvider(ctx context.Context, teamID string) (*models.EmbeddingProvider, error)
-	SetDefault(ctx context.Context, teamID, providerID string) error
-	UnsetAllDefaults(ctx context.Context, teamID string) error
-	Count(ctx context.Context, teamID string) (int, error)
-	// ListNames returns every provider name held by the team.
-	//
-	// Deliberately unpaginated, unlike List: its caller is the cross-team copy
-	// (#831), which resolves a name collision by picking the first free
-	// "<name> (copy N)" and therefore needs the WHOLE set. The model-provider
-	// repository carries the same method for the same reason (#830).
-	ListNames(ctx context.Context, teamID string) ([]string, error)
+	// GetForOrganization returns the organization's provider, or
+	// ErrEmbeddingProviderNotFound when it has none.
+	GetForOrganization(ctx context.Context, organizationID string) (*models.EmbeddingProvider, error)
+	// SaveForOrganization creates or replaces the organization's provider. build
+	// receives the stored provider, nil when there is none, and returns the one to
+	// store; it runs under a lock on the organization, so what it decides from the
+	// stored provider still holds when the result is written. It returns the
+	// provider that was replaced (nil on create) and the stored one. An error of
+	// build is returned as is and nothing is stored. ErrOrganizationNotFound when
+	// the organization does not exist.
+	SaveForOrganization(ctx context.Context, organizationID string, build OrganizationEmbeddingProviderBuilder,
+	) (previous, saved *models.EmbeddingProvider, err error)
+	// DeleteForOrganization deletes the organization's provider and returns it, or
+	// ErrEmbeddingProviderNotFound when it has none.
+	DeleteForOrganization(ctx context.Context, organizationID string) (*models.EmbeddingProvider, error)
 }
+
+// OrganizationEmbeddingProviderBuilder returns the provider to store in place of
+// stored, which is nil when the organization has none.
+type OrganizationEmbeddingProviderBuilder func(stored *models.EmbeddingProvider) (*models.EmbeddingProvider, error)
 
 // EmbeddingProviderFilters represents filters for embedding provider queries
 type EmbeddingProviderFilters struct {

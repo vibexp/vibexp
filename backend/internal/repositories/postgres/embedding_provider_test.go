@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/database"
-	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 )
 
@@ -336,53 +335,21 @@ const testCipherText = "vault:v1:c2VjcmV0LWNpcGhlcg=="
 // embProviderTestTime is the fixed timestamp used by the CRUD tests below.
 var embProviderTestTime = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
-// embProviderFullColumnsTest mirrors the 18-column projection (with version)
-// used by GetByID and GetActiveProvider.
+// embProviderFullColumnsTest mirrors embeddingProviderColumns, the projection of
+// every single-row read.
 var embProviderFullColumnsTest = []string{
-	"id", "user_id", "team_id", "name", "provider_type", "model", "chunk_size",
+	"id", "user_id", "team_id", "organization_id", "name", "provider_type", "model", "chunk_size",
 	"chunk_overlap", "concurrency", "batch_size", "request_timeout_seconds", "query_prefix",
 	"document_prefix", "is_default", "base_url", "api_key_encrypted", "configuration",
 	"created_at", "updated_at", "version",
 }
 
-// embProviderFullRow returns one full 20-column provider row.
+// embProviderFullRow returns one full provider row of a team.
 func embProviderFullRow() *sqlmock.Rows {
 	return sqlmock.NewRows(embProviderFullColumnsTest).
-		AddRow("prov-1", "user-1", "team-1", "Primary", "openai", "text-embedding-3-small",
+		AddRow("prov-1", "user-1", "team-1", nil, "Primary", "openai", "text-embedding-3-small",
 			1000, 200, 2, 8, 120, nil, nil, true, nil, testCipherText, "{}",
 			embProviderTestTime, embProviderTestTime, int64(3))
-}
-
-// embProviderDefaultRow returns one 19-column row (no version) as selected by GetDefault.
-func embProviderDefaultRow() *sqlmock.Rows {
-	return sqlmock.NewRows(embeddingProviderListColumns).
-		AddRow("prov-1", "user-1", "team-1", "Primary", "openai", "text-embedding-3-small",
-			1000, 200, 2, 8, 120, nil, nil, true, nil, testCipherText, "{}",
-			embProviderTestTime, embProviderTestTime)
-}
-
-// testEmbeddingProviderFixture builds the provider written by Create/Update tests.
-func testEmbeddingProviderFixture() *models.EmbeddingProvider {
-	teamID := "team-1"
-	cipher := testCipherText
-	return &models.EmbeddingProvider{
-		UserID:                "user-1",
-		TeamID:                &teamID,
-		Name:                  "Primary",
-		ProviderType:          "openai",
-		Model:                 "text-embedding-3-small",
-		ChunkSize:             1000,
-		ChunkOverlap:          200,
-		Concurrency:           2,
-		BatchSize:             8,
-		RequestTimeoutSeconds: 120,
-		IsDefault:             true,
-		APIKeyEncrypted:       &cipher,
-		Configuration:         "{}",
-		CreatedAt:             embProviderTestTime,
-		UpdatedAt:             embProviderTestTime,
-		Version:               3,
-	}
 }
 
 // providerOpScenario drives one embedding provider repository call.
@@ -391,57 +358,6 @@ type providerOpScenario struct {
 	setup   func(mock sqlmock.Sqlmock)
 	wantIs  error
 	wantSub string
-}
-
-func runProviderCreateScenario(t *testing.T, sc providerOpScenario) {
-	repo, mock, mockDB := setupEmbeddingProviderTest(t)
-	registerMockDBClose(t, mockDB)
-	sc.setup(mock)
-
-	provider := testEmbeddingProviderFixture()
-	err := repo.Create(context.Background(), provider)
-
-	assertWantRepoErr(t, err, sc.wantIs, sc.wantSub)
-	if err == nil {
-		assert.Equal(t, "prov-1", provider.ID)
-		require.NotNil(t, provider.APIKeyEncrypted)
-		assert.Equal(t, testCipherText, *provider.APIKeyEncrypted,
-			"ciphertext must round-trip verbatim — the repository performs no crypto")
-	}
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestEmbeddingProviderRepository_Create(t *testing.T) {
-	// The 18 bound args, in column order; the verbatim ciphertext is pinned at
-	// the SQL boundary via WithArgs.
-	expectInsert := func(mock sqlmock.Sqlmock) *sqlmock.ExpectedQuery {
-		return mock.ExpectQuery(`INSERT INTO embedding_providers`).
-			WithArgs("user-1", "team-1", "Primary", "openai", "text-embedding-3-small",
-				1000, 200, 2, 8, 120, nil, nil, true, nil, testCipherText, "{}",
-				embProviderTestTime, embProviderTestTime)
-	}
-
-	scenarios := []providerOpScenario{
-		{
-			name: "insert returns id and timestamps",
-			setup: func(mock sqlmock.Sqlmock) {
-				expectInsert(mock).WillReturnRows(
-					sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).
-						AddRow("prov-1", embProviderTestTime, embProviderTestTime))
-			},
-		},
-		{
-			name: "driver error is wrapped",
-			setup: func(mock sqlmock.Sqlmock) {
-				expectInsert(mock).WillReturnError(sql.ErrConnDone)
-			},
-			wantSub: "failed to create embedding provider",
-		},
-	}
-
-	for _, sc := range scenarios {
-		t.Run(sc.name, func(t *testing.T) { runProviderCreateScenario(t, sc) })
-	}
 }
 
 func runProviderGetByIDScenario(t *testing.T, sc providerOpScenario) {
@@ -493,156 +409,6 @@ func TestEmbeddingProviderRepository_GetByID(t *testing.T) {
 	}
 }
 
-func runProviderUpdateScenario(t *testing.T, sc providerOpScenario) {
-	repo, mock, mockDB := setupEmbeddingProviderTest(t)
-	registerMockDBClose(t, mockDB)
-	sc.setup(mock)
-
-	provider := testEmbeddingProviderFixture()
-	provider.ID = "prov-1"
-	err := repo.Update(context.Background(), provider)
-
-	assertWantRepoErr(t, err, sc.wantIs, sc.wantSub)
-	if err == nil {
-		assert.Equal(t, int64(4), provider.Version, "a successful update must bump the version")
-	}
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestEmbeddingProviderRepository_Update(t *testing.T) {
-	expectUpdate := func(mock sqlmock.Sqlmock) *sqlmock.ExpectedQuery {
-		return mock.ExpectQuery(`UPDATE embedding_providers SET .+ WHERE id = \$1 AND team_id = \$17 AND version = \$18`).
-			WithArgs("prov-1", "Primary", "openai", "text-embedding-3-small", 1000, 200, 2, 8, 120,
-				nil, nil, true, nil, testCipherText, "{}", embProviderTestTime, "team-1", int64(3))
-	}
-
-	scenarios := []providerOpScenario{
-		{
-			name: "version-checked update bumps the version",
-			setup: func(mock sqlmock.Sqlmock) {
-				expectUpdate(mock).WillReturnRows(
-					sqlmock.NewRows([]string{"updated_at", "version"}).AddRow(embProviderTestTime, int64(4)))
-			},
-		},
-		{
-			name: "stale version yields not-found-or-version-mismatch",
-			setup: func(mock sqlmock.Sqlmock) {
-				expectUpdate(mock).WillReturnError(sql.ErrNoRows)
-			},
-			wantSub: "embedding provider not found or version mismatch",
-		},
-		{
-			name: "driver error is wrapped",
-			setup: func(mock sqlmock.Sqlmock) {
-				expectUpdate(mock).WillReturnError(sql.ErrConnDone)
-			},
-			wantSub: "failed to update embedding provider",
-		},
-	}
-
-	for _, sc := range scenarios {
-		t.Run(sc.name, func(t *testing.T) { runProviderUpdateScenario(t, sc) })
-	}
-}
-
-func runProviderDeleteScenario(t *testing.T, sc providerOpScenario) {
-	repo, mock, mockDB := setupEmbeddingProviderTest(t)
-	registerMockDBClose(t, mockDB)
-	sc.setup(mock)
-
-	err := repo.Delete(context.Background(), "team-1", "prov-1")
-
-	assertWantRepoErr(t, err, sc.wantIs, sc.wantSub)
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestEmbeddingProviderRepository_Delete(t *testing.T) {
-	const deleteRE = `DELETE FROM embedding_providers WHERE id = \$1 AND team_id = \$2`
-
-	scenarios := []providerOpScenario{
-		{
-			name: "deletes the provider",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec(deleteRE).WithArgs("prov-1", "team-1").
-					WillReturnResult(sqlmock.NewResult(0, 1))
-			},
-		},
-		{
-			name: "zero rows affected maps to the not-found sentinel",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec(deleteRE).WithArgs("prov-1", "team-1").
-					WillReturnResult(sqlmock.NewResult(0, 0))
-			},
-			wantIs: repositories.ErrEmbeddingProviderNotFound,
-		},
-		{
-			name: "exec error is wrapped",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec(deleteRE).WithArgs("prov-1", "team-1").WillReturnError(sql.ErrConnDone)
-			},
-			wantSub: "failed to delete embedding provider",
-		},
-		{
-			name: "rows-affected error is wrapped",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec(deleteRE).WithArgs("prov-1", "team-1").
-					WillReturnResult(sqlmock.NewErrorResult(sql.ErrConnDone))
-			},
-			wantSub: "failed to get rows affected",
-		},
-	}
-
-	for _, sc := range scenarios {
-		t.Run(sc.name, func(t *testing.T) { runProviderDeleteScenario(t, sc) })
-	}
-}
-
-func runProviderGetDefaultScenario(t *testing.T, sc providerOpScenario) {
-	repo, mock, mockDB := setupEmbeddingProviderTest(t)
-	registerMockDBClose(t, mockDB)
-	sc.setup(mock)
-
-	provider, err := repo.GetDefault(context.Background(), "team-1")
-
-	assertWantRepoErr(t, err, sc.wantIs, sc.wantSub)
-	if err == nil {
-		assert.Equal(t, "prov-1", provider.ID)
-		assert.True(t, provider.IsDefault)
-	}
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestEmbeddingProviderRepository_GetDefault(t *testing.T) {
-	const getDefaultRE = `SELECT .+ FROM embedding_providers WHERE team_id = \$1 AND is_default = true LIMIT 1`
-
-	scenarios := []providerOpScenario{
-		{
-			name: "found returns the default provider",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(getDefaultRE).WithArgs("team-1").WillReturnRows(embProviderDefaultRow())
-			},
-		},
-		{
-			name: "no rows maps to the default-not-found sentinel",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(getDefaultRE).WithArgs("team-1").WillReturnError(sql.ErrNoRows)
-			},
-			wantIs: repositories.ErrDefaultEmbeddingProviderNotFound,
-		},
-		{
-			name: "driver error is wrapped, not the sentinel",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(getDefaultRE).WithArgs("team-1").WillReturnError(sql.ErrConnDone)
-			},
-			wantSub: "failed to get default embedding provider",
-		},
-	}
-
-	for _, sc := range scenarios {
-		t.Run(sc.name, func(t *testing.T) { runProviderGetDefaultScenario(t, sc) })
-	}
-}
-
 func runProviderGetActiveScenario(t *testing.T, sc providerOpScenario) {
 	repo, mock, mockDB := setupEmbeddingProviderTest(t)
 	registerMockDBClose(t, mockDB)
@@ -659,14 +425,16 @@ func runProviderGetActiveScenario(t *testing.T, sc providerOpScenario) {
 }
 
 func TestEmbeddingProviderRepository_GetActiveProvider(t *testing.T) {
-	// The ordering IS the resolution contract: default-flagged wins, then most
-	// recently updated.
-	const getActiveRE = `SELECT .+ FROM embedding_providers WHERE team_id = \$1 ` +
-		`ORDER BY is_default DESC, updated_at DESC LIMIT 1`
+	// The ordering IS the resolution contract: the team's own providers before the
+	// organization's, then default-flagged, then most recently updated.
+	const getActiveRE = `SELECT .+ FROM embedding_providers\s+WHERE team_id = \$1\s+` +
+		`OR \(id, organization_id\) = \(\s+SELECT t.organization_embedding_provider_id, t.organization_id ` +
+		`FROM teams t WHERE t.id = \$1\s+\)\s+` +
+		`ORDER BY \(team_id IS NOT NULL\) DESC, is_default DESC, updated_at DESC\s+LIMIT 1`
 
 	scenarios := []providerOpScenario{
 		{
-			name: "resolves default-first, then most recently updated",
+			name: "resolves the first row",
 			setup: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery(getActiveRE).WithArgs("team-1").WillReturnRows(embProviderFullRow())
 			},
@@ -692,134 +460,12 @@ func TestEmbeddingProviderRepository_GetActiveProvider(t *testing.T) {
 	}
 }
 
-func runProviderSetDefaultScenario(t *testing.T, sc providerOpScenario) {
-	repo, mock, mockDB := setupEmbeddingProviderTest(t)
-	registerMockDBClose(t, mockDB)
-	sc.setup(mock)
-
-	err := repo.SetDefault(context.Background(), "team-1", "prov-1")
-
-	assertWantRepoErr(t, err, sc.wantIs, sc.wantSub)
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestEmbeddingProviderRepository_SetDefault(t *testing.T) {
-	const unsetRE = `UPDATE embedding_providers SET is_default = false WHERE team_id = \$1`
-	const setRE = `UPDATE embedding_providers SET is_default = true WHERE id = \$1 AND team_id = \$2`
-
-	scenarios := []providerOpScenario{
-		{
-			name: "unset-all-then-set-one commits",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectBegin()
-				mock.ExpectExec(unsetRE).WithArgs("team-1").WillReturnResult(sqlmock.NewResult(0, 2))
-				mock.ExpectExec(setRE).WithArgs("prov-1", "team-1").WillReturnResult(sqlmock.NewResult(0, 1))
-				mock.ExpectCommit()
-			},
-		},
-		{
-			name: "missing target rolls back with the not-found sentinel",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectBegin()
-				mock.ExpectExec(unsetRE).WithArgs("team-1").WillReturnResult(sqlmock.NewResult(0, 2))
-				mock.ExpectExec(setRE).WithArgs("prov-1", "team-1").WillReturnResult(sqlmock.NewResult(0, 0))
-				mock.ExpectRollback()
-			},
-			wantIs: repositories.ErrEmbeddingProviderNotFound,
-		},
-		{
-			name: "first-step error rolls back",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectBegin()
-				mock.ExpectExec(unsetRE).WithArgs("team-1").WillReturnError(sql.ErrConnDone)
-				mock.ExpectRollback()
-			},
-			wantSub: "failed to unset default providers",
-		},
-		{
-			name: "begin error is wrapped",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectBegin().WillReturnError(sql.ErrConnDone)
-			},
-			wantSub: "failed to begin transaction",
-		},
-	}
-
-	for _, sc := range scenarios {
-		t.Run(sc.name, func(t *testing.T) { runProviderSetDefaultScenario(t, sc) })
-	}
-}
-
-func runProviderUnsetAllScenario(t *testing.T, sc providerOpScenario) {
-	repo, mock, mockDB := setupEmbeddingProviderTest(t)
-	registerMockDBClose(t, mockDB)
-	sc.setup(mock)
-
-	err := repo.UnsetAllDefaults(context.Background(), "team-1")
-
-	assertWantRepoErr(t, err, sc.wantIs, sc.wantSub)
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestEmbeddingProviderRepository_UnsetAllDefaults(t *testing.T) {
-	const unsetRE = `UPDATE embedding_providers SET is_default = false WHERE team_id = \$1`
-
-	scenarios := []providerOpScenario{
-		{
-			name: "unsets every default for the team",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec(unsetRE).WithArgs("team-1").WillReturnResult(sqlmock.NewResult(0, 3))
-			},
-		},
-		{
-			name: "exec error is wrapped",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectExec(unsetRE).WithArgs("team-1").WillReturnError(sql.ErrConnDone)
-			},
-			wantSub: "failed to unset all default providers",
-		},
-	}
-
-	for _, sc := range scenarios {
-		t.Run(sc.name, func(t *testing.T) { runProviderUnsetAllScenario(t, sc) })
-	}
-}
-
-func runProviderCountScenario(t *testing.T, sc providerOpScenario) {
-	repo, mock, mockDB := setupEmbeddingProviderTest(t)
-	registerMockDBClose(t, mockDB)
-	sc.setup(mock)
-
-	count, err := repo.Count(context.Background(), "team-1")
-
-	assertWantRepoErr(t, err, sc.wantIs, sc.wantSub)
-	if err == nil {
-		assert.Equal(t, 4, count)
-	}
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
-func TestEmbeddingProviderRepository_Count(t *testing.T) {
-	const countRE = `SELECT COUNT\(\*\) FROM embedding_providers WHERE team_id = \$1`
-
-	scenarios := []providerOpScenario{
-		{
-			name: "counts the team's providers",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(countRE).WithArgs("team-1").
-					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(4))
-			},
-		},
-		{
-			name: "query error is wrapped",
-			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(countRE).WithArgs("team-1").WillReturnError(sql.ErrConnDone)
-			},
-			wantSub: "failed to count embedding providers",
-		},
-	}
-
-	for _, sc := range scenarios {
-		t.Run(sc.name, func(t *testing.T) { runProviderCountScenario(t, sc) })
+// A type missing from the statement would switch a team that still has content,
+// and hide that content from its search.
+func TestSwitchTeamsWithoutContentSQL_CoversEveryEmbeddedType(t *testing.T) {
+	for _, entityType := range coverageEntityTypes {
+		q := backfillQueries[entityType]
+		assert.Contains(t, switchTeamsWithoutContentSQL,
+			"EXISTS (SELECT 1 FROM "+q.from+" WHERE "+q.teamCol+" = teams.id)", entityType)
 	}
 }

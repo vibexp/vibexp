@@ -45,6 +45,16 @@ func TestCompleteBodyProblem(t *testing.T) {
 		assert.Equal(t, "missing required field(s): a", completeBodyProblem(fields, nullable))
 	})
 
+	t.Run("an optional field may be left out or named", func(t *testing.T) {
+		optional := completeBody{required: []string{"a"}, optional: []string{"key"}}
+		fields := map[string]json.RawMessage{"a": []byte(`1`)}
+		assert.Empty(t, completeBodyProblem(fields, optional))
+		fields["key"] = []byte(`"x"`)
+		assert.Empty(t, completeBodyProblem(fields, optional))
+		fields["other"] = []byte(`1`)
+		assert.Equal(t, "unknown field(s): other", completeBodyProblem(fields, optional))
+	})
+
 	t.Run("a nullable field must still be named", func(t *testing.T) {
 		nullable := completeBody{required: []string{"a", "b"}, nullable: []string{"b"}}
 		fields := map[string]json.RawMessage{"a": []byte(`1`)}

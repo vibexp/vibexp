@@ -67,58 +67,6 @@ func TestCreateAPIKeyRequest(t *testing.T) {
 	}
 }
 
-//nolint:gocyclo // Test function requires validation of multiple embedding provider request scenarios
-func TestCreateEmbeddingProviderRequest(t *testing.T) {
-	req := CreateEmbeddingProviderRequest()
-	if req.Name != "Test Embedding Provider" {
-		t.Errorf("Expected Name 'Test Embedding Provider', got %s", req.Name)
-	}
-	if req.ProviderType != "openai" {
-		t.Errorf("Expected ProviderType 'openai', got %s", req.ProviderType)
-	}
-	if req.IsDefault == nil || *req.IsDefault != false {
-		t.Error("Expected IsDefault to be false")
-	}
-
-	// Test with overrides
-	customName := "Custom Provider"
-	customType := "anthropic"
-	isDefault := true
-	baseURL := "https://api.anthropic.com"
-	apiKey := "test-api-key"
-	config := map[string]interface{}{
-		"model": "claude-3",
-	}
-
-	req = CreateEmbeddingProviderRequest(
-		WithEmbeddingProviderName(customName),
-		WithEmbeddingProviderType(customType),
-		WithEmbeddingProviderDefault(isDefault),
-		WithEmbeddingProviderBaseURL(baseURL),
-		WithEmbeddingProviderAPIKey(apiKey),
-		WithEmbeddingProviderConfiguration(config),
-	)
-
-	if req.Name != customName {
-		t.Errorf("Expected Name '%s', got %s", customName, req.Name)
-	}
-	if req.ProviderType != customType {
-		t.Errorf("Expected ProviderType '%s', got %s", customType, req.ProviderType)
-	}
-	if req.IsDefault == nil || *req.IsDefault != isDefault {
-		t.Errorf("Expected IsDefault %v, got %v", isDefault, req.IsDefault)
-	}
-	if req.BaseURL == nil || *req.BaseURL != baseURL {
-		t.Errorf("Expected BaseURL '%s', got %v", baseURL, req.BaseURL)
-	}
-	if req.APIKey == nil || *req.APIKey != apiKey {
-		t.Errorf("Expected APIKey '%s', got %v", apiKey, req.APIKey)
-	}
-	if req.Configuration == nil {
-		t.Error("Expected Configuration to not be nil")
-	}
-}
-
 func TestRenderPromptRequest(t *testing.T) {
 	req := RenderPromptRequest()
 	if req.Placeholders == nil {
@@ -146,43 +94,5 @@ func TestRenderPromptRequest(t *testing.T) {
 	}
 	if req.Placeholders["test"] != "test value" {
 		t.Error("Expected test placeholder to be set")
-	}
-}
-
-func TestValidateEmbeddingProviderRequest(t *testing.T) {
-	req := ValidateEmbeddingProviderRequest()
-	if req.ProviderType != "openai" {
-		t.Errorf("Expected ProviderType 'openai', got %s", req.ProviderType)
-	}
-	if req.BaseURL != "https://api.openai.com/v1" {
-		t.Errorf("Expected BaseURL 'https://api.openai.com/v1', got %s", req.BaseURL)
-	}
-
-	// Test with overrides
-	customType := "anthropic"
-	customURL := "https://api.anthropic.com/v1"
-	apiKey := "test-key"
-	config := map[string]interface{}{
-		"model": "claude-3",
-	}
-
-	req = ValidateEmbeddingProviderRequest(
-		WithValidateProviderType(customType),
-		WithValidateBaseURL(customURL),
-		WithValidateAPIKey(apiKey),
-		WithValidateConfiguration(config),
-	)
-
-	if req.ProviderType != customType {
-		t.Errorf("Expected ProviderType '%s', got %s", customType, req.ProviderType)
-	}
-	if req.BaseURL != customURL {
-		t.Errorf("Expected BaseURL '%s', got %s", customURL, req.BaseURL)
-	}
-	if req.APIKey == nil || *req.APIKey != apiKey {
-		t.Errorf("Expected APIKey '%s', got %v", apiKey, req.APIKey)
-	}
-	if req.Configuration == nil {
-		t.Error("Expected Configuration to not be nil")
 	}
 }

@@ -19,20 +19,6 @@ import (
 // the endpoints sat behind team-membership validation only — and every user has
 // a personal team, so that was effectively any authenticated user.
 
-// deniedEmbeddingService builds an embedding service whose authz refuses
-// everything, standing in for a plain team member.
-func deniedEmbeddingService(t *testing.T) *EmbeddingProviderService {
-	t.Helper()
-	enc, err := NewEncryptionService(testEncryptionKey)
-	require.NoError(t, err)
-	// The repo mock is deliberately given no expectations: a denied call must
-	// not reach it, and mockery fails the test if it does.
-	return NewEmbeddingProviderService(
-		mocks.NewMockEmbeddingProviderRepository(t), enc,
-		localDevProviderConfig(), denyingProviderAuthz{}, nil, nil,
-	)
-}
-
 func deniedModelService(t *testing.T) *ModelProviderService {
 	t.Helper()
 	enc, err := NewEncryptionService(testEncryptionKey)
@@ -41,47 +27,6 @@ func deniedModelService(t *testing.T) *ModelProviderService {
 		mocks.NewMockModelProviderRepository(t), enc,
 		localDevProviderConfig(), denyingProviderAuthz{}, stubOverrides(true), &recordingAuditService{},
 	)
-}
-
-func TestEmbeddingProviderMutations_DeniedForMember(t *testing.T) {
-	ctx := context.Background()
-
-	t.Run("create", func(t *testing.T) {
-		_, err := deniedEmbeddingService(t).CreateEmbeddingProvider(
-			ctx, testProviderTeamID, testProviderUserID,
-			models.CreateEmbeddingProviderRequest{Name: "n", ProviderType: ProviderTypeOpenAICompatible},
-		)
-		assert.True(t, errors.Is(err, ErrPermissionDenied), "got: %v", err)
-	})
-
-	t.Run("update", func(t *testing.T) {
-		_, err := deniedEmbeddingService(t).UpdateEmbeddingProvider(
-			ctx, testProviderTeamID, testProviderUserID, "provider-1",
-			models.UpdateEmbeddingProviderRequest{},
-		)
-		assert.True(t, errors.Is(err, ErrPermissionDenied), "got: %v", err)
-	})
-
-	t.Run("delete", func(t *testing.T) {
-		err := deniedEmbeddingService(t).DeleteEmbeddingProvider(
-			ctx, testProviderTeamID, testProviderUserID, "provider-1",
-		)
-		assert.True(t, errors.Is(err, ErrPermissionDenied), "got: %v", err)
-	})
-
-	t.Run("validate", func(t *testing.T) {
-		// /validate persists nothing but makes the server fetch a caller-supplied
-		// URL, which is the SSRF primitive — so it is gated like a mutation.
-		_, err := deniedEmbeddingService(t).ValidateEmbeddingProvider(
-			ctx, testProviderTeamID, testProviderUserID,
-			models.ValidateEmbeddingProviderRequest{
-				ProviderType: ProviderTypeOpenAICompatible,
-				BaseURL:      "https://api.openai.com/v1",
-				Model:        "m",
-			},
-		)
-		assert.True(t, errors.Is(err, ErrPermissionDenied), "got: %v", err)
-	})
 }
 
 func TestModelProviderMutations_DeniedForMember(t *testing.T) {
@@ -132,12 +77,9 @@ func TestProviderService_NilAuthzFailsClosed(t *testing.T) {
 	require.NoError(t, err)
 
 	eps := NewEmbeddingProviderService(
-		mocks.NewMockEmbeddingProviderRepository(t), enc, localDevProviderConfig(), nil, nil, nil,
+		mocks.NewMockEmbeddingProviderRepository(t), enc, localDevProviderConfig(), nil, nil,
 	)
-	_, embErr := eps.CreateEmbeddingProvider(
-		context.Background(), testProviderTeamID, testProviderUserID,
-		models.CreateEmbeddingProviderRequest{Name: "n", ProviderType: ProviderTypeOpenAICompatible},
-	)
+	embErr := eps.RefuseTeamWrite(context.Background(), testProviderUserID, testProviderTeamID)
 	assert.True(t, errors.Is(embErr, ErrPermissionDenied), "got: %v", embErr)
 
 	mps := NewModelProviderService(
@@ -176,7 +118,7 @@ func TestResolveActiveProvider_StoredProviderIsGuarded(t *testing.T) {
 	svc := NewEmbeddingProviderService(
 		repo, enc,
 		&config.Config{Frontend: config.FrontendConfig{BaseURL: "https://app.example.com"}},
-		permissiveProviderAuthz{}, nil, nil,
+		permissiveProviderAuthz{}, nil,
 	)
 
 	resolved, err := svc.ResolveActiveProvider(context.Background(), testProviderTeamID)

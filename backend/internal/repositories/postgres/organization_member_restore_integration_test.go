@@ -162,8 +162,12 @@ func TestIntegrationOrganizationTransfer_ConvertsTheWorkspaceInPlace(t *testing.
 	assert.ErrorIs(t, err, repositories.ErrOrganizationWorkspaceTransferred)
 
 	// Restoring now gives them a new, empty workspace.
+	provider := seedOrganizationEmbeddingProvider(t, stored.OrganizationID)
 	restored, err := f.restore(t)
 	require.NoError(t, err)
+	active, err := NewEmbeddingProviderRepository(integrationDB).GetActiveProvider(ctx, restored.WorkspaceID)
+	require.NoError(t, err)
+	assert.Equal(t, provider.ID, active.ID, "it starts on the organization's embedding provider")
 	assert.True(t, restored.WorkspaceCreated)
 	assert.NotEqual(t, f.workspace, restored.WorkspaceID)
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM team_members WHERE team_id = $1 AND user_id = $2`,

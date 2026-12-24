@@ -305,98 +305,24 @@ type CreateTypeParams struct {
 	Name         string
 }
 
-// EmbeddingProviderServiceInterface defines the interface for embedding provider operations
+// EmbeddingProviderServiceInterface reads team embedding providers and resolves
+// the provider a team embeds with. Team providers are legacy and read-only
+// (#1755); OrganizationEmbeddingProviderServiceInterface manages the
+// organization's.
 type EmbeddingProviderServiceInterface interface {
-	CreateEmbeddingProvider(ctx context.Context, teamID, userID string, req models.CreateEmbeddingProviderRequest,
-	) (*models.EmbeddingProvider, error)
 	GetEmbeddingProvidersByTeamID(ctx context.Context, teamID string,
 	) ([]models.EmbeddingProviderResponse, error)
 	GetEmbeddingProvider(ctx context.Context, teamID, providerID string,
 	) (*models.EmbeddingProviderResponse, error)
-	UpdateEmbeddingProvider(ctx context.Context, teamID, userID, providerID string,
-		req models.UpdateEmbeddingProviderRequest) (*models.EmbeddingProvider, error)
-	DeleteEmbeddingProvider(ctx context.Context, teamID, userID, providerID string) error
-	GetDefaultEmbeddingProvider(ctx context.Context, teamID string) (*models.EmbeddingProvider, error)
-	// ValidateEmbeddingProvider probes a caller-supplied base_url, so it takes
-	// teamID/userID: it is authorized like a mutation and SSRF-guarded (#464).
-	ValidateEmbeddingProvider(ctx context.Context, teamID, userID string,
-		req models.ValidateEmbeddingProviderRequest,
-	) (*models.ValidateEmbeddingProviderResponse, error)
-	// ResolveActiveProvider resolves a team's embedding provider used by the
-	// embedding pipeline (document + query embedding). Returns (nil, nil) when the
-	// team has none configured so embedding silently no-ops. See
+	// RefuseTeamWrite answers a team embedding provider write, and never returns
+	// nil: ErrPermissionDenied for a caller who may not manage the team's
+	// providers, otherwise an *EmbeddingProviderOrganizationOnlyError.
+	RefuseTeamWrite(ctx context.Context, userID, teamID string) error
+	// ResolveActiveProvider resolves the embedding provider the pipeline uses for a
+	// team (document + query embedding). Returns (nil, nil) when neither the team
+	// nor its organization has one, so embedding silently no-ops. See
 	// ActiveEmbeddingProviderResolver.
 	ResolveActiveProvider(ctx context.Context, teamID string) (*ResolvedEmbeddingProvider, error)
-	// CopyFromTeam copies one provider out of another team into this one (#831,
-	// epic #827), moving the stored API key as ciphertext and never decrypting
-	// it. Authorized with authz.TeamUpdate on BOTH teams, destination first.
-	//
-	// The copy is always written non-default, which is NOT the same as inert —
-	// see CopyEmbeddingProviderActivation for the verdict it returns.
-	CopyFromTeam(ctx context.Context, params CopyEmbeddingProviderParams,
-	) (*CopyEmbeddingProviderResult, error)
-}
-
-// CopyEmbeddingProviderParams is the input to
-// EmbeddingProviderServiceInterface.CopyFromTeam (#831, epic #827).
-//
-// TeamID is the DESTINATION — the team named in the URL — and SourceTeamID the
-// team the provider is read from. Every pointer field is an optional override of
-// the source row's value; nil means "copy the source's".
-type CopyEmbeddingProviderParams struct {
-	TeamID           string
-	SourceTeamID     string
-	SourceProviderID string
-	UserID           string
-
-	Name                  *string
-	ProviderType          *string
-	Model                 *string
-	BaseURL               *string
-	ChunkSize             *int
-	ChunkOverlap          *int
-	Concurrency           *int
-	BatchSize             *int
-	RequestTimeoutSeconds *int
-	QueryPrefix           *string
-	DocumentPrefix        *string
-	Configuration         *map[string]interface{}
-}
-
-// CopyEmbeddingProviderActivation reports what a copy did to the destination
-// team's search (#831).
-//
-// A copy is always written is_default = false, but the active provider is
-// resolved as "the default-flagged one, else the most recently updated one"
-// (EmbeddingProviderRepository.GetActiveProvider), so a non-default copy becomes
-// active the moment the destination team has no default set. Mixing embedding
-// models across one vector index raises no error — it just degrades search — so
-// this verdict is the only signal that anything happened.
-type CopyEmbeddingProviderActivation struct {
-	// BecomesActive is true when the copy is now the provider the embedding
-	// pipeline will use for this team.
-	BecomesActive bool
-	// DisplacedModel is the model that was active before the copy, when the copy
-	// displaced it. Nil when the copy did not become active, or the team had no
-	// provider at all. It may equal the copy's own model.
-	DisplacedModel *string
-	// DisplacedEmbeddedResources is how many of the team's resources hold an
-	// embedding under DisplacedModel — the vectors that stop matching new queries
-	// until the team re-embeds.
-	DisplacedEmbeddedResources int64
-	// ModelChanged reports whether the copy actually moved the team to a
-	// different embedding model. It is what decides whether a re-embed must WIPE
-	// the stored vectors (incomparable) or merely fill gaps, and is deliberately
-	// not part of the API payload: the caller reads the two fields it is derived
-	// from.
-	ModelChanged bool
-}
-
-// CopyEmbeddingProviderResult is what CopyFromTeam returns: the row it created
-// plus the activation verdict.
-type CopyEmbeddingProviderResult struct {
-	Provider   *models.EmbeddingProvider
-	Activation CopyEmbeddingProviderActivation
 }
 
 // ModelProviderServiceInterface defines the interface for model provider

@@ -8,14 +8,14 @@ import { ApiRecorder } from '../helpers/apiRecorder'
  * Cross-team settings copy, end to end (issue #838, the ship gate for epic
  * #827). One owner, two teams, every copy surface the epic added:
  *
- *   a model provider, an embedding provider and a custom artifact type
- *   configured in team A (#830/#831/#829)
+ *   a model provider and a custom artifact type configured in team A
+ *   (#830/#829; embedding providers belong to the organization since #1755)
  *     -> each copied into team B through the settings-page dialogs
- *        (#833/#834/#835), with the credential moving server-side
+ *        (#833/#835), with the credential moving server-side
  *     -> the destination reports `has_api_key: true` while the key value itself
  *        never appears in any response the run observed
  *     -> a type slug team B already owns comes back SKIPPED, not failed
- *     -> Settings › Audit lists all three, attributed to the actor and the
+ *     -> Settings › Audit lists both, attributed to the actor and the
  *        source team (#832/#836)
  *     -> and a plain member of team B is offered no copy action at all.
  *
@@ -31,12 +31,8 @@ import { ApiRecorder } from '../helpers/apiRecorder'
  *
  * ## How this stays deterministic
  *
- * Nothing waits on wall-clock time and nothing is conditional. The destination
- * team starts empty, so the embedding copy's activation verdict
- * (`becomes_active`, computed server-side from "the default one, else the most
- * recently updated one") is necessarily true and its dialog necessarily
- * appears — it is asserted, not probed. The type collision is seeded before the
- * copy rather than discovered. Scaffolding (teams, providers, types, the
+ * Nothing waits on wall-clock time and nothing is conditional. The type
+ * collision is seeded before the copy rather than discovered. Scaffolding (teams, providers, types, the
  * invitation) goes through the API because it is not what is under test; every
  * copy is driven through the UI because the dialogs are.
  */
@@ -48,7 +44,6 @@ const OWNER_NAME = 'Copy Owner'
 const MEMBER_NAME = 'Copy Member'
 
 const MODEL_PROVIDER_MODEL = 'gpt-4o-mini'
-const EMBEDDING_PROVIDER_MODEL = 'text-embedding-3-small'
 
 /**
  * The one string that must never be serialized. Distinctive on purpose: the
@@ -71,7 +66,6 @@ const SOURCE_API_KEY = `sk-e2e-must-not-leak-${worker}-${stamp}`
 let SOURCE_TEAM_NAME: string
 let DEST_TEAM_NAME: string
 let MODEL_PROVIDER_NAME: string
-let EMBEDDING_PROVIDER_NAME: string
 /** Present in BOTH teams before the copy runs — this is the skip under test. */
 let SHARED_TYPE_SLUG: string
 let SHARED_TYPE_NAME: string
@@ -90,7 +84,6 @@ let memberPage: Page
 let sourceTeamId: string
 let destTeamId: string
 let sourceModelProviderId: string
-let sourceEmbeddingProviderId: string
 
 /**
  * Every `/api/v1/` response body the run has seen, from both halves of the
@@ -126,11 +119,11 @@ interface ProviderRow {
   is_default: boolean
 }
 
-/** The destination team's providers, as the API reports them. */
-async function destProviders(kind: 'model' | 'embedding') {
+/** The destination team's model providers, as the API reports them. */
+async function destProviders() {
   return (await getJson(
     ownerPage,
-    `/api/v1/${destTeamId}/${kind}-providers`
+    `/api/v1/${destTeamId}/model-providers`
   )) as ProviderRow[]
 }
 
@@ -166,7 +159,6 @@ test.describe.serial('Cross-team settings copy journey', () => {
     SOURCE_TEAM_NAME = `Copy Source Team ${run}`
     DEST_TEAM_NAME = `Copy Destination Team ${run}`
     MODEL_PROVIDER_NAME = `Copy Model Provider ${run}`
-    EMBEDDING_PROVIDER_NAME = `Copy Embedding Provider ${run}`
     SHARED_TYPE_SLUG = `shared-type-${run}`
     SHARED_TYPE_NAME = `Shared Type ${run}`
     SOURCE_ONLY_TYPE_SLUG = `source-only-type-${run}`
@@ -218,20 +210,6 @@ test.describe.serial('Cross-team settings copy journey', () => {
     sourceModelProviderId = modelProvider.id as string
     expect(sourceModelProviderId).toBeTruthy()
 
-    const embeddingProvider = await postJson(
-      ownerPage,
-      `/api/v1/${sourceTeamId}/embedding-providers`,
-      {
-        name: EMBEDDING_PROVIDER_NAME,
-        provider_type: 'openai',
-        model: EMBEDDING_PROVIDER_MODEL,
-        base_url: 'https://api.openai.com/v1',
-        api_key: SOURCE_API_KEY,
-      }
-    )
-    sourceEmbeddingProviderId = embeddingProvider.id as string
-    expect(sourceEmbeddingProviderId).toBeTruthy()
-
     for (const type of [
       { slug: SHARED_TYPE_SLUG, name: SHARED_TYPE_NAME },
       { slug: SOURCE_ONLY_TYPE_SLUG, name: SOURCE_ONLY_TYPE_NAME },
@@ -253,8 +231,7 @@ test.describe.serial('Cross-team settings copy journey', () => {
     // The destination starts with no providers at all — asserted rather than
     // assumed, because "the copy landed" and "it was already there" are
     // indistinguishable afterwards.
-    expect(await destProviders('model')).toHaveLength(0)
-    expect(await destProviders('embedding')).toHaveLength(0)
+    expect(await destProviders()).toHaveLength(0)
 
     // --- A plain member of the destination team, for the permission check.
     const memberEmail = uniqueEmail('e2e_copy_member')
@@ -347,52 +324,9 @@ test.describe.serial('Cross-team settings copy journey', () => {
 
     // The credential travelled: the destination reports it holds one, and the
     // copy landed non-default (#827 decision 6) rather than displacing anything.
-    const copied = await destProviders('model')
+    const copied = await destProviders()
     expect(copied).toHaveLength(1)
     expect(copied[0].id).not.toBe(sourceModelProviderId)
-    expect(copied[0].has_api_key).toBe(true)
-    expect(copied[0].is_default).toBe(false)
-  })
-
-  test('the owner copies an embedding provider and is warned it became active', async () => {
-    await openDestSettings(
-      ownerPage,
-      'embedding-providers',
-      'Embedding Providers'
-    )
-
-    await ownerPage.getByTestId('copy-embedding-provider-button').click()
-    await chooseSourceTeam(ownerPage)
-
-    const sourceProvider = ownerPage.getByTestId('copy-source-provider')
-    await expect(sourceProvider).toHaveCount(1, { timeout: UI_TIMEOUT })
-    await sourceProvider.check()
-    await ownerPage.getByTestId('confirm-copy-from-team-button').click()
-
-    await expect(ownerPage.getByTestId('copy-api-key-field')).toHaveValue(
-      `Will be copied from ${SOURCE_TEAM_NAME}`,
-      { timeout: UI_TIMEOUT }
-    )
-    await ownerPage.getByRole('button', { name: 'Copy provider' }).click()
-
-    // The destination had no embedding provider, so the copy is necessarily the
-    // team's active one — `becomes_active` is the server's verdict and the
-    // dialog is unconditional on it. Declining leaves the copy in place; the
-    // re-embed is the remedy on offer, not part of the copy.
-    const activation = ownerPage.getByRole('alertdialog')
-    await expect(activation).toBeVisible({ timeout: UI_TIMEOUT })
-    await expect(activation).toContainText(
-      `Re-embed ${DEST_TEAM_NAME}'s resources?`
-    )
-    await activation.getByRole('button', { name: 'Not now' }).click()
-
-    await expect(
-      ownerPage.getByText(EMBEDDING_PROVIDER_NAME, { exact: true })
-    ).toBeVisible({ timeout: UI_TIMEOUT })
-
-    const copied = await destProviders('embedding')
-    expect(copied).toHaveLength(1)
-    expect(copied[0].id).not.toBe(sourceEmbeddingProviderId)
     expect(copied[0].has_api_key).toBe(true)
     expect(copied[0].is_default).toBe(false)
   })
@@ -485,23 +419,19 @@ test.describe.serial('Cross-team settings copy journey', () => {
     await openDestSettings(ownerPage, 'audit', 'Audit')
 
     const rows = ownerPage.getByTestId('settings-audit-row')
-    await expect(rows).toHaveCount(3, { timeout: UI_TIMEOUT })
+    await expect(rows).toHaveCount(2, { timeout: UI_TIMEOUT })
 
     // Every entry names who did it and where it came from.
-    for (const surface of [
-      'Model provider',
-      'Embedding provider',
-      'Artifact types',
-    ]) {
+    for (const surface of ['Model provider', 'Artifact types']) {
       const row = rows.filter({ hasText: surface })
       await expect(row).toHaveCount(1)
       await expect(row).toContainText(OWNER_NAME)
       await expect(row).toContainText(`from ${SOURCE_TEAM_NAME}`)
     }
 
-    // The two provider copies carried a credential and say so; the types copy
-    // did not, so the badge is what distinguishes them.
-    await expect(ownerPage.getByTestId('carried-credential')).toHaveCount(2)
+    // The provider copy carried a credential and says so; the types copy did
+    // not, so the badge is what distinguishes them.
+    await expect(ownerPage.getByTestId('carried-credential')).toHaveCount(1)
     await expect(rows.filter({ hasText: 'Model provider' })).toContainText(
       MODEL_PROVIDER_NAME
     )
@@ -523,21 +453,6 @@ test.describe.serial('Cross-team settings copy journey', () => {
     ).toHaveCount(0)
     await expect(
       memberPage.getByTestId('copy-model-provider-button-empty')
-    ).toHaveCount(0)
-
-    await openDestSettings(
-      memberPage,
-      'embedding-providers',
-      'Embedding Providers'
-    )
-    await expect(
-      memberPage.getByRole('button', { name: /add provider/i }).first()
-    ).toBeVisible()
-    await expect(
-      memberPage.getByTestId('copy-embedding-provider-button')
-    ).toHaveCount(0)
-    await expect(
-      memberPage.getByTestId('copy-embedding-provider-button-empty')
     ).toHaveCount(0)
   })
 })

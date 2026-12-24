@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
@@ -591,70 +590,6 @@ func TestEmbeddingProviderGetCoverage_ServiceError(t *testing.T) {
 	srv.ServeHTTP(rr, req)
 
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
-	specconformance.AssertConformsToSpec(t, req, rr)
-}
-
-// TestEmbeddingProviderUpdateCoverage_ServiceError tests update with service error
-func TestEmbeddingProviderUpdateCoverage_ServiceError(t *testing.T) {
-	container := newCoverageTestContainer(t)
-	srv := newCoverageEmbeddingProviderServer(container)
-
-	providerID := "550e8400-e29b-41d4-a716-446655440000"
-
-	container.embeddingProviderService.
-		On("GetEmbeddingProvider", mock.Anything, coverageEmbeddingTeamID, providerID).
-		Return(nil, errors.New("database connection failed")).Maybe()
-	container.embeddingProviderService.
-		On("UpdateEmbeddingProvider", mock.Anything, coverageEmbeddingTeamID, mock.Anything, providerID, mock.Anything).
-		Return(nil, errors.New("database connection failed")).Maybe()
-
-	body := map[string]interface{}{"name": "Updated Provider"}
-
-	req := makeCoverageAuthRequest(
-		"PUT", "/api/v1/"+coverageEmbeddingTeamID+"/embedding-providers/"+providerID, body)
-	rr := httptest.NewRecorder()
-
-	srv.ServeHTTP(rr, req)
-
-	assert.Equal(t, http.StatusInternalServerError, rr.Code)
-	specconformance.AssertConformsToSpec(t, req, rr)
-}
-
-// TestEmbeddingProviderUpdateCoverage_SuccessWithValidData tests successful update
-func TestEmbeddingProviderUpdateCoverage_SuccessWithValidData(t *testing.T) {
-	container := newCoverageTestContainer(t)
-	srv := newCoverageEmbeddingProviderServer(container)
-
-	providerID := "550e8400-e29b-41d4-a716-446655440000"
-
-	expectedProvider := &models.EmbeddingProvider{
-		ID:                    providerID,
-		UserID:                "user-123",
-		Name:                  "Updated Provider",
-		ProviderType:          "openai",
-		BatchSize:             32,
-		RequestTimeoutSeconds: 30,
-		IsDefault:             false,
-		CreatedAt:             time.Now(),
-		UpdatedAt:             time.Now(),
-	}
-
-	container.embeddingProviderService.
-		On("GetEmbeddingProvider", mock.Anything, coverageEmbeddingTeamID, providerID).
-		Return(&models.EmbeddingProviderResponse{EmbeddingProvider: *expectedProvider}, nil).Maybe()
-	container.embeddingProviderService.
-		On("UpdateEmbeddingProvider", mock.Anything, coverageEmbeddingTeamID, mock.Anything, providerID, mock.Anything).
-		Return(expectedProvider, nil).Maybe()
-
-	body := map[string]interface{}{"name": "Updated Provider"}
-
-	req := makeCoverageAuthRequest(
-		"PUT", "/api/v1/"+coverageEmbeddingTeamID+"/embedding-providers/"+providerID, body)
-	rr := httptest.NewRecorder()
-
-	srv.ServeHTTP(rr, req)
-
-	assert.Equal(t, http.StatusOK, rr.Code)
 	specconformance.AssertConformsToSpec(t, req, rr)
 }
 

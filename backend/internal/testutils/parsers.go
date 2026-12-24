@@ -150,46 +150,6 @@ func ParseCreateAPIKeyResponse(t TestingT, response *httptest.ResponseRecorder) 
 	return &createResp
 }
 
-// ParseEmbeddingProviderResponse parses an embedding provider response
-func ParseEmbeddingProviderResponse(t TestingT, response *httptest.ResponseRecorder) *models.EmbeddingProviderResponse {
-	if !validateTestingParams(t, response) {
-		return nil
-	}
-	t.Helper()
-
-	var provider models.EmbeddingProviderResponse
-	ParseHTTPJSONResponse(t, response, &provider)
-	return &provider
-}
-
-// ParseEmbeddingProviderListResponse parses an embedding provider list response
-func ParseEmbeddingProviderListResponse(
-	t TestingT, response *httptest.ResponseRecorder,
-) *models.EmbeddingProviderListResponse {
-	if !validateTestingParams(t, response) {
-		return nil
-	}
-	t.Helper()
-
-	var providerList models.EmbeddingProviderListResponse
-	ParseHTTPJSONResponse(t, response, &providerList)
-	return &providerList
-}
-
-// ParseValidateEmbeddingProviderResponse parses a validate embedding provider response
-func ParseValidateEmbeddingProviderResponse(
-	t TestingT, response *httptest.ResponseRecorder,
-) *models.ValidateEmbeddingProviderResponse {
-	if !validateTestingParams(t, response) {
-		return nil
-	}
-	t.Helper()
-
-	var validateResp models.ValidateEmbeddingProviderResponse
-	ParseHTTPJSONResponse(t, response, &validateResp)
-	return &validateResp
-}
-
 // ParseRenderPromptResponse parses a render prompt response
 func ParseRenderPromptResponse(t TestingT, response *httptest.ResponseRecorder) *models.RenderPromptResponse {
 	if !validateTestingParams(t, response) {

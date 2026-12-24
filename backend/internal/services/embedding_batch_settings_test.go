@@ -134,94 +134,6 @@ func TestNewGenerationProvider_UsesRowBatchSizeAndTimeout(t *testing.T) {
 	assert.Equal(t, generateEmbeddingsTimeout, unset.httpClient.Timeout)
 }
 
-// The defaults are the values that were hardcoded before they became settings,
-// so a provider created without them behaves exactly as before.
-func TestEmbeddingProviderService_buildEmbeddingProvider_batchDefaults(t *testing.T) {
-	service := createTestEmbeddingProviderService(mocks.NewMockEmbeddingProviderRepository(t))
-
-	omitted := service.buildEmbeddingProvider("team-1", "user-1",
-		models.CreateEmbeddingProviderRequest{Name: "P", ProviderType: "openai_compatible", Model: "m"},
-		nil, "{}")
-	assert.Equal(t, 32, omitted.BatchSize)
-	assert.Equal(t, 30, omitted.RequestTimeoutSeconds)
-
-	batch, timeout := 8, 120
-	explicit := service.buildEmbeddingProvider("team-1", "user-1",
-		models.CreateEmbeddingProviderRequest{
-			Name: "P", ProviderType: "openai_compatible", Model: "m",
-			BatchSize: &batch, RequestTimeoutSeconds: &timeout,
-		}, nil, "{}")
-	assert.Equal(t, 8, explicit.BatchSize)
-	assert.Equal(t, 120, explicit.RequestTimeoutSeconds)
-}
-
-// CreateEmbeddingProvider persists the defaults when the request omits both.
-func TestEmbeddingProviderService_CreateEmbeddingProvider_PersistsBatchDefaults(t *testing.T) {
-	repo := mocks.NewMockEmbeddingProviderRepository(t)
-	service := createTestEmbeddingProviderService(repo)
-
-	var created *models.EmbeddingProvider
-	repo.EXPECT().Create(mock.Anything, mock.AnythingOfType("*models.EmbeddingProvider")).
-		RunAndReturn(func(_ context.Context, p *models.EmbeddingProvider) error {
-			created = p
-			return nil
-		})
-
-	req := createTestCreateEmbeddingProviderRequest()
-	req.IsDefault = nil
-	_, err := service.CreateEmbeddingProvider(context.Background(), testProviderTeamID, testProviderUserID, req)
-	require.NoError(t, err)
-	require.NotNil(t, created)
-	assert.Equal(t, 32, created.BatchSize)
-	assert.Equal(t, 30, created.RequestTimeoutSeconds)
-}
-
-// An update applies a sent value and leaves an omitted one as stored.
-func TestEmbeddingProviderService_UpdateEmbeddingProvider_BatchOverrides(t *testing.T) {
-	cases := []struct {
-		name        string
-		req         models.UpdateEmbeddingProviderRequest
-		wantBatch   int
-		wantTimeout int
-	}{
-		{name: "omitted keeps the stored values", wantBatch: 16, wantTimeout: 60},
-		{
-			name:      "batch size only",
-			req:       models.UpdateEmbeddingProviderRequest{BatchSize: ptr(4)},
-			wantBatch: 4, wantTimeout: 60,
-		},
-		{
-			name:      "both",
-			req:       models.UpdateEmbeddingProviderRequest{BatchSize: ptr(8), RequestTimeoutSeconds: ptr(120)},
-			wantBatch: 8, wantTimeout: 120,
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			repo := mocks.NewMockEmbeddingProviderRepository(t)
-			service := createTestEmbeddingProviderService(repo)
-			repo.EXPECT().GetByID(mock.Anything, "team-1", "provider-1").Return(&models.EmbeddingProvider{
-				ID: "provider-1", Name: "p", ProviderType: "openai_compatible", Model: "m",
-				Configuration: "{}", BatchSize: 16, RequestTimeoutSeconds: 60,
-			}, nil)
-			var captured *models.EmbeddingProvider
-			repo.EXPECT().Update(mock.Anything, mock.AnythingOfType("*models.EmbeddingProvider")).
-				RunAndReturn(func(_ context.Context, p *models.EmbeddingProvider) error {
-					captured = p
-					return nil
-				})
-
-			_, err := service.UpdateEmbeddingProvider(
-				context.Background(), "team-1", testProviderUserID, "provider-1", tc.req,
-			)
-			require.NoError(t, err)
-			require.NotNil(t, captured)
-			assert.Equal(t, tc.wantBatch, captured.BatchSize)
-			assert.Equal(t, tc.wantTimeout, captured.RequestTimeoutSeconds)
-		})
-	}
-}
-
 // ResolveActiveProvider builds the runtime provider with the stored row's batch
 // size and timeout.
 func TestEmbeddingProviderService_ResolveActiveProvider_PropagatesBatchSettings(t *testing.T) {
@@ -340,3 +252,5 @@ func TestEmbeddingDispatcher_GenerateUsesProviderPacedDeadline(t *testing.T) {
 		"20 chunks at batch 8 and 60 s per request need longer than the fixed job timeout")
 	assert.LessOrEqual(t, provider.remaining, 3*time.Minute)
 }
+
+func ptr[T any](v T) *T { return &v }

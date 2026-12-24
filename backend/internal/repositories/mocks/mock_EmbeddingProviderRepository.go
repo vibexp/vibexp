@@ -24,27 +24,29 @@ func (_m *MockEmbeddingProviderRepository) EXPECT() *MockEmbeddingProviderReposi
 	return &MockEmbeddingProviderRepository_Expecter{mock: &_m.Mock}
 }
 
-// Count provides a mock function with given fields: ctx, teamID
-func (_m *MockEmbeddingProviderRepository) Count(ctx context.Context, teamID string) (int, error) {
-	ret := _m.Called(ctx, teamID)
+// DeleteForOrganization provides a mock function with given fields: ctx, organizationID
+func (_m *MockEmbeddingProviderRepository) DeleteForOrganization(ctx context.Context, organizationID string) (*models.EmbeddingProvider, error) {
+	ret := _m.Called(ctx, organizationID)
 
 	if len(ret) == 0 {
-		panic("no return value specified for Count")
+		panic("no return value specified for DeleteForOrganization")
 	}
 
-	var r0 int
+	var r0 *models.EmbeddingProvider
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) (int, error)); ok {
-		return rf(ctx, teamID)
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.EmbeddingProvider, error)); ok {
+		return rf(ctx, organizationID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) int); ok {
-		r0 = rf(ctx, teamID)
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.EmbeddingProvider); ok {
+		r0 = rf(ctx, organizationID)
 	} else {
-		r0 = ret.Get(0).(int)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.EmbeddingProvider)
+		}
 	}
 
 	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, teamID)
+		r1 = rf(ctx, organizationID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -52,126 +54,31 @@ func (_m *MockEmbeddingProviderRepository) Count(ctx context.Context, teamID str
 	return r0, r1
 }
 
-// MockEmbeddingProviderRepository_Count_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Count'
-type MockEmbeddingProviderRepository_Count_Call struct {
+// MockEmbeddingProviderRepository_DeleteForOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteForOrganization'
+type MockEmbeddingProviderRepository_DeleteForOrganization_Call struct {
 	*mock.Call
 }
 
-// Count is a helper method to define mock.On call
+// DeleteForOrganization is a helper method to define mock.On call
 //   - ctx context.Context
-//   - teamID string
-func (_e *MockEmbeddingProviderRepository_Expecter) Count(ctx interface{}, teamID interface{}) *MockEmbeddingProviderRepository_Count_Call {
-	return &MockEmbeddingProviderRepository_Count_Call{Call: _e.mock.On("Count", ctx, teamID)}
+//   - organizationID string
+func (_e *MockEmbeddingProviderRepository_Expecter) DeleteForOrganization(ctx interface{}, organizationID interface{}) *MockEmbeddingProviderRepository_DeleteForOrganization_Call {
+	return &MockEmbeddingProviderRepository_DeleteForOrganization_Call{Call: _e.mock.On("DeleteForOrganization", ctx, organizationID)}
 }
 
-func (_c *MockEmbeddingProviderRepository_Count_Call) Run(run func(ctx context.Context, teamID string)) *MockEmbeddingProviderRepository_Count_Call {
+func (_c *MockEmbeddingProviderRepository_DeleteForOrganization_Call) Run(run func(ctx context.Context, organizationID string)) *MockEmbeddingProviderRepository_DeleteForOrganization_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		run(args[0].(context.Context), args[1].(string))
 	})
 	return _c
 }
 
-func (_c *MockEmbeddingProviderRepository_Count_Call) Return(_a0 int, _a1 error) *MockEmbeddingProviderRepository_Count_Call {
+func (_c *MockEmbeddingProviderRepository_DeleteForOrganization_Call) Return(_a0 *models.EmbeddingProvider, _a1 error) *MockEmbeddingProviderRepository_DeleteForOrganization_Call {
 	_c.Call.Return(_a0, _a1)
 	return _c
 }
 
-func (_c *MockEmbeddingProviderRepository_Count_Call) RunAndReturn(run func(context.Context, string) (int, error)) *MockEmbeddingProviderRepository_Count_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// Create provides a mock function with given fields: ctx, provider
-func (_m *MockEmbeddingProviderRepository) Create(ctx context.Context, provider *models.EmbeddingProvider) error {
-	ret := _m.Called(ctx, provider)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Create")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, *models.EmbeddingProvider) error); ok {
-		r0 = rf(ctx, provider)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockEmbeddingProviderRepository_Create_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Create'
-type MockEmbeddingProviderRepository_Create_Call struct {
-	*mock.Call
-}
-
-// Create is a helper method to define mock.On call
-//   - ctx context.Context
-//   - provider *models.EmbeddingProvider
-func (_e *MockEmbeddingProviderRepository_Expecter) Create(ctx interface{}, provider interface{}) *MockEmbeddingProviderRepository_Create_Call {
-	return &MockEmbeddingProviderRepository_Create_Call{Call: _e.mock.On("Create", ctx, provider)}
-}
-
-func (_c *MockEmbeddingProviderRepository_Create_Call) Run(run func(ctx context.Context, provider *models.EmbeddingProvider)) *MockEmbeddingProviderRepository_Create_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(*models.EmbeddingProvider))
-	})
-	return _c
-}
-
-func (_c *MockEmbeddingProviderRepository_Create_Call) Return(_a0 error) *MockEmbeddingProviderRepository_Create_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockEmbeddingProviderRepository_Create_Call) RunAndReturn(run func(context.Context, *models.EmbeddingProvider) error) *MockEmbeddingProviderRepository_Create_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// Delete provides a mock function with given fields: ctx, teamID, providerID
-func (_m *MockEmbeddingProviderRepository) Delete(ctx context.Context, teamID string, providerID string) error {
-	ret := _m.Called(ctx, teamID, providerID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Delete")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
-		r0 = rf(ctx, teamID, providerID)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockEmbeddingProviderRepository_Delete_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Delete'
-type MockEmbeddingProviderRepository_Delete_Call struct {
-	*mock.Call
-}
-
-// Delete is a helper method to define mock.On call
-//   - ctx context.Context
-//   - teamID string
-//   - providerID string
-func (_e *MockEmbeddingProviderRepository_Expecter) Delete(ctx interface{}, teamID interface{}, providerID interface{}) *MockEmbeddingProviderRepository_Delete_Call {
-	return &MockEmbeddingProviderRepository_Delete_Call{Call: _e.mock.On("Delete", ctx, teamID, providerID)}
-}
-
-func (_c *MockEmbeddingProviderRepository_Delete_Call) Run(run func(ctx context.Context, teamID string, providerID string)) *MockEmbeddingProviderRepository_Delete_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
-	})
-	return _c
-}
-
-func (_c *MockEmbeddingProviderRepository_Delete_Call) Return(_a0 error) *MockEmbeddingProviderRepository_Delete_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockEmbeddingProviderRepository_Delete_Call) RunAndReturn(run func(context.Context, string, string) error) *MockEmbeddingProviderRepository_Delete_Call {
+func (_c *MockEmbeddingProviderRepository_DeleteForOrganization_Call) RunAndReturn(run func(context.Context, string) (*models.EmbeddingProvider, error)) *MockEmbeddingProviderRepository_DeleteForOrganization_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -295,21 +202,21 @@ func (_c *MockEmbeddingProviderRepository_GetByID_Call) RunAndReturn(run func(co
 	return _c
 }
 
-// GetDefault provides a mock function with given fields: ctx, teamID
-func (_m *MockEmbeddingProviderRepository) GetDefault(ctx context.Context, teamID string) (*models.EmbeddingProvider, error) {
-	ret := _m.Called(ctx, teamID)
+// GetForOrganization provides a mock function with given fields: ctx, organizationID
+func (_m *MockEmbeddingProviderRepository) GetForOrganization(ctx context.Context, organizationID string) (*models.EmbeddingProvider, error) {
+	ret := _m.Called(ctx, organizationID)
 
 	if len(ret) == 0 {
-		panic("no return value specified for GetDefault")
+		panic("no return value specified for GetForOrganization")
 	}
 
 	var r0 *models.EmbeddingProvider
 	var r1 error
 	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.EmbeddingProvider, error)); ok {
-		return rf(ctx, teamID)
+		return rf(ctx, organizationID)
 	}
 	if rf, ok := ret.Get(0).(func(context.Context, string) *models.EmbeddingProvider); ok {
-		r0 = rf(ctx, teamID)
+		r0 = rf(ctx, organizationID)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.EmbeddingProvider)
@@ -317,7 +224,7 @@ func (_m *MockEmbeddingProviderRepository) GetDefault(ctx context.Context, teamI
 	}
 
 	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, teamID)
+		r1 = rf(ctx, organizationID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -325,31 +232,31 @@ func (_m *MockEmbeddingProviderRepository) GetDefault(ctx context.Context, teamI
 	return r0, r1
 }
 
-// MockEmbeddingProviderRepository_GetDefault_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetDefault'
-type MockEmbeddingProviderRepository_GetDefault_Call struct {
+// MockEmbeddingProviderRepository_GetForOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetForOrganization'
+type MockEmbeddingProviderRepository_GetForOrganization_Call struct {
 	*mock.Call
 }
 
-// GetDefault is a helper method to define mock.On call
+// GetForOrganization is a helper method to define mock.On call
 //   - ctx context.Context
-//   - teamID string
-func (_e *MockEmbeddingProviderRepository_Expecter) GetDefault(ctx interface{}, teamID interface{}) *MockEmbeddingProviderRepository_GetDefault_Call {
-	return &MockEmbeddingProviderRepository_GetDefault_Call{Call: _e.mock.On("GetDefault", ctx, teamID)}
+//   - organizationID string
+func (_e *MockEmbeddingProviderRepository_Expecter) GetForOrganization(ctx interface{}, organizationID interface{}) *MockEmbeddingProviderRepository_GetForOrganization_Call {
+	return &MockEmbeddingProviderRepository_GetForOrganization_Call{Call: _e.mock.On("GetForOrganization", ctx, organizationID)}
 }
 
-func (_c *MockEmbeddingProviderRepository_GetDefault_Call) Run(run func(ctx context.Context, teamID string)) *MockEmbeddingProviderRepository_GetDefault_Call {
+func (_c *MockEmbeddingProviderRepository_GetForOrganization_Call) Run(run func(ctx context.Context, organizationID string)) *MockEmbeddingProviderRepository_GetForOrganization_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		run(args[0].(context.Context), args[1].(string))
 	})
 	return _c
 }
 
-func (_c *MockEmbeddingProviderRepository_GetDefault_Call) Return(_a0 *models.EmbeddingProvider, _a1 error) *MockEmbeddingProviderRepository_GetDefault_Call {
+func (_c *MockEmbeddingProviderRepository_GetForOrganization_Call) Return(_a0 *models.EmbeddingProvider, _a1 error) *MockEmbeddingProviderRepository_GetForOrganization_Call {
 	_c.Call.Return(_a0, _a1)
 	return _c
 }
 
-func (_c *MockEmbeddingProviderRepository_GetDefault_Call) RunAndReturn(run func(context.Context, string) (*models.EmbeddingProvider, error)) *MockEmbeddingProviderRepository_GetDefault_Call {
+func (_c *MockEmbeddingProviderRepository_GetForOrganization_Call) RunAndReturn(run func(context.Context, string) (*models.EmbeddingProvider, error)) *MockEmbeddingProviderRepository_GetForOrganization_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -421,203 +328,71 @@ func (_c *MockEmbeddingProviderRepository_List_Call) RunAndReturn(run func(conte
 	return _c
 }
 
-// ListNames provides a mock function with given fields: ctx, teamID
-func (_m *MockEmbeddingProviderRepository) ListNames(ctx context.Context, teamID string) ([]string, error) {
-	ret := _m.Called(ctx, teamID)
+// SaveForOrganization provides a mock function with given fields: ctx, organizationID, build
+func (_m *MockEmbeddingProviderRepository) SaveForOrganization(ctx context.Context, organizationID string, build repositories.OrganizationEmbeddingProviderBuilder) (*models.EmbeddingProvider, *models.EmbeddingProvider, error) {
+	ret := _m.Called(ctx, organizationID, build)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ListNames")
+		panic("no return value specified for SaveForOrganization")
 	}
 
-	var r0 []string
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) ([]string, error)); ok {
-		return rf(ctx, teamID)
+	var r0 *models.EmbeddingProvider
+	var r1 *models.EmbeddingProvider
+	var r2 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, repositories.OrganizationEmbeddingProviderBuilder) (*models.EmbeddingProvider, *models.EmbeddingProvider, error)); ok {
+		return rf(ctx, organizationID, build)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) []string); ok {
-		r0 = rf(ctx, teamID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, repositories.OrganizationEmbeddingProviderBuilder) *models.EmbeddingProvider); ok {
+		r0 = rf(ctx, organizationID, build)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]string)
+			r0 = ret.Get(0).(*models.EmbeddingProvider)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, teamID)
+	if rf, ok := ret.Get(1).(func(context.Context, string, repositories.OrganizationEmbeddingProviderBuilder) *models.EmbeddingProvider); ok {
+		r1 = rf(ctx, organizationID, build)
 	} else {
-		r1 = ret.Error(1)
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*models.EmbeddingProvider)
+		}
 	}
 
-	return r0, r1
+	if rf, ok := ret.Get(2).(func(context.Context, string, repositories.OrganizationEmbeddingProviderBuilder) error); ok {
+		r2 = rf(ctx, organizationID, build)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
 }
 
-// MockEmbeddingProviderRepository_ListNames_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListNames'
-type MockEmbeddingProviderRepository_ListNames_Call struct {
+// MockEmbeddingProviderRepository_SaveForOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SaveForOrganization'
+type MockEmbeddingProviderRepository_SaveForOrganization_Call struct {
 	*mock.Call
 }
 
-// ListNames is a helper method to define mock.On call
+// SaveForOrganization is a helper method to define mock.On call
 //   - ctx context.Context
-//   - teamID string
-func (_e *MockEmbeddingProviderRepository_Expecter) ListNames(ctx interface{}, teamID interface{}) *MockEmbeddingProviderRepository_ListNames_Call {
-	return &MockEmbeddingProviderRepository_ListNames_Call{Call: _e.mock.On("ListNames", ctx, teamID)}
+//   - organizationID string
+//   - build repositories.OrganizationEmbeddingProviderBuilder
+func (_e *MockEmbeddingProviderRepository_Expecter) SaveForOrganization(ctx interface{}, organizationID interface{}, build interface{}) *MockEmbeddingProviderRepository_SaveForOrganization_Call {
+	return &MockEmbeddingProviderRepository_SaveForOrganization_Call{Call: _e.mock.On("SaveForOrganization", ctx, organizationID, build)}
 }
 
-func (_c *MockEmbeddingProviderRepository_ListNames_Call) Run(run func(ctx context.Context, teamID string)) *MockEmbeddingProviderRepository_ListNames_Call {
+func (_c *MockEmbeddingProviderRepository_SaveForOrganization_Call) Run(run func(ctx context.Context, organizationID string, build repositories.OrganizationEmbeddingProviderBuilder)) *MockEmbeddingProviderRepository_SaveForOrganization_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(repositories.OrganizationEmbeddingProviderBuilder))
 	})
 	return _c
 }
 
-func (_c *MockEmbeddingProviderRepository_ListNames_Call) Return(_a0 []string, _a1 error) *MockEmbeddingProviderRepository_ListNames_Call {
-	_c.Call.Return(_a0, _a1)
+func (_c *MockEmbeddingProviderRepository_SaveForOrganization_Call) Return(previous *models.EmbeddingProvider, saved *models.EmbeddingProvider, err error) *MockEmbeddingProviderRepository_SaveForOrganization_Call {
+	_c.Call.Return(previous, saved, err)
 	return _c
 }
 
-func (_c *MockEmbeddingProviderRepository_ListNames_Call) RunAndReturn(run func(context.Context, string) ([]string, error)) *MockEmbeddingProviderRepository_ListNames_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// SetDefault provides a mock function with given fields: ctx, teamID, providerID
-func (_m *MockEmbeddingProviderRepository) SetDefault(ctx context.Context, teamID string, providerID string) error {
-	ret := _m.Called(ctx, teamID, providerID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for SetDefault")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
-		r0 = rf(ctx, teamID, providerID)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockEmbeddingProviderRepository_SetDefault_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetDefault'
-type MockEmbeddingProviderRepository_SetDefault_Call struct {
-	*mock.Call
-}
-
-// SetDefault is a helper method to define mock.On call
-//   - ctx context.Context
-//   - teamID string
-//   - providerID string
-func (_e *MockEmbeddingProviderRepository_Expecter) SetDefault(ctx interface{}, teamID interface{}, providerID interface{}) *MockEmbeddingProviderRepository_SetDefault_Call {
-	return &MockEmbeddingProviderRepository_SetDefault_Call{Call: _e.mock.On("SetDefault", ctx, teamID, providerID)}
-}
-
-func (_c *MockEmbeddingProviderRepository_SetDefault_Call) Run(run func(ctx context.Context, teamID string, providerID string)) *MockEmbeddingProviderRepository_SetDefault_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
-	})
-	return _c
-}
-
-func (_c *MockEmbeddingProviderRepository_SetDefault_Call) Return(_a0 error) *MockEmbeddingProviderRepository_SetDefault_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockEmbeddingProviderRepository_SetDefault_Call) RunAndReturn(run func(context.Context, string, string) error) *MockEmbeddingProviderRepository_SetDefault_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// UnsetAllDefaults provides a mock function with given fields: ctx, teamID
-func (_m *MockEmbeddingProviderRepository) UnsetAllDefaults(ctx context.Context, teamID string) error {
-	ret := _m.Called(ctx, teamID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for UnsetAllDefaults")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) error); ok {
-		r0 = rf(ctx, teamID)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockEmbeddingProviderRepository_UnsetAllDefaults_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UnsetAllDefaults'
-type MockEmbeddingProviderRepository_UnsetAllDefaults_Call struct {
-	*mock.Call
-}
-
-// UnsetAllDefaults is a helper method to define mock.On call
-//   - ctx context.Context
-//   - teamID string
-func (_e *MockEmbeddingProviderRepository_Expecter) UnsetAllDefaults(ctx interface{}, teamID interface{}) *MockEmbeddingProviderRepository_UnsetAllDefaults_Call {
-	return &MockEmbeddingProviderRepository_UnsetAllDefaults_Call{Call: _e.mock.On("UnsetAllDefaults", ctx, teamID)}
-}
-
-func (_c *MockEmbeddingProviderRepository_UnsetAllDefaults_Call) Run(run func(ctx context.Context, teamID string)) *MockEmbeddingProviderRepository_UnsetAllDefaults_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
-	})
-	return _c
-}
-
-func (_c *MockEmbeddingProviderRepository_UnsetAllDefaults_Call) Return(_a0 error) *MockEmbeddingProviderRepository_UnsetAllDefaults_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockEmbeddingProviderRepository_UnsetAllDefaults_Call) RunAndReturn(run func(context.Context, string) error) *MockEmbeddingProviderRepository_UnsetAllDefaults_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// Update provides a mock function with given fields: ctx, provider
-func (_m *MockEmbeddingProviderRepository) Update(ctx context.Context, provider *models.EmbeddingProvider) error {
-	ret := _m.Called(ctx, provider)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Update")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, *models.EmbeddingProvider) error); ok {
-		r0 = rf(ctx, provider)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockEmbeddingProviderRepository_Update_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Update'
-type MockEmbeddingProviderRepository_Update_Call struct {
-	*mock.Call
-}
-
-// Update is a helper method to define mock.On call
-//   - ctx context.Context
-//   - provider *models.EmbeddingProvider
-func (_e *MockEmbeddingProviderRepository_Expecter) Update(ctx interface{}, provider interface{}) *MockEmbeddingProviderRepository_Update_Call {
-	return &MockEmbeddingProviderRepository_Update_Call{Call: _e.mock.On("Update", ctx, provider)}
-}
-
-func (_c *MockEmbeddingProviderRepository_Update_Call) Run(run func(ctx context.Context, provider *models.EmbeddingProvider)) *MockEmbeddingProviderRepository_Update_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(*models.EmbeddingProvider))
-	})
-	return _c
-}
-
-func (_c *MockEmbeddingProviderRepository_Update_Call) Return(_a0 error) *MockEmbeddingProviderRepository_Update_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockEmbeddingProviderRepository_Update_Call) RunAndReturn(run func(context.Context, *models.EmbeddingProvider) error) *MockEmbeddingProviderRepository_Update_Call {
+func (_c *MockEmbeddingProviderRepository_SaveForOrganization_Call) RunAndReturn(run func(context.Context, string, repositories.OrganizationEmbeddingProviderBuilder) (*models.EmbeddingProvider, *models.EmbeddingProvider, error)) *MockEmbeddingProviderRepository_SaveForOrganization_Call {
 	_c.Call.Return(run)
 	return _c
 }

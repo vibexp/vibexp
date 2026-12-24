@@ -15256,6 +15256,383 @@
         ]
       }
     },
+    "/api/v1/organizations/{organization_id}/settings/embedding-provider": {
+      "get": {
+        "summary": "Get the organization's embedding provider",
+        "description": "Returns the one embedding provider of the organization. The API key is\nnever returned; `has_api_key` says whether one is stored. Requires\n`org.settings.update`: owners and admins of the organization.\n",
+        "operationId": "getOrganizationEmbeddingProvider",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organization's embedding provider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationEmbeddingProvider"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member of it, or it has no embedding provider (`PROVIDER_NOT_FOUND`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "put": {
+        "summary": "Set the organization's embedding provider",
+        "description": "Creates the organization's embedding provider or replaces the whole of it.\nRequires `org.settings.update`. Every field except `api_key` is required,\nand an unknown field is rejected.\n\nLeave `api_key` out to keep the stored key. That is possible only while\n`provider_type` and `base_url` stay the same; otherwise the request is\nrejected with a validation error on `api_key`. Send an empty string to\nstore no key.\n\nSaving embeds nothing by itself. A team that still has an embedding\nprovider of its own keeps using that one, and its search keeps working. A\nteam without one that already has content stays on keyword search until it\nis switched to the organization's provider. A team without content, and\nevery team created later, uses the organization's provider at once.\n\nChanging `model` puts the switched teams that have content back on keyword\nsearch, because their stored embeddings belong to the old model.\n",
+        "operationId": "updateOrganizationEmbeddingProvider",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOrganizationEmbeddingProviderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored embedding provider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationEmbeddingProvider"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON body (`BAD_REQUEST`), a missing or an unknown field (`BAD_REQUEST`), or an invalid value (`PROVIDER_VALIDATION_FAILED` with `validation_errors`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "delete": {
+        "summary": "Delete the organization's embedding provider",
+        "description": "Deletes the organization's embedding provider. Requires\n`org.settings.update`. Teams without an embedding provider of their own\nuse keyword search; stored embeddings are kept.\n",
+        "operationId": "deleteOrganizationEmbeddingProvider",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The embedding provider was deleted"
+          },
+          "400": {
+            "description": "Invalid organization id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member of it, or it has no embedding provider (`PROVIDER_NOT_FOUND`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/settings/embedding-provider/validate": {
+      "post": {
+        "summary": "Test an embedding provider configuration",
+        "description": "Requests one test embedding with the given configuration and stores\nnothing. Requires `org.settings.update`. The outcome, including a failed\ntest, is in the `200` response body.\n\nWithout `api_key` the stored key is used, but only when `provider_type` and\n`base_url` are the stored ones. For any other destination the test runs\nwithout a key.\n",
+        "operationId": "validateOrganizationEmbeddingProvider",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateEmbeddingProviderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The test ran; `is_valid` holds the outcome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidateEmbeddingProviderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed JSON body (`BAD_REQUEST`), or a missing or an invalid value (`PROVIDER_VALIDATION_FAILED` with `validation_errors`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
     "/api/v1/organizations/{organization_id}/settings/overrides": {
       "get": {
         "summary": "Get the team override policy",
@@ -28679,7 +29056,8 @@
       ],
       "post": {
         "summary": "Create embedding provider",
-        "description": "Creates a new embedding provider configuration for the authenticated user.\nThe `api_key` supplied in the request is encrypted at rest and is never\nreturned by the API — responses expose only a `has_api_key` boolean.\nReturns 200 (not 201) on success.\n",
+        "deprecated": true,
+        "description": "**Deprecated** — embedding providers belong to the organization. This\noperation always answers `403` with the code\n`EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the\nproblem's metadata, or `403` `FORBIDDEN` for a caller who may not manage\nthe team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a\nlater release.\n",
         "operationId": "createEmbeddingProvider",
         "security": [
           {
@@ -28731,7 +29109,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)",
+            "description": "The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28829,7 +29207,7 @@
       ],
       "get": {
         "summary": "Get embedding coverage",
-        "description": "Returns derived, team-scoped embedding coverage per entity type under the\nteam's active provider model: how many entities exist (`total`), how many\nhave an embedding (`embedded`), how many are still pending, and the\nembedded percentage. Counts are computed from existing rows — there is no\nper-entity state. When the team has no active provider, the response\nreports every type as all-pending (0%) rather than an error.\n",
+        "description": "Returns derived, team-scoped embedding coverage per entity type under the\nactive provider model (the team's own legacy provider, otherwise its\norganization's once the team has been switched to it): how many entities exist (`total`), how many\nhave an embedding (`embedded`), how many are still pending, and the\nembedded percentage. Counts are computed from existing rows — there is no\nper-entity state. When the team has no active provider, the response\nreports every type as all-pending (0%) rather than an error.\n",
         "operationId": "getEmbeddingCoverage",
         "security": [
           {
@@ -28960,7 +29338,8 @@
       },
       "put": {
         "summary": "Update embedding provider",
-        "description": "Updates an existing embedding provider. All fields are optional; only\nprovided fields are changed. A supplied `api_key` replaces the stored\n(encrypted) key and is never echoed back in the response.\n",
+        "deprecated": true,
+        "description": "**Deprecated** — embedding providers belong to the organization. This\noperation always answers `403` with the code\n`EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the\nproblem's metadata, or `403` `FORBIDDEN` for a caller who may not manage\nthe team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a\nlater release.\n",
         "operationId": "updateEmbeddingProvider",
         "security": [
           {
@@ -29023,7 +29402,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)",
+            "description": "The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29059,7 +29438,8 @@
       },
       "delete": {
         "summary": "Delete embedding provider",
-        "description": "Deletes an embedding provider owned by the authenticated user. Deleting\nthe user's last remaining provider is blocked with a 400\n`PROVIDER_LAST_DELETE_BLOCKED` error.\n",
+        "deprecated": true,
+        "description": "**Deprecated** — embedding providers belong to the organization. This\noperation always answers `403` with the code\n`EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the\nproblem's metadata, or `403` `FORBIDDEN` for a caller who may not manage\nthe team's settings. Use `deleteOrganizationEmbeddingProvider` instead. This operation will be removed in a\nlater release.\n",
         "operationId": "deleteEmbeddingProvider",
         "security": [
           {
@@ -29105,7 +29485,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)",
+            "description": "The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29155,7 +29535,7 @@
       ],
       "post": {
         "summary": "Reprocess missing embeddings",
-        "description": "Re-drives embedding generation for the team's entities that are still\nmissing an embedding, through the concurrency-bounded embedding path so a\nlarge run never fans out beyond the provider's configured concurrency. It\nis the sanctioned replacement for the removed back-office backfill\nendpoint.\n\nThe provider `{id}` is validated and authorized, but the work is\nteam-scoped: an embedding provider is per-team, so reprocess enqueues the\nteam's entity set (generated via the team's active provider). It returns\n202 immediately and runs in the background; generation is idempotent\n(delete-then-insert per entity) and a per-team in-flight guard makes\nrepeat calls safe (no double fan-out).\n",
+        "description": "Re-drives embedding generation for the team's entities that are still\nmissing an embedding, through the concurrency-bounded embedding path so a\nlarge run never fans out beyond the provider's configured concurrency. It\nis the sanctioned replacement for the removed back-office backfill\nendpoint.\n\n`{id}` must be one of the team's own legacy providers, but the work is\nteam-scoped: reprocess enqueues the team's entity set, generated via the\nprovider the team embeds with. It returns\n202 immediately and runs in the background; generation is idempotent\n(delete-then-insert per entity) and a per-team in-flight guard makes\nrepeat calls safe (no double fan-out).\n",
         "operationId": "reprocessEmbeddingProvider",
         "security": [
           {
@@ -29248,7 +29628,8 @@
       ],
       "post": {
         "summary": "Validate embedding provider configuration",
-        "description": "Validates an embedding provider configuration (connectivity/credentials)\nwithout persisting anything. Validation outcome — including an invalid\nconfiguration — is reported in the 200 response body (`is_valid`,\n`message`, `details`); 500 is returned only for internal service errors.\n",
+        "deprecated": true,
+        "description": "**Deprecated** — embedding providers belong to the organization. This\noperation always answers `403` with the code\n`EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the\nproblem's metadata, or `403` `FORBIDDEN` for a caller who may not manage\nthe team's settings. Use `validateOrganizationEmbeddingProvider` instead. This operation will be removed in a\nlater release.\n",
         "operationId": "validateEmbeddingProvider",
         "security": [
           {
@@ -29300,7 +29681,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)",
+            "description": "The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31268,7 +31649,8 @@
       ],
       "post": {
         "summary": "Create embedding provider",
-        "description": "Creates a new embedding provider configuration for the authenticated user.\nThe `api_key` supplied in the request is encrypted at rest and is never\nreturned by the API — responses expose only a `has_api_key` boolean.\nReturns 200 (not 201) on success.\n",
+        "deprecated": true,
+        "description": "**Deprecated** — embedding providers belong to the organization. This\noperation always answers `403` with the code\n`EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the\nproblem's metadata, or `403` `FORBIDDEN` for a caller who may not manage\nthe team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a\nlater release.\n",
         "operationId": "createEmbeddingProviderSettings",
         "security": [
           {
@@ -31320,7 +31702,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)",
+            "description": "The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31418,7 +31800,7 @@
       ],
       "get": {
         "summary": "Get embedding coverage",
-        "description": "Returns derived, team-scoped embedding coverage per entity type under the\nteam's active provider model: how many entities exist (`total`), how many\nhave an embedding (`embedded`), how many are still pending, and the\nembedded percentage. Counts are computed from existing rows — there is no\nper-entity state. When the team has no active provider, the response\nreports every type as all-pending (0%) rather than an error.\n",
+        "description": "Returns derived, team-scoped embedding coverage per entity type under the\nactive provider model (the team's own legacy provider, otherwise its\norganization's once the team has been switched to it): how many entities exist (`total`), how many\nhave an embedding (`embedded`), how many are still pending, and the\nembedded percentage. Counts are computed from existing rows — there is no\nper-entity state. When the team has no active provider, the response\nreports every type as all-pending (0%) rather than an error.\n",
         "operationId": "getEmbeddingCoverageSettings",
         "security": [
           {
@@ -31549,7 +31931,8 @@
       },
       "put": {
         "summary": "Update embedding provider",
-        "description": "Updates an existing embedding provider. All fields are optional; only\nprovided fields are changed. A supplied `api_key` replaces the stored\n(encrypted) key and is never echoed back in the response.\n",
+        "deprecated": true,
+        "description": "**Deprecated** — embedding providers belong to the organization. This\noperation always answers `403` with the code\n`EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the\nproblem's metadata, or `403` `FORBIDDEN` for a caller who may not manage\nthe team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a\nlater release.\n",
         "operationId": "updateEmbeddingProviderSettings",
         "security": [
           {
@@ -31612,7 +31995,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)",
+            "description": "The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31648,7 +32031,8 @@
       },
       "delete": {
         "summary": "Delete embedding provider",
-        "description": "Deletes an embedding provider owned by the authenticated user. Deleting\nthe user's last remaining provider is blocked with a 400\n`PROVIDER_LAST_DELETE_BLOCKED` error.\n",
+        "deprecated": true,
+        "description": "**Deprecated** — embedding providers belong to the organization. This\noperation always answers `403` with the code\n`EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the\nproblem's metadata, or `403` `FORBIDDEN` for a caller who may not manage\nthe team's settings. Use `deleteOrganizationEmbeddingProvider` instead. This operation will be removed in a\nlater release.\n",
         "operationId": "deleteEmbeddingProviderSettings",
         "security": [
           {
@@ -31694,7 +32078,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)",
+            "description": "The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31744,7 +32128,7 @@
       ],
       "post": {
         "summary": "Reprocess missing embeddings",
-        "description": "Re-drives embedding generation for the team's entities that are still\nmissing an embedding, through the concurrency-bounded embedding path so a\nlarge run never fans out beyond the provider's configured concurrency. It\nis the sanctioned replacement for the removed back-office backfill\nendpoint.\n\nThe provider `{id}` is validated and authorized, but the work is\nteam-scoped: an embedding provider is per-team, so reprocess enqueues the\nteam's entity set (generated via the team's active provider). It returns\n202 immediately and runs in the background; generation is idempotent\n(delete-then-insert per entity) and a per-team in-flight guard makes\nrepeat calls safe (no double fan-out).\n",
+        "description": "Re-drives embedding generation for the team's entities that are still\nmissing an embedding, through the concurrency-bounded embedding path so a\nlarge run never fans out beyond the provider's configured concurrency. It\nis the sanctioned replacement for the removed back-office backfill\nendpoint.\n\n`{id}` must be one of the team's own legacy providers, but the work is\nteam-scoped: reprocess enqueues the team's entity set, generated via the\nprovider the team embeds with. It returns\n202 immediately and runs in the background; generation is idempotent\n(delete-then-insert per entity) and a per-team in-flight guard makes\nrepeat calls safe (no double fan-out).\n",
         "operationId": "reprocessEmbeddingProviderSettings",
         "security": [
           {
@@ -31837,7 +32221,8 @@
       ],
       "post": {
         "summary": "Validate embedding provider configuration",
-        "description": "Validates an embedding provider configuration (connectivity/credentials)\nwithout persisting anything. Validation outcome — including an invalid\nconfiguration — is reported in the 200 response body (`is_valid`,\n`message`, `details`); 500 is returned only for internal service errors.\n",
+        "deprecated": true,
+        "description": "**Deprecated** — embedding providers belong to the organization. This\noperation always answers `403` with the code\n`EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the\nproblem's metadata, or `403` `FORBIDDEN` for a caller who may not manage\nthe team's settings. Use `validateOrganizationEmbeddingProvider` instead. This operation will be removed in a\nlater release.\n",
         "operationId": "validateEmbeddingProviderSettings",
         "security": [
           {
@@ -31889,7 +32274,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)",
+            "description": "The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31929,7 +32314,7 @@
       ],
       "delete": {
         "summary": "Clear all embeddings (Settings)",
-        "description": "Permanently deletes every stored embedding for the team (a destructive\ntruncate), returning how many rows were removed. Unlike reprocess, this\ndoes not regenerate anything: the team's content stays unembedded — and\nsemantic search returns nothing for it — until a provider reprocess or an\nidentity-changing provider update re-embeds the team. It is team-scoped:\nonly the authenticated team's embeddings are affected. Exposed on the\nsettings route only (the destructive maintenance action lives in the\nembedding settings UI).\n",
+        "description": "Permanently deletes every stored embedding for the team (a destructive\ntruncate), returning how many rows were removed. Unlike reprocess, this\ndoes not regenerate anything: the team's content stays unembedded — and\nsemantic search returns nothing for it — until a reprocess embeds it again\nor it is next saved. It is team-scoped:\nonly the authenticated team's embeddings are affected. Exposed on the\nsettings route only (the destructive maintenance action lives in the\nembedding settings UI).\n",
         "operationId": "clearEmbeddingsSettings",
         "security": [
           {
@@ -31989,7 +32374,8 @@
     "/api/v1/{team_id}/settings/embedding-providers/copy": {
       "post": {
         "summary": "Copy an embedding provider from another team",
-        "description": "Copies one embedding provider out of another team into this one (#831,\nepic #827). The destination is `{team_id}`; the source is named in the\nbody.\n\nThe stored API key moves as CIPHERTEXT: the source row's encrypted key is\nwritten straight to the new row and is never decrypted, never held in\nplaintext, and never appears in a request or response body. That is the\nreason this is a server-side operation at all — keys are write-only over\nthe API, so a client copying a provider by hand cannot bring one with it.\n\nAuthorization requires permission to manage provider settings in BOTH\nteams. The destination is evaluated first and either denial answers the\nsame 403, so the response never reveals whether the source team exists.\n\nThe copy is always written `is_default: false`, and its chunk sizing,\nconcurrency, request batch size and timeout, and instruction prefixes\ncarry over from the source unless overridden. It can nonetheless become\nthe team's ACTIVE provider: the active provider is \"the default-flagged\none, else the most recently updated one\", so a non-default copy takes\nover whenever the destination has no default set. That verdict — and\nthe model it displaces, with the number of resources still embedded\nunder it — is reported in\n`activation`, because nothing else in the system reports it: mixing\nembedding models produces no error, only worse search results.\n\nNote the `version` caveat on `EmbeddingProvider`: like the create\nresponse, this one reports 0 for a row that persists at 1.\n",
+        "deprecated": true,
+        "description": "**Deprecated** — embedding providers belong to the organization. This\noperation always answers `403` with the code\n`EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the\nproblem's metadata, or `403` `FORBIDDEN` for a caller who may not manage\nthe team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a\nlater release.\n",
         "operationId": "copyEmbeddingProviderFromTeam",
         "security": [
           {
@@ -32053,7 +32439,7 @@
             }
           },
           "403": {
-            "description": "Caller cannot manage provider settings in the destination team or in the source team (`FORBIDDEN`). The two are deliberately indistinguishable, so the response never reveals whether the source team exists.",
+            "description": "The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -45331,6 +45717,216 @@
             "example": true
           }
         }
+      },
+      "OrganizationEmbeddingProvider": {
+        "type": "object",
+        "description": "The embedding provider of an organization, used by its teams.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "Display name.",
+            "example": "Company embeddings"
+          },
+          "provider_type": {
+            "type": "string",
+            "description": "The provider's API. `openai_compatible` is the only supported value.",
+            "example": "openai_compatible"
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "Embedding model. It must return vectors of width 1024.",
+            "example": "text-embedding-3-small"
+          },
+          "base_url": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "HTTP or HTTPS base URL of the provider's API.",
+            "example": "https://api.openai.com/v1"
+          },
+          "chunk_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000,
+            "description": "Size, in characters, of the chunks a document is split into.",
+            "example": 1000
+          },
+          "chunk_overlap": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Characters shared by neighbouring chunks. Must be smaller than `chunk_size`.",
+            "example": 200
+          },
+          "concurrency": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Most embeddings requests sent to the provider at the same time.",
+            "example": 1
+          },
+          "batch_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32,
+            "description": "Chunks sent in one embeddings request.",
+            "example": 32
+          },
+          "request_timeout_seconds": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 300,
+            "description": "Timeout, in seconds, of one embeddings request.",
+            "example": 30
+          },
+          "query_prefix": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 256,
+            "description": "Text put before a search query when it is embedded. Null or empty for none.",
+            "example": "query: "
+          },
+          "document_prefix": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 256,
+            "description": "Text put before a document chunk when it is embedded. Null or empty for none.",
+            "example": "passage: "
+          },
+          "has_api_key": {
+            "type": "boolean",
+            "description": "Whether an API key is stored. The key itself is never returned."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "provider_type",
+          "model",
+          "base_url",
+          "chunk_size",
+          "chunk_overlap",
+          "concurrency",
+          "batch_size",
+          "request_timeout_seconds",
+          "query_prefix",
+          "document_prefix",
+          "has_api_key",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "UpdateOrganizationEmbeddingProviderRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The whole embedding provider. Every field except `api_key` is required.",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "Display name.",
+            "example": "Company embeddings"
+          },
+          "provider_type": {
+            "type": "string",
+            "description": "The provider's API. `openai_compatible` is the only supported value.",
+            "example": "openai_compatible"
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "Embedding model. It must return vectors of width 1024.",
+            "example": "text-embedding-3-small"
+          },
+          "base_url": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "HTTP or HTTPS base URL of the provider's API.",
+            "example": "https://api.openai.com/v1"
+          },
+          "chunk_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000,
+            "description": "Size, in characters, of the chunks a document is split into.",
+            "example": 1000
+          },
+          "chunk_overlap": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Characters shared by neighbouring chunks. Must be smaller than `chunk_size`.",
+            "example": 200
+          },
+          "concurrency": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Most embeddings requests sent to the provider at the same time.",
+            "example": 1
+          },
+          "batch_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32,
+            "description": "Chunks sent in one embeddings request.",
+            "example": 32
+          },
+          "request_timeout_seconds": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 300,
+            "description": "Timeout, in seconds, of one embeddings request.",
+            "example": 30
+          },
+          "query_prefix": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 256,
+            "description": "Text put before a search query when it is embedded. Null or empty for none.",
+            "example": "query: "
+          },
+          "document_prefix": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 256,
+            "description": "Text put before a document chunk when it is embedded. Null or empty for none.",
+            "example": "passage: "
+          },
+          "api_key": {
+            "type": "string",
+            "nullable": true,
+            "description": "API key, stored encrypted and never returned. Leave it out, or send null, to keep the stored key while `provider_type` and `base_url` stay the same. Send an empty string to store no key."
+          }
+        },
+        "required": [
+          "name",
+          "provider_type",
+          "model",
+          "base_url",
+          "chunk_size",
+          "chunk_overlap",
+          "concurrency",
+          "batch_size",
+          "request_timeout_seconds",
+          "query_prefix",
+          "document_prefix"
+        ]
       },
       "Team": {
         "type": "object",

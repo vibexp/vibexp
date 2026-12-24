@@ -1555,3 +1555,261 @@ api-v1-organizations-organization_id-settings-types-id:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     tags:
       - Organizations
+
+api-v1-organizations-organization_id-settings-embedding-provider:
+  get:
+    summary: Get the organization's embedding provider
+    description: |
+      Returns the one embedding provider of the organization. The API key is
+      never returned; `has_api_key` says whether one is stored. Requires
+      `org.settings.update`: owners and admins of the organization.
+    operationId: getOrganizationEmbeddingProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The organization's embedding provider
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationEmbeddingProvider'
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member of it, or it has no embedding provider (`PROVIDER_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  put:
+    summary: Set the organization's embedding provider
+    description: |
+      Creates the organization's embedding provider or replaces the whole of it.
+      Requires `org.settings.update`. Every field except `api_key` is required,
+      and an unknown field is rejected.
+
+      Leave `api_key` out to keep the stored key. That is possible only while
+      `provider_type` and `base_url` stay the same; otherwise the request is
+      rejected with a validation error on `api_key`. Send an empty string to
+      store no key.
+
+      Saving embeds nothing by itself. A team that still has an embedding
+      provider of its own keeps using that one, and its search keeps working. A
+      team without one that already has content stays on keyword search until it
+      is switched to the organization's provider. A team without content, and
+      every team created later, uses the organization's provider at once.
+
+      Changing `model` puts the switched teams that have content back on keyword
+      search, because their stored embeddings belong to the old model.
+    operationId: updateOrganizationEmbeddingProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/UpdateOrganizationEmbeddingProviderRequest'
+    responses:
+      '200':
+        description: The stored embedding provider
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationEmbeddingProvider'
+      '400':
+        description: Malformed JSON body (`BAD_REQUEST`), a missing or an unknown field (`BAD_REQUEST`), or an invalid value (`PROVIDER_VALIDATION_FAILED` with `validation_errors`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  delete:
+    summary: Delete the organization's embedding provider
+    description: |
+      Deletes the organization's embedding provider. Requires
+      `org.settings.update`. Teams without an embedding provider of their own
+      use keyword search; stored embeddings are kept.
+    operationId: deleteOrganizationEmbeddingProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '204':
+        description: The embedding provider was deleted
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member of it, or it has no embedding provider (`PROVIDER_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-embedding-provider-validate:
+  post:
+    summary: Test an embedding provider configuration
+    description: |
+      Requests one test embedding with the given configuration and stores
+      nothing. Requires `org.settings.update`. The outcome, including a failed
+      test, is in the `200` response body.
+
+      Without `api_key` the stored key is used, but only when `provider_type` and
+      `base_url` are the stored ones. For any other destination the test runs
+      without a key.
+    operationId: validateOrganizationEmbeddingProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/ValidateEmbeddingProviderRequest'
+    responses:
+      '200':
+        description: The test ran; `is_valid` holds the outcome
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ValidateEmbeddingProviderResponse'
+      '400':
+        description: Malformed JSON body (`BAD_REQUEST`), or a missing or an invalid value (`PROVIDER_VALIDATION_FAILED` with `validation_errors`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

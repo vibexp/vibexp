@@ -92,42 +92,6 @@ func TestAPIKeyUsed(userID string) *models.APIKey {
 	return apiKey
 }
 
-// TestEmbeddingProvider generates a test embedding provider for a given user ID
-func TestEmbeddingProvider(userID string) *models.EmbeddingProvider {
-	return TestEmbeddingProviderWithData(userID, "Test Provider", "openai", false)
-}
-
-// TestEmbeddingProviderWithData generates a test embedding provider with specific data
-func TestEmbeddingProviderWithData(userID, name, providerType string, isDefault bool) *models.EmbeddingProvider {
-	now := time.Now()
-	baseURL := "https://api.openai.com/v1"
-	return &models.EmbeddingProvider{
-		ID:              "provider-" + userID + "-123",
-		UserID:          userID,
-		Name:            name,
-		ProviderType:    providerType,
-		IsDefault:       isDefault,
-		BaseURL:         &baseURL,
-		APIKeyEncrypted: nil,
-		Configuration:   "{}",
-		CreatedAt:       now,
-		UpdatedAt:       now,
-	}
-}
-
-// TestEmbeddingProviderDefault generates a default test embedding provider
-func TestEmbeddingProviderDefault(userID string) *models.EmbeddingProvider {
-	return TestEmbeddingProviderWithData(userID, "Default Provider", "openai", true)
-}
-
-// TestEmbeddingProviderWithAPIKey generates a test embedding provider with encrypted API key
-func TestEmbeddingProviderWithAPIKey(userID string) *models.EmbeddingProvider {
-	provider := TestEmbeddingProvider(userID)
-	encryptedKey := "encrypted-api-key-value"
-	provider.APIKeyEncrypted = &encryptedKey
-	return provider
-}
-
 // TestGoogleUserInfo generates test Google user info
 func TestGoogleUserInfo() *models.GoogleUserInfo {
 	return &models.GoogleUserInfo{
@@ -162,31 +126,6 @@ func TestPromptListResponse(prompts []models.Prompt, page, perPage int) *models.
 	}
 }
 
-// TestEmbeddingProviderListResponse generates a test embedding provider list response
-func TestEmbeddingProviderListResponse(
-	providers []models.EmbeddingProviderResponse, page, perPage int,
-) *models.EmbeddingProviderListResponse {
-	totalCount := len(providers)
-	totalPages := (totalCount + perPage - 1) / perPage
-	return &models.EmbeddingProviderListResponse{
-		EmbeddingProviders: providers,
-		TotalCount:         totalCount,
-		Page:               page,
-		PerPage:            perPage,
-		TotalPages:         totalPages,
-	}
-}
-
-// TestEmbeddingProviderResponse generates a test embedding provider response
-func TestEmbeddingProviderResponse(
-	provider *models.EmbeddingProvider, hasAPIKey bool,
-) *models.EmbeddingProviderResponse {
-	return &models.EmbeddingProviderResponse{
-		EmbeddingProvider: *provider,
-		HasAPIKey:         hasAPIKey,
-	}
-}
-
 // TestCreateAPIKeyResponse generates a test create API key response
 func TestCreateAPIKeyResponse(apiKey *models.APIKey, fullKey string) *models.CreateAPIKeyResponse {
 	return &models.CreateAPIKeyResponse{
@@ -211,13 +150,5 @@ func TestRenderPromptResponseWithMissing(renderedBody string, missing []string) 
 		RenderedBody:        renderedBody,
 		PlaceholdersMissing: missing,
 		ReferencesUsed:      []string{},
-	}
-}
-
-// TestValidateEmbeddingProviderResponse generates a test validate embedding provider response
-func TestValidateEmbeddingProviderResponse(isValid bool, message string) *models.ValidateEmbeddingProviderResponse {
-	return &models.ValidateEmbeddingProviderResponse{
-		IsValid: isValid,
-		Message: message,
 	}
 }

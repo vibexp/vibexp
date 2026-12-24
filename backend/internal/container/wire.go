@@ -278,6 +278,7 @@ var ProviderSet = wire.NewSet(
 	wire.Bind(new(services.TeamOverrideChecker), new(services.TeamOverridePolicyServiceInterface)),
 	providers.ProvideOrganizationStatusService,
 	providers.ProvideOrganizationTypeService,
+	providers.ProvideOrganizationEmbeddingProviderService,
 	providers.ProvideTeamService,
 	providers.ProvideTeamInvitationService,
 	providers.ProvideProjectService,

@@ -41,9 +41,11 @@ func (r *TeamRepository) Create(ctx context.Context, team *models.Team) error {
 
 	query := `
 		WITH new_team AS (
-			INSERT INTO teams (organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at)
+			INSERT INTO teams (organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at,
+			                   organization_embedding_provider_id)
 			SELECT om.organization_id, om.user_id, $3::varchar, $4::varchar, $5::text, $6::boolean,
-			       $7::timestamptz, $8::timestamptz
+			       $7::timestamptz, $8::timestamptz,
+			       (SELECT ep.id FROM embedding_providers ep WHERE ep.organization_id = om.organization_id)
 			FROM organization_members om
 			WHERE om.organization_id = $1 AND om.user_id = $2 AND om.removed_at IS NULL
 			-- Waits for a removal of the owner that is under way (#1746).

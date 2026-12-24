@@ -59,7 +59,7 @@ type EmbeddingRetryConfig struct {
 //   - resolve: a fixed pool drains the intake queue and, for each event, resolves
 //     the entity's team + active provider — the DB calls that must stay off the
 //     bus dispatch goroutine — then routes the job to that provider's executor.
-//   - generate: one executor per team's active provider, sized by
+//   - generate: one executor per provider, shared by its teams and sized by
 //     ResolvedEmbeddingProvider.Concurrency, so no more than that many requests
 //     are ever in flight to a single provider regardless of how many entities are
 //     enqueued. Each job runs GenerateEmbeddings + save with bounded retry and, on
@@ -107,7 +107,9 @@ type EmbeddingDispatcher struct {
 	pollerWG  sync.WaitGroup
 	inFlight  atomic.Int64
 
-	mu    sync.Mutex
+	mu sync.Mutex
+	// execs is keyed by provider id: an organization's provider serves many teams,
+	// and its concurrency limits them together (#1755).
 	execs map[string]*providerExecutor
 }
 
@@ -147,7 +149,7 @@ func (d *EmbeddingDispatcher) Stats() EmbeddingDispatcherStats {
 	}
 }
 
-// providerExecutor is a team's active-provider generate executor plus the
+// providerExecutor is one provider's generate executor plus the
 // concurrency it was sized for, so a later provider change can be detected and
 // the executor rebuilt at the new size.
 type providerExecutor struct {
@@ -315,13 +317,13 @@ func (d *EmbeddingDispatcher) runGenerate(
 	done := make(chan struct{})
 
 	d.mu.Lock()
-	pe := d.execs[teamID]
+	pe := d.execs[resolved.ID]
 	if pe == nil || pe.concurrency != concurrency {
 		if pe != nil {
 			go pe.exec.close() // drain the old executor, then let its workers exit
 		}
 		pe = &providerExecutor{concurrency: concurrency, exec: newBoundedExecutor(concurrency)}
-		d.execs[teamID] = pe
+		d.execs[resolved.ID] = pe
 	}
 	ok := pe.exec.submit(func() {
 		defer close(done)

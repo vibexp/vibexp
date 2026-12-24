@@ -65,12 +65,6 @@ var ErrRelationAlreadyConfirmed = errors.New("relation is already confirmed")
 // ErrProviderNotFound is returned when an embedding provider is not found
 var ErrProviderNotFound = errors.New("embedding provider not found")
 
-// ErrProviderAlreadyExists is returned when trying to create a provider that already exists
-var ErrProviderAlreadyExists = errors.New("embedding provider already exists")
-
-// ErrLastProviderDelete is returned when trying to delete the last embedding provider
-var ErrLastProviderDelete = errors.New("cannot delete the last embedding provider")
-
 // Model Provider Errors
 
 // ErrModelProviderNotFound is returned when a model provider is not found
