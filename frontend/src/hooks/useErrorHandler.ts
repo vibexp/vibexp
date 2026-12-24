@@ -4,6 +4,7 @@ import { useAlertContext } from '../contexts/AlertContext'
 import type { AlertType } from '../types/alert'
 import { ApiError, type ValidationError } from '../types/errors'
 import { lockedWriteMessage } from '../utils/lockedWrite'
+import { signInHref } from '../utils/returnTo'
 import { storageUtils } from '../utils/storage'
 
 /**
@@ -23,9 +24,9 @@ function handleApiError(
   // Handle authentication errors
   if (error.isAuthError()) {
     notify('Authentication required. Please log in again.', 'error')
-    // Clear all VibeXP storage and redirect to login
+    // Clear all VibeXP storage and redirect to login, which leads back here
     storageUtils.clearVibeXPData()
-    window.location.href = '/login'
+    window.location.href = signInHref()
     return {}
   }
 

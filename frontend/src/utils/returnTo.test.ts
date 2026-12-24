@@ -3,7 +3,9 @@ import { STORAGE_KEYS } from '@/constants/storageKeys'
 import {
   consumeReturnTo,
   DEFAULT_RETURN_TO,
+  returnToFor,
   sanitizeReturnTo,
+  signInHref,
   stashReturnTo,
 } from './returnTo'
 
@@ -71,5 +73,43 @@ describe('stashReturnTo / consumeReturnTo', () => {
 
   it('defaults to "/" when nothing is stashed', () => {
     expect(consumeReturnTo()).toBe(DEFAULT_RETURN_TO)
+  })
+})
+
+describe('returnToFor', () => {
+  const at = (pathname: string, search = '', hash = '') => ({
+    pathname,
+    search,
+    hash,
+  })
+
+  it('keeps the path, the query string and the fragment', () => {
+    expect(
+      returnToFor(at('/teams/t1/settings', '?code=a%2Bb&state=s', '#top'))
+    ).toBe('/teams/t1/settings?code=a%2Bb&state=s#top')
+  })
+
+  it('is the plain dashboard whatever query it was opened with', () => {
+    expect(returnToFor(at('/', '?utm_source=x'))).toBe(DEFAULT_RETURN_TO)
+  })
+
+  it.each(['/login', '/sign-in'])('never leads back to %s', path => {
+    expect(returnToFor(at(path, '?return_to=/prompts'))).toBe(DEFAULT_RETURN_TO)
+  })
+
+  it('cannot lead to another site', () => {
+    expect(returnToFor(at('//evil.com/x'))).toBe(DEFAULT_RETURN_TO)
+  })
+})
+
+describe('signInHref', () => {
+  it('carries the encoded address of the page', () => {
+    expect(
+      signInHref({ pathname: '/prompts', search: '?a=1&b=2', hash: '' })
+    ).toBe('/login?return_to=%2Fprompts%3Fa%3D1%26b%3D2')
+  })
+
+  it('is the bare sign-in page from the dashboard', () => {
+    expect(signInHref({ pathname: '/', search: '', hash: '' })).toBe('/login')
   })
 })
