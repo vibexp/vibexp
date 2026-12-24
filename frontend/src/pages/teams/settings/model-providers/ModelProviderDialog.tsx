@@ -1,10 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2, RefreshCw } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import type { Control } from 'react-hook-form'
 import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 
+import { ProviderApiKeyFields } from '@/components/settings/ProviderApiKeyFields'
+import { useConnectionTest } from '@/components/settings/useConnectionTest'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -33,7 +35,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { toast } from '@/lib/toast'
 import type { ModelProviderApi } from '@/services/modelProviderApi'
 import type {
   CreateModelProviderRequest,
@@ -51,6 +52,8 @@ const schema = z.object({
   model: z.string().trim().min(1, 'Model is required').max(255),
   base_url: z.url('Must be a valid URL').trim(),
   api_key: z.string().optional(),
+  // Sends an empty key, which makes the server drop the stored one.
+  remove_api_key: z.boolean(),
   is_default: z.boolean(),
 })
 
@@ -165,6 +168,7 @@ const EMPTY_VALUES: ModelProviderFormValues = {
   model: '',
   base_url: '',
   api_key: '',
+  remove_api_key: false,
   is_default: false,
 }
 
@@ -187,7 +191,11 @@ export function ModelProviderDialog({
   submitting,
   onSubmit,
 }: Readonly<Props>) {
-  const [validating, setValidating] = useState(false)
+  const {
+    testing: validating,
+    test,
+    cancel,
+  } = useConnectionTest('Could not validate the model provider')
 
   const form = useForm<ModelProviderFormValues>({
     resolver: zodResolver(schema),
@@ -205,6 +213,7 @@ export function ModelProviderDialog({
             model: provider.model,
             base_url: provider.base_url ?? '',
             api_key: '',
+            remove_api_key: false,
             is_default: provider.is_default,
           }
         : EMPTY_VALUES
@@ -236,33 +245,32 @@ export function ModelProviderDialog({
 
   const handleSubmit = form.handleSubmit(async values => {
     const baseUrl = values.base_url.trim()
-    const apiKey = values.api_key?.trim() ?? ''
+    const apiKey = values.remove_api_key ? '' : (values.api_key?.trim() ?? '')
     const model = values.model.trim()
 
     // Validate-on-save: probe the provider so an unreachable/misconfigured
     // backend is caught before it is stored. Always validate on create and
     // whenever an edit changes the provider identity; block submit on failure.
     if (!provider || identityChanged(values)) {
-      setValidating(true)
-      try {
-        const result = await api.validate({
+      // The probe never uses the stored key, and the server keeps it only for
+      // the endpoint it was entered for.
+      if (provider?.has_api_key && apiKey === '' && !values.remove_api_key) {
+        form.setError(
+          'api_key',
+          { message: 'Enter the API key again to test the change' },
+          { shouldFocus: true }
+        )
+        return
+      }
+      const works = await test(() =>
+        api.validate({
           provider_type: values.provider_type,
           model,
           base_url: baseUrl,
           api_key: apiKey === '' ? undefined : apiKey,
         })
-        if (!result.is_valid) {
-          toast.error(result.message, {
-            description: result.details?.error_details,
-          })
-          return
-        }
-      } catch {
-        toast.error('Could not validate the model provider')
-        return
-      } finally {
-        setValidating(false)
-      }
+      )
+      if (!works) return
     }
 
     await onSubmit({
@@ -270,16 +278,26 @@ export function ModelProviderDialog({
       provider_type: values.provider_type,
       model,
       base_url: baseUrl,
-      api_key: apiKey === '' ? undefined : apiKey,
-      is_default: values.is_default,
+      api_key: apiKey === '' && !values.remove_api_key ? undefined : apiKey,
+      // Left out when it is not ticked for a new provider: an organization's
+      // first one then becomes the default, or its teams would inherit nothing.
+      is_default: values.is_default || (provider ? false : undefined),
     })
   })
+
+  // Closing during the probe must not save what it was for. A save that is
+  // already on its way cannot be taken back, so then the form stays open.
+  const handleOpenChange = (next: boolean) => {
+    if (submitting) return
+    if (!next) cancel()
+    onOpenChange(next)
+  }
 
   const busy = submitting || validating
   const submitLabel = provider ? 'Save changes' : 'Add provider'
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
@@ -372,27 +390,7 @@ export function ModelProviderDialog({
                 </FormItem>
               )}
             />
-            <FormField
-              control={form.control}
-              name="api_key"
-              render={({ field }) => (
-                <FormItem className="sm:col-span-2">
-                  <FormLabel>API key</FormLabel>
-                  <FormControl>
-                    <Input
-                      {...field}
-                      type="password"
-                      placeholder={
-                        provider
-                          ? 'Leave blank to keep current key'
-                          : 'Enter API key'
-                      }
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <ProviderApiKeyFields hasStoredKey={!!provider?.has_api_key} />
             <FormField
               control={form.control}
               name="is_default"
@@ -421,9 +419,9 @@ export function ModelProviderDialog({
               <Button
                 type="button"
                 variant="outline"
-                disabled={busy}
+                disabled={submitting}
                 onClick={() => {
-                  onOpenChange(false)
+                  handleOpenChange(false)
                 }}
               >
                 Cancel

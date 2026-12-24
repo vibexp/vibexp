@@ -200,7 +200,7 @@ describe('ModelProviderDialog', () => {
     expect(name()).toHaveValue(existingProvider.name)
     expect(model()).toHaveValue(existingProvider.model)
     expect(baseUrl()).toHaveValue(existingProvider.base_url)
-    expect(screen.getByRole('checkbox')).toBeChecked()
+    expect(screen.getByLabelText('Use as default')).toBeChecked()
 
     rerender(<ModelProviderDialog {...props} open={false} />)
     rerender(<ModelProviderDialog {...props} open />)
@@ -208,7 +208,7 @@ describe('ModelProviderDialog', () => {
     expect(name()).toHaveValue('')
     expect(model()).toHaveValue('')
     expect(baseUrl()).toHaveValue('')
-    expect(screen.getByRole('checkbox')).not.toBeChecked()
+    expect(screen.getByLabelText('Use as default')).not.toBeChecked()
   })
 
   it('skips validation on a name-only edit (identity unchanged)', async () => {
@@ -256,6 +256,18 @@ describe('ModelProviderDialog', () => {
     await user.type(model, 'gpt-4o')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
+    // The probe cannot use the stored key, so it has to be entered again.
+    expect(
+      await screen.findByText('Enter the API key again to test the change')
+    ).toBeInTheDocument()
+    expect(mockedValidate).not.toHaveBeenCalled()
+
+    await user.type(
+      screen.getByPlaceholderText('Leave blank to keep current key'),
+      'sk-again'
+    )
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
     await waitFor(() => {
       expect(mockedValidate).toHaveBeenCalledWith(
         'team-1',
@@ -263,6 +275,59 @@ describe('ModelProviderDialog', () => {
       )
     })
     expect(onSubmit).toHaveBeenCalled()
+  })
+
+  it('moves to an endpoint without a key by removing the stored one', async () => {
+    const user = userEvent.setup()
+    mockedValidate.mockResolvedValue({ is_valid: true, message: 'ok' })
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    render(
+      <ModelProviderDialog
+        api={api}
+        open
+        onOpenChange={vi.fn()}
+        submitting={false}
+        provider={existingProvider}
+        onSubmit={onSubmit}
+      />
+    )
+
+    const baseUrl = screen.getByPlaceholderText('https://api.openai.com/v1')
+    await user.clear(baseUrl)
+    await user.type(baseUrl, 'http://localhost:11434/v1')
+    await user.click(screen.getByLabelText('Remove the stored key'))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          base_url: 'http://localhost:11434/v1',
+          api_key: '',
+        })
+      )
+    })
+  })
+
+  it('leaves is_default to the server unless it is ticked for a new provider', async () => {
+    const user = userEvent.setup()
+    mockedValidate.mockResolvedValue({ is_valid: true, message: 'ok' })
+    const onSubmit = renderDialog()
+
+    await fillValidForm(user)
+    await user.click(screen.getByRole('button', { name: 'Add provider' }))
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ is_default: undefined })
+      )
+    })
+
+    await user.click(screen.getByLabelText('Use as default'))
+    await user.click(screen.getByRole('button', { name: 'Add provider' }))
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ is_default: true })
+      )
+    })
   })
 
   // -------------------------------------------------------------------------

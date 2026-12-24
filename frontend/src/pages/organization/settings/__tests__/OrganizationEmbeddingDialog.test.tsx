@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { MockedFunction } from 'vitest'
 
@@ -364,6 +364,10 @@ describe('OrganizationEmbeddingDialog', () => {
         expect.objectContaining({ api_key: '' })
       )
     })
+    expect(mockedValidate).toHaveBeenCalledWith(
+      'org-1',
+      expect.objectContaining({ api_key: '' })
+    )
   })
 
   it('tests the connection without saving', async () => {
@@ -378,8 +382,44 @@ describe('OrganizationEmbeddingDialog', () => {
     })
     expect(mockedValidate).toHaveBeenCalledWith(
       'org-1',
-      expect.objectContaining({ model: existingProvider.model })
+      // The stored key is used by leaving it out.
+      expect.objectContaining({
+        model: existingProvider.model,
+        api_key: undefined,
+      })
     )
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('saves nothing when it is closed during the test', async () => {
+    const user = userEvent.setup()
+    let answer: (result: { is_valid: boolean; message: string }) => void = () =>
+      undefined
+    mockedValidate.mockReturnValue(
+      new Promise(resolve => {
+        answer = resolve
+      })
+    )
+    const onSubmit = vi.fn()
+    const onOpenChange = vi.fn()
+    render(
+      <OrganizationEmbeddingDialog
+        organizationId="org-1"
+        open
+        onOpenChange={onOpenChange}
+        submitting={false}
+        onSubmit={onSubmit}
+      />
+    )
+    await fillValidForm(user)
+    await user.click(screen.getByRole('button', { name: 'Add provider' }))
+    await user.keyboard('{Escape}')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+
+    await act(async () => {
+      answer({ is_valid: true, message: 'ok' })
+      await Promise.resolve()
+    })
     expect(onSubmit).not.toHaveBeenCalled()
   })
 })

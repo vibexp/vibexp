@@ -26,6 +26,7 @@ import type {
 import type { SwitchPlan } from './switchOver'
 import {
   describeDocuments,
+  describePlannedDocuments,
   describeTargets,
   isUnderWay,
   planForAll,
@@ -221,9 +222,9 @@ export function EmbeddingSwitchOverCard({
       <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 space-y-0">
         <div className="space-y-1.5">
           <CardTitle className="text-base">Teams on this provider</CardTitle>
-          <CardDescription data-testid="switch-preview">
+          <CardDescription data-testid="switch-preview" role="status">
             {hasWork &&
-              `Switching all embeds ${describeDocuments(all.documents)} of ${describeTargets(all)}.`}
+              `Switching all embeds ${describePlannedDocuments(all)} of ${describeTargets(all)}.`}
             {over &&
               !hasWork &&
               (isUnderWay(over)
@@ -280,7 +281,7 @@ export function EmbeddingSwitchOverCard({
           pending && (
             <>
               {pending.plan.documents > 0
-                ? `This sends ${describeDocuments(pending.plan.documents)} of ${describeTargets(pending.plan)} to the provider, which may charge for it.`
+                ? `This sends ${describePlannedDocuments(pending.plan)} of ${describeTargets(pending.plan)} to the provider, which may charge for it.`
                 : `Nothing has to be embedded for ${describeTargets(pending.plan)}.`}{' '}
               Search keeps working meanwhile. Once a team is done it uses the
               organization&apos;s provider, and its own embedding provider is

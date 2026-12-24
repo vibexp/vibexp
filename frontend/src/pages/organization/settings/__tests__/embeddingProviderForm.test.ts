@@ -46,6 +46,31 @@ describe('embedding provider form schema', () => {
   })
 })
 
+describe('embedding provider form schema: base URL', () => {
+  it.each([
+    ['ftp://example.com/v1', 'Must be a valid http or https URL'],
+    ['not a url', 'Must be a valid http or https URL'],
+    [
+      'https://user:pw@example.com/v1',
+      'Must not contain a user name or password',
+    ],
+    [
+      `https://example.com/${'a'.repeat(500)}`,
+      'Must be at most 500 characters',
+    ],
+  ])('rejects %s', (base_url, message) => {
+    const result = schema.safeParse({ ...valid, base_url })
+    expect(result.error?.issues.map(issue => issue.message)).toEqual([message])
+  })
+
+  it('accepts a local http address', () => {
+    expect(
+      schema.safeParse({ ...valid, base_url: 'http://localhost:11434/v1' })
+        .success
+    ).toBe(true)
+  })
+})
+
 describe('the API key of a request', () => {
   const stored = embeddingProvider()
   const values = toFormValues(stored)

@@ -26,12 +26,25 @@ const wholeNumber = (min: number, max: number) =>
     .min(min, `Must be at least ${String(min)}`)
     .max(max, `Must be at most ${String(max)}`)
 
+function hasNoCredentials(url: string): boolean {
+  if (!URL.canParse(url)) return true
+  const { username, password } = new URL(url)
+  return username === '' && password === ''
+}
+
 export const schema = z
   .object({
     name: z.string().trim().min(1, 'Name is required').max(255),
     provider_type: z.string().min(1, 'Provider type is required'),
     model: z.string().trim().min(1, 'Model is required').max(255),
-    base_url: z.url('Must be a valid URL').trim(),
+    base_url: z
+      .url({
+        protocol: /^https?$/,
+        error: 'Must be a valid http or https URL',
+      })
+      .trim()
+      .max(500, 'Must be at most 500 characters')
+      .refine(hasNoCredentials, 'Must not contain a user name or password'),
     api_key: z.string().optional(),
     // Sends an empty key, which makes the server drop the stored one.
     remove_api_key: z.boolean(),

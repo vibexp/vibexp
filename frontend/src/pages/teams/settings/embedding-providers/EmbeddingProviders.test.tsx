@@ -153,6 +153,20 @@ describe('whose provider it is (#1763)', () => {
     expect(screen.queryByText('Embedding coverage')).toBeNull()
   })
 
+  it('claims nothing about the provider when the list cannot be read', async () => {
+    const user = userEvent.setup()
+    service.getEmbeddingProviders.mockRejectedValueOnce(new Error('boom'))
+    renderPage()
+
+    expect(
+      await screen.findByText(/load the embedding provider/)
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/uses its organization/)).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('OpenAI')).toBeInTheDocument()
+  })
+
   it('claims nothing about the provider when the coverage cannot be read', async () => {
     service.getEmbeddingProviders.mockResolvedValue([])
     service.getEmbeddingCoverage.mockRejectedValue(new Error('boom'))

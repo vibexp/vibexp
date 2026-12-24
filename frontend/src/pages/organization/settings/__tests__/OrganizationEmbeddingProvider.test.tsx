@@ -70,6 +70,28 @@ describe('OrganizationEmbeddingProvider', () => {
     expect(await screen.findByText('Company embeddings')).toBeInTheDocument()
   })
 
+  it('saves an edit and shows the stored provider', async () => {
+    const user = userEvent.setup()
+    service.get.mockResolvedValue(embeddingProvider())
+    service.save.mockResolvedValue(
+      embeddingProvider({ name: 'Renamed', updated_at: '2026-12-02T10:00:00Z' })
+    )
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }))
+    const name = screen.getByLabelText('Name')
+    await user.clear(name)
+    await user.type(name, 'Renamed')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByText('Renamed')).toBeInTheDocument()
+    expect(service.save).toHaveBeenCalledWith(
+      'org-1',
+      expect.objectContaining({ name: 'Renamed' })
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
   it('deletes the provider after a confirmation', async () => {
     const user = userEvent.setup()
     service.get.mockResolvedValue(embeddingProvider())

@@ -8,6 +8,8 @@ import { EmptyState } from '@/components/EmptyState'
 import { PageHeader } from '@/components/PageHeader'
 import { ListTable } from '@/components/patterns/list-page'
 import { StatusBadge } from '@/components/StatusBadge'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
@@ -101,6 +103,7 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
 
   const [providers, setProviders] = useState<EmbeddingProviderResponse[]>([])
   const [loading, setLoading] = useState(true)
+  const [listError, setListError] = useState<string | null>(null)
 
   const [coverage, setCoverage] = useState<EmbeddingCoverageResponse | null>(
     null
@@ -114,15 +117,18 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
   const loadProviders = useCallback(async () => {
     try {
       setLoading(true)
+      setListError(null)
       const data = await embeddingProviderService.getEmbeddingProviders(teamId)
       setProviders(data)
     } catch (error) {
-      handleError(error, 'Failed to load embedding providers')
+      setListError(
+        getErrorMessage(error, 'Failed to load the embedding provider')
+      )
       setProviders([])
     } finally {
       setLoading(false)
     }
-  }, [handleError, teamId])
+  }, [teamId])
 
   // Coverage failures surface inline (Alert) rather than as a toast so a status
   // hiccup never blanks the providers table below.
@@ -200,10 +206,28 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
   // A team on its organization's provider has none of its own to list; the
   // coverage is what tells it from a team without any.
   const usesOrganizationProvider =
-    providers.length === 0 && !!coverage?.has_active_provider
+    !listError && providers.length === 0 && !!coverage?.has_active_provider
 
   let providersContent: ReactNode = null
-  if (providers.length > 0) {
+  if (listError) {
+    providersContent = (
+      <Alert variant="destructive">
+        <AlertTitle>Couldn&rsquo;t load the embedding provider</AlertTitle>
+        <AlertDescription className="space-y-2">
+          <p>{listError}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              void loadProviders()
+            }}
+          >
+            Try again
+          </Button>
+        </AlertDescription>
+      </Alert>
+    )
+  } else if (providers.length > 0) {
     providersContent = (
       <Card>
         <CardContent className="p-4">
@@ -258,7 +282,8 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
           />
         )}
 
-      {loading || (providers.length === 0 && coverageLoading && !coverage) ? (
+      {loading ||
+      (!listError && providers.length === 0 && coverageLoading && !coverage) ? (
         <Card>
           <CardContent className="space-y-3 p-6">
             {Array.from({ length: 3 }).map((_, i) => (

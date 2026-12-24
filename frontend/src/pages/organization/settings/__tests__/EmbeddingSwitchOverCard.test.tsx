@@ -2,6 +2,9 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Mocked } from 'vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { ApiError } from '@/types/errors'
+
+import type { EmbeddingSwitchOver } from '../embeddingProviderService'
 import { organizationEmbeddingService } from '../embeddingProviderService'
 import { EmbeddingSwitchOverCard } from '../EmbeddingSwitchOverCard'
 import { SWITCH_POLL_INTERVAL_MS } from '../useSwitchOver'
@@ -72,7 +75,7 @@ describe('EmbeddingSwitchOverCard', () => {
     await renderCard()
 
     expect(screen.getByTestId('switch-preview')).toHaveTextContent(
-      'Switching all embeds 1,215 documents of 2 teams and 1 private workspace.'
+      'Switching all embeds up to 1,215 documents of 2 teams and 1 private workspace.'
     )
     expect(
       screen.getByText(
@@ -83,7 +86,7 @@ describe('EmbeddingSwitchOverCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Switch all' }))
     const dialog = screen.getByRole('alertdialog')
     expect(dialog).toHaveTextContent(
-      '1,215 documents of 2 teams and 1 private workspace'
+      'sends up to 1,215 documents of 2 teams and 1 private workspace'
     )
     expect(service.startSwitchOver).not.toHaveBeenCalled()
 
@@ -174,6 +177,63 @@ describe('EmbeddingSwitchOverCard', () => {
 
     await flush(SWITCH_POLL_INTERVAL_MS * 3)
     expect(service.getSwitchOver).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([403, 404])('stops refreshing after a %d', async status => {
+    service.getSwitchOver
+      .mockResolvedValueOnce(
+        switchOver([switchTeam({ status: 'running', can_start: false })])
+      )
+      .mockRejectedValue(
+        new ApiError({
+          type: 'about:blank',
+          title: 'gone',
+          status,
+          detail: 'gone',
+          code: 'GONE',
+          request_id: 'r',
+          timestamp: '2026-12-01T00:00:00Z',
+        })
+      )
+    await renderCard()
+    await flush(SWITCH_POLL_INTERVAL_MS)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await flush(SWITCH_POLL_INTERVAL_MS * 3)
+    expect(service.getSwitchOver).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the started state when an older read answers late', async () => {
+    let answer: (over: EmbeddingSwitchOver) => void = () => undefined
+    service.getSwitchOver
+      .mockResolvedValueOnce(
+        switchOver([
+          switchTeam({ status: 'running', can_start: false }),
+          switchTeam({ team_id: 'team-2', name: 'Sales' }),
+        ])
+      )
+      .mockReturnValueOnce(
+        new Promise(resolve => {
+          answer = resolve
+        })
+      )
+    service.startSwitchOver.mockResolvedValue(
+      switchOver([
+        switchTeam({
+          team_id: 'team-2',
+          name: 'Sales',
+          status: 'pending',
+          can_start: false,
+        }),
+      ])
+    )
+    await renderCard()
+    await flush(SWITCH_POLL_INTERVAL_MS)
+    fireEvent.click(screen.getByRole('button', { name: 'Switch: Sales' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    await flush()
+    answer(switchOver([switchTeam({ team_id: 'team-2', name: 'Sales' })]))
+    await flush()
+    expect(screen.getByText('Waiting')).toBeInTheDocument()
   })
 
   it('stops refreshing when it is closed', async () => {

@@ -5,8 +5,9 @@ import type { UseFormReturn } from 'react-hook-form'
 import { useForm } from 'react-hook-form'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { ProviderApiKeyFields } from '@/components/settings/ProviderApiKeyFields'
+import { useConnectionTest } from '@/components/settings/useConnectionTest'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -129,106 +130,6 @@ function ConnectionFields({ form }: Readonly<{ form: ProviderForm }>) {
   )
 }
 
-function ApiKeyFields({
-  form,
-  hasStoredKey,
-}: Readonly<{ form: ProviderForm; hasStoredKey: boolean }>) {
-  const removing = form.watch('remove_api_key')
-  return (
-    <div className="space-y-3 sm:col-span-2">
-      <FormField
-        control={form.control}
-        name="api_key"
-        render={({ field }) => (
-          <FormItem>
-            <FormLabel>API key</FormLabel>
-            <FormControl>
-              <Input
-                {...field}
-                type="password"
-                disabled={removing}
-                placeholder={
-                  hasStoredKey
-                    ? 'Leave blank to keep current key'
-                    : 'Enter API key'
-                }
-              />
-            </FormControl>
-            {!hasStoredKey && (
-              <FormDescription>
-                Leave blank for a provider that needs none.
-              </FormDescription>
-            )}
-            <FormMessage />
-          </FormItem>
-        )}
-      />
-      {hasStoredKey && (
-        <FormField
-          control={form.control}
-          name="remove_api_key"
-          render={({ field }) => (
-            <FormItem className="flex flex-row items-center gap-2 space-y-0">
-              <FormControl>
-                <Checkbox
-                  checked={field.value}
-                  onCheckedChange={value => {
-                    field.onChange(value === true)
-                    form.clearErrors('api_key')
-                  }}
-                />
-              </FormControl>
-              <FormLabel>Remove the stored key</FormLabel>
-            </FormItem>
-          )}
-        />
-      )}
-    </div>
-  )
-}
-
-/** Runs the connection test and says how it went. */
-function useConnectionTest(
-  organizationId: string,
-  provider?: OrganizationEmbeddingProvider
-) {
-  const [testing, setTesting] = useState(false)
-
-  const test = async (
-    values: EmbeddingProviderFormValues
-  ): Promise<boolean> => {
-    setTesting(true)
-    try {
-      const result = await organizationEmbeddingService.validate(
-        organizationId,
-        {
-          provider_type: values.provider_type,
-          model: values.model.trim(),
-          base_url: values.base_url.trim(),
-          // The test runs with the values being saved, so a slow provider gets
-          // the longer timeout it needs.
-          batch_size: values.batch_size,
-          request_timeout_seconds: values.request_timeout_seconds,
-          api_key: apiKeyToSend(values, provider),
-        }
-      )
-      if (!result.is_valid) {
-        toast.error(result.message, {
-          description: result.details?.error_details,
-        })
-      }
-      return result.is_valid
-    } catch {
-      toast.error('Could not test the embedding provider')
-      return false
-    } finally {
-      setTesting(false)
-    }
-  }
-
-  return { testing, test }
-}
-
 interface Props {
   organizationId: string
   open: boolean
@@ -251,7 +152,9 @@ export function OrganizationEmbeddingDialog({
 }: Readonly<Props>) {
   const [pendingValues, setPendingValues] =
     useState<EmbeddingProviderFormValues | null>(null)
-  const { testing, test } = useConnectionTest(organizationId, provider)
+  const { testing, test, cancel } = useConnectionTest(
+    'Could not test the embedding provider'
+  )
 
   const form = useForm<EmbeddingProviderFormValues>({
     resolver: zodResolver(schema),
@@ -272,6 +175,28 @@ export function OrganizationEmbeddingDialog({
     return true
   }
 
+  const testConnection = (values: EmbeddingProviderFormValues) =>
+    test(() =>
+      organizationEmbeddingService.validate(organizationId, {
+        provider_type: values.provider_type,
+        model: values.model.trim(),
+        base_url: values.base_url.trim(),
+        // The test runs with the values being saved, so a slow provider gets
+        // the longer timeout it needs.
+        batch_size: values.batch_size,
+        request_timeout_seconds: values.request_timeout_seconds,
+        api_key: apiKeyToSend(values, provider),
+      })
+    )
+
+  // Closing during a test must not save what the test was for. A save that is
+  // already on its way cannot be taken back, so then the form stays open.
+  const handleOpenChange = (next: boolean) => {
+    if (submitting) return
+    if (!next) cancel()
+    onOpenChange(next)
+  }
+
   const proceed = async (values: EmbeddingProviderFormValues) => {
     // What decides whether requests succeed is tested before it is stored; a
     // new name or batch size alone is not worth a request to the provider.
@@ -281,7 +206,7 @@ export function OrganizationEmbeddingDialog({
       destinationChanged(values, provider) ||
       values.remove_api_key ||
       (values.api_key ?? '').trim() !== ''
-    if (testFirst && !(await test(values))) return
+    if (testFirst && !(await testConnection(values))) return
     await onSubmit(toRequest(values, provider))
   }
 
@@ -296,7 +221,7 @@ export function OrganizationEmbeddingDialog({
 
   const handleTest = form.handleSubmit(async values => {
     if (keyIsMissing(values)) return
-    if (await test(values)) toast.success('The provider works')
+    if (await testConnection(values)) toast.success('The provider works')
   })
 
   const busy = submitting || testing
@@ -304,7 +229,7 @@ export function OrganizationEmbeddingDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>
@@ -323,10 +248,7 @@ export function OrganizationEmbeddingDialog({
               className="grid grid-cols-1 gap-4 sm:grid-cols-2"
             >
               <ConnectionFields form={form} />
-              <ApiKeyFields
-                form={form}
-                hasStoredKey={!!provider?.has_api_key}
-              />
+              <ProviderApiKeyFields hasStoredKey={!!provider?.has_api_key} />
               <RequestFields control={form.control} />
               <PrefixFields form={form} />
               <DialogFooter className="sm:col-span-2">
@@ -344,9 +266,9 @@ export function OrganizationEmbeddingDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={busy}
+                  disabled={submitting}
                   onClick={() => {
-                    onOpenChange(false)
+                    handleOpenChange(false)
                   }}
                 >
                   Cancel
