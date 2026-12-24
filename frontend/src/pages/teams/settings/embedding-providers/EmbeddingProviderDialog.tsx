@@ -34,20 +34,9 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/lib/toast'
-import {
-  CopiedApiKeyField,
-  CopyOnlyFields,
-  NumberField,
-} from '@/pages/teams/settings/embedding-providers/EmbeddingProviderCopyFields'
-import type {
-  CopySource,
-  CopySubmitValues,
-  EmbeddingProviderFormValues,
-} from '@/pages/teams/settings/embedding-providers/embeddingProviderForm'
+import type { EmbeddingProviderFormValues } from '@/pages/teams/settings/embedding-providers/embeddingProviderForm'
 import {
   DEFAULT_BATCH_SIZE,
-  DEFAULT_CHUNK_OVERLAP,
-  DEFAULT_CHUNK_SIZE,
   DEFAULT_REQUEST_TIMEOUT_SECONDS,
   identityChanged,
   MAX_BATCH_SIZE,
@@ -56,6 +45,7 @@ import {
   reembedWillTrigger,
   schema,
 } from '@/pages/teams/settings/embedding-providers/embeddingProviderForm'
+import { NumberField } from '@/pages/teams/settings/embedding-providers/NumberField'
 import type {
   CreateEmbeddingProviderRequest,
   EmbeddingProviderResponse,
@@ -258,37 +248,18 @@ function DefaultProviderField({
   )
 }
 
-// Title + description for all three modes. Extracted so the dialog component
-// stays under the max-lines-per-function cap.
-function ProviderDialogHeader({
-  provider,
-  copySource,
-}: Readonly<{
-  provider?: EmbeddingProviderResponse
-  copySource?: CopySource
-}>) {
-  let title = 'Add embedding provider'
-  if (copySource) title = 'Copy embedding provider'
-  else if (provider) title = 'Edit provider'
-
-  return (
-    <DialogHeader>
-      <DialogTitle>{title}</DialogTitle>
-      <DialogDescription>
-        {copySource ? (
-          <>
-            Pre-filled from{' '}
-            <span className="font-medium">{copySource.provider.name}</span> in{' '}
-            <span className="font-medium">{copySource.sourceTeamName}</span>.
-            Adjust anything you want to differ here — the copy is a snapshot and
-            changing it won&apos;t affect the other team.
-          </>
-        ) : (
-          'Embedding providers convert text into vectors for semantic search.'
-        )}
-      </DialogDescription>
-    </DialogHeader>
-  )
+const EMPTY_VALUES: EmbeddingProviderFormValues = {
+  name: '',
+  provider_type: 'openai_compatible',
+  model: '',
+  base_url: '',
+  api_key: '',
+  concurrency: 1,
+  batch_size: DEFAULT_BATCH_SIZE,
+  request_timeout_seconds: DEFAULT_REQUEST_TIMEOUT_SECONDS,
+  query_prefix: '',
+  document_prefix: '',
+  is_default: false,
 }
 
 interface Props {
@@ -304,21 +275,10 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   provider?: EmbeddingProviderResponse
-  /**
-   * Set to put the dialog in copy mode: the form is pre-filled from the source
-   * team's provider, the API key is not enterable (the server carries the
-   * source row's ciphertext across), and the validate-on-save probe is skipped
-   * — with no key in the SPA's hands it could only fail with an auth error.
-   * Mutually exclusive with `provider`, which is the edit path.
-   */
-  copySource?: CopySource
   submitting: boolean
-  /** The create/edit submit. Not called — and not needed — in copy mode. */
-  onSubmit?: (
+  onSubmit: (
     data: CreateEmbeddingProviderRequest | UpdateEmbeddingProviderRequest
   ) => Promise<void>
-  /** Called instead of `onSubmit` in copy mode. */
-  onCopySubmit?: (data: CopySubmitValues) => Promise<void>
 }
 
 export function EmbeddingProviderDialog({
@@ -327,101 +287,44 @@ export function EmbeddingProviderDialog({
   open,
   onOpenChange,
   provider,
-  copySource,
   submitting,
   onSubmit,
-  onCopySubmit,
 }: Readonly<Props>) {
   const [validating, setValidating] = useState(false)
   const [pendingValues, setPendingValues] =
     useState<EmbeddingProviderFormValues | null>(null)
-  const isCopy = !!copySource
 
   const form = useForm<EmbeddingProviderFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      name: '',
-      provider_type: 'openai_compatible',
-      model: '',
-      base_url: '',
-      api_key: '',
-      concurrency: 1,
-      batch_size: DEFAULT_BATCH_SIZE,
-      request_timeout_seconds: DEFAULT_REQUEST_TIMEOUT_SECONDS,
-      query_prefix: '',
-      document_prefix: '',
-      is_default: false,
-      chunk_size: DEFAULT_CHUNK_SIZE,
-      chunk_overlap: DEFAULT_CHUNK_OVERLAP,
-      reprocess: false,
-    },
+    defaultValues: EMPTY_VALUES,
   })
 
   useEffect(() => {
-    if (!open) {
-      form.reset()
-      return
-    }
-    // Copy mode pre-fills from the SOURCE team's provider; every non-secret
-    // field stays an editable override of what the server would otherwise carry
-    // across. `is_default` is forced false because the copy always lands
-    // non-default server-side, so it can never displace this team's default.
-    const prefill = copySource?.provider ?? provider
-    if (prefill) {
-      form.reset({
-        name: prefill.name,
-        provider_type: prefill.provider_type,
-        model: prefill.model,
-        base_url: prefill.base_url ?? '',
-        api_key: '',
-        concurrency: prefill.concurrency,
-        batch_size: prefill.batch_size,
-        request_timeout_seconds: prefill.request_timeout_seconds,
-        query_prefix: prefill.query_prefix ?? '',
-        document_prefix: prefill.document_prefix ?? '',
-        is_default: copySource ? false : prefill.is_default,
-        // Chunk sizing is a COPY-path field: only there is it rendered (so a
-        // schema violation surfaces as a FormMessage) and only there is it sent.
-        // Seeding it from the row on the edit path would let an out-of-range
-        // stored value fail validation with no field on screen to show the
-        // error — a submit that silently does nothing. Defaults instead.
-        chunk_size: copySource ? prefill.chunk_size : DEFAULT_CHUNK_SIZE,
-        chunk_overlap: copySource
-          ? prefill.chunk_overlap
-          : DEFAULT_CHUNK_OVERLAP,
-        reprocess: false,
-      })
-    }
-  }, [open, provider, copySource, form])
+    // Not a bare reset(): that restores the values of the last reset, so adding
+    // a provider after an edit would start with the edited one.
+    form.reset(
+      open && provider
+        ? {
+            name: provider.name,
+            provider_type: provider.provider_type,
+            model: provider.model,
+            base_url: provider.base_url ?? '',
+            api_key: '',
+            concurrency: provider.concurrency,
+            batch_size: provider.batch_size,
+            request_timeout_seconds: provider.request_timeout_seconds,
+            query_prefix: provider.query_prefix ?? '',
+            document_prefix: provider.document_prefix ?? '',
+            is_default: provider.is_default,
+          }
+        : EMPTY_VALUES
+    )
+  }, [open, provider, form])
 
   const proceed = async (values: EmbeddingProviderFormValues) => {
     const baseUrl = values.base_url.trim()
     const apiKey = values.api_key?.trim() ?? ''
     const model = values.model.trim()
-
-    // The copy path never probes and never posts a key: the credential stays
-    // server-side as ciphertext, so `validateEmbeddingProvider` could only ever
-    // fail with an auth error and block a perfectly valid copy. Gated on the
-    // dialog's MODE rather than on "the key field is empty" — an empty key is
-    // also a legitimate create-path error state, and conflating the two would
-    // suppress a real validation failure there.
-    if (isCopy) {
-      await onCopySubmit?.({
-        name: values.name.trim(),
-        provider_type: values.provider_type,
-        model,
-        base_url: baseUrl,
-        chunk_size: values.chunk_size,
-        chunk_overlap: values.chunk_overlap,
-        concurrency: values.concurrency,
-        batch_size: values.batch_size,
-        request_timeout_seconds: values.request_timeout_seconds,
-        query_prefix: values.query_prefix,
-        document_prefix: values.document_prefix,
-        reprocess: values.reprocess,
-      })
-      return
-    }
 
     // Validate-on-save: probe the provider so it is accepted only if it returns
     // the fixed 1024-dimensional vectors VibeXP stores. Always validate on create
@@ -458,7 +361,7 @@ export function EmbeddingProviderDialog({
       }
     }
 
-    await onSubmit?.({
+    await onSubmit({
       name: values.name.trim(),
       provider_type: values.provider_type,
       model,
@@ -486,14 +389,20 @@ export function EmbeddingProviderDialog({
   })
 
   const busy = submitting || validating
-  const editLabel = provider ? 'Save changes' : 'Add provider'
-  const submitLabel = isCopy ? 'Copy provider' : editLabel
+  const submitLabel = provider ? 'Save changes' : 'Add provider'
 
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-2xl">
-          <ProviderDialogHeader provider={provider} copySource={copySource} />
+          <DialogHeader>
+            <DialogTitle>
+              {provider ? 'Edit provider' : 'Add embedding provider'}
+            </DialogTitle>
+            <DialogDescription>
+              Embedding providers convert text into vectors for semantic search.
+            </DialogDescription>
+          </DialogHeader>
           <Form {...form}>
             <form
               onSubmit={event => {
@@ -590,21 +499,9 @@ export function EmbeddingProviderDialog({
                   </FormItem>
                 )}
               />
-              {isCopy && <CopyOnlyFields form={form} />}
               <PrefixFields form={form} />
-              {copySource ? (
-                <CopiedApiKeyField
-                  sourceTeamName={copySource.sourceTeamName}
-                  hasApiKey={copySource.provider.has_api_key}
-                />
-              ) : (
-                <ApiKeyField control={form.control} isEdit={!!provider} />
-              )}
-              {/* A copy always lands non-default server-side, so offering the
-                  checkbox here would be a control that silently does nothing.
-                  What a copy CAN still do to search is reported by the server
-                  afterwards, as an activation verdict the page warns on. */}
-              {!isCopy && <DefaultProviderField control={form.control} />}
+              <ApiKeyField control={form.control} isEdit={!!provider} />
+              <DefaultProviderField control={form.control} />
               <DialogFooter className="sm:col-span-2">
                 <Button
                   type="button"

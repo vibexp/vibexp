@@ -68,73 +68,6 @@ const BASE_URL_PRESETS: { label: string; base_url: string }[] = [
 ]
 
 /**
- * The provider being copied in from another team, and the team it comes from.
- * Present ⇒ the dialog is in COPY mode (#834).
- */
-export interface CopySource {
-  provider: ModelProviderResponse
-  sourceTeamId: string
-  sourceTeamName: string
-}
-
-/**
- * The trust decision the copy actually asks the user to make (#834/#827): the
- * credential's *use* moves to a different set of members. Stated before the
- * confirm, never after.
- */
-function CopyCredentialWarning({
-  sourceTeamName,
-}: Readonly<{ sourceTeamName: string }>) {
-  return (
-    <div
-      className="border-warning/20 bg-warning/5 rounded-md border p-3 text-sm"
-      data-testid="copy-credential-warning"
-    >
-      <p>
-        <span className="font-medium">
-          {sourceTeamName}&apos;s API key will be copied across and every member
-          of this team will be able to use it.
-        </span>{' '}
-        The key itself is never shown here, and usage billed to it will include
-        this team&apos;s requests. Only copy a provider whose credential you are
-        entitled to share.
-      </p>
-    </div>
-  )
-}
-
-/**
- * Copy mode has no key to enter: the credential moves server-side as ciphertext
- * and is never in the SPA's hands, so it is rendered read-only rather than as
- * an input the user could fill in to no effect.
- *
- * Plain Label/Input, not FormField: `useFormField` throws outside a FormField,
- * and there is no form value behind this field.
- */
-function CopiedApiKeyField({
-  sourceTeamName,
-  hasApiKey,
-}: Readonly<{ sourceTeamName: string; hasApiKey: boolean }>) {
-  return (
-    <div className="space-y-2 sm:col-span-2">
-      <Label htmlFor="copy-api-key">API key</Label>
-      <Input
-        id="copy-api-key"
-        readOnly
-        disabled
-        value={`Will be copied from ${sourceTeamName}`}
-        data-testid="copy-api-key-field"
-      />
-      <p className="text-muted-foreground text-sm">
-        {hasApiKey
-          ? 'The stored key travels with the copy. You can replace it later by editing this provider.'
-          : 'That provider has no key stored, so the copy will not have one either.'}
-      </p>
-    </div>
-  )
-}
-
-/**
  * The on-demand "Load models" control plus whatever the last load said.
  * Loading never gates saving: the button is `type="button"` and a failure
  * leaves the free-text input in place.
@@ -226,19 +159,20 @@ function ModelField({
   )
 }
 
+const EMPTY_VALUES: ModelProviderFormValues = {
+  name: '',
+  provider_type: 'openai_compatible',
+  model: '',
+  base_url: '',
+  api_key: '',
+  is_default: false,
+}
+
 interface Props {
   teamId: string
   open: boolean
   onOpenChange: (open: boolean) => void
   provider?: ModelProviderResponse
-  /**
-   * Set to put the dialog in copy mode: the form is pre-filled from the source
-   * team's provider, the API key is not enterable (the server carries the
-   * source row's ciphertext across), and the validate-on-save probe is skipped
-   * — with no key in the SPA's hands it could only fail with an auth error.
-   * Mutually exclusive with `provider`, which is the edit path.
-   */
-  copySource?: CopySource
   submitting: boolean
   onSubmit: (
     data: CreateModelProviderRequest | UpdateModelProviderRequest
@@ -250,46 +184,32 @@ export function ModelProviderDialog({
   open,
   onOpenChange,
   provider,
-  copySource,
   submitting,
   onSubmit,
 }: Readonly<Props>) {
   const [validating, setValidating] = useState(false)
-  const isCopy = !!copySource
 
   const form = useForm<ModelProviderFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      name: '',
-      provider_type: 'openai_compatible',
-      model: '',
-      base_url: '',
-      api_key: '',
-      is_default: false,
-    },
+    defaultValues: EMPTY_VALUES,
   })
 
   useEffect(() => {
-    if (!open) {
-      form.reset()
-      return
-    }
-    // Copy mode pre-fills from the SOURCE team's provider; every field stays
-    // an editable override of what the server would otherwise carry across.
-    // `is_default` is forced false because the copy always lands non-default
-    // server-side, so it can never displace this team's existing default.
-    const prefill = copySource?.provider ?? provider
-    if (prefill) {
-      form.reset({
-        name: prefill.name,
-        provider_type: prefill.provider_type,
-        model: prefill.model,
-        base_url: prefill.base_url ?? '',
-        api_key: '',
-        is_default: copySource ? false : prefill.is_default,
-      })
-    }
-  }, [open, provider, copySource, form])
+    // Not a bare reset(): that restores the values of the last reset, so adding
+    // a provider after an edit would start with the edited one.
+    form.reset(
+      open && provider
+        ? {
+            name: provider.name,
+            provider_type: provider.provider_type,
+            model: provider.model,
+            base_url: provider.base_url ?? '',
+            api_key: '',
+            is_default: provider.is_default,
+          }
+        : EMPTY_VALUES
+    )
+  }, [open, provider, form])
 
   const [providerType, baseUrl, apiKey] = useWatch({
     control: form.control,
@@ -299,7 +219,6 @@ export function ModelProviderDialog({
     open,
     teamId,
     provider,
-    copySource,
     providerType,
     baseUrl,
     apiKey,
@@ -323,14 +242,7 @@ export function ModelProviderDialog({
     // Validate-on-save: probe the provider so an unreachable/misconfigured
     // backend is caught before it is stored. Always validate on create and
     // whenever an edit changes the provider identity; block submit on failure.
-    //
-    // Never on the copy path (#834), and gated on the dialog's MODE rather
-    // than on "the key field is empty": an empty key is also a legitimate
-    // create-path error state, and conflating the two would suppress a real
-    // validation failure there. The copy has no key to probe with — the
-    // credential never leaves the server — so the probe could only ever fail
-    // with an auth error and block a perfectly valid copy.
-    if (!isCopy && (!provider || identityChanged(values))) {
+    if (!provider || identityChanged(values)) {
       setValidating(true)
       try {
         const result = await modelProviderService.validateModelProvider(
@@ -367,38 +279,19 @@ export function ModelProviderDialog({
   })
 
   const busy = submitting || validating
-  const editLabel = provider ? 'Save changes' : 'Add provider'
-  const submitLabel = isCopy ? 'Copy provider' : editLabel
-
-  const title = () => {
-    if (isCopy) return 'Copy model provider'
-    return provider ? 'Edit provider' : 'Add model provider'
-  }
+  const submitLabel = provider ? 'Save changes' : 'Add provider'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{title()}</DialogTitle>
+          <DialogTitle>
+            {provider ? 'Edit provider' : 'Add model provider'}
+          </DialogTitle>
           <DialogDescription>
-            {isCopy ? (
-              <>
-                Pre-filled from{' '}
-                <span className="font-medium">{copySource.provider.name}</span>{' '}
-                in{' '}
-                <span className="font-medium">{copySource.sourceTeamName}</span>
-                {'. '}
-                Adjust anything you want to differ here — the copy is a snapshot
-                and changing it won&apos;t affect the other team.
-              </>
-            ) : (
-              'Model providers point VibeXP at an OpenAI-compatible LLM backend.'
-            )}
+            Model providers point VibeXP at an OpenAI-compatible LLM backend.
           </DialogDescription>
         </DialogHeader>
-        {isCopy && (
-          <CopyCredentialWarning sourceTeamName={copySource.sourceTeamName} />
-        )}
         <Form {...form}>
           <form
             onSubmit={event => {
@@ -482,62 +375,51 @@ export function ModelProviderDialog({
                 </FormItem>
               )}
             />
-            {isCopy ? (
-              <CopiedApiKeyField
-                sourceTeamName={copySource.sourceTeamName}
-                hasApiKey={copySource.provider.has_api_key}
-              />
-            ) : (
-              <FormField
-                control={form.control}
-                name="api_key"
-                render={({ field }) => (
-                  <FormItem className="sm:col-span-2">
-                    <FormLabel>API key</FormLabel>
-                    <FormControl>
-                      <Input
-                        {...field}
-                        type="password"
-                        placeholder={
-                          provider
-                            ? 'Leave blank to keep current key'
-                            : 'Enter API key'
-                        }
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-            {/* A copy always lands non-default server-side, so offering the
-                checkbox here would be a control that silently does nothing. */}
-            {!isCopy && (
-              <FormField
-                control={form.control}
-                name="is_default"
-                render={({ field }) => (
-                  <FormItem className="flex flex-row items-start gap-2 space-y-0 sm:col-span-2">
-                    <FormControl>
-                      <Checkbox
-                        checked={field.value}
-                        onCheckedChange={value => {
-                          field.onChange(value === true)
-                        }}
-                        className="mt-0.5"
-                      />
-                    </FormControl>
-                    <div className="space-y-0.5 leading-none">
-                      <FormLabel>Use as default</FormLabel>
-                      <FormDescription>
-                        Model requests without an explicit provider will use
-                        this one.
-                      </FormDescription>
-                    </div>
-                  </FormItem>
-                )}
-              />
-            )}
+            <FormField
+              control={form.control}
+              name="api_key"
+              render={({ field }) => (
+                <FormItem className="sm:col-span-2">
+                  <FormLabel>API key</FormLabel>
+                  <FormControl>
+                    <Input
+                      {...field}
+                      type="password"
+                      placeholder={
+                        provider
+                          ? 'Leave blank to keep current key'
+                          : 'Enter API key'
+                      }
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="is_default"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-start gap-2 space-y-0 sm:col-span-2">
+                  <FormControl>
+                    <Checkbox
+                      checked={field.value}
+                      onCheckedChange={value => {
+                        field.onChange(value === true)
+                      }}
+                      className="mt-0.5"
+                    />
+                  </FormControl>
+                  <div className="space-y-0.5 leading-none">
+                    <FormLabel>Use as default</FormLabel>
+                    <FormDescription>
+                      Model requests without an explicit provider will use this
+                      one.
+                    </FormDescription>
+                  </div>
+                </FormItem>
+              )}
+            />
             <DialogFooter className="sm:col-span-2">
               <Button
                 type="button"

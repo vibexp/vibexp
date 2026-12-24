@@ -30,15 +30,6 @@ interface SourceTeamPickerProps {
   /** Currently selected source team id, or null when nothing is chosen. */
   value: string | null
   onChange: (team: Team) => void
-  /**
-   * Narrows which of the caller's teams may act as a source. The copy
-   * endpoints authorize the SOURCE team on the same bar as the destination,
-   * so a page whose copy needs a permission passes it here (e.g.
-   * `t => t.permissions.includes('team.update')` for the provider copies).
-   * Omitted means every other team the user belongs to qualifies, which is
-   * the custom-types bar (membership alone).
-   */
-  canCopyFrom?: (team: Team) => boolean
   disabled?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -62,7 +53,6 @@ export function SourceTeamPicker({
   destinationTeam,
   value,
   onChange,
-  canCopyFrom,
   disabled = false,
   open,
   onOpenChange,
@@ -71,11 +61,8 @@ export function SourceTeamPicker({
   const { teams } = useTeam()
 
   const options = useMemo(
-    () =>
-      teams.filter(
-        team => team.id !== destinationTeam.id && (canCopyFrom?.(team) ?? true)
-      ),
-    [teams, destinationTeam.id, canCopyFrom]
+    () => teams.filter(team => team.id !== destinationTeam.id),
+    [teams, destinationTeam.id]
   )
 
   const selected = useMemo(

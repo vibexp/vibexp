@@ -12,9 +12,6 @@ const valid = {
   query_prefix: '',
   document_prefix: '',
   is_default: false,
-  chunk_size: 1000,
-  chunk_overlap: 200,
-  reprocess: false,
 }
 
 // The bounds mirror the server's (#1665): batch_size 1–32, timeout 5–300 s.

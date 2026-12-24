@@ -44,10 +44,7 @@ interface CopyFromTeamDialogProps {
    * never confirmed without the user having seen what it will do.
    */
   confirmDisabled?: boolean
-  /** See {@link SourceTeamPicker}'s `canCopyFrom`. */
-  canCopyFrom?: (team: Team) => boolean
   confirmLabel?: string
-  submittingLabel?: string
 }
 
 /**
@@ -55,9 +52,8 @@ interface CopyFromTeamDialogProps {
  * (epic #827): pick one of your other teams, see what the copy will do, confirm.
  *
  * The dialog owns only the picker and the chosen source. Open/submitting state
- * and the service call stay with the page — the three copy endpoints return
- * different shapes and only the page knows what a successful copy should say
- * or reload.
+ * and the service call stay with the page: only it knows what a successful copy
+ * should say or reload.
  */
 export function CopyFromTeamDialog({
   open,
@@ -70,9 +66,7 @@ export function CopyFromTeamDialog({
   onSourceChange,
   preview,
   confirmDisabled = false,
-  canCopyFrom,
   confirmLabel = 'Copy',
-  submittingLabel = 'Copying…',
 }: Readonly<CopyFromTeamDialogProps>) {
   const [sourceTeam, setSourceTeam] = useState<Team | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -119,7 +113,6 @@ export function CopyFromTeamDialog({
               destinationTeam={team}
               value={sourceTeam?.id ?? null}
               onChange={handleSelect}
-              canCopyFrom={canCopyFrom}
               disabled={submitting}
               open={pickerOpen}
               onOpenChange={setPickerOpen}
@@ -148,7 +141,7 @@ export function CopyFromTeamDialog({
               if (sourceTeam) void onConfirm(sourceTeam)
             }}
           >
-            {submitting ? submittingLabel : confirmLabel}
+            {submitting ? 'Copying…' : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

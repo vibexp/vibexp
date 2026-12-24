@@ -1,5 +1,5 @@
 import type { ColumnDef } from '@tanstack/react-table'
-import { Copy, Cpu, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Cpu, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -10,12 +10,8 @@ import { StatusBadge } from '@/components/StatusBadge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useTeam } from '@/contexts/TeamContext'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
-import { usePermissions } from '@/hooks/usePermissions'
 import { toast } from '@/lib/toast'
-import { CopyEmbeddingProviderFlow } from '@/pages/teams/settings/embedding-providers/CopyEmbeddingProviderFlow'
-import { canCopyEmbeddingProviderFrom } from '@/pages/teams/settings/embedding-providers/copyPermissions'
 import { CoverageSection } from '@/pages/teams/settings/embedding-providers/EmbeddingCoverageSection'
 import { EmbeddingProviderDialog } from '@/pages/teams/settings/embedding-providers/EmbeddingProviderDialog'
 import type {
@@ -204,15 +200,8 @@ function DestructiveConfirmDialogs({
  */
 export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
   const { handleError } = useErrorHandler()
-  // Permissions must be read off the team prop, not the ambient one — on a cold
-  // deep-link they would be a different team's (#584).
-  const { can } = usePermissions(team)
-  // `teams` is the membership-filtered list of the user's teams rather than the
-  // URL-scoped team, so it carries no cold-deep-link staleness.
-  const { teams } = useTeam()
   const teamId = team.id
 
-  const [copyOpen, setCopyOpen] = useState(false)
   const [providers, setProviders] = useState<EmbeddingProviderResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -386,28 +375,6 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
     []
   )
 
-  const canCopy =
-    can('team.update') &&
-    teams.some(
-      other => other.id !== teamId && canCopyEmbeddingProviderFrom(other)
-    )
-
-  // Both call sites can be on screen at once (the header action is always
-  // rendered, the empty-state one whenever the list is empty), so they carry
-  // distinct test ids rather than a duplicated one.
-  const copyButton = (testId: string) => (
-    <Button
-      variant="outline"
-      data-testid={testId}
-      onClick={() => {
-        setCopyOpen(true)
-      }}
-    >
-      <Copy className="mr-2 size-4" />
-      Copy from…
-    </Button>
-  )
-
   const providersContent =
     providers.length === 0 ? (
       <EmptyState
@@ -415,18 +382,15 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
         title="No embedding providers yet"
         description="Add your first provider to start generating vector embeddings."
         actions={
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button
-              onClick={() => {
-                setEditing(undefined)
-                setDialogOpen(true)
-              }}
-            >
-              <Plus className="mr-2 size-4" />
-              Add provider
-            </Button>
-            {canCopy && copyButton('copy-embedding-provider-button-empty')}
-          </div>
+          <Button
+            onClick={() => {
+              setEditing(undefined)
+              setDialogOpen(true)
+            }}
+          >
+            <Plus className="mr-2 size-4" />
+            Add provider
+          </Button>
         }
       />
     ) : (
@@ -443,18 +407,15 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
         title="Embedding Providers"
         description="Configure providers used for vector embeddings and semantic search."
         actions={
-          <div className="flex flex-wrap gap-2">
-            {canCopy && copyButton('copy-embedding-provider-button')}
-            <Button
-              onClick={() => {
-                setEditing(undefined)
-                setDialogOpen(true)
-              }}
-            >
-              <Plus className="mr-2 size-4" />
-              Add provider
-            </Button>
-          </div>
+          <Button
+            onClick={() => {
+              setEditing(undefined)
+              setDialogOpen(true)
+            }}
+          >
+            <Plus className="mr-2 size-4" />
+            Add provider
+          </Button>
         }
       />
 
@@ -499,16 +460,6 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
         provider={editing}
         submitting={submitting}
         onSubmit={handleSubmit}
-      />
-
-      <CopyEmbeddingProviderFlow
-        team={team}
-        open={copyOpen}
-        onOpenChange={setCopyOpen}
-        onCopied={async () => {
-          await loadProviders()
-          await loadCoverage()
-        }}
       />
 
       <DestructiveConfirmDialogs

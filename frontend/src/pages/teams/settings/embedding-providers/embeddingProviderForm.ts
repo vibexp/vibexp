@@ -2,12 +2,6 @@ import { z } from 'zod'
 
 import type { EmbeddingProviderResponse } from '@/services/embeddingProviderService'
 
-// Server-side defaults for a provider's chunk sizing. The create/edit paths do
-// not expose these fields and never send them, so the form only needs values
-// that satisfy the schema; the copy path overwrites both from the source row.
-export const DEFAULT_CHUNK_SIZE = 1000
-export const DEFAULT_CHUNK_OVERLAP = 200
-
 // Per-request batch size and timeout (#1665): the server's defaults and the
 // bounds it enforces, mirrored so the form rejects what the API would.
 export const DEFAULT_BATCH_SIZE = 32
@@ -46,46 +40,9 @@ export const schema = z.object({
   query_prefix: z.string().max(256, 'Must be at most 256 characters'),
   document_prefix: z.string().max(256, 'Must be at most 256 characters'),
   is_default: z.boolean(),
-  // Chunk sizing is rendered (and sent) on the COPY path only — a copy carries
-  // the source row's values across, and this is where they can be overridden.
-  // Create/edit keep the server's defaults, as they always have.
-  chunk_size: z.number().int(WHOLE_NUMBER).min(1, 'Must be at least 1'),
-  chunk_overlap: z.number().int(WHOLE_NUMBER).min(0, 'Must be 0 or more'),
-  // Copy-only: opts the copy into a background re-embed of this team's content.
-  reprocess: z.boolean(),
 })
 
 export type EmbeddingProviderFormValues = z.infer<typeof schema>
-
-/**
- * The provider being copied in from another team, and the team it comes from.
- * Present ⇒ the dialog is in COPY mode (#835).
- */
-export interface CopySource {
-  provider: EmbeddingProviderResponse
-  sourceTeamName: string
-}
-
-/**
- * What the copy path hands back to the page: the (possibly edited) overrides
- * plus the `reprocess` opt-in. Deliberately not `CreateEmbeddingProviderRequest`
- * — `reprocess` exists only on the copy endpoint, and the API key never travels
- * through the SPA at all.
- */
-export interface CopySubmitValues {
-  name: string
-  provider_type: string
-  model: string
-  base_url: string
-  chunk_size: number
-  chunk_overlap: number
-  concurrency: number
-  batch_size: number
-  request_timeout_seconds: number
-  query_prefix: string
-  document_prefix: string
-  reprocess: boolean
-}
 
 // identityChanged is true when an edit changes the model, base URL, or provider
 // type — the fields that make existing embeddings incomparable. It gates the
