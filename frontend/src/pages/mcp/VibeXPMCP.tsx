@@ -23,7 +23,7 @@ import { ANALYTICS_EVENTS } from '@/types/analytics'
 const STEPS = [
   {
     title: 'Copy the endpoint',
-    desc: 'One HTTP endpoint serves every team — paste it into your AI client.',
+    desc: 'One HTTP endpoint serves all your teams. Paste it into your AI client.',
   },
   {
     title: 'Add it to your client',
@@ -31,7 +31,7 @@ const STEPS = [
   },
   {
     title: 'Sign in',
-    desc: 'Your client opens the browser to authorize via the standard MCP OAuth flow.',
+    desc: 'Your client opens the browser so you can approve the connection. A connection is bound to one organization.',
   },
 ]
 

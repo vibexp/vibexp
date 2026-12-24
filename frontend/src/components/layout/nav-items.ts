@@ -119,6 +119,7 @@ export const STATIC_PAGE_LEAVES: ReadonlyMap<string, string> = new Map([
   ['/prompt-gallery', 'Prompt Gallery'],
   ['/organization/members', 'Members'],
   ['/organization/teams', 'Teams'],
+  ['/organization/audit', 'Audit log'],
   ['/organization/settings', 'Settings'],
   ['/organization/settings/model-providers', 'Model providers'],
   ['/organization/settings/embedding-provider', 'Embedding provider'],

@@ -45,6 +45,8 @@ describe('APIKeyService', () => {
   const mockAPIKey: APIKey = {
     id: 'test-api-key-id',
     user_id: 'test-user-id',
+    organization_id: 'org-1',
+    organization_name: 'Acme',
     name: 'Test API Key',
     key_prefix: 'vxk_test_',
     integrations: ['cli', 'mcp_server'],

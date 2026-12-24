@@ -1,19 +1,8 @@
 import type { ReactNode } from 'react'
-import { useCallback } from 'react'
 
 import type { DateRangeValue } from '@/components/ui/date-range'
 import { AdminFilterBar } from '@/pages/admin/AdminFilterBar'
-import { AdminSearchPicker } from '@/pages/admin/filters/AdminSearchPicker'
 import { GroupHeading } from '@/pages/admin/filters/GroupHeading'
-import { useAdminPagedSearch } from '@/pages/admin/filters/useAdminPagedSearch'
-import { AdminSavedFiltersMenu } from '@/pages/admin/savedFilters/AdminSavedFiltersMenu'
-import type { PresetQuery } from '@/pages/admin/savedFilters/useAdminSavedFilters'
-import { AdminTeamPicker } from '@/pages/admin/teams/AdminTeamPicker'
-import type {
-  AdminProjectListItem,
-  AdminUserListItem,
-} from '@/services/adminService'
-import { adminService } from '@/services/adminService'
 
 import { AuditChoiceFilter } from './AuditChoiceFilter'
 import {
@@ -51,7 +40,7 @@ const OUTCOME_CHOICES = AUDIT_OUTCOMES.map(value => ({
  * is a short "Clear", which keep the actions on the second row at 1280 with a
  * filter applied (#1551).
  */
-const PICKER_WIDTH = 'w-full sm:w-[200px]'
+export const PICKER_WIDTH = 'w-full sm:w-[200px]'
 const HALF_WIDTH = 'w-[calc(50%-0.25rem)] sm:w-[180px]'
 const DATE_WIDTH = 'w-[calc(50%-0.25rem)] sm:w-auto sm:max-w-[180px]'
 
@@ -62,12 +51,8 @@ export interface AuditFiltersProps {
   /** The range in effect: the URL's, or the default last seven days. */
   range: DateRangeValue
   onRangeChange: (value: DateRangeValue) => void
-  actorUserId: string
-  onActorUserIdChange: (id: string) => void
-  teamId: string
-  onTeamIdChange: (id: string) => void
-  projectId: string
-  onProjectIdChange: (id: string) => void
+  /** The user, team and project pickers. */
+  pickers: ReactNode
   operations: readonly string[]
   onOperationsChange: (value: string[]) => void
   resourceType: string
@@ -78,66 +63,19 @@ export interface AuditFiltersProps {
   onOutcomesChange: (value: string[]) => void
   onClear: () => void
   hasActiveFilters: boolean
-  currentQuery: PresetQuery
-  onApplyPreset: (query: PresetQuery) => void
+  /** The saved filters control. */
+  presets?: ReactNode
   /** The CSV export of the filtered log. */
   actions?: ReactNode
 }
 
-const userId = (user: AdminUserListItem) => user.id
-const userLabel = (user: AdminUserListItem) => user.name || user.email
-const userDetail = (user: AdminUserListItem) =>
-  user.name ? user.email : undefined
-const resolveUserLabel = async (id: string) => {
-  const user = await adminService.getUser(id)
-  return user.name || user.email
-}
-
-const projectId = (project: AdminProjectListItem) => project.id
-const projectLabel = (project: AdminProjectListItem) => project.name
-const projectDetail = (project: AdminProjectListItem) => project.team.name
-const resolveProjectLabel = async (id: string) =>
-  (await adminService.getProject(id)).name
-
 /**
  * The audit log's filter bar (#1517): free text, the date range, pickers for
- * the user, team and project (searched by name or email; the URL keeps the id),
+ * the user, team and project (each log brings its own; the URL keeps the id),
  * the grouped operation filter, and — under Advanced — resource type, channel
  * and outcome.
  */
 export function AuditFilters(props: Readonly<AuditFiltersProps>) {
-  const fetchUsers = useCallback(
-    async (search: string | undefined, page: number, limit: number) => {
-      const response = await adminService.listUsers({
-        page,
-        limit,
-        search,
-        sort_by: 'email',
-        sort_order: 'asc',
-      })
-      return { items: response.users, totalPages: response.total_pages }
-    },
-    []
-  )
-  const fetchProjects = useCallback(
-    async (search: string | undefined, page: number, limit: number) => {
-      const response = await adminService.listProjects({
-        page,
-        limit,
-        search,
-        sort_by: 'name',
-        sort_order: 'asc',
-      })
-      return { items: response.projects, totalPages: response.total_pages }
-    },
-    []
-  )
-  const userSearch = useAdminPagedSearch(fetchUsers, 'Failed to load users')
-  const projectSearch = useAdminPagedSearch(
-    fetchProjects,
-    'Failed to load projects'
-  )
-
   const advancedActiveCount =
     (props.resourceType ? 1 : 0) +
     (props.sources.length > 0 ? 1 : 0) +
@@ -203,50 +141,9 @@ export function AuditFilters(props: Readonly<AuditFiltersProps>) {
       advanced={advanced}
       advancedActiveCount={advancedActiveCount}
       actions={props.actions}
-      presets={
-        <AdminSavedFiltersMenu
-          list="audit"
-          currentQuery={props.currentQuery}
-          onApply={props.onApplyPreset}
-        />
-      }
+      presets={props.presets}
     >
-      <AdminSearchPicker
-        value={props.actorUserId}
-        onChange={props.onActorUserIdChange}
-        search={userSearch}
-        getId={userId}
-        getLabel={userLabel}
-        getDetail={userDetail}
-        resolveLabel={resolveUserLabel}
-        allLabel="All users"
-        selectedFallback="Selected user"
-        searchPlaceholder="Search name or email…"
-        emptyText="No users found."
-        aria-label="Filter by user"
-        className={PICKER_WIDTH}
-      />
-      <AdminTeamPicker
-        value={props.teamId}
-        onChange={props.onTeamIdChange}
-        resolveName
-        className={PICKER_WIDTH}
-      />
-      <AdminSearchPicker
-        value={props.projectId}
-        onChange={props.onProjectIdChange}
-        search={projectSearch}
-        getId={projectId}
-        getLabel={projectLabel}
-        getDetail={projectDetail}
-        resolveLabel={resolveProjectLabel}
-        allLabel="All projects"
-        selectedFallback="Selected project"
-        searchPlaceholder="Search projects…"
-        emptyText="No projects found."
-        aria-label="Filter by project"
-        className={PICKER_WIDTH}
-      />
+      {props.pickers}
       <AuditChoiceFilter
         value={props.operations}
         onChange={props.onOperationsChange}

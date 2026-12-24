@@ -15,6 +15,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAnalytics } from '@/hooks'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { useCurrentOrganization } from '@/hooks/useOrganizationPermissions'
 import { toast } from '@/lib/toast'
 import type { APIKey, CreateAPIKeyRequest } from '@/services/apiKeyService'
 import { apiKeyService } from '@/services/apiKeyService'
@@ -102,6 +103,13 @@ function buildColumns(onDelete: (apiKey: APIKey) => void): ColumnDef<APIKey>[] {
       ),
     },
     {
+      accessorKey: 'organization_name',
+      header: 'Organization',
+      cell: ({ row }) => (
+        <span className="text-sm">{row.original.organization_name}</span>
+      ),
+    },
+    {
       id: 'integrations',
       header: 'Integrations',
       cell: ({ row }) => <IntegrationBadges apiKey={row.original} />,
@@ -155,6 +163,7 @@ function buildColumns(onDelete: (apiKey: APIKey) => void): ColumnDef<APIKey>[] {
 export function APIKeys() {
   const { trackEvent } = useAnalytics()
   const { handleError } = useErrorHandler()
+  const organization = useCurrentOrganization()
 
   const [apiKeys, setApiKeys] = useState<APIKey[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -194,6 +203,8 @@ export function APIKeys() {
       const request: CreateAPIKeyRequest = {
         name: values.name.trim(),
         integration_codes: values.integrations,
+        // Required of a member of several organizations.
+        organization_id: organization?.id,
       }
       const response = await apiKeyService.createAPIKey(request)
       trackEvent({
@@ -270,7 +281,7 @@ export function APIKeys() {
     <div className="space-y-6">
       <PageHeader
         title="API Keys"
-        description="Create and manage API keys for programmatic access to your account."
+        description="Create and manage API keys. A key reaches only the teams of its organization."
         actions={
           <Button
             data-testid="create-api-key-button"
@@ -332,6 +343,7 @@ export function APIKeys() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         submitting={isCreating}
+        organizationName={organization?.name}
         onSubmit={handleCreate}
       />
 

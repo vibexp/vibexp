@@ -38,12 +38,12 @@ describe('VibeXPMCP setup steps', () => {
     })
   })
 
-  it('describes step 3 as the standard MCP OAuth sign-in, with no team picking', () => {
+  it('describes step 3 as a sign-in bound to one organization, with no team picking', () => {
     render(<VibeXPMCP />)
 
     expect(screen.getByText('Sign in')).toBeInTheDocument()
     const desc = screen.getByText(
-      'Your client opens the browser to authorize via the standard MCP OAuth flow.'
+      'Your client opens the browser so you can approve the connection. A connection is bound to one organization.'
     )
     expect(desc).toBeInTheDocument()
     expect(desc.textContent).not.toMatch(/team/i)

@@ -23,6 +23,9 @@ vi.mock('../OrganizationMembers', () => ({
 vi.mock('../OrganizationTeams', () => ({
   OrganizationTeams: () => <div data-testid="teams-page" />,
 }))
+vi.mock('../OrganizationAudit', () => ({
+  OrganizationAudit: () => <div data-testid="audit-page" />,
+}))
 vi.mock('../settings/OrganizationModelProviders', () => ({
   OrganizationModelProviders: () => <div data-testid="model-providers" />,
 }))
@@ -105,6 +108,29 @@ describe('OrganizationRoutes', () => {
       expect(screen.queryByTestId('teams-page')).not.toBeInTheDocument()
       expect(
         screen.queryByRole('navigation', { name: 'Organization sections' })
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  describe('the Audit log section', () => {
+    it('is a tab and a page for a holder of org.audit.read', () => {
+      auth.organizations = [organization({ permissions: ['org.audit.read'] })]
+      renderAt('/organization/audit')
+      expect(screen.getByTestId('audit-page')).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Audit log' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      )
+    })
+
+    it('does not exist without it, even for a role that usually has it', () => {
+      auth.organizations = [
+        organization({ role: 'admin', permissions: ['org.team.manage'] }),
+      ]
+      renderAt('/organization/audit')
+      expect(screen.getByTestId('not-found')).toBeInTheDocument()
+      expect(
+        screen.queryByRole('link', { name: 'Audit log' })
       ).not.toBeInTheDocument()
     })
   })

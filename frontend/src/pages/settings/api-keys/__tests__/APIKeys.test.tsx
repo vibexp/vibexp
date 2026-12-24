@@ -23,6 +23,18 @@ vi.mock('@/hooks', () => {
   }
 })
 
+// The first organization is the current one, as in the app.
+vi.mock('@/contexts/useAuth', () => ({
+  useAuth: () => ({
+    user: {
+      organizations: [
+        { id: 'org-1', name: 'Acme' },
+        { id: 'org-2', name: 'Globex' },
+      ],
+    },
+  }),
+}))
+
 // handleError's return value feeds Object.entries() in the create flow, so the
 // mock must return an object (field → message map) by default.
 vi.mock('@/hooks/useErrorHandler', () => {
@@ -54,6 +66,8 @@ function buildKey(overrides: Partial<APIKey> = {}): APIKey {
   return {
     id: 'key-1',
     user_id: 'user-1',
+    organization_id: 'org-1',
+    organization_name: 'Acme',
     name: 'Development Setup',
     key_prefix: 'vxk_abc123',
     integrations: ['cli', 'mcp_server'],
@@ -229,6 +243,7 @@ describe('APIKeys page — create flow and show-once secret', () => {
       expect(apiKeyService.createAPIKey).toHaveBeenCalledWith({
         name: 'Development Setup',
         integration_codes: ['cli', 'mcp_server'],
+        organization_id: 'org-1',
       })
     })
 
@@ -396,5 +411,29 @@ describe('APIKeys page — delete flow', () => {
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     })
     expect(toast.success).not.toHaveBeenCalled()
+  })
+})
+
+describe('APIKeys page — organizations', () => {
+  it('labels every key with its organization and names the one a new key gets', async () => {
+    const user = userEvent.setup()
+    ;(apiKeyService.getAPIKeys as Mock).mockResolvedValue([
+      buildKey(),
+      buildKey({
+        id: 'key-2',
+        organization_id: 'org-2',
+        organization_name: 'Globex',
+      }),
+    ])
+    renderAPIKeys()
+
+    const rows = await screen.findAllByTestId('api-key-item')
+    expect(within(rows[0]).getByText('Acme')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('Globex')).toBeInTheDocument()
+
+    await user.click(screen.getByTestId('create-api-key-button'))
+    expect(
+      await screen.findByText(/reaches only your teams in Acme/)
+    ).toBeInTheDocument()
   })
 })
