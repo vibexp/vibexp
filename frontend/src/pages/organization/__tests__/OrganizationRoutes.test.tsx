@@ -29,6 +29,21 @@ vi.mock('../settings/OrganizationModelProviders', () => ({
 vi.mock('../settings/OrganizationEmbeddingProvider', () => ({
   OrganizationEmbeddingProvider: () => <div data-testid="embedding-provider" />,
 }))
+vi.mock('../settings/OrganizationSearchSettings', () => ({
+  OrganizationSearchSettings: () => <div data-testid="search" />,
+}))
+vi.mock('../settings/OrganizationAiSummary', () => ({
+  OrganizationAiSummary: () => <div data-testid="ai-summary" />,
+}))
+vi.mock('../settings/OrganizationEmailProvider', () => ({
+  OrganizationEmailProvider: () => <div data-testid="email-provider" />,
+}))
+vi.mock('../settings/OrganizationFreshness', () => ({
+  OrganizationFreshness: () => <div data-testid="freshness" />,
+}))
+vi.mock('../settings/OrganizationTeamOverrides', () => ({
+  OrganizationTeamOverrides: () => <div data-testid="overrides" />,
+}))
 vi.mock('@/pages/errors/NotFound', () => ({
   NotFound: () => <div data-testid="not-found" />,
 }))
@@ -98,6 +113,11 @@ describe('OrganizationRoutes', () => {
     it.each([
       ['/organization/settings/model-providers', 'model-providers'],
       ['/organization/settings/embedding-provider', 'embedding-provider'],
+      ['/organization/settings/search', 'search'],
+      ['/organization/settings/ai-summary', 'ai-summary'],
+      ['/organization/settings/email-provider', 'email-provider'],
+      ['/organization/settings/freshness', 'freshness'],
+      ['/organization/settings/overrides', 'overrides'],
     ])('serves %s to a holder of org.settings.update', (path, page) => {
       auth.organizations = [
         organization({ permissions: ['org.settings.update'] }),
@@ -123,6 +143,11 @@ describe('OrganizationRoutes', () => {
       '/organization/settings',
       '/organization/settings/model-providers',
       '/organization/settings/embedding-provider',
+      '/organization/settings/search',
+      '/organization/settings/ai-summary',
+      '/organization/settings/email-provider',
+      '/organization/settings/freshness',
+      '/organization/settings/overrides',
     ])(
       'hides %s without org.settings.update, even from an owner role',
       path => {

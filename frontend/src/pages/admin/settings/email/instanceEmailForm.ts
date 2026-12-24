@@ -3,6 +3,7 @@ import { z } from 'zod'
 import {
   emailProviderShape,
   refineEmailProvider,
+  sameStoredDestination,
   toFormValues,
   toRequest,
 } from '@/features/email-provider/emailProviderForm'
@@ -99,44 +100,6 @@ export function formMatchesStored(
   return (Object.keys(seeded) as (keyof InstanceEmailFormValues)[]).every(
     key => (values[key] ?? '') === (seeded[key] ?? '')
   )
-}
-
-/**
- * Whether the form targets the destination the stored credential was issued
- * for — the server's `sameStoredDestination`: the same provider type and, where
- * the admin chooses the endpoint, the same SMTP host/port/username or Mailgun
- * domain/base URL. Postmark and SendGrid have fixed vendor endpoints, so the
- * type alone identifies them.
- */
-export function sameStoredDestination(
-  stored: AdminInstanceEmailSettings,
-  values: InstanceEmailFormValues
-): boolean {
-  if (!stored.configured || stored.provider_type !== values.provider_type) {
-    return false
-  }
-  const same = (a: string | undefined, b: string | undefined) =>
-    (a ?? '').trim() === (b ?? '').trim()
-
-  switch (values.provider_type) {
-    case 'smtp': {
-      const smtp = stored.settings?.smtp
-      return (
-        same(smtp?.host, values.smtp_host) &&
-        same(smtp?.port, values.smtp_port) &&
-        same(smtp?.username, values.smtp_username)
-      )
-    }
-    case 'mailgun': {
-      const mailgun = stored.settings?.mailgun
-      return (
-        same(mailgun?.domain, values.mailgun_domain) &&
-        same(mailgun?.base_url, values.mailgun_base_url)
-      )
-    }
-    default:
-      return true
-  }
 }
 
 /**

@@ -1,9 +1,9 @@
 import type {
-  FreshnessRule,
   FreshnessRuleMedium,
   FreshnessRuleResourceType,
   UpdateFreshnessRuleRequest,
 } from '@/services/freshnessService'
+import type { FreshnessRuleView } from '@/services/freshnessSettingsApi'
 
 /**
  * Options, formatting and validation for the freshness rule editor.
@@ -81,7 +81,7 @@ export function emptyRuleForm(): RuleFormValues {
   }
 }
 
-export function ruleToForm(rule: FreshnessRule): RuleFormValues {
+export function ruleToForm(rule: FreshnessRuleView): RuleFormValues {
   return {
     projectId: rule.project_id ?? ANY_PROJECT,
     resourceTypes: [...rule.resource_types],
@@ -153,7 +153,7 @@ export function describeInterval(seconds: number): string {
 }
 
 /**
- * The fields `describeRule` reads. Wider than `FreshnessRule` so the admin team
+ * The fields `describeRule` reads. Wider than `FreshnessRuleView` so the admin team
  * detail (#1142) can describe its `AdminFreshnessRule`, whose resource types and
  * mediums are plain strings; unknown values fall back to the raw string.
  */

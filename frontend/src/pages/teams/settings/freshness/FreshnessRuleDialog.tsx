@@ -36,7 +36,8 @@ interface FreshnessRuleDialogProps {
   editing: boolean
   form: RuleFormValues
   onFormChange: (form: RuleFormValues) => void
-  projects: Project[]
+  /** Null when the rule cannot name a project; the field is then left out. */
+  projects: Project[] | null
   submitting: boolean
   /** A server-side rejection, surfaced verbatim beside the local validation. */
   serverError: string | null
@@ -125,26 +126,28 @@ export function FreshnessRuleDialog({
             </div>
           </fieldset>
 
-          <div className="space-y-1">
-            <Label htmlFor="rule-project">Project</Label>
-            <select
-              id="rule-project"
-              className={selectClass}
-              value={form.projectId}
-              disabled={submitting}
-              onChange={e => {
-                onFormChange({ ...form, projectId: e.target.value })
-              }}
-              data-testid="rule-project-select"
-            >
-              <option value={ANY_PROJECT}>Any project</option>
-              {projects.map(project => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {projects && (
+            <div className="space-y-1">
+              <Label htmlFor="rule-project">Project</Label>
+              <select
+                id="rule-project"
+                className={selectClass}
+                value={form.projectId}
+                disabled={submitting}
+                onChange={e => {
+                  onFormChange({ ...form, projectId: e.target.value })
+                }}
+                data-testid="rule-project-select"
+              >
+                <option value={ANY_PROJECT}>Any project</option>
+                {projects.map(project => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <fieldset className="space-y-2" disabled={submitting}>
             <legend className="text-sm font-medium">Access mediums</legend>

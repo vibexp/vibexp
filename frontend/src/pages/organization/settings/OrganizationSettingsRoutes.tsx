@@ -6,11 +6,16 @@ import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions
 import { NotFound } from '@/pages/errors/NotFound'
 
 import { ORGANIZATION_SETTINGS_CARDS } from './organization-settings-cards'
+import { OrganizationAiSummary } from './OrganizationAiSummary'
 import { OrganizationArtifactTypes } from './OrganizationArtifactTypes'
+import { OrganizationEmailProvider } from './OrganizationEmailProvider'
 import { OrganizationEmbeddingProvider } from './OrganizationEmbeddingProvider'
+import { OrganizationFreshness } from './OrganizationFreshness'
 import { OrganizationGitHubApp } from './OrganizationGitHubApp'
 import { OrganizationModelProviders } from './OrganizationModelProviders'
+import { OrganizationSearchSettings } from './OrganizationSearchSettings'
 import { OrganizationStatuses } from './OrganizationStatuses'
+import { OrganizationTeamOverrides } from './OrganizationTeamOverrides'
 
 /**
  * `/organization/settings/*` (#1763): the hub and one route per page.
@@ -55,6 +60,26 @@ export function OrganizationSettingsRoutes({
       <Route
         path="statuses"
         element={<OrganizationStatuses organization={organization} />}
+      />
+      <Route
+        path="search"
+        element={<OrganizationSearchSettings organization={organization} />}
+      />
+      <Route
+        path="ai-summary"
+        element={<OrganizationAiSummary organization={organization} />}
+      />
+      <Route
+        path="email-provider"
+        element={<OrganizationEmailProvider organization={organization} />}
+      />
+      <Route
+        path="freshness"
+        element={<OrganizationFreshness organization={organization} />}
+      />
+      <Route
+        path="overrides"
+        element={<OrganizationTeamOverrides organization={organization} />}
       />
       <Route path="*" element={<NotFound />} />
     </Routes>
