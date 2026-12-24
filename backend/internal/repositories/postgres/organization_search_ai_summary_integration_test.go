@@ -105,7 +105,7 @@ func TestIntegrationOrganizationAISummarySettings(t *testing.T) {
 // when it is renumbered.
 const (
 	migrationOrganizationProfiles         = 36
-	migrationOrganizationProfilesPrevious = 33
+	migrationOrganizationProfilesPrevious = 35
 )
 
 // Up, down and up again: the tables hold nothing another migration reads.

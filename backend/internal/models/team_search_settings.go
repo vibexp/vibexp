@@ -25,8 +25,8 @@ type TeamSearchSettings struct {
 // Provenance of the search ranking settings in effect for a team.
 const (
 	// TeamSearchSettingsSourceInstance means neither the team nor its
-	// organization has a profile that applies, so the team inherits the deployment
-	// defaults from config.yaml.
+	// organization has a profile that applies, so the team inherits the instance
+	// defaults.
 	TeamSearchSettingsSourceInstance = "instance"
 	// TeamSearchSettingsSourceTeam means the team has stored its own profile.
 	TeamSearchSettingsSourceTeam = "team"
