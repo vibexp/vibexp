@@ -290,7 +290,7 @@ func (s *EmbeddingBackfillService) processPage(
 // publishEntity builds and publishes the entity's `.created` event, returning true
 // on success. A publish error is logged and swallowed so the run continues.
 func (s *EmbeddingBackfillService) publishEntity(ctx context.Context, e *models.BackfillEntity) bool {
-	event, err := s.buildCreatedEvent(e)
+	event, err := buildCreatedEvent(e, s.promptRenderer, s.logger)
 	if err != nil {
 		s.logger.With("error", err).
 			With(
@@ -359,7 +359,9 @@ func resolveBackfillTypes(all bool, requested []string) ([]string, error) {
 // fields, mirroring the argument shape each live service uses (e.g. project_id is
 // passed as the "project name" argument). The entity type is one of the validated
 // supported types; an unsupported type returns ErrUnsupportedBackfillEntityType.
-func (s *EmbeddingBackfillService) buildCreatedEvent(e *models.BackfillEntity) (events.Event, error) {
+func buildCreatedEvent(
+	e *models.BackfillEntity, renderer PromptBodyRenderer, logger *slog.Logger,
+) (events.Event, error) {
 	switch e.EntityType {
 	case "prompt":
 		return events.NewPromptCreatedEvent(events.PromptCreatedPayload{
@@ -370,7 +372,7 @@ func (s *EmbeddingBackfillService) buildCreatedEvent(e *models.BackfillEntity) (
 			Slug:        e.Slug,
 			Title:       e.Title,
 			Description: e.Description,
-			Body:        s.renderPromptBody(e),
+			Body:        renderPromptBody(e, renderer, logger),
 			CreatedAt:   e.CreatedAt,
 		}), nil
 	case "artifact":
@@ -419,10 +421,10 @@ func (s *EmbeddingBackfillService) buildCreatedEvent(e *models.BackfillEntity) (
 // backfill embeds the same rendered text the live create path does. A render
 // failure falls back to the raw body (matching the live path's fallback), so a
 // single unresolvable reference never aborts the run.
-func (s *EmbeddingBackfillService) renderPromptBody(e *models.BackfillEntity) string {
-	rendered, err := s.promptRenderer.RenderPromptBody(e.TeamID, e.Body)
+func renderPromptBody(e *models.BackfillEntity, renderer PromptBodyRenderer, logger *slog.Logger) string {
+	rendered, err := renderer.RenderPromptBody(e.TeamID, e.Body)
 	if err != nil {
-		s.logger.With("error", err).
+		logger.With("error", err).
 			With(
 				"entity_type", e.EntityType,
 				"entity_id", e.EntityID,

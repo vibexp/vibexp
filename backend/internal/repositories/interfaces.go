@@ -1356,6 +1356,10 @@ type EmbeddingProviderRepository interface {
 	// organization's once the team has been switched to it. Returns
 	// ErrNoActiveEmbeddingProvider when neither applies.
 	GetActiveProvider(ctx context.Context, teamID string) (*models.EmbeddingProvider, error)
+	// GetSwitchTarget returns the provider the team is moving to right now, nil
+	// when it is not. Content written meanwhile is embedded with it too
+	// (#1756).
+	GetSwitchTarget(ctx context.Context, teamID string) (*models.EmbeddingProvider, error)
 	// GetForOrganization returns the organization's provider, or
 	// ErrEmbeddingProviderNotFound when it has none.
 	GetForOrganization(ctx context.Context, organizationID string) (*models.EmbeddingProvider, error)
@@ -1736,6 +1740,14 @@ type EmbeddingRepository interface {
 		ctx context.Context, teamID, entityType, entityID string, limit int,
 	) ([]models.SimilarResource, error)
 	DeleteByEntity(ctx context.Context, entityType, entityID string) error
+	// DeleteOtherModels deletes the entity's vectors of every model but
+	// keepModelID; an empty keepModelID deletes all.
+	DeleteOtherModels(ctx context.Context, entityType, entityID, keepModelID string) error
+	// ReplaceForModel makes chunks the entity's only vectors of modelID and
+	// leaves those of other models alone. With onlyIfMissing it writes nothing
+	// when the entity has any, and returns false.
+	ReplaceForModel(ctx context.Context, entityType, entityID, modelID string, chunks []*models.Embedding,
+		onlyIfMissing bool) (bool, error)
 	// DeleteByTeam removes every embedding owned by a team, returning the number of
 	// rows deleted. Used to wipe a team's vectors before re-embedding when its
 	// provider's model/endpoint changes (issue #79).
@@ -3857,6 +3869,11 @@ type InstanceSettingsAuditRepository interface {
 // rather than a boot-time sweep, and attempts is incremented at claim time so a
 // job whose worker keeps dying is still bounded.
 type EmbeddingJobRepository interface {
+	// Extend renews the lease of a claimed job. It returns false when the claim is
+	// over, for example because newer text was enqueued. attempts is the job's
+	// count from that claim: it tells the claim from a later one by the same
+	// worker.
+	Extend(ctx context.Context, id, workerID string, attempts int, lease time.Duration) (bool, error)
 	// Enqueue durably records one unit of embedding work and returns the stored
 	// row. A re-enqueue of an entity that already has an OUTSTANDING job
 	// (pending or claimed) coalesces onto that row and refreshes its payload,
@@ -3906,6 +3923,34 @@ type EmbeddingJobRepository interface {
 	// with no rows is absent. It exists for operator-facing reporting and for
 	// tests that must assert the queue is drained.
 	CountByState(ctx context.Context) (map[string]int64, error)
+}
+
+// EmbeddingSwitchRepository stores the moves of teams onto their organization's
+// embedding provider (#1756). A worker claims one under a lease; every method
+// that takes a workerID does nothing and returns false once the claim is lost,
+// be it to another worker or because the switch was dropped.
+type EmbeddingSwitchRepository interface {
+	// ListTeams returns every team of the provider's organization, private
+	// workspaces included, by name.
+	ListTeams(ctx context.Context, provider *models.EmbeddingProvider) ([]models.EmbeddingSwitchTeam, error)
+	// Start queues the startable teams among teamIDs, or all of them when it is
+	// nil, and returns them with the provider they move to.
+	// ErrOrganizationNotFound, ErrEmbeddingProviderNotFound, or ErrTeamNotFound
+	// for an id that is no team of the organization or is a private workspace;
+	// nothing is queued then.
+	Start(ctx context.Context, organizationID, requestedBy string, teamIDs []string,
+	) (*models.EmbeddingProvider, []models.EmbeddingSwitchTeam, error)
+	// Claim leases the next switch, nil when there is none: one whose lease
+	// expired, or a pending one of an organization with none running.
+	Claim(ctx context.Context, workerID string, lease time.Duration) (*models.EmbeddingSwitch, error)
+	Renew(ctx context.Context, teamID, workerID string, lease time.Duration, counts models.EmbeddingSwitchCounts,
+	) (bool, error)
+	Fail(ctx context.Context, teamID, workerID string, reason models.EmbeddingSwitchFailure,
+		counts models.EmbeddingSwitchCounts) (bool, error)
+	// Complete puts the team on the provider, and deletes its own provider and
+	// its vectors of other models, all at once.
+	Complete(ctx context.Context, claimed *models.EmbeddingSwitch, workerID string, counts models.EmbeddingSwitchCounts,
+	) (bool, error)
 }
 
 // KnowledgePulseRepository reads the team's recent knowledge activity for the

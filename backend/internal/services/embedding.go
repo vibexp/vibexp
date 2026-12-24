@@ -106,9 +106,17 @@ func ParseEmbeddingChunks(embeddingsRaw []interface{}) ([]EmbeddingChunk, error)
 type EmbeddingServiceInterface interface {
 	SaveEmbedding(userID, entityType, entityID, modelID string, vectors [][]float32) error
 	SaveEmbeddingChunks(userID, entityType, entityID, modelID string, chunks []EmbeddingChunk) error
+	// SaveModelEmbeddingChunks makes chunks the entity's only embeddings of
+	// modelID and keeps those of other models. With onlyIfMissing it leaves an
+	// entity that has any of modelID alone.
+	SaveModelEmbeddingChunks(ctx context.Context, userID, entityType, entityID, modelID string,
+		chunks []EmbeddingChunk, onlyIfMissing bool) error
 	GetEmbeddingsByEntity(userID, entityType, entityID string) ([]models.Embedding, error)
 	FindSimilar(userID, entityType string, vector []float32, limit int) ([]models.EmbeddingSimilarity, error)
 	DeleteEmbeddingsByEntity(entityType, entityID string) error
+	// DeleteOtherModelEmbeddings deletes the entity's embeddings of every model
+	// but keepModelID; an empty keepModelID deletes all.
+	DeleteOtherModelEmbeddings(ctx context.Context, entityType, entityID, keepModelID string) error
 	// ResolveEntityTeam validates the entity exists and returns its team id, so the
 	// embedding worker can pick that team's provider before embedding.
 	ResolveEntityTeam(ctx context.Context, userID, entityType, entityID string) (string, error)
@@ -353,52 +361,64 @@ func (s *EmbeddingService) SaveEmbedding(userID, entityType, entityID, modelID s
 	return nil
 }
 
-// SaveEmbeddingChunks saves embedding chunks with their associated content using
-// delete-then-insert semantics: any embeddings already stored for the
-// (userID, entityType, entityID) triple are deleted before the new chunks are inserted.
-// This prevents stale vectors from accumulating when an entity is re-embedded after an update.
+// SaveEmbeddingChunks makes chunks the entity's only embeddings: those of every
+// model are deleted, so that no vector of an older text survives an update.
 //
-// Order: validate entity → validate every chunk → delete existing → insert all chunks.
-// Chunk validation runs before the delete so a malformed payload never wipes good data
-// (e.g. a poison event that would otherwise erase the entity's embedding corpus).
-//
-// Note: delete and inserts are NOT wrapped in a single DB transaction today, so a Create
-// failure mid-batch can leave the entity with fewer chunks than supplied. Callers must retry.
-// Successful repeated calls with the same input converge to the same state (idempotent).
+// The entity and every chunk are validated before the delete, so a malformed
+// payload never wipes good data. The delete and the insert are separate
+// transactions: when the insert fails the entity has no embeddings, and the
+// caller must retry. Repeated calls converge to the same state.
 func (s *EmbeddingService) SaveEmbeddingChunks(
 	userID, entityType, entityID, modelID string, chunks []EmbeddingChunk,
 ) error {
 	ctx := context.Background()
+	embeddings, err := s.chunkEmbeddings(ctx, userID, entityType, entityID, modelID, chunks)
+	if err != nil {
+		return err
+	}
+	if err := s.repo.DeleteByEntity(ctx, entityType, entityID); err != nil {
+		return fmt.Errorf("failed to delete existing embeddings before save: %w", err)
+	}
+	return s.replaceForModel(ctx, embeddings, userID, entityType, entityID, modelID, false)
+}
 
-	// Validate entity exists before mutating any state, and resolve its team id so
-	// it can be denormalized onto every chunk row for team-scoped search.
+// SaveModelEmbeddingChunks implements EmbeddingServiceInterface.
+func (s *EmbeddingService) SaveModelEmbeddingChunks(
+	ctx context.Context, userID, entityType, entityID, modelID string, chunks []EmbeddingChunk, onlyIfMissing bool,
+) error {
+	embeddings, err := s.chunkEmbeddings(ctx, userID, entityType, entityID, modelID, chunks)
+	if err != nil {
+		return err
+	}
+	return s.replaceForModel(ctx, embeddings, userID, entityType, entityID, modelID, onlyIfMissing)
+}
+
+// DeleteOtherModelEmbeddings implements EmbeddingServiceInterface.
+func (s *EmbeddingService) DeleteOtherModelEmbeddings(
+	ctx context.Context, entityType, entityID, keepModelID string,
+) error {
+	return s.repo.DeleteOtherModels(ctx, entityType, entityID, keepModelID)
+}
+
+// chunkEmbeddings validates the entity and its chunks and returns the rows to
+// store, with the entity's team denormalized for team-scoped search.
+func (s *EmbeddingService) chunkEmbeddings(
+	ctx context.Context, userID, entityType, entityID, modelID string, chunks []EmbeddingChunk,
+) ([]*models.Embedding, error) {
 	teamID, err := s.resolveEntityTeam(ctx, userID, entityType, entityID)
 	if err != nil {
-		return fmt.Errorf("entity validation failed: %w", err)
+		return nil, fmt.Errorf("entity validation failed: %w", err)
 	}
-
-	// Validate every chunk BEFORE deleting existing rows. A poison message with
-	// an invalid vector must not wipe an entity's existing embeddings.
+	now := time.Now()
+	embeddings := make([]*models.Embedding, len(chunks))
 	for i, chunk := range chunks {
 		if len(chunk.Embedding) != s.dimensions {
-			return fmt.Errorf(
+			return nil, fmt.Errorf(
 				"invalid vector dimension at chunk %d: expected %d, got %d",
 				i, s.dimensions, len(chunk.Embedding),
 			)
 		}
-	}
-
-	// Delete existing embeddings for this entity to keep the operation idempotent.
-	// Without this, repeated calls (e.g. on entity update) append duplicate chunks
-	// and slowly poison similarity search with stale vectors.
-	if err := s.repo.DeleteByEntity(ctx, entityType, entityID); err != nil {
-		return fmt.Errorf("failed to delete existing embeddings before save: %w", err)
-	}
-
-	// Insert each pre-validated chunk.
-	for _, chunk := range chunks {
-		now := time.Now()
-		embedding := &models.Embedding{
+		embeddings[i] = &models.Embedding{
 			UserID:           userID,
 			TeamID:           teamID,
 			EntityType:       entityType,
@@ -409,21 +429,26 @@ func (s *EmbeddingService) SaveEmbeddingChunks(
 			CreatedAt:        now,
 			UpdatedAt:        now,
 		}
-
-		if err := s.repo.Create(ctx, embedding); err != nil {
-			return fmt.Errorf("failed to save embedding: %w", err)
-		}
 	}
+	return embeddings, nil
+}
 
+func (s *EmbeddingService) replaceForModel(
+	ctx context.Context, embeddings []*models.Embedding, userID, entityType, entityID, modelID string, onlyIfMissing bool,
+) error {
+	written, err := s.repo.ReplaceForModel(ctx, entityType, entityID, modelID, embeddings, onlyIfMissing)
+	if err != nil {
+		return fmt.Errorf("failed to save embedding: %w", err)
+	}
 	s.logger.With(
 		"service", "embedding",
 		"user_id", userID,
 		"entity_type", entityType,
 		"entity_id", entityID,
 		"model_id", modelID,
-		"chunk_count", len(chunks),
-	).Info("Embedding chunks saved successfully (delete-then-insert)")
-
+		"chunk_count", len(embeddings),
+		"written", written,
+	).Info("Embedding chunks saved successfully")
 	return nil
 }
 

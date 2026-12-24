@@ -34,9 +34,10 @@ func (permissiveOrganizationAuthz) Can(context.Context, string, string, authz.Or
 }
 
 type orgEmbeddingFixture struct {
-	svc    *OrganizationEmbeddingProviderService
-	repo   *mocks.MockEmbeddingProviderRepository
-	events *auditEvents
+	svc      *OrganizationEmbeddingProviderService
+	repo     *mocks.MockEmbeddingProviderRepository
+	switches *mocks.MockEmbeddingSwitchRepository
+	events   *auditEvents
 }
 
 // newOrgEmbeddingFixture has testAuthzUserID in testAuthzOrgID as role; an empty
@@ -53,9 +54,12 @@ func newOrgEmbeddingFixture(t *testing.T, role models.OrganizationRole) orgEmbed
 	orgs.EXPECT().GetMember(mock.Anything, testAuthzOrgID, testAuthzUserID).Return(member, err).Maybe()
 	enc, encErr := NewEncryptionService(testEncryptionKey)
 	require.NoError(t, encErr)
-	f := orgEmbeddingFixture{repo: mocks.NewMockEmbeddingProviderRepository(t), events: &auditEvents{}}
+	f := orgEmbeddingFixture{
+		repo: mocks.NewMockEmbeddingProviderRepository(t), switches: mocks.NewMockEmbeddingSwitchRepository(t),
+		events: &auditEvents{},
+	}
 	// Denials go to their own recorder, so events holds provider changes only.
-	f.svc = NewOrganizationEmbeddingProviderService(f.repo, enc, localDevProviderConfig(),
+	f.svc = NewOrganizationEmbeddingProviderService(f.repo, f.switches, enc, localDevProviderConfig(),
 		NewOrganizationAuthorizationService(orgs, &auditEvents{}), f.events)
 	return f
 }

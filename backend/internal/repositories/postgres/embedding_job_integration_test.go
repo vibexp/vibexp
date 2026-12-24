@@ -432,3 +432,34 @@ func TestIntegrationEmbeddingJob_ClaimUsesTheClaimableIndex(t *testing.T) {
 	assert.NotContains(t, plan.String(), "Sort  (",
 		"the claim query must walk the index in order, not sort the claimable set")
 }
+
+func TestIntegrationEmbeddingJob_ExtendHoldsTheClaim(t *testing.T) {
+	resetEmbeddingJobs(t)
+	repo := NewEmbeddingJobRepository(integrationDB)
+	ctx := context.Background()
+	job := enqueueEmbeddingJob(t, repo, newEmbeddingJob("memory", "m1", "text"))
+	claimed, err := repo.Claim(ctx, "worker-a", 1, time.Minute, 5)
+	require.NoError(t, err)
+	require.Len(t, claimed, 1)
+	expireLease(t, job.ID)
+
+	held, err := repo.Extend(ctx, job.ID, "worker-a", claimed[0].Attempts, time.Minute)
+	require.NoError(t, err)
+	assert.True(t, held)
+	none, err := repo.Claim(ctx, "worker-b", 1, time.Minute, 5)
+	require.NoError(t, err)
+	assert.Empty(t, none)
+
+	lost := func(why string) {
+		held, err := repo.Extend(ctx, job.ID, "worker-a", claimed[0].Attempts, time.Minute)
+		require.NoError(t, err)
+		assert.False(t, held, why)
+	}
+	enqueueEmbeddingJob(t, repo, newEmbeddingJob("memory", "m1", "newer"))
+	lost("newer text takes the job away")
+	again, err := repo.Claim(ctx, "worker-a", 1, time.Minute, 5)
+	require.NoError(t, err)
+	require.Len(t, again, 1)
+	require.NotEqual(t, claimed[0].Attempts, again[0].Attempts)
+	lost("also when the same worker claims it again")
+}

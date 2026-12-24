@@ -545,18 +545,18 @@ func TestEmbeddingService_SaveEmbeddingChunks_IsIdempotent(t *testing.T) {
 				del := embRepo.EXPECT().DeleteByEntity(
 					mock.Anything, "prompt", "prompt-1",
 				).Return(nil).Once().NotBefore(validate)
-				embRepo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(emb *models.Embedding) bool {
+				embRepo.EXPECT().ReplaceForModel(mock.Anything, "prompt", "prompt-1", "test-model", oneChunk(func(emb *models.Embedding) bool {
 					return emb.UserID == "user-123" &&
 						emb.TeamID == "team-prompt" &&
 						emb.EntityType == "prompt" &&
 						emb.EntityID == "prompt-1" &&
 						emb.Content == "chunk-1"
-				})).Return(nil).Once().NotBefore(del)
+				}), false).Return(true, nil).Once().NotBefore(del)
 			},
 			expectErr: false,
 		},
 		{
-			name:       "multiple chunks: delete called once, create called per chunk",
+			name:       "multiple chunks: one delete, one insert of all",
 			userID:     "user-123",
 			entityType: "artifact",
 			entityID:   "artifact-1",
@@ -579,8 +579,9 @@ func TestEmbeddingService_SaveEmbeddingChunks_IsIdempotent(t *testing.T) {
 				del := embRepo.EXPECT().DeleteByEntity(
 					mock.Anything, "artifact", "artifact-1",
 				).Return(nil).Once().NotBefore(validate)
-				embRepo.EXPECT().Create(mock.Anything, mock.Anything).
-					Return(nil).Times(3).NotBefore(del)
+				embRepo.EXPECT().ReplaceForModel(mock.Anything, "artifact", "artifact-1", "test-model", mock.MatchedBy(
+					func(chunks []*models.Embedding) bool { return len(chunks) == 3 }), false).
+					Return(true, nil).Once().NotBefore(del)
 			},
 			expectErr: false,
 		},
@@ -604,8 +605,8 @@ func TestEmbeddingService_SaveEmbeddingChunks_IsIdempotent(t *testing.T) {
 				del := embRepo.EXPECT().DeleteByEntity(
 					mock.Anything, "memory", "memory-1",
 				).Return(nil).Once().NotBefore(validate)
-				embRepo.EXPECT().Create(mock.Anything, mock.Anything).
-					Return(nil).Once().NotBefore(del)
+				embRepo.EXPECT().ReplaceForModel(mock.Anything, "memory", "memory-1", "test-model", mock.Anything, false).
+					Return(true, nil).Once().NotBefore(del)
 			},
 			expectErr: false,
 		},
@@ -629,13 +630,13 @@ func TestEmbeddingService_SaveEmbeddingChunks_IsIdempotent(t *testing.T) {
 				del := embRepo.EXPECT().DeleteByEntity(
 					mock.Anything, "blueprint", "blueprint-1",
 				).Return(nil).Once().NotBefore(validate)
-				embRepo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(emb *models.Embedding) bool {
+				embRepo.EXPECT().ReplaceForModel(mock.Anything, "blueprint", "blueprint-1", "test-model", oneChunk(func(emb *models.Embedding) bool {
 					return emb.UserID == "user-123" &&
 						emb.TeamID == "team-bp" &&
 						emb.EntityType == "blueprint" &&
 						emb.EntityID == "blueprint-1" &&
 						emb.Content == "blueprint-content"
-				})).Return(nil).Once().NotBefore(del)
+				}), false).Return(true, nil).Once().NotBefore(del)
 			},
 			expectErr: false,
 		},
@@ -705,7 +706,7 @@ func TestEmbeddingService_SaveEmbeddingChunks_DeleteFailure(t *testing.T) {
 	embRepo.EXPECT().DeleteByEntity(
 		mock.Anything, "prompt", "prompt-1",
 	).Return(fmt.Errorf("db unavailable")).Once()
-	// No Create expectation — Create must not be invoked after a delete failure.
+	// No ReplaceForModel expectation: nothing is inserted after a delete failure.
 
 	service := createTestEmbeddingService(embRepo, promptRepo, artifactRepo, memoryRepo, blueprintRepo)
 	err := service.SaveEmbeddingChunks(
@@ -734,7 +735,7 @@ func TestEmbeddingService_SaveEmbeddingChunks_InvalidVectorRejectedBeforeDelete(
 		mock.Anything, "user-123", "prompt-1",
 	).Return(&models.Prompt{}, nil).Once()
 	// No DeleteByEntity expectation — validation must fail BEFORE any state mutation.
-	// No Create expectation — likewise.
+	// No ReplaceForModel expectation — likewise.
 
 	service := createTestEmbeddingService(embRepo, promptRepo, artifactRepo, memoryRepo, blueprintRepo)
 	err := service.SaveEmbeddingChunks(
@@ -749,11 +750,9 @@ func TestEmbeddingService_SaveEmbeddingChunks_InvalidVectorRejectedBeforeDelete(
 	assert.Contains(t, err.Error(), "invalid vector dimension at chunk 1")
 }
 
-// TestEmbeddingService_SaveEmbeddingChunks_PartialInsertFailure documents the
-// known partial-failure contract: validation passes for every chunk, delete succeeds,
-// but a Create call mid-batch fails. The function returns the wrapped error; the entity
-// is left with fewer chunks than supplied. Caller (PubSub or HTTP-sync handler) must retry.
-func TestEmbeddingService_SaveEmbeddingChunks_PartialInsertFailure(t *testing.T) {
+// A failed insert is reported, so that the caller retries: the previous
+// embeddings are gone by then.
+func TestEmbeddingService_SaveEmbeddingChunks_InsertFailure(t *testing.T) {
 	embRepo := mocks.NewMockEmbeddingRepository(t)
 	promptRepo := mocks.NewMockPromptRepository(t)
 	artifactRepo := mocks.NewMockArtifactRepository(t)
@@ -766,11 +765,8 @@ func TestEmbeddingService_SaveEmbeddingChunks_PartialInsertFailure(t *testing.T)
 	embRepo.EXPECT().DeleteByEntity(
 		mock.Anything, "prompt", "prompt-1",
 	).Return(nil).Once()
-	// First Create succeeds, second fails. The function exits on the first error,
-	// so only one Create is observed; chunk-3 is never reached.
-	embRepo.EXPECT().Create(mock.Anything, mock.Anything).Return(nil).Once()
-	embRepo.EXPECT().Create(mock.Anything, mock.Anything).
-		Return(fmt.Errorf("connection reset")).Once()
+	embRepo.EXPECT().ReplaceForModel(mock.Anything, "prompt", "prompt-1", "test-model", mock.Anything, false).
+		Return(false, fmt.Errorf("connection reset")).Once()
 
 	service := createTestEmbeddingService(embRepo, promptRepo, artifactRepo, memoryRepo, blueprintRepo)
 	err := service.SaveEmbeddingChunks(
@@ -1170,10 +1166,10 @@ func TestEmbeddingService_FeedItem_PosterScopedValidation(t *testing.T) {
 		feedItemRepo.EXPECT().GetByIDForPoster(mock.Anything, posterID, "item-1").
 			Return(&models.FeedItem{ID: "item-1", TeamID: "team-feed", PostedByUserID: posterID}, nil).Once()
 		embRepo.EXPECT().DeleteByEntity(mock.Anything, "feed_item", "item-1").Return(nil).Once()
-		embRepo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(emb *models.Embedding) bool {
+		embRepo.EXPECT().ReplaceForModel(mock.Anything, "feed_item", "item-1", "test-model", oneChunk(func(emb *models.Embedding) bool {
 			return emb.UserID == posterID && emb.TeamID == "team-feed" &&
 				emb.EntityType == "feed_item" && emb.EntityID == "item-1"
-		})).Return(nil).Once()
+		}), false).Return(true, nil).Once()
 
 		assert.NoError(t, saveOneChunk(svc, posterID, "feed_item", "item-1"))
 	})
@@ -1205,10 +1201,10 @@ func TestEmbeddingService_FeedItemReply_PosterScopedValidation(t *testing.T) {
 		feedItemReplyRepo.EXPECT().GetReplyForPoster(mock.Anything, posterID, "reply-1").
 			Return(&models.FeedItemReply{ID: "reply-1", TeamID: "team-feed", PostedByUserID: posterID}, nil).Once()
 		embRepo.EXPECT().DeleteByEntity(mock.Anything, "feed_item_reply", "reply-1").Return(nil).Once()
-		embRepo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(emb *models.Embedding) bool {
+		embRepo.EXPECT().ReplaceForModel(mock.Anything, "feed_item_reply", "reply-1", "test-model", oneChunk(func(emb *models.Embedding) bool {
 			return emb.UserID == posterID && emb.TeamID == "team-feed" &&
 				emb.EntityType == "feed_item_reply" && emb.EntityID == "reply-1"
-		})).Return(nil).Once()
+		}), false).Return(true, nil).Once()
 
 		assert.NoError(t, saveOneChunk(svc, posterID, "feed_item_reply", "reply-1"))
 	})
@@ -1225,4 +1221,25 @@ func TestEmbeddingService_FeedItemReply_PosterScopedValidation(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "feed_item_reply not found")
 	})
+}
+
+// oneChunk matches a single embedding.
+func oneChunk(match func(*models.Embedding) bool) any {
+	return mock.MatchedBy(func(chunks []*models.Embedding) bool { return len(chunks) == 1 && match(chunks[0]) })
+}
+
+// Embeddings of one model are replaced without touching those of others.
+func TestEmbeddingService_SaveModelEmbeddingChunks(t *testing.T) {
+	embRepo, promptRepo := mocks.NewMockEmbeddingRepository(t), mocks.NewMockPromptRepository(t)
+	promptRepo.EXPECT().GetByIDCrossTeam(mock.Anything, "user-1", "prompt-1").
+		Return(&models.Prompt{TeamID: "team-1"}, nil)
+	embRepo.EXPECT().ReplaceForModel(mock.Anything, "prompt", "prompt-1", "test-model",
+		oneChunk(func(emb *models.Embedding) bool { return emb.TeamID == "team-1" && emb.Content == "text" }), true).
+		Return(false, nil).Once()
+	service := createTestEmbeddingService(embRepo, promptRepo, nil, nil, nil)
+
+	require.NoError(t, service.SaveModelEmbeddingChunks(t.Context(), "user-1", "prompt", "prompt-1", "test-model",
+		[]EmbeddingChunk{makeChunk("text")}, true))
+	require.ErrorContains(t, service.SaveModelEmbeddingChunks(t.Context(), "user-1", "prompt", "prompt-1", "test-model",
+		[]EmbeddingChunk{{Embedding: []float32{1}}}, true), "invalid vector dimension")
 }

@@ -179,11 +179,27 @@ func (eps *EmbeddingProviderService) ResolveActiveProvider(
 		}
 		return nil, fmt.Errorf("failed to resolve active embedding provider: %w", err)
 	}
+	return eps.resolveProvider(row)
+}
 
+// ResolveSwitchTarget implements EmbeddingSwitchTargetResolver.
+func (eps *EmbeddingProviderService) ResolveSwitchTarget(
+	ctx context.Context, teamID string,
+) (*ResolvedEmbeddingProvider, error) {
+	row, err := eps.repo.GetSwitchTarget(ctx, teamID)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	return eps.resolveProvider(row)
+}
+
+func (eps *EmbeddingProviderService) resolveProvider(
+	row *models.EmbeddingProvider,
+) (*ResolvedEmbeddingProvider, error) {
 	apiKey := ""
 	if row.APIKeyEncrypted != nil {
-		apiKey, err = eps.decrypt(*row.APIKeyEncrypted)
-		if err != nil {
+		var err error
+		if apiKey, err = eps.decrypt(*row.APIKeyEncrypted); err != nil {
 			return nil, fmt.Errorf("failed to decrypt embedding provider API key: %w", err)
 		}
 	}

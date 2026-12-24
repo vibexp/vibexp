@@ -28,6 +28,10 @@ func NewEmbeddingRepository(db *database.DB) repositories.EmbeddingRepository {
 
 // Create creates a new embedding
 func (r *EmbeddingRepository) Create(ctx context.Context, embedding *models.Embedding) error {
+	return insertEmbedding(ctx, r.db, embedding)
+}
+
+func insertEmbedding(ctx context.Context, q rowQuerier, embedding *models.Embedding) error {
 	query := `
 		INSERT INTO embeddings (
 			user_id, team_id, entity_type, entity_id, vector_embeddings, content, model_id, created_at, updated_at
@@ -43,7 +47,7 @@ func (r *EmbeddingRepository) Create(ctx context.Context, embedding *models.Embe
 		teamID = embedding.TeamID
 	}
 
-	err := r.db.QueryRowContext(ctx, query,
+	err := q.QueryRowContext(ctx, query,
 		embedding.UserID,
 		teamID,
 		embedding.EntityType,
@@ -189,6 +193,69 @@ func (r *EmbeddingRepository) DeleteByEntity(ctx context.Context, entityType, en
 	return nil
 }
 
+// DeleteOtherModels implements repositories.EmbeddingRepository.
+func (r *EmbeddingRepository) DeleteOtherModels(
+	ctx context.Context, entityType, entityID, keepModelID string,
+) error {
+	if _, err := r.db.ExecContext(ctx,
+		`DELETE FROM embeddings WHERE entity_type = $1 AND entity_id = $2 AND model_id <> $3`,
+		entityType, entityID, keepModelID); err != nil {
+		return fmt.Errorf("failed to delete embeddings of other models: %w", err)
+	}
+	return nil
+}
+
+// ReplaceForModel implements repositories.EmbeddingRepository. The advisory
+// lock makes writers of one entity and model take turns: without it a
+// background fill that found nothing could still insert its older text after an
+// edit has written the newer one.
+func (r *EmbeddingRepository) ReplaceForModel(
+	ctx context.Context, entityType, entityID, modelID string, chunks []*models.Embedding, onlyIfMissing bool,
+) (bool, error) {
+	written := false
+	err := runInTx(ctx, r.db, "embedding replacement", func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx,
+			`SELECT pg_advisory_xact_lock(hashtextextended('embedding:' || $1 || ':' || $2 || ':' || $3, 0))`,
+			entityType, entityID, modelID); err != nil {
+			return fmt.Errorf("failed to lock embeddings of entity: %w", err)
+		}
+		if onlyIfMissing {
+			exists, err := hasEmbeddingOfModel(ctx, tx, entityType, entityID, modelID)
+			if err != nil || exists {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM embeddings WHERE entity_type = $1 AND entity_id = $2 AND model_id = $3`,
+			entityType, entityID, modelID); err != nil {
+			return fmt.Errorf("failed to delete embeddings of entity: %w", err)
+		}
+		written = true
+		return insertEmbeddings(ctx, tx, chunks)
+	})
+	return written && err == nil, err
+}
+
+func insertEmbeddings(ctx context.Context, q rowQuerier, embeddings []*models.Embedding) error {
+	for _, embedding := range embeddings {
+		if err := insertEmbedding(ctx, q, embedding); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func hasEmbeddingOfModel(ctx context.Context, q rowQuerier, entityType, entityID, modelID string) (bool, error) {
+	var exists bool
+	err := q.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM embeddings WHERE entity_type = $1 AND entity_id = $2 AND model_id = $3)`,
+		entityType, entityID, modelID).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("failed to look up embeddings of entity: %w", err)
+	}
+	return exists, nil
+}
+
 // DeleteByTeam removes every embedding owned by a team and returns the rows
 // deleted.
 func (r *EmbeddingRepository) DeleteByTeam(ctx context.Context, teamID string) (int64, error) {
@@ -235,7 +302,16 @@ func (r *EmbeddingRepository) FindSimilarInTeam(
 	var modelID string
 	err := r.db.QueryRowContext(ctx,
 		`SELECT vector_embeddings, model_id FROM embeddings
-		 WHERE team_id = $1 AND entity_type = $2 AND entity_id = $3 LIMIT 1`,
+		 WHERE team_id = $1 AND entity_type = $2 AND entity_id = $3
+		 -- While the team moves to another model, and after that has failed, it has
+		 -- some vectors of that one too (#1756). Those of the model it searches
+		 -- with are the complete ones.
+		 ORDER BY model_id = COALESCE(
+			(SELECT ep.model FROM embedding_providers ep WHERE ep.team_id = $1
+				ORDER BY ep.is_default DESC, ep.updated_at DESC LIMIT 1),
+			(SELECT ep.model FROM teams t JOIN embedding_providers ep ON ep.id = t.organization_embedding_provider_id
+				WHERE t.id = $1)) DESC NULLS LAST
+		 LIMIT 1`,
 		teamID, entityType, entityID,
 	).Scan(&vec, &modelID)
 	if errors.Is(err, sql.ErrNoRows) {

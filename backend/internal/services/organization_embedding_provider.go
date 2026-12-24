@@ -47,15 +47,28 @@ type OrganizationEmbeddingProviderServiceInterface interface {
 	// URL.
 	Validate(ctx context.Context, userID, organizationID string, req models.ValidateEmbeddingProviderRequest,
 	) (*models.ValidateEmbeddingProviderResponse, error)
+	// GetSwitchOver returns where each team stands with respect to the provider
+	// (#1756): a preview before a start, the progress after it.
+	// ErrProviderNotFound when the organization has none.
+	GetSwitchOver(ctx context.Context, userID, organizationID string) (*models.EmbeddingSwitchOver, error)
+	// StartSwitchOver queues the switches of the named teams, or of every team
+	// and private workspace when teamIDs is nil, and returns the new state. Teams
+	// with nothing left to do and those already under way are left alone, so it
+	// is also the retry. ErrTeamNotFound, and nothing is queued, when an id is no
+	// team of the organization. One audit event records what was queued.
+	StartSwitchOver(ctx context.Context, userID, organizationID string, teamIDs []string,
+	) (*models.EmbeddingSwitchOver, error)
 }
 
 // OrganizationEmbeddingProviderService implements
 // OrganizationEmbeddingProviderServiceInterface.
 type OrganizationEmbeddingProviderService struct {
-	repo  repositories.EmbeddingProviderRepository
-	enc   EncryptionServiceInterface
-	authz OrganizationAuthorizationServiceInterface
-	audit audit.Recorder
+	repo repositories.EmbeddingProviderRepository
+	// switches moves teams onto the provider (#1756).
+	switches repositories.EmbeddingSwitchRepository
+	enc      EncryptionServiceInterface
+	authz    OrganizationAuthorizationServiceInterface
+	audit    audit.Recorder
 	// guard bounds the connection test, which requests a caller-supplied URL (#464).
 	guard *ssrfGuard
 }
@@ -65,11 +78,12 @@ var _ OrganizationEmbeddingProviderServiceInterface = (*OrganizationEmbeddingPro
 // NewOrganizationEmbeddingProviderService creates the service; a nil recorder
 // audits nothing.
 func NewOrganizationEmbeddingProviderService(
-	repo repositories.EmbeddingProviderRepository, enc EncryptionServiceInterface, cfg *config.Config,
+	repo repositories.EmbeddingProviderRepository, switches repositories.EmbeddingSwitchRepository,
+	enc EncryptionServiceInterface, cfg *config.Config,
 	authorizer OrganizationAuthorizationServiceInterface, recorder audit.Recorder,
 ) *OrganizationEmbeddingProviderService {
 	return &OrganizationEmbeddingProviderService{
-		repo: repo, enc: enc, authz: authorizer, audit: recorder, guard: ssrfGuardForConfig(cfg),
+		repo: repo, switches: switches, enc: enc, authz: authorizer, audit: recorder, guard: ssrfGuardForConfig(cfg),
 	}
 }
 

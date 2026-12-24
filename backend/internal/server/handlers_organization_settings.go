@@ -37,13 +37,16 @@ var teamOverrideBodyFields = func() []string {
 	return fields
 }()
 
-// organizationSettingsBody names the complete-replacement bodies of the
-// Organizations domain, for requireCompleteBody.
+// organizationSettingsBody names the bodies of the Organizations domain that
+// must be sent in full, for requireCompleteBody.
 func organizationSettingsBody(r *http.Request) (completeBody, bool) {
+	path := completeBodyPath(r)
+	if r.Method == http.MethodPost && strings.HasSuffix(path, organizationEmbeddingSwitchPathSuffix) {
+		return startEmbeddingSwitchBody, true
+	}
 	if r.Method != http.MethodPut {
 		return completeBody{}, false
 	}
-	path := completeBodyPath(r)
 	switch {
 	case strings.HasSuffix(path, organizationTeamOverridesPathSuffix):
 		return completeBody{required: teamOverrideBodyFields}, true

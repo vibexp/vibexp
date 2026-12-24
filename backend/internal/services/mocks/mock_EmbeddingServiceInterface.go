@@ -71,6 +71,55 @@ func (_c *MockEmbeddingServiceInterface_DeleteEmbeddingsByEntity_Call) RunAndRet
 	return _c
 }
 
+// DeleteOtherModelEmbeddings provides a mock function with given fields: ctx, entityType, entityID, keepModelID
+func (_m *MockEmbeddingServiceInterface) DeleteOtherModelEmbeddings(ctx context.Context, entityType string, entityID string, keepModelID string) error {
+	ret := _m.Called(ctx, entityType, entityID, keepModelID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteOtherModelEmbeddings")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) error); ok {
+		r0 = rf(ctx, entityType, entityID, keepModelID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockEmbeddingServiceInterface_DeleteOtherModelEmbeddings_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteOtherModelEmbeddings'
+type MockEmbeddingServiceInterface_DeleteOtherModelEmbeddings_Call struct {
+	*mock.Call
+}
+
+// DeleteOtherModelEmbeddings is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityType string
+//   - entityID string
+//   - keepModelID string
+func (_e *MockEmbeddingServiceInterface_Expecter) DeleteOtherModelEmbeddings(ctx interface{}, entityType interface{}, entityID interface{}, keepModelID interface{}) *MockEmbeddingServiceInterface_DeleteOtherModelEmbeddings_Call {
+	return &MockEmbeddingServiceInterface_DeleteOtherModelEmbeddings_Call{Call: _e.mock.On("DeleteOtherModelEmbeddings", ctx, entityType, entityID, keepModelID)}
+}
+
+func (_c *MockEmbeddingServiceInterface_DeleteOtherModelEmbeddings_Call) Run(run func(ctx context.Context, entityType string, entityID string, keepModelID string)) *MockEmbeddingServiceInterface_DeleteOtherModelEmbeddings_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
+	})
+	return _c
+}
+
+func (_c *MockEmbeddingServiceInterface_DeleteOtherModelEmbeddings_Call) Return(_a0 error) *MockEmbeddingServiceInterface_DeleteOtherModelEmbeddings_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockEmbeddingServiceInterface_DeleteOtherModelEmbeddings_Call) RunAndReturn(run func(context.Context, string, string, string) error) *MockEmbeddingServiceInterface_DeleteOtherModelEmbeddings_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // FindSimilar provides a mock function with given fields: userID, entityType, vector, limit
 func (_m *MockEmbeddingServiceInterface) FindSimilar(userID string, entityType string, vector []float32, limit int) ([]models.EmbeddingSimilarity, error) {
 	ret := _m.Called(userID, entityType, vector, limit)
@@ -347,6 +396,58 @@ func (_c *MockEmbeddingServiceInterface_SaveEmbeddingChunks_Call) Return(_a0 err
 }
 
 func (_c *MockEmbeddingServiceInterface_SaveEmbeddingChunks_Call) RunAndReturn(run func(string, string, string, string, []services.EmbeddingChunk) error) *MockEmbeddingServiceInterface_SaveEmbeddingChunks_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SaveModelEmbeddingChunks provides a mock function with given fields: ctx, userID, entityType, entityID, modelID, chunks, onlyIfMissing
+func (_m *MockEmbeddingServiceInterface) SaveModelEmbeddingChunks(ctx context.Context, userID string, entityType string, entityID string, modelID string, chunks []services.EmbeddingChunk, onlyIfMissing bool) error {
+	ret := _m.Called(ctx, userID, entityType, entityID, modelID, chunks, onlyIfMissing)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SaveModelEmbeddingChunks")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, string, []services.EmbeddingChunk, bool) error); ok {
+		r0 = rf(ctx, userID, entityType, entityID, modelID, chunks, onlyIfMissing)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockEmbeddingServiceInterface_SaveModelEmbeddingChunks_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SaveModelEmbeddingChunks'
+type MockEmbeddingServiceInterface_SaveModelEmbeddingChunks_Call struct {
+	*mock.Call
+}
+
+// SaveModelEmbeddingChunks is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - entityType string
+//   - entityID string
+//   - modelID string
+//   - chunks []services.EmbeddingChunk
+//   - onlyIfMissing bool
+func (_e *MockEmbeddingServiceInterface_Expecter) SaveModelEmbeddingChunks(ctx interface{}, userID interface{}, entityType interface{}, entityID interface{}, modelID interface{}, chunks interface{}, onlyIfMissing interface{}) *MockEmbeddingServiceInterface_SaveModelEmbeddingChunks_Call {
+	return &MockEmbeddingServiceInterface_SaveModelEmbeddingChunks_Call{Call: _e.mock.On("SaveModelEmbeddingChunks", ctx, userID, entityType, entityID, modelID, chunks, onlyIfMissing)}
+}
+
+func (_c *MockEmbeddingServiceInterface_SaveModelEmbeddingChunks_Call) Run(run func(ctx context.Context, userID string, entityType string, entityID string, modelID string, chunks []services.EmbeddingChunk, onlyIfMissing bool)) *MockEmbeddingServiceInterface_SaveModelEmbeddingChunks_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].(string), args[5].([]services.EmbeddingChunk), args[6].(bool))
+	})
+	return _c
+}
+
+func (_c *MockEmbeddingServiceInterface_SaveModelEmbeddingChunks_Call) Return(_a0 error) *MockEmbeddingServiceInterface_SaveModelEmbeddingChunks_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockEmbeddingServiceInterface_SaveModelEmbeddingChunks_Call) RunAndReturn(run func(context.Context, string, string, string, string, []services.EmbeddingChunk, bool) error) *MockEmbeddingServiceInterface_SaveModelEmbeddingChunks_Call {
 	_c.Call.Return(run)
 	return _c
 }

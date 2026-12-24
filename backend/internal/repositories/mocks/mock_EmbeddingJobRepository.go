@@ -249,6 +249,66 @@ func (_c *MockEmbeddingJobRepository_Enqueue_Call) RunAndReturn(run func(context
 	return _c
 }
 
+// Extend provides a mock function with given fields: ctx, id, workerID, attempts, lease
+func (_m *MockEmbeddingJobRepository) Extend(ctx context.Context, id string, workerID string, attempts int, lease time.Duration) (bool, error) {
+	ret := _m.Called(ctx, id, workerID, attempts, lease)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Extend")
+	}
+
+	var r0 bool
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, time.Duration) (bool, error)); ok {
+		return rf(ctx, id, workerID, attempts, lease)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, time.Duration) bool); ok {
+		r0 = rf(ctx, id, workerID, attempts, lease)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, int, time.Duration) error); ok {
+		r1 = rf(ctx, id, workerID, attempts, lease)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockEmbeddingJobRepository_Extend_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Extend'
+type MockEmbeddingJobRepository_Extend_Call struct {
+	*mock.Call
+}
+
+// Extend is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+//   - workerID string
+//   - attempts int
+//   - lease time.Duration
+func (_e *MockEmbeddingJobRepository_Expecter) Extend(ctx interface{}, id interface{}, workerID interface{}, attempts interface{}, lease interface{}) *MockEmbeddingJobRepository_Extend_Call {
+	return &MockEmbeddingJobRepository_Extend_Call{Call: _e.mock.On("Extend", ctx, id, workerID, attempts, lease)}
+}
+
+func (_c *MockEmbeddingJobRepository_Extend_Call) Run(run func(ctx context.Context, id string, workerID string, attempts int, lease time.Duration)) *MockEmbeddingJobRepository_Extend_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(int), args[4].(time.Duration))
+	})
+	return _c
+}
+
+func (_c *MockEmbeddingJobRepository_Extend_Call) Return(_a0 bool, _a1 error) *MockEmbeddingJobRepository_Extend_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockEmbeddingJobRepository_Extend_Call) RunAndReturn(run func(context.Context, string, string, int, time.Duration) (bool, error)) *MockEmbeddingJobRepository_Extend_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Fail provides a mock function with given fields: ctx, id, workerID, lastErr
 func (_m *MockEmbeddingJobRepository) Fail(ctx context.Context, id string, workerID string, lastErr string) (bool, error) {
 	ret := _m.Called(ctx, id, workerID, lastErr)

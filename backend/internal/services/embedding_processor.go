@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -22,7 +23,25 @@ type embeddingInput struct {
 	title       string
 	description string
 	body        string
+	// save is how the generated embeddings are stored.
+	save embeddingSaveMode
 }
+
+// embeddingSaveMode is what a save does to embeddings the entity already has.
+type embeddingSaveMode int
+
+const (
+	// saveReplacingAll replaces those of every model.
+	saveReplacingAll embeddingSaveMode = iota
+	// saveReplacingModel replaces those of the same model.
+	saveReplacingModel
+	// saveIfMissing keeps them when there are any of the same model.
+	saveIfMissing
+)
+
+// errSaveEmbeddings marks a failure to store embeddings, as opposed to one to
+// generate them.
+var errSaveEmbeddings = errors.New("failed to save embeddings")
 
 // maxHeaderDescriptionRunes caps the description portion of the context header so a
 // long description can't crowd out the body in the header-plus-body window. ~300
@@ -179,11 +198,9 @@ func embeddableInput(event events.Event) (embeddingInput, bool) {
 func (p *EmbeddingGenerationProcessor) resolveInput(
 	ctx context.Context, input embeddingInput,
 ) (string, *ResolvedEmbeddingProvider, error) {
-	teamID, err := p.embeddingService.ResolveEntityTeam(ctx, input.userID, input.entityType, input.entityID)
+	teamID, err := p.resolveTeam(ctx, input)
 	if err != nil {
-		return "", nil, fmt.Errorf(
-			"failed to resolve team for %s %s: %w", input.entityType, input.entityID, err,
-		)
+		return "", nil, err
 	}
 
 	resolved, err := p.resolver.ResolveActiveProvider(ctx, teamID)
@@ -202,6 +219,14 @@ func (p *EmbeddingGenerationProcessor) resolveInput(
 	}
 
 	return teamID, resolved, nil
+}
+
+func (p *EmbeddingGenerationProcessor) resolveTeam(ctx context.Context, input embeddingInput) (string, error) {
+	teamID, err := p.embeddingService.ResolveEntityTeam(ctx, input.userID, input.entityType, input.entityID)
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve team for %s %s: %w", input.entityType, input.entityID, err)
+	}
+	return teamID, nil
 }
 
 // generateAndSave chunks the input, embeds it with the team's resolved provider,
@@ -260,10 +285,8 @@ func (p *EmbeddingGenerationProcessor) generateAndSave(
 	}
 
 	model := resolved.Provider.Model()
-	if err := p.embeddingService.SaveEmbeddingChunks(
-		input.userID, input.entityType, input.entityID, model, chunks,
-	); err != nil {
-		return fmt.Errorf("failed to save embeddings for %s %s: %w", input.entityType, input.entityID, err)
+	if err := p.save(ctx, input, model, chunks); err != nil {
+		return fmt.Errorf("%w for %s %s: %w", errSaveEmbeddings, input.entityType, input.entityID, err)
 	}
 
 	p.logger.With(
@@ -277,6 +300,16 @@ func (p *EmbeddingGenerationProcessor) generateAndSave(
 	).Info("Embeddings generated and saved")
 
 	return nil
+}
+
+func (p *EmbeddingGenerationProcessor) save(
+	ctx context.Context, input embeddingInput, model string, chunks []EmbeddingChunk,
+) error {
+	if input.save == saveReplacingAll {
+		return p.embeddingService.SaveEmbeddingChunks(input.userID, input.entityType, input.entityID, model, chunks)
+	}
+	return p.embeddingService.SaveModelEmbeddingChunks(
+		ctx, input.userID, input.entityType, input.entityID, model, chunks, input.save == saveIfMissing)
 }
 
 // extractEmbeddingInput maps a domain event to the entity text + identifiers to

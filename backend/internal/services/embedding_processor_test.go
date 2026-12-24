@@ -104,6 +104,11 @@ func (f *fakeEmbeddingService) SaveEmbeddingChunks(
 	f.userID, f.entityType, f.entityID, f.modelID, f.chunks = userID, entityType, entityID, modelID, chunks
 	return f.saveErr
 }
+func (f *fakeEmbeddingService) SaveModelEmbeddingChunks(
+	_ context.Context, userID, entityType, entityID, modelID string, chunks []EmbeddingChunk, _ bool,
+) error {
+	return f.SaveEmbeddingChunks(userID, entityType, entityID, modelID, chunks)
+}
 func (f *fakeEmbeddingService) GetEmbeddingsByEntity(_, _, _ string) ([]models.Embedding, error) {
 	return nil, nil
 }
@@ -111,6 +116,10 @@ func (f *fakeEmbeddingService) FindSimilar(_, _ string, _ []float32, _ int) ([]m
 	return nil, nil
 }
 func (f *fakeEmbeddingService) DeleteEmbeddingsByEntity(_, _ string) error { return nil }
+
+func (f *fakeEmbeddingService) DeleteOtherModelEmbeddings(context.Context, string, string, string) error {
+	return nil
+}
 
 func newProcessor(resolver ActiveEmbeddingProviderResolver, svc EmbeddingServiceInterface) *EmbeddingGenerationProcessor {
 	return NewEmbeddingGenerationProcessor(resolver, svc, slog.New(slog.DiscardHandler))

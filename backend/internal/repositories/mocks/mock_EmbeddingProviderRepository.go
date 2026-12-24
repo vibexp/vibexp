@@ -261,6 +261,65 @@ func (_c *MockEmbeddingProviderRepository_GetForOrganization_Call) RunAndReturn(
 	return _c
 }
 
+// GetSwitchTarget provides a mock function with given fields: ctx, teamID
+func (_m *MockEmbeddingProviderRepository) GetSwitchTarget(ctx context.Context, teamID string) (*models.EmbeddingProvider, error) {
+	ret := _m.Called(ctx, teamID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetSwitchTarget")
+	}
+
+	var r0 *models.EmbeddingProvider
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.EmbeddingProvider, error)); ok {
+		return rf(ctx, teamID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.EmbeddingProvider); ok {
+		r0 = rf(ctx, teamID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.EmbeddingProvider)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, teamID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockEmbeddingProviderRepository_GetSwitchTarget_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetSwitchTarget'
+type MockEmbeddingProviderRepository_GetSwitchTarget_Call struct {
+	*mock.Call
+}
+
+// GetSwitchTarget is a helper method to define mock.On call
+//   - ctx context.Context
+//   - teamID string
+func (_e *MockEmbeddingProviderRepository_Expecter) GetSwitchTarget(ctx interface{}, teamID interface{}) *MockEmbeddingProviderRepository_GetSwitchTarget_Call {
+	return &MockEmbeddingProviderRepository_GetSwitchTarget_Call{Call: _e.mock.On("GetSwitchTarget", ctx, teamID)}
+}
+
+func (_c *MockEmbeddingProviderRepository_GetSwitchTarget_Call) Run(run func(ctx context.Context, teamID string)) *MockEmbeddingProviderRepository_GetSwitchTarget_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockEmbeddingProviderRepository_GetSwitchTarget_Call) Return(_a0 *models.EmbeddingProvider, _a1 error) *MockEmbeddingProviderRepository_GetSwitchTarget_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockEmbeddingProviderRepository_GetSwitchTarget_Call) RunAndReturn(run func(context.Context, string) (*models.EmbeddingProvider, error)) *MockEmbeddingProviderRepository_GetSwitchTarget_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // List provides a mock function with given fields: ctx, teamID, filters
 func (_m *MockEmbeddingProviderRepository) List(ctx context.Context, teamID string, filters repositories.EmbeddingProviderFilters) ([]models.EmbeddingProvider, int, error) {
 	ret := _m.Called(ctx, teamID, filters)

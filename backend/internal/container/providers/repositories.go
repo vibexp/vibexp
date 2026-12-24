@@ -453,3 +453,9 @@ func ProvideNotificationDeliveryRepository(db *database.DB) repositories.Notific
 func ProvideNotificationDigestQueueRepository(db *database.DB) repositories.NotificationDigestQueueRepository {
 	return postgres.NewNotificationDigestQueueRepository(db)
 }
+
+// ProvideEmbeddingSwitchRepository creates the repository of the moves of teams
+// onto their organization's embedding provider (#1756).
+func ProvideEmbeddingSwitchRepository(db *database.DB) repositories.EmbeddingSwitchRepository {
+	return postgres.NewEmbeddingSwitchRepository(db)
+}

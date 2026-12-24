@@ -250,6 +250,65 @@ func (_c *MockEmbeddingProviderServiceInterface_ResolveActiveProvider_Call) RunA
 	return _c
 }
 
+// ResolveSwitchTarget provides a mock function with given fields: ctx, teamID
+func (_m *MockEmbeddingProviderServiceInterface) ResolveSwitchTarget(ctx context.Context, teamID string) (*services.ResolvedEmbeddingProvider, error) {
+	ret := _m.Called(ctx, teamID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ResolveSwitchTarget")
+	}
+
+	var r0 *services.ResolvedEmbeddingProvider
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*services.ResolvedEmbeddingProvider, error)); ok {
+		return rf(ctx, teamID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) *services.ResolvedEmbeddingProvider); ok {
+		r0 = rf(ctx, teamID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*services.ResolvedEmbeddingProvider)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, teamID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockEmbeddingProviderServiceInterface_ResolveSwitchTarget_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ResolveSwitchTarget'
+type MockEmbeddingProviderServiceInterface_ResolveSwitchTarget_Call struct {
+	*mock.Call
+}
+
+// ResolveSwitchTarget is a helper method to define mock.On call
+//   - ctx context.Context
+//   - teamID string
+func (_e *MockEmbeddingProviderServiceInterface_Expecter) ResolveSwitchTarget(ctx interface{}, teamID interface{}) *MockEmbeddingProviderServiceInterface_ResolveSwitchTarget_Call {
+	return &MockEmbeddingProviderServiceInterface_ResolveSwitchTarget_Call{Call: _e.mock.On("ResolveSwitchTarget", ctx, teamID)}
+}
+
+func (_c *MockEmbeddingProviderServiceInterface_ResolveSwitchTarget_Call) Run(run func(ctx context.Context, teamID string)) *MockEmbeddingProviderServiceInterface_ResolveSwitchTarget_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockEmbeddingProviderServiceInterface_ResolveSwitchTarget_Call) Return(_a0 *services.ResolvedEmbeddingProvider, _a1 error) *MockEmbeddingProviderServiceInterface_ResolveSwitchTarget_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockEmbeddingProviderServiceInterface_ResolveSwitchTarget_Call) RunAndReturn(run func(context.Context, string) (*services.ResolvedEmbeddingProvider, error)) *MockEmbeddingProviderServiceInterface_ResolveSwitchTarget_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // NewMockEmbeddingProviderServiceInterface creates a new instance of MockEmbeddingProviderServiceInterface. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockEmbeddingProviderServiceInterface(t interface {

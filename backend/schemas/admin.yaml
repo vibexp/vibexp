@@ -2726,6 +2726,9 @@ AdminAuditOperation:
     - organization.workspace.transferred
     - organization.workspace.purged
     - organization.settings.updated
+    - organization.embedding_switch.started
+    - organization.embedding_switch.completed
+    - organization.embedding_switch.failed
     - instance.settings.updated
     - instance.user.purged
     - admin.user.created
@@ -2816,6 +2819,9 @@ AdminAuditOperation:
     - AdminAuditOperationOrganizationWorkspaceTransferred
     - AdminAuditOperationOrganizationWorkspacePurged
     - AdminAuditOperationOrganizationSettingsUpdated
+    - AdminAuditOperationOrganizationEmbeddingSwitchStarted
+    - AdminAuditOperationOrganizationEmbeddingSwitchCompleted
+    - AdminAuditOperationOrganizationEmbeddingSwitchFailed
     - AdminAuditOperationInstanceSettingsUpdated
     - AdminAuditOperationInstanceUserPurged
     - AdminAuditOperationAdminUserCreated

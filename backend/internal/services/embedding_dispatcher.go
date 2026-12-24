@@ -96,6 +96,9 @@ type EmbeddingDispatcher struct {
 	// the in-memory executors, which is what the executor-level unit tests drive.
 	queue    repositories.EmbeddingJobRepository
 	queueCfg EmbeddingQueueConfig
+	// switcher, when non-nil, moves teams onto their organization's provider
+	// (#1756). It needs the queue.
+	switcher *embeddingSwitcher
 	// workerID identifies this process's claims. It is regenerated per dispatcher,
 	// so a restarted process never matches its predecessor's claimed_by and cannot
 	// ack a job it did not run.
@@ -220,6 +223,9 @@ func (d *EmbeddingDispatcher) Start() {
 	d.startOnce.Do(func() {
 		d.pollerWG.Add(1)
 		go d.pollQueue()
+		if d.switcher != nil {
+			d.switcher.start(d)
+		}
 	})
 }
 

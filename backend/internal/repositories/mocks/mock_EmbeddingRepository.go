@@ -174,6 +174,55 @@ func (_c *MockEmbeddingRepository_DeleteByTeam_Call) RunAndReturn(run func(conte
 	return _c
 }
 
+// DeleteOtherModels provides a mock function with given fields: ctx, entityType, entityID, keepModelID
+func (_m *MockEmbeddingRepository) DeleteOtherModels(ctx context.Context, entityType string, entityID string, keepModelID string) error {
+	ret := _m.Called(ctx, entityType, entityID, keepModelID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteOtherModels")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) error); ok {
+		r0 = rf(ctx, entityType, entityID, keepModelID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockEmbeddingRepository_DeleteOtherModels_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteOtherModels'
+type MockEmbeddingRepository_DeleteOtherModels_Call struct {
+	*mock.Call
+}
+
+// DeleteOtherModels is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityType string
+//   - entityID string
+//   - keepModelID string
+func (_e *MockEmbeddingRepository_Expecter) DeleteOtherModels(ctx interface{}, entityType interface{}, entityID interface{}, keepModelID interface{}) *MockEmbeddingRepository_DeleteOtherModels_Call {
+	return &MockEmbeddingRepository_DeleteOtherModels_Call{Call: _e.mock.On("DeleteOtherModels", ctx, entityType, entityID, keepModelID)}
+}
+
+func (_c *MockEmbeddingRepository_DeleteOtherModels_Call) Run(run func(ctx context.Context, entityType string, entityID string, keepModelID string)) *MockEmbeddingRepository_DeleteOtherModels_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
+	})
+	return _c
+}
+
+func (_c *MockEmbeddingRepository_DeleteOtherModels_Call) Return(_a0 error) *MockEmbeddingRepository_DeleteOtherModels_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockEmbeddingRepository_DeleteOtherModels_Call) RunAndReturn(run func(context.Context, string, string, string) error) *MockEmbeddingRepository_DeleteOtherModels_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // FindSimilar provides a mock function with given fields: ctx, userID, entityType, vector, limit
 func (_m *MockEmbeddingRepository) FindSimilar(ctx context.Context, userID string, entityType string, vector []float32, limit int) ([]models.EmbeddingSimilarity, error) {
 	ret := _m.Called(ctx, userID, entityType, vector, limit)
@@ -355,6 +404,67 @@ func (_c *MockEmbeddingRepository_GetByEntity_Call) Return(_a0 []models.Embeddin
 }
 
 func (_c *MockEmbeddingRepository_GetByEntity_Call) RunAndReturn(run func(context.Context, string, string, string) ([]models.Embedding, error)) *MockEmbeddingRepository_GetByEntity_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReplaceForModel provides a mock function with given fields: ctx, entityType, entityID, modelID, chunks, onlyIfMissing
+func (_m *MockEmbeddingRepository) ReplaceForModel(ctx context.Context, entityType string, entityID string, modelID string, chunks []*models.Embedding, onlyIfMissing bool) (bool, error) {
+	ret := _m.Called(ctx, entityType, entityID, modelID, chunks, onlyIfMissing)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReplaceForModel")
+	}
+
+	var r0 bool
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, []*models.Embedding, bool) (bool, error)); ok {
+		return rf(ctx, entityType, entityID, modelID, chunks, onlyIfMissing)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, []*models.Embedding, bool) bool); ok {
+		r0 = rf(ctx, entityType, entityID, modelID, chunks, onlyIfMissing)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string, []*models.Embedding, bool) error); ok {
+		r1 = rf(ctx, entityType, entityID, modelID, chunks, onlyIfMissing)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockEmbeddingRepository_ReplaceForModel_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReplaceForModel'
+type MockEmbeddingRepository_ReplaceForModel_Call struct {
+	*mock.Call
+}
+
+// ReplaceForModel is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityType string
+//   - entityID string
+//   - modelID string
+//   - chunks []*models.Embedding
+//   - onlyIfMissing bool
+func (_e *MockEmbeddingRepository_Expecter) ReplaceForModel(ctx interface{}, entityType interface{}, entityID interface{}, modelID interface{}, chunks interface{}, onlyIfMissing interface{}) *MockEmbeddingRepository_ReplaceForModel_Call {
+	return &MockEmbeddingRepository_ReplaceForModel_Call{Call: _e.mock.On("ReplaceForModel", ctx, entityType, entityID, modelID, chunks, onlyIfMissing)}
+}
+
+func (_c *MockEmbeddingRepository_ReplaceForModel_Call) Run(run func(ctx context.Context, entityType string, entityID string, modelID string, chunks []*models.Embedding, onlyIfMissing bool)) *MockEmbeddingRepository_ReplaceForModel_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].([]*models.Embedding), args[5].(bool))
+	})
+	return _c
+}
+
+func (_c *MockEmbeddingRepository_ReplaceForModel_Call) Return(_a0 bool, _a1 error) *MockEmbeddingRepository_ReplaceForModel_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockEmbeddingRepository_ReplaceForModel_Call) RunAndReturn(run func(context.Context, string, string, string, []*models.Embedding, bool) (bool, error)) *MockEmbeddingRepository_ReplaceForModel_Call {
 	_c.Call.Return(run)
 	return _c
 }

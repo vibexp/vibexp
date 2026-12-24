@@ -43,6 +43,54 @@ func (e DefinitionSource) Valid() bool {
 	}
 }
 
+// Defines values for EmbeddingSwitchTeamFailureReason.
+const (
+	InternalError       EmbeddingSwitchTeamFailureReason = "internal_error"
+	ProviderRejected    EmbeddingSwitchTeamFailureReason = "provider_rejected"
+	ProviderUnavailable EmbeddingSwitchTeamFailureReason = "provider_unavailable"
+)
+
+// Valid indicates whether the value is a known member of the EmbeddingSwitchTeamFailureReason enum.
+func (e EmbeddingSwitchTeamFailureReason) Valid() bool {
+	switch e {
+	case InternalError:
+		return true
+	case ProviderRejected:
+		return true
+	case ProviderUnavailable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EmbeddingSwitchTeamStatus.
+const (
+	EmbeddingSwitchTeamStatusDone       EmbeddingSwitchTeamStatus = "done"
+	EmbeddingSwitchTeamStatusFailed     EmbeddingSwitchTeamStatus = "failed"
+	EmbeddingSwitchTeamStatusNotStarted EmbeddingSwitchTeamStatus = "not_started"
+	EmbeddingSwitchTeamStatusPending    EmbeddingSwitchTeamStatus = "pending"
+	EmbeddingSwitchTeamStatusRunning    EmbeddingSwitchTeamStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the EmbeddingSwitchTeamStatus enum.
+func (e EmbeddingSwitchTeamStatus) Valid() bool {
+	switch e {
+	case EmbeddingSwitchTeamStatusDone:
+		return true
+	case EmbeddingSwitchTeamStatusFailed:
+		return true
+	case EmbeddingSwitchTeamStatusNotStarted:
+		return true
+	case EmbeddingSwitchTeamStatusPending:
+		return true
+	case EmbeddingSwitchTeamStatusRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrganizationStatus.
 const (
 	OrganizationStatusActive    OrganizationStatus = "active"
@@ -99,22 +147,22 @@ func (e OrganizationEmailProviderResponseSource) Valid() bool {
 
 // Defines values for OrganizationInvitationStatus.
 const (
-	Accepted OrganizationInvitationStatus = "accepted"
-	Pending  OrganizationInvitationStatus = "pending"
-	Rejected OrganizationInvitationStatus = "rejected"
-	Revoked  OrganizationInvitationStatus = "revoked"
+	OrganizationInvitationStatusAccepted OrganizationInvitationStatus = "accepted"
+	OrganizationInvitationStatusPending  OrganizationInvitationStatus = "pending"
+	OrganizationInvitationStatusRejected OrganizationInvitationStatus = "rejected"
+	OrganizationInvitationStatusRevoked  OrganizationInvitationStatus = "revoked"
 )
 
 // Valid indicates whether the value is a known member of the OrganizationInvitationStatus enum.
 func (e OrganizationInvitationStatus) Valid() bool {
 	switch e {
-	case Accepted:
+	case OrganizationInvitationStatusAccepted:
 		return true
-	case Pending:
+	case OrganizationInvitationStatusPending:
 		return true
-	case Rejected:
+	case OrganizationInvitationStatusRejected:
 		return true
-	case Revoked:
+	case OrganizationInvitationStatusRevoked:
 		return true
 	default:
 		return false
@@ -534,6 +582,69 @@ type DeleteStatusResponse struct {
 
 	// ReassignedTo The system status those resources now carry: `draft` for prompts, `active` for every other resource type.
 	ReassignedTo string `json:"reassigned_to"`
+}
+
+// EmbeddingSwitchOver Where an organization stands in moving its teams onto its embedding provider.
+type EmbeddingSwitchOver struct {
+	// Model The model the teams are moved to
+	Model string `json:"model"`
+
+	// PrivateWorkspaces Totals of the organization's private workspaces. One can be both switched and in progress.
+	PrivateWorkspaces EmbeddingSwitchWorkspaces `json:"private_workspaces"`
+	ProviderId        openapi_types.UUID        `json:"provider_id"`
+
+	// Teams The teams by name, without private workspaces
+	Teams []EmbeddingSwitchTeam `json:"teams"`
+}
+
+// EmbeddingSwitchTeam defines model for EmbeddingSwitchTeam.
+type EmbeddingSwitchTeam struct {
+	// CanStart Whether a start that names the team would do something. Skipped documents are tried again then, but not by a start of all teams.
+	CanStart bool `json:"can_start"`
+
+	// DocumentCount Documents that semantic search can cover
+	DocumentCount int `json:"document_count"`
+
+	// EmbeddedCount Documents the last switch has embedded so far
+	EmbeddedCount int `json:"embedded_count"`
+
+	// FailureReason Set when `status` is `failed`. `provider_rejected`: the provider refused the requests, for example because of the API key or the model. `provider_unavailable`: it could not be reached, or did not return usable embeddings.
+	FailureReason *EmbeddingSwitchTeamFailureReason `json:"failure_reason"`
+
+	// IsSwitched Whether the team searches with the organization's provider
+	IsSwitched bool `json:"is_switched"`
+
+	// MissingCount Documents without an embedding of the organization's model
+	MissingCount int    `json:"missing_count"`
+	Name         string `json:"name"`
+
+	// PreviousModel The model of the team's own provider, which it uses until it is switched; null when it has none
+	PreviousModel *string `json:"previous_model"`
+
+	// SkippedCount Documents the last switch left out, because the provider rejected their content or they are empty
+	SkippedCount int `json:"skipped_count"`
+
+	// Status The last switch of the team. A team without documents uses the provider from the start, so it can be switched and `not_started`.
+	Status EmbeddingSwitchTeamStatus `json:"status"`
+	TeamId openapi_types.UUID        `json:"team_id"`
+}
+
+// EmbeddingSwitchTeamFailureReason Set when `status` is `failed`. `provider_rejected`: the provider refused the requests, for example because of the API key or the model. `provider_unavailable`: it could not be reached, or did not return usable embeddings.
+type EmbeddingSwitchTeamFailureReason string
+
+// EmbeddingSwitchTeamStatus The last switch of the team. A team without documents uses the provider from the start, so it can be switched and `not_started`.
+type EmbeddingSwitchTeamStatus string
+
+// EmbeddingSwitchWorkspaces Totals of the organization's private workspaces. One can be both switched and in progress.
+type EmbeddingSwitchWorkspaces struct {
+	// CanStartCount Workspaces for which a start where `team_ids` is null would do something
+	CanStartCount   int `json:"can_start_count"`
+	DocumentCount   int `json:"document_count"`
+	FailedCount     int `json:"failed_count"`
+	InProgressCount int `json:"in_progress_count"`
+	MissingCount    int `json:"missing_count"`
+	SwitchedCount   int `json:"switched_count"`
+	TotalCount      int `json:"total_count"`
 }
 
 // ErrorResponse RFC 9457 Problem Details for HTTP APIs
@@ -1002,6 +1113,12 @@ type SMTPProviderSettings struct {
 // SMTPTLSMode How the SMTP connection is secured. `opportunistic` upgrades with STARTTLS when the server offers it and otherwise sends in clear text; `starttls` requires the STARTTLS upgrade and fails the send when the server does not offer it; `implicit` speaks TLS from the first byte (SMTPS, usually port 465). The certificate is verified and TLS 1.2 is the minimum. Absent means `opportunistic`.
 type SMTPTLSMode string
 
+// StartEmbeddingSwitchOverRequest defines model for StartEmbeddingSwitchOverRequest.
+type StartEmbeddingSwitchOverRequest struct {
+	// TeamIds Teams to switch, or null for all teams and private workspaces
+	TeamIds *[]openapi_types.UUID `json:"team_ids"`
+}
+
 // StatusDefinition One status a team may give a resource of `resource_type`. A system status (`is_system: true`) is built in, identical for every team and cannot be renamed or deleted; it has no `id` and no timestamps. A custom status belongs to the team, or to its organization, whose teams all inherit it. `source` says which.
 type StatusDefinition struct {
 	// CreatedAt When the custom status was created. Absent for a system status.
@@ -1433,6 +1550,9 @@ type TestOrganizationEmailProviderJSONRequestBody = UpsertTeamEmailProviderReque
 // UpdateOrganizationEmbeddingProviderJSONRequestBody defines body for UpdateOrganizationEmbeddingProvider for application/json ContentType.
 type UpdateOrganizationEmbeddingProviderJSONRequestBody = UpdateOrganizationEmbeddingProviderRequest
 
+// StartOrganizationEmbeddingSwitchOverJSONRequestBody defines body for StartOrganizationEmbeddingSwitchOver for application/json ContentType.
+type StartOrganizationEmbeddingSwitchOverJSONRequestBody = StartEmbeddingSwitchOverRequest
+
 // ValidateOrganizationEmbeddingProviderJSONRequestBody defines body for ValidateOrganizationEmbeddingProvider for application/json ContentType.
 type ValidateOrganizationEmbeddingProviderJSONRequestBody = ValidateEmbeddingProviderRequest
 
@@ -1531,6 +1651,12 @@ type ServerInterface interface {
 	// Set the organization's embedding provider
 	// (PUT /api/v1/organizations/{organization_id}/settings/embedding-provider)
 	UpdateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Preview and progress of moving teams onto the embedding provider
+	// (GET /api/v1/organizations/{organization_id}/settings/embedding-provider/switch-over)
+	GetOrganizationEmbeddingSwitchOver(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Move teams onto the embedding provider
+	// (POST /api/v1/organizations/{organization_id}/settings/embedding-provider/switch-over)
+	StartOrganizationEmbeddingSwitchOver(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// Test an embedding provider configuration
 	// (POST /api/v1/organizations/{organization_id}/settings/embedding-provider/validate)
 	ValidateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -1723,6 +1849,18 @@ func (_ Unimplemented) GetOrganizationEmbeddingProvider(w http.ResponseWriter, r
 // Set the organization's embedding provider
 // (PUT /api/v1/organizations/{organization_id}/settings/embedding-provider)
 func (_ Unimplemented) UpdateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Preview and progress of moving teams onto the embedding provider
+// (GET /api/v1/organizations/{organization_id}/settings/embedding-provider/switch-over)
+func (_ Unimplemented) GetOrganizationEmbeddingSwitchOver(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Move teams onto the embedding provider
+// (POST /api/v1/organizations/{organization_id}/settings/embedding-provider/switch-over)
+func (_ Unimplemented) StartOrganizationEmbeddingSwitchOver(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2708,6 +2846,74 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationEmbeddingProvider(w http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganizationEmbeddingProvider(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationEmbeddingSwitchOver operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationEmbeddingSwitchOver(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationEmbeddingSwitchOver(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartOrganizationEmbeddingSwitchOver operation middleware
+func (siw *ServerInterfaceWrapper) StartOrganizationEmbeddingSwitchOver(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartOrganizationEmbeddingSwitchOver(w, r, organizationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3725,6 +3931,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/embedding-provider", wrapper.UpdateOrganizationEmbeddingProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/embedding-provider/switch-over", wrapper.GetOrganizationEmbeddingSwitchOver)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/embedding-provider/switch-over", wrapper.StartOrganizationEmbeddingSwitchOver)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/embedding-provider/validate", wrapper.ValidateOrganizationEmbeddingProvider)
@@ -5741,6 +5953,177 @@ func (response UpdateOrganizationEmbeddingProvider404ApplicationProblemPlusJSONR
 type UpdateOrganizationEmbeddingProvider500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response UpdateOrganizationEmbeddingProvider500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmbeddingSwitchOverRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type GetOrganizationEmbeddingSwitchOverResponseObject interface {
+	VisitGetOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationEmbeddingSwitchOver200JSONResponse EmbeddingSwitchOver
+
+func (response GetOrganizationEmbeddingSwitchOver200JSONResponse) VisitGetOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmbeddingSwitchOver401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmbeddingSwitchOver401ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmbeddingSwitchOver403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmbeddingSwitchOver403ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmbeddingSwitchOver404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmbeddingSwitchOver404ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmbeddingSwitchOver500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmbeddingSwitchOver500ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOrganizationEmbeddingSwitchOverRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *StartOrganizationEmbeddingSwitchOverJSONRequestBody
+}
+
+type StartOrganizationEmbeddingSwitchOverResponseObject interface {
+	VisitStartOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error
+}
+
+type StartOrganizationEmbeddingSwitchOver202JSONResponse EmbeddingSwitchOver
+
+func (response StartOrganizationEmbeddingSwitchOver202JSONResponse) VisitStartOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOrganizationEmbeddingSwitchOver400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response StartOrganizationEmbeddingSwitchOver400ApplicationProblemPlusJSONResponse) VisitStartOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOrganizationEmbeddingSwitchOver401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response StartOrganizationEmbeddingSwitchOver401ApplicationProblemPlusJSONResponse) VisitStartOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOrganizationEmbeddingSwitchOver403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response StartOrganizationEmbeddingSwitchOver403ApplicationProblemPlusJSONResponse) VisitStartOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOrganizationEmbeddingSwitchOver404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response StartOrganizationEmbeddingSwitchOver404ApplicationProblemPlusJSONResponse) VisitStartOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOrganizationEmbeddingSwitchOver500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response StartOrganizationEmbeddingSwitchOver500ApplicationProblemPlusJSONResponse) VisitStartOrganizationEmbeddingSwitchOverResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -7834,6 +8217,12 @@ type StrictServerInterface interface {
 	// Set the organization's embedding provider
 	// (PUT /api/v1/organizations/{organization_id}/settings/embedding-provider)
 	UpdateOrganizationEmbeddingProvider(ctx context.Context, request UpdateOrganizationEmbeddingProviderRequestObject) (UpdateOrganizationEmbeddingProviderResponseObject, error)
+	// Preview and progress of moving teams onto the embedding provider
+	// (GET /api/v1/organizations/{organization_id}/settings/embedding-provider/switch-over)
+	GetOrganizationEmbeddingSwitchOver(ctx context.Context, request GetOrganizationEmbeddingSwitchOverRequestObject) (GetOrganizationEmbeddingSwitchOverResponseObject, error)
+	// Move teams onto the embedding provider
+	// (POST /api/v1/organizations/{organization_id}/settings/embedding-provider/switch-over)
+	StartOrganizationEmbeddingSwitchOver(ctx context.Context, request StartOrganizationEmbeddingSwitchOverRequestObject) (StartOrganizationEmbeddingSwitchOverResponseObject, error)
 	// Test an embedding provider configuration
 	// (POST /api/v1/organizations/{organization_id}/settings/embedding-provider/validate)
 	ValidateOrganizationEmbeddingProvider(ctx context.Context, request ValidateOrganizationEmbeddingProviderRequestObject) (ValidateOrganizationEmbeddingProviderResponseObject, error)
@@ -8523,6 +8912,65 @@ func (sh *strictHandler) UpdateOrganizationEmbeddingProvider(w http.ResponseWrit
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationEmbeddingProviderResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationEmbeddingProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationEmbeddingSwitchOver operation middleware
+func (sh *strictHandler) GetOrganizationEmbeddingSwitchOver(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request GetOrganizationEmbeddingSwitchOverRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationEmbeddingSwitchOver(ctx, request.(GetOrganizationEmbeddingSwitchOverRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationEmbeddingSwitchOver")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationEmbeddingSwitchOverResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationEmbeddingSwitchOverResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartOrganizationEmbeddingSwitchOver operation middleware
+func (sh *strictHandler) StartOrganizationEmbeddingSwitchOver(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request StartOrganizationEmbeddingSwitchOverRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body StartOrganizationEmbeddingSwitchOverJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartOrganizationEmbeddingSwitchOver(ctx, request.(StartOrganizationEmbeddingSwitchOverRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartOrganizationEmbeddingSwitchOver")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartOrganizationEmbeddingSwitchOverResponseObject); ok {
+		if err := validResponse.VisitStartOrganizationEmbeddingSwitchOverResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
