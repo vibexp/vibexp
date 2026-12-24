@@ -25,6 +25,9 @@ const (
 	// 404 with projectMsgNotFound.
 	projectMsgNotFound       = "Project not found"
 	projectMsgForbiddenWrite = "Forbidden project write attempt"
+	// projectMsgForbiddenCreate is what a caller without project.create is told,
+	// on every path that creates a project.
+	projectMsgForbiddenCreate = "Only team owners and admins can create projects"
 )
 
 func (s *Server) handleCreateProject(w http.ResponseWriter, r *http.Request) {
@@ -346,7 +349,7 @@ func (s *Server) handleCreateProjectError(w http.ResponseWriter, r *http.Request
 			"handler", "handleCreateProject",
 			"user_id", userID,
 		).Warn(projectMsgForbiddenWrite)
-		writeErrorResponse(w, r, "forbidden", "Only team owners and admins can create projects", http.StatusForbidden)
+		writeErrorResponse(w, r, "forbidden", projectMsgForbiddenCreate, http.StatusForbidden)
 		return
 	}
 

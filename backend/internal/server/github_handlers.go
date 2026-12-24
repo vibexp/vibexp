@@ -431,6 +431,10 @@ func (s *Server) handleGitHubImportProject(w http.ResponseWriter, r *http.Reques
 	project, created, err := s.container.GitHubAppService().ImportProjectFromRepository(
 		r.Context(), userID, teamID, repoID,
 	)
+	if errors.Is(err, services.ErrPermissionDenied) {
+		writeErrorResponse(w, r, "forbidden", projectMsgForbiddenCreate, http.StatusForbidden)
+		return
+	}
 	if err != nil {
 		s.logger.Error("Failed to import project from repository", "error", err)
 		s.handleImportProjectError(w, r, err)

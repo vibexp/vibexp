@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/pkg/events"
@@ -65,6 +66,12 @@ func (s *GitHubAppService) ImportProjectFromRepository(
 	existingProject, existingErr := s.checkExistingProject(ctx, teamID, userID, repo.HTMLURL)
 	if existingErr == nil {
 		return existingProject, false, nil
+	}
+
+	// Only the creation needs project.create: every member may be handed the
+	// project a repository already has.
+	if authzErr := s.authz.Can(ctx, userID, teamID, authz.ProjectCreate); authzErr != nil {
+		return nil, false, authzErr
 	}
 
 	// Create new project from repository

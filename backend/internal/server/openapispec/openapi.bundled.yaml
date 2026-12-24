@@ -6452,7 +6452,8 @@ paths:
       summary: Import GitHub repository as a project
       description: |
         Imports a GitHub repository as a VibeXP project for the team. If a project already exists
-        for the repository URL it returns the existing project (idempotent).
+        for the repository URL it returns the existing project (idempotent), to any team member.
+        Creating the project needs the `project.create` permission (team owner/admin).
       operationId: importGitHubProject
       security:
         - BearerAuth: []
@@ -6496,7 +6497,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden - user does not have access to this team
+          description: |
+            Forbidden - user does not have access to this team, or the import would create a
+            project and the user may not create projects in it
           content:
             application/problem+json:
               schema:
