@@ -76,6 +76,8 @@ interface CreateAPIKeyDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   submitting: boolean
+  /** The organization the key will belong to. */
+  organizationName?: string
   onSubmit: (
     values: CreateAPIKeyFormValues,
     setFieldError: (field: 'name' | 'integrations', message: string) => void
@@ -86,6 +88,7 @@ export function CreateAPIKeyDialog({
   open,
   onOpenChange,
   submitting,
+  organizationName,
   onSubmit,
 }: Readonly<CreateAPIKeyDialogProps>) {
   const form = useForm<CreateAPIKeyFormValues>({
@@ -117,6 +120,8 @@ export function CreateAPIKeyDialog({
           <DialogDescription>
             Give your key a descriptive name and pick the integrations where it
             will be used.
+            {organizationName &&
+              ` The key reaches only your teams in ${organizationName}.`}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>

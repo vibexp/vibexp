@@ -6,6 +6,7 @@ import {
 } from '@/hooks/useOrganizationPermissions'
 import { NotFound } from '@/pages/errors/NotFound'
 
+import { OrganizationAudit } from './OrganizationAudit'
 import { OrganizationMembers } from './OrganizationMembers'
 import type { OrganizationTab } from './OrganizationTabs'
 import { OrganizationTabs } from './OrganizationTabs'
@@ -20,7 +21,8 @@ import { OrganizationSettingsUnavailable } from './settings/OrganizationSettings
  *
  * The Teams section (#1751) needs `org.team.manage`: without it there is no
  * tab, and a direct visit is not found rather than a request that answers 403.
- * The Settings section (#1763) needs `org.settings.update` in the same way.
+ * The Settings section (#1763) needs `org.settings.update` and the Audit log
+ * (#1776) `org.audit.read` in the same way.
  */
 export function OrganizationRoutes() {
   const organization = useCurrentOrganization()
@@ -28,12 +30,16 @@ export function OrganizationRoutes() {
   if (!organization) return <OrganizationSettingsUnavailable />
   const canManageTeams = can('org.team.manage')
   const canUpdateSettings = can('org.settings.update')
+  const canReadAudit = can('org.audit.read')
 
   const tabs: OrganizationTab[] = [
     { label: 'Members', href: '/organization/members' },
   ]
   if (canManageTeams) {
     tabs.push({ label: 'Teams', href: '/organization/teams' })
+  }
+  if (canReadAudit) {
+    tabs.push({ label: 'Audit log', href: '/organization/audit' })
   }
   if (canUpdateSettings) {
     tabs.push({ label: 'Settings', href: '/organization/settings' })
@@ -78,6 +84,19 @@ export function OrganizationRoutes() {
               />
             ) : (
               <OrganizationSettingsUnavailable />
+            )
+          }
+        />
+        <Route
+          path="audit"
+          element={
+            canReadAudit ? (
+              <OrganizationAudit
+                key={organization.id}
+                organization={organization}
+              />
+            ) : (
+              <NotFound />
             )
           }
         />
