@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 )
@@ -16,22 +17,36 @@ import (
 // one long-running query open for the whole download.
 const adminAuditExportPageSize = 500
 
-// AdminAuditServiceInterface is the instance admin's read side of the audit
-// log (#1516): the paged listing and the CSV export of the same filter.
-// Instance-admin authorization is the route middleware's job.
+// AdminAuditServiceInterface is the read side of the audit log: the paged
+// listing and the CSV export of the same filter, for the instance's log (#1516)
+// and for an organization's (#1771). The filter's OrganizationID is ignored:
+// the method decides which log is read.
 type AdminAuditServiceInterface interface {
-	// List returns one page of events matching f, newest first, and the
-	// cursor of the next page (nil on the last one).
+	// List returns one page of the instance-level events matching f, newest
+	// first, and the cursor of the next page (nil on the last one).
+	// Instance-admin authorization is the route middleware's job.
 	List(ctx context.Context, f models.AuditEventFilter) ([]models.AuditEvent, *models.AuditCursor, error)
-	// Export counts the events matching f and returns their CSV export,
-	// newest first, capped like every admin export. f's Limit and After are
-	// ignored.
+	// Export counts the instance-level events matching f and returns their CSV
+	// export, newest first, capped like every admin export. f's Limit and After
+	// are ignored. Authorization is as for List.
 	Export(ctx context.Context, f models.AuditEventFilter) (AdminExport, error)
+	// ListForOrganization is List for the organization's log. The user needs
+	// org.audit.read there: the errors are those of
+	// OrganizationAuthorizationServiceInterface.Can.
+	ListForOrganization(
+		ctx context.Context, userID, organizationID string, f models.AuditEventFilter,
+	) ([]models.AuditEvent, *models.AuditCursor, error)
+	// ExportForOrganization is Export for the organization's log, authorized
+	// like ListForOrganization.
+	ExportForOrganization(
+		ctx context.Context, userID, organizationID string, f models.AuditEventFilter,
+	) (AdminExport, error)
 }
 
 // AdminAuditService implements AdminAuditServiceInterface.
 type AdminAuditService struct {
 	events repositories.AuditEventRepository
+	authz  OrganizationAuthorizationServiceInterface
 	// exportCap overrides adminExportRowCap when positive (tests).
 	exportCap int
 }
@@ -39,27 +54,63 @@ type AdminAuditService struct {
 var _ AdminAuditServiceInterface = (*AdminAuditService)(nil)
 
 // NewAdminAuditService creates a new AdminAuditService.
-func NewAdminAuditService(events repositories.AuditEventRepository) *AdminAuditService {
-	return &AdminAuditService{events: events}
+func NewAdminAuditService(
+	events repositories.AuditEventRepository, organizationAuthz OrganizationAuthorizationServiceInterface,
+) *AdminAuditService {
+	return &AdminAuditService{events: events, authz: organizationAuthz}
 }
 
 // List implements AdminAuditServiceInterface.
 func (s *AdminAuditService) List(
 	ctx context.Context, f models.AuditEventFilter,
 ) ([]models.AuditEvent, *models.AuditCursor, error) {
+	f.OrganizationID = nil
+	return s.list(ctx, f)
+}
+
+// ListForOrganization implements AdminAuditServiceInterface.
+func (s *AdminAuditService) ListForOrganization(
+	ctx context.Context, userID, organizationID string, f models.AuditEventFilter,
+) ([]models.AuditEvent, *models.AuditCursor, error) {
+	if err := s.authz.Can(ctx, userID, organizationID, authz.OrganizationAuditRead); err != nil {
+		return nil, nil, err
+	}
+	f.OrganizationID = &organizationID
+	return s.list(ctx, f)
+}
+
+func (s *AdminAuditService) list(
+	ctx context.Context, f models.AuditEventFilter,
+) ([]models.AuditEvent, *models.AuditCursor, error) {
 	events, next, err := s.events.List(ctx, f)
 	if err != nil {
-		return nil, nil, fmt.Errorf("AdminAuditService.List: %w", err)
+		return nil, nil, fmt.Errorf("AdminAuditService.list: %w", err)
 	}
 	return events, next, nil
 }
 
 // Export implements AdminAuditServiceInterface.
 func (s *AdminAuditService) Export(ctx context.Context, f models.AuditEventFilter) (AdminExport, error) {
+	f.OrganizationID = nil
+	return s.export(ctx, f)
+}
+
+// ExportForOrganization implements AdminAuditServiceInterface.
+func (s *AdminAuditService) ExportForOrganization(
+	ctx context.Context, userID, organizationID string, f models.AuditEventFilter,
+) (AdminExport, error) {
+	if err := s.authz.Can(ctx, userID, organizationID, authz.OrganizationAuditRead); err != nil {
+		return AdminExport{}, err
+	}
+	f.OrganizationID = &organizationID
+	return s.export(ctx, f)
+}
+
+func (s *AdminAuditService) export(ctx context.Context, f models.AuditEventFilter) (AdminExport, error) {
 	f.Limit, f.After = 0, nil
 	total, err := s.events.Count(ctx, f)
 	if err != nil {
-		return AdminExport{}, fmt.Errorf("AdminAuditService.Export: %w", err)
+		return AdminExport{}, fmt.Errorf("AdminAuditService.export: %w", err)
 	}
 	rowCap := adminExportRowCap
 	if s.exportCap > 0 {

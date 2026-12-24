@@ -21,7 +21,7 @@ e2e/journeys/
 ├── custom-statuses.journey.spec.ts          # Custom status: create, apply, search, filter, delete
 ├── resource-locking.journey.spec.ts         # Lock, enforcement and unlock across three users
 ├── site-info.journey.spec.ts                # Company branding: sign-in, app shell, VibeXP footer mark, admin Site info page
-├── audit-log.journey.spec.ts                # Admin → Audit: a user's events, filters, drawer, CSV export
+├── audit-log.journey.spec.ts                # Admin → Audit: a user's sign-in, filters, drawer, CSV export
 ├── sso-role-mapping.journey.spec.ts         # Provider sign-in through the stack's fake OIDC issuer: role mapping, re-check
 ├── organization-membership.journey.spec.ts  # Org admin: create a team, invite with a team, remove and restore
 ├── organization-settings.journey.spec.ts    # Org providers and statuses reach a team: switch-over, semantic search, AI summary
@@ -87,16 +87,18 @@ The app listens on `E2E_APP_PORT`, and its base URL, the links it emails and the
 
 ## Audit log (`audit-log.journey.spec.ts`)
 
-The ship gate for epic #1510. A per-run user signs in with dev login and
-creates a prompt through the UI. As the instance admin, Admin → Audit filtered
-by that user (through the user picker) lists the "Signed in" and "Prompt
-created" rows with the right actor, channel (Web) and outcome. Adding the
-operation filter narrows the list to the prompt row, the URL carries both
-filters, and a reload reproduces the list. The detail drawer shows the event.
-The CSV export of that filter matches the visible rows one-for-one, with the
-documented header order and the exact team, project and resource ids.
+The ship gate for epic #1510. A per-run user signs in with dev login. As the
+instance admin, Admin → Audit filtered by that user (through the user picker)
+and by the operation lists the "Signed in" row with the right actor and outcome.
+The URL carries both filters, and a reload reproduces the list. The detail
+drawer shows the event. The CSV export of that filter matches the visible rows
+one-for-one, with the documented header order.
 
-The second test changes retention. From the Audit tab's "Audit settings" button
+The second test covers which log an event is in (#1771): a team the admin
+creates is in the organization's audit log, read through its API, and not on the
+Audit tab, which holds instance-level events only.
+
+The third test changes retention. From the Audit tab's "Audit settings" button
 it opens Admin → Settings → Audit log, saves retention as `(original % 52) + 1`
 (always in range and never the value found), and sees "Customized" and the
 change-history entry (old → new). Back on the Audit tab, the "Audit settings

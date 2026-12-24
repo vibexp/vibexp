@@ -2910,7 +2910,7 @@ AdminAuditActorType:
 AdminAuditEvent:
   type: object
   description: |
-    One entry of the instance audit log. Ids are kept as recorded and carry no
+    One entry of the instance's or an organization's audit log. Ids are kept as recorded and carry no
     reference guarantee; the names are snapshots taken when the event was
     recorded, so an entry stays readable after what it names is deleted.
   additionalProperties: false

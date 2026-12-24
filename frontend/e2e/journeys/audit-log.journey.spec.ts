@@ -15,12 +15,14 @@ import { devLogin } from '../fixtures/auth'
 /**
  * The audit log, end to end (issue #1519, epic #1510).
  *
- * A per-run user signs in with dev login and creates a prompt through the UI.
- * As the instance admin, the Audit tab filtered by that user shows both events
- * with the right operation, actor, channel and outcome; the operation filter
- * narrows the list to the prompt row, the URL carries both filters and a
- * reload reproduces the list; the detail drawer shows the event; and the CSV
- * export of that filter matches the visible rows one-for-one.
+ * A per-run user signs in with dev login. As the instance admin, the Audit tab
+ * filtered by that user and the operation shows the event with the right actor
+ * and outcome; the URL carries both filters and a reload reproduces the list;
+ * the detail drawer shows the event; and the CSV export of that filter matches
+ * the visible rows one-for-one.
+ *
+ * The Audit tab is the instance's log (#1771): an event of an organization, here
+ * a team created by the admin, is in the organization's log and not on the tab.
  *
  * ## Isolation
  *
@@ -131,55 +133,18 @@ async function userIdOf(page: Page): Promise<string> {
   return me.id as string
 }
 
-/** The user's personal team, which a new account's prompt lands in. */
-async function personalTeamOf(
-  page: Page
-): Promise<{ id: string; name: string }> {
-  const response = await page.request.get('/api/v1/teams')
+/** The organization whose audit log the signed-in user may read. */
+async function auditedOrganizationOf(page: Page): Promise<string> {
+  const response = await page.request.get('/api/v1/organizations')
   expect(response.status()).toBe(200)
-  const { teams } = (await response.json()) as {
-    teams: { id: string; name: string; is_personal: boolean }[]
+  const { organizations } = (await response.json()) as {
+    organizations: { id: string; permissions: string[] }[]
   }
-  const personal = teams.find(team => team.is_personal)
-  expect(personal, 'the new user has no personal team').toBeTruthy()
-  return personal as { id: string; name: string }
-}
-
-/**
- * A prompt's id and project, read back from the prompt API by the slug its
- * page URL ends in.
- */
-async function readPrompt(
-  page: Page,
-  teamId: string,
-  slug: string
-): Promise<{ id: string; projectId?: string }> {
-  const response = await page.request.get(`/api/v1/${teamId}/prompts/${slug}`)
-  expect(response.status()).toBe(200)
-  const prompt = (await response.json()) as {
-    id: string
-    project_id?: string | null
-  }
-  return { id: prompt.id, projectId: prompt.project_id ?? undefined }
-}
-
-/**
- * Create a prompt through the real form, so it is recorded as a web write.
- * Returns the slug the new prompt's page URL ends in.
- */
-async function createPromptInUi(page: Page, name: string): Promise<string> {
-  await page.goto('/prompts/new')
-  const nameField = page.getByTestId('prompt-name-input')
-  await expect(nameField).toBeVisible({ timeout: UI_TIMEOUT })
-  await nameField.fill(name)
-  await page
-    .locator('textarea[placeholder*="Write your prompt here"]')
-    .fill('Recorded by the audit log journey')
-  await page.getByTestId('prompt-save-button').click()
-  await expect(page).toHaveURL(/\/prompts\/(?!new$)[^/]+$/, {
-    timeout: UI_TIMEOUT,
-  })
-  return new URL(page.url()).pathname.split('/').pop() as string
+  const readable = organizations.find(organization =>
+    organization.permissions.includes('org.audit.read')
+  )
+  expect(readable, 'the admin may read no audit log').toBeTruthy()
+  return (readable as { id: string }).id
 }
 
 /** The audit table's body rows (the phone-width cards are hidden here). */
@@ -256,7 +221,7 @@ test.describe.serial('Admin → Audit', () => {
     await adminContext?.close()
   })
 
-  test('a user’s sign-in and prompt show up, filter, open and export', async ({
+  test('a user’s sign-in shows up, filters, opens and exports', async ({
     browser,
   }, testInfo) => {
     test.setTimeout(180_000)
@@ -264,19 +229,11 @@ test.describe.serial('Admin → Audit', () => {
     const run = `${String(testInfo.workerIndex)}-${Date.now().toString(36)}-${String(testInfo.retry)}`
     const userEmail = `e2e-audit-${run}@vibexp.test`
     const userName = `Audit Journey ${run}`
-    const promptName = `Audit journey prompt ${run}`
 
-    // --- The per-run actor signs in and creates a prompt through the UI ---
+    // --- The per-run actor signs in ---
     const user = await signedInPage(browser, userEmail, userName)
     userContext = user.context
     const userId = await userIdOf(user.page)
-    const team = await personalTeamOf(user.page)
-    const slug = await createPromptInUi(user.page, promptName)
-    const { id: promptId, projectId } = await readPrompt(
-      user.page,
-      team.id,
-      slug
-    )
 
     // --- As the admin, open Admin → Audit from the sidebar ----------------
     const admin = await signedInPage(browser, ADMIN_EMAIL, ADMIN_NAME)
@@ -301,61 +258,50 @@ test.describe.serial('Admin → Audit', () => {
       page.getByRole('combobox', { name: 'Filter by user' })
     ).toHaveText(userName)
 
-    // Both events are there, and nothing but this user's.
-    const promptRow = auditRows(page).filter({ hasText: 'Prompt created' })
+    // The sign-in is there, and nothing but this user's.
     const signInRow = auditRows(page).filter({ hasText: 'Signed in' })
     await untilListed(page, async () => {
-      await expect(promptRow).toHaveCount(1)
       await expect(signInRow).toHaveCount(1)
     })
-    await expect(promptRow).toContainText(userName)
-    await expect(promptRow).toContainText(promptName)
-    await expect(promptRow).toContainText('Web')
-    await expect(promptRow).toContainText('Success')
-    // Scope: the user's team (the exact ids are checked on the export).
-    await expect(promptRow).toContainText(team.name)
     await expect(signInRow).toContainText(userName)
     await expect(signInRow).toContainText('Success')
     for (const row of await auditRows(page).all()) {
       await expect(row).toContainText(userName)
     }
 
-    // --- Narrow to the prompt with the operation filter ------------------
+    // --- Narrow to the sign-in with the operation filter -----------------
     await page.getByRole('combobox', { name: 'Filter by operation' }).click()
-    await page.getByPlaceholder('Search operations…').fill('Prompt created')
-    await page.getByRole('option', { name: 'Prompt created' }).click()
+    await page.getByPlaceholder('Search operations…').fill('Signed in')
+    await page.getByRole('option', { name: 'Signed in' }).click()
     await page.keyboard.press('Escape')
-    await expect(page).toHaveURL(/operation=prompt\.create/)
+    await expect(page).toHaveURL(/operation=auth\.login/)
     await expect(auditRows(page)).toHaveCount(1, { timeout: UI_TIMEOUT })
-    await expect(auditRows(page).first()).toContainText(promptName)
+    await expect(auditRows(page).first()).toContainText(userName)
 
     // The URL carries both filters, so a reload reproduces the list.
     const filtered = new URL(page.url())
     expect(filtered.searchParams.get('actor_user_id')).toBe(userId)
-    expect(filtered.searchParams.get('operation')).toBe('prompt.create')
+    expect(filtered.searchParams.get('operation')).toBe('auth.login')
     await page.reload()
     await expect(auditRows(page)).toHaveCount(1, { timeout: UI_TIMEOUT })
-    await expect(auditRows(page).first()).toContainText(promptName)
+    await expect(auditRows(page).first()).toContainText(userName)
     await expect(
       page.getByRole('combobox', { name: 'Filter by user' })
     ).toHaveText(userName, { timeout: UI_TIMEOUT })
     await expect(
       page.getByRole('combobox', { name: 'Filter by operation' })
-    ).toHaveText('Prompt created')
+    ).toHaveText('Signed in')
 
     // --- The detail drawer ------------------------------------------------
     await auditRows(page).first().click()
     const drawer = page.getByRole('dialog')
     await expect(drawer).toBeVisible()
     await expect(
-      drawer.getByRole('heading', { name: 'Prompt created' })
+      drawer.getByRole('heading', { name: 'Signed in' })
     ).toBeVisible()
-    await expect(drawer).toContainText('prompt.create')
+    await expect(drawer).toContainText('auth.login')
     await expect(drawer).toContainText(userEmail)
     await expect(drawer).toContainText(userId)
-    await expect(drawer).toContainText(promptName)
-    await expect(drawer).toContainText(promptId)
-    await expect(drawer).toContainText(/Channel\s*Web/)
     await page.keyboard.press('Escape')
     await expect(drawer).toBeHidden()
 
@@ -369,15 +315,52 @@ test.describe.serial('Admin → Audit', () => {
     const col = (name: string) => CSV_COLUMNS.indexOf(name)
     for (const record of data) {
       expect(record).toHaveLength(CSV_COLUMNS.length)
-      expect(record[col('operation')]).toBe('prompt.create')
-      expect(record[col('resource_name')]).toBe(promptName)
+      expect(record[col('operation')]).toBe('auth.login')
       expect(record[col('actor_email')]).toBe(userEmail)
-      expect(record[col('source')]).toBe('web')
+      expect(record[col('actor_user_id')]).toBe(userId)
       expect(record[col('outcome')]).toBe('success')
-      expect(record[col('resource_id')]).toBe(promptId)
-      expect(record[col('team_id')]).toBe(team.id)
-      expect(record[col('project_id')]).toBe(projectId ?? '')
+      expect(record[col('organization_id')]).toBe('')
     }
+  })
+
+  test('an organization’s event is in its own log, not in the instance’s', async ({
+    browser,
+  }, testInfo) => {
+    test.setTimeout(120_000)
+
+    const admin = await signedInPage(browser, ADMIN_EMAIL, ADMIN_NAME)
+    adminContext = admin.context
+    const page = admin.page
+    const organizationId = await auditedOrganizationOf(page)
+    const name = `Audit team ${String(testInfo.workerIndex)}-${Date.now().toString(36)}`
+    const created = await page.request.post('/api/v1/teams', { data: { name } })
+    expect(created.ok(), await created.text()).toBe(true)
+
+    // Polled, as events land asynchronously. Once it is here it is recorded, so
+    // its absence below means it was left out, not that it is late.
+    const query = new URLSearchParams({ operation: 'team.created', q: name })
+    const organizationLog = `/api/v1/organizations/${organizationId}/audit-events`
+    await expect(async () => {
+      const response = await page.request.get(
+        `${organizationLog}?${query.toString()}`
+      )
+      expect(response.status()).toBe(200)
+      const { items } = (await response.json()) as {
+        items: { resource_name: string; organization_id: string }[]
+      }
+      expect(items).toHaveLength(1)
+      expect(items[0].resource_name).toBe(name)
+      expect(items[0].organization_id).toBe(organizationId)
+    }).toPass({ timeout: EVENT_TIMEOUT, intervals: [1_000, 2_000, 3_000] })
+
+    const params = new URLSearchParams({
+      operation: 'team.created',
+      search: name,
+    })
+    await page.goto(`/admin/audit?${params.toString()}`)
+    await expect(
+      page.getByText('No audit events match these filters')
+    ).toBeVisible({ timeout: UI_TIMEOUT })
   })
 
   test('a retention change is saved, in the change history and in the audit log', async ({

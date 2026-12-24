@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"testing"
 	"time"
@@ -15,10 +16,12 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 	"github.com/vibexp/vibexp/internal/services"
+	"github.com/vibexp/vibexp/internal/services/mocks"
 )
 
 // auditEventAt is a minimal event with a distinguishing id.
@@ -78,7 +81,7 @@ func TestAdminAuditService_ExportPagesThroughEveryEvent(t *testing.T) {
 		events[i] = auditEventAt(i)
 	}
 	reader := &pagedReader{events: events}
-	svc := services.NewAdminAuditService(reader)
+	svc := services.NewAdminAuditService(reader, nil)
 	query := "ada"
 
 	exp, err := svc.Export(context.Background(), models.AuditEventFilter{
@@ -121,7 +124,7 @@ func TestAdminAuditService_ExportCapsAndMarksTruncation(t *testing.T) {
 		events[i] = auditEventAt(i)
 	}
 	reader := &pagedReader{events: events}
-	svc := services.NewAdminAuditService(reader)
+	svc := services.NewAdminAuditService(reader, nil)
 	svc.SetExportCapForTest(5)
 
 	exp, err := svc.Export(context.Background(), models.AuditEventFilter{})
@@ -158,7 +161,7 @@ func TestAdminAuditService_ExportGuardsFreeTextCells(t *testing.T) {
 	reader.EXPECT().Count(mock.Anything, mock.Anything).Return(2, nil)
 	reader.EXPECT().List(mock.Anything, mock.Anything).Return([]models.AuditEvent{hostile, plain}, nil, nil)
 
-	exp, err := services.NewAdminAuditService(reader).Export(context.Background(), models.AuditEventFilter{})
+	exp, err := services.NewAdminAuditService(reader, nil).Export(context.Background(), models.AuditEventFilter{})
 	require.NoError(t, err)
 	var buf bytes.Buffer
 	_, err = exp.WriteCSV(context.Background(), &buf)
@@ -190,13 +193,13 @@ func TestAdminAuditService_Errors(t *testing.T) {
 	t.Run("count", func(t *testing.T) {
 		reader := repomocks.NewMockAuditEventRepository(t)
 		reader.EXPECT().Count(mock.Anything, mock.Anything).Return(0, boom)
-		_, err := services.NewAdminAuditService(reader).Export(context.Background(), models.AuditEventFilter{})
+		_, err := services.NewAdminAuditService(reader, nil).Export(context.Background(), models.AuditEventFilter{})
 		assert.ErrorIs(t, err, boom)
 	})
 	t.Run("list", func(t *testing.T) {
 		reader := repomocks.NewMockAuditEventRepository(t)
 		reader.EXPECT().List(mock.Anything, mock.Anything).Return(nil, nil, boom)
-		_, _, err := services.NewAdminAuditService(reader).List(context.Background(), models.AuditEventFilter{})
+		_, _, err := services.NewAdminAuditService(reader, nil).List(context.Background(), models.AuditEventFilter{})
 		assert.ErrorIs(t, err, boom)
 	})
 	t.Run("a page failing mid-export", func(t *testing.T) {
@@ -205,7 +208,7 @@ func TestAdminAuditService_Errors(t *testing.T) {
 		reader.EXPECT().List(mock.Anything, mock.Anything).
 			Return([]models.AuditEvent{auditEventAt(0)}, &models.AuditCursor{ID: "1"}, nil).Once()
 		reader.EXPECT().List(mock.Anything, mock.Anything).Return(nil, nil, boom).Once()
-		exp, err := services.NewAdminAuditService(reader).Export(context.Background(), models.AuditEventFilter{})
+		exp, err := services.NewAdminAuditService(reader, nil).Export(context.Background(), models.AuditEventFilter{})
 		require.NoError(t, err)
 		rows, err := exp.WriteCSV(context.Background(), &bytes.Buffer{})
 		assert.ErrorIs(t, err, boom)
@@ -219,9 +222,67 @@ func TestAdminAuditService_ListPassesThrough(t *testing.T) {
 	f := models.AuditEventFilter{Limit: 10}
 	reader.EXPECT().List(mock.Anything, f).Return([]models.AuditEvent{auditEventAt(1)}, next, nil)
 
-	events, gotNext, err := services.NewAdminAuditService(reader).List(context.Background(), f)
+	events, gotNext, err := services.NewAdminAuditService(reader, nil).List(context.Background(), f)
 
 	require.NoError(t, err)
 	assert.Len(t, events, 1)
 	assert.Same(t, next, gotNext)
+}
+
+// Each method decides which log is read, whatever the filter says.
+func TestAdminAuditService_ScopesEveryRead(t *testing.T) {
+	const userID, orgID = "user-1", "org-1"
+	ctx, other := context.Background(), "org-2"
+	f := models.AuditEventFilter{OrganizationID: &other}
+	newService := func(t *testing.T) (*services.AdminAuditService, *pagedReader, *mocks.MockOrganizationAuthorizationServiceInterface) {
+		reader := &pagedReader{events: []models.AuditEvent{auditEventAt(0)}}
+		authorizer := mocks.NewMockOrganizationAuthorizationServiceInterface(t)
+		return services.NewAdminAuditService(reader, authorizer), reader, authorizer
+	}
+	writeAll := func(t *testing.T, exp services.AdminExport) {
+		n, err := exp.WriteCSV(ctx, io.Discard)
+		require.NoError(t, err)
+		assert.Equal(t, 1, n)
+	}
+
+	t.Run("instance", func(t *testing.T) {
+		svc, reader, _ := newService(t)
+		f := f
+		f.Limit = 10
+		_, _, err := svc.List(ctx, f)
+		require.NoError(t, err)
+		exp, err := svc.Export(ctx, f)
+		require.NoError(t, err)
+		writeAll(t, exp)
+		require.Len(t, reader.calls, 2)
+		for _, call := range reader.calls {
+			assert.Nil(t, call.OrganizationID)
+		}
+	})
+	t.Run("organization", func(t *testing.T) {
+		svc, reader, authorizer := newService(t)
+		authorizer.EXPECT().Can(mock.Anything, userID, orgID, authz.OrganizationAuditRead).Return(nil).Twice()
+		f := f
+		f.Limit = 10
+		_, _, err := svc.ListForOrganization(ctx, userID, orgID, f)
+		require.NoError(t, err)
+		exp, err := svc.ExportForOrganization(ctx, userID, orgID, f)
+		require.NoError(t, err)
+		writeAll(t, exp)
+		require.Len(t, reader.calls, 2)
+		for _, call := range reader.calls {
+			require.NotNil(t, call.OrganizationID)
+			assert.Equal(t, orgID, *call.OrganizationID)
+		}
+	})
+	t.Run("denied reads nothing", func(t *testing.T) {
+		svc, reader, authorizer := newService(t)
+		authorizer.EXPECT().Can(mock.Anything, userID, orgID, authz.OrganizationAuditRead).
+			Return(services.ErrPermissionDenied).Twice()
+		_, _, err := svc.ListForOrganization(ctx, userID, orgID, f)
+		require.ErrorIs(t, err, services.ErrPermissionDenied)
+		_, err = svc.ExportForOrganization(ctx, userID, orgID, f)
+		require.ErrorIs(t, err, services.ErrPermissionDenied)
+		assert.Empty(t, reader.calls)
+	})
 }

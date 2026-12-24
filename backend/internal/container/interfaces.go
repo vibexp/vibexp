@@ -164,7 +164,7 @@ type Container interface {
 	// membership for 30 days (#1748).
 	AccountPurgeService() services.AccountPurger
 	// AdminAuditService serves the instance audit log to instance admins
-	// (#1516).
+	// (#1516) and an organization's to its owners and admins (#1771).
 	AdminAuditService() services.AdminAuditServiceInterface
 	EmailSenderResolver() services.EmailSenderResolver
 	TeamSearchSettingsService() services.TeamSearchSettingsServiceInterface

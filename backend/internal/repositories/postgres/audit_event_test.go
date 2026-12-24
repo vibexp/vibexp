@@ -42,11 +42,20 @@ func TestAuditMetadataParam(t *testing.T) {
 }
 
 func TestBuildAuditEventWhere(t *testing.T) {
-	t.Run("an empty filter matches every row", func(t *testing.T) {
+	t.Run("an empty filter reads the instance's log, never an organization's", func(t *testing.T) {
 		sql, args, err := buildAuditEventWhere(models.AuditEventFilter{}).ToSql()
 		require.NoError(t, err)
-		assert.Equal(t, "(1=1)", sql, "squirrel's empty AND")
+		assert.Equal(t, "(organization_id IS NULL)", sql)
 		assert.Empty(t, args)
+	})
+
+	t.Run("an organization's log leaves private workspaces out", func(t *testing.T) {
+		id := "org-1"
+		sql, args, err := buildAuditEventWhere(models.AuditEventFilter{OrganizationID: &id}).ToSql()
+		require.NoError(t, err)
+		assert.Contains(t, sql, "organization_id = ?")
+		assert.Contains(t, sql, "NOT t.is_personal")
+		assert.Equal(t, []any{id, "team.created", "team.deleted", "organization.workspace.transferred"}, args)
 	})
 
 	t.Run("every field becomes one ANDed predicate", func(t *testing.T) {

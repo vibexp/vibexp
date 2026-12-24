@@ -374,13 +374,18 @@ type AuditCursor struct {
 
 // AuditEventFilter narrows an audit log listing. Every set field must match
 // (AND); a slice matches any of its values (IN); a nil field or an empty slice
-// does not filter.
+// does not filter. OrganizationID is the exception: it always decides which log
+// is read.
 type AuditEventFilter struct {
-	ActorUserID    *string
+	// OrganizationID selects that organization's log, which leaves out members'
+	// private workspaces. Nil selects the instance's log, the events of no
+	// organization: a caller that forgets it never reads an organization's.
 	OrganizationID *string
-	TeamID         *string
-	ProjectID      *string
-	ResourceType   *string
+
+	ActorUserID  *string
+	TeamID       *string
+	ProjectID    *string
+	ResourceType *string
 
 	Operations []AuditOperation
 	Sources    []AuditSource

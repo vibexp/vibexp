@@ -111,22 +111,20 @@ func serveAudit(t *testing.T, router http.Handler, path string) (*http.Request, 
 func TestListAdminAuditEvents_MapsEveryFilter(t *testing.T) {
 	svc := servicesmocks.NewMockAdminAuditServiceInterface(t)
 	actor, team, project := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	organization := uuid.NewString()
 	from := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 	to := time.Date(2026, 10, 8, 0, 0, 0, 0, time.UTC)
 	want := models.AuditEventFilter{
-		ActorUserID:    &actor,
-		OrganizationID: &organization,
-		TeamID:         &team,
-		ProjectID:      &project,
-		ResourceType:   auditStrPtr("prompt"),
-		Operations:     []models.AuditOperation{models.AuditOpPromptUpdate, models.AuditOpAuthLogin},
-		Sources:        []models.AuditSource{models.AuditSourceMCP, models.AuditSourceCLI},
-		Outcomes:       []models.AuditOutcome{models.AuditOutcomeDenied},
-		From:           &from,
-		To:             &to,
-		Query:          auditStrPtr("10%_off"),
-		Limit:          25,
+		ActorUserID:  &actor,
+		TeamID:       &team,
+		ProjectID:    &project,
+		ResourceType: auditStrPtr("prompt"),
+		Operations:   []models.AuditOperation{models.AuditOpPromptUpdate, models.AuditOpAuthLogin},
+		Sources:      []models.AuditSource{models.AuditSourceMCP, models.AuditSourceCLI},
+		Outcomes:     []models.AuditOutcome{models.AuditOutcomeDenied},
+		From:         &from,
+		To:           &to,
+		Query:        auditStrPtr("10%_off"),
+		Limit:        25,
 	}
 	event := fullAuditEvent(uuid.NewString(), from.Add(time.Hour))
 	svc.EXPECT().List(mock.Anything, want).Return([]models.AuditEvent{event}, nil, nil)
@@ -135,7 +133,6 @@ func TestListAdminAuditEvents_MapsEveryFilter(t *testing.T) {
 	q.Set("limit", "25")
 	q.Set("actor_user_id", actor)
 	q.Set("team_id", team)
-	q.Set("organization_id", organization)
 	q.Set("project_id", project)
 	q.Set("resource_type", "prompt")
 	q.Add("operation", "prompt.update")

@@ -15256,6 +15256,459 @@
         ]
       }
     },
+    "/api/v1/organizations/{organization_id}/audit-events": {
+      "get": {
+        "summary": "List an organization's audit log",
+        "description": "Returns one page of the organization's audit log, newest first: who did\nwhat, when, through which channel, and how it ended. Filters combine with\nAND; a repeated parameter matches any of its values. Pages are keyset-based:\npass the previous page's `next_cursor` as `cursor` to continue. There is no\ntotal count.\n\nEvents in members' private workspaces are left out, also after the\nworkspace is deleted. Instance-level events, such as sign-ins, belong to no\norganization and are not returned either. Requires `org.audit.read`: owners\nand admins of the organization.\n",
+        "operationId": "listOrganizationAuditEvents",
+        "tags": [
+          "Organizations"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor from a previous page's `next_cursor`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "actor_user_id",
+            "in": "query",
+            "description": "Only events by this user.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Only events concerning this team.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "description": "Only events concerning this project.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "operation",
+            "in": "query",
+            "description": "Only these operations; repeat the parameter for several.",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminAuditOperation"
+              }
+            }
+          },
+          {
+            "name": "resource_type",
+            "in": "query",
+            "description": "Only events on this kind of resource (e.g. `prompt`).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only events at or after this instant (inclusive).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only events before this instant (exclusive).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "Only these sources; repeat the parameter for several.",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminAuditSource"
+              }
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "description": "Only these outcomes; repeat the parameter for several.",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminAuditOutcome"
+              }
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of the resource name, the actor email or the\nIP address. `%` and `_` match literally.\n",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of audit events, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAuditEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — a malformed cursor, a `limit` out of range, a `q` over 200 characters, a value outside its enum, a malformed id or instant, or `from` not before `to`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — caller does not have `org.audit.read`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organization_id}/audit-events/export": {
+      "get": {
+        "summary": "Export an organization's audit log as CSV",
+        "description": "Streams the filtered audit log of the organization as a CSV download, newest\nfirst. It accepts exactly the filter parameters of\n`listOrganizationAuditEvents` (no `cursor`/`limit`) and returns the same\nevents, in the format of `exportAdminAuditEvents`: the same columns, the cap\nof 50,000 data rows with its marker row, and the same protection against\nspreadsheet formula injection.\n\nA failure after streaming has started aborts the connection, so a client\nnever receives a well-formed but silently short file. Each completed export\nis recorded as an `audit.export` audit event of the organization.\n\nEvents in members' private workspaces are left out, also after the\nworkspace is deleted. Instance-level events, such as sign-ins, belong to no\norganization and are not returned either. Requires `org.audit.read`: owners\nand admins of the organization.\n",
+        "operationId": "exportOrganizationAuditEvents",
+        "tags": [
+          "Organizations"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "actor_user_id",
+            "in": "query",
+            "description": "Only events by this user.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "Only events concerning this team.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "description": "Only events concerning this project.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "operation",
+            "in": "query",
+            "description": "Only these operations; repeat the parameter for several.",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminAuditOperation"
+              }
+            }
+          },
+          {
+            "name": "resource_type",
+            "in": "query",
+            "description": "Only events on this kind of resource (e.g. `prompt`).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Only events at or after this instant (inclusive).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Only events before this instant (exclusive).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "Only these sources; repeat the parameter for several.",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminAuditSource"
+              }
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "description": "Only these outcomes; repeat the parameter for several.",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/AdminAuditOutcome"
+              }
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Case-insensitive substring of the resource name, the actor email or the\nIP address. `%` and `_` match literally.\n",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV of every matching event (capped at 50,000)",
+            "headers": {
+              "Content-Disposition": {
+                "description": "`attachment; filename=\"organization-audit-YYYYMMDD.csv\"` (UTC date)",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Export-Total-Count": {
+                "description": "Number of events in the filtered set, before the cap",
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Export-Truncated": {
+                "description": "Whether the filtered set exceeded the 50,000-row cap",
+                "required": true,
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — a `q` over 200 characters, a value outside its enum, a malformed id or instant, or `from` not before `to`. Nothing is streamed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — caller does not have `org.audit.read`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error (before streaming started)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/organizations/{organization_id}/settings/embedding-provider": {
       "get": {
         "summary": "Get the organization's embedding provider",
@@ -26526,7 +26979,7 @@
     "/api/v1/admin/audit-events": {
       "get": {
         "summary": "List the instance audit log",
-        "description": "Returns one page of the instance audit log, newest first: who did what,\nwhen, through which channel, and how it ended. Filters combine with AND;\na repeated parameter matches any of its values. Pages are keyset-based:\npass the previous page's `next_cursor` as `cursor` to continue. There is\nno total count.\nInstance-admin only; non-admin and unauthenticated requests receive 404.\n",
+        "description": "Returns one page of the instance audit log, newest first: who did what,\nwhen, through which channel, and how it ended. It holds only events that\nconcern no organization, such as sign-ins, instance settings and admin\nactions; `listOrganizationAuditEvents` returns those of an organization.\nFilters combine with AND;\na repeated parameter matches any of its values. Pages are keyset-based:\npass the previous page's `next_cursor` as `cursor` to continue. There is\nno total count.\nInstance-admin only; non-admin and unauthenticated requests receive 404.\n",
         "operationId": "listAdminAuditEvents",
         "tags": [
           "Admin"
@@ -26565,16 +27018,6 @@
             "name": "actor_user_id",
             "in": "query",
             "description": "Only events by this user.",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "organization_id",
-            "in": "query",
-            "description": "Only events of this organization. Instance-level events have none.",
             "required": false,
             "schema": {
               "type": "string",
@@ -26731,7 +27174,7 @@
     "/api/v1/admin/audit-events/export": {
       "get": {
         "summary": "Export the instance audit log as CSV",
-        "description": "Streams the filtered audit log as a CSV download, newest first.\n\nColumns, in order: `created_at`, `operation`, `outcome`, `source`,\n`actor_type`, `actor_email`, `actor_name`, `actor_user_id`, `team_name`,\n`team_id`, `project_name`, `project_id`, `resource_type`,\n`resource_name`, `resource_id`, `assistant_name`, `api_key_name`, `ip`,\n`user_agent`, `request_id`, `metadata`, `organization_id`. `metadata` is\ncompact JSON.\n\nThe export accepts exactly the filter parameters of `listAdminAuditEvents`\n(no `cursor`/`limit`) and streams every matching event as RFC 4180 CSV\n(CRLF line endings, UTF-8, no BOM) with a header row.\n\nOutput is capped at 50,000 data rows. `X-Export-Total-Count` is the size\nof the filtered set and `X-Export-Truncated` is `true` when it exceeds the\ncap; both come from a count taken just before streaming, so events\nrecorded concurrently can make the streamed row count differ slightly.\nWhen the export is truncated a final marker row is appended whose first\ncell reads `# TRUNCATED: exported 50000 of <total> rows; narrow the\nfilters` and whose remaining cells are empty.\n\nRecorded-value cells (`actor_email`, `actor_name`, `actor_user_id`,\n`team_name`, `team_id`, `project_name`, `project_id`, `resource_type`,\n`resource_name`, `resource_id`, `assistant_name`, `api_key_name`, `ip`,\n`user_agent`, `request_id`, `metadata`, `organization_id`) that begin with `=`, `+`, `-`,\n`@`, a tab or a carriage return are prefixed with a single quote (`'`)\nto defuse spreadsheet formula injection. Enum cells (`operation`,\n`outcome`, `source`, `actor_type`) and the timestamp (RFC 3339, UTC) are\nnever altered.\n\nA failure after streaming has started aborts the connection, so a client\nnever receives a well-formed but silently short file. Each completed\nexport is recorded as an `admin_audit_exported` activity and an\n`audit.export` audit event of the acting admin.\n\nInstance-admin only; non-admin and unauthenticated requests receive 404.\n",
+        "description": "Streams the filtered instance audit log as a CSV download, newest first.\nLike the list, it holds only events that concern no organization, so\n`organization_id` is always empty.\n\nColumns, in order: `created_at`, `operation`, `outcome`, `source`,\n`actor_type`, `actor_email`, `actor_name`, `actor_user_id`, `team_name`,\n`team_id`, `project_name`, `project_id`, `resource_type`,\n`resource_name`, `resource_id`, `assistant_name`, `api_key_name`, `ip`,\n`user_agent`, `request_id`, `metadata`, `organization_id`. `metadata` is\ncompact JSON.\n\nThe export accepts exactly the filter parameters of `listAdminAuditEvents`\n(no `cursor`/`limit`) and streams every matching event as RFC 4180 CSV\n(CRLF line endings, UTF-8, no BOM) with a header row.\n\nOutput is capped at 50,000 data rows. `X-Export-Total-Count` is the size\nof the filtered set and `X-Export-Truncated` is `true` when it exceeds the\ncap; both come from a count taken just before streaming, so events\nrecorded concurrently can make the streamed row count differ slightly.\nWhen the export is truncated a final marker row is appended whose first\ncell reads `# TRUNCATED: exported 50000 of <total> rows; narrow the\nfilters` and whose remaining cells are empty.\n\nRecorded-value cells (`actor_email`, `actor_name`, `actor_user_id`,\n`team_name`, `team_id`, `project_name`, `project_id`, `resource_type`,\n`resource_name`, `resource_id`, `assistant_name`, `api_key_name`, `ip`,\n`user_agent`, `request_id`, `metadata`, `organization_id`) that begin with `=`, `+`, `-`,\n`@`, a tab or a carriage return are prefixed with a single quote (`'`)\nto defuse spreadsheet formula injection. Enum cells (`operation`,\n`outcome`, `source`, `actor_type`) and the timestamp (RFC 3339, UTC) are\nnever altered.\n\nA failure after streaming has started aborts the connection, so a client\nnever receives a well-formed but silently short file. Each completed\nexport is recorded as an `admin_audit_exported` activity and an\n`audit.export` audit event of the acting admin.\n\nInstance-admin only; non-admin and unauthenticated requests receive 404.\n",
         "operationId": "exportAdminAuditEvents",
         "tags": [
           "Admin"
@@ -26749,16 +27192,6 @@
             "name": "actor_user_id",
             "in": "query",
             "description": "Only events by this user.",
-            "required": false,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "organization_id",
-            "in": "query",
-            "description": "Only events of this organization. Instance-level events have none.",
             "required": false,
             "schema": {
               "type": "string",
@@ -56117,7 +56550,7 @@
       },
       "AdminAuditEvent": {
         "type": "object",
-        "description": "One entry of the instance audit log. Ids are kept as recorded and carry no\nreference guarantee; the names are snapshots taken when the event was\nrecorded, so an entry stays readable after what it names is deleted.\n",
+        "description": "One entry of the instance's or an organization's audit log. Ids are kept as recorded and carry no\nreference guarantee; the names are snapshots taken when the event was\nrecorded, so an entry stays readable after what it names is deleted.\n",
         "additionalProperties": false,
         "required": [
           "id",
