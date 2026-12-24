@@ -4,26 +4,23 @@ import { useAnalytics } from '@/hooks'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { toast } from '@/lib/toast'
 import type {
-  GitHubInstallationStatus,
-  GitHubRepository,
-} from '@/services/githubIntegrationService'
-import { githubIntegrationService } from '@/services/githubIntegrationService'
+  GitHubConnectionApi,
+  GitHubConnectionStatus,
+} from '@/services/githubConnectionApi'
 import { ANALYTICS_EVENTS } from '@/types/analytics'
 
 interface UseGitHubDisconnectParams {
-  teamId: string | undefined
-  status: GitHubInstallationStatus | null
-  repositories: GitHubRepository[]
+  api: GitHubConnectionApi
+  status: GitHubConnectionStatus | null
+  accountType: string | undefined
   onDisconnected: () => Promise<void>
-  onResetRepositories: () => void
 }
 
 export function useGitHubDisconnect({
-  teamId,
+  api,
   status,
-  repositories,
+  accountType,
   onDisconnected,
-  onResetRepositories,
 }: UseGitHubDisconnectParams) {
   const { trackEvent } = useAnalytics()
   const { handleError } = useErrorHandler()
@@ -39,17 +36,13 @@ export function useGitHubDisconnect({
   const [showUninstallStep, setShowUninstallStep] = useState(false)
 
   const handleDisconnect = async () => {
-    if (!teamId) return
     const installationId = status?.installation_id ?? null
-    const accountType =
-      repositories.length > 0 ? repositories[0].owner.type : undefined
 
     try {
       setIsDisconnecting(true)
-      await githubIntegrationService.disconnect(teamId)
+      await api.disconnect()
       setShowDisconnectDialog(false)
       await onDisconnected()
-      onResetRepositories()
       toast.success('GitHub integration disconnected successfully')
       setPendingUninstallId(installationId)
       setPendingAccountType(accountType)

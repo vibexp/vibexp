@@ -13,10 +13,11 @@ import {
 } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { GitHubInstallationStatus } from '@/services/githubIntegrationService'
+import type { GitHubConnectionStatus } from '@/services/githubConnectionApi'
 
 interface GitHubConnectionCardProps {
-  status: GitHubInstallationStatus | null
+  status: GitHubConnectionStatus | null
+  notConnectedText: string
   onDisconnect: () => void
   isLoading: boolean
 }
@@ -33,6 +34,7 @@ function formatDate(dateString: string) {
 
 export function GitHubConnectionCard({
   status,
+  notConnectedText,
   onDisconnect,
   isLoading,
 }: Readonly<GitHubConnectionCardProps>) {
@@ -63,9 +65,7 @@ export function GitHubConnectionCard({
             <GitHubIcon className="size-5" />
             GitHub Connection
           </CardTitle>
-          <CardDescription>
-            No GitHub account connected to this team workspace.
-          </CardDescription>
+          <CardDescription>{notConnectedText}</CardDescription>
         </CardHeader>
         <CardContent>
           <p className="text-muted-foreground text-sm">

@@ -11,6 +11,7 @@ import type { OrganizationTab } from './OrganizationTabs'
 import { OrganizationTabs } from './OrganizationTabs'
 import { OrganizationTeams } from './OrganizationTeams'
 import { OrganizationSettingsRoutes } from './settings/OrganizationSettingsRoutes'
+import { OrganizationSettingsUnavailable } from './settings/OrganizationSettingsUnavailable'
 
 /**
  * The Organization area (`/organization/*`, #1749). There is no organization
@@ -24,7 +25,7 @@ import { OrganizationSettingsRoutes } from './settings/OrganizationSettingsRoute
 export function OrganizationRoutes() {
   const organization = useCurrentOrganization()
   const { can } = useOrganizationPermissions(organization)
-  if (!organization) return <NotFound />
+  if (!organization) return <OrganizationSettingsUnavailable />
   const canManageTeams = can('org.team.manage')
   const canUpdateSettings = can('org.settings.update')
 
@@ -76,7 +77,7 @@ export function OrganizationRoutes() {
                 organization={organization}
               />
             ) : (
-              <NotFound />
+              <OrganizationSettingsUnavailable />
             )
           }
         />

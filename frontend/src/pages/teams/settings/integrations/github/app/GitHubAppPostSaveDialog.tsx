@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from '@/lib/toast'
 import type { ValidateGitHubAppConfigResponse } from '@/services/githubAppConfigService'
-import { githubAppConfigService } from '@/services/githubAppConfigService'
+import type { GitHubConnectionApi } from '@/services/githubConnectionApi'
 
 import { CopyableValue } from './CopyableValue'
 import { describeValidationFailure } from './validationMessages'
@@ -21,11 +21,11 @@ import { describeValidationFailure } from './validationMessages'
 export interface GitHubAppPostSaveDialogProps {
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
-  readonly teamId: string
+  readonly api: GitHubConnectionApi
   readonly webhookUrl: string
   /**
-   * The generated webhook secret. Present only right after create or a secret
-   * rotation — this dialog is the one and only time it is ever shown.
+   * The generated webhook secret. Present only right after create —
+   * this dialog is the one and only time it is ever shown.
    */
   readonly webhookSecret?: string
 }
@@ -42,7 +42,7 @@ export interface GitHubAppPostSaveDialogProps {
 export function GitHubAppPostSaveDialog({
   open,
   onOpenChange,
-  teamId,
+  api,
   webhookUrl,
   webhookSecret,
 }: GitHubAppPostSaveDialogProps) {
@@ -54,7 +54,7 @@ export function GitHubAppPostSaveDialog({
   const handleVerify = async () => {
     setVerifying(true)
     try {
-      const response = await githubAppConfigService.validateAppConfig(teamId)
+      const response = await api.validateApp()
       setResult(response)
       if (response.is_valid) {
         toast.success('GitHub App verified')
@@ -99,7 +99,7 @@ export function GitHubAppPostSaveDialog({
                 <AlertDescription>
                   VibeXP never displays it again — later reads only tell you
                   whether one is set. If you lose it before pasting it into
-                  GitHub, rotate the secret to get a new one.
+                  GitHub, remove the App here and register it again.
                 </AlertDescription>
               </Alert>
             </>

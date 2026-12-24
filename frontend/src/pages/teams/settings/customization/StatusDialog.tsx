@@ -134,8 +134,8 @@ export function StatusDialog({
           </DialogTitle>
           <DialogDescription>
             {isRename
-              ? 'Change the name your team sees. The slug stays the same.'
-              : `Add a status your team can give its ${resourceLabel} resources.`}
+              ? 'Change the name people see. The slug stays the same.'
+              : `Add a status for ${resourceLabel} resources.`}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>

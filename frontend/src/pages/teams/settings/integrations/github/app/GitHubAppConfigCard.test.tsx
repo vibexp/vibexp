@@ -6,6 +6,7 @@ import { toast } from '@/lib/toast'
 import type { GitHubAppConfigResponse } from '@/services/githubAppConfigService'
 import { githubAppConfigService } from '@/services/githubAppConfigService'
 
+import { teamGitHubOwner } from '../githubOwner'
 import { GitHubAppConfigCard } from './GitHubAppConfigCard'
 
 vi.mock('@/services/githubAppConfigService', async () => ({
@@ -22,6 +23,7 @@ vi.mock('@/lib/toast', () => ({
 }))
 
 const TEAM_ID = 'team-1'
+const owner = teamGitHubOwner(TEAM_ID)
 
 const config = {
   id: 'cfg-1',
@@ -43,7 +45,7 @@ const renderCard = (
 ) =>
   render(
     <GitHubAppConfigCard
-      teamId={TEAM_ID}
+      owner={owner}
       config={config}
       canManage
       onChanged={vi.fn()}

@@ -2,8 +2,10 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Mock } from 'vitest'
 
+import { toast } from '@/lib/toast'
 import type { GitHubAppConfigResponse } from '@/services/githubAppConfigService'
 import { githubAppConfigService } from '@/services/githubAppConfigService'
+import { teamGitHubConnectionApi } from '@/services/githubConnectionApi'
 
 import { GitHubAppConfigDialog } from './GitHubAppConfigDialog'
 
@@ -25,6 +27,7 @@ const mockedUpdate = githubAppConfigService.updateAppConfig as Mock
 const mockedValidate = githubAppConfigService.validateAppConfig as Mock
 
 const TEAM_ID = 'team-1'
+const api = teamGitHubConnectionApi(TEAM_ID)
 // Assembled at runtime rather than written as a literal: gitleaks' private-key
 // rule matches the PEM armour itself, so even an obviously fake fixture trips
 // it — and silencing the scanner for a test blunts it for everyone.
@@ -58,7 +61,7 @@ const renderDialog = (
     <GitHubAppConfigDialog
       open
       onOpenChange={vi.fn()}
-      teamId={TEAM_ID}
+      api={api}
       onSaved={vi.fn()}
       {...props}
     />
@@ -154,6 +157,63 @@ describe('GitHubAppConfigDialog — edit', () => {
     expect(screen.getByLabelText('App slug')).toHaveValue('acme-app')
     expect(screen.getByLabelText('Client ID')).toHaveValue('Iv1.abc')
   })
+})
+
+describe('GitHubAppConfigDialog — a new App that fails validation', () => {
+  const register = async () => {
+    const user = userEvent.setup()
+    mockedCreate.mockResolvedValue({
+      webhook_url: 'https://example.com/hook',
+      webhook_secret: 'whsec',
+    })
+    const onSaved = vi.fn()
+    const onOpenChange = vi.fn()
+    renderDialog({ onSaved, onOpenChange })
+    await user.type(screen.getByPlaceholderText('123456'), '123456')
+    await user.type(screen.getByPlaceholderText('my-vibexp-app'), 'acme-app')
+    await user.type(screen.getByPlaceholderText('Iv1.abc123'), 'Iv1.abc')
+    await user.type(screen.getByLabelText('Client secret'), 'cs-value')
+    await user.type(screen.getByLabelText('Private key'), 'key-value')
+    await user.click(screen.getByRole('button', { name: 'Register App' }))
+    return { onSaved, onOpenChange }
+  }
+
+  // The App is stored by then and its webhook secret is never readable again.
+  it.each([
+    ['its slug is wrong', 'slug_mismatch', 'Use Edit to correct it.'],
+    ['GitHub is unreachable', 'connection_failed', 'Use Verify to try again.'],
+    ['the check itself fails', null, 'Use Verify to try again.'],
+  ])(
+    'still hands over the webhook secret when %s',
+    async (_name, code, next) => {
+      if (code) {
+        mockedValidate.mockResolvedValue({
+          is_valid: false,
+          details: { error_details: code },
+        })
+      } else {
+        mockedValidate.mockRejectedValue(new Error('down'))
+      }
+      const { onSaved, onOpenChange } = await register()
+
+      await waitFor(() => {
+        expect(onSaved).toHaveBeenCalledWith({
+          webhookUrl: 'https://example.com/hook',
+          webhookSecret: 'whsec',
+        })
+      })
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+      expect(mockedCreate).toHaveBeenCalledTimes(1)
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          description: expect.stringContaining(
+            `The App is saved. ${next}`
+          ) as string,
+        })
+      )
+    }
+  )
 })
 
 describe('GitHubAppConfigDialog — validation categories', () => {

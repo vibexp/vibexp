@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import type { Mock } from 'vitest'
 
 import { githubAppConfigService } from '@/services/githubAppConfigService'
+import { teamGitHubConnectionApi } from '@/services/githubConnectionApi'
 
 import { GitHubAppPostSaveDialog } from './GitHubAppPostSaveDialog'
 
@@ -17,6 +18,7 @@ vi.mock('@/lib/toast', () => ({
 
 const mockedValidate = githubAppConfigService.validateAppConfig as Mock
 
+const api = teamGitHubConnectionApi('team-1')
 const WEBHOOK_URL = 'https://vibexp.example.com/api/v1/webhooks/github/tok3n'
 const SECRET = 'whsec-generated-value'
 
@@ -31,7 +33,7 @@ const renderDialog = (
     <GitHubAppPostSaveDialog
       open
       onOpenChange={vi.fn()}
-      teamId="team-1"
+      api={api}
       webhookUrl={WEBHOOK_URL}
       webhookSecret={SECRET}
       {...props}

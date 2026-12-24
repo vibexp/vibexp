@@ -4,6 +4,7 @@ import type { Mocked } from 'vitest'
 
 import type { Team } from '@/services/teamService'
 import type { Type } from '@/services/typeService'
+import { ApiError } from '@/types/errors'
 
 // The team TeamScopeLayout resolved from the URL (#584). `permissions` is what
 // usePermissions reads — it is deliberately NOT mocked, so gating is exercised
@@ -400,4 +401,30 @@ describe('copy from another team (#833)', () => {
       'team-2'
     )
   })
+})
+
+it('shows a slug collision on the slug field and keeps the dialog open', async () => {
+  const user = userEvent.setup()
+  const message = 'The organization already has a type with this slug'
+  mockedService.createType.mockRejectedValue(
+    new ApiError({
+      status: 409,
+      code: 'RESOURCE_ALREADY_EXISTS',
+      title: 'Conflict',
+      detail: message,
+      request_id: 'req-1',
+      type: 'about:blank',
+    } as ConstructorParameters<typeof ApiError>[0])
+  )
+  render(<Customization team={urlTeam} />)
+  await user.click(await screen.findByTestId('create-type-button'))
+  await user.type(screen.getByTestId('type-name-input'), 'Bug report')
+  await user.click(screen.getByTestId('submit-create-type-button'))
+
+  expect(await screen.findByText(message)).toBeInTheDocument()
+  expect(screen.getByTestId('type-slug-input')).toHaveAttribute(
+    'aria-invalid',
+    'true'
+  )
+  expect(mockHandleError).not.toHaveBeenCalled()
 })

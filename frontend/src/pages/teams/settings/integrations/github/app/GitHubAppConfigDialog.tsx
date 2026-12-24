@@ -27,11 +27,13 @@ import { Textarea } from '@/components/ui/textarea'
 import { toast } from '@/lib/toast'
 import type {
   CreateGitHubAppConfigRequest,
-  GitHubAppConfigResponse,
   UpdateGitHubAppConfigRequest,
   ValidateGitHubAppConfigResponse,
 } from '@/services/githubAppConfigService'
-import { githubAppConfigService } from '@/services/githubAppConfigService'
+import type {
+  GitHubAppRegistration,
+  GitHubConnectionApi,
+} from '@/services/githubConnectionApi'
 
 import { describeValidationFailure } from './validationMessages'
 
@@ -50,9 +52,9 @@ export type GitHubAppConfigFormValues = z.infer<typeof schema>
 export interface GitHubAppConfigDialogProps {
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
-  readonly teamId: string
+  readonly api: GitHubConnectionApi
   /** Existing registration when editing; undefined when registering a new App. */
-  readonly config?: GitHubAppConfigResponse
+  readonly config?: GitHubAppRegistration
   /**
    * Called after a successful save. `webhookSecret` is present only on create —
    * it is the one and only disclosure of the generated secret.
@@ -86,7 +88,7 @@ function requireSecretsOnCreate(
  */
 async function saveAppConfig(
   isEdit: boolean,
-  teamId: string,
+  api: GitHubConnectionApi,
   values: GitHubAppConfigFormValues,
   clientSecret: string,
   privateKey: string
@@ -101,10 +103,7 @@ async function saveAppConfig(
       client_secret: clientSecret === '' ? undefined : clientSecret,
       private_key: privateKey === '' ? undefined : privateKey,
     }
-    const updated = await githubAppConfigService.updateAppConfig(
-      teamId,
-      request
-    )
+    const updated = await api.updateApp(request)
     return { webhookUrl: updated.webhook_url }
   }
 
@@ -115,7 +114,7 @@ async function saveAppConfig(
     client_secret: clientSecret,
     private_key: privateKey,
   }
-  const created = await githubAppConfigService.createAppConfig(teamId, request)
+  const created = await api.createApp(request)
   return {
     webhookUrl: created.webhook_url,
     webhookSecret: created.webhook_secret,
@@ -142,6 +141,32 @@ function reportValidationFailure(
 }
 
 /**
+ * Validates an App that was just registered. A failure is only reported: the
+ * App is stored, so it is corrected from the App card.
+ */
+async function probeNewApp(api: GitHubConnectionApi) {
+  try {
+    const validation = await api.validateApp()
+    if (validation.is_valid) return
+    const failure = describeValidationFailure(
+      validation.details?.error_details,
+      validation.message
+    )
+    // Only a failure that belongs to a field is one Edit can correct.
+    const next = failure.field
+      ? 'Use Edit to correct it.'
+      : 'Use Verify to try again.'
+    toast.error(failure.title, {
+      description: `${failure.description} The App is saved. ${next}`,
+    })
+  } catch {
+    toast.error('Could not verify the GitHub App', {
+      description: 'The App is saved. Use Verify to try again.',
+    })
+  }
+}
+
+/**
  * The credential form.
  *
  * Two behaviours are load-bearing and easy to get wrong:
@@ -150,14 +175,14 @@ function reportValidationFailure(
  *    the current secrets, so it cannot resend them; an empty string would be a
  *    validation error server-side, not a silent clear. Blank fields are
  *    therefore submitted as `undefined`, never `''`.
- *  - **A failed validate probe is reported on the field that is wrong.** The
+ *  - **On edit, a failed validate probe is reported on the field that is wrong.** The
  *    server's categories are coarse by design (#464), so mapping them to a
  *    specific input is what makes them useful.
  */
 export function GitHubAppConfigDialog({
   open,
   onOpenChange,
-  teamId,
+  api,
   config,
   onSaved,
 }: GitHubAppConfigDialogProps) {
@@ -203,19 +228,27 @@ export function GitHubAppConfigDialog({
     try {
       const saved = await saveAppConfig(
         isEdit,
-        teamId,
+        api,
         values,
         clientSecret,
         privateKey
       )
 
       // Validate-on-save: prove the stored credentials actually work before
-      // telling anyone setup succeeded. A failed probe is reported on the field
-      // at fault and the dialog stays open.
-      const validation = await githubAppConfigService.validateAppConfig(teamId)
-      if (!validation.is_valid) {
-        reportValidationFailure(validation, form)
-        return
+      // telling anyone setup succeeded.
+      if (isEdit) {
+        // A failed probe is reported on the field at fault and the dialog
+        // stays open.
+        const validation = await api.validateApp()
+        if (!validation.is_valid) {
+          reportValidationFailure(validation, form)
+          return
+        }
+      } else {
+        // The App is stored whatever the probe says, and this is the only time
+        // its webhook secret is known: always go on to show it. Submitting this
+        // form again could not repair the App, only fail as a duplicate.
+        await probeNewApp(api)
       }
 
       form.reset()

@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react'
 
+import { teamGitHubOwner } from '../githubOwner'
 import { GitHubAppSetupGuide } from './GitHubAppSetupGuide'
 
 // JSX collapses a newline between `</strong>` and adjacent text to nothing, so
@@ -10,7 +11,9 @@ import { GitHubAppSetupGuide } from './GitHubAppSetupGuide'
 // doubled space through.
 describe('GitHubAppSetupGuide', () => {
   it('renders the user-authorization sentence with correct spacing around the bold phrase', () => {
-    const { container } = render(<GitHubAppSetupGuide teamId="team-1" />)
+    const { container } = render(
+      <GitHubAppSetupGuide owner={teamGitHubOwner('team-1')} />
+    )
 
     const paragraph = Array.from(container.querySelectorAll('p')).find(p =>
       p.textContent.includes('This is not optional')

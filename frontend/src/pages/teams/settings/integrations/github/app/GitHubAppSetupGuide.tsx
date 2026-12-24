@@ -5,11 +5,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 
+import type { GitHubOwner } from '../githubOwner'
 import { CopyableValue } from './CopyableValue'
-import { githubCallbackUrlFor } from './githubCallbackUrl'
 
 /**
- * The numbered walkthrough for registering a team's own GitHub App.
+ * The numbered walkthrough for registering a GitHub App.
  *
  * This must stay in step with the docs-site guide (issue #486) — both are
  * written against the same checklist so they cannot disagree. The ordering
@@ -53,8 +53,8 @@ const REQUIRED_EVENTS: { name: string; why: string }[] = [
 ]
 
 export interface GitHubAppSetupGuideProps {
-  /** Team being configured — the Callback URL is scoped to it. */
-  readonly teamId: string
+  /** Whose App it is — the Callback URL is scoped to it. */
+  readonly owner: GitHubOwner
   /**
    * Pre-fills the organization the App is created under. The field stays
    * editable — this is only a starting value.
@@ -63,7 +63,7 @@ export interface GitHubAppSetupGuideProps {
 }
 
 export function GitHubAppSetupGuide({
-  teamId,
+  owner,
   defaultOrganization = '',
 }: GitHubAppSetupGuideProps) {
   // The create-App URL differs for a personal account and an org, and there is
@@ -77,7 +77,7 @@ export function GitHubAppSetupGuide({
     ? `https://github.com/organizations/${encodeURIComponent(trimmedOrg)}/settings/apps/new`
     : 'https://github.com/settings/apps/new'
 
-  const callbackUrl = githubCallbackUrlFor(teamId)
+  const { callbackUrl, text } = owner
 
   return (
     <div className="space-y-6 text-sm">
@@ -162,11 +162,10 @@ export function GitHubAppSetupGuide({
         </li>
 
         <li>
-          <p className="font-medium">2. Point the App back at this team</p>
+          <p className="font-medium">{text.callbackStepTitle}</p>
           <p className="text-muted-foreground mt-1">
-            Put this exact value in the App’s <strong>Callback URL</strong>. It
-            is where GitHub returns the admin once the install is authorized,
-            and it is specific to this team — no other team’s URL will work.
+            Put this exact value in the App’s <strong>Callback URL</strong>.{' '}
+            {text.callbackStepScope}
           </p>
           <div className="mt-2 max-w-xl">
             <CopyableValue label="Callback URL" value={callbackUrl} />
@@ -181,11 +180,11 @@ export function GitHubAppSetupGuide({
             is enabled (step 1) — and it must be, so the Callback URL is the
             field that matters.
           </p>
-          <p className="text-muted-foreground mt-1 text-xs">
-            Already have an App from before this page moved? Its Callback URL
-            still points at the old location, and installs against it fail
-            silently — update it to the value above.
-          </p>
+          {text.callbackStepNote ? (
+            <p className="text-muted-foreground mt-1 text-xs">
+              {text.callbackStepNote}
+            </p>
+          ) : null}
         </li>
 
         <li>

@@ -545,6 +545,27 @@ describe('GitHubIntegration — installed', () => {
     ).toBeInTheDocument()
   })
 
+  it('leaves out the organization hint for a personal account', async () => {
+    ;(githubIntegrationService.getRepositories as Mock).mockResolvedValue({
+      repositories: [buildRepo({ owner: { login: 'ada', type: 'User' } })],
+      total_count: 1,
+    })
+    ;(githubIntegrationService.disconnect as Mock).mockResolvedValue(undefined)
+    renderPage()
+    await screen.findByText('awesome-repo')
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { expanded: false }))
+    await user.click(screen.getByRole('button', { name: 'Disconnect GitHub' }))
+    const confirm = await screen.findByRole('alertdialog')
+    await user.click(
+      within(confirm).getByRole('button', { name: 'Disconnect' })
+    )
+
+    await screen.findByText('GitHub disconnected — one more step')
+    expect(screen.queryByText('Organization installation')).toBeNull()
+  })
+
   it('shows the suspended alert and skips repository loading', async () => {
     ;(githubIntegrationService.getStatus as Mock).mockResolvedValue({
       ...installed,
