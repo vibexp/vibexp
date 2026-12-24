@@ -104,6 +104,11 @@ func (f *fakeEmbeddingService) SaveEmbeddingChunks(
 	f.userID, f.entityType, f.entityID, f.modelID, f.chunks = userID, entityType, entityID, modelID, chunks
 	return f.saveErr
 }
+func (f *fakeEmbeddingService) SaveModelEmbeddingChunks(
+	_ context.Context, userID, entityType, entityID, modelID string, chunks []EmbeddingChunk, _ bool,
+) error {
+	return f.SaveEmbeddingChunks(userID, entityType, entityID, modelID, chunks)
+}
 func (f *fakeEmbeddingService) GetEmbeddingsByEntity(_, _, _ string) ([]models.Embedding, error) {
 	return nil, nil
 }

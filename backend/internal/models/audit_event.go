@@ -185,6 +185,11 @@ const (
 	// change (#1753, epic #1727). Its metadata names the surface, as
 	// team.settings.updated does.
 	AuditOpOrganizationSettingsUpdated AuditOperation = "organization.settings.updated"
+	// Teams moved onto the organization's embedding provider (#1756). Someone
+	// starts it for one or more teams; the system completes or fails each.
+	AuditOpOrganizationEmbeddingSwitchStarted   AuditOperation = "organization.embedding_switch.started"
+	AuditOpOrganizationEmbeddingSwitchCompleted AuditOperation = "organization.embedding_switch.completed"
+	AuditOpOrganizationEmbeddingSwitchFailed    AuditOperation = "organization.embedding_switch.failed"
 )
 
 // Instance administration.
@@ -241,6 +246,8 @@ var allAuditOperations = []AuditOperation{
 	AuditOpOrganizationInviteAccepted, AuditOpOrganizationInviteRejected,
 	AuditOpOrganizationMemberRestored, AuditOpOrganizationWorkspaceTransferred,
 	AuditOpOrganizationWorkspacePurged, AuditOpOrganizationSettingsUpdated,
+	AuditOpOrganizationEmbeddingSwitchStarted, AuditOpOrganizationEmbeddingSwitchCompleted,
+	AuditOpOrganizationEmbeddingSwitchFailed,
 
 	AuditOpInstanceSettingsUpdated, AuditOpInstanceUserPurged,
 	AuditOpAdminUserCreated, AuditOpAdminUserUpdated, AuditOpAdminUserSuspended,

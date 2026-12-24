@@ -274,12 +274,13 @@ func ProvideEmbeddingProviderService(
 // organization's embedding provider (#1755).
 func ProvideOrganizationEmbeddingProviderService(
 	repo repositories.EmbeddingProviderRepository,
+	switches repositories.EmbeddingSwitchRepository,
 	enc services.EncryptionServiceInterface,
 	cfg *config.Config,
 	authorizer services.OrganizationAuthorizationServiceInterface,
 	recorder audit.Recorder,
 ) services.OrganizationEmbeddingProviderServiceInterface {
-	return services.NewOrganizationEmbeddingProviderService(repo, enc, cfg, authorizer, recorder)
+	return services.NewOrganizationEmbeddingProviderService(repo, switches, enc, cfg, authorizer, recorder)
 }
 
 // ProvideLLMService creates the central completion service (#1069). The search
@@ -614,6 +615,7 @@ func ProvideEmbeddingProcessor(
 	providerSvc services.EmbeddingProviderServiceInterface,
 	embeddingService services.EmbeddingServiceInterface,
 	jobRepo repositories.EmbeddingJobRepository,
+	switches services.EmbeddingSwitchDeps,
 	cfg *config.Config,
 	logger *slog.Logger,
 ) events.EmbeddingProcessor {
@@ -634,7 +636,23 @@ func ProvideEmbeddingProcessor(
 			PollInterval:  cfg.Embedding.Queue.PollInterval,
 			RetryBackoff:  cfg.Embedding.Queue.RetryBackoff,
 		}),
+		services.WithTeamSwitches(switches),
 	)
+}
+
+// ProvideEmbeddingSwitchDeps collects what moving teams onto their
+// organization's embedding provider needs (#1756).
+func ProvideEmbeddingSwitchDeps(
+	switches repositories.EmbeddingSwitchRepository,
+	entities repositories.EmbeddingBackfillRepository,
+	targets services.EmbeddingProviderServiceInterface,
+	prompts services.PromptServiceInterface,
+	recorder audit.Recorder,
+	logger *slog.Logger,
+) services.EmbeddingSwitchDeps {
+	return services.EmbeddingSwitchDeps{
+		Switches: switches, Entities: entities, Targets: targets, Prompts: prompts, Audit: recorder, Logger: logger,
+	}
 }
 
 // ProvideTeamEmailProviderService creates the team email provider service.

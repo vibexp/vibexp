@@ -782,3 +782,127 @@ OrganizationAISummarySettings:
       $ref: '../openapi.yaml#/components/schemas/TeamAISummarySettingsValues'
     instance_defaults:
       $ref: '../openapi.yaml#/components/schemas/TeamAISummarySettingsValues'
+
+EmbeddingSwitchOver:
+  type: object
+  description: Where an organization stands in moving its teams onto its embedding provider.
+  properties:
+    provider_id:
+      type: string
+      format: uuid
+    model:
+      type: string
+      description: The model the teams are moved to
+    teams:
+      type: array
+      description: The teams by name, without private workspaces
+      items:
+        $ref: '../openapi.yaml#/components/schemas/EmbeddingSwitchTeam'
+    private_workspaces:
+      $ref: '../openapi.yaml#/components/schemas/EmbeddingSwitchWorkspaces'
+  required:
+    - provider_id
+    - model
+    - teams
+    - private_workspaces
+
+EmbeddingSwitchTeam:
+  type: object
+  properties:
+    team_id:
+      type: string
+      format: uuid
+    name:
+      type: string
+    is_switched:
+      type: boolean
+      description: Whether the team searches with the organization's provider
+    previous_model:
+      type: string
+      nullable: true
+      description: The model of the team's own provider, which it uses until it is switched; null when it has none
+    status:
+      type: string
+      enum: [not_started, pending, running, done, failed]
+      description: >-
+        The last switch of the team. A team without documents uses the provider
+        from the start, so it can be switched and `not_started`.
+    failure_reason:
+      type: string
+      nullable: true
+      enum: [provider_rejected, provider_unavailable, internal_error]
+      description: >-
+        Set when `status` is `failed`. `provider_rejected`: the provider refused
+        the requests, for example because of the API key or the model.
+        `provider_unavailable`: it could not be reached, or did not return usable
+        embeddings.
+    can_start:
+      type: boolean
+      description: Whether a start would do something for the team
+    document_count:
+      type: integer
+      description: Documents that semantic search can cover
+    missing_count:
+      type: integer
+      description: Documents without an embedding of the organization's model
+    embedded_count:
+      type: integer
+      description: Documents the last switch has embedded so far
+    skipped_count:
+      type: integer
+      description: Documents whose content the provider rejected in the last switch
+  required:
+    - team_id
+    - name
+    - is_switched
+    - previous_model
+    - status
+    - failure_reason
+    - can_start
+    - document_count
+    - missing_count
+    - embedded_count
+    - skipped_count
+
+EmbeddingSwitchWorkspaces:
+  type: object
+  description: Totals of the organization's private workspaces. One can be both switched and in progress.
+  properties:
+    total_count:
+      type: integer
+    switched_count:
+      type: integer
+    in_progress_count:
+      type: integer
+    failed_count:
+      type: integer
+    can_start_count:
+      type: integer
+      description: Workspaces for which a start where `team_ids` is null would do something
+    document_count:
+      type: integer
+    missing_count:
+      type: integer
+  required:
+    - total_count
+    - switched_count
+    - in_progress_count
+    - failed_count
+    - can_start_count
+    - document_count
+    - missing_count
+
+StartEmbeddingSwitchOverRequest:
+  type: object
+  additionalProperties: false
+  properties:
+    team_ids:
+      type: array
+      nullable: true
+      minItems: 1
+      description: Teams to switch, or null for all teams and private workspaces
+      items:
+        type: string
+        format: uuid
+  required:
+    - team_ids

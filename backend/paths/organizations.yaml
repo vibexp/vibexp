@@ -1813,3 +1813,133 @@ api-v1-organizations-organization_id-settings-embedding-provider-validate:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     tags:
       - Organizations
+
+api-v1-organizations-organization_id-settings-embedding-provider-switch-over:
+  get:
+    summary: Preview and progress of moving teams onto the embedding provider
+    description: |
+      Where each team of the organization stands with respect to the
+      organization's embedding provider. Requires `org.settings.update`.
+
+      Before a start it is the preview: `missing_count` documents of a team are
+      still to be embedded, and a team that is not switched and misses none only
+      has to be pointed at the provider. After a start it is the progress; poll it
+      while a team is `pending` or `running`.
+
+      Private workspaces are only counted, never named.
+    operationId: getOrganizationEmbeddingSwitchOver
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The state of every team
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/EmbeddingSwitchOver'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member of it, or it has no embedding provider
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  post:
+    summary: Move teams onto the embedding provider
+    description: |
+      Queues the switch of the given teams, or, when `team_ids` is null, of every
+      team and private workspace that still has something to do. Requires
+      `org.settings.update`. Call it again to retry a failed team.
+
+      The teams of an organization are switched one at a time in the background. A
+      team keeps searching with its previous setup until everything is embedded.
+      Then it searches with the organization's provider, and its own provider is
+      deleted. A failed team keeps its previous setup.
+
+      Teams under way, and switched teams that miss no embedding, are left alone.
+      Changing the provider's model or deleting the provider cancels all switches.
+    operationId: startOrganizationEmbeddingSwitchOver
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/StartEmbeddingSwitchOverRequest'
+    responses:
+      '202':
+        description: Queued; the state of every team after it
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/EmbeddingSwitchOver'
+      '400':
+        description: Malformed JSON body, or a missing or an empty `team_ids` (`BAD_REQUEST`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member of it, it has no embedding provider, or an id is not one of its teams; nothing is queued
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

@@ -255,9 +255,6 @@ func (d *EmbeddingDispatcher) dispatchClaimed(ctx context.Context, job *models.E
 // enqueue time -- the event itself is long gone, and the entity may have changed
 // since, so the stored text is what the pipeline promised to embed.
 func (d *EmbeddingDispatcher) runQueuedJob(job *models.EmbeddingJob) {
-	ctx, cancel := context.WithTimeout(context.Background(), embeddingJobTimeout)
-	defer cancel()
-
 	input := embeddingInput{
 		entityType:  job.EntityType,
 		entityID:    job.EntityID,
@@ -267,27 +264,7 @@ func (d *EmbeddingDispatcher) runQueuedJob(job *models.EmbeddingJob) {
 		body:        job.Payload.Body,
 	}
 
-	teamID, resolved, err := d.engine.resolveInput(ctx, input)
-	if err != nil {
-		d.entityLogger(input, teamID).With(
-			"job_id", job.ID,
-			"attempts", job.Attempts,
-			"error", fmt.Sprintf("%+v", err),
-		).Error("Failed to resolve embedding job; entity left unembedded")
-		d.releaseJob(job, err.Error())
-		return
-	}
-	if resolved == nil {
-		// Not embeddable, or the team has no provider configured. There is nothing
-		// to retry: acking rather than releasing is what stops such a job cycling
-		// through its attempt bound and ending as a spurious poison pill.
-		d.ackJob(job)
-		return
-	}
-
-	// runGenerate owns the #755 submitted/terminal pair for both paths, so the
-	// ledger is incremented exactly once per job however the job arrived.
-	outcome := d.runGenerate(input, teamID, resolved, true)
+	outcome := d.embedWithCurrentProviders(input, job)
 	switch {
 	case outcome.err == nil:
 		d.ackJob(job)
@@ -296,6 +273,102 @@ func (d *EmbeddingDispatcher) runQueuedJob(job *models.EmbeddingJob) {
 	default:
 		d.failJob(job, outcome.err.Error())
 	}
+}
+
+// embedWithCurrentProviders embeds input with every provider its team needs now:
+// the active one and, while the team is being moved (#1756), the one it moves
+// to. It resolves them again after each save, because a switch may start or
+// finish while this job runs. A provider that rejects the text does not keep
+// the other from getting it.
+func (d *EmbeddingDispatcher) embedWithCurrentProviders(
+	input embeddingInput, job *models.EmbeddingJob,
+) generateOutcome {
+	var rejected generateOutcome
+	attempted := make(map[string]bool)
+	for {
+		next, err := d.nextProvider(input, attempted)
+		if err != nil {
+			d.entityLogger(input, "").With(
+				"job_id", job.ID,
+				"attempts", job.Attempts,
+				"error", fmt.Sprintf("%+v", err),
+			).Error("Failed to resolve embedding job; entity left unembedded")
+			return generateOutcome{err: err, retryable: true}
+		}
+		if next == nil {
+			return rejected
+		}
+		attempted[next.key()] = true
+		input.save = next.save
+		// runGenerate owns the #755 submitted/terminal pair for both paths, so the
+		// ledger is incremented exactly once per embedding however it was asked for.
+		outcome := d.runGenerate(input, next.teamID, next.provider, true)
+		if outcome.err != nil && outcome.retryable {
+			return outcome
+		}
+		if outcome.err != nil && rejected.err == nil {
+			rejected = outcome
+		}
+	}
+}
+
+// providerStep is one provider an entity is still to be embedded with.
+type providerStep struct {
+	teamID   string
+	provider *ResolvedEmbeddingProvider
+	save     embeddingSaveMode
+}
+
+func (s *providerStep) key() string { return resolvedProviderKey(s.provider) }
+
+func resolvedProviderKey(provider *ResolvedEmbeddingProvider) string {
+	return provider.ID + "/" + provider.Provider.Model()
+}
+
+// nextProvider returns the next provider to embed input with, nil when all the
+// team needs now have been attempted. For a team that searches with none, the
+// entity's embeddings are of an older text and are deleted: a later provider
+// with their model would find them.
+func (d *EmbeddingDispatcher) nextProvider(input embeddingInput, attempted map[string]bool) (*providerStep, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), embeddingJobTimeout)
+	defer cancel()
+
+	teamID, active, err := d.engine.resolveInput(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	if active != nil && !attempted[resolvedProviderKey(active)] {
+		return &providerStep{teamID: teamID, provider: active, save: saveReplacingAll}, nil
+	}
+	if active == nil && len(attempted) == 0 {
+		err = d.engine.embeddingService.DeleteEmbeddingsByEntity(input.entityType, input.entityID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to delete outdated embeddings: %w", err)
+		}
+	}
+	target, err := d.switchTarget(ctx, teamID, active)
+	if err != nil || target == nil || attempted[resolvedProviderKey(target)] {
+		return nil, err
+	}
+	return &providerStep{teamID: teamID, provider: target, save: saveReplacingModel}, nil
+}
+
+// switchTarget returns the provider the team is being moved to, unless its
+// embeddings are those of the active one anyway.
+func (d *EmbeddingDispatcher) switchTarget(
+	ctx context.Context, teamID string, active *ResolvedEmbeddingProvider,
+) (*ResolvedEmbeddingProvider, error) {
+	if d.switcher == nil {
+		return nil, nil
+	}
+	target, err := d.switcher.deps.Targets.ResolveSwitchTarget(ctx, teamID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve the embedding provider the team is switching to: %w", err)
+	}
+	if target != nil && active != nil && active.Provider.Model() == target.Provider.Model() {
+		return nil, nil
+	}
+	return target, nil
 }
 
 // ackJob marks a job done. A claim that no longer matches is not an error: it

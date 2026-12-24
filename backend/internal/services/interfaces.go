@@ -323,6 +323,7 @@ type EmbeddingProviderServiceInterface interface {
 	// nor its organization has one, so embedding silently no-ops. See
 	// ActiveEmbeddingProviderResolver.
 	ResolveActiveProvider(ctx context.Context, teamID string) (*ResolvedEmbeddingProvider, error)
+	EmbeddingSwitchTargetResolver
 }
 
 // ModelProviderServiceInterface defines the interface for model provider

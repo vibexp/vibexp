@@ -99,6 +99,11 @@ const switchTeamsWithoutContentSQL = `
 // so it goes (back) to keyword search, which still finds everything, until its
 // content is embedded. A team with a legacy provider stays on that one.
 func switchTeamsWithoutContent(ctx context.Context, tx *sql.Tx, organizationID, providerID string) error {
+	// A switch under way was embedding with the previous model.
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM embedding_switches WHERE organization_id = $1`, organizationID); err != nil {
+		return fmt.Errorf("failed to drop the organization's embedding switches: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, switchTeamsWithoutContentSQL, organizationID, providerID); err != nil {
 		return fmt.Errorf("failed to switch teams to the organization's embedding provider: %w", err)
 	}
@@ -152,4 +157,20 @@ func (r *EmbeddingProviderRepository) DeleteForOrganization(
 		)
 	}
 	return deleted, nil
+}
+
+// GetSwitchTarget implements repositories.EmbeddingProviderRepository.
+func (r *EmbeddingProviderRepository) GetSwitchTarget(
+	ctx context.Context, teamID string,
+) (*models.EmbeddingProvider, error) {
+	provider, err := scanEmbeddingProvider(r.db.QueryRowContext(ctx,
+		`SELECT `+embeddingProviderColumns+` FROM embedding_providers
+		WHERE id = (SELECT provider_id FROM embedding_switches WHERE team_id = $1 AND status = 'running')`, teamID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to get the embedding provider the team is switching to: %w", err)
+	}
+	return provider, nil
 }

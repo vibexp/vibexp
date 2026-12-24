@@ -31,7 +31,7 @@ func embeddingTestService(t *testing.T, cfg *config.Config) *OrganizationEmbeddi
 	repo := mocks.NewMockEmbeddingProviderRepository(t)
 	repo.EXPECT().GetForOrganization(mock.Anything, mock.Anything).
 		Return(nil, repositories.ErrEmbeddingProviderNotFound).Maybe()
-	return NewOrganizationEmbeddingProviderService(repo, enc, cfg, permissiveOrganizationAuthz{}, nil)
+	return NewOrganizationEmbeddingProviderService(repo, nil, enc, cfg, permissiveOrganizationAuthz{}, nil)
 }
 
 // prodEmbeddingService uses a PRODUCTION-shaped config, so ssrfGuardForConfig

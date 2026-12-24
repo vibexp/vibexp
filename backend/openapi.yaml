@@ -817,6 +817,14 @@ components:
       $ref: "./schemas/organizations.yaml#/OrganizationTeamOverridePolicy"
     OrganizationEmbeddingProvider:
       $ref: "./schemas/organizations.yaml#/OrganizationEmbeddingProvider"
+    EmbeddingSwitchOver:
+      $ref: "./schemas/organizations.yaml#/EmbeddingSwitchOver"
+    EmbeddingSwitchTeam:
+      $ref: "./schemas/organizations.yaml#/EmbeddingSwitchTeam"
+    EmbeddingSwitchWorkspaces:
+      $ref: "./schemas/organizations.yaml#/EmbeddingSwitchWorkspaces"
+    StartEmbeddingSwitchOverRequest:
+      $ref: "./schemas/organizations.yaml#/StartEmbeddingSwitchOverRequest"
     UpdateOrganizationEmbeddingProviderRequest:
       $ref: "./schemas/organizations.yaml#/UpdateOrganizationEmbeddingProviderRequest"
     Team:
@@ -1646,6 +1654,8 @@ paths:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-invitations-invitation_id-resend"
   /api/v1/organizations/{organization_id}/settings/embedding-provider:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-embedding-provider"
+  /api/v1/organizations/{organization_id}/settings/embedding-provider/switch-over:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-embedding-provider-switch-over"
   /api/v1/organizations/{organization_id}/settings/embedding-provider/validate:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-embedding-provider-validate"
   /api/v1/organizations/{organization_id}/settings/overrides:

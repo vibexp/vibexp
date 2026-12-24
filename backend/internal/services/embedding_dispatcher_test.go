@@ -104,6 +104,12 @@ func (s *recordingEmbeddingService) SaveEmbeddingChunks(
 	return nil
 }
 
+func (s *recordingEmbeddingService) SaveModelEmbeddingChunks(
+	_ context.Context, userID, entityType, entityID, modelID string, chunks []EmbeddingChunk, _ bool,
+) error {
+	return s.SaveEmbeddingChunks(userID, entityType, entityID, modelID, chunks)
+}
+
 func (s *recordingEmbeddingService) savedCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

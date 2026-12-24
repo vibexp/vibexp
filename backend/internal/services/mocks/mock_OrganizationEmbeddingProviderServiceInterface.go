@@ -130,6 +130,66 @@ func (_c *MockOrganizationEmbeddingProviderServiceInterface_Get_Call) RunAndRetu
 	return _c
 }
 
+// GetSwitchOver provides a mock function with given fields: ctx, userID, organizationID
+func (_m *MockOrganizationEmbeddingProviderServiceInterface) GetSwitchOver(ctx context.Context, userID string, organizationID string) (*models.EmbeddingSwitchOver, error) {
+	ret := _m.Called(ctx, userID, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetSwitchOver")
+	}
+
+	var r0 *models.EmbeddingSwitchOver
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.EmbeddingSwitchOver, error)); ok {
+		return rf(ctx, userID, organizationID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.EmbeddingSwitchOver); ok {
+		r0 = rf(ctx, userID, organizationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.EmbeddingSwitchOver)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, userID, organizationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationEmbeddingProviderServiceInterface_GetSwitchOver_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetSwitchOver'
+type MockOrganizationEmbeddingProviderServiceInterface_GetSwitchOver_Call struct {
+	*mock.Call
+}
+
+// GetSwitchOver is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+func (_e *MockOrganizationEmbeddingProviderServiceInterface_Expecter) GetSwitchOver(ctx interface{}, userID interface{}, organizationID interface{}) *MockOrganizationEmbeddingProviderServiceInterface_GetSwitchOver_Call {
+	return &MockOrganizationEmbeddingProviderServiceInterface_GetSwitchOver_Call{Call: _e.mock.On("GetSwitchOver", ctx, userID, organizationID)}
+}
+
+func (_c *MockOrganizationEmbeddingProviderServiceInterface_GetSwitchOver_Call) Run(run func(ctx context.Context, userID string, organizationID string)) *MockOrganizationEmbeddingProviderServiceInterface_GetSwitchOver_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationEmbeddingProviderServiceInterface_GetSwitchOver_Call) Return(_a0 *models.EmbeddingSwitchOver, _a1 error) *MockOrganizationEmbeddingProviderServiceInterface_GetSwitchOver_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationEmbeddingProviderServiceInterface_GetSwitchOver_Call) RunAndReturn(run func(context.Context, string, string) (*models.EmbeddingSwitchOver, error)) *MockOrganizationEmbeddingProviderServiceInterface_GetSwitchOver_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Save provides a mock function with given fields: ctx, userID, organizationID, req
 func (_m *MockOrganizationEmbeddingProviderServiceInterface) Save(ctx context.Context, userID string, organizationID string, req models.SaveOrganizationEmbeddingProviderRequest) (*models.EmbeddingProviderResponse, error) {
 	ret := _m.Called(ctx, userID, organizationID, req)
@@ -187,6 +247,67 @@ func (_c *MockOrganizationEmbeddingProviderServiceInterface_Save_Call) Return(_a
 }
 
 func (_c *MockOrganizationEmbeddingProviderServiceInterface_Save_Call) RunAndReturn(run func(context.Context, string, string, models.SaveOrganizationEmbeddingProviderRequest) (*models.EmbeddingProviderResponse, error)) *MockOrganizationEmbeddingProviderServiceInterface_Save_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// StartSwitchOver provides a mock function with given fields: ctx, userID, organizationID, teamIDs
+func (_m *MockOrganizationEmbeddingProviderServiceInterface) StartSwitchOver(ctx context.Context, userID string, organizationID string, teamIDs []string) (*models.EmbeddingSwitchOver, error) {
+	ret := _m.Called(ctx, userID, organizationID, teamIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for StartSwitchOver")
+	}
+
+	var r0 *models.EmbeddingSwitchOver
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, []string) (*models.EmbeddingSwitchOver, error)); ok {
+		return rf(ctx, userID, organizationID, teamIDs)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, []string) *models.EmbeddingSwitchOver); ok {
+		r0 = rf(ctx, userID, organizationID, teamIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.EmbeddingSwitchOver)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, []string) error); ok {
+		r1 = rf(ctx, userID, organizationID, teamIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationEmbeddingProviderServiceInterface_StartSwitchOver_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StartSwitchOver'
+type MockOrganizationEmbeddingProviderServiceInterface_StartSwitchOver_Call struct {
+	*mock.Call
+}
+
+// StartSwitchOver is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - teamIDs []string
+func (_e *MockOrganizationEmbeddingProviderServiceInterface_Expecter) StartSwitchOver(ctx interface{}, userID interface{}, organizationID interface{}, teamIDs interface{}) *MockOrganizationEmbeddingProviderServiceInterface_StartSwitchOver_Call {
+	return &MockOrganizationEmbeddingProviderServiceInterface_StartSwitchOver_Call{Call: _e.mock.On("StartSwitchOver", ctx, userID, organizationID, teamIDs)}
+}
+
+func (_c *MockOrganizationEmbeddingProviderServiceInterface_StartSwitchOver_Call) Run(run func(ctx context.Context, userID string, organizationID string, teamIDs []string)) *MockOrganizationEmbeddingProviderServiceInterface_StartSwitchOver_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].([]string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationEmbeddingProviderServiceInterface_StartSwitchOver_Call) Return(_a0 *models.EmbeddingSwitchOver, _a1 error) *MockOrganizationEmbeddingProviderServiceInterface_StartSwitchOver_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationEmbeddingProviderServiceInterface_StartSwitchOver_Call) RunAndReturn(run func(context.Context, string, string, []string) (*models.EmbeddingSwitchOver, error)) *MockOrganizationEmbeddingProviderServiceInterface_StartSwitchOver_Call {
 	_c.Call.Return(run)
 	return _c
 }

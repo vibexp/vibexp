@@ -132,6 +132,12 @@ type ActiveEmbeddingProviderResolver interface {
 	ResolveActiveProvider(ctx context.Context, teamID string) (*ResolvedEmbeddingProvider, error)
 }
 
+// EmbeddingSwitchTargetResolver resolves the provider a team is being moved to
+// right now (#1756), nil when it is not being moved.
+type EmbeddingSwitchTargetResolver interface {
+	ResolveSwitchTarget(ctx context.Context, teamID string) (*ResolvedEmbeddingProvider, error)
+}
+
 // OpenAICompatibleProvider calls an OpenAI-compatible POST {base_url}/embeddings
 // endpoint with a bearer API key. base_url is the API root (e.g.
 // "https://api.openai.com/v1", "http://localhost:11434/v1" for Ollama).

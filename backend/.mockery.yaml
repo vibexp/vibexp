@@ -26,6 +26,7 @@ packages:
       AdminAccountServiceInterface:
       AuthPolicyResolver:
       ActiveEmbeddingProviderResolver:
+      EmbeddingSwitchTargetResolver:
       AdminServiceInterface:
       AdminAuditServiceInterface:
       AgentInvocationServiceInterface:
@@ -153,6 +154,7 @@ packages:
       ContentVersionRepository:
       EmbeddingBackfillRepository:
       EmbeddingJobRepository:
+      EmbeddingSwitchRepository:
       EmbeddingProviderRepository:
       EmbeddingRepository:
       FeedItemReplyRepository:
