@@ -141,72 +141,6 @@ func CreateAPIKeyRequest(name string, overrides ...func(*models.CreateAPIKeyRequ
 	return req
 }
 
-// CreateEmbeddingProviderRequestBuilder builds CreateEmbeddingProviderRequest with defaults
-func CreateEmbeddingProviderRequestBuilder() *models.CreateEmbeddingProviderRequest {
-	isDefault := false
-	return &models.CreateEmbeddingProviderRequest{
-		Name:         "Test Embedding Provider",
-		ProviderType: "openai",
-		IsDefault:    &isDefault,
-	}
-}
-
-// CreateEmbeddingProviderRequest builds CreateEmbeddingProviderRequest with defaults
-// and applies optional overrides
-func CreateEmbeddingProviderRequest(
-	overrides ...func(*models.CreateEmbeddingProviderRequest),
-) *models.CreateEmbeddingProviderRequest {
-	req := CreateEmbeddingProviderRequestBuilder()
-
-	for _, override := range overrides {
-		override(req)
-	}
-
-	return req
-}
-
-// WithEmbeddingProviderName sets the name for CreateEmbeddingProviderRequest
-func WithEmbeddingProviderName(name string) func(*models.CreateEmbeddingProviderRequest) {
-	return func(req *models.CreateEmbeddingProviderRequest) {
-		req.Name = name
-	}
-}
-
-// WithEmbeddingProviderType sets the provider type for CreateEmbeddingProviderRequest
-func WithEmbeddingProviderType(providerType string) func(*models.CreateEmbeddingProviderRequest) {
-	return func(req *models.CreateEmbeddingProviderRequest) {
-		req.ProviderType = providerType
-	}
-}
-
-// WithEmbeddingProviderDefault sets the default flag for CreateEmbeddingProviderRequest
-func WithEmbeddingProviderDefault(isDefault bool) func(*models.CreateEmbeddingProviderRequest) {
-	return func(req *models.CreateEmbeddingProviderRequest) {
-		req.IsDefault = &isDefault
-	}
-}
-
-// WithEmbeddingProviderBaseURL sets the base URL for CreateEmbeddingProviderRequest
-func WithEmbeddingProviderBaseURL(baseURL string) func(*models.CreateEmbeddingProviderRequest) {
-	return func(req *models.CreateEmbeddingProviderRequest) {
-		req.BaseURL = &baseURL
-	}
-}
-
-// WithEmbeddingProviderAPIKey sets the API key for CreateEmbeddingProviderRequest
-func WithEmbeddingProviderAPIKey(apiKey string) func(*models.CreateEmbeddingProviderRequest) {
-	return func(req *models.CreateEmbeddingProviderRequest) {
-		req.APIKey = &apiKey
-	}
-}
-
-// WithEmbeddingProviderConfiguration sets the configuration for CreateEmbeddingProviderRequest
-func WithEmbeddingProviderConfiguration(config map[string]interface{}) func(*models.CreateEmbeddingProviderRequest) {
-	return func(req *models.CreateEmbeddingProviderRequest) {
-		req.Configuration = config
-	}
-}
-
 // RenderPromptRequestBuilder builds RenderPromptRequest with defaults
 func RenderPromptRequestBuilder() *models.RenderPromptRequest {
 	return &models.RenderPromptRequest{
@@ -232,55 +166,5 @@ func RenderPromptRequest(overrides ...func(*models.RenderPromptRequest)) *models
 func WithRenderPromptPlaceholders(placeholders map[string]string) func(*models.RenderPromptRequest) {
 	return func(req *models.RenderPromptRequest) {
 		req.Placeholders = placeholders
-	}
-}
-
-// ValidateEmbeddingProviderRequestBuilder builds ValidateEmbeddingProviderRequest with defaults
-func ValidateEmbeddingProviderRequestBuilder() *models.ValidateEmbeddingProviderRequest {
-	return &models.ValidateEmbeddingProviderRequest{
-		ProviderType: "openai",
-		BaseURL:      "https://api.openai.com/v1",
-	}
-}
-
-// ValidateEmbeddingProviderRequest builds ValidateEmbeddingProviderRequest with defaults
-// and applies optional overrides
-func ValidateEmbeddingProviderRequest(
-	overrides ...func(*models.ValidateEmbeddingProviderRequest),
-) *models.ValidateEmbeddingProviderRequest {
-	req := ValidateEmbeddingProviderRequestBuilder()
-
-	for _, override := range overrides {
-		override(req)
-	}
-
-	return req
-}
-
-// WithValidateProviderType sets the provider type for ValidateEmbeddingProviderRequest
-func WithValidateProviderType(providerType string) func(*models.ValidateEmbeddingProviderRequest) {
-	return func(req *models.ValidateEmbeddingProviderRequest) {
-		req.ProviderType = providerType
-	}
-}
-
-// WithValidateBaseURL sets the base URL for ValidateEmbeddingProviderRequest
-func WithValidateBaseURL(baseURL string) func(*models.ValidateEmbeddingProviderRequest) {
-	return func(req *models.ValidateEmbeddingProviderRequest) {
-		req.BaseURL = baseURL
-	}
-}
-
-// WithValidateAPIKey sets the API key for ValidateEmbeddingProviderRequest
-func WithValidateAPIKey(apiKey string) func(*models.ValidateEmbeddingProviderRequest) {
-	return func(req *models.ValidateEmbeddingProviderRequest) {
-		req.APIKey = &apiKey
-	}
-}
-
-// WithValidateConfiguration sets the configuration for ValidateEmbeddingProviderRequest
-func WithValidateConfiguration(config map[string]interface{}) func(*models.ValidateEmbeddingProviderRequest) {
-	return func(req *models.ValidateEmbeddingProviderRequest) {
-		req.Configuration = config
 	}
 }

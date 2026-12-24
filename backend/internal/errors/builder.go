@@ -630,6 +630,9 @@ func NewLastOrganizationOwnerError() *APIError {
 		"An organization needs at least one owner. Make someone else an owner first.", http.StatusConflict)
 }
 
+// metadataOrganizationID names the organization in a problem's metadata.
+const metadataOrganizationID = "organization_id"
+
 // NewTeamOverrideNotAllowedError reports a team settings write refused because
 // the team's organization does not let teams override that setting group
 // (#1753). The group and the organization are carried in the problem's
@@ -641,7 +644,19 @@ func NewTeamOverrideNotAllowedError(settingGroup, organizationID string) *APIErr
 			"override them. An organization admin can allow it in the organization's team override policy.",
 			settingGroup),
 		http.StatusForbidden)
-	err.Metadata = map[string]any{"setting_group": settingGroup, "organization_id": organizationID}
+	err.Metadata = map[string]any{"setting_group": settingGroup, metadataOrganizationID: organizationID}
+	return err
+}
+
+// NewEmbeddingProviderOrganizationOnlyError refuses a team embedding provider
+// write (#1755). The organization is carried in the problem's metadata, so a
+// client can link to its setting.
+func NewEmbeddingProviderOrganizationOnlyError(organizationID string) *APIError {
+	err := NewAPIError(CodeEmbeddingProviderOrganizationOnly, GetErrorTitle(CodeEmbeddingProviderOrganizationOnly),
+		"Embedding providers are managed by the organization. An organization admin sets the provider in the "+
+			"organization's settings; a team can no longer add, change, test or delete one.",
+		http.StatusForbidden)
+	err.Metadata = map[string]any{metadataOrganizationID: organizationID}
 	return err
 }
 

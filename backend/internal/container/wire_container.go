@@ -211,6 +211,9 @@ type WireContainer struct {
 
 	// Async worker pools (drained on Close)
 	resourceAccessWorkerPool *events.WorkerPool
+
+	// Organization-owned settings (epic #1727)
+	organizationEmbeddingProviderService services.OrganizationEmbeddingProviderServiceInterface
 }
 
 // The container is assembled by wire.Struct(new(WireContainer), "*") in the
@@ -723,6 +726,12 @@ func (c *WireContainer) OrganizationStatusService() services.OrganizationStatusS
 // types
 func (c *WireContainer) OrganizationTypeService() services.OrganizationTypeServiceInterface {
 	return c.organizationTypeService
+}
+
+// OrganizationEmbeddingProviderService returns the service behind an
+// organization's embedding provider
+func (c *WireContainer) OrganizationEmbeddingProviderService() services.OrganizationEmbeddingProviderServiceInterface {
+	return c.organizationEmbeddingProviderService
 }
 
 func (c *WireContainer) TeamService() services.TeamServiceInterface {

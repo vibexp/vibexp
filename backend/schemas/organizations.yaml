@@ -553,3 +553,186 @@ OrganizationTeamOverridePolicy:
       type: boolean
       description: Freshness settings and rules.
       example: true
+
+OrganizationEmbeddingProvider:
+  type: object
+  description: The embedding provider of an organization, used by its teams.
+  properties:
+    id:
+      type: string
+      format: uuid
+    name:
+      type: string
+      minLength: 1
+      maxLength: 255
+      description: Display name.
+      example: Company embeddings
+    provider_type:
+      type: string
+      description: The provider's API. `openai_compatible` is the only supported value.
+      example: openai_compatible
+    model:
+      type: string
+      minLength: 1
+      maxLength: 255
+      description: Embedding model. It must return vectors of width 1024.
+      example: text-embedding-3-small
+    base_url:
+      type: string
+      maxLength: 500
+      description: HTTP or HTTPS base URL of the provider's API.
+      example: https://api.openai.com/v1
+    chunk_size:
+      type: integer
+      minimum: 1
+      maximum: 100000
+      description: Size, in characters, of the chunks a document is split into.
+      example: 1000
+    chunk_overlap:
+      type: integer
+      minimum: 0
+      description: Characters shared by neighbouring chunks. Must be smaller than `chunk_size`.
+      example: 200
+    concurrency:
+      type: integer
+      minimum: 1
+      maximum: 100
+      description: Most embeddings requests sent to the provider at the same time.
+      example: 1
+    batch_size:
+      type: integer
+      minimum: 1
+      maximum: 32
+      description: Chunks sent in one embeddings request.
+      example: 32
+    request_timeout_seconds:
+      type: integer
+      minimum: 5
+      maximum: 300
+      description: Timeout, in seconds, of one embeddings request.
+      example: 30
+    query_prefix:
+      type: string
+      nullable: true
+      maxLength: 256
+      description: Text put before a search query when it is embedded. Null or empty for none.
+      example: "query: "
+    document_prefix:
+      type: string
+      nullable: true
+      maxLength: 256
+      description: Text put before a document chunk when it is embedded. Null or empty for none.
+      example: "passage: "
+    has_api_key:
+      type: boolean
+      description: Whether an API key is stored. The key itself is never returned.
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+  required:
+    - id
+    - name
+    - provider_type
+    - model
+    - base_url
+    - chunk_size
+    - chunk_overlap
+    - concurrency
+    - batch_size
+    - request_timeout_seconds
+    - query_prefix
+    - document_prefix
+    - has_api_key
+    - created_at
+    - updated_at
+
+UpdateOrganizationEmbeddingProviderRequest:
+  type: object
+  additionalProperties: false
+  description: >-
+    The whole embedding provider. Every field except `api_key` is required.
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 255
+      description: Display name.
+      example: Company embeddings
+    provider_type:
+      type: string
+      description: The provider's API. `openai_compatible` is the only supported value.
+      example: openai_compatible
+    model:
+      type: string
+      minLength: 1
+      maxLength: 255
+      description: Embedding model. It must return vectors of width 1024.
+      example: text-embedding-3-small
+    base_url:
+      type: string
+      maxLength: 500
+      description: HTTP or HTTPS base URL of the provider's API.
+      example: https://api.openai.com/v1
+    chunk_size:
+      type: integer
+      minimum: 1
+      maximum: 100000
+      description: Size, in characters, of the chunks a document is split into.
+      example: 1000
+    chunk_overlap:
+      type: integer
+      minimum: 0
+      description: Characters shared by neighbouring chunks. Must be smaller than `chunk_size`.
+      example: 200
+    concurrency:
+      type: integer
+      minimum: 1
+      maximum: 100
+      description: Most embeddings requests sent to the provider at the same time.
+      example: 1
+    batch_size:
+      type: integer
+      minimum: 1
+      maximum: 32
+      description: Chunks sent in one embeddings request.
+      example: 32
+    request_timeout_seconds:
+      type: integer
+      minimum: 5
+      maximum: 300
+      description: Timeout, in seconds, of one embeddings request.
+      example: 30
+    query_prefix:
+      type: string
+      nullable: true
+      maxLength: 256
+      description: Text put before a search query when it is embedded. Null or empty for none.
+      example: "query: "
+    document_prefix:
+      type: string
+      nullable: true
+      maxLength: 256
+      description: Text put before a document chunk when it is embedded. Null or empty for none.
+      example: "passage: "
+    api_key:
+      type: string
+      nullable: true
+      description: >-
+        API key, stored encrypted and never returned. Leave it out, or send null,
+        to keep the stored key while `provider_type` and `base_url` stay the same.
+        Send an empty string to store no key.
+  required:
+    - name
+    - provider_type
+    - model
+    - base_url
+    - chunk_size
+    - chunk_overlap
+    - concurrency
+    - batch_size
+    - request_timeout_seconds
+    - query_prefix
+    - document_prefix

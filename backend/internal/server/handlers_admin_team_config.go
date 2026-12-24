@@ -284,11 +284,10 @@ func (a *adminStrictServer) GetAdminTeamArtifactTypes(
 }
 
 // settingsAuditDetailAllowlist is the closed set of `detail` keys each surface
-// writes today (model_provider_copy.go, embedding_provider_copy.go, type.go,
-// status_management.go). Anything else stored on a row is dropped on this surface —
-// fail-closed, so a future writer that puts something sensitive in `detail`
-// cannot leak it to the admin view by accident. An unknown surface keeps no
-// keys at all.
+// writes today (model_provider_copy.go, type.go, status_management.go). Anything
+// else stored on a row is dropped on this surface — fail-closed, so a future
+// writer that puts something sensitive in `detail` cannot leak it to the admin
+// view by accident. An unknown surface keeps no keys at all.
 var settingsAuditDetailAllowlist = map[string][]string{
 	models.SettingsAuditSurfaceModelProvider: {
 		"source_name", "created_name", "provider_type", "model", "has_api_key",

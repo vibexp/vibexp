@@ -34,8 +34,15 @@ var teamOverrideBodyFields = func() []string {
 // organizationSettingsBody names the complete-replacement bodies of the
 // Organizations domain, for requireCompleteBody.
 func organizationSettingsBody(r *http.Request) (completeBody, bool) {
-	if r.Method == http.MethodPut && strings.HasSuffix(completeBodyPath(r), organizationTeamOverridesPathSuffix) {
+	if r.Method != http.MethodPut {
+		return completeBody{}, false
+	}
+	path := completeBodyPath(r)
+	switch {
+	case strings.HasSuffix(path, organizationTeamOverridesPathSuffix):
 		return completeBody{required: teamOverrideBodyFields}, true
+	case strings.HasSuffix(path, organizationEmbeddingProviderPathSuffix):
+		return organizationEmbeddingProviderBody, true
 	}
 	return completeBody{}, false
 }

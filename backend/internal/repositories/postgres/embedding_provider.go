@@ -24,61 +24,44 @@ func NewEmbeddingProviderRepository(db *database.DB) repositories.EmbeddingProvi
 	}
 }
 
-// Create creates a new embedding provider
-func (r *EmbeddingProviderRepository) Create(ctx context.Context, provider *models.EmbeddingProvider) error {
-	query := `
-		INSERT INTO embedding_providers
-		(user_id, team_id, name, provider_type, model, chunk_size, chunk_overlap,
-		concurrency, batch_size, request_timeout_seconds, query_prefix, document_prefix,
-		is_default, base_url, api_key_encrypted, configuration, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
-		RETURNING id, created_at, updated_at
-	`
+// embeddingProviderColumns are the columns scanEmbeddingProvider reads, in its
+// order. user_id is NULL for an organization's provider.
+const embeddingProviderColumns = `id, COALESCE(user_id::text, ''), team_id, organization_id, name,
+	provider_type, model, chunk_size, chunk_overlap, concurrency, batch_size, request_timeout_seconds,
+	query_prefix, document_prefix, is_default, base_url, api_key_encrypted, configuration,
+	created_at, updated_at, version`
 
-	err := r.db.QueryRowContext(ctx, query,
-		provider.UserID, provider.TeamID, provider.Name, provider.ProviderType,
-		provider.Model, provider.ChunkSize, provider.ChunkOverlap, provider.Concurrency,
-		provider.BatchSize, provider.RequestTimeoutSeconds,
-		provider.QueryPrefix, provider.DocumentPrefix, provider.IsDefault, provider.BaseURL,
-		provider.APIKeyEncrypted, provider.Configuration, provider.CreatedAt, provider.UpdatedAt,
-	).Scan(&provider.ID, &provider.CreatedAt, &provider.UpdatedAt)
-
+// scanEmbeddingProvider reads one row of embeddingProviderColumns.
+func scanEmbeddingProvider(row interface{ Scan(dest ...any) error }) (*models.EmbeddingProvider, error) {
+	var provider models.EmbeddingProvider
+	err := row.Scan(
+		&provider.ID, &provider.UserID, &provider.TeamID, &provider.OrganizationID, &provider.Name,
+		&provider.ProviderType, &provider.Model, &provider.ChunkSize, &provider.ChunkOverlap,
+		&provider.Concurrency, &provider.BatchSize, &provider.RequestTimeoutSeconds,
+		&provider.QueryPrefix, &provider.DocumentPrefix, &provider.IsDefault, &provider.BaseURL,
+		&provider.APIKeyEncrypted, &provider.Configuration,
+		&provider.CreatedAt, &provider.UpdatedAt, &provider.Version,
+	)
 	if err != nil {
-		return fmt.Errorf("failed to create embedding provider: %w", err)
+		return nil, err
 	}
-
-	return nil
+	return &provider, nil
 }
 
-// GetByID retrieves an embedding provider by its ID
+// GetByID retrieves a team's embedding provider by its ID
 func (r *EmbeddingProviderRepository) GetByID(
 	ctx context.Context, teamID, providerID string,
 ) (*models.EmbeddingProvider, error) {
-	query := `
-		SELECT id, user_id, team_id, name, provider_type, model, chunk_size, chunk_overlap,
-		concurrency, batch_size, request_timeout_seconds, query_prefix, document_prefix,
-		is_default, base_url, api_key_encrypted, configuration, created_at, updated_at, version
-		FROM embedding_providers
-		WHERE id = $1 AND team_id = $2
-	`
-
-	var provider models.EmbeddingProvider
-	err := r.db.QueryRowContext(ctx, query, providerID, teamID).Scan(
-		&provider.ID, &provider.UserID, &provider.TeamID, &provider.Name, &provider.ProviderType,
-		&provider.Model, &provider.ChunkSize, &provider.ChunkOverlap, &provider.Concurrency,
-		&provider.BatchSize, &provider.RequestTimeoutSeconds, &provider.QueryPrefix, &provider.DocumentPrefix,
-		&provider.IsDefault, &provider.BaseURL, &provider.APIKeyEncrypted,
-		&provider.Configuration, &provider.CreatedAt, &provider.UpdatedAt, &provider.Version,
-	)
-
+	provider, err := scanEmbeddingProvider(r.db.QueryRowContext(ctx,
+		`SELECT `+embeddingProviderColumns+` FROM embedding_providers WHERE id = $1 AND team_id = $2`,
+		providerID, teamID))
 	if err != nil {
 		return nil, mapNoRows(
 			fmt.Errorf("failed to get embedding provider by ID: %w", err),
 			repositories.ErrEmbeddingProviderNotFound,
 		)
 	}
-
-	return &provider, nil
+	return provider, nil
 }
 
 // List retrieves embedding providers with filtering and pagination
@@ -200,230 +183,30 @@ func (r *EmbeddingProviderRepository) countList(ctx context.Context, where squir
 	return totalCount, nil
 }
 
-// Update updates an existing embedding provider
-func (r *EmbeddingProviderRepository) Update(ctx context.Context, provider *models.EmbeddingProvider) error {
-	query := `
-		UPDATE embedding_providers
-		SET name = $2, provider_type = $3, model = $4, chunk_size = $5, chunk_overlap = $6,
-		concurrency = $7, batch_size = $8, request_timeout_seconds = $9, query_prefix = $10,
-		document_prefix = $11, is_default = $12, base_url = $13,
-		api_key_encrypted = $14, configuration = $15,
-		updated_at = $16, version = version + 1
-		WHERE id = $1 AND team_id = $17 AND version = $18
-		RETURNING updated_at, version
-	`
-
-	err := r.db.QueryRowContext(ctx, query,
-		provider.ID, provider.Name, provider.ProviderType, provider.Model,
-		provider.ChunkSize, provider.ChunkOverlap, provider.Concurrency,
-		provider.BatchSize, provider.RequestTimeoutSeconds,
-		provider.QueryPrefix, provider.DocumentPrefix, provider.IsDefault,
-		provider.BaseURL, provider.APIKeyEncrypted, provider.Configuration,
-		provider.UpdatedAt, provider.TeamID, provider.Version,
-	).Scan(&provider.UpdatedAt, &provider.Version)
-
-	if err != nil {
-		return mapNoRows(
-			fmt.Errorf("failed to update embedding provider: %w", err),
-			fmt.Errorf("embedding provider not found or version mismatch"),
-		)
-	}
-
-	return nil
-}
-
-// Delete deletes an embedding provider
-func (r *EmbeddingProviderRepository) Delete(ctx context.Context, teamID, providerID string) error {
-	query := `DELETE FROM embedding_providers WHERE id = $1 AND team_id = $2`
-
-	result, err := r.db.ExecContext(ctx, query, providerID, teamID)
-	if err != nil {
-		return fmt.Errorf("failed to delete embedding provider: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return repositories.ErrEmbeddingProviderNotFound
-	}
-
-	return nil
-}
-
-// GetDefault retrieves the default embedding provider for a user
-func (r *EmbeddingProviderRepository) GetDefault(
-	ctx context.Context, teamID string,
-) (*models.EmbeddingProvider, error) {
-	query := `
-		SELECT id, user_id, team_id, name, provider_type, model, chunk_size, chunk_overlap,
-		concurrency, batch_size, request_timeout_seconds, query_prefix, document_prefix,
-		is_default, base_url, api_key_encrypted, configuration, created_at, updated_at
-		FROM embedding_providers
-		WHERE team_id = $1 AND is_default = true
-		LIMIT 1
-	`
-
-	var provider models.EmbeddingProvider
-	err := r.db.QueryRowContext(ctx, query, teamID).Scan(
-		&provider.ID, &provider.UserID, &provider.TeamID, &provider.Name, &provider.ProviderType,
-		&provider.Model, &provider.ChunkSize, &provider.ChunkOverlap, &provider.Concurrency,
-		&provider.BatchSize, &provider.RequestTimeoutSeconds, &provider.QueryPrefix, &provider.DocumentPrefix,
-		&provider.IsDefault, &provider.BaseURL, &provider.APIKeyEncrypted,
-		&provider.Configuration, &provider.CreatedAt, &provider.UpdatedAt,
-	)
-
-	if err != nil {
-		return nil, mapNoRows(
-			fmt.Errorf("failed to get default embedding provider: %w", err),
-			repositories.ErrDefaultEmbeddingProviderNotFound,
-		)
-	}
-
-	return &provider, nil
-}
-
 // GetActiveProvider resolves the embedding provider used by the embedding
-// pipeline for a team. The team's default-flagged provider wins; otherwise its
-// most recently updated provider is used. Returns ErrNoActiveEmbeddingProvider
-// when the team has none, so callers can treat "no provider configured" as
-// embedding-disabled rather than an error.
+// pipeline for a team. A team that still has a provider of its own uses that
+// one, so its stored vectors keep matching its queries: the default-flagged
+// provider, otherwise the most recently updated. Any other team uses its
+// organization's provider once it has been switched to it (#1755). Returns
+// ErrNoActiveEmbeddingProvider when neither applies, so callers can treat "no
+// provider configured" as embedding-disabled rather than an error.
 func (r *EmbeddingProviderRepository) GetActiveProvider(
 	ctx context.Context, teamID string,
 ) (*models.EmbeddingProvider, error) {
-	query := `
-		SELECT id, user_id, team_id, name, provider_type, model, chunk_size, chunk_overlap,
-		concurrency, batch_size, request_timeout_seconds, query_prefix, document_prefix,
-		is_default, base_url, api_key_encrypted, configuration, created_at, updated_at, version
+	provider, err := scanEmbeddingProvider(r.db.QueryRowContext(ctx,
+		`SELECT `+embeddingProviderColumns+`
 		FROM embedding_providers
 		WHERE team_id = $1
-		ORDER BY is_default DESC, updated_at DESC
-		LIMIT 1
-	`
-
-	var provider models.EmbeddingProvider
-	err := r.db.QueryRowContext(ctx, query, teamID).Scan(
-		&provider.ID, &provider.UserID, &provider.TeamID, &provider.Name, &provider.ProviderType,
-		&provider.Model, &provider.ChunkSize, &provider.ChunkOverlap, &provider.Concurrency,
-		&provider.BatchSize, &provider.RequestTimeoutSeconds, &provider.QueryPrefix, &provider.DocumentPrefix,
-		&provider.IsDefault, &provider.BaseURL, &provider.APIKeyEncrypted,
-		&provider.Configuration, &provider.CreatedAt, &provider.UpdatedAt, &provider.Version,
-	)
-
+			OR (id, organization_id) = (
+				SELECT t.organization_embedding_provider_id, t.organization_id FROM teams t WHERE t.id = $1
+			)
+		ORDER BY (team_id IS NOT NULL) DESC, is_default DESC, updated_at DESC
+		LIMIT 1`, teamID))
 	if err != nil {
 		return nil, mapNoRows(
 			fmt.Errorf("failed to get active embedding provider: %w", err),
 			repositories.ErrNoActiveEmbeddingProvider,
 		)
 	}
-
-	return &provider, nil
-}
-
-// SetDefault sets an embedding provider as the default for a user
-func (r *EmbeddingProviderRepository) SetDefault(ctx context.Context, teamID, providerID string) error {
-	// Start a transaction to ensure atomicity
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("failed to begin transaction: %w", err)
-	}
-	defer func() {
-		if rollbackErr := tx.Rollback(); rollbackErr != nil {
-			slog.Error("Failed to rollback transaction", "error", rollbackErr)
-		}
-	}()
-
-	// First, unset all defaults for the user
-	_, err = tx.ExecContext(
-		ctx,
-		"UPDATE embedding_providers SET is_default = false WHERE team_id = $1",
-		teamID,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to unset default providers: %w", err)
-	}
-
-	// Then set the specified provider as default
-	result, err := tx.ExecContext(
-		ctx,
-		"UPDATE embedding_providers SET is_default = true WHERE id = $1 AND team_id = $2",
-		providerID,
-		teamID,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to set default provider: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return repositories.ErrEmbeddingProviderNotFound
-	}
-
-	// Commit the transaction
-	if err = tx.Commit(); err != nil {
-		return fmt.Errorf("failed to commit transaction: %w", err)
-	}
-
-	return nil
-}
-
-// UnsetAllDefaults unsets all default embedding providers for a user
-func (r *EmbeddingProviderRepository) UnsetAllDefaults(ctx context.Context, teamID string) error {
-	query := `UPDATE embedding_providers SET is_default = false WHERE team_id = $1`
-
-	_, err := r.db.ExecContext(ctx, query, teamID)
-	if err != nil {
-		return fmt.Errorf("failed to unset all default providers: %w", err)
-	}
-
-	return nil
-}
-
-// Count returns the total number of embedding providers for a user
-func (r *EmbeddingProviderRepository) Count(ctx context.Context, teamID string) (int, error) {
-	query := `SELECT COUNT(*) FROM embedding_providers WHERE team_id = $1`
-
-	var count int
-	err := r.db.QueryRowContext(ctx, query, teamID).Scan(&count)
-	if err != nil {
-		return 0, fmt.Errorf("failed to count embedding providers: %w", err)
-	}
-
-	return count, nil
-}
-
-// ListNames returns every provider name in the team, unpaginated. See the
-// interface doc for why the cross-team copy cannot reuse List for this.
-func (r *EmbeddingProviderRepository) ListNames(ctx context.Context, teamID string) ([]string, error) {
-	query := `SELECT name FROM embedding_providers WHERE team_id = $1`
-
-	rows, err := r.db.QueryContext(ctx, query, teamID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list embedding provider names: %w", err)
-	}
-	defer func() {
-		if closeErr := rows.Close(); closeErr != nil {
-			slog.Error("Failed to close rows", "error", closeErr)
-		}
-	}()
-
-	names := make([]string, 0)
-	for rows.Next() {
-		var name string
-		if scanErr := rows.Scan(&name); scanErr != nil {
-			return nil, fmt.Errorf("failed to scan embedding provider name: %w", scanErr)
-		}
-		names = append(names, name)
-	}
-	if rowsErr := rows.Err(); rowsErr != nil {
-		return nil, fmt.Errorf("failed to iterate embedding provider names: %w", rowsErr)
-	}
-
-	return names, nil
+	return provider, nil
 }

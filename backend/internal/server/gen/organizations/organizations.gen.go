@@ -500,6 +500,48 @@ type Organization struct {
 // OrganizationStatus A suspended organization blocks access to all of its teams.
 type OrganizationStatus string
 
+// OrganizationEmbeddingProvider The embedding provider of an organization, used by its teams.
+type OrganizationEmbeddingProvider struct {
+	// BaseUrl HTTP or HTTPS base URL of the provider's API.
+	BaseUrl string `json:"base_url"`
+
+	// BatchSize Chunks sent in one embeddings request.
+	BatchSize int `json:"batch_size"`
+
+	// ChunkOverlap Characters shared by neighbouring chunks. Must be smaller than `chunk_size`.
+	ChunkOverlap int `json:"chunk_overlap"`
+
+	// ChunkSize Size, in characters, of the chunks a document is split into.
+	ChunkSize int `json:"chunk_size"`
+
+	// Concurrency Most embeddings requests sent to the provider at the same time.
+	Concurrency int       `json:"concurrency"`
+	CreatedAt   time.Time `json:"created_at"`
+
+	// DocumentPrefix Text put before a document chunk when it is embedded. Null or empty for none.
+	DocumentPrefix *string `json:"document_prefix"`
+
+	// HasApiKey Whether an API key is stored. The key itself is never returned.
+	HasApiKey bool               `json:"has_api_key"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Model Embedding model. It must return vectors of width 1024.
+	Model string `json:"model"`
+
+	// Name Display name.
+	Name string `json:"name"`
+
+	// ProviderType The provider's API. `openai_compatible` is the only supported value.
+	ProviderType string `json:"provider_type"`
+
+	// QueryPrefix Text put before a search query when it is embedded. Null or empty for none.
+	QueryPrefix *string `json:"query_prefix"`
+
+	// RequestTimeoutSeconds Timeout, in seconds, of one embeddings request.
+	RequestTimeoutSeconds int       `json:"request_timeout_seconds"`
+	UpdatedAt             time.Time `json:"updated_at"`
+}
+
 // OrganizationInvitation defines model for OrganizationInvitation.
 type OrganizationInvitation struct {
 	CreatedAt    time.Time           `json:"created_at"`
@@ -808,6 +850,45 @@ type UpdateModelProviderRequest struct {
 	ProviderType  *string                 `json:"provider_type,omitempty"`
 }
 
+// UpdateOrganizationEmbeddingProviderRequest The whole embedding provider. Every field except `api_key` is required.
+type UpdateOrganizationEmbeddingProviderRequest struct {
+	// ApiKey API key, stored encrypted and never returned. Leave it out, or send null, to keep the stored key while `provider_type` and `base_url` stay the same. Send an empty string to store no key.
+	ApiKey *string `json:"api_key,omitempty"`
+
+	// BaseUrl HTTP or HTTPS base URL of the provider's API.
+	BaseUrl string `json:"base_url"`
+
+	// BatchSize Chunks sent in one embeddings request.
+	BatchSize int `json:"batch_size"`
+
+	// ChunkOverlap Characters shared by neighbouring chunks. Must be smaller than `chunk_size`.
+	ChunkOverlap int `json:"chunk_overlap"`
+
+	// ChunkSize Size, in characters, of the chunks a document is split into.
+	ChunkSize int `json:"chunk_size"`
+
+	// Concurrency Most embeddings requests sent to the provider at the same time.
+	Concurrency int `json:"concurrency"`
+
+	// DocumentPrefix Text put before a document chunk when it is embedded. Null or empty for none.
+	DocumentPrefix *string `json:"document_prefix"`
+
+	// Model Embedding model. It must return vectors of width 1024.
+	Model string `json:"model"`
+
+	// Name Display name.
+	Name string `json:"name"`
+
+	// ProviderType The provider's API. `openai_compatible` is the only supported value.
+	ProviderType string `json:"provider_type"`
+
+	// QueryPrefix Text put before a search query when it is embedded. Null or empty for none.
+	QueryPrefix *string `json:"query_prefix"`
+
+	// RequestTimeoutSeconds Timeout, in seconds, of one embeddings request.
+	RequestTimeoutSeconds int `json:"request_timeout_seconds"`
+}
+
 // UpdateOrganizationMemberRoleRequest defines model for UpdateOrganizationMemberRoleRequest.
 type UpdateOrganizationMemberRoleRequest struct {
 	// Role A user's role in the organization. It is separate from the role the user has
@@ -819,6 +900,36 @@ type UpdateOrganizationMemberRoleRequest struct {
 type UpdateStatusRequest struct {
 	// Name New display name. Surrounding whitespace is trimmed, and what remains must be 1 to 50 characters.
 	Name string `json:"name"`
+}
+
+// ValidateEmbeddingProviderRequest defines model for ValidateEmbeddingProviderRequest.
+type ValidateEmbeddingProviderRequest struct {
+	ApiKey  *string `json:"api_key,omitempty"`
+	BaseUrl string  `json:"base_url"`
+
+	// BatchSize Batch size the probe runs with, so it matches what will be saved; defaults to 32 when omitted.
+	BatchSize     *int                    `json:"batch_size,omitempty"`
+	Configuration *map[string]interface{} `json:"configuration,omitempty"`
+
+	// Model Embedding model to probe. The provider is accepted only if it returns vectors of the fixed dimension VibeXP stores (1024).
+	Model        string `json:"model"`
+	ProviderType string `json:"provider_type"`
+
+	// RequestTimeoutSeconds Request timeout, in seconds, the probe runs with, so a slow provider validates with the timeout it will be saved with; defaults to 30 when omitted.
+	RequestTimeoutSeconds *int `json:"request_timeout_seconds,omitempty"`
+}
+
+// ValidateEmbeddingProviderResponse defines model for ValidateEmbeddingProviderResponse.
+type ValidateEmbeddingProviderResponse struct {
+	Details *struct {
+		// Dimension Vector width the provider returned during the probe.
+		Dimension      *int    `json:"dimension,omitempty"`
+		ErrorDetails   *string `json:"error_details,omitempty"`
+		ResponseTimeMs *int    `json:"response_time_ms,omitempty"`
+		StatusCode     *int    `json:"status_code,omitempty"`
+	} `json:"details,omitempty"`
+	IsValid bool   `json:"is_valid"`
+	Message string `json:"message"`
 }
 
 // ValidateModelProviderRequest defines model for ValidateModelProviderRequest.
@@ -933,6 +1044,12 @@ type UpdateOrganizationMemberRoleJSONRequestBody = UpdateOrganizationMemberRoleR
 // TransferOrganizationMemberWorkspaceJSONRequestBody defines body for TransferOrganizationMemberWorkspace for application/json ContentType.
 type TransferOrganizationMemberWorkspaceJSONRequestBody = TransferOrganizationMemberWorkspaceRequest
 
+// UpdateOrganizationEmbeddingProviderJSONRequestBody defines body for UpdateOrganizationEmbeddingProvider for application/json ContentType.
+type UpdateOrganizationEmbeddingProviderJSONRequestBody = UpdateOrganizationEmbeddingProviderRequest
+
+// ValidateOrganizationEmbeddingProviderJSONRequestBody defines body for ValidateOrganizationEmbeddingProvider for application/json ContentType.
+type ValidateOrganizationEmbeddingProviderJSONRequestBody = ValidateEmbeddingProviderRequest
+
 // CreateOrganizationModelProviderJSONRequestBody defines body for CreateOrganizationModelProvider for application/json ContentType.
 type CreateOrganizationModelProviderJSONRequestBody = CreateModelProviderRequest
 
@@ -995,6 +1112,18 @@ type ServerInterface interface {
 	// Transfer a removed member's private workspace to the organization
 	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 	TransferOrganizationMemberWorkspace(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
+	// Delete the organization's embedding provider
+	// (DELETE /api/v1/organizations/{organization_id}/settings/embedding-provider)
+	DeleteOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Get the organization's embedding provider
+	// (GET /api/v1/organizations/{organization_id}/settings/embedding-provider)
+	GetOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Set the organization's embedding provider
+	// (PUT /api/v1/organizations/{organization_id}/settings/embedding-provider)
+	UpdateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Test an embedding provider configuration
+	// (POST /api/v1/organizations/{organization_id}/settings/embedding-provider/validate)
+	ValidateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// List the organization's model providers
 	// (GET /api/v1/organizations/{organization_id}/settings/model-providers)
 	ListOrganizationModelProviders(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -1115,6 +1244,30 @@ func (_ Unimplemented) RestoreOrganizationMember(w http.ResponseWriter, r *http.
 // Transfer a removed member's private workspace to the organization
 // (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 func (_ Unimplemented) TransferOrganizationMemberWorkspace(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Delete the organization's embedding provider
+// (DELETE /api/v1/organizations/{organization_id}/settings/embedding-provider)
+func (_ Unimplemented) DeleteOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get the organization's embedding provider
+// (GET /api/v1/organizations/{organization_id}/settings/embedding-provider)
+func (_ Unimplemented) GetOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Set the organization's embedding provider
+// (PUT /api/v1/organizations/{organization_id}/settings/embedding-provider)
+func (_ Unimplemented) UpdateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Test an embedding provider configuration
+// (POST /api/v1/organizations/{organization_id}/settings/embedding-provider/validate)
+func (_ Unimplemented) ValidateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1736,6 +1889,142 @@ func (siw *ServerInterfaceWrapper) TransferOrganizationMemberWorkspace(w http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.TransferOrganizationMemberWorkspace(w, r, organizationId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteOrganizationEmbeddingProvider operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOrganizationEmbeddingProvider(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationEmbeddingProvider operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationEmbeddingProvider(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrganizationEmbeddingProvider operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrganizationEmbeddingProvider(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ValidateOrganizationEmbeddingProvider operation middleware
+func (siw *ServerInterfaceWrapper) ValidateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ValidateOrganizationEmbeddingProvider(w, r, organizationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2587,6 +2876,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace", wrapper.TransferOrganizationMemberWorkspace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/embedding-provider", wrapper.DeleteOrganizationEmbeddingProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/embedding-provider", wrapper.GetOrganizationEmbeddingProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/embedding-provider", wrapper.UpdateOrganizationEmbeddingProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/embedding-provider/validate", wrapper.ValidateOrganizationEmbeddingProvider)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/model-providers", wrapper.ListOrganizationModelProviders)
@@ -3685,6 +3986,370 @@ func (response TransferOrganizationMemberWorkspace409ApplicationProblemPlusJSONR
 type TransferOrganizationMemberWorkspace500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response TransferOrganizationMemberWorkspace500ApplicationProblemPlusJSONResponse) VisitTransferOrganizationMemberWorkspaceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationEmbeddingProviderRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type DeleteOrganizationEmbeddingProviderResponseObject interface {
+	VisitDeleteOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error
+}
+
+type DeleteOrganizationEmbeddingProvider204Response struct {
+}
+
+func (response DeleteOrganizationEmbeddingProvider204Response) VisitDeleteOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteOrganizationEmbeddingProvider400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationEmbeddingProvider400ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationEmbeddingProvider401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationEmbeddingProvider401ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationEmbeddingProvider403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationEmbeddingProvider403ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationEmbeddingProvider404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationEmbeddingProvider404ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationEmbeddingProvider500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationEmbeddingProvider500ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmbeddingProviderRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type GetOrganizationEmbeddingProviderResponseObject interface {
+	VisitGetOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationEmbeddingProvider200JSONResponse OrganizationEmbeddingProvider
+
+func (response GetOrganizationEmbeddingProvider200JSONResponse) VisitGetOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmbeddingProvider400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmbeddingProvider400ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmbeddingProvider401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmbeddingProvider401ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmbeddingProvider403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmbeddingProvider403ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmbeddingProvider404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmbeddingProvider404ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmbeddingProvider500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmbeddingProvider500ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationEmbeddingProviderRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *UpdateOrganizationEmbeddingProviderJSONRequestBody
+}
+
+type UpdateOrganizationEmbeddingProviderResponseObject interface {
+	VisitUpdateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error
+}
+
+type UpdateOrganizationEmbeddingProvider200JSONResponse OrganizationEmbeddingProvider
+
+func (response UpdateOrganizationEmbeddingProvider200JSONResponse) VisitUpdateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationEmbeddingProvider400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationEmbeddingProvider400ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationEmbeddingProvider401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationEmbeddingProvider401ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationEmbeddingProvider403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationEmbeddingProvider403ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationEmbeddingProvider404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationEmbeddingProvider404ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationEmbeddingProvider500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationEmbeddingProvider500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationEmbeddingProviderRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *ValidateOrganizationEmbeddingProviderJSONRequestBody
+}
+
+type ValidateOrganizationEmbeddingProviderResponseObject interface {
+	VisitValidateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error
+}
+
+type ValidateOrganizationEmbeddingProvider200JSONResponse ValidateEmbeddingProviderResponse
+
+func (response ValidateOrganizationEmbeddingProvider200JSONResponse) VisitValidateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationEmbeddingProvider400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationEmbeddingProvider400ApplicationProblemPlusJSONResponse) VisitValidateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationEmbeddingProvider401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationEmbeddingProvider401ApplicationProblemPlusJSONResponse) VisitValidateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationEmbeddingProvider403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationEmbeddingProvider403ApplicationProblemPlusJSONResponse) VisitValidateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationEmbeddingProvider404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationEmbeddingProvider404ApplicationProblemPlusJSONResponse) VisitValidateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationEmbeddingProvider500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationEmbeddingProvider500ApplicationProblemPlusJSONResponse) VisitValidateOrganizationEmbeddingProviderResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -5384,6 +6049,18 @@ type StrictServerInterface interface {
 	// Transfer a removed member's private workspace to the organization
 	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 	TransferOrganizationMemberWorkspace(ctx context.Context, request TransferOrganizationMemberWorkspaceRequestObject) (TransferOrganizationMemberWorkspaceResponseObject, error)
+	// Delete the organization's embedding provider
+	// (DELETE /api/v1/organizations/{organization_id}/settings/embedding-provider)
+	DeleteOrganizationEmbeddingProvider(ctx context.Context, request DeleteOrganizationEmbeddingProviderRequestObject) (DeleteOrganizationEmbeddingProviderResponseObject, error)
+	// Get the organization's embedding provider
+	// (GET /api/v1/organizations/{organization_id}/settings/embedding-provider)
+	GetOrganizationEmbeddingProvider(ctx context.Context, request GetOrganizationEmbeddingProviderRequestObject) (GetOrganizationEmbeddingProviderResponseObject, error)
+	// Set the organization's embedding provider
+	// (PUT /api/v1/organizations/{organization_id}/settings/embedding-provider)
+	UpdateOrganizationEmbeddingProvider(ctx context.Context, request UpdateOrganizationEmbeddingProviderRequestObject) (UpdateOrganizationEmbeddingProviderResponseObject, error)
+	// Test an embedding provider configuration
+	// (POST /api/v1/organizations/{organization_id}/settings/embedding-provider/validate)
+	ValidateOrganizationEmbeddingProvider(ctx context.Context, request ValidateOrganizationEmbeddingProviderRequestObject) (ValidateOrganizationEmbeddingProviderResponseObject, error)
 	// List the organization's model providers
 	// (GET /api/v1/organizations/{organization_id}/settings/model-providers)
 	ListOrganizationModelProviders(ctx context.Context, request ListOrganizationModelProvidersRequestObject) (ListOrganizationModelProvidersResponseObject, error)
@@ -5773,6 +6450,124 @@ func (sh *strictHandler) TransferOrganizationMemberWorkspace(w http.ResponseWrit
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(TransferOrganizationMemberWorkspaceResponseObject); ok {
 		if err := validResponse.VisitTransferOrganizationMemberWorkspaceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteOrganizationEmbeddingProvider operation middleware
+func (sh *strictHandler) DeleteOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request DeleteOrganizationEmbeddingProviderRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteOrganizationEmbeddingProvider(ctx, request.(DeleteOrganizationEmbeddingProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteOrganizationEmbeddingProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteOrganizationEmbeddingProviderResponseObject); ok {
+		if err := validResponse.VisitDeleteOrganizationEmbeddingProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationEmbeddingProvider operation middleware
+func (sh *strictHandler) GetOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request GetOrganizationEmbeddingProviderRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationEmbeddingProvider(ctx, request.(GetOrganizationEmbeddingProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationEmbeddingProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationEmbeddingProviderResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationEmbeddingProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOrganizationEmbeddingProvider operation middleware
+func (sh *strictHandler) UpdateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request UpdateOrganizationEmbeddingProviderRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body UpdateOrganizationEmbeddingProviderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateOrganizationEmbeddingProvider(ctx, request.(UpdateOrganizationEmbeddingProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOrganizationEmbeddingProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOrganizationEmbeddingProviderResponseObject); ok {
+		if err := validResponse.VisitUpdateOrganizationEmbeddingProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ValidateOrganizationEmbeddingProvider operation middleware
+func (sh *strictHandler) ValidateOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request ValidateOrganizationEmbeddingProviderRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body ValidateOrganizationEmbeddingProviderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ValidateOrganizationEmbeddingProvider(ctx, request.(ValidateOrganizationEmbeddingProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ValidateOrganizationEmbeddingProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ValidateOrganizationEmbeddingProviderResponseObject); ok {
+		if err := validResponse.VisitValidateOrganizationEmbeddingProviderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

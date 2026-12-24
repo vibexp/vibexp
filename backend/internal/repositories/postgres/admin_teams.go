@@ -21,10 +21,8 @@ import (
 // aggregate (mc) lives in admin_team_role_counts.go — see that file for why.
 //
 // "Configured" means the team's OWN row, never instance-level fallback (epic
-// #1131 decision 11). embedding_providers.team_id is nullable (legacy rows the
-// 003 backfill could not attribute), and those rows count for no team. A model
-// provider without a team belongs to an organization and counts for no team
-// either.
+// #1131 decision 11). An embedding or model provider without a team_id is an
+// organization's and counts for no team.
 const adminTeamStatsCTE = "WITH " + adminTeamRoleCountsCTE + `,
 	pj AS (SELECT team_id, COUNT(*) AS n FROM projects GROUP BY team_id),
 	pr AS (SELECT team_id, COUNT(*) AS n FROM prompts GROUP BY team_id),

@@ -103,6 +103,8 @@ type EmbeddingProvider interface {
 // processing path can bound fan-out (#142), without the generation seam having to
 // know about chunking. Concurrency is plumbed here but not yet enforced (#144).
 type ResolvedEmbeddingProvider struct {
+	// ID identifies the stored provider, which several teams may share.
+	ID           string
 	Provider     EmbeddingProvider
 	ChunkSize    int
 	ChunkOverlap int

@@ -25,8 +25,12 @@ const completeBodyMsgRequired = "request body is required"
 
 // completeBody describes the body of one complete-replacement request.
 type completeBody struct {
-	// required are the fields the body must name, and the only ones it may.
+	// required are the fields the body must name. Besides the optional ones they
+	// are the only fields it may name.
 	required []string
+	// optional are the fields the body may leave out because leaving them out has
+	// a documented meaning of its own, such as keeping a stored secret.
+	optional []string
 	// nullable are the required fields for which null is accepted: the spec
 	// lets them be null, or null has always meant their empty value. For any
 	// other field null is not a value: the binder would zero-fill it like a
@@ -87,7 +91,7 @@ func requireCompleteBody(bodyFor completeBodyFor) func(http.Handler) http.Handle
 func completeBodyProblem(fields map[string]json.RawMessage, body completeBody) string {
 	unknown := make([]string, 0)
 	for name := range fields {
-		if !slices.Contains(body.required, name) {
+		if !slices.Contains(body.required, name) && !slices.Contains(body.optional, name) {
 			unknown = append(unknown, name)
 		}
 	}

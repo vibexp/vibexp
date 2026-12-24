@@ -256,9 +256,9 @@ code and are covered by the unit and integration tests of #1265–#1270.
 
 ## Cross-team settings copy (`cross-team-settings-copy.journey.spec.ts`)
 
-The ship gate for epic #827: one owner, two teams, and each of the three copy
-surfaces driven through its settings-page dialog — a model provider, an
-embedding provider, and the custom artifact types.
+The ship gate for epic #827: one owner, two teams, and both copy surfaces
+driven through their settings-page dialogs — a model provider and the custom
+artifact types.
 
 Two of its assertions are the reason this is an e2e at all:
 
@@ -272,12 +272,10 @@ Two of its assertions are the reason this is an e2e at all:
   payload carrying `has_api_key`; without that a run recording nothing would
   pass just as happily.
 - **The audit trail records the copy**, with the actor and the source team, which
-  spans three services, a migration and a page.
+  spans several services, a migration and a page.
 
 It is deterministic without controlling time: the destination team starts empty,
-so the embedding copy's server-side activation verdict is necessarily
-`becomes_active`, and its warning dialog is asserted rather than probed for. The
-type-slug collision is seeded before the copy rather than discovered.
+and the type-slug collision is seeded before the copy rather than discovered.
 
 Names that a locator matches on are scoped per **attempt**, not per file:
 `describe.serial` re-runs `beforeAll` on a retry, and a file-scoped team name

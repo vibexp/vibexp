@@ -46,6 +46,7 @@ packages:
       OrganizationTypeServiceInterface:
       TeamOverrideChecker:
       OrganizationModelProviderServiceInterface:
+      OrganizationEmbeddingProviderServiceInterface:
       AuthServiceInterface:
       BlueprintServiceInterface:
       CardFetcher:

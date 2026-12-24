@@ -13,6 +13,7 @@ import (
 
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/repositories/mocks"
 )
 
@@ -21,18 +22,25 @@ import (
 // authenticated team member could probe the host's internal network and read a
 // precise success/failure oracle out of the response.
 
-// prodEmbeddingService builds an embedding provider service with a
-// PRODUCTION-shaped config, so ssrfGuardForConfig hands it the fail-closed
-// policy. Using localDevProviderConfig() here would prove nothing.
-func prodEmbeddingService(t *testing.T) *EmbeddingProviderService {
+// embeddingTestService builds the service behind the embedding connection test,
+// with no provider stored, so ssrfGuardForConfig(cfg) is what decides.
+func embeddingTestService(t *testing.T, cfg *config.Config) *OrganizationEmbeddingProviderService {
 	t.Helper()
 	enc, err := NewEncryptionService(testEncryptionKey)
 	require.NoError(t, err)
-	return NewEmbeddingProviderService(
-		mocks.NewMockEmbeddingProviderRepository(t), enc,
-		&config.Config{Frontend: config.FrontendConfig{BaseURL: "https://app.example.com"}},
-		permissiveProviderAuthz{}, nil, nil,
-	)
+	repo := mocks.NewMockEmbeddingProviderRepository(t)
+	repo.EXPECT().GetForOrganization(mock.Anything, mock.Anything).
+		Return(nil, repositories.ErrEmbeddingProviderNotFound).Maybe()
+	return NewOrganizationEmbeddingProviderService(repo, enc, cfg, permissiveOrganizationAuthz{}, nil)
+}
+
+// prodEmbeddingService uses a PRODUCTION-shaped config, so ssrfGuardForConfig
+// hands it the fail-closed policy. Using localDevProviderConfig() here would
+// prove nothing.
+func prodEmbeddingService(t *testing.T) *OrganizationEmbeddingProviderService {
+	t.Helper()
+	return embeddingTestService(t,
+		&config.Config{Frontend: config.FrontendConfig{BaseURL: "https://app.example.com"}})
 }
 
 func prodModelService(t *testing.T) *ModelProviderService {
@@ -70,8 +78,8 @@ func TestValidateEmbeddingProvider_RejectsInternalDestinations(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := prodEmbeddingService(t)
 
-			resp, err := svc.ValidateEmbeddingProvider(
-				context.Background(), testProviderTeamID, testProviderUserID,
+			resp, err := svc.Validate(
+				context.Background(), testProviderUserID, testOrganizationID,
 				models.ValidateEmbeddingProviderRequest{
 					ProviderType: ProviderTypeOpenAICompatible,
 					BaseURL:      tt.baseURL,
@@ -118,8 +126,8 @@ func TestValidateProvider_NoOracleInErrorDetails(t *testing.T) {
 
 	t.Run("embedding", func(t *testing.T) {
 		svc := prodEmbeddingService(t)
-		resp, err := svc.ValidateEmbeddingProvider(
-			context.Background(), testProviderTeamID, testProviderUserID,
+		resp, err := svc.Validate(
+			context.Background(), testProviderUserID, testOrganizationID,
 			models.ValidateEmbeddingProviderRequest{
 				ProviderType: ProviderTypeOpenAICompatible,
 				BaseURL:      unreachable,
@@ -174,15 +182,10 @@ func TestValidateProvider_LocalDevelopmentStillPermitsLoopback(t *testing.T) {
 	server := httptest.NewServer(embeddingHandlerReturningDimension(t, EmbeddingVectorDimensions))
 	defer server.Close()
 
-	enc, err := NewEncryptionService(testEncryptionKey)
-	require.NoError(t, err)
-	svc := NewEmbeddingProviderService(
-		mocks.NewMockEmbeddingProviderRepository(t), enc,
-		localDevProviderConfig(), permissiveProviderAuthz{}, nil, nil,
-	)
+	svc := embeddingTestService(t, localDevProviderConfig())
 
-	resp, err := svc.ValidateEmbeddingProvider(
-		context.Background(), testProviderTeamID, testProviderUserID,
+	resp, err := svc.Validate(
+		context.Background(), testProviderUserID, testOrganizationID,
 		models.ValidateEmbeddingProviderRequest{
 			ProviderType: ProviderTypeOpenAICompatible,
 			BaseURL:      server.URL,
@@ -209,14 +212,10 @@ func TestValidateProvider_OperatorAllowlistPermitsDeclaredRange(t *testing.T) {
 			OutboundAllowedCIDRs: config.EnvStringSlice{"127.0.0.0/8"},
 		},
 	}
-	enc, err := NewEncryptionService(testEncryptionKey)
-	require.NoError(t, err)
-	svc := NewEmbeddingProviderService(
-		mocks.NewMockEmbeddingProviderRepository(t), enc, cfg, permissiveProviderAuthz{}, nil, nil,
-	)
+	svc := embeddingTestService(t, cfg)
 
-	resp, err := svc.ValidateEmbeddingProvider(
-		context.Background(), testProviderTeamID, testProviderUserID,
+	resp, err := svc.Validate(
+		context.Background(), testProviderUserID, testOrganizationID,
 		models.ValidateEmbeddingProviderRequest{
 			ProviderType: ProviderTypeOpenAICompatible,
 			BaseURL:      server.URL,
@@ -264,7 +263,7 @@ func TestResolveActiveProvider_OperatorAllowlistReachesRuntimeClient(t *testing.
 				OutboundAllowedCIDRs: config.EnvStringSlice{"127.0.0.0/8"},
 			},
 		},
-		permissiveProviderAuthz{}, nil, nil,
+		permissiveProviderAuthz{}, nil,
 	)
 
 	resolved, err := svc.ResolveActiveProvider(context.Background(), testProviderTeamID)
@@ -288,16 +287,12 @@ func TestValidateProvider_OperatorAllowlistIsNarrow(t *testing.T) {
 			OutboundAllowedCIDRs: config.EnvStringSlice{"10.42.0.0/24"},
 		},
 	}
-	enc, err := NewEncryptionService(testEncryptionKey)
-	require.NoError(t, err)
-	svc := NewEmbeddingProviderService(
-		mocks.NewMockEmbeddingProviderRepository(t), enc, cfg, permissiveProviderAuthz{}, nil, nil,
-	)
+	svc := embeddingTestService(t, cfg)
 
 	for _, tt := range blockedDestinations {
 		t.Run(tt.name, func(t *testing.T) {
-			resp, err := svc.ValidateEmbeddingProvider(
-				context.Background(), testProviderTeamID, testProviderUserID,
+			resp, err := svc.Validate(
+				context.Background(), testProviderUserID, testOrganizationID,
 				models.ValidateEmbeddingProviderRequest{
 					ProviderType: ProviderTypeOpenAICompatible,
 					BaseURL:      tt.baseURL,

@@ -13,11 +13,14 @@ api-v1-embedding-providers:
         format: uuid
   post:
     summary: Create embedding provider
+    deprecated: true
     description: |
-      Creates a new embedding provider configuration for the authenticated user.
-      The `api_key` supplied in the request is encrypted at rest and is never
-      returned by the API — responses expose only a `has_api_key` boolean.
-      Returns 200 (not 201) on success.
+      **Deprecated** — embedding providers belong to the organization. This
+      operation always answers `403` with the code
+      `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
+      problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
+      the team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a
+      later release.
     operationId: createEmbeddingProvider
     security:
       - ApiKeyAuth: []
@@ -49,7 +52,9 @@ api-v1-embedding-providers:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          The organization owns the embedding provider
+          (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage
+          the team's provider settings (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -157,10 +162,14 @@ api-v1-embedding-providers-id:
 
   put:
     summary: Update embedding provider
+    deprecated: true
     description: |
-      Updates an existing embedding provider. All fields are optional; only
-      provided fields are changed. A supplied `api_key` replaces the stored
-      (encrypted) key and is never echoed back in the response.
+      **Deprecated** — embedding providers belong to the organization. This
+      operation always answers `403` with the code
+      `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
+      problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
+      the team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a
+      later release.
     operationId: updateEmbeddingProvider
     security:
       - ApiKeyAuth: []
@@ -199,7 +208,9 @@ api-v1-embedding-providers-id:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          The organization owns the embedding provider
+          (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage
+          the team's provider settings (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -221,10 +232,14 @@ api-v1-embedding-providers-id:
 
   delete:
     summary: Delete embedding provider
+    deprecated: true
     description: |
-      Deletes an embedding provider owned by the authenticated user. Deleting
-      the user's last remaining provider is blocked with a 400
-      `PROVIDER_LAST_DELETE_BLOCKED` error.
+      **Deprecated** — embedding providers belong to the organization. This
+      operation always answers `403` with the code
+      `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
+      problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
+      the team's settings. Use `deleteOrganizationEmbeddingProvider` instead. This operation will be removed in a
+      later release.
     operationId: deleteEmbeddingProvider
     security:
       - ApiKeyAuth: []
@@ -253,7 +268,9 @@ api-v1-embedding-providers-id:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          The organization owns the embedding provider
+          (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage
+          the team's provider settings (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -291,9 +308,9 @@ api-v1-embedding-providers-id-reprocess:
       is the sanctioned replacement for the removed back-office backfill
       endpoint.
 
-      The provider `{id}` is validated and authorized, but the work is
-      team-scoped: an embedding provider is per-team, so reprocess enqueues the
-      team's entity set (generated via the team's active provider). It returns
+      `{id}` must be one of the team's own legacy providers, but the work is
+      team-scoped: reprocess enqueues the team's entity set, generated via the
+      provider the team embeds with. It returns
       202 immediately and runs in the background; generation is idempotent
       (delete-then-insert per entity) and a per-team in-flight guard makes
       repeat calls safe (no double fan-out).
@@ -354,11 +371,14 @@ api-v1-embedding-providers-validate:
         format: uuid
   post:
     summary: Validate embedding provider configuration
+    deprecated: true
     description: |
-      Validates an embedding provider configuration (connectivity/credentials)
-      without persisting anything. Validation outcome — including an invalid
-      configuration — is reported in the 200 response body (`is_valid`,
-      `message`, `details`); 500 is returned only for internal service errors.
+      **Deprecated** — embedding providers belong to the organization. This
+      operation always answers `403` with the code
+      `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
+      problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
+      the team's settings. Use `validateOrganizationEmbeddingProvider` instead. This operation will be removed in a
+      later release.
     operationId: validateEmbeddingProvider
     security:
       - ApiKeyAuth: []
@@ -390,7 +410,9 @@ api-v1-embedding-providers-validate:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          The organization owns the embedding provider
+          (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage
+          the team's provider settings (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -415,11 +437,14 @@ api-v1-settings-embedding-providers:
         format: uuid
   post:
     summary: Create embedding provider
+    deprecated: true
     description: |
-      Creates a new embedding provider configuration for the authenticated user.
-      The `api_key` supplied in the request is encrypted at rest and is never
-      returned by the API — responses expose only a `has_api_key` boolean.
-      Returns 200 (not 201) on success.
+      **Deprecated** — embedding providers belong to the organization. This
+      operation always answers `403` with the code
+      `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
+      problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
+      the team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a
+      later release.
     operationId: createEmbeddingProviderSettings
     security:
       - ApiKeyAuth: []
@@ -451,7 +476,9 @@ api-v1-settings-embedding-providers:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          The organization owns the embedding provider
+          (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage
+          the team's provider settings (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -556,10 +583,14 @@ api-v1-settings-embedding-providers-id:
       - Embedding Providers
   put:
     summary: Update embedding provider
+    deprecated: true
     description: |
-      Updates an existing embedding provider. All fields are optional; only
-      provided fields are changed. A supplied `api_key` replaces the stored
-      (encrypted) key and is never echoed back in the response.
+      **Deprecated** — embedding providers belong to the organization. This
+      operation always answers `403` with the code
+      `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
+      problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
+      the team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a
+      later release.
     operationId: updateEmbeddingProviderSettings
     security:
       - ApiKeyAuth: []
@@ -598,7 +629,9 @@ api-v1-settings-embedding-providers-id:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          The organization owns the embedding provider
+          (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage
+          the team's provider settings (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -619,10 +652,14 @@ api-v1-settings-embedding-providers-id:
       - Embedding Providers
   delete:
     summary: Delete embedding provider
+    deprecated: true
     description: |
-      Deletes an embedding provider owned by the authenticated user. Deleting
-      the user's last remaining provider is blocked with a 400
-      `PROVIDER_LAST_DELETE_BLOCKED` error.
+      **Deprecated** — embedding providers belong to the organization. This
+      operation always answers `403` with the code
+      `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
+      problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
+      the team's settings. Use `deleteOrganizationEmbeddingProvider` instead. This operation will be removed in a
+      later release.
     operationId: deleteEmbeddingProviderSettings
     security:
       - ApiKeyAuth: []
@@ -651,7 +688,9 @@ api-v1-settings-embedding-providers-id:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          The organization owns the embedding provider
+          (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage
+          the team's provider settings (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -688,9 +727,9 @@ api-v1-settings-embedding-providers-id-reprocess:
       is the sanctioned replacement for the removed back-office backfill
       endpoint.
 
-      The provider `{id}` is validated and authorized, but the work is
-      team-scoped: an embedding provider is per-team, so reprocess enqueues the
-      team's entity set (generated via the team's active provider). It returns
+      `{id}` must be one of the team's own legacy providers, but the work is
+      team-scoped: reprocess enqueues the team's entity set, generated via the
+      provider the team embeds with. It returns
       202 immediately and runs in the background; generation is idempotent
       (delete-then-insert per entity) and a per-team in-flight guard makes
       repeat calls safe (no double fan-out).
@@ -750,11 +789,14 @@ api-v1-settings-embedding-providers-validate:
         format: uuid
   post:
     summary: Validate embedding provider configuration
+    deprecated: true
     description: |
-      Validates an embedding provider configuration (connectivity/credentials)
-      without persisting anything. Validation outcome — including an invalid
-      configuration — is reported in the 200 response body (`is_valid`,
-      `message`, `details`); 500 is returned only for internal service errors.
+      **Deprecated** — embedding providers belong to the organization. This
+      operation always answers `403` with the code
+      `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
+      problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
+      the team's settings. Use `validateOrganizationEmbeddingProvider` instead. This operation will be removed in a
+      later release.
     operationId: validateEmbeddingProviderSettings
     security:
       - ApiKeyAuth: []
@@ -786,7 +828,9 @@ api-v1-settings-embedding-providers-validate:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          The organization owns the embedding provider
+          (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage
+          the team's provider settings (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -812,7 +856,8 @@ api-v1-embedding-providers-coverage:
     summary: Get embedding coverage
     description: |
       Returns derived, team-scoped embedding coverage per entity type under the
-      team's active provider model: how many entities exist (`total`), how many
+      active provider model (the team's own legacy provider, otherwise its
+      organization's once the team has been switched to it): how many entities exist (`total`), how many
       have an embedding (`embedded`), how many are still pending, and the
       embedded percentage. Counts are computed from existing rows — there is no
       per-entity state. When the team has no active provider, the response
@@ -856,7 +901,8 @@ api-v1-settings-embedding-providers-coverage:
     summary: Get embedding coverage
     description: |
       Returns derived, team-scoped embedding coverage per entity type under the
-      team's active provider model: how many entities exist (`total`), how many
+      active provider model (the team's own legacy provider, otherwise its
+      organization's once the team has been switched to it): how many entities exist (`total`), how many
       have an embedding (`embedded`), how many are still pending, and the
       embedded percentage. Counts are computed from existing rows — there is no
       per-entity state. When the team has no active provider, the response
@@ -901,8 +947,8 @@ api-v1-settings-embedding-providers-embeddings:
       Permanently deletes every stored embedding for the team (a destructive
       truncate), returning how many rows were removed. Unlike reprocess, this
       does not regenerate anything: the team's content stays unembedded — and
-      semantic search returns nothing for it — until a provider reprocess or an
-      identity-changing provider update re-embeds the team. It is team-scoped:
+      semantic search returns nothing for it — until a reprocess embeds it again
+      or it is next saved. It is team-scoped:
       only the authenticated team's embeddings are affected. Exposed on the
       settings route only (the destructive maintenance action lives in the
       embedding settings UI).
@@ -941,34 +987,14 @@ api-v1-settings-embedding-providers-embeddings:
 api-v1-settings-embedding-providers-copy:
   post:
     summary: Copy an embedding provider from another team
+    deprecated: true
     description: |
-      Copies one embedding provider out of another team into this one (#831,
-      epic #827). The destination is `{team_id}`; the source is named in the
-      body.
-
-      The stored API key moves as CIPHERTEXT: the source row's encrypted key is
-      written straight to the new row and is never decrypted, never held in
-      plaintext, and never appears in a request or response body. That is the
-      reason this is a server-side operation at all — keys are write-only over
-      the API, so a client copying a provider by hand cannot bring one with it.
-
-      Authorization requires permission to manage provider settings in BOTH
-      teams. The destination is evaluated first and either denial answers the
-      same 403, so the response never reveals whether the source team exists.
-
-      The copy is always written `is_default: false`, and its chunk sizing,
-      concurrency, request batch size and timeout, and instruction prefixes
-      carry over from the source unless overridden. It can nonetheless become
-      the team's ACTIVE provider: the active provider is "the default-flagged
-      one, else the most recently updated one", so a non-default copy takes
-      over whenever the destination has no default set. That verdict — and
-      the model it displaces, with the number of resources still embedded
-      under it — is reported in
-      `activation`, because nothing else in the system reports it: mixing
-      embedding models produces no error, only worse search results.
-
-      Note the `version` caveat on `EmbeddingProvider`: like the create
-      response, this one reports 0 for a row that persists at 1.
+      **Deprecated** — embedding providers belong to the organization. This
+      operation always answers `403` with the code
+      `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
+      problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
+      the team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a
+      later release.
     operationId: copyEmbeddingProviderFromTeam
     security:
       - ApiKeyAuth: []
@@ -1012,10 +1038,9 @@ api-v1-settings-embedding-providers-copy:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Caller cannot manage provider settings in the destination team or in
-          the source team (`FORBIDDEN`). The two are deliberately
-          indistinguishable, so the response never reveals whether the source
-          team exists.
+          The organization owns the embedding provider
+          (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage
+          the team's provider settings (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:

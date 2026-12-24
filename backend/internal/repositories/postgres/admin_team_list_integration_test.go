@@ -51,8 +51,7 @@ func insertAdminTeamListTeam(t *testing.T, token, label, ownerID string, created
 //	       installation but no App of its own (exercises the OR branch).
 //	empty: no members, no resources, nothing configured.
 //
-// plus a legacy embedding_providers row with team_id NULL, which must count for
-// no team.
+// plus the organization's embedding provider, which must count for no team.
 func seedAdminTeamListFixture(t *testing.T) adminTeamListFixture {
 	t.Helper()
 	f := adminTeamListFixture{token: "atl" + uuid.New().String()[:8]}
@@ -125,7 +124,7 @@ func seedAdminTeamListConfiguration(t *testing.T, heavy, light, hOwner string) {
 		"VALUES ($1, $2, $3, 'openai', 'text-embedding-3-small')"
 	adminListExec(t, embedding, hOwner, heavy, "e1")
 	adminListExec(t, embedding, hOwner, heavy, "e2")
-	adminListExec(t, embedding, hOwner, nil, "legacy-"+uuid.New().String()[:8])
+	seedOrganizationEmbeddingProvider(t, defaultOrganizationID(t))
 
 	model := "INSERT INTO model_providers (team_id, name, provider_type, model) VALUES ($1, $2, 'openai', 'gpt')"
 	adminListExec(t, model, heavy, "m1")
@@ -186,8 +185,8 @@ func adminTeamIDs(teams []models.AdminTeamListItem) []string {
 func boolp(v bool) *bool { return &v }
 
 // TestAdminTeamList_CountsAndConfiguration pins every aggregate and flag against
-// the seeded fixture: multi-row sources do not fan out, the NULL-team legacy
-// embedding provider counts for nobody, a disabled AI-summary row and a
+// the seeded fixture: multi-row sources do not fan out, the
+// organization's embedding provider counts for no team, a disabled AI-summary row and a
 // settings-only freshness setup read as not configured, and a team with no
 // member rows reports zero owners.
 func TestAdminTeamList_CountsAndConfiguration(t *testing.T) {

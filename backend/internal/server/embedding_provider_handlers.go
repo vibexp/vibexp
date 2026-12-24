@@ -20,21 +20,18 @@ import (
 // embed request.
 const maxEmbeddingPrefixLen = 256
 
-// Response and log messages shared across the embedding provider handlers.
-const ()
-
 // appendRequestLimitErrors appends a range validation error for a batch_size or
 // request_timeout_seconds outside the bounds the spec, the validate tags and the
 // DB CHECKs share (#1665). A nil pointer (field omitted) is skipped. Shared by
-// the create, update, copy and validate-probe handlers so all four agree, and so
-// an out-of-range value answers a 400 naming the field rather than a 500 from the
-// CHECK constraint.
+// the save and connection-test handlers so both agree, and so an out-of-range
+// value answers a 400 naming the field rather than a 500 from the CHECK
+// constraint.
 func appendRequestLimitErrors(
 	ve []errors.ValidationError, batchSize, requestTimeoutSeconds *int,
 ) []errors.ValidationError {
-	ve = appendIntRangeError(ve, "batch_size", batchSize,
+	ve = appendIntRangeError(ve, fieldProviderBatchSize, batchSize,
 		models.EmbeddingBatchSizeMin, models.EmbeddingBatchSizeMax)
-	return appendIntRangeError(ve, "request_timeout_seconds", requestTimeoutSeconds,
+	return appendIntRangeError(ve, fieldProviderRequestTimeout, requestTimeoutSeconds,
 		models.EmbeddingRequestTimeoutSecondsMin, models.EmbeddingRequestTimeoutSecondsMax)
 }
 
@@ -54,74 +51,30 @@ func appendIntRangeError(
 
 // appendPrefixLengthErrors appends a max-length validation error for each
 // instruction prefix that exceeds maxEmbeddingPrefixLen. A nil pointer (field
-// omitted) is skipped. Shared by the create and update handlers so both enforce
-// the same cap. Length is counted in characters (runes), matching the OpenAPI
+// omitted) is skipped. Length is counted in characters (runes), matching the OpenAPI
 // maxLength and the frontend validation — not bytes — so a multi-byte prefix is
 // accepted up to the same documented limit.
 func appendPrefixLengthErrors(
 	ve []errors.ValidationError, queryPrefix, documentPrefix *string,
 ) []errors.ValidationError {
 	if queryPrefix != nil && utf8.RuneCountInString(*queryPrefix) > maxEmbeddingPrefixLen {
-		ve = append(ve, errors.NewMaxLengthError("query_prefix", maxEmbeddingPrefixLen))
+		ve = append(ve, errors.NewMaxLengthError(fieldProviderQueryPrefix, maxEmbeddingPrefixLen))
 	}
 	if documentPrefix != nil && utf8.RuneCountInString(*documentPrefix) > maxEmbeddingPrefixLen {
-		ve = append(ve, errors.NewMaxLengthError("document_prefix", maxEmbeddingPrefixLen))
+		ve = append(ve, errors.NewMaxLengthError(fieldProviderDocumentPrefix, maxEmbeddingPrefixLen))
 	}
 	return ve
 }
 
-// reembedTeamIfProviderIdentityChanged wipes and re-generates a team's embeddings
-// when an update changed the provider's embedding identity (model, provider type,
-// base URL, or document_prefix). Vectors produced by a different model — or with a
-// different document instruction prefix — are not comparable to new queries, so
-// the old ones are deleted and the team's entities are re-embedded in the
-// background (the update response must not block on a large regeneration). A
-// name/default/key/query_prefix-only edit leaves the stored vectors valid and is a
-// no-op (query_prefix affects only the query side, never stored documents).
-func (s *Server) reembedTeamIfProviderIdentityChanged(
-	teamID string, old *models.EmbeddingProviderResponse, updated *models.EmbeddingProvider,
-) {
-	if old == nil || updated == nil {
-		return
-	}
-	derefStr := func(p *string) string {
-		if p == nil {
-			return ""
-		}
-		return *p
-	}
-	if old.Model == updated.Model &&
-		old.ProviderType == updated.ProviderType &&
-		derefStr(old.BaseURL) == derefStr(updated.BaseURL) &&
-		derefStr(old.DocumentPrefix) == derefStr(updated.DocumentPrefix) {
-		return
-	}
-
-	// The identity changed, so the old vectors were produced by a different model
-	// and are not comparable to new queries: wipe them and regenerate the team.
-	s.enqueueTeamReembed(teamID, true)
-}
-
-// enqueueTeamReembed regenerates a team's embeddings in the background through the
-// concurrency-bounded embedding path (#142): EmbeddingBackfillService republishes
-// each entity's `.created` event, which the inline, per-provider-bounded
-// EmbeddingWorker consumes, so a large regeneration never fans out unbounded onto
-// the event bus. It is the single enqueue seam behind provider create, an identity
-// change on update, and the reprocess action.
+// enqueueTeamReembed generates the embeddings a team is missing, in the
+// background and through the concurrency-bounded embedding path (#142):
+// EmbeddingBackfillService republishes each entity's `.created` event, which the
+// inline, per-provider-bounded EmbeddingWorker consumes, so a large regeneration
+// never fans out unbounded onto the event bus.
 //
-// When wipe is true the team's existing vectors are deleted first — used when a
-// provider change makes the old vectors incomparable to new queries; otherwise
-// only entities still missing an embedding are (re)generated. A per-team in-flight
-// guard drops overlapping calls so a rapid provider change or a repeated reprocess
+// A per-team in-flight guard drops overlapping calls, so a repeated reprocess
 // click never stacks duplicate bursts for the same team.
-//
-// It reports whether THIS call actually started a regeneration. Two things make
-// that different from "was asked to": the in-flight guard drops a duplicate, and
-// a failed wipe abandons the run rather than regenerating on top of stale
-// vectors. Callers that merely fire-and-forget ignore the result; the cross-team
-// copy (#831) reports it on the wire, and reporting a wipe that never happened
-// would be worse than not reporting one at all.
-func (s *Server) enqueueTeamReembed(teamID string, wipe bool) bool {
+func (s *Server) enqueueTeamReembed(teamID string) {
 	logger := s.logger.With(
 		"service", serverLogServiceName,
 		"component", "embedding-reembed",
@@ -130,28 +83,14 @@ func (s *Server) enqueueTeamReembed(teamID string, wipe bool) bool {
 
 	if _, inFlight := s.reembedInFlight.LoadOrStore(teamID, struct{}{}); inFlight {
 		logger.Info("Team re-embed already in flight; skipping duplicate enqueue")
-		return false
-	}
-
-	if wipe {
-		deleted, err := s.container.EmbeddingRepository().DeleteByTeam(context.Background(), teamID)
-		if err != nil {
-			s.reembedInFlight.Delete(teamID)
-			logger.With("error", fmt.Sprintf("%+v", err)).
-				Error("Failed to wipe team embeddings before re-embed")
-			return false
-		}
-		logger.With("deleted", deleted).
-			Info("Wiped team embeddings; re-embedding in background")
+		return
 	}
 
 	go func() {
 		defer s.reembedInFlight.Delete(teamID)
-		// MissingOnly mirrors the intent: after a wipe every entity is missing, so
-		// re-embed all; otherwise (create / reprocess) only fill the gaps.
 		result, err := s.container.EmbeddingBackfillService().Backfill(
 			context.Background(),
-			services.EmbeddingBackfillRequest{All: true, TeamID: teamID, MissingOnly: !wipe},
+			services.EmbeddingBackfillRequest{All: true, TeamID: teamID, MissingOnly: true},
 		)
 		if err != nil {
 			logger.With("error", fmt.Sprintf("%+v", err)).
@@ -159,17 +98,15 @@ func (s *Server) enqueueTeamReembed(teamID string, wipe bool) bool {
 			return
 		}
 		// The 202 response carries no counters, so this log line is the only place
-		// the reprocess/create path's outcome is attributable to the team that
-		// triggered it. The counts are PUBLISHES, not embeddings written — the
-		// service logs an embedding-coverage snapshot separately (#755).
+		// the outcome is attributable to the team that triggered it. The counts are
+		// PUBLISHES, not embeddings written — the service logs an embedding-coverage
+		// snapshot separately (#755).
 		logger.With(
 			"total_seen", result.TotalSeen,
 			"total_published", result.TotalPublished,
 			"total_failed", result.TotalFailed,
 		).Info("Background team re-embed published its events (generation is async)")
 	}()
-
-	return true
 }
 
 func (s *Server) logEmbeddingProviderError(
@@ -220,11 +157,10 @@ func (s *Server) handleGetEmbeddingCoverage(w http.ResponseWriter, r *http.Reque
 // It re-drives embedding generation for the team's entities that are still missing
 // an embedding, through the concurrency-bounded path (#142), and returns 202
 // immediately — generation runs in the background and is idempotent
-// (delete-then-insert per entity). The provider {id} is validated and authorized
-// (team middleware), but the work is team-scoped: a provider is per-team, so
-// reprocess enqueues the team's entity set, generated via the team's active
-// provider. A per-team in-flight guard makes repeat calls safe (no double
-// fan-out).
+// (delete-then-insert per entity). The provider {id} must be one of the team's own
+// legacy providers, but the work is team-scoped: reprocess enqueues the team's
+// entity set, generated via the provider the team embeds with. A per-team
+// in-flight guard makes repeat calls safe (no double fan-out).
 func (s *Server) handleReprocessEmbeddingProvider(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(contextKeyUserID).(string)
 	teamID := chi.URLParam(r, "team_id")
@@ -269,7 +205,7 @@ func (s *Server) handleReprocessEmbeddingProvider(w http.ResponseWriter, r *http
 		return
 	}
 
-	s.enqueueTeamReembed(teamID, false)
+	s.enqueueTeamReembed(teamID)
 
 	writeJSON(w, http.StatusAccepted, map[string]interface{}{
 		"status":  "accepted",

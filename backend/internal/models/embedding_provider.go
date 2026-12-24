@@ -16,16 +16,20 @@ const (
 	EmbeddingRequestTimeoutSecondsMax = 300
 )
 
+// EmbeddingProvider is the provider of a team or of an organization (#1755).
+// Exactly one of TeamID and OrganizationID is set. A team's provider is legacy
+// and read-only; UserID is its creator and is empty for an organization's.
 type EmbeddingProvider struct {
-	ID           string  `json:"id" db:"id"`
-	UserID       string  `json:"user_id" db:"user_id"`
-	TeamID       *string `json:"team_id,omitempty" db:"team_id"`
-	Name         string  `json:"name" db:"name"`
-	ProviderType string  `json:"provider_type" db:"provider_type"`
-	Model        string  `json:"model" db:"model"`
-	ChunkSize    int     `json:"chunk_size" db:"chunk_size"`
-	ChunkOverlap int     `json:"chunk_overlap" db:"chunk_overlap"`
-	Concurrency  int     `json:"concurrency" db:"concurrency"`
+	ID             string  `json:"id" db:"id"`
+	UserID         string  `json:"user_id" db:"user_id"`
+	TeamID         *string `json:"team_id,omitempty" db:"team_id"`
+	OrganizationID *string `json:"organization_id,omitempty" db:"organization_id"`
+	Name           string  `json:"name" db:"name"`
+	ProviderType   string  `json:"provider_type" db:"provider_type"`
+	Model          string  `json:"model" db:"model"`
+	ChunkSize      int     `json:"chunk_size" db:"chunk_size"`
+	ChunkOverlap   int     `json:"chunk_overlap" db:"chunk_overlap"`
+	Concurrency    int     `json:"concurrency" db:"concurrency"`
 	// BatchSize is how many chunks go into one /embeddings request and
 	// RequestTimeoutSeconds bounds each such request (#1665). Lower the first and
 	// raise the second for a slow or CPU-only provider.
@@ -42,45 +46,24 @@ type EmbeddingProvider struct {
 	Version               int64     `json:"version" db:"version"`
 }
 
-type CreateEmbeddingProviderRequest struct {
-	Name         string `json:"name" validate:"required,min=1,max=255"`
-	ProviderType string `json:"provider_type" validate:"required"`
-	Model        string `json:"model" validate:"required,min=1,max=255"`
-	ChunkSize    *int   `json:"chunk_size,omitempty" validate:"omitempty,min=1"`
-	ChunkOverlap *int   `json:"chunk_overlap,omitempty" validate:"omitempty,min=0"`
-	Concurrency  *int   `json:"concurrency,omitempty" validate:"omitempty,min=1"`
-	// BatchSize / RequestTimeoutSeconds: nil (omitted) stores the default
-	// (32 chunks, 30 seconds), which is today's hardcoded behaviour.
-	BatchSize             *int `json:"batch_size,omitempty" validate:"omitempty,min=1,max=32"`
-	RequestTimeoutSeconds *int `json:"request_timeout_seconds,omitempty" validate:"omitempty,min=5,max=300"`
-	// QueryPrefix / DocumentPrefix are instruction prefixes for asymmetric
-	// embedding models, applied only to the text sent to the provider. Capped
-	// at 256 chars; nil (omitted) leaves the current value / empty default.
-	QueryPrefix    *string `json:"query_prefix,omitempty" validate:"omitempty,max=256"`
-	DocumentPrefix *string `json:"document_prefix,omitempty" validate:"omitempty,max=256"`
-	IsDefault      *bool   `json:"is_default,omitempty"`
-	BaseURL        *string `json:"base_url,omitempty" validate:"omitempty,url"`
+// SaveOrganizationEmbeddingProviderRequest is the whole of an organization's
+// embedding provider: saving replaces every field.
+type SaveOrganizationEmbeddingProviderRequest struct {
+	Name                  string
+	ProviderType          string
+	Model                 string
+	BaseURL               string
+	ChunkSize             int
+	ChunkOverlap          int
+	Concurrency           int
+	BatchSize             int
+	RequestTimeoutSeconds int
+	QueryPrefix           *string
+	DocumentPrefix        *string
+	// APIKey is nil to keep the stored key, which is allowed only while the
+	// provider type and base URL stay the same, and "" to store none.
 	// #nosec G117 - Request struct field for API key input, not a hardcoded secret
-	APIKey        *string                `json:"api_key,omitempty"`
-	Configuration map[string]interface{} `json:"configuration,omitempty"`
-}
-
-type UpdateEmbeddingProviderRequest struct {
-	Name                  *string `json:"name,omitempty" validate:"omitempty,min=1,max=255"`
-	ProviderType          *string `json:"provider_type,omitempty"`
-	Model                 *string `json:"model,omitempty" validate:"omitempty,min=1,max=255"`
-	ChunkSize             *int    `json:"chunk_size,omitempty" validate:"omitempty,min=1"`
-	ChunkOverlap          *int    `json:"chunk_overlap,omitempty" validate:"omitempty,min=0"`
-	Concurrency           *int    `json:"concurrency,omitempty" validate:"omitempty,min=1"`
-	BatchSize             *int    `json:"batch_size,omitempty" validate:"omitempty,min=1,max=32"`
-	RequestTimeoutSeconds *int    `json:"request_timeout_seconds,omitempty" validate:"omitempty,min=5,max=300"`
-	QueryPrefix           *string `json:"query_prefix,omitempty" validate:"omitempty,max=256"`
-	DocumentPrefix        *string `json:"document_prefix,omitempty" validate:"omitempty,max=256"`
-	IsDefault             *bool   `json:"is_default,omitempty"`
-	BaseURL               *string `json:"base_url,omitempty" validate:"omitempty,url"`
-	// #nosec G117 - Request struct field for API key input, not a hardcoded secret
-	APIKey        *string                `json:"api_key,omitempty"`
-	Configuration map[string]interface{} `json:"configuration,omitempty"`
+	APIKey *string
 }
 
 type EmbeddingProviderResponse struct {

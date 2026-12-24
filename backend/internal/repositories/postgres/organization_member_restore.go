@@ -161,8 +161,10 @@ func createPrivateWorkspace(
 ) (string, error) {
 	var id string
 	err := tx.QueryRowContext(ctx, `
-		INSERT INTO teams (organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, true, now(), now())
+		INSERT INTO teams (organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at,
+		                   organization_embedding_provider_id)
+		VALUES ($1, $2, $3, $4, $5, true, now(), now(),
+		        (SELECT ep.id FROM embedding_providers ep WHERE ep.organization_id = $1))
 		RETURNING id`,
 		organizationID, userID, workspace.Name, workspace.Slug, workspace.Description).Scan(&id)
 	if err != nil {

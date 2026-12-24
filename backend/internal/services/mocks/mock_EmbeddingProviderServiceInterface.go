@@ -24,234 +24,6 @@ func (_m *MockEmbeddingProviderServiceInterface) EXPECT() *MockEmbeddingProvider
 	return &MockEmbeddingProviderServiceInterface_Expecter{mock: &_m.Mock}
 }
 
-// CopyFromTeam provides a mock function with given fields: ctx, params
-func (_m *MockEmbeddingProviderServiceInterface) CopyFromTeam(ctx context.Context, params services.CopyEmbeddingProviderParams) (*services.CopyEmbeddingProviderResult, error) {
-	ret := _m.Called(ctx, params)
-
-	if len(ret) == 0 {
-		panic("no return value specified for CopyFromTeam")
-	}
-
-	var r0 *services.CopyEmbeddingProviderResult
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, services.CopyEmbeddingProviderParams) (*services.CopyEmbeddingProviderResult, error)); ok {
-		return rf(ctx, params)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, services.CopyEmbeddingProviderParams) *services.CopyEmbeddingProviderResult); ok {
-		r0 = rf(ctx, params)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*services.CopyEmbeddingProviderResult)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, services.CopyEmbeddingProviderParams) error); ok {
-		r1 = rf(ctx, params)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockEmbeddingProviderServiceInterface_CopyFromTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CopyFromTeam'
-type MockEmbeddingProviderServiceInterface_CopyFromTeam_Call struct {
-	*mock.Call
-}
-
-// CopyFromTeam is a helper method to define mock.On call
-//   - ctx context.Context
-//   - params services.CopyEmbeddingProviderParams
-func (_e *MockEmbeddingProviderServiceInterface_Expecter) CopyFromTeam(ctx interface{}, params interface{}) *MockEmbeddingProviderServiceInterface_CopyFromTeam_Call {
-	return &MockEmbeddingProviderServiceInterface_CopyFromTeam_Call{Call: _e.mock.On("CopyFromTeam", ctx, params)}
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_CopyFromTeam_Call) Run(run func(ctx context.Context, params services.CopyEmbeddingProviderParams)) *MockEmbeddingProviderServiceInterface_CopyFromTeam_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(services.CopyEmbeddingProviderParams))
-	})
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_CopyFromTeam_Call) Return(_a0 *services.CopyEmbeddingProviderResult, _a1 error) *MockEmbeddingProviderServiceInterface_CopyFromTeam_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_CopyFromTeam_Call) RunAndReturn(run func(context.Context, services.CopyEmbeddingProviderParams) (*services.CopyEmbeddingProviderResult, error)) *MockEmbeddingProviderServiceInterface_CopyFromTeam_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// CreateEmbeddingProvider provides a mock function with given fields: ctx, teamID, userID, req
-func (_m *MockEmbeddingProviderServiceInterface) CreateEmbeddingProvider(ctx context.Context, teamID string, userID string, req models.CreateEmbeddingProviderRequest) (*models.EmbeddingProvider, error) {
-	ret := _m.Called(ctx, teamID, userID, req)
-
-	if len(ret) == 0 {
-		panic("no return value specified for CreateEmbeddingProvider")
-	}
-
-	var r0 *models.EmbeddingProvider
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, models.CreateEmbeddingProviderRequest) (*models.EmbeddingProvider, error)); ok {
-		return rf(ctx, teamID, userID, req)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, models.CreateEmbeddingProviderRequest) *models.EmbeddingProvider); ok {
-		r0 = rf(ctx, teamID, userID, req)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*models.EmbeddingProvider)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, models.CreateEmbeddingProviderRequest) error); ok {
-		r1 = rf(ctx, teamID, userID, req)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockEmbeddingProviderServiceInterface_CreateEmbeddingProvider_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateEmbeddingProvider'
-type MockEmbeddingProviderServiceInterface_CreateEmbeddingProvider_Call struct {
-	*mock.Call
-}
-
-// CreateEmbeddingProvider is a helper method to define mock.On call
-//   - ctx context.Context
-//   - teamID string
-//   - userID string
-//   - req models.CreateEmbeddingProviderRequest
-func (_e *MockEmbeddingProviderServiceInterface_Expecter) CreateEmbeddingProvider(ctx interface{}, teamID interface{}, userID interface{}, req interface{}) *MockEmbeddingProviderServiceInterface_CreateEmbeddingProvider_Call {
-	return &MockEmbeddingProviderServiceInterface_CreateEmbeddingProvider_Call{Call: _e.mock.On("CreateEmbeddingProvider", ctx, teamID, userID, req)}
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_CreateEmbeddingProvider_Call) Run(run func(ctx context.Context, teamID string, userID string, req models.CreateEmbeddingProviderRequest)) *MockEmbeddingProviderServiceInterface_CreateEmbeddingProvider_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(models.CreateEmbeddingProviderRequest))
-	})
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_CreateEmbeddingProvider_Call) Return(_a0 *models.EmbeddingProvider, _a1 error) *MockEmbeddingProviderServiceInterface_CreateEmbeddingProvider_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_CreateEmbeddingProvider_Call) RunAndReturn(run func(context.Context, string, string, models.CreateEmbeddingProviderRequest) (*models.EmbeddingProvider, error)) *MockEmbeddingProviderServiceInterface_CreateEmbeddingProvider_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// DeleteEmbeddingProvider provides a mock function with given fields: ctx, teamID, userID, providerID
-func (_m *MockEmbeddingProviderServiceInterface) DeleteEmbeddingProvider(ctx context.Context, teamID string, userID string, providerID string) error {
-	ret := _m.Called(ctx, teamID, userID, providerID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for DeleteEmbeddingProvider")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) error); ok {
-		r0 = rf(ctx, teamID, userID, providerID)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockEmbeddingProviderServiceInterface_DeleteEmbeddingProvider_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteEmbeddingProvider'
-type MockEmbeddingProviderServiceInterface_DeleteEmbeddingProvider_Call struct {
-	*mock.Call
-}
-
-// DeleteEmbeddingProvider is a helper method to define mock.On call
-//   - ctx context.Context
-//   - teamID string
-//   - userID string
-//   - providerID string
-func (_e *MockEmbeddingProviderServiceInterface_Expecter) DeleteEmbeddingProvider(ctx interface{}, teamID interface{}, userID interface{}, providerID interface{}) *MockEmbeddingProviderServiceInterface_DeleteEmbeddingProvider_Call {
-	return &MockEmbeddingProviderServiceInterface_DeleteEmbeddingProvider_Call{Call: _e.mock.On("DeleteEmbeddingProvider", ctx, teamID, userID, providerID)}
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_DeleteEmbeddingProvider_Call) Run(run func(ctx context.Context, teamID string, userID string, providerID string)) *MockEmbeddingProviderServiceInterface_DeleteEmbeddingProvider_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
-	})
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_DeleteEmbeddingProvider_Call) Return(_a0 error) *MockEmbeddingProviderServiceInterface_DeleteEmbeddingProvider_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_DeleteEmbeddingProvider_Call) RunAndReturn(run func(context.Context, string, string, string) error) *MockEmbeddingProviderServiceInterface_DeleteEmbeddingProvider_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// GetDefaultEmbeddingProvider provides a mock function with given fields: ctx, teamID
-func (_m *MockEmbeddingProviderServiceInterface) GetDefaultEmbeddingProvider(ctx context.Context, teamID string) (*models.EmbeddingProvider, error) {
-	ret := _m.Called(ctx, teamID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetDefaultEmbeddingProvider")
-	}
-
-	var r0 *models.EmbeddingProvider
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.EmbeddingProvider, error)); ok {
-		return rf(ctx, teamID)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) *models.EmbeddingProvider); ok {
-		r0 = rf(ctx, teamID)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*models.EmbeddingProvider)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, teamID)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockEmbeddingProviderServiceInterface_GetDefaultEmbeddingProvider_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetDefaultEmbeddingProvider'
-type MockEmbeddingProviderServiceInterface_GetDefaultEmbeddingProvider_Call struct {
-	*mock.Call
-}
-
-// GetDefaultEmbeddingProvider is a helper method to define mock.On call
-//   - ctx context.Context
-//   - teamID string
-func (_e *MockEmbeddingProviderServiceInterface_Expecter) GetDefaultEmbeddingProvider(ctx interface{}, teamID interface{}) *MockEmbeddingProviderServiceInterface_GetDefaultEmbeddingProvider_Call {
-	return &MockEmbeddingProviderServiceInterface_GetDefaultEmbeddingProvider_Call{Call: _e.mock.On("GetDefaultEmbeddingProvider", ctx, teamID)}
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_GetDefaultEmbeddingProvider_Call) Run(run func(ctx context.Context, teamID string)) *MockEmbeddingProviderServiceInterface_GetDefaultEmbeddingProvider_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
-	})
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_GetDefaultEmbeddingProvider_Call) Return(_a0 *models.EmbeddingProvider, _a1 error) *MockEmbeddingProviderServiceInterface_GetDefaultEmbeddingProvider_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_GetDefaultEmbeddingProvider_Call) RunAndReturn(run func(context.Context, string) (*models.EmbeddingProvider, error)) *MockEmbeddingProviderServiceInterface_GetDefaultEmbeddingProvider_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // GetEmbeddingProvider provides a mock function with given fields: ctx, teamID, providerID
 func (_m *MockEmbeddingProviderServiceInterface) GetEmbeddingProvider(ctx context.Context, teamID string, providerID string) (*models.EmbeddingProviderResponse, error) {
 	ret := _m.Called(ctx, teamID, providerID)
@@ -371,6 +143,54 @@ func (_c *MockEmbeddingProviderServiceInterface_GetEmbeddingProvidersByTeamID_Ca
 	return _c
 }
 
+// RefuseTeamWrite provides a mock function with given fields: ctx, userID, teamID
+func (_m *MockEmbeddingProviderServiceInterface) RefuseTeamWrite(ctx context.Context, userID string, teamID string) error {
+	ret := _m.Called(ctx, userID, teamID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RefuseTeamWrite")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = rf(ctx, userID, teamID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RefuseTeamWrite'
+type MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call struct {
+	*mock.Call
+}
+
+// RefuseTeamWrite is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - teamID string
+func (_e *MockEmbeddingProviderServiceInterface_Expecter) RefuseTeamWrite(ctx interface{}, userID interface{}, teamID interface{}) *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call {
+	return &MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call{Call: _e.mock.On("RefuseTeamWrite", ctx, userID, teamID)}
+}
+
+func (_c *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call) Run(run func(ctx context.Context, userID string, teamID string)) *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call) Return(_a0 error) *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call) RunAndReturn(run func(context.Context, string, string) error) *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ResolveActiveProvider provides a mock function with given fields: ctx, teamID
 func (_m *MockEmbeddingProviderServiceInterface) ResolveActiveProvider(ctx context.Context, teamID string) (*services.ResolvedEmbeddingProvider, error) {
 	ret := _m.Called(ctx, teamID)
@@ -426,129 +246,6 @@ func (_c *MockEmbeddingProviderServiceInterface_ResolveActiveProvider_Call) Retu
 }
 
 func (_c *MockEmbeddingProviderServiceInterface_ResolveActiveProvider_Call) RunAndReturn(run func(context.Context, string) (*services.ResolvedEmbeddingProvider, error)) *MockEmbeddingProviderServiceInterface_ResolveActiveProvider_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// UpdateEmbeddingProvider provides a mock function with given fields: ctx, teamID, userID, providerID, req
-func (_m *MockEmbeddingProviderServiceInterface) UpdateEmbeddingProvider(ctx context.Context, teamID string, userID string, providerID string, req models.UpdateEmbeddingProviderRequest) (*models.EmbeddingProvider, error) {
-	ret := _m.Called(ctx, teamID, userID, providerID, req)
-
-	if len(ret) == 0 {
-		panic("no return value specified for UpdateEmbeddingProvider")
-	}
-
-	var r0 *models.EmbeddingProvider
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, models.UpdateEmbeddingProviderRequest) (*models.EmbeddingProvider, error)); ok {
-		return rf(ctx, teamID, userID, providerID, req)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, models.UpdateEmbeddingProviderRequest) *models.EmbeddingProvider); ok {
-		r0 = rf(ctx, teamID, userID, providerID, req)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*models.EmbeddingProvider)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, string, models.UpdateEmbeddingProviderRequest) error); ok {
-		r1 = rf(ctx, teamID, userID, providerID, req)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockEmbeddingProviderServiceInterface_UpdateEmbeddingProvider_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateEmbeddingProvider'
-type MockEmbeddingProviderServiceInterface_UpdateEmbeddingProvider_Call struct {
-	*mock.Call
-}
-
-// UpdateEmbeddingProvider is a helper method to define mock.On call
-//   - ctx context.Context
-//   - teamID string
-//   - userID string
-//   - providerID string
-//   - req models.UpdateEmbeddingProviderRequest
-func (_e *MockEmbeddingProviderServiceInterface_Expecter) UpdateEmbeddingProvider(ctx interface{}, teamID interface{}, userID interface{}, providerID interface{}, req interface{}) *MockEmbeddingProviderServiceInterface_UpdateEmbeddingProvider_Call {
-	return &MockEmbeddingProviderServiceInterface_UpdateEmbeddingProvider_Call{Call: _e.mock.On("UpdateEmbeddingProvider", ctx, teamID, userID, providerID, req)}
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_UpdateEmbeddingProvider_Call) Run(run func(ctx context.Context, teamID string, userID string, providerID string, req models.UpdateEmbeddingProviderRequest)) *MockEmbeddingProviderServiceInterface_UpdateEmbeddingProvider_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].(models.UpdateEmbeddingProviderRequest))
-	})
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_UpdateEmbeddingProvider_Call) Return(_a0 *models.EmbeddingProvider, _a1 error) *MockEmbeddingProviderServiceInterface_UpdateEmbeddingProvider_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_UpdateEmbeddingProvider_Call) RunAndReturn(run func(context.Context, string, string, string, models.UpdateEmbeddingProviderRequest) (*models.EmbeddingProvider, error)) *MockEmbeddingProviderServiceInterface_UpdateEmbeddingProvider_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// ValidateEmbeddingProvider provides a mock function with given fields: ctx, teamID, userID, req
-func (_m *MockEmbeddingProviderServiceInterface) ValidateEmbeddingProvider(ctx context.Context, teamID string, userID string, req models.ValidateEmbeddingProviderRequest) (*models.ValidateEmbeddingProviderResponse, error) {
-	ret := _m.Called(ctx, teamID, userID, req)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ValidateEmbeddingProvider")
-	}
-
-	var r0 *models.ValidateEmbeddingProviderResponse
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, models.ValidateEmbeddingProviderRequest) (*models.ValidateEmbeddingProviderResponse, error)); ok {
-		return rf(ctx, teamID, userID, req)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, models.ValidateEmbeddingProviderRequest) *models.ValidateEmbeddingProviderResponse); ok {
-		r0 = rf(ctx, teamID, userID, req)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*models.ValidateEmbeddingProviderResponse)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, models.ValidateEmbeddingProviderRequest) error); ok {
-		r1 = rf(ctx, teamID, userID, req)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockEmbeddingProviderServiceInterface_ValidateEmbeddingProvider_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ValidateEmbeddingProvider'
-type MockEmbeddingProviderServiceInterface_ValidateEmbeddingProvider_Call struct {
-	*mock.Call
-}
-
-// ValidateEmbeddingProvider is a helper method to define mock.On call
-//   - ctx context.Context
-//   - teamID string
-//   - userID string
-//   - req models.ValidateEmbeddingProviderRequest
-func (_e *MockEmbeddingProviderServiceInterface_Expecter) ValidateEmbeddingProvider(ctx interface{}, teamID interface{}, userID interface{}, req interface{}) *MockEmbeddingProviderServiceInterface_ValidateEmbeddingProvider_Call {
-	return &MockEmbeddingProviderServiceInterface_ValidateEmbeddingProvider_Call{Call: _e.mock.On("ValidateEmbeddingProvider", ctx, teamID, userID, req)}
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_ValidateEmbeddingProvider_Call) Run(run func(ctx context.Context, teamID string, userID string, req models.ValidateEmbeddingProviderRequest)) *MockEmbeddingProviderServiceInterface_ValidateEmbeddingProvider_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(models.ValidateEmbeddingProviderRequest))
-	})
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_ValidateEmbeddingProvider_Call) Return(_a0 *models.ValidateEmbeddingProviderResponse, _a1 error) *MockEmbeddingProviderServiceInterface_ValidateEmbeddingProvider_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_ValidateEmbeddingProvider_Call) RunAndReturn(run func(context.Context, string, string, models.ValidateEmbeddingProviderRequest) (*models.ValidateEmbeddingProviderResponse, error)) *MockEmbeddingProviderServiceInterface_ValidateEmbeddingProvider_Call {
 	_c.Call.Return(run)
 	return _c
 }

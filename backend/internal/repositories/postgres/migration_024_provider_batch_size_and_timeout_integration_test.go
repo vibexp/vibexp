@@ -3,7 +3,6 @@
 package postgres
 
 import (
-	"context"
 	"database/sql"
 	"testing"
 
@@ -11,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/models"
-	"github.com/vibexp/vibexp/internal/repositories"
 )
 
 // Migration 024_consolidated (#1665; originally migration 027) adds
@@ -86,49 +84,4 @@ func TestMigration024_ProviderBatchSizeAndTimeout(t *testing.T) {
 	assert.False(t, columnExists(t, db, "embedding_providers", "request_timeout_seconds"))
 	assert.Equal(t, 1, countRows(t, db, "SELECT count(*) FROM embedding_providers WHERE id = $1", existing),
 		"the down migration keeps the provider rows")
-}
-
-// Both settings round-trip through every repository read and write.
-func TestEmbeddingProviderRepository_BatchSettingsRoundTrip(t *testing.T) {
-	ctx := context.Background()
-	teamID := seedMigrationTeam(t, integrationDB.DB)
-	var ownerID string
-	require.NoError(t, integrationDB.QueryRow("SELECT owner_id FROM teams WHERE id = $1", teamID).Scan(&ownerID))
-	repo := NewEmbeddingProviderRepository(integrationDB)
-
-	provider := &models.EmbeddingProvider{
-		UserID: ownerID, TeamID: &teamID, Name: "slow tei", ProviderType: "openai_compatible", Model: "m",
-		ChunkSize: 1000, ChunkOverlap: 200, Concurrency: 1, BatchSize: 8, RequestTimeoutSeconds: 120,
-		IsDefault: true, Configuration: "{}",
-	}
-	require.NoError(t, repo.Create(ctx, provider))
-
-	assertSettings := func(p *models.EmbeddingProvider, batch, timeout int, read string) {
-		t.Helper()
-		assert.Equal(t, batch, p.BatchSize, read)
-		assert.Equal(t, timeout, p.RequestTimeoutSeconds, read)
-	}
-
-	got, err := repo.GetByID(ctx, teamID, provider.ID)
-	require.NoError(t, err)
-	assertSettings(got, 8, 120, "GetByID")
-
-	got.BatchSize, got.RequestTimeoutSeconds = 4, 300
-	require.NoError(t, repo.Update(ctx, got))
-
-	active, err := repo.GetActiveProvider(ctx, teamID)
-	require.NoError(t, err)
-	assertSettings(active, 4, 300, "GetActiveProvider")
-
-	def, err := repo.GetDefault(ctx, teamID)
-	require.NoError(t, err)
-	assertSettings(def, 4, 300, "GetDefault")
-
-	list, _, err := repo.List(ctx, teamID, repositories.EmbeddingProviderFilters{Page: 1, Limit: 10})
-	require.NoError(t, err)
-	require.Len(t, list, 1)
-	assertSettings(&list[0], 4, 300, "List")
-
-	got.BatchSize = models.EmbeddingBatchSizeMax + 1
-	require.Error(t, repo.Update(ctx, got), "the CHECK rejects an out-of-range write")
 }

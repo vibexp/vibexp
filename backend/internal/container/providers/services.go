@@ -265,12 +265,21 @@ func ProvideEmbeddingProviderService(
 	enc services.EncryptionServiceInterface,
 	cfg *config.Config,
 	authzSvc services.AuthorizationServiceInterface,
-	audit services.TeamSettingsAuditServiceInterface,
-	coverageRepo repositories.EmbeddingBackfillRepository,
-	recorder audit.Recorder,
+	organizations services.TeamOverridePolicyServiceInterface,
 ) services.EmbeddingProviderServiceInterface {
-	return services.NewEmbeddingProviderService(repo, enc, cfg, authzSvc, audit, coverageRepo,
-		services.WithEmbeddingProviderAuditRecorder(recorder))
+	return services.NewEmbeddingProviderService(repo, enc, cfg, authzSvc, organizations)
+}
+
+// ProvideOrganizationEmbeddingProviderService creates the service behind an
+// organization's embedding provider (#1755).
+func ProvideOrganizationEmbeddingProviderService(
+	repo repositories.EmbeddingProviderRepository,
+	enc services.EncryptionServiceInterface,
+	cfg *config.Config,
+	authorizer services.OrganizationAuthorizationServiceInterface,
+	recorder audit.Recorder,
+) services.OrganizationEmbeddingProviderServiceInterface {
+	return services.NewOrganizationEmbeddingProviderService(repo, enc, cfg, authorizer, recorder)
 }
 
 // ProvideLLMService creates the central completion service (#1069). The search

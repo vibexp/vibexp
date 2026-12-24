@@ -57,6 +57,31 @@ func validateProviderBaseURLScheme(baseURL string) error {
 	}
 }
 
+// ValidateProviderBaseURL rejects a base_url that could never be requested, and
+// one that carries credentials: the URL is returned by the API and recorded in
+// the audit log, so a secret belongs in the API key.
+func ValidateProviderBaseURL(baseURL string) error {
+	if err := validateProviderBaseURLScheme(baseURL); err != nil {
+		return err
+	}
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		return fmt.Errorf("invalid base_url: %w", err)
+	}
+	if parsed.Hostname() == "" {
+		return fmt.Errorf("base_url must include a host")
+	}
+	if parsed.User != nil {
+		return fmt.Errorf("base_url must not include credentials")
+	}
+	// Request paths are appended to the URL, so these could never work, and a
+	// query is another place to put a key.
+	if parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
+		return fmt.Errorf("base_url must not include a query or a fragment")
+	}
+	return nil
+}
+
 // newProviderHTTPClient builds the HTTP client a provider uses to reach its
 // configured base_url. The transport carries the guard's dial-time Control hook,
 // so a hostname that resolves (or re-resolves) to a reserved range is refused at
@@ -89,8 +114,7 @@ func newProviderHTTPClient(guard *ssrfGuard, timeout time.Duration) *http.Client
 }
 
 // isDuplicateProviderError reports whether a repository Create failure is the
-// database's unique-constraint rejection rather than a real failure. Shared by
-// both provider services, which had the same three-way string match inline.
+// database's unique-constraint rejection rather than a real failure.
 func isDuplicateProviderError(err error) bool {
 	msg := strings.ToLower(err.Error())
 	return strings.Contains(msg, "already exists") ||

@@ -44,21 +44,35 @@ func testTeamOverridePolicy() models.TeamOverridePolicy {
 type organizationSettingsContainer struct {
 	BaseMockContainer
 	overrides services.TeamOverridePolicyServiceInterface
+	embedding services.OrganizationEmbeddingProviderServiceInterface
+}
+
+func (c *organizationSettingsContainer) OrganizationEmbeddingProviderService() services.OrganizationEmbeddingProviderServiceInterface { //nolint:lll // the interface name alone nearly fills the line
+	return c.embedding
 }
 
 func (c *organizationSettingsContainer) TeamOverridePolicyService() services.TeamOverridePolicyServiceInterface {
 	return c.overrides
 }
 
-// serveOrgSettings sends one request and checks the response against the spec,
-// unless the path ends with a slash. An empty userID sends it unauthenticated.
 func serveOrgSettings(
 	t *testing.T, svc services.TeamOverridePolicyServiceInterface, userID, method, path, body string,
 ) *httptest.ResponseRecorder {
 	t.Helper()
+	return serveOrgSettingsContainer(
+		t, &organizationSettingsContainer{overrides: svc}, userID, method, path, body)
+}
+
+// serveOrgSettingsContainer sends one request and checks the response against
+// the spec, unless the path ends with a slash. An empty userID sends it
+// unauthenticated.
+func serveOrgSettingsContainer(
+	t *testing.T, container *organizationSettingsContainer, userID, method, path, body string,
+) *httptest.ResponseRecorder {
+	t.Helper()
 	r := chi.NewRouter()
 	srv := &Server{
-		container: &organizationSettingsContainer{overrides: svc}, logger: slog.New(slog.DiscardHandler), router: r,
+		container: container, logger: slog.New(slog.DiscardHandler), router: r,
 	}
 	// As server.go mounts it: a trailing slash resolves to the same route.
 	r.Use(stripAPITrailingSlash)
@@ -212,8 +226,8 @@ func TestOrganizationTeamOverridePolicy_BadRequests(t *testing.T) {
 	}
 }
 
-// The body guard claims the policy's PUT only, with or without a trailing
-// slash: the other operations of the domain keep their own body rules.
+// The body guard claims the PUTs that replace a whole setting only, with or
+// without a trailing slash: the other operations of the domain keep their own body rules.
 func TestOrganizationSettingsBody(t *testing.T) {
 	claimed := func(method, path string) bool {
 		_, ok := organizationSettingsBody(httptest.NewRequest(method, path, nil))
@@ -224,6 +238,10 @@ func TestOrganizationSettingsBody(t *testing.T) {
 	assert.False(t, claimed(http.MethodGet, orgOverridesPath))
 	assert.False(t, claimed(http.MethodPatch, orgMemberRolePath))
 	assert.False(t, claimed(http.MethodPost, orgTransferPath))
+	assert.True(t, claimed(http.MethodPut, orgEmbeddingPath))
+	assert.True(t, claimed(http.MethodPut, orgEmbeddingPath+"/"))
+	assert.False(t, claimed(http.MethodDelete, orgEmbeddingPath))
+	assert.False(t, claimed(http.MethodPost, orgEmbeddingPath+"/validate"))
 
 	body, _ := organizationSettingsBody(httptest.NewRequest(http.MethodPut, orgOverridesPath, nil))
 	assert.Equal(t, []string{"model_providers", "search", "ai_summary", "email", "github", "freshness"}, body.required)
