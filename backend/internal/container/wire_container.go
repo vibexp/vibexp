@@ -120,6 +120,7 @@ type WireContainer struct {
 	teamOverridePolicyService     services.TeamOverridePolicyServiceInterface
 
 	organizationModelProviderService     services.OrganizationModelProviderServiceInterface
+	organizationFreshnessService         services.OrganizationFreshnessServiceInterface
 	organizationSearchSettingsService    services.OrganizationSearchSettingsServiceInterface
 	organizationAISummarySettingsService services.OrganizationAISummarySettingsServiceInterface
 	organizationEmailProviderService     services.OrganizationEmailProviderServiceInterface
@@ -741,6 +742,11 @@ func (c *WireContainer) OrganizationTypeService() services.OrganizationTypeServi
 // organization's embedding provider
 func (c *WireContainer) OrganizationEmbeddingProviderService() services.OrganizationEmbeddingProviderServiceInterface {
 	return c.organizationEmbeddingProviderService
+}
+
+// OrganizationFreshnessService returns the organization freshness service.
+func (c *WireContainer) OrganizationFreshnessService() services.OrganizationFreshnessServiceInterface {
+	return c.organizationFreshnessService
 }
 
 // OrganizationSearchSettingsService returns the organization search settings service.

@@ -11019,6 +11019,430 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       tags:
         - Organizations
+  /api/v1/organizations/{organization_id}/settings/freshness:
+    get:
+      summary: Get the organization's freshness settings
+      description: |
+        Returns the freshness settings the organization's teams inherit: its own, or the
+        built-in defaults when it has none. Requires `org.settings.update`.
+      operationId: getOrganizationFreshnessSettings
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The freshness settings in effect for the organization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationFreshnessSettings'
+        '400':
+          description: Invalid organization id
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not change the organization's settings
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, or the caller is not a member of it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+    put:
+      summary: Replace the organization's freshness settings
+      description: |
+        Stores complete freshness settings for the organization. Requires
+        `org.settings.update`. Every field is required: a body that leaves one out, or
+        names another one, is rejected and nothing is stored. A team with settings of its
+        own keeps using them while the organization allows overrides.
+      operationId: updateOrganizationFreshnessSettings
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTeamFreshnessSettingsRequest'
+      responses:
+        '200':
+          description: The stored freshness settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationFreshnessSettings'
+        '400':
+          description: Invalid organization id, an incomplete body, or a value outside the allowed range
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not change the organization's settings
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, or the caller is not a member of it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+    delete:
+      summary: Reset the organization's freshness settings
+      description: |
+        Removes the organization's settings, so the built-in defaults apply. Its rules
+        stay. Requires `org.settings.update`. It is a no-op when there are none.
+      operationId: resetOrganizationFreshnessSettings
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: The organization has no freshness settings of its own any more
+        '400':
+          description: Invalid organization id
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not change the organization's settings
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, or the caller is not a member of it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/settings/freshness/rules:
+    get:
+      summary: List the organization's freshness rules
+      description: |
+        Returns the freshness rules the organization's teams inherit, oldest first.
+        Requires `org.settings.update`.
+      operationId: listOrganizationFreshnessRules
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The organization's freshness rules
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationFreshnessRuleListResponse'
+        '400':
+          description: Invalid organization id
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not change the organization's settings
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, or the caller is not a member of it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+    post:
+      summary: Create an organization freshness rule
+      description: |
+        Adds a rule for every project of every team that has no rules of its own, or may
+        not have any. Requires `org.settings.update`. The rule can mark content of teams
+        whose admins changed nothing. The first evaluation runs start soon and are spread
+        over the teams.
+      operationId: createOrganizationFreshnessRule
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrganizationFreshnessRuleRequest'
+      responses:
+        '201':
+          description: Rule created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationFreshnessRule'
+        '400':
+          description: Invalid organization id or rule definition
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not change the organization's settings
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, or the caller is not a member of it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id}:
+    put:
+      summary: Replace an organization freshness rule
+      description: |
+        Replaces the rule in full. Requires `org.settings.update`. Every field is
+        required, because an omitted one would otherwise reset that dimension.
+      operationId: updateOrganizationFreshnessRule
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: rule_id
+          in: path
+          required: true
+          description: Freshness rule identifier
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrganizationFreshnessRuleRequest'
+      responses:
+        '200':
+          description: The stored rule
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationFreshnessRule'
+        '400':
+          description: Invalid identifiers, an incomplete body, or an invalid rule definition
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not change the organization's settings
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such rule in this organization, no such organization, or the caller is not a member of it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+    delete:
+      summary: Delete an organization freshness rule
+      description: |
+        Removes the rule, and removes it from the freshness state of every team. A
+        resource that no other rule marked is not stale any more. Requires
+        `org.settings.update`.
+      operationId: deleteOrganizationFreshnessRule
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: rule_id
+          in: path
+          required: true
+          description: Freshness rule identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Rule deleted
+        '400':
+          description: Invalid identifiers
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not change the organization's settings
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such rule in this organization, no such organization, or the caller is not a member of it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
   /api/v1/organizations/{organization_id}/settings/model-providers:
     parameters:
       - name: organization_id
@@ -21730,7 +22154,7 @@ paths:
     get:
       summary: List the team's freshness rules
       description: |
-        Returns every freshness rule the team has defined, oldest first. Any member of the team may read them. The array is empty, never null, when the team has no rules.
+        Returns the team's own freshness rules, those of its organization, and which of the two lists applies. Any member of the team may read them.
       operationId: listFreshnessRules
       security:
         - ApiKeyAuth: []
@@ -21771,7 +22195,7 @@ paths:
     post:
       summary: Create a freshness rule
       description: |
-        Adds a rule to the team. Requires the `team.settings.update` permission. An omitted `mediums` matches any medium; an omitted or null `project_id` applies the rule to every project in the team.
+        Adds a rule to the team. Requires the `team.settings.update` permission. An omitted `mediums` matches any medium; an omitted or null `project_id` applies the rule to every project in the team. The team's first rule replaces the rules it inherits from its organization.
       operationId: createFreshnessRule
       security:
         - ApiKeyAuth: []
@@ -21802,7 +22226,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Caller may not change the team's settings
+          description: Caller may not change the team's settings, or the organization does not allow team overrides (`TEAM_OVERRIDE_NOT_ALLOWED`)
           content:
             application/problem+json:
               schema:
@@ -21865,7 +22289,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Caller may not change the team's settings
+          description: Caller may not change the team's settings, or the organization does not allow team overrides (`TEAM_OVERRIDE_NOT_ALLOWED`)
           content:
             application/problem+json:
               schema:
@@ -21887,7 +22311,7 @@ paths:
     delete:
       summary: Delete a freshness rule
       description: |
-        Removes the rule and strips it from any freshness state that matched it, so no stale resource keeps referencing a rule that no longer exists. Requires the `team.settings.update` permission.
+        Removes the rule and strips it from any freshness state that matched it, so no stale resource keeps referencing a rule that no longer exists. When it was the team's last rule, the rules of its organization apply at once; a team that wants none keeps one disabled rule instead. Requires the `team.settings.update` permission, and works while team overrides are off.
       operationId: deleteFreshnessRule
       security:
         - ApiKeyAuth: []
@@ -21939,7 +22363,7 @@ paths:
     get:
       summary: Get the team's freshness settings
       description: |
-        Returns the freshness evaluation settings in effect for the team, their provenance (`source`), and the defaults a reset would restore. A team that has never overridden them gets `source: instance`. Any member may read them.
+        Returns the freshness evaluation settings in effect for the team, their provenance (`source`), and the organization's settings and built-in defaults a reset would restore. Any member may read them.
       operationId: getTeamFreshnessSettings
       security:
         - ApiKeyAuth: []
@@ -22011,7 +22435,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Caller may not change the team's settings
+          description: Caller may not change the team's settings, or the organization does not allow team overrides (`TEAM_OVERRIDE_NOT_ALLOWED`)
           content:
             application/problem+json:
               schema:
@@ -22025,9 +22449,9 @@ paths:
       tags:
         - Freshness
     delete:
-      summary: Reset the team's freshness settings to the defaults
+      summary: Reset the team's freshness settings
       description: |
-        Removes the team's stored settings so it inherits the defaults again. Requires the `team.settings.update` permission. Resetting a team that has no stored settings succeeds and changes nothing.
+        Removes the team's stored settings so it inherits its organization's settings, or else the built-in defaults. Requires the `team.settings.update` permission, and works while team overrides are off. Resetting a team that has no stored settings succeeds and changes nothing.
       operationId: resetTeamFreshnessSettings
       security:
         - ApiKeyAuth: []
@@ -32870,6 +33294,150 @@ components:
           items:
             type: string
             format: email
+    OrganizationFreshnessSettings:
+      type: object
+      description: The freshness settings an organization's teams inherit.
+      additionalProperties: false
+      required:
+        - source
+        - values
+        - instance_defaults
+      properties:
+        source:
+          type: string
+          enum:
+            - organization
+            - instance
+          description: |
+            Where `values` come from: `organization` when the organization stored settings, `instance` when it has none and the built-in defaults apply.
+          example: organization
+        values:
+          $ref: '#/components/schemas/FreshnessSettingsValues'
+        instance_defaults:
+          $ref: '#/components/schemas/FreshnessSettingsValues'
+    OrganizationFreshnessRule:
+      type: object
+      description: |
+        A freshness rule an organization's teams inherit. It covers every project of a team; only a team's own rule can name one project.
+      additionalProperties: false
+      required:
+        - id
+        - organization_id
+        - resource_types
+        - mediums
+        - threshold_days
+        - enabled
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Rule identifier.
+        organization_id:
+          type: string
+          format: uuid
+          description: Organization the rule belongs to.
+        resource_types:
+          type: array
+          description: Resource types the rule applies to. Never empty.
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/FreshnessRuleResourceType'
+        mediums:
+          type: array
+          description: |
+            Access mediums that count as "accessed" for this rule. An EMPTY array means ANY medium counts.
+          items:
+            $ref: '#/components/schemas/FreshnessRuleMedium'
+        threshold_days:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 36500
+          description: Days without a qualifying access after which a resource is stale.
+        enabled:
+          type: boolean
+          description: Whether evaluation runs apply this rule.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    OrganizationFreshnessRuleListResponse:
+      type: object
+      description: The organization's freshness rules, oldest first.
+      additionalProperties: false
+      required:
+        - rules
+      properties:
+        rules:
+          type: array
+          description: '`[]` when the organization has none, never `null`.'
+          items:
+            $ref: '#/components/schemas/OrganizationFreshnessRule'
+    CreateOrganizationFreshnessRuleRequest:
+      type: object
+      description: Create a freshness rule for an organization's teams.
+      additionalProperties: false
+      required:
+        - resource_types
+        - threshold_days
+      properties:
+        resource_types:
+          type: array
+          description: Resource types the rule applies to. Never empty.
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/FreshnessRuleResourceType'
+        mediums:
+          type: array
+          description: |
+            Omit or send an empty array to match any medium.
+          items:
+            $ref: '#/components/schemas/FreshnessRuleMedium'
+        threshold_days:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 36500
+          description: Days without a qualifying access after which a resource is stale.
+        enabled:
+          type: boolean
+          default: true
+          description: Defaults to true when omitted.
+    UpdateOrganizationFreshnessRuleRequest:
+      type: object
+      description: Replace an organization's freshness rule in full.
+      additionalProperties: false
+      required:
+        - resource_types
+        - mediums
+        - threshold_days
+        - enabled
+      properties:
+        resource_types:
+          type: array
+          description: Resource types the rule applies to. Never empty.
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/FreshnessRuleResourceType'
+        mediums:
+          type: array
+          description: |
+            An empty array matches any medium.
+          items:
+            $ref: '#/components/schemas/FreshnessRuleMedium'
+        threshold_days:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 36500
+          description: Days without a qualifying access after which a resource is stale.
+        enabled:
+          type: boolean
+          description: Whether evaluation runs apply this rule.
     OrganizationSearchSettings:
       type: object
       description: The search ranking settings an organization's teams inherit.
@@ -34971,15 +35539,38 @@ components:
         - mcp
     FreshnessRuleListResponse:
       type: object
-      description: The team's freshness rules, oldest first.
+      description: |
+        The freshness rules of a team and of its organization, and which of the two lists applies to the team. The lists are never combined: a team with at least one rule of its own, enabled or not, gets none of the organization's. So a team that wants no rules at all, while its organization has some, keeps one disabled rule; when it deletes its last rule, the organization's rules apply at once.
       required:
         - rules
+        - organization_rules
+        - source
+        - team_override_allowed
       properties:
         rules:
           type: array
-          description: Freshness rules. Serializes as `[]` when the team has none, never `null`.
+          description: |
+            The team's own rules, oldest first. `[]` when the team has none, never `null`. They have no effect while `team_override_allowed` is false.
           items:
             $ref: '#/components/schemas/FreshnessRule'
+        organization_rules:
+          type: array
+          description: |
+            The rules of the team's organization, oldest first, also when the team's own apply. `[]` when it has none, never `null`. They are read-only here.
+          items:
+            $ref: '#/components/schemas/OrganizationFreshnessRule'
+        source:
+          type: string
+          enum:
+            - team
+            - organization
+            - instance
+          description: |
+            The list that applies: `team` is `rules`, `organization` is `organization_rules`, and `instance` means that there are no rules.
+        team_override_allowed:
+          type: boolean
+          description: |
+            Whether the organization lets its teams have freshness rules and settings of their own. When false, creating or changing one is refused with `TEAM_OVERRIDE_NOT_ALLOWED`; deleting one always works.
     CreateFreshnessRuleRequest:
       type: object
       description: Create a freshness rule.
@@ -35065,19 +35656,22 @@ components:
     TeamFreshnessSettings:
       type: object
       description: |
-        The freshness settings in effect for a team, with their provenance. A team that has never overridden them reports `source: instance` and the defaults.
+        The freshness settings in effect for a team, with their provenance. They resolve separately from the rules (FreshnessRuleListResponse).
       required:
         - source
         - interval_seconds
         - reversibility_enabled
         - defaults
+        - organization_defaults
+        - team_override_allowed
       properties:
         source:
           type: string
           description: |
-            `team` when the team stores its own settings, `instance` when it inherits the defaults.
+            Where the effective values come from: `team` is the team's own settings, `organization` those of its organization, and `instance` the built-in defaults. Stored team settings are ignored while `team_override_allowed` is false.
           enum:
             - instance
+            - organization
             - team
         interval_seconds:
           type: integer
@@ -35090,7 +35684,18 @@ components:
           allOf:
             - $ref: '#/components/schemas/FreshnessSettingsValues'
           description: |
-            The values a DELETE would restore. Present on every read so clients can preview a reset without a second call.
+            The built-in defaults: what applies when neither the team nor its organization has settings. Present on every read so clients can preview a reset without a second call.
+        organization_defaults:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/FreshnessSettingsValues'
+          description: |
+            The settings of the team's organization. `null` means that the organization has none; a failed read is an error, never `null`. A reset lands on these values, or else on `defaults`.
+        team_override_allowed:
+          type: boolean
+          description: |
+            Whether the organization lets its teams have settings of their own. When false, storing them is refused with `TEAM_OVERRIDE_NOT_ALLOWED`; removing them with a reset always works.
     UpdateTeamFreshnessSettingsRequest:
       type: object
       description: Override the team's freshness settings.
@@ -35344,7 +35949,7 @@ components:
         counts:
           type: array
           description: |
-            One entry per rule the team has defined, including rules matching nothing, ordered by count descending then rule id. Serializes as `[]`, never `null`.
+            One entry per rule that applies to the team, the organization's when the team inherits them, including rules matching nothing, ordered by count descending then rule id. Serializes as `[]`, never `null`.
           items:
             $ref: '#/components/schemas/FreshnessRuleImpact'
     FreshnessByRuleMetricsResponse:
@@ -37715,6 +38320,7 @@ components:
         - values
         - defaults
         - rules
+        - rules_source
       properties:
         source:
           $ref: '#/components/schemas/AdminTeamConfigSource'
@@ -37724,9 +38330,12 @@ components:
           $ref: '#/components/schemas/AdminFreshnessValues'
         rules:
           type: array
-          description: Every rule, oldest first. `[]` when the team has none.
+          description: |
+            The rules that apply to the team, disabled ones included, oldest first: its own or those of its organization. `[]` when there are none.
           items:
             $ref: '#/components/schemas/AdminFreshnessRule'
+        rules_source:
+          $ref: '#/components/schemas/AdminTeamConfigSource'
     AdminArtifactType:
       type: object
       description: One artifact type visible to the team.
@@ -38379,7 +38988,8 @@ components:
       description: |
         The configuration that applies to a project
         (GET /api/v1/admin/projects/{id}/config): the freshness rules scoped to it
-        and the team-wide rules that also apply. Both lists are oldest first and
+        and the team-wide rules that also apply, among them the rules the team
+        inherits from its organization. Both lists are oldest first and
         include disabled rules.
       additionalProperties: false
       required:

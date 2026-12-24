@@ -43,11 +43,11 @@ var _ freshnessgen.StrictServerInterface = (*freshnessStrictServer)(nil)
 func (fs *freshnessStrictServer) ListFreshnessRules(
 	ctx context.Context, request freshnessgen.ListFreshnessRulesRequestObject,
 ) (freshnessgen.ListFreshnessRulesResponseObject, error) {
-	rules, err := fs.s.container.FreshnessService().ListRules(ctx, request.TeamId.String())
+	view, err := fs.s.container.FreshnessService().ListRules(ctx, request.TeamId.String())
 	if err != nil {
 		return nil, fs.freshnessError("ListFreshnessRules", err)
 	}
-	body, err := toGenFreshnessRuleListResponse(rules)
+	body, err := toGenFreshnessRuleListResponse(view)
 	if err != nil {
 		return nil, fs.freshnessError("ListFreshnessRules", err)
 	}
@@ -183,12 +183,12 @@ func inputFromGenCreate(body *freshnessgen.CreateFreshnessRuleJSONRequestBody) s
 
 	var mediums []string
 	if body.Mediums != nil {
-		mediums = mediumsToStrings(*body.Mediums)
+		mediums = stringsOf(*body.Mediums)
 	}
 
 	return services.FreshnessRuleInput{
 		ProjectID:     uuidPtrToStringPtr(body.ProjectId),
-		ResourceTypes: resourceTypesToStrings(body.ResourceTypes),
+		ResourceTypes: stringsOf(body.ResourceTypes),
 		Mediums:       mediums,
 		ThresholdDays: int(body.ThresholdDays),
 		Enabled:       enabled,
@@ -201,32 +201,45 @@ func inputFromGenCreate(body *freshnessgen.CreateFreshnessRuleJSONRequestBody) s
 func inputFromGenUpdate(body *freshnessgen.UpdateFreshnessRuleJSONRequestBody) services.FreshnessRuleInput {
 	return services.FreshnessRuleInput{
 		ProjectID:     uuidPtrToStringPtr(body.ProjectId),
-		ResourceTypes: resourceTypesToStrings(body.ResourceTypes),
-		Mediums:       mediumsToStrings(body.Mediums),
+		ResourceTypes: stringsOf(body.ResourceTypes),
+		Mediums:       stringsOf(body.Mediums),
 		ThresholdDays: int(body.ThresholdDays),
 		Enabled:       body.Enabled,
 	}
 }
 
-// toGenFreshnessRuleListResponse converts the service rules to the generated
-// list response.
+// toGenFreshnessRuleListResponse converts the rules view to the generated list
+// response.
 //
-// `make(..., 0, ...)` is what guarantees the required `rules` array serializes
-// as `[]` and never `null`: generated strict-server types cannot use the
+// `make(..., 0, ...)` is what guarantees that both required arrays serialize as
+// `[]` and never `null`: generated strict-server types cannot use the
 // models.JSONArray shim, so the guarantee has to be built here (this schema is
 // registered in adHocRequiredArrayAllowlist for exactly that reason).
 func toGenFreshnessRuleListResponse(
-	rules []*models.FreshnessRule,
+	view *models.TeamFreshnessRulesView,
 ) (freshnessgen.FreshnessRuleListResponse, error) {
-	out := make([]freshnessgen.FreshnessRule, 0, len(rules))
-	for _, rule := range rules {
+	out := make([]freshnessgen.FreshnessRule, 0, len(view.Rules))
+	for _, rule := range view.Rules {
 		converted, err := toGenFreshnessRule(rule)
 		if err != nil {
 			return freshnessgen.FreshnessRuleListResponse{}, err
 		}
 		out = append(out, converted)
 	}
-	return freshnessgen.FreshnessRuleListResponse{Rules: out}, nil
+	inherited := make([]freshnessgen.OrganizationFreshnessRule, 0, len(view.OrganizationRules))
+	for _, rule := range view.OrganizationRules {
+		converted, err := toGenInheritedFreshnessRule(rule)
+		if err != nil {
+			return freshnessgen.FreshnessRuleListResponse{}, err
+		}
+		inherited = append(inherited, converted)
+	}
+	return freshnessgen.FreshnessRuleListResponse{
+		Rules:               out,
+		OrganizationRules:   inherited,
+		Source:              freshnessgen.FreshnessRuleListResponseSource(view.Source),
+		TeamOverrideAllowed: view.TeamOverrideAllowed,
+	}, nil
 }
 
 // toGenFreshnessRule converts one rule to its generated representation.
@@ -271,16 +284,48 @@ func toGenFreshnessRule(rule *models.FreshnessRule) (freshnessgen.FreshnessRule,
 	}, nil
 }
 
+// toGenInheritedFreshnessRule converts one rule of the team's organization.
+func toGenInheritedFreshnessRule(
+	rule *models.OrganizationFreshnessRule,
+) (freshnessgen.OrganizationFreshnessRule, error) {
+	organizationID, err := uuid.Parse(rule.OrganizationID)
+	if err != nil {
+		return freshnessgen.OrganizationFreshnessRule{}, fmt.Errorf(
+			"freshness rule organization_id %q is not a UUID: %w", rule.OrganizationID, err)
+	}
+	// The organization's rule has the fields of a team rule but for the owner.
+	fields, err := toGenFreshnessRule(rule.ForTeam(rule.OrganizationID))
+	if err != nil {
+		return freshnessgen.OrganizationFreshnessRule{}, err
+	}
+	return freshnessgen.OrganizationFreshnessRule{
+		Id: fields.Id, OrganizationId: organizationID, ResourceTypes: fields.ResourceTypes, Mediums: fields.Mediums,
+		ThresholdDays: fields.ThresholdDays, Enabled: fields.Enabled,
+		CreatedAt: fields.CreatedAt, UpdatedAt: fields.UpdatedAt,
+	}, nil
+}
+
 // toGenFreshnessSettings converts the settings view to its generated form.
 func toGenFreshnessSettings(view *models.TeamFreshnessSettingsView) freshnessgen.TeamFreshnessSettings {
+	var organizationDefaults *freshnessgen.FreshnessSettingsValues
+	if view.OrganizationDefaults != nil {
+		values := toGenFreshnessSettingsValues(*view.OrganizationDefaults)
+		organizationDefaults = &values
+	}
 	return freshnessgen.TeamFreshnessSettings{
 		Source:               freshnessgen.TeamFreshnessSettingsSource(view.Source),
 		IntervalSeconds:      int32Bounded(view.Values.IntervalSeconds),
 		ReversibilityEnabled: view.Values.ReversibilityEnabled,
-		Defaults: freshnessgen.FreshnessSettingsValues{
-			IntervalSeconds:      int32Bounded(view.Defaults.IntervalSeconds),
-			ReversibilityEnabled: view.Defaults.ReversibilityEnabled,
-		},
+		Defaults:             toGenFreshnessSettingsValues(view.Defaults),
+		OrganizationDefaults: organizationDefaults,
+		TeamOverrideAllowed:  view.TeamOverrideAllowed,
+	}
+}
+
+func toGenFreshnessSettingsValues(values models.FreshnessSettingsValues) freshnessgen.FreshnessSettingsValues {
+	return freshnessgen.FreshnessSettingsValues{
+		IntervalSeconds:      int32Bounded(values.IntervalSeconds),
+		ReversibilityEnabled: values.ReversibilityEnabled,
 	}
 }
 
@@ -306,6 +351,9 @@ func int32Bounded(value int) int32 {
 // freshnessError maps service errors onto API errors. Anything unrecognized is
 // logged and reported as an opaque 500.
 func (fs *freshnessStrictServer) freshnessError(op string, err error) error {
+	if refused, ok := teamOverrideRefusedError(err); ok {
+		return refused
+	}
 	switch {
 	case errors.Is(err, services.ErrPermissionDenied):
 		return apierrors.NewForbiddenError(freshnessMsgForbidden)
@@ -362,18 +410,22 @@ func (s *Server) freshnessResponseErrorHandler(w http.ResponseWriter, r *http.Re
 // Body fields the two complete-replacement requests require.
 var (
 	freshnessRuleBodyFields = []string{
-		"project_id", "resource_types", "mediums", "threshold_days", "enabled",
+		freshnessFieldProjectID, freshnessFieldResourceTypes, freshnessFieldMediums, freshnessFieldThreshold,
+		freshnessFieldEnabled,
 	}
 	freshnessSettingsBodyFields = []string{"interval_seconds", "reversibility_enabled"}
 )
 
-// The rule fields for which null is accepted. project_id is nullable in the
-// spec: every project of the team. mediums is not, but null has always bound to
+// The fields of a rule. Null is accepted for project_id and mediums. project_id is
+// nullable in the spec: every project of the team. mediums is not, but null has always bound to
 // the empty list, which means any medium, so rejecting it would break clients
 // that send null for an empty list.
 const (
-	freshnessFieldProjectID = "project_id"
-	freshnessFieldMediums   = "mediums"
+	freshnessFieldProjectID     = "project_id"
+	freshnessFieldResourceTypes = "resource_types"
+	freshnessFieldThreshold     = "threshold_days"
+	freshnessFieldMediums       = "mediums"
+	freshnessFieldEnabled       = "enabled"
 )
 
 // The bodies built from the field lists above.
@@ -415,20 +467,4 @@ func uuidPtrToStringPtr(value *openapi_types.UUID) *string {
 	}
 	s := value.String()
 	return &s
-}
-
-func resourceTypesToStrings(values []freshnessgen.FreshnessRuleResourceType) []string {
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		out = append(out, string(value))
-	}
-	return out
-}
-
-func mediumsToStrings(values []freshnessgen.FreshnessRuleMedium) []string {
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		out = append(out, string(value))
-	}
-	return out
 }

@@ -154,11 +154,11 @@ func (s *AdminService) GetProjectConfig(ctx context.Context, id string) (*models
 		return nil, errAdminFreshnessUnwired
 	}
 
-	rules, err := s.freshness.ListRules(ctx, teamID)
+	view, err := s.freshness.ListRules(ctx, teamID)
 	if err != nil {
 		return nil, err
 	}
-	return partitionProjectFreshnessRules(id, rules), nil
+	return partitionProjectFreshnessRules(id, view.InEffect()), nil
 }
 
 // partitionProjectFreshnessRules splits a team's rules into the project's own

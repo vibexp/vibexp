@@ -204,6 +204,8 @@ var adHocRequiredArrayAllowlist = map[string]string{
 	"BlueprintListResponse":                 "generated strict-server type (internal/server/gen/blueprints); handler builds blueprints via make(...,0) — handlers_blueprints.go toGenBlueprintListResponse",
 	"ResourceLockHistoryResponse":           "generated strict-server type (internal/server/gen/{prompts,blueprints,artifacts}); handlers build events via make(...,0) — handlers_{prompts,blueprints,artifacts}_lock.go toGen*LockHistory",
 	"PromptListResponse":                    "generated strict-server type (internal/server/gen/prompts); handler builds prompts via make(...,0) — handlers_prompts.go toGenPromptListEnvelope (nested in the legacy PromptListEnvelope)",
+	"OrganizationFreshnessRuleListResponse": "generated strict-server type (internal/server/gen/organizations); rules built via make(...,0) — handlers_organization_freshness.go ListOrganizationFreshnessRules",
+	"OrganizationFreshnessRule":             "generated strict-server type (internal/server/gen/{organizations,freshness}); lists built via make(...,0) — handlers_organization_freshness.go enumsOf, handlers_freshness.go toGenFreshnessRule",
 	"FreshnessRule":                         "generated strict-server type (internal/server/gen/freshness); handler builds resource_types + mediums via make(...,0) — handlers_freshness.go toGenFreshnessRule",
 	"SearchSummaryResponse":                 "generated strict-server type (internal/server/gen/searchsummary); handler builds sources via make(...,0) — search_summary_handlers.go toGenSearchSummaryResponse (the domain models.SearchSummary also uses JSONArray[T])",
 	"ProviderModelList":                     "generated strict-server type (internal/server/gen/modelproviders); handler builds models via make(...,0) — model_provider_strict_handlers.go toGenProviderModelList (the domain models.ProviderModelList also uses JSONArray[T])",
@@ -266,12 +268,14 @@ var adHocRequiredArrayAllowlist = map[string]string{
 // requestOnlyRequiredArraySchemas are request-body schemas whose required
 // array fields are not response payloads and so are out of scope for #125.
 var requestOnlyRequiredArraySchemas = map[string]struct{}{
-	"CreateAPIKeyRequest":              {}, // integration_codes
-	"AddTeamMembersRequest":            {}, // user_ids
-	"SendInvitationsRequest":           {}, // emails
-	"CreateFreshnessRuleRequest":       {}, // resource_types
-	"UpdateFreshnessRuleRequest":       {}, // resource_types, mediums
-	"AdminSavedFiltersReplaceRequest":  {}, // presets
-	"AdminAuthAllowlistUpdate":         {}, // domains, emails
-	"AdminAuthAllowlistPreviewRequest": {}, // domains, emails
+	"CreateAPIKeyRequest":                    {}, // integration_codes
+	"AddTeamMembersRequest":                  {}, // user_ids
+	"SendInvitationsRequest":                 {}, // emails
+	"CreateFreshnessRuleRequest":             {}, // resource_types
+	"UpdateFreshnessRuleRequest":             {}, // resource_types, mediums
+	"CreateOrganizationFreshnessRuleRequest": {}, // resource_types
+	"UpdateOrganizationFreshnessRuleRequest": {}, // resource_types, mediums
+	"AdminSavedFiltersReplaceRequest":        {}, // presets
+	"AdminAuthAllowlistUpdate":               {}, // domains, emails
+	"AdminAuthAllowlistPreviewRequest":       {}, // domains, emails
 }

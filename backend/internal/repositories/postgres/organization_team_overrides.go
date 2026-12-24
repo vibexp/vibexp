@@ -10,9 +10,12 @@ import (
 	"github.com/vibexp/vibexp/internal/repositories"
 )
 
+const freshnessGroup = models.OrganizationSettingGroupFreshness
+
 // ReplaceTeamOverridePolicy implements repositories.OrganizationRepository.
 // The organization row is locked first, so two replacements take turns and each
-// returns the policy the other one wrote.
+// returns the policy the other one wrote. A change of the freshness group changes
+// which rules and interval apply to the teams, so their schedules follow it.
 func (r *OrganizationRepository) ReplaceTeamOverridePolicy(
 	ctx context.Context, organizationID string, policy models.TeamOverridePolicy,
 ) (models.TeamOverridePolicy, error) {
@@ -25,7 +28,13 @@ func (r *OrganizationRepository) ReplaceTeamOverridePolicy(
 	err = r.inTx(ctx, "team override policy update", func(tx *sql.Tx) error {
 		var txErr error
 		previous, txErr = swapTeamOverridePolicy(ctx, tx, organizationID, stored)
-		return txErr
+		if txErr != nil || previous.Allows(freshnessGroup) == policy.Allows(freshnessGroup) {
+			return txErr
+		}
+		if txErr = lockOrganizationTeams(ctx, tx, organizationID); txErr != nil {
+			return txErr
+		}
+		return syncOrganizationFreshnessSchedules(ctx, tx, organizationID)
 	})
 	if err != nil {
 		return nil, err

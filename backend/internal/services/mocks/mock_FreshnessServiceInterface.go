@@ -614,23 +614,23 @@ func (_c *MockFreshnessServiceInterface_ListResourceFreshness_Call) RunAndReturn
 }
 
 // ListRules provides a mock function with given fields: ctx, teamID
-func (_m *MockFreshnessServiceInterface) ListRules(ctx context.Context, teamID string) ([]*models.FreshnessRule, error) {
+func (_m *MockFreshnessServiceInterface) ListRules(ctx context.Context, teamID string) (*models.TeamFreshnessRulesView, error) {
 	ret := _m.Called(ctx, teamID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListRules")
 	}
 
-	var r0 []*models.FreshnessRule
+	var r0 *models.TeamFreshnessRulesView
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) ([]*models.FreshnessRule, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.TeamFreshnessRulesView, error)); ok {
 		return rf(ctx, teamID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) []*models.FreshnessRule); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.TeamFreshnessRulesView); ok {
 		r0 = rf(ctx, teamID)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]*models.FreshnessRule)
+			r0 = ret.Get(0).(*models.TeamFreshnessRulesView)
 		}
 	}
 
@@ -662,12 +662,12 @@ func (_c *MockFreshnessServiceInterface_ListRules_Call) Run(run func(ctx context
 	return _c
 }
 
-func (_c *MockFreshnessServiceInterface_ListRules_Call) Return(_a0 []*models.FreshnessRule, _a1 error) *MockFreshnessServiceInterface_ListRules_Call {
+func (_c *MockFreshnessServiceInterface_ListRules_Call) Return(_a0 *models.TeamFreshnessRulesView, _a1 error) *MockFreshnessServiceInterface_ListRules_Call {
 	_c.Call.Return(_a0, _a1)
 	return _c
 }
 
-func (_c *MockFreshnessServiceInterface_ListRules_Call) RunAndReturn(run func(context.Context, string) ([]*models.FreshnessRule, error)) *MockFreshnessServiceInterface_ListRules_Call {
+func (_c *MockFreshnessServiceInterface_ListRules_Call) RunAndReturn(run func(context.Context, string) (*models.TeamFreshnessRulesView, error)) *MockFreshnessServiceInterface_ListRules_Call {
 	_c.Call.Return(run)
 	return _c
 }

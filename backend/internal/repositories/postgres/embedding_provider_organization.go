@@ -44,7 +44,7 @@ func (r *EmbeddingProviderRepository) SaveForOrganization(
 ) (*models.EmbeddingProvider, *models.EmbeddingProvider, error) {
 	var previous, saved *models.EmbeddingProvider
 	err := runInTx(ctx, r.db, "embedding provider save", func(tx *sql.Tx) error {
-		if err := lockOrganizationForEmbeddingProvider(ctx, tx, organizationID); err != nil {
+		if err := lockOrganization(ctx, tx, organizationID); err != nil {
 			return err
 		}
 		stored, err := getOrganizationEmbeddingProvider(ctx, tx, organizationID)
@@ -71,7 +71,7 @@ func (r *EmbeddingProviderRepository) SaveForOrganization(
 	return previous, saved, nil
 }
 
-func lockOrganizationForEmbeddingProvider(ctx context.Context, tx *sql.Tx, organizationID string) error {
+func lockOrganization(ctx context.Context, tx *sql.Tx, organizationID string) error {
 	var id string
 	err := tx.QueryRowContext(ctx,
 		`SELECT id FROM organizations WHERE id = $1 FOR NO KEY UPDATE`, organizationID).Scan(&id)
@@ -79,6 +79,28 @@ func lockOrganizationForEmbeddingProvider(ctx context.Context, tx *sql.Tx, organ
 		return mapNoRows(fmt.Errorf("failed to lock organization: %w", err), repositories.ErrOrganizationNotFound)
 	}
 	return nil
+}
+
+// lockOrganizationTeams keeps the organization's teams from being deleted until
+// the transaction ends, and waits for deletions that have started. Without it, a
+// row could be written for a team that is going away, and a team's cascade could
+// deadlock with the change. The caller holds lockOrganization.
+func lockOrganizationTeams(ctx context.Context, tx *sql.Tx, organizationID string) error {
+	_, err := tx.ExecContext(ctx,
+		`SELECT id FROM teams WHERE organization_id = $1 ORDER BY id FOR KEY SHARE`, organizationID)
+	if err != nil {
+		return fmt.Errorf("failed to lock the organization's teams: %w", err)
+	}
+	return nil
+}
+
+// lockOrganizationAndTeams locks the organization for a change that writes rows of
+// its teams.
+func lockOrganizationAndTeams(ctx context.Context, tx *sql.Tx, organizationID string) error {
+	if err := lockOrganization(ctx, tx, organizationID); err != nil {
+		return err
+	}
+	return lockOrganizationTeams(ctx, tx, organizationID)
 }
 
 // switchTeamsWithoutContentSQL has one EXISTS for every type in

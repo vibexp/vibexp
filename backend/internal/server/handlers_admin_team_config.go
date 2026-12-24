@@ -187,16 +187,17 @@ func (a *adminStrictServer) GetAdminTeamFreshnessConfig(
 		return nil, a.adminConfigInternalError(handler, teamID, err)
 	}
 
-	genRules, err := toGenAdminFreshnessRules(rules)
+	genRules, err := toGenAdminFreshnessRules(rules.InEffect())
 	if err != nil {
 		return nil, a.adminConfigInternalError(handler, teamID, err)
 	}
 
 	return admingen.GetAdminTeamFreshnessConfig200JSONResponse(admingen.AdminTeamFreshnessConfig{
-		Source:   admingen.AdminTeamConfigSource(view.Source),
-		Values:   toGenAdminFreshnessValues(view.Values),
-		Defaults: toGenAdminFreshnessValues(view.Defaults),
-		Rules:    genRules,
+		Source:      admingen.AdminTeamConfigSource(view.Source),
+		Values:      toGenAdminFreshnessValues(view.Values),
+		Defaults:    toGenAdminFreshnessValues(view.Defaults),
+		Rules:       genRules,
+		RulesSource: admingen.AdminTeamConfigSource(rules.Source),
 	}), nil
 }
 

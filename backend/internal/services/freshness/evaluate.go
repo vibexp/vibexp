@@ -77,11 +77,18 @@ const candidateDrainCap = 500_000
 // failed.
 var ErrCandidateBatchCapExceeded = errors.New("freshness rule matched more resources than one run may read")
 
+// RuleResolver returns the enabled rules that apply to a team, its own or those
+// of its organization. It must return an error rather than a partial or guessed
+// list: a run clears every mark the list does not explain.
+type RuleResolver interface {
+	EnabledRules(ctx context.Context, teamID string) ([]*models.FreshnessRule, error)
+}
+
 // Evaluator runs the freshness rule engine for one team at a time. It matches
 // the scheduler's Handler shape through Evaluate, so registering it is a
 // one-liner and the scheduler keeps owning timing, locking and retries.
 type Evaluator struct {
-	rules      repositories.FreshnessRuleRepository
+	rules      RuleResolver
 	candidates repositories.FreshnessCandidateRepository
 	state      repositories.ResourceFreshnessRepository
 	audit      repositories.FreshnessAuditRepository
@@ -90,7 +97,7 @@ type Evaluator struct {
 
 // NewEvaluator creates an Evaluator.
 func NewEvaluator(
-	rules repositories.FreshnessRuleRepository,
+	rules RuleResolver,
 	candidates repositories.FreshnessCandidateRepository,
 	state repositories.ResourceFreshnessRepository,
 	audit repositories.FreshnessAuditRepository,
@@ -123,7 +130,8 @@ type desiredState struct {
 	ruleIDs   []string
 }
 
-// Evaluate reconciles one team's freshness state against its enabled rules.
+// Evaluate reconciles one team's freshness state against the enabled rules that
+// apply to it.
 // It is the scheduler Handler for models.JobTypeFreshnessEvaluate.
 //
 // The pass is deliberately not transactional. Each resource's state is
@@ -132,13 +140,13 @@ type desiredState struct {
 // would hold the scheduler's advisory lock while blocking writers on
 // resource_freshness for no correctness gain.
 func (e *Evaluator) Evaluate(ctx context.Context, teamID string) error {
-	rules, err := e.rules.ListByTeam(ctx, teamID, true)
+	rules, err := e.rules.EnabledRules(ctx, teamID)
 	if err != nil {
 		return fmt.Errorf("freshness evaluate: failed to load rules for team %s: %w", teamID, err)
 	}
 
 	// No enabled rules is a meaningful state, not an early exit: every stored
-	// row must then be cleared. Disabling a team's last rule is exactly how an
+	// row must then be cleared. Disabling the last rule is exactly how an
 	// admin turns the feature off, and it has to take effect.
 	desired, err := e.desiredStale(ctx, teamID, rules)
 	if err != nil {

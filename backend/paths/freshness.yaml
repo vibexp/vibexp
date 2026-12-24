@@ -25,9 +25,8 @@ api-v1-team_id-freshness-rules:
   get:
     summary: List the team's freshness rules
     description: >
-      Returns every freshness rule the team has defined, oldest first. Any
-      member of the team may read them. The array is empty, never null, when the
-      team has no rules.
+      Returns the team's own freshness rules, those of its organization, and
+      which of the two lists applies. Any member of the team may read them.
     operationId: listFreshnessRules
     security:
       - ApiKeyAuth: []
@@ -71,7 +70,8 @@ api-v1-team_id-freshness-rules:
     description: >
       Adds a rule to the team. Requires the `team.settings.update` permission.
       An omitted `mediums` matches any medium; an omitted or null `project_id`
-      applies the rule to every project in the team.
+      applies the rule to every project in the team. The team's first rule
+      replaces the rules it inherits from its organization.
     operationId: createFreshnessRule
     security:
       - ApiKeyAuth: []
@@ -102,7 +102,7 @@ api-v1-team_id-freshness-rules:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Caller may not change the team's settings
+        description: Caller may not change the team's settings, or the organization does not allow team overrides (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -169,7 +169,7 @@ api-v1-team_id-freshness-rules-rule_id:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Caller may not change the team's settings
+        description: Caller may not change the team's settings, or the organization does not allow team overrides (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -194,7 +194,9 @@ api-v1-team_id-freshness-rules-rule_id:
     description: >
       Removes the rule and strips it from any freshness state that matched it,
       so no stale resource keeps referencing a rule that no longer exists.
-      Requires the `team.settings.update` permission.
+      When it was the team's last rule, the rules of its organization apply at
+      once; a team that wants none keeps one disabled rule instead. Requires the
+      `team.settings.update` permission, and works while team overrides are off.
     operationId: deleteFreshnessRule
     security:
       - ApiKeyAuth: []
@@ -249,8 +251,8 @@ api-v1-team_id-settings-freshness:
     summary: Get the team's freshness settings
     description: >
       Returns the freshness evaluation settings in effect for the team, their
-      provenance (`source`), and the defaults a reset would restore. A team that
-      has never overridden them gets `source: instance`. Any member may read them.
+      provenance (`source`), and the organization's settings and built-in
+      defaults a reset would restore. Any member may read them.
     operationId: getTeamFreshnessSettings
     security:
       - ApiKeyAuth: []
@@ -324,7 +326,7 @@ api-v1-team_id-settings-freshness:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Caller may not change the team's settings
+        description: Caller may not change the team's settings, or the organization does not allow team overrides (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -339,10 +341,12 @@ api-v1-team_id-settings-freshness:
       - Freshness
 
   delete:
-    summary: Reset the team's freshness settings to the defaults
+    summary: Reset the team's freshness settings
     description: >
-      Removes the team's stored settings so it inherits the defaults again.
-      Requires the `team.settings.update` permission. Resetting a team that has
+      Removes the team's stored settings so it inherits its organization's
+      settings, or else the built-in defaults. Requires the
+      `team.settings.update` permission, and works while team overrides are off.
+      Resetting a team that has
       no stored settings succeeds and changes nothing.
     operationId: resetTeamFreshnessSettings
     security:

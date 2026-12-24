@@ -203,8 +203,8 @@ func (s *FreshnessService) GetByProjectMetrics(
 	return &models.FreshnessProjectMetrics{TotalStale: total, Counts: counts}, nil
 }
 
-// GetByRuleMetrics returns how many resources each of the team's rules
-// currently marks — the view that makes an over-broad rule obvious.
+// GetByRuleMetrics returns how many resources each rule that applies to
+// the team currently marks — the view that makes an over-broad rule obvious.
 //
 // Disabled rules are included, reporting 0. Omitting them would make a
 // disabled rule indistinguishable from a deleted one at exactly the moment
@@ -216,7 +216,7 @@ func (s *FreshnessService) GetByRuleMetrics(
 	if err != nil {
 		return nil, fmt.Errorf("FreshnessService.GetByRuleMetrics: %w", err)
 	}
-	rules, err := s.rules.ListByTeam(ctx, teamID, false)
+	view, err := s.resolver.Rules(ctx, teamID)
 	if err != nil {
 		return nil, fmt.Errorf("FreshnessService.GetByRuleMetrics: %w", err)
 	}
@@ -227,6 +227,7 @@ func (s *FreshnessService) GetByRuleMetrics(
 		return nil, fmt.Errorf("FreshnessService.GetByRuleMetrics: %w", err)
 	}
 
+	rules := view.InEffect()
 	byRule := indexFreshnessBuckets(buckets)
 	counts := make([]models.FreshnessRuleImpact, 0, len(rules))
 	for _, rule := range rules {

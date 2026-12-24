@@ -28,6 +28,11 @@ var clearReasons = []string{models.FreshnessReasonAccessed, models.FreshnessReas
 // unlike the candidate repository, which rejects an unknown type loudly.
 var EvaluableResourceTypes = []string{"prompt", "artifact", "blueprint", "memory"}
 
+// SettingsResolver returns the setting the Clearer needs, as it applies to a team.
+type SettingsResolver interface {
+	ReversibilityEnabled(ctx context.Context, teamID string) (bool, error)
+}
+
 // Clearer reverses a resource's stale state the moment the resource is read or
 // edited (issue #733, epic #726).
 //
@@ -38,19 +43,19 @@ var EvaluableResourceTypes = []string{"prompt", "artifact", "blueprint", "memory
 // persist until an explicit review cycle can leave the scheduled run as the
 // only authority.
 type Clearer struct {
-	settings repositories.TeamFreshnessSettingsRepository
+	settings SettingsResolver
 	state    repositories.ResourceFreshnessRepository
 	audit    repositories.FreshnessAuditRepository
-	rules    repositories.FreshnessRuleRepository
+	rules    RuleResolver
 	logger   *slog.Logger
 }
 
 // NewClearer creates a Clearer.
 func NewClearer(
-	settings repositories.TeamFreshnessSettingsRepository,
+	settings SettingsResolver,
 	state repositories.ResourceFreshnessRepository,
 	audit repositories.FreshnessAuditRepository,
-	rules repositories.FreshnessRuleRepository,
+	rules RuleResolver,
 	logger *slog.Logger,
 ) *Clearer {
 	return &Clearer{settings: settings, state: state, audit: audit, rules: rules, logger: logger}
@@ -135,7 +140,7 @@ func (c *Clearer) ClearIfStale(ctx context.Context, teamID, resourceType, resour
 		return nil
 	}
 
-	enabled, err := c.reversibilityEnabled(ctx, teamID)
+	enabled, err := c.settings.ReversibilityEnabled(ctx, teamID)
 	if err != nil {
 		return fmt.Errorf("freshness clear: failed to read settings for team %s: %w", teamID, err)
 	}
@@ -211,9 +216,9 @@ func (c *Clearer) mediumBlocksReversal(
 // matching rule out of several is enough: the evaluator marks on the union of
 // its rules, so the reversal answers on the union too.
 //
-// One ListByTeam beats N GetByID calls regardless of how many rules matched, and
-// teams have few rules. It asks for ENABLED rules only, because a disabled rule
-// cannot mark anything either.
+// One list beats N lookups by id regardless of how many rules matched, and
+// teams have few rules. Only ENABLED rules that apply to the team count, because no
+// other rule can mark anything either.
 //
 // A matched rule id that no longer resolves -- deleted or disabled between the
 // mark and this access -- is skipped rather than treated as an error. If NONE of
@@ -232,7 +237,7 @@ func (c *Clearer) mediumMatchesRules(
 		return true, nil
 	}
 
-	rules, err := c.rules.ListByTeam(ctx, teamID, true)
+	rules, err := c.rules.EnabledRules(ctx, teamID)
 	if err != nil {
 		return false, err
 	}
@@ -260,18 +265,4 @@ func (c *Clearer) mediumMatchesRules(
 	// second copy of the evaluator's matching logic, and the cost of being
 	// conservative is one interval on a rare edit -- not worth the duplication.
 	return resolved == 0, nil
-}
-
-// reversibilityEnabled resolves the team's toggle, falling back to the default
-// when the team stores no settings row -- the same "absent row means inherit"
-// rule the settings API applies.
-func (c *Clearer) reversibilityEnabled(ctx context.Context, teamID string) (bool, error) {
-	stored, err := c.settings.Get(ctx, teamID)
-	if err != nil {
-		return false, err
-	}
-	if stored == nil {
-		return models.DefaultFreshnessReversibilityEnabled, nil
-	}
-	return stored.ReversibilityEnabled, nil
 }

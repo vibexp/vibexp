@@ -254,40 +254,34 @@ func (r *ResourceFreshnessRepository) DeleteByResource(
 // Upsert accepts -- so removing one team's rule could clear freshness state
 // this call never touched.
 func (r *ResourceFreshnessRepository) RemoveRule(ctx context.Context, ruleID string) (int64, error) {
-	tx, err := r.db.BeginTx(ctx, nil)
+	var deleted int64
+	err := runInTx(ctx, r.db, "resource freshness rule-removal", func(tx *sql.Tx) error {
+		var txErr error
+		deleted, txErr = removeFreshnessRule(ctx, tx, ruleID)
+		return txErr
+	})
 	if err != nil {
-		return 0, fmt.Errorf("failed to begin resource freshness rule-removal: %w", err)
+		return 0, err
 	}
-	defer func() {
-		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) {
-			slog.Error("Failed to roll back resource freshness rule-removal", "error", rbErr)
-		}
-	}()
+	return deleted, nil
+}
 
+// removeFreshnessRule is RemoveRule inside the caller's transaction.
+func removeFreshnessRule(ctx context.Context, tx *sql.Tx, ruleID string) (int64, error) {
 	orphaned, err := stripFreshnessRule(ctx, tx, ruleID)
 	if err != nil {
 		return 0, err
 	}
-
 	// With nothing emptied there is nothing to delete, and the statement is
 	// skipped rather than widened: any predicate broad enough to run here
 	// without a list of ids would reach rows this call never touched.
-	var deleted int64
-	if len(orphaned) > 0 {
-		var res sql.Result
-		res, err = tx.ExecContext(ctx,
-			`DELETE FROM resource_freshness WHERE id = ANY($1::uuid[])`, pq.Array(orphaned))
-		if err != nil {
-			return 0, fmt.Errorf("failed to delete unmatched resource freshness: %w", err)
-		}
-		deleted, err = res.RowsAffected()
-		if err != nil {
-			return 0, fmt.Errorf("failed to read resource freshness rule-removal result: %w", err)
-		}
+	if len(orphaned) == 0 {
+		return 0, nil
 	}
-
-	if err = tx.Commit(); err != nil {
-		return 0, fmt.Errorf("failed to commit resource freshness rule-removal: %w", err)
+	deleted, err := execRowsAffected(ctx, tx,
+		`DELETE FROM resource_freshness WHERE id = ANY($1::uuid[])`, pq.Array(orphaned))
+	if err != nil {
+		return 0, fmt.Errorf("failed to delete unmatched resource freshness: %w", err)
 	}
 	return deleted, nil
 }

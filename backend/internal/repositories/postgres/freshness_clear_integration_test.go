@@ -29,10 +29,10 @@ import (
 
 func newIntegrationClearer() *freshness.Clearer {
 	return freshness.NewClearer(
-		NewTeamFreshnessSettingsRepository(integrationDB),
+		newIntegrationResolver(),
 		NewResourceFreshnessRepository(integrationDB),
 		NewFreshnessAuditRepository(integrationDB),
-		NewFreshnessRuleRepository(integrationDB),
+		newIntegrationResolver(),
 		slog.New(slog.DiscardHandler),
 	)
 }

@@ -30,7 +30,7 @@ import (
 // newIntegrationEvaluator wires the evaluator to the real repositories.
 func newIntegrationEvaluator() *freshness.Evaluator {
 	return freshness.NewEvaluator(
-		NewFreshnessRuleRepository(integrationDB),
+		newIntegrationResolver(),
 		NewFreshnessCandidateRepository(integrationDB),
 		NewResourceFreshnessRepository(integrationDB),
 		NewFreshnessAuditRepository(integrationDB),

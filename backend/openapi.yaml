@@ -809,6 +809,16 @@ components:
       $ref: "./schemas/organizations.yaml#/CreateOrganizationInvitationsRequest"
     CreateOrganizationInvitationsResponse:
       $ref: "./schemas/organizations.yaml#/CreateOrganizationInvitationsResponse"
+    OrganizationFreshnessSettings:
+      $ref: './schemas/organizations.yaml#/OrganizationFreshnessSettings'
+    OrganizationFreshnessRule:
+      $ref: './schemas/organizations.yaml#/OrganizationFreshnessRule'
+    OrganizationFreshnessRuleListResponse:
+      $ref: './schemas/organizations.yaml#/OrganizationFreshnessRuleListResponse'
+    CreateOrganizationFreshnessRuleRequest:
+      $ref: './schemas/organizations.yaml#/CreateOrganizationFreshnessRuleRequest'
+    UpdateOrganizationFreshnessRuleRequest:
+      $ref: './schemas/organizations.yaml#/UpdateOrganizationFreshnessRuleRequest'
     OrganizationSearchSettings:
       $ref: "./schemas/organizations.yaml#/OrganizationSearchSettings"
     OrganizationAISummarySettings:
@@ -1664,6 +1674,12 @@ paths:
     $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-search"
   /api/v1/organizations/{organization_id}/settings/ai-summary:
     $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-ai-summary"
+  /api/v1/organizations/{organization_id}/settings/freshness:
+    $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-freshness"
+  /api/v1/organizations/{organization_id}/settings/freshness/rules:
+    $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-freshness-rules"
+  /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id}:
+    $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-freshness-rules-rule_id"
   /api/v1/organizations/{organization_id}/settings/model-providers:
     $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers"
   /api/v1/organizations/{organization_id}/settings/model-providers/{provider_id}:

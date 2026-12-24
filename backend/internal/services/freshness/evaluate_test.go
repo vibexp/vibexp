@@ -13,6 +13,7 @@ import (
 	"github.com/vibexp/vibexp/internal/models"
 	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 	"github.com/vibexp/vibexp/internal/services/freshness"
+	freshnessmocks "github.com/vibexp/vibexp/internal/services/freshness/mocks"
 )
 
 const (
@@ -24,7 +25,7 @@ const (
 )
 
 type evaluatorDeps struct {
-	rules      *repomocks.MockFreshnessRuleRepository
+	rules      *freshnessmocks.MockRuleResolver
 	candidates *repomocks.MockFreshnessCandidateRepository
 	state      *repomocks.MockResourceFreshnessRepository
 	audit      *repomocks.MockFreshnessAuditRepository
@@ -68,7 +69,7 @@ func newEvaluatorWithCounters(t *testing.T) (*freshness.Evaluator, evaluatorDeps
 	t.Helper()
 
 	deps := evaluatorDeps{
-		rules:      repomocks.NewMockFreshnessRuleRepository(t),
+		rules:      freshnessmocks.NewMockRuleResolver(t),
 		candidates: repomocks.NewMockFreshnessCandidateRepository(t),
 		state:      repomocks.NewMockResourceFreshnessRepository(t),
 		audit:      repomocks.NewMockFreshnessAuditRepository(t),
@@ -141,7 +142,7 @@ func (d evaluatorDeps) expectNoRepairs() {
 func TestEvaluate_MarksNewlyStaleResource(t *testing.T) {
 	evaluator, deps := newEvaluator(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt", promptCandidate())
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -183,7 +184,7 @@ func TestEvaluate_UnionsMatchingRules(t *testing.T) {
 
 	// Returned in reverse id order to prove the union is sorted, not insertion
 	// ordered -- the stored/desired comparison depends on it.
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testOtherRule, "prompt"), rule(testRuleID, "prompt")}, nil).Once()
 	deps.candidates.EXPECT().ListStaleCandidates(mock.Anything, mock.Anything).
 		Return([]models.FreshnessCandidate{promptCandidate()}, nil).Twice()
@@ -214,7 +215,7 @@ func TestEvaluate_UnionsMatchingRules(t *testing.T) {
 func TestEvaluate_EvaluatesEveryResourceTypeOfARule(t *testing.T) {
 	evaluator, deps := newEvaluator(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt", "memory")}, nil).Once()
 	deps.expectCandidates("prompt", promptCandidate())
 	deps.expectCandidates("memory", models.FreshnessCandidate{
@@ -239,7 +240,7 @@ func TestEvaluate_EvaluatesEveryResourceTypeOfARule(t *testing.T) {
 func TestEvaluate_IsIdempotent(t *testing.T) {
 	evaluator, deps := newEvaluator(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt", promptCandidate())
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -256,7 +257,7 @@ func TestEvaluate_IsIdempotent(t *testing.T) {
 func TestEvaluate_StoredRuleOrderDoesNotForceAWrite(t *testing.T) {
 	evaluator, deps := newEvaluator(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt"), rule(testOtherRule, "prompt")}, nil).Once()
 	deps.candidates.EXPECT().ListStaleCandidates(mock.Anything, mock.Anything).
 		Return([]models.FreshnessCandidate{promptCandidate()}, nil).Twice()
@@ -278,7 +279,7 @@ func TestEvaluate_StoredRuleOrderDoesNotForceAWrite(t *testing.T) {
 func TestEvaluate_NarrowedRuleSetRefreshesWithoutAudit(t *testing.T) {
 	evaluator, deps, counts := newEvaluatorWithCounters(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt", promptCandidate())
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -313,7 +314,7 @@ func TestEvaluate_NarrowedRuleSetRefreshesWithoutAudit(t *testing.T) {
 func TestEvaluate_ResourceClearedMidRunIsAuditedAsMarkedAgain(t *testing.T) {
 	evaluator, deps, counts := newEvaluatorWithCounters(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt", promptCandidate())
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -348,7 +349,7 @@ func TestEvaluate_ResourceClearedMidRunIsAuditedAsMarkedAgain(t *testing.T) {
 func TestEvaluate_ClearsResourceNoRuleMatches(t *testing.T) {
 	evaluator, deps := newEvaluator(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt")
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -376,7 +377,7 @@ func TestEvaluate_ClearsResourceNoRuleMatches(t *testing.T) {
 func TestEvaluate_NoEnabledRulesClearsEverything(t *testing.T) {
 	evaluator, deps := newEvaluator(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{}, nil).Once()
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
 		Return([]*models.ResourceFreshness{storedStale(testRuleID)}, nil).Once()
@@ -393,7 +394,7 @@ func TestEvaluate_NoEnabledRulesClearsEverything(t *testing.T) {
 func TestEvaluate_ClearAlreadyGoneWritesNoAudit(t *testing.T) {
 	evaluator, deps := newEvaluator(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{}, nil).Once()
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
 		Return([]*models.ResourceFreshness{storedStale(testRuleID)}, nil).Once()
@@ -420,7 +421,7 @@ func TestEvaluate_DrainsCandidatesInOneCall(t *testing.T) {
 		}
 	}
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.candidates.EXPECT().
 		ListStaleCandidates(mock.Anything, mock.MatchedBy(func(q models.FreshnessCandidateQuery) bool {
@@ -449,13 +450,13 @@ func TestEvaluate_PropagatesRepositoryErrors(t *testing.T) {
 		{
 			name: "loading rules",
 			setup: func(deps evaluatorDeps) {
-				deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).Return(nil, failure).Once()
+				deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).Return(nil, failure).Once()
 			},
 		},
 		{
 			name: "listing candidates",
 			setup: func(deps evaluatorDeps) {
-				deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+				deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 					Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 				deps.candidates.EXPECT().ListStaleCandidates(mock.Anything, mock.Anything).
 					Return(nil, failure).Once()
@@ -464,7 +465,7 @@ func TestEvaluate_PropagatesRepositoryErrors(t *testing.T) {
 		{
 			name: "loading stored state",
 			setup: func(deps evaluatorDeps) {
-				deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+				deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 					Return([]*models.FreshnessRule{}, nil).Once()
 				deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).Return(nil, failure).Once()
 			},
@@ -472,7 +473,7 @@ func TestEvaluate_PropagatesRepositoryErrors(t *testing.T) {
 		{
 			name: "marking stale",
 			setup: func(deps evaluatorDeps) {
-				deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+				deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 					Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 				deps.expectCandidates("prompt", promptCandidate())
 				deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -483,7 +484,7 @@ func TestEvaluate_PropagatesRepositoryErrors(t *testing.T) {
 		{
 			name: "writing the mark audit",
 			setup: func(deps evaluatorDeps) {
-				deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+				deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 					Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 				deps.expectCandidates("prompt", promptCandidate())
 				deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -495,7 +496,7 @@ func TestEvaluate_PropagatesRepositoryErrors(t *testing.T) {
 		{
 			name: "clearing",
 			setup: func(deps evaluatorDeps) {
-				deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+				deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 					Return([]*models.FreshnessRule{}, nil).Once()
 				deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
 					Return([]*models.ResourceFreshness{storedStale(testRuleID)}, nil).Once()
@@ -548,7 +549,7 @@ func TestEvaluate_DrainCapAbortsInsteadOfTruncating(t *testing.T) {
 		}
 	}
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	// The drain comes back exactly full, so the cap truncated it.
 	deps.candidates.EXPECT().ListStaleCandidates(mock.Anything, mock.Anything).
@@ -572,7 +573,7 @@ func TestEvaluate_ClearsBeforeMarks(t *testing.T) {
 		ResourceType: "prompt", ResourceID: "prompt-2", ProjectID: testProjectID,
 	}
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt", goneStale)
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -610,7 +611,7 @@ func promptRef() models.FreshnessResourceRef {
 func TestEvaluate_RepairsLiveStaleRowWhoseNewestEntryIsCleared(t *testing.T) {
 	evaluator, deps, counts := newEvaluatorWithCounters(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt", promptCandidate())
 	// Stored with exactly the rule set the run computes, so applyMarks
@@ -651,7 +652,7 @@ func TestEvaluate_RepairsLiveStaleRowWhoseNewestEntryIsCleared(t *testing.T) {
 func TestEvaluate_RepairsLiveStaleRowWithNoAuditHistory(t *testing.T) {
 	evaluator, deps, counts := newEvaluatorWithCounters(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt", promptCandidate())
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -672,7 +673,7 @@ func TestEvaluate_RepairsLiveStaleRowWithNoAuditHistory(t *testing.T) {
 func TestEvaluate_RepairedEntryAttributesNoRuleWhenSeveralMatched(t *testing.T) {
 	evaluator, deps := newEvaluator(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testOtherRule, "prompt"), rule(testRuleID, "prompt")}, nil).Once()
 	deps.candidates.EXPECT().ListStaleCandidates(mock.Anything, mock.Anything).
 		Return([]models.FreshnessCandidate{promptCandidate()}, nil).Twice()
@@ -699,7 +700,7 @@ func TestEvaluate_RepairedEntryAttributesNoRuleWhenSeveralMatched(t *testing.T) 
 func TestEvaluate_RepairIsIdempotent(t *testing.T) {
 	evaluator, deps, counts := newEvaluatorWithCounters(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt", promptCandidate())
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -720,7 +721,7 @@ func TestEvaluate_RepairIsIdempotent(t *testing.T) {
 func TestEvaluate_RepairSkipsRowNoRuleMatches(t *testing.T) {
 	evaluator, deps, counts := newEvaluatorWithCounters(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt")
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -741,7 +742,7 @@ func TestEvaluate_PropagatesRepairQueryError(t *testing.T) {
 	evaluator, deps := newEvaluator(t)
 	failure := errors.New("boom")
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt", promptCandidate())
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -768,7 +769,7 @@ func TestEvaluate_PropagatesRepairQueryError(t *testing.T) {
 func TestEvaluate_UnseenRowThatUpdatedIsNotAuditedOnTheSnapshot(t *testing.T) {
 	evaluator, deps, counts := newEvaluatorWithCounters(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt", promptCandidate())
 	// Empty snapshot: wasStale is false for the candidate.
@@ -795,7 +796,7 @@ func TestEvaluate_PropagatesRepairAuditError(t *testing.T) {
 	evaluator, deps := newEvaluator(t)
 	failure := errors.New("boom")
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testRuleID, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt", promptCandidate())
 	deps.state.EXPECT().ListAllByTeam(mock.Anything, testTeamID).
@@ -820,7 +821,7 @@ func TestEvaluate_PropagatesRepairAuditError(t *testing.T) {
 func TestEvaluate_RepairedEntryAttributesTheRefreshedRuleSet(t *testing.T) {
 	evaluator, deps, counts := newEvaluatorWithCounters(t)
 
-	deps.rules.EXPECT().ListByTeam(mock.Anything, testTeamID, true).
+	deps.rules.EXPECT().EnabledRules(mock.Anything, testTeamID).
 		Return([]*models.FreshnessRule{rule(testOtherRule, "prompt")}, nil).Once()
 	deps.expectCandidates("prompt", promptCandidate())
 	// The snapshot says rule-1; this run computes rule-2, so applyMarks
