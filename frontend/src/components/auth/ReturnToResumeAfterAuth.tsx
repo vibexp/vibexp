@@ -24,13 +24,13 @@ export function ReturnToResumeAfterAuth() {
     ranRef.current = true
 
     const returnTo = consumeReturnTo()
-    // No stashed path (defaulted to "/") or already there — nothing to resume.
-    if (returnTo === '/' || returnTo === location.pathname + location.search) {
-      return
-    }
+    // Nothing stashed (defaulted to "/"), or a leftover: a completed login
+    // always lands on "/", so anywhere else the user opened the page themselves
+    // and the address belongs to a login they abandoned.
+    if (returnTo === '/' || location.pathname !== '/') return
 
     void navigate(returnTo, { replace: true })
-  }, [navigate, location.pathname, location.search])
+  }, [navigate, location.pathname])
 
   return null
 }

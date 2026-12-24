@@ -155,10 +155,10 @@ const PROVIDERS: AuthProvider[] = [
 // Helpers
 // ---------------------------------------------------------------------------
 
-function renderSignInPage(initialEntry = '/login') {
+function renderSignInPage(initialEntry = '/login', returnTo?: string) {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
-      <SignInPage />
+      <SignInPage returnTo={returnTo} />
     </MemoryRouter>
   )
 }
@@ -345,6 +345,34 @@ describe('SignInPage — return_to plumbing', () => {
     fireEvent.click(btn)
 
     expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBe('/')
+  })
+
+  it('stashes the opened page it stands in for', async () => {
+    renderSignInPage('/prompts?q=a', '/prompts?q=a')
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /continue with google/i })
+    )
+
+    expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBe('/prompts?q=a')
+  })
+
+  it('rejects an opened page on another site', async () => {
+    renderSignInPage('/', '//evil.com')
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /continue with google/i })
+    )
+
+    expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBe('/')
+  })
+
+  it('forgets the address of an abandoned provider sign-in', async () => {
+    window.sessionStorage.setItem(RETURN_TO_KEY, '/artifacts/old')
+    renderSignInPage('/prompts', '/prompts')
+
+    await screen.findByRole('button', { name: /continue with google/i })
+    expect(window.sessionStorage.getItem(RETURN_TO_KEY)).toBeNull()
   })
 
   it('defaults to "/" when no return_to is present', async () => {

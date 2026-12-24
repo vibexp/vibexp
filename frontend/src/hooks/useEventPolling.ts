@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { generatedClient, unwrap } from '@/lib/apiClientGenerated'
 import { ApiError } from '@/types/errors'
+import { signInHref } from '@/utils/returnTo'
 
 // Polling interval constant (in milliseconds)
 // Adjust this value to control how frequently events are fetched
@@ -146,7 +147,7 @@ export function useEventPolling({
       if (error instanceof ApiError && error.status === 401) {
         setIsPolling(false)
         pollingRef.current = false
-        window.location.href = '/sign-in'
+        window.location.href = signInHref()
         return
       }
 

@@ -22,7 +22,11 @@ import { authService } from '../../services/authService'
 import { environmentService } from '../../services/environmentService'
 import { setupService } from '../../services/setupService'
 import { hardRedirect } from '../../utils/navigation'
-import { sanitizeReturnTo, stashReturnTo } from '../../utils/returnTo'
+import {
+  consumeReturnTo,
+  sanitizeReturnTo,
+  stashReturnTo,
+} from '../../utils/returnTo'
 import { sessionStore } from '../../utils/storage'
 import { DevLogin } from './DevLogin'
 import { PasswordSignInForm } from './PasswordSignInForm'
@@ -306,7 +310,17 @@ function OrDivider() {
   )
 }
 
-export function SignInPage() {
+interface SignInPageProps {
+  /**
+   * Where to go after signing in, when this page stands in for the one that was
+   * opened. Without it, the `return_to` query parameter decides.
+   */
+  returnTo?: string
+}
+
+export function SignInPage({
+  returnTo: openedPage,
+}: Readonly<SignInPageProps>) {
   // providers === null means "still loading the enabled-providers list".
   const [providers, setProviders] = useState<AuthProvider[] | null>(null)
   // Password sign-in from the same discovery call (#1439); off until known.
@@ -330,7 +344,13 @@ export function SignInPage() {
   const [searchParams] = useSearchParams()
   // Where to send the user after login (e.g. back to an OAuth consent page).
   // Validated to a same-origin path; defaults to "/" when absent/unsafe.
-  const returnTo = sanitizeReturnTo(searchParams.get('return_to'))
+  const returnTo = sanitizeReturnTo(openedPage ?? searchParams.get('return_to'))
+
+  // Forget the address of a provider sign-in that was started and abandoned.
+  // It would otherwise take over after a password or development sign-in here.
+  useEffect(() => {
+    consumeReturnTo()
+  }, [])
 
   // Track signin page view when component mounts
   useEffect(() => {

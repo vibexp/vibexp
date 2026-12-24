@@ -13,7 +13,8 @@ vi.mock('@/utils/navigation', () => ({
   hardRedirect: (...args: unknown[]) => mockHardRedirect(...args),
 }))
 
-vi.mock('@/utils/returnTo', () => ({
+vi.mock('@/utils/returnTo', async () => ({
+  ...(await vi.importActual<object>('@/utils/returnTo')),
   consumeReturnTo: () => mockConsumeReturnTo(),
 }))
 
@@ -83,6 +84,16 @@ describe('AuthCallback', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /back to sign in/i }))
     expect(mockHardRedirect).toHaveBeenCalledWith('/login')
+  })
+
+  it('keeps the opened page for another attempt', () => {
+    mockConsumeReturnTo.mockReturnValue('/oauth/consent?login=abc')
+    renderCallback('?error=existing_sign_in_required')
+
+    fireEvent.click(screen.getByRole('button', { name: /back to sign in/i }))
+    expect(mockHardRedirect).toHaveBeenCalledWith(
+      '/login?return_to=%2Foauth%2Fconsent%3Flogin%3Dabc'
+    )
   })
 
   it('explains an unverified email and offers the way back to sign in', () => {
