@@ -118,9 +118,6 @@ test.describe('Return to the opened page (#1857)', () => {
     await page.getByRole('button', { name: /development login/i }).click()
     await page.fill('#dev-email', `playwright_vibexp${Date.now()}@example.com`)
     await page.click('button:has-text("Dev Login")')
-    await expect(page.getByRole('heading', { name: /sign in to/i })).toBeHidden(
-      { timeout: 15000 }
-    )
   }
 
   for (const address of [
@@ -131,6 +128,10 @@ test.describe('Return to the opened page (#1857)', () => {
       await page.goto(address)
       await signInHere(page)
 
+      // The page itself, so the new session was really picked up.
+      await expect(
+        page.getByRole('heading', { name: 'Account settings' })
+      ).toBeVisible({ timeout: 15000 })
       const url = new URL(page.url())
       expect(url.pathname + url.search + url.hash).toBe(address)
     })
@@ -141,6 +142,9 @@ test.describe('Return to the opened page (#1857)', () => {
       `/login?return_to=${encodeURIComponent('/settings/account?from=e2e')}`
     )
     await signInHere(page)
+    await expect(
+      page.getByRole('heading', { name: 'Account settings' })
+    ).toBeVisible({ timeout: 15000 })
     await expect(page).toHaveURL(/\/settings\/account\?from=e2e$/)
   })
 
@@ -149,12 +153,17 @@ test.describe('Return to the opened page (#1857)', () => {
   }) => {
     await devLogin(page)
     await page.goto('/prompts')
-    await expect(page.getByRole('heading', { name: 'Prompts' })).toBeVisible()
+    // The list has answered, so no request of this page is left to meet the
+    // missing session.
+    await expect(page.getByText('No prompts yet')).toBeVisible()
     await page.context().clearCookies()
 
     await page.locator('a[href^="/artifacts"]').first().click()
     await expect(page).toHaveURL(/\/login\?return_to=%2Fartifacts/)
     await signInHere(page)
+    await expect(
+      page.getByRole('heading', { name: 'Artifacts', exact: true })
+    ).toBeVisible({ timeout: 15000 })
     await expect(page).toHaveURL(/\/artifacts$/)
   })
 

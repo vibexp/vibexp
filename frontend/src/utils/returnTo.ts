@@ -47,7 +47,12 @@ export function returnToFor({ pathname, search, hash }: PageAddress): string {
 
 /** The sign-in page's address, returning to the page at `location` afterwards. */
 export function signInHref(location: PageAddress = window.location): string {
-  const returnTo = returnToFor(location)
+  return signInHrefTo(returnToFor(location))
+}
+
+/** The sign-in page's address, leading to the path `raw` afterwards. */
+export function signInHrefTo(raw: string): string {
+  const returnTo = sanitizeReturnTo(raw)
   return returnTo === DEFAULT_RETURN_TO
     ? '/login'
     : `/login?return_to=${encodeURIComponent(returnTo)}`

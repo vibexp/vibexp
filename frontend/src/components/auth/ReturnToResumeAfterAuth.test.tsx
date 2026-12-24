@@ -9,7 +9,6 @@ import { STORAGE_KEYS } from '@/constants/storageKeys'
 
 const mockNavigate = vi.hoisted(() => vi.fn())
 let mockPathname = '/'
-let mockSearch = ''
 
 vi.mock('react-router', async () => {
   const actual =
@@ -19,7 +18,7 @@ vi.mock('react-router', async () => {
     useNavigate: () => mockNavigate,
     useLocation: () => ({
       pathname: mockPathname,
-      search: mockSearch,
+      search: '',
       hash: '',
       state: null,
       key: 'test',
@@ -45,7 +44,6 @@ describe('ReturnToResumeAfterAuth', () => {
     vi.clearAllMocks()
     window.sessionStorage.clear()
     mockPathname = '/'
-    mockSearch = ''
   })
 
   it('does nothing when no return_to is stashed', () => {
@@ -76,9 +74,8 @@ describe('ReturnToResumeAfterAuth', () => {
     expect(mockNavigate).not.toHaveBeenCalled()
   })
 
-  it('does nothing when already on the return_to location', () => {
-    mockPathname = '/oauth/consent'
-    mockSearch = '?login=abc'
+  it('drops the address of an abandoned login on a page opened since', () => {
+    mockPathname = '/memories/b'
     window.sessionStorage.setItem(
       STORAGE_KEYS.RETURN_TO,
       '/oauth/consent?login=abc'
@@ -87,6 +84,7 @@ describe('ReturnToResumeAfterAuth', () => {
     renderHere()
 
     expect(mockNavigate).not.toHaveBeenCalled()
+    expect(window.sessionStorage.getItem(STORAGE_KEYS.RETURN_TO)).toBeNull()
   })
 
   it('ignores an unsafe stashed value (open-redirect guard)', () => {

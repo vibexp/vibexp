@@ -8,7 +8,11 @@ import { Card, CardContent } from '@/components/ui/card'
 import { type AuthErrorView, mapAuthCallbackError } from '@/utils/authErrors'
 import { getApiBaseUrl } from '@/utils/environment'
 import { hardRedirect } from '@/utils/navigation'
-import { consumeReturnTo } from '@/utils/returnTo'
+import {
+  consumeReturnTo,
+  DEFAULT_RETURN_TO,
+  signInHrefTo,
+} from '@/utils/returnTo'
 
 /**
  * AuthCallback
@@ -89,7 +93,13 @@ export function AuthCallback() {
           </Alert>
           <Button
             onClick={() => {
-              hardRedirect(errorView.actionHref)
+              // Another attempt still leads to the page that was opened.
+              const returnTo = consumeReturnTo()
+              hardRedirect(
+                returnTo === DEFAULT_RETURN_TO
+                  ? errorView.actionHref
+                  : signInHrefTo(returnTo)
+              )
             }}
           >
             {errorView.actionLabel}
