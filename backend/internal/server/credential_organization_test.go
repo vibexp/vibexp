@@ -6,12 +6,15 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
+	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/vibexp/vibexp/internal/auth/authkit"
 	"github.com/vibexp/vibexp/internal/auth/oauthserver"
 	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/contextkeys"
@@ -199,4 +202,87 @@ func TestRequireCookieSession_AdmitsABrowserSession(t *testing.T) {
 	rec := httptest.NewRecorder()
 	requireCookieSession(next).ServeHTTP(rec, boundTo(apiKeyRequest(http.MethodPost, ""), ""))
 	assert.Equal(t, http.StatusNoContent, rec.Code)
+}
+
+func TestAuthenticateToken_BindsTheRequestToTheTokensOrganization(t *testing.T) {
+	srv := newOAuthJWTTestServer(t, "")
+	bound := func(organizationID string) (string, error) {
+		ctx, err := srv.authenticateToken(context.Background(), oauthTestInternalID, organizationID, time.Now())
+		if err != nil {
+			return "", err
+		}
+		got, ok := contextkeys.GetCredentialOrganization(ctx)
+		require.True(t, ok)
+		return got, nil
+	}
+	got, err := bound(secondTestOrgID)
+	require.NoError(t, err)
+	assert.Equal(t, secondTestOrgID, got)
+
+	got, err = bound("")
+	require.NoError(t, err)
+	assert.Equal(t, defaultTestOrgID, got, "a token that names none belongs to the default organization")
+
+	_, err = bound("org-left")
+	require.ErrorIs(t, err, errTokenRevoked, "no longer a member")
+}
+
+// Both bearer paths of the API and the MCP endpoint must bind the organization.
+func TestBearerToken_EveryPathBindsTheOrganization(t *testing.T) {
+	j := newOAuthJWKSServer(t)
+	srv := newOAuthJWTTestServer(t, "")
+	attachVerifier(t, srv, j, oauthStubResolver{id: oauthTestInternalID})
+	mcpVerifier := func(context.Context, string, *http.Request) (*mcpauth.TokenInfo, error) {
+		return &mcpauth.TokenInfo{
+			UserID: oauthTestInternalID, Expiration: time.Now().Add(time.Hour),
+			Extra: map[string]any{"organization_id": secondTestOrgID},
+		}, nil
+	}
+	for name, middleware := range map[string]func(http.Handler) http.Handler{
+		"required": srv.flexibleAuthMiddleware,
+		"optional": srv.optionalAuthMiddleware,
+		"mcp": func(next http.Handler) http.Handler {
+			return mcpauth.RequireBearerToken(mcpVerifier, nil)(srv.mcpTokenContextMiddleware(next))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			claims := validOAuthClaims(j.issuer())
+			claims[authkit.OrganizationClaim] = secondTestOrgID
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.Header.Set("Authorization", "Bearer "+j.sign(t, claims))
+			var got string
+			next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				got, _ = contextkeys.GetCredentialOrganization(r.Context())
+			})
+			middleware(next).ServeHTTP(httptest.NewRecorder(), req)
+			assert.Equal(t, secondTestOrgID, got)
+		})
+	}
+}
+
+// A failed lookup must not read as a bad token, which would send every MCP client
+// into signing in again.
+func TestBearerToken_FailedOrganizationLookup(t *testing.T) {
+	j := newOAuthJWKSServer(t)
+	srv := newOAuthJWTTestServer(t, "")
+	attachVerifier(t, srv, j, oauthStubResolver{id: oauthTestInternalID})
+	c, ok := srv.container.(containerWithUsers)
+	require.True(t, ok)
+	c.organizationsErr = assert.AnError
+	srv.container = c
+	serve := func(middleware func(http.Handler) http.Handler) (int, any) {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Authorization", "Bearer "+j.sign(t, validOAuthClaims(j.issuer())))
+		rec := httptest.NewRecorder()
+		var userID any
+		middleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			userID = r.Context().Value(contextkeys.UserID)
+		})).ServeHTTP(rec, req)
+		return rec.Code, userID
+	}
+	status, _ := serve(srv.flexibleAuthMiddleware)
+	assert.Equal(t, http.StatusInternalServerError, status)
+	status, userID := serve(srv.optionalAuthMiddleware)
+	assert.Equal(t, http.StatusOK, status)
+	assert.Nil(t, userID, "anonymous")
 }

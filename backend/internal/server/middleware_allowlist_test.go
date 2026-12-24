@@ -49,6 +49,10 @@ type allowlistContainer struct {
 }
 
 func (c allowlistContainer) UserRepository() repositories.UserRepository { return c.users }
+
+func (c allowlistContainer) OrganizationService() services.OrganizationServiceInterface {
+	return tokenOrganizations{}
+}
 func (c allowlistContainer) AccessAllowlistResolver() services.AccessAllowlistResolver {
 	return c.allowlist
 }

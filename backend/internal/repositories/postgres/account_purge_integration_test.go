@@ -142,7 +142,8 @@ func TestIntegrationAccountPurge_RetireAnonymisesAndKeepsContent(t *testing.T) {
 			VALUES ($1, 'k', 'h2', 'p2', (SELECT id FROM organizations WHERE is_default))`,
 		`INSERT INTO sessions (id_hash, user_id, auth_method, access_expires_at, expires_at)
 			VALUES (sha256(gen_random_uuid()::text::bytea), $1, 'oidc', now() + interval '1 hour', now() + interval '1 day')`,
-		`INSERT INTO oauth_access_tokens (signature, request_id, client_id, subject) VALUES ('sig', 'req', 'cli', $1::text)`,
+		`INSERT INTO oauth_access_tokens (signature, request_id, client_id, subject, organization_id)
+		 VALUES ('sig', 'req', 'cli', $1::text, (SELECT id FROM organizations WHERE is_default))`,
 	} {
 		f.exec(t, q, f.member)
 	}

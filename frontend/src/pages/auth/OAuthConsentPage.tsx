@@ -11,6 +11,14 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { PublicCardPage } from '@/features/site-info/PublicPageBrand'
 import { useSiteInfo } from '@/features/site-info/useSiteInfo'
@@ -23,6 +31,8 @@ const MISSING_LOGIN_ERROR =
   'This authorization link is missing required information. Start the connection again from your client.'
 const LOAD_ERROR =
   'This authorization request has expired or is no longer valid. Start the connection again from your client.'
+const ORGANIZATION_ERROR =
+  'You can no longer use this organization for the connection. Check the organization and try again.'
 const DECISION_ERROR =
   'We could not complete the authorization. Start the connection again from your client.'
 
@@ -49,6 +59,8 @@ export function OAuthConsentPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [processing, setProcessing] = useState(false)
+  const [organizationId, setOrganizationId] = useState('')
+  const [retryMessage, setRetryMessage] = useState<string | null>(null)
   const { displayName } = useSiteInfo()
 
   useEffect(() => {
@@ -100,20 +112,42 @@ export function OAuthConsentPage() {
     }
   }, [login])
 
+  // With one organization there is nothing to choose, but it is still sent: what
+  // the user approves is the organization this page names.
+  const organizations = details?.organizations ?? []
+  const chosenId =
+    organizations.length === 1 ? organizations[0].id : organizationId
+
+  // The server keeps the request open when it refuses the organization, for
+  // example because the user has just left it. Returns whether it did.
+  const reloadChoices = async () => {
+    try {
+      setDetails(await oauthService.getConsent(login))
+      setOrganizationId('')
+      setRetryMessage(ORGANIZATION_ERROR)
+      return true
+    } catch {
+      return false
+    }
+  }
+
   const decide = async (action: OAuthConsentAction) => {
     if (!details) return
     try {
       setProcessing(true)
+      setRetryMessage(null)
       const { redirect_to } = await oauthService.submitConsent(
         login,
         details.csrf,
-        action
+        action,
+        action === 'approve' ? chosenId : undefined
       )
       // Hand the browser to the OAuth client's callback (code or error).
       hardRedirect(redirect_to)
     } catch (err) {
       console.error('Failed to submit consent decision:', err)
-      setError(DECISION_ERROR)
+      const refused = err instanceof ApiError && err.status === 400
+      if (!refused || !(await reloadChoices())) setError(DECISION_ERROR)
       setProcessing(false)
     }
   }
@@ -169,6 +203,14 @@ export function OAuthConsentPage() {
             <InfoRow label="Application">
               <span className="font-medium">{details.client_name}</span>
             </InfoRow>
+            {organizations.length === 1 && (
+              <>
+                <Separator />
+                <InfoRow label="Organization">
+                  <span className="font-medium">{organizations[0].name}</span>
+                </InfoRow>
+              </>
+            )}
             {details.redirect_host && (
               <>
                 <Separator />
@@ -193,10 +235,55 @@ export function OAuthConsentPage() {
             )}
           </div>
 
+          {retryMessage && (
+            <Alert variant="destructive">
+              <AlertCircle className="size-4" />
+              <AlertDescription>{retryMessage}</AlertDescription>
+            </Alert>
+          )}
+
+          {organizations.length === 0 && (
+            <Alert>
+              <AlertCircle className="size-4" />
+              <AlertDescription>
+                You do not belong to an organization, so there is nothing this
+                application could access.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {organizations.length > 1 && (
+            <div className="space-y-2">
+              <Label htmlFor="consent-organization">Organization</Label>
+              <Select value={organizationId} onValueChange={setOrganizationId}>
+                <SelectTrigger
+                  id="consent-organization"
+                  aria-describedby="consent-organization-hint"
+                  className="w-full"
+                >
+                  <SelectValue placeholder="Choose an organization" />
+                </SelectTrigger>
+                <SelectContent>
+                  {organizations.map(organization => (
+                    <SelectItem key={organization.id} value={organization.id}>
+                      {organization.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p
+                id="consent-organization-hint"
+                className="text-muted-foreground text-xs"
+              >
+                The application can only use teams in this organization.
+              </p>
+            </div>
+          )}
+
           <div className="flex gap-2">
             <Button
               className="flex-1"
-              disabled={processing}
+              disabled={processing || !chosenId}
               onClick={() => {
                 void decide('approve')
               }}

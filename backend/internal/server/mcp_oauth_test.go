@@ -341,9 +341,37 @@ func TestUserResolverAdapter(t *testing.T) {
 type containerWithUsers struct {
 	*BaseMockContainer
 	users repositories.UserRepository
+	// organizationsErr fails the organization lookup.
+	organizationsErr error
 }
 
 func (c containerWithUsers) UserRepository() repositories.UserRepository { return c.users }
+
+// OrganizationService reports every user as a member of the default
+// organization, defaultTestOrgID, and of secondTestOrgID.
+func (c containerWithUsers) OrganizationService() services.OrganizationServiceInterface {
+	return tokenOrganizations{err: c.organizationsErr}
+}
+
+const (
+	defaultTestOrgID = "org-default"
+	secondTestOrgID  = "org-second"
+)
+
+type tokenOrganizations struct {
+	services.OrganizationServiceInterface
+	err error
+}
+
+func (o tokenOrganizations) ListForUser(context.Context, string) ([]models.UserOrganization, error) {
+	if o.err != nil {
+		return nil, o.err
+	}
+	return []models.UserOrganization{
+		{Organization: models.Organization{ID: defaultTestOrgID, IsDefault: true}},
+		{Organization: models.Organization{ID: secondTestOrgID}},
+	}, nil
+}
 
 // containerWithAllowlist adds the access allowlist resolver the consent policy
 // reads off the container.

@@ -39,6 +39,8 @@ type OAuthRequest struct {
 	FormData          []byte
 	SessionData       []byte
 	Active            bool
+	// OrganizationID is the only organization the grant reaches (#1769).
+	OrganizationID string
 	// ExpiresAt is when the persisted token/code/session expires, copied from the
 	// fosite session at creation so the retention job can prune by an indexed
 	// column. Zero means unknown (stored as NULL) and is never swept.

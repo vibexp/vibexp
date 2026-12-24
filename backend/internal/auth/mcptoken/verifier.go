@@ -89,7 +89,9 @@ func (v *Verifier) Verify(ctx context.Context, token string, _ *http.Request) (*
 		UserID:     info.UserID,
 		Scopes:     info.Scopes,
 		Expiration: info.Expiration,
-		Extra:      map[string]any{"sub": info.Subject, ExtraIssuedAt: info.IssuedAt},
+		Extra: map[string]any{
+			"sub": info.Subject, ExtraIssuedAt: info.IssuedAt, extraOrganizationID: info.OrganizationID,
+		},
 	}, nil
 }
 
@@ -105,6 +107,18 @@ func IssuedAt(info *mcpauth.TokenInfo) time.Time {
 	}
 	issuedAt, _ := info.Extra[ExtraIssuedAt].(time.Time)
 	return issuedAt
+}
+
+const extraOrganizationID = "organization_id"
+
+// OrganizationID returns the organization the token on info is bound to, or ""
+// when it names none.
+func OrganizationID(info *mcpauth.TokenInfo) string {
+	if info == nil {
+		return ""
+	}
+	organizationID, _ := info.Extra[extraOrganizationID].(string)
+	return organizationID
 }
 
 // translateError maps authkit errors to the MCP SDK contract while preserving

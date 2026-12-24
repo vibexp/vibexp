@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/vibexp/vibexp/internal/contextkeys"
 	apierrors "github.com/vibexp/vibexp/internal/errors"
@@ -61,4 +63,28 @@ func (s *Server) withReachableDefaultTeam(ctx context.Context, user *models.User
 	limited := *user
 	limited.DefaultTeamID = nil
 	return &limited
+}
+
+// authenticateToken is authenticateUser for a bearer token: it also binds the
+// request to the token's organization (#1769). A token that names none belongs to
+// the default organization, as grants from before tokens had one do. A token of
+// someone who is no longer a member is revoked: access tokens are not looked up
+// in the database, so deleting the grant does not end one already issued.
+func (s *Server) authenticateToken(
+	ctx context.Context, userID, organizationID string, issuedAt time.Time,
+) (context.Context, error) {
+	authenticated, err := s.authenticateUser(ctx, userID, authTypeOAuth, nil, nil, issuedAt)
+	if err != nil {
+		return nil, err
+	}
+	organizations, err := s.container.OrganizationService().ListForUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to look up the organization of a token: %w", err)
+	}
+	for i := range organizations {
+		if organizations[i].ID == organizationID || (organizationID == "" && organizations[i].IsDefault) {
+			return contextkeys.WithCredentialOrganization(authenticated, organizations[i].ID), nil
+		}
+	}
+	return nil, errTokenRevoked
 }

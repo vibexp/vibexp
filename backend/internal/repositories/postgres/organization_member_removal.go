@@ -259,6 +259,9 @@ func endAPIAccess(
 	if removed.DeletedAPIKeys, err = deleteAPIKeysOf(ctx, tx, removal); err != nil {
 		return err
 	}
+	if err = deleteOAuthGrantsOf(ctx, tx, removal); err != nil {
+		return err
+	}
 	removed.APIAccessRevoked, err = revokeAPIAccessWithoutOrganization(ctx, tx, removal.UserID)
 	return err
 }
@@ -278,6 +281,28 @@ func deleteAPIKeysOf(
 		return 0, fmt.Errorf("failed to count the deleted API keys of an organization member: %w", err)
 	}
 	return deleted, nil
+}
+
+// deleteOAuthGrantsOf deletes the person's OAuth grants for the organization, so
+// that none can be refreshed. The user id is passed twice because the OAuth
+// tables store it as text.
+func deleteOAuthGrantsOf(
+	ctx context.Context, tx *sql.Tx, removal repositories.OrganizationMemberRemoval,
+) error {
+	_, err := tx.ExecContext(ctx, `
+		WITH access_tokens AS (
+			DELETE FROM oauth_access_tokens WHERE organization_id = $1 AND subject = $2
+		), refresh_tokens AS (
+			DELETE FROM oauth_refresh_tokens WHERE organization_id = $1 AND subject = $2
+		), codes AS (
+			DELETE FROM oauth_authorization_codes WHERE organization_id = $1 AND subject = $2
+		)
+		DELETE FROM oauth_pkce_sessions WHERE organization_id = $1 AND subject = $2`,
+		removal.OrganizationID, removal.UserID)
+	if err != nil {
+		return fmt.Errorf("failed to delete the OAuth grants of an organization member: %w", err)
+	}
+	return nil
 }
 
 // revokeAPIAccessWithoutOrganization ends the person's API keys and tokens when

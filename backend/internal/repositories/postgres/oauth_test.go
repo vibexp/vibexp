@@ -70,9 +70,10 @@ func TestOAuthRequestRepository_GetActiveAndDeactivate(t *testing.T) {
 	rows := sqlmock.NewRows([]string{
 		"signature", "request_id", "client_id", "subject", "requested_scope", "granted_scope",
 		"requested_audience", "granted_audience", "requested_at", "form_data", "session_data", "active",
+		"organization_id",
 	}).AddRow(
 		"sig-1", "req-1", "client-1", "user-1", "{}", "{}",
-		"{}", "{https://mcp}", nowForTest(), []byte(`{}`), []byte(`{}`), true,
+		"{}", "{https://mcp}", nowForTest(), []byte(`{}`), []byte(`{}`), true, "org-1",
 	)
 	dbMock.ExpectQuery(`SELECT .* FROM oauth_authorization_codes WHERE signature = \$1`).
 		WithArgs("sig-1").WillReturnRows(rows)
@@ -81,6 +82,7 @@ func TestOAuthRequestRepository_GetActiveAndDeactivate(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, got.Active)
 	assert.Equal(t, "req-1", got.RequestID)
+	assert.Equal(t, "org-1", got.OrganizationID)
 
 	dbMock.ExpectExec(`UPDATE oauth_authorization_codes SET active = false WHERE signature = \$1`).
 		WithArgs("sig-1").WillReturnResult(sqlmock.NewResult(0, 1))
@@ -153,13 +155,13 @@ func TestOAuthRequestRepository_CreatePersistsExpiresAt(t *testing.T) {
 		WithArgs(
 			"sig-1", "req-1", "client-1", "user-1",
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			nowForTest(), []byte(`{}`), []byte(`{}`), true, sql.NullTime{Time: exp, Valid: true},
+			nowForTest(), []byte(`{}`), []byte(`{}`), true, sql.NullTime{Time: exp, Valid: true}, "org-1", "user-1",
 		).WillReturnResult(sqlmock.NewResult(0, 1))
 
 	err := repo.Create(context.Background(), &models.OAuthRequest{
 		Signature: "sig-1", RequestID: "req-1", ClientID: "client-1", Subject: "user-1",
 		RequestedAt: nowForTest(), FormData: []byte(`{}`), SessionData: []byte(`{}`),
-		Active: true, ExpiresAt: exp,
+		Active: true, ExpiresAt: exp, OrganizationID: "org-1",
 	})
 	require.NoError(t, err)
 	require.NoError(t, dbMock.ExpectationsWereMet())
@@ -172,14 +174,14 @@ func TestOAuthRequestRepository_CreateZeroExpiresAtIsNull(t *testing.T) {
 
 	dbMock.ExpectExec(`INSERT INTO oauth_authorization_codes`).
 		WithArgs(
-			"sig-2", "req-2", "client-1", "",
+			"sig-2", "req-2", "client-1", "user-1",
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			nowForTest(), []byte(`{}`), []byte(`{}`), true, sql.NullTime{},
+			nowForTest(), []byte(`{}`), []byte(`{}`), true, sql.NullTime{}, "org-1", "user-1",
 		).WillReturnResult(sqlmock.NewResult(0, 1))
 
 	err := repo.Create(context.Background(), &models.OAuthRequest{
-		Signature: "sig-2", RequestID: "req-2", ClientID: "client-1",
-		RequestedAt: nowForTest(), FormData: []byte(`{}`), SessionData: []byte(`{}`), Active: true,
+		Signature: "sig-2", RequestID: "req-2", ClientID: "client-1", Subject: "user-1",
+		RequestedAt: nowForTest(), FormData: []byte(`{}`), SessionData: []byte(`{}`), Active: true, OrganizationID: "org-1",
 	})
 	require.NoError(t, err)
 	require.NoError(t, dbMock.ExpectationsWereMet())
@@ -200,13 +202,13 @@ func TestOAuthRequestRepository_CreateNilArraysBindEmpty(t *testing.T) {
 		WithArgs(
 			"sig-3", "req-3", "client-1", "user-1",
 			"{}", "{}", "{}", "{}", // requested/granted scope + requested/granted audience
-			nowForTest(), []byte(`{}`), []byte(`{}`), true, sql.NullTime{},
+			nowForTest(), []byte(`{}`), []byte(`{}`), true, sql.NullTime{}, "org-1", "user-1",
 		).WillReturnResult(sqlmock.NewResult(0, 1))
 
 	err := repo.Create(context.Background(), &models.OAuthRequest{
 		Signature: "sig-3", RequestID: "req-3", ClientID: "client-1", Subject: "user-1",
 		RequestedScope: nil, GrantedScope: nil, RequestedAudience: nil, GrantedAudience: nil,
-		RequestedAt: nowForTest(), FormData: []byte(`{}`), SessionData: []byte(`{}`), Active: true,
+		RequestedAt: nowForTest(), FormData: []byte(`{}`), SessionData: []byte(`{}`), Active: true, OrganizationID: "org-1",
 	})
 	require.NoError(t, err)
 	require.NoError(t, dbMock.ExpectationsWereMet())

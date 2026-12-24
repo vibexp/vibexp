@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ory/fosite"
+	"github.com/ory/fosite/handler/oauth2"
 
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
@@ -249,6 +250,7 @@ func toRow(
 		FormData:          formData,
 		SessionData:       sessionData,
 		Active:            true,
+		OrganizationID:    sessionOrganization(req.GetSession()),
 		ExpiresAt:         req.GetSession().GetExpiresAt(tokenType),
 	}, nil
 }
@@ -283,6 +285,11 @@ func (s *Store) toRequester(
 		if uerr := json.Unmarshal(row.SessionData, session); uerr != nil {
 			return nil, uerr
 		}
+	}
+	// The column decides, not the stored session: a session from before grants
+	// had an organization does not name one.
+	if jwtSession, ok := session.(*oauth2.JWTSession); ok {
+		setSessionOrganization(jwtSession, row.OrganizationID)
 	}
 	var form url.Values
 	if len(row.FormData) > 0 {

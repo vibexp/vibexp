@@ -19,10 +19,20 @@ export interface OAuthConsentDetails {
   /** Scopes the client requested. */
   scopes?: string[]
   /**
+   * The organizations the connection can be approved for. The connection reaches
+   * only the chosen one, so with more than one the user has to choose.
+   */
+  organizations?: OAuthConsentOrganization[]
+  /**
    * CSRF token bound to the login session; echoed back on the attach
    * (X-CSRF-Token header) and decision (body) POSTs. Always present.
    */
   csrf: string
+}
+
+export interface OAuthConsentOrganization {
+  id: string
+  name: string
 }
 
 // OAuthConsentAttachResponse is returned by POST /api/v1/oauth/consent/attach

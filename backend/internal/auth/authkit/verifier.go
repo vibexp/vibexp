@@ -134,6 +134,11 @@ func AllowAnyAudienceExcept(denied ...string) AudiencePolicy {
 	}
 }
 
+// OrganizationClaim is the claim naming the one organization a token of the
+// embedded Authorization Server reaches (#1769). It is prefixed because identity
+// providers use names like org_id for organizations of their own.
+const OrganizationClaim = "vibexp_organization_id"
+
 // claims holds the registered claims the verifier inspects. Audience uses the
 // jwt library's ClaimStrings type, which decodes both the single-string and
 // the array forms (RFC 7519 §4.1.3 / RFC 8707) — AuthKit may emit either.
@@ -149,6 +154,8 @@ type claims struct {
 	// verifier does not judge.
 	IssuedAt float64 `json:"iat"`
 	Scope    string  `json:"scope"`
+	// OrganizationID must match OrganizationClaim.
+	OrganizationID string `json:"vibexp_organization_id"`
 }
 
 // TokenInfo is the result of a successful verification: the resolved internal
@@ -162,6 +169,10 @@ type TokenInfo struct {
 	// carries none. A caller that revokes tokens by issue time must treat the
 	// zero time as "cannot tell", not as "old enough".
 	IssuedAt time.Time
+	// OrganizationID is the organization the token is bound to. It is empty for a
+	// token that names none: one of an external issuer, or one issued before
+	// tokens had an organization.
+	OrganizationID string
 }
 
 // Verifier validates AuthKit-issued access tokens for a single issuer and
@@ -367,10 +378,11 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*TokenInfo, error)
 	}
 
 	info := &TokenInfo{
-		UserID:     userID,
-		Subject:    c.Subject,
-		Scopes:     strings.Fields(c.Scope),
-		Expiration: time.Unix(c.ExpiresAt, 0),
+		UserID:         userID,
+		Subject:        c.Subject,
+		Scopes:         strings.Fields(c.Scope),
+		Expiration:     time.Unix(c.ExpiresAt, 0),
+		OrganizationID: c.OrganizationID,
 	}
 	if c.IssuedAt > 0 {
 		info.IssuedAt = time.Unix(int64(c.IssuedAt), 0)

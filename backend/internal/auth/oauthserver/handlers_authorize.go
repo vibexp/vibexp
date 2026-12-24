@@ -138,8 +138,15 @@ func (s *Service) ConsentDetails(w http.ResponseWriter, r *http.Request) {
 		s.writeJSONError(w, http.StatusBadRequest, "invalid authorization request")
 		return
 	}
+	organizations, err := s.organizations.ListForUser(ctx, *ls.UserID)
+	if err != nil {
+		s.logger.With("error", err).Error("oauth AS failed to list the organizations of the consenting user")
+		s.writeJSONError(w, http.StatusInternalServerError, "failed to load organizations")
+		return
+	}
 	s.writeJSON(w, http.StatusOK, consentDetailsResponse{
 		Authenticated: true,
+		Organizations: consentOrganizations(organizations),
 		ClientName:    s.clientDisplayName(ctx, ar.GetClient().GetID()),
 		RedirectHost:  hostOf(ar.GetRedirectURI()),
 		Scopes:        ar.GetRequestedScopes(),
@@ -263,6 +270,15 @@ func (s *Service) ConsentDecision(w http.ResponseWriter, r *http.Request) {
 		s.writeJSONError(w, http.StatusBadRequest, "invalid authorization request")
 		return
 	}
+	// A rejected choice leaves the login session usable, so the user can choose
+	// again.
+	organizationID := ""
+	if body.Action == consentApprove {
+		var ok bool
+		if organizationID, ok = s.chosenOrganization(w, r, *ls.UserID, body.OrganizationID); !ok {
+			return
+		}
+	}
 	// The login session is single-use regardless of the decision.
 	defer func() {
 		if derr := s.loginSessions.Delete(ctx, body.Login); derr != nil {
@@ -270,16 +286,44 @@ func (s *Service) ConsentDecision(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	redirectTo, err := s.captureClientRedirect(ctx, ar, body.Action, *ls.UserID)
+	redirectTo, err := s.captureClientRedirect(ctx, ar, body.Action, *ls.UserID, organizationID)
 	if err != nil {
 		s.logger.With("error", err).Error("oauth AS failed to capture consent redirect")
 		s.writeJSONError(w, http.StatusInternalServerError, "failed to complete authorization")
 		return
 	}
-	s.auditConsentDecision(ctx, ar, body.Action, *ls.UserID)
+	s.auditConsentDecision(ctx, ar, body.Action, *ls.UserID, organizationID)
 	// redirect_to embeds the single-use authorization code; never cache it.
 	w.Header().Set(headerCacheControl, cacheControlNoStore)
 	s.writeJSON(w, http.StatusOK, consentDecisionResponse{RedirectTo: redirectTo})
+}
+
+// chosenOrganization returns the organization to bind an approved connection to:
+// requested, or the user's only one when requested is empty. Otherwise it writes
+// the error response and reports false.
+func (s *Service) chosenOrganization(
+	w http.ResponseWriter, r *http.Request, userID, requested string,
+) (string, bool) {
+	organizations, err := s.organizations.ListForUser(r.Context(), userID)
+	if err != nil {
+		s.logger.With("error", err).Error("oauth AS failed to list the organizations of the consenting user")
+		s.writeJSONError(w, http.StatusInternalServerError, "failed to load organizations")
+		return "", false
+	}
+	if requested == "" && len(organizations) == 1 {
+		return organizations[0].ID, true
+	}
+	for i := range organizations {
+		if requested == organizations[i].ID {
+			return requested, true
+		}
+	}
+	message := "you are not a member of this organization"
+	if requested == "" {
+		message = "organization_id is required"
+	}
+	s.writeJSONError(w, http.StatusBadRequest, message)
+	return "", false
 }
 
 // captureClientRedirect runs the fosite authorize-response (approve) or
@@ -288,11 +332,11 @@ func (s *Service) ConsentDecision(w http.ResponseWriter, r *http.Request) {
 // client's redirect_uri; capturing the Location lets the JSON API hand that URL to
 // a fetch() client instead of emitting the redirect itself.
 func (s *Service) captureClientRedirect(
-	ctx context.Context, ar fosite.AuthorizeRequester, action, userID string,
+	ctx context.Context, ar fosite.AuthorizeRequester, action, userID, organizationID string,
 ) (string, error) {
 	rec := httptest.NewRecorder()
 	if action == consentApprove {
-		s.issueCode(ctx, rec, ar, userID)
+		s.issueCode(ctx, rec, ar, userID, organizationID)
 	} else {
 		s.provider.WriteAuthorizeError(ctx, rec, ar, fosite.ErrAccessDenied)
 	}
@@ -306,14 +350,14 @@ func (s *Service) captureClientRedirect(
 // issueCode grants the requested scopes plus the resource audience and writes the
 // authorization-code redirect.
 func (s *Service) issueCode(
-	ctx context.Context, w http.ResponseWriter, ar fosite.AuthorizeRequester, userID string,
+	ctx context.Context, w http.ResponseWriter, ar fosite.AuthorizeRequester, userID, organizationID string,
 ) {
 	for _, scope := range ar.GetRequestedScopes() {
 		ar.GrantScope(scope)
 	}
 	ar.GrantAudience(s.cfg.ResourceURI)
 
-	resp, err := s.provider.NewAuthorizeResponse(ctx, ar, newIssuingSession(userID))
+	resp, err := s.provider.NewAuthorizeResponse(ctx, ar, newIssuingSession(userID, organizationID))
 	if err != nil {
 		// fosite returns a generic server_error to the client (debug messages are
 		// not exposed), so log the underlying cause to keep failures diagnosable.
@@ -365,6 +409,21 @@ type consentDetailsResponse struct {
 	RedirectHost  string   `json:"redirect_host,omitempty"`
 	Scopes        []string `json:"scopes,omitempty"`
 	CSRF          string   `json:"csrf"`
+	// Organizations are those the connection can be approved for.
+	Organizations []consentOrganization `json:"organizations,omitempty"`
+}
+
+type consentOrganization struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+func consentOrganizations(organizations []models.UserOrganization) []consentOrganization {
+	result := make([]consentOrganization, 0, len(organizations))
+	for i := range organizations {
+		result = append(result, consentOrganization{ID: organizations[i].ID, Name: organizations[i].Name})
+	}
+	return result
 }
 
 // consentDecisionRequest is the JSON body of POST /api/v1/oauth/consent.
@@ -372,6 +431,9 @@ type consentDecisionRequest struct {
 	Login  string `json:"login"`
 	CSRF   string `json:"csrf"`
 	Action string `json:"action"`
+	// OrganizationID may be empty for a denial and for a member of exactly one
+	// organization.
+	OrganizationID string `json:"organization_id"`
 }
 
 // consentDecisionResponse is the JSON body returned for a consent decision: the
