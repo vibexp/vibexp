@@ -50,8 +50,8 @@ func (c *organizationSettingsContainer) TeamOverridePolicyService() services.Tea
 	return c.overrides
 }
 
-// serveOrgSettings sends one request and checks the response against the spec.
-// An empty userID sends it unauthenticated.
+// serveOrgSettings sends one request and checks the response against the spec,
+// unless the path ends with a slash. An empty userID sends it unauthenticated.
 func serveOrgSettings(
 	t *testing.T, svc services.TeamOverridePolicyServiceInterface, userID, method, path, body string,
 ) *httptest.ResponseRecorder {
@@ -60,6 +60,8 @@ func serveOrgSettings(
 	srv := &Server{
 		container: &organizationSettingsContainer{overrides: svc}, logger: slog.New(slog.DiscardHandler), router: r,
 	}
+	// As server.go mounts it: a trailing slash resolves to the same route.
+	r.Use(stripAPITrailingSlash)
 	srv.setupOrganizationsRoutes(r)
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -68,7 +70,10 @@ func serveOrgSettings(
 	}
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
-	specconformance.AssertConformsToSpec(t, req, rec)
+	// The spec documents the path without the trailing slash only.
+	if !strings.HasSuffix(path, "/") {
+		specconformance.AssertConformsToSpec(t, req, rec)
+	}
 	return rec
 }
 
@@ -110,21 +115,41 @@ func TestUpdateOrganizationTeamOverridePolicy_RejectsAnIncompleteBody(t *testing
 				"embedding":true}`,
 			"unknown field(s): embedding",
 		},
+		{
+			// The binder would store false for it, as for a missing group.
+			"null is not a value", strings.Replace(orgOverridesJSON, "true", "null", 1),
+			"missing required field(s): model_providers",
+		},
 		{"a value that is not a boolean", strings.Replace(orgOverridesJSON, "true", `"yes"`, 1), msgInvalidRequestBody},
 		{"malformed JSON", `{"model_providers":`, msgInvalidRequestBody},
 		{"no body", ``, msgInvalidRequestBody},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// A strict mock: any call to the service fails the test.
-			svc := mocks.NewMockTeamOverridePolicyServiceInterface(t)
+		// The router serves the trailing-slash form as the same operation
+		// (#800), so the guard has to cover it as well.
+		for _, path := range []string{orgOverridesPath, orgOverridesPath + "/"} {
+			t.Run(tt.name+" "+strings.TrimPrefix(path, orgOverridesPath), func(t *testing.T) {
+				// A strict mock: any call to the service fails the test.
+				svc := mocks.NewMockTeamOverridePolicyServiceInterface(t)
 
-			rec := serveOrgSettings(t, svc, orgTestUserID, http.MethodPut, orgOverridesPath, tt.body)
+				rec := serveOrgSettings(t, svc, orgTestUserID, http.MethodPut, path, tt.body)
 
-			require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-			assert.Contains(t, rec.Body.String(), tt.want)
-		})
+				require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+				assert.Contains(t, rec.Body.String(), tt.want)
+			})
+		}
 	}
+}
+
+func TestUpdateOrganizationTeamOverridePolicy_TrailingSlashIsTheSameOperation(t *testing.T) {
+	svc := mocks.NewMockTeamOverridePolicyServiceInterface(t)
+	svc.EXPECT().Update(mock.Anything, orgTestUserID, orgTestID, testTeamOverridePolicy()).
+		Return(testTeamOverridePolicy(), nil)
+
+	rec := serveOrgSettings(t, svc, orgTestUserID, http.MethodPut, orgOverridesPath+"/", orgOverridesJSON)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.JSONEq(t, orgOverridesJSON, rec.Body.String())
 }
 
 func TestOrganizationTeamOverridePolicy_ErrorMapping(t *testing.T) {
@@ -187,20 +212,22 @@ func TestOrganizationTeamOverridePolicy_BadRequests(t *testing.T) {
 	}
 }
 
-// The body guard claims the policy's PUT only: the other operations of the
-// domain keep their own body rules.
-func TestOrganizationSettingsBodyFields(t *testing.T) {
+// The body guard claims the policy's PUT only, with or without a trailing
+// slash: the other operations of the domain keep their own body rules.
+func TestOrganizationSettingsBody(t *testing.T) {
 	claimed := func(method, path string) bool {
-		_, ok := organizationSettingsBodyFields(httptest.NewRequest(method, path, nil))
+		_, ok := organizationSettingsBody(httptest.NewRequest(method, path, nil))
 		return ok
 	}
 	assert.True(t, claimed(http.MethodPut, orgOverridesPath))
+	assert.True(t, claimed(http.MethodPut, orgOverridesPath+"/"))
 	assert.False(t, claimed(http.MethodGet, orgOverridesPath))
 	assert.False(t, claimed(http.MethodPatch, orgMemberRolePath))
 	assert.False(t, claimed(http.MethodPost, orgTransferPath))
 
-	fields, _ := organizationSettingsBodyFields(httptest.NewRequest(http.MethodPut, orgOverridesPath, nil))
-	assert.Equal(t, []string{"model_providers", "search", "ai_summary", "email", "github", "freshness"}, fields)
+	body, _ := organizationSettingsBody(httptest.NewRequest(http.MethodPut, orgOverridesPath, nil))
+	assert.Equal(t, []string{"model_providers", "search", "ai_summary", "email", "github", "freshness"}, body.required)
+	assert.Empty(t, body.nullable, "no group may be null")
 }
 
 // The spec's policy schema and the server's setting groups are two lists of the

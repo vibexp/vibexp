@@ -129,30 +129,26 @@ func (s *TeamOverridePolicyService) Update(
 	if err != nil {
 		return nil, fmt.Errorf("replace team override policy: %w", err)
 	}
-	if changed := previous.ChangedGroups(next); len(changed) > 0 {
-		s.recordChange(ctx, userID, organizationID, previous, next, changed)
+	if len(previous.ChangedGroups(next)) > 0 {
+		s.recordChange(ctx, userID, organizationID, previous, next)
 	}
 	return next, nil
 }
 
 // recordChange records the change after it committed; it never fails the caller.
+// The metadata has the shape of team.settings.updated: the surface, the action,
+// the changed groups and old and new for each of them.
 func (s *TeamOverridePolicyService) recordChange(
-	ctx context.Context, userID, organizationID string,
-	previous, next models.TeamOverridePolicy, changed []models.OrganizationSettingGroup,
+	ctx context.Context, userID, organizationID string, previous, next models.TeamOverridePolicy,
 ) {
-	changedFields := make([]string, 0, len(changed))
-	metadata := map[string]any{
-		teamSettingsMetaSurface: organizationSettingsSurfaceTeamOverrides,
-		teamSettingsMetaAction:  teamSettingsActionUpdate,
-	}
-	for _, group := range changed {
-		changedFields = append(changedFields, string(group))
-		metadata[string(group)] = map[string]any{"old": previous.Allows(group), "new": next.Allows(group)}
-	}
-	metadata[teamSettingsMetaChangedFields] = changedFields
-
-	s.logger.Info("Team override policy changed",
-		"organization_id", organizationID, "user_id", userID, "changed_groups", changedFields)
+	metadata := teamSettingsChangeMetadata(teamSettingsChange{
+		Surface: organizationSettingsSurfaceTeamOverrides,
+		Action:  teamSettingsActionUpdate,
+		Before:  teamOverrideAuditFields(previous),
+		After:   teamOverrideAuditFields(next),
+	})
+	s.logger.Info("Team override policy changed", "organization_id", organizationID, "user_id", userID,
+		teamSettingsMetaChangedFields, metadata[teamSettingsMetaChangedFields])
 	audit.SafeRecord(ctx, s.audit, audit.Event{
 		Operation:      models.AuditOpOrganizationSettingsUpdated,
 		Actor:          auditActorID(userID),
@@ -161,6 +157,15 @@ func (s *TeamOverridePolicyService) recordChange(
 		ResourceName:   organizationSettingsLabelTeamOverrides,
 		Metadata:       metadata,
 	})
+}
+
+// teamOverrideAuditFields is the policy as audit fields: every group by name.
+func teamOverrideAuditFields(policy models.TeamOverridePolicy) map[string]any {
+	fields := make(map[string]any, len(policy))
+	for _, group := range models.AllOrganizationSettingGroups() {
+		fields[string(group)] = policy.Allows(group)
+	}
+	return fields
 }
 
 // ForTeam implements TeamOverrideChecker.

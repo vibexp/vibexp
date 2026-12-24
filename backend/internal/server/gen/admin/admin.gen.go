@@ -67,19 +67,19 @@ func (e AdminAuditActorType) Valid() bool {
 
 // Defines values for AdminAuditOperation.
 const (
-	AdminAuditOperationAdminUserCreated                   AdminAuditOperation = "instance.user.purged"
-	AdminAuditOperationAdminUserDeleted                   AdminAuditOperation = "admin.user.unsuspended"
-	AdminAuditOperationAdminUserSuspended                 AdminAuditOperation = "admin.user.updated"
-	AdminAuditOperationAdminUserUnsuspended               AdminAuditOperation = "admin.user.suspended"
-	AdminAuditOperationAdminUserUpdated                   AdminAuditOperation = "admin.user.created"
+	AdminAuditOperationAdminUserCreated                   AdminAuditOperation = "admin.user.created"
+	AdminAuditOperationAdminUserDeleted                   AdminAuditOperation = "admin.user.deleted"
+	AdminAuditOperationAdminUserSuspended                 AdminAuditOperation = "admin.user.suspended"
+	AdminAuditOperationAdminUserUnsuspended               AdminAuditOperation = "admin.user.unsuspended"
+	AdminAuditOperationAdminUserUpdated                   AdminAuditOperation = "admin.user.updated"
 	AdminAuditOperationArtifactCreate                     AdminAuditOperation = "artifact.create"
 	AdminAuditOperationArtifactDelete                     AdminAuditOperation = "artifact.delete"
 	AdminAuditOperationArtifactLock                       AdminAuditOperation = "artifact.lock"
 	AdminAuditOperationArtifactMove                       AdminAuditOperation = "artifact.move"
 	AdminAuditOperationArtifactUnlock                     AdminAuditOperation = "artifact.unlock"
 	AdminAuditOperationArtifactUpdate                     AdminAuditOperation = "artifact.update"
-	AdminAuditOperationAuditExport                        AdminAuditOperation = "authz.denied"
-	AdminAuditOperationAuditSettingsUpdated               AdminAuditOperation = "audit.export"
+	AdminAuditOperationAuditExport                        AdminAuditOperation = "audit.export"
+	AdminAuditOperationAuditSettingsUpdated               AdminAuditOperation = "audit.settings.updated"
 	AdminAuditOperationAuthAPIAccessRevoked               AdminAuditOperation = "auth.api_access.revoked"
 	AdminAuditOperationAuthAPIKeyCreated                  AdminAuditOperation = "auth.api_key.created"
 	AdminAuditOperationAuthAPIKeyRevoked                  AdminAuditOperation = "auth.api_key.revoked"
@@ -102,7 +102,7 @@ const (
 	AdminAuditOperationAuthSessionEndedByProvider         AdminAuditOperation = "auth.session.ended_by_provider"
 	AdminAuditOperationAuthSessionsRevoked                AdminAuditOperation = "auth.sessions.revoked"
 	AdminAuditOperationAuthSetupSessionStarted            AdminAuditOperation = "auth.setup_session.started"
-	AdminAuditOperationAuthzDenied                        AdminAuditOperation = "admin.user.deleted"
+	AdminAuditOperationAuthzDenied                        AdminAuditOperation = "authz.denied"
 	AdminAuditOperationBlueprintCreate                    AdminAuditOperation = "blueprint.create"
 	AdminAuditOperationBlueprintDelete                    AdminAuditOperation = "blueprint.delete"
 	AdminAuditOperationBlueprintLock                      AdminAuditOperation = "blueprint.lock"
@@ -116,8 +116,8 @@ const (
 	AdminAuditOperationFeedItemDelete                     AdminAuditOperation = "feed_item.delete"
 	AdminAuditOperationFeedItemUnarchive                  AdminAuditOperation = "feed_item.unarchive"
 	AdminAuditOperationFeedUpdate                         AdminAuditOperation = "feed.update"
-	AdminAuditOperationInstanceSettingsUpdated            AdminAuditOperation = "organization.settings.updated"
-	AdminAuditOperationInstanceUserPurged                 AdminAuditOperation = "instance.settings.updated"
+	AdminAuditOperationInstanceSettingsUpdated            AdminAuditOperation = "instance.settings.updated"
+	AdminAuditOperationInstanceUserPurged                 AdminAuditOperation = "instance.user.purged"
 	AdminAuditOperationMemoryCreate                       AdminAuditOperation = "memory.create"
 	AdminAuditOperationMemoryDelete                       AdminAuditOperation = "memory.delete"
 	AdminAuditOperationMemoryMove                         AdminAuditOperation = "memory.move"
@@ -129,6 +129,7 @@ const (
 	AdminAuditOperationOrganizationMemberRemoved          AdminAuditOperation = "organization.member.removed"
 	AdminAuditOperationOrganizationMemberRestored         AdminAuditOperation = "organization.member.restored"
 	AdminAuditOperationOrganizationMemberRoleChanged      AdminAuditOperation = "organization.member.role_changed"
+	AdminAuditOperationOrganizationSettingsUpdated        AdminAuditOperation = "organization.settings.updated"
 	AdminAuditOperationOrganizationWorkspacePurged        AdminAuditOperation = "organization.workspace.purged"
 	AdminAuditOperationOrganizationWorkspaceTransferred   AdminAuditOperation = "organization.workspace.transferred"
 	AdminAuditOperationProjectCreate                      AdminAuditOperation = "project.create"
@@ -153,7 +154,6 @@ const (
 	AdminAuditOperationTeamOwnershipTransferred           AdminAuditOperation = "team.ownership.transferred"
 	AdminAuditOperationTeamSettingsUpdated                AdminAuditOperation = "team.settings.updated"
 	AdminAuditOperationTeamUpdated                        AdminAuditOperation = "team.updated"
-	AuditSettingsUpdated                                  AdminAuditOperation = "audit.settings.updated"
 )
 
 // Valid indicates whether the value is a known member of the AdminAuditOperation enum.
@@ -283,6 +283,8 @@ func (e AdminAuditOperation) Valid() bool {
 		return true
 	case AdminAuditOperationOrganizationMemberRoleChanged:
 		return true
+	case AdminAuditOperationOrganizationSettingsUpdated:
+		return true
 	case AdminAuditOperationOrganizationWorkspacePurged:
 		return true
 	case AdminAuditOperationOrganizationWorkspaceTransferred:
@@ -330,8 +332,6 @@ func (e AdminAuditOperation) Valid() bool {
 	case AdminAuditOperationTeamSettingsUpdated:
 		return true
 	case AdminAuditOperationTeamUpdated:
-		return true
-	case AuditSettingsUpdated:
 		return true
 	default:
 		return false

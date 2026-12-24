@@ -367,26 +367,34 @@ var (
 	freshnessSettingsBodyFields = []string{"interval_seconds", "reversibility_enabled"}
 )
 
+// The bodies built from them. A rule's project_id, the first of its fields, is
+// the one the spec lets be null: every project of the team.
+var (
+	freshnessRuleBody     = completeBody{required: freshnessRuleBodyFields, nullable: freshnessRuleBodyFields[:1]}
+	freshnessSettingsBody = completeBody{required: freshnessSettingsBodyFields}
+)
+
 // requireCompleteFreshnessBody rejects a PUT body that omits a required field
 // or carries an unknown one (requireCompleteBody). Only for PUT: POST /rules is
 // a create with documented optional fields.
 func (s *Server) requireCompleteFreshnessBody(next http.Handler) http.Handler {
-	return requireCompleteBody(freshnessRequiredBodyFields)(next)
+	return requireCompleteBody(freshnessCompleteBody)(next)
 }
 
-// freshnessRequiredBodyFields returns the field set a request must carry in
-// full, and whether this request is subject to the check at all.
-func freshnessRequiredBodyFields(r *http.Request) ([]string, bool) {
+// freshnessCompleteBody returns the body a request must carry in full, and
+// whether this request is subject to the check at all.
+func freshnessCompleteBody(r *http.Request) (completeBody, bool) {
 	if r.Method != http.MethodPut {
-		return nil, false
+		return completeBody{}, false
 	}
+	path := completeBodyPath(r)
 	switch {
-	case strings.HasSuffix(r.URL.Path, "/settings/freshness"):
-		return freshnessSettingsBodyFields, true
-	case strings.Contains(r.URL.Path, "/freshness/rules/"):
-		return freshnessRuleBodyFields, true
+	case strings.HasSuffix(path, "/settings/freshness"):
+		return freshnessSettingsBody, true
+	case strings.Contains(path, "/freshness/rules/"):
+		return freshnessRuleBody, true
 	default:
-		return nil, false
+		return completeBody{}, false
 	}
 }
 

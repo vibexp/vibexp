@@ -36137,6 +36137,7 @@ components:
         - AdminAuditOperationOrganizationMemberRestored
         - AdminAuditOperationOrganizationWorkspaceTransferred
         - AdminAuditOperationOrganizationWorkspacePurged
+        - AdminAuditOperationOrganizationSettingsUpdated
         - AdminAuditOperationInstanceSettingsUpdated
         - AdminAuditOperationInstanceUserPurged
         - AdminAuditOperationAdminUserCreated

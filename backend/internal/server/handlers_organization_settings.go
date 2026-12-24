@@ -31,13 +31,13 @@ var teamOverrideBodyFields = func() []string {
 	return fields
 }()
 
-// organizationSettingsBodyFields names the complete-replacement bodies of the
+// organizationSettingsBody names the complete-replacement bodies of the
 // Organizations domain, for requireCompleteBody.
-func organizationSettingsBodyFields(r *http.Request) ([]string, bool) {
-	if r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, organizationTeamOverridesPathSuffix) {
-		return teamOverrideBodyFields, true
+func organizationSettingsBody(r *http.Request) (completeBody, bool) {
+	if r.Method == http.MethodPut && strings.HasSuffix(completeBodyPath(r), organizationTeamOverridesPathSuffix) {
+		return completeBody{required: teamOverrideBodyFields}, true
 	}
-	return nil, false
+	return completeBody{}, false
 }
 
 // GetOrganizationTeamOverridePolicy handles

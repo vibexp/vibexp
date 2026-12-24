@@ -40,7 +40,7 @@ func swapTeamOverridePolicy(
 ) (models.TeamOverridePolicy, error) {
 	var raw json.RawMessage
 	err := tx.QueryRowContext(ctx,
-		`SELECT allow_team_overrides FROM organizations WHERE id = $1 FOR UPDATE`, organizationID).Scan(&raw)
+		`SELECT allow_team_overrides FROM organizations WHERE id = $1 FOR NO KEY UPDATE`, organizationID).Scan(&raw)
 	if err != nil {
 		return nil, mapNoRows(
 			fmt.Errorf("failed to lock organization: %w", err), repositories.ErrOrganizationNotFound)

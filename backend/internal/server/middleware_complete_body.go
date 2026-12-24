@@ -23,17 +23,35 @@ import (
 // completeBodyMsgRequired answers a body that could not be read.
 const completeBodyMsgRequired = "request body is required"
 
-// completeBodyFields returns the field set a request's body must carry in
-// full, and whether the request is subject to the check at all.
-type completeBodyFields func(r *http.Request) ([]string, bool)
+// completeBody describes the body of one complete-replacement request.
+type completeBody struct {
+	// required are the fields the body must name, and the only ones it may.
+	required []string
+	// nullable are the required fields the spec lets be null. For any other
+	// field null is not a value: the binder would zero-fill it like a missing
+	// one, so it counts as missing.
+	nullable []string
+}
+
+// completeBodyFor returns the body a request must carry in full, and whether
+// the request is subject to the check at all.
+type completeBodyFor func(r *http.Request) (completeBody, bool)
+
+// completeBodyPath is the path to match a complete-replacement operation on.
+// The router resolves `/x/` to the route of `/x` (stripAPITrailingSlash, #800)
+// without rewriting r.URL.Path, so a selector that compared the raw path would
+// leave the trailing-slash form of an operation unguarded.
+func completeBodyPath(r *http.Request) string {
+	return strings.TrimSuffix(r.URL.Path, "/")
+}
 
 // requireCompleteBody rejects, with a 400, a body that omits one of the fields
-// fieldsFor names or carries a field it does not name. A request fieldsFor does
-// not claim passes through untouched.
-func requireCompleteBody(fieldsFor completeBodyFields) func(http.Handler) http.Handler {
+// bodyFor names, sends null for one that is not nullable, or carries a field it
+// does not name. A request bodyFor does not claim passes through untouched.
+func requireCompleteBody(bodyFor completeBodyFor) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			required, ok := fieldsFor(r)
+			body, ok := bodyFor(r)
 			if !ok {
 				next.ServeHTTP(w, r)
 				return
@@ -53,7 +71,7 @@ func requireCompleteBody(fieldsFor completeBodyFields) func(http.Handler) http.H
 				next.ServeHTTP(w, r)
 				return
 			}
-			if problem := completeBodyProblem(fields, required); problem != "" {
+			if problem := completeBodyProblem(fields, body); problem != "" {
 				apierrors.WriteJSONError(w, r, apierrors.NewBadRequestError(problem))
 				return
 			}
@@ -63,11 +81,12 @@ func requireCompleteBody(fieldsFor completeBodyFields) func(http.Handler) http.H
 }
 
 // completeBodyProblem reports why a complete-replacement body is unacceptable:
-// unknown fields first, then missing ones. Pure, so it is directly testable.
-func completeBodyProblem(fields map[string]json.RawMessage, required []string) string {
+// unknown fields first, then missing ones, a null where none is allowed
+// included. Pure, so it is directly testable.
+func completeBodyProblem(fields map[string]json.RawMessage, body completeBody) string {
 	unknown := make([]string, 0)
 	for name := range fields {
-		if !slices.Contains(required, name) {
+		if !slices.Contains(body.required, name) {
 			unknown = append(unknown, name)
 		}
 	}
@@ -77,8 +96,10 @@ func completeBodyProblem(fields map[string]json.RawMessage, required []string) s
 	}
 
 	missing := make([]string, 0)
-	for _, name := range required {
-		if _, ok := fields[name]; !ok {
+	for _, name := range body.required {
+		value, ok := fields[name]
+		isNull := string(bytes.TrimSpace(value)) == "null"
+		if !ok || (isNull && !slices.Contains(body.nullable, name)) {
 			missing = append(missing, name)
 		}
 	}

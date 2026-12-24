@@ -463,7 +463,8 @@ func TestAdminAuditOperationEnumMatchesModel(t *testing.T) {
 	var spec struct {
 		Components struct {
 			Schemas map[string]struct {
-				Enum []string `json:"enum"`
+				Enum     []string `json:"enum"`
+				VarNames []string `json:"x-enum-varnames"`
 			} `json:"schemas"`
 		} `json:"components"`
 	}
@@ -476,6 +477,16 @@ func TestAdminAuditOperationEnumMatchesModel(t *testing.T) {
 		assert.True(t, admingen.AdminAuditOperation(op).Valid(), op)
 	}
 	assert.ElementsMatch(t, model, published)
+	// x-enum-varnames is positional: a value added without its name shifts every
+	// later constant of the generated clients onto the wrong operation.
+	names := spec.Components.Schemas["AdminAuditOperation"].VarNames
+	require.Len(t, names, len(published), "one x-enum-varnames entry per AdminAuditOperation value")
+	for i, op := range published {
+		if op == string(models.AuditOpOrganizationSettingsUpdated) {
+			assert.Equal(t, "AdminAuditOperationOrganizationSettingsUpdated", names[i])
+		}
+	}
+	assert.Equal(t, "AdminAuditOperationAuditSettingsUpdated", names[len(names)-1], "the names end where the values do")
 
 	for name, pair := range map[string][2][]string{
 		"AdminAuditSource": {spec.Components.Schemas["AdminAuditSource"].Enum,
