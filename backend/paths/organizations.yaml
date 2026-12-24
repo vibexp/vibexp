@@ -927,6 +927,344 @@ api-v1-organizations-organization_id-teams:
     tags:
       - Organizations
 
+api-v1-organizations-organization_id-audit-events:
+  get:
+    summary: List an organization's audit log
+    description: |
+      Returns one page of the organization's audit log, newest first: who did
+      what, when, through which channel, and how it ended. Filters combine with
+      AND; a repeated parameter matches any of its values. Pages are keyset-based:
+      pass the previous page's `next_cursor` as `cursor` to continue. There is no
+      total count.
+
+      Events in members' private workspaces are left out, also after the
+      workspace is deleted. A workspace transferred to the organization is a team
+      from then on: only events since the transfer are returned. Instance-level events, such as sign-ins, belong to no
+      organization and are not returned either. Requires `org.audit.read`: owners
+      and admins of the organization.
+    operationId: listOrganizationAuditEvents
+    tags:
+      - Organizations
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        description: Page size.
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      - name: cursor
+        in: query
+        description: Opaque cursor from a previous page's `next_cursor`.
+        required: false
+        schema:
+          type: string
+      - name: actor_user_id
+        in: query
+        description: Only events by this user.
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: query
+        description: Only events concerning this team.
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: project_id
+        in: query
+        description: Only events concerning this project.
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: operation
+        in: query
+        description: Only these operations; repeat the parameter for several.
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            $ref: '../openapi.yaml#/components/schemas/AdminAuditOperation'
+      - name: resource_type
+        in: query
+        description: Only events on this kind of resource (e.g. `prompt`).
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+      - name: from
+        in: query
+        description: Only events at or after this instant (inclusive).
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        description: Only events before this instant (exclusive).
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: source
+        in: query
+        description: Only these sources; repeat the parameter for several.
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            $ref: '../openapi.yaml#/components/schemas/AdminAuditSource'
+      - name: outcome
+        in: query
+        description: Only these outcomes; repeat the parameter for several.
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            $ref: '../openapi.yaml#/components/schemas/AdminAuditOutcome'
+      - name: q
+        in: query
+        description: |
+          Case-insensitive substring of the resource name, the actor email or the
+          IP address. `%` and `_` match literally.
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+    responses:
+      '200':
+        description: One page of audit events, newest first
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminAuditEventPage'
+      '400':
+        description: >-
+          Bad request — a malformed cursor, a `limit` out of range, a `q` over 200
+          characters, a value outside its enum, a malformed id or instant, or `from`
+          not before `to`
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: Forbidden — caller does not have `org.audit.read`
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+
+api-v1-organizations-organization_id-audit-events-export:
+  get:
+    summary: Export an organization's audit log as CSV
+    description: |
+      Streams the filtered audit log of the organization as a CSV download, newest
+      first. It accepts exactly the filter parameters of
+      `listOrganizationAuditEvents` (no `cursor`/`limit`) and returns the same
+      events, in the format of `exportAdminAuditEvents`: the same columns, the cap
+      of 50,000 data rows with its marker row, and the same protection against
+      spreadsheet formula injection.
+
+      A failure after streaming has started aborts the connection, so a client
+      never receives a well-formed but silently short file. Each completed export
+      is recorded as an `audit.export` audit event of the organization.
+
+      Events in members' private workspaces are left out, also after the
+      workspace is deleted. A workspace transferred to the organization is a team
+      from then on: only events since the transfer are returned. Instance-level events, such as sign-ins, belong to no
+      organization and are not returned either. Requires `org.audit.read`: owners
+      and admins of the organization.
+    operationId: exportOrganizationAuditEvents
+    tags:
+      - Organizations
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: actor_user_id
+        in: query
+        description: Only events by this user.
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: query
+        description: Only events concerning this team.
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: project_id
+        in: query
+        description: Only events concerning this project.
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: operation
+        in: query
+        description: Only these operations; repeat the parameter for several.
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            $ref: '../openapi.yaml#/components/schemas/AdminAuditOperation'
+      - name: resource_type
+        in: query
+        description: Only events on this kind of resource (e.g. `prompt`).
+        required: false
+        schema:
+          type: string
+          maxLength: 64
+      - name: from
+        in: query
+        description: Only events at or after this instant (inclusive).
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        description: Only events before this instant (exclusive).
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: source
+        in: query
+        description: Only these sources; repeat the parameter for several.
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            $ref: '../openapi.yaml#/components/schemas/AdminAuditSource'
+      - name: outcome
+        in: query
+        description: Only these outcomes; repeat the parameter for several.
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            $ref: '../openapi.yaml#/components/schemas/AdminAuditOutcome'
+      - name: q
+        in: query
+        description: |
+          Case-insensitive substring of the resource name, the actor email or the
+          IP address. `%` and `_` match literally.
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+    responses:
+      '200':
+        description: CSV of every matching event (capped at 50,000)
+        headers:
+          Content-Disposition:
+            description: '`attachment; filename="organization-audit-YYYYMMDD.csv"` (UTC date)'
+            required: true
+            schema:
+              type: string
+          X-Export-Total-Count:
+            description: Number of events in the filtered set, before the cap
+            required: true
+            schema:
+              type: integer
+              format: int64
+          X-Export-Truncated:
+            description: Whether the filtered set exceeded the 50,000-row cap
+            required: true
+            schema:
+              type: boolean
+        content:
+          text/csv:
+            schema:
+              type: string
+      '400':
+        description: >-
+          Bad request — a `q` over 200 characters, a value outside its enum, a
+          malformed id or instant, or `from` not before `to`. Nothing is streamed.
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: Forbidden — caller does not have `org.audit.read`
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error (before streaming started)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+
 api-v1-organizations-organization_id-settings-overrides:
   get:
     summary: Get the team override policy

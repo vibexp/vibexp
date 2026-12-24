@@ -163,6 +163,8 @@ func (s *Server) organizationsBindErrorHandler(w http.ResponseWriter, r *http.Re
 // organizationsResponseErrorHandler renders an *apierrors.APIError as is and
 // anything else as a logged 500.
 func (s *Server) organizationsResponseErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
+	s.abortStartedExport(w, err)
+
 	var apiErr *apierrors.APIError
 	if errors.As(err, &apiErr) {
 		apierrors.WriteJSONError(w, r, apiErr)

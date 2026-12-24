@@ -91,11 +91,16 @@ func adminExportFilename(list string, now time.Time) string {
 
 // adminExportRequest is what an export handler hands to startAdminExport.
 type adminExportRequest struct {
-	list         string // users | teams | projects | audit
+	list string // users | teams | projects | audit
+	// activityType is empty for an organization's export, which is recorded in
+	// its audit log only.
 	activityType string
 	params       any
 	sortBy       string
 	sortOrder    string
+	// organizationID is the organization whose data went out; empty for the
+	// instance's.
+	organizationID string
 }
 
 // adminExportBody is the export response body: the pipe's reader, recording
@@ -152,7 +157,7 @@ func (a *adminStrictServer) recordExportActivity(
 	ctx context.Context, req adminExportRequest, exp services.AdminExport, rows int,
 ) {
 	activityService := a.s.container.ActivityService()
-	if activityService == nil {
+	if activityService == nil || req.activityType == "" {
 		return
 	}
 
@@ -188,7 +193,7 @@ func (a *adminStrictServer) recordExportActivity(
 	}
 }
 
-// recordExportAuditEvent records the completed export in the instance audit log
+// recordExportAuditEvent records the completed export in the log it belongs to
 // (audit.export, #1516): exports of every admin list hand personal data out of
 // the instance, so each one is audited, whatever the list. Record never fails
 // or blocks.
@@ -200,7 +205,8 @@ func (a *adminStrictServer) recordExportAuditEvent(
 		return
 	}
 	recorder.Record(ctx, audit.Event{
-		Operation: models.AuditOpAuditExport,
+		Operation:      models.AuditOpAuditExport,
+		OrganizationID: req.organizationID,
 		Metadata: map[string]any{
 			"list":        req.list,
 			"filters":     adminExportFilterSummary(req.params),

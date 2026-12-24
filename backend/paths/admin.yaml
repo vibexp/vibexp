@@ -3146,7 +3146,11 @@ api-v1-admin-audit-events:
     summary: List the instance audit log
     description: |
       Returns one page of the instance audit log, newest first: who did what,
-      when, through which channel, and how it ended. Filters combine with AND;
+      when, through which channel, and how it ended. It holds only events that
+      concern no organization, such as sign-ins, instance settings and admin
+      actions; `listOrganizationAuditEvents` returns those of an organization.
+      They have no team either, so `team_id` and `project_id` match nothing here.
+      Filters combine with AND;
       a repeated parameter matches any of its values. Pages are keyset-based:
       pass the previous page's `next_cursor` as `cursor` to continue. There is
       no total count.
@@ -3176,13 +3180,6 @@ api-v1-admin-audit-events:
       - name: actor_user_id
         in: query
         description: Only events by this user.
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: organization_id
-        in: query
-        description: Only events of this organization. Instance-level events have none.
         required: false
         schema:
           type: string
@@ -3294,7 +3291,9 @@ api-v1-admin-audit-events-export:
   get:
     summary: Export the instance audit log as CSV
     description: |
-      Streams the filtered audit log as a CSV download, newest first.
+      Streams the filtered instance audit log as a CSV download, newest first.
+      Like the list, it holds only events that concern no organization, so
+      `organization_id` is always empty.
 
       Columns, in order: `created_at`, `operation`, `outcome`, `source`,
       `actor_type`, `actor_email`, `actor_name`, `actor_user_id`, `team_name`,
@@ -3340,13 +3339,6 @@ api-v1-admin-audit-events-export:
       - name: actor_user_id
         in: query
         description: Only events by this user.
-        required: false
-        schema:
-          type: string
-          format: uuid
-      - name: organization_id
-        in: query
-        description: Only events of this organization. Instance-level events have none.
         required: false
         schema:
           type: string

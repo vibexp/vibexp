@@ -64,18 +64,144 @@ func listIDs(t *testing.T, repo *AuditEventRepository, f models.AuditEventFilter
 	return ids
 }
 
+// insertAuditTeam creates a team in the default organization and returns its id.
+func insertAuditTeam(t *testing.T, personal bool) string {
+	t.Helper()
+	ctx := context.Background()
+	id, owner := uuid.NewString(), uuid.NewString()
+	_, err := integrationDB.ExecContext(ctx,
+		`INSERT INTO users (id, email, name) VALUES ($1, $2, 'Audit Owner')`, owner, owner+"@example.com")
+	require.NoError(t, err)
+	t.Cleanup(func() { // cascades to the team
+		_, err := integrationDB.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, owner)
+		require.NoError(t, err)
+	})
+	_, err = integrationDB.ExecContext(ctx, `
+		INSERT INTO teams (id, organization_id, owner_id, name, slug, is_personal)
+		SELECT $1, o.id, $2, 'Audit team', $3, $4 FROM organizations o WHERE o.is_default`,
+		id, owner, "audit-"+id, personal)
+	require.NoError(t, err)
+	return id
+}
+
+// Each log holds exactly its own events: the instance's those of no
+// organization, an organization's its own without private workspaces, whether
+// or not the workspace still exists.
+func TestIntegrationAuditEvent_LogScope(t *testing.T) {
+	resetAuditEvents(t)
+	repo := NewAuditEventRepository(integrationDB)
+	ctx := context.Background()
+	orgA, orgB := uuid.NewString(), uuid.NewString()
+	shared, private := insertAuditTeam(t, false), insertAuditTeam(t, true)
+	deletedShared, purgedPrivate, lostPrivate := uuid.NewString(), uuid.NewString(), uuid.NewString()
+
+	offset := time.Duration(0)
+	add := func(org, team string, op models.AuditOperation) string {
+		offset += time.Second
+		e := auditRow(offset)
+		e.Operation = op
+		if org != "" {
+			e.OrganizationID = &org
+		}
+		if team != "" {
+			e.TeamID = &team
+		}
+		return insertAudit(t, repo, e)
+	}
+
+	instance := add("", "", models.AuditOpAuthLogin)
+	inB := add(orgB, shared, models.AuditOpPromptCreate)
+	visible := []string{
+		add(orgA, shared, models.AuditOpPromptCreate),
+		add(orgA, "", models.AuditOpOrganizationMemberRemoved),
+		add(orgA, deletedShared, models.AuditOpPromptCreate),
+		add(orgA, deletedShared, models.AuditOpTeamDeleted),
+	}
+	// A workspace that became a team shows what happened since, whether the team
+	// still exists or not.
+	transferred, deletedTransferred, converted := insertAuditTeam(t, false), uuid.NewString(), insertAuditTeam(t, false)
+	for _, team := range []string{transferred, deletedTransferred} {
+		add(orgA, team, models.AuditOpPromptDelete)
+		visible = append(visible, add(orgA, team, models.AuditOpOrganizationWorkspaceTransferred),
+			add(orgA, team, models.AuditOpPromptCreate))
+	}
+	add(orgA, converted, models.AuditOpPromptDelete)
+	conversion := auditRow(offset + time.Millisecond) // as migration 028 records it
+	conversion.OrganizationID, conversion.TeamID, conversion.Operation = &orgA, &converted, models.AuditOpTeamUpdated
+	conversion.Metadata = json.RawMessage(`{"is_personal":{"old":true,"new":false}}`)
+	visible = append(visible, insertAudit(t, repo, conversion),
+		add(orgA, converted, models.AuditOpPromptCreate),
+		add(orgA, converted, models.AuditOpTeamUpdated)) // an ordinary update hides nothing
+	// The recorder could not look the team up: in neither log.
+	add("", private, models.AuditOpPromptCreate)
+	add("", shared, models.AuditOpPromptCreate)
+	add(orgA, private, models.AuditOpPromptCreate)
+	add(orgA, purgedPrivate, models.AuditOpPromptCreate)
+	// The purge names the workspace as the resource, not as the team.
+	purge := auditRow(time.Minute)
+	purge.OrganizationID, purge.ResourceID = &orgA, &purgedPrivate
+	purge.Operation, purge.ActorType = models.AuditOpOrganizationWorkspacePurged, models.AuditActorSystem
+	visible = append(visible, insertAudit(t, repo, purge))
+	// Deleted together with its user: nothing recorded the deletion.
+	add(orgA, lostPrivate, models.AuditOpPromptCreate)
+	slices.Reverse(visible)
+
+	for name, tc := range map[string]struct {
+		org  *string
+		want []string
+	}{
+		"instance":             {nil, []string{instance}},
+		"organization":         {&orgA, visible},
+		"another organization": {&orgB, []string{inB}},
+		"unknown organization": {strp(uuid.NewString()), []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			filter := models.AuditEventFilter{OrganizationID: tc.org}
+			assert.Equal(t, tc.want, listIDs(t, repo, filter))
+			n, err := repo.Count(ctx, filter)
+			require.NoError(t, err)
+			assert.Equal(t, len(tc.want), n, "the count agrees with the list")
+		})
+	}
+
+	t.Run("pages never lead to an empty page", func(t *testing.T) {
+		var got []string
+		filter := models.AuditEventFilter{OrganizationID: &orgA, Limit: 2}
+		for range 10 {
+			events, next, err := repo.List(ctx, filter)
+			require.NoError(t, err)
+			require.NotEmpty(t, events)
+			for _, e := range events {
+				got = append(got, e.ID)
+			}
+			if next == nil {
+				break
+			}
+			filter.After = next
+		}
+		assert.Equal(t, visible, got)
+	})
+
+	t.Run("a filter cannot bring a private workspace back", func(t *testing.T) {
+		for _, team := range []string{private, purgedPrivate, lostPrivate} {
+			assert.Empty(t, listIDs(t, repo, models.AuditEventFilter{OrganizationID: &orgA, TeamID: &team}))
+		}
+	})
+}
+
 func TestIntegrationAuditEvent_InsertRoundTrip(t *testing.T) {
 	resetAuditEvents(t)
 	repo := NewAuditEventRepository(integrationDB)
 	ctx := context.Background()
 
+	sharedTeamID := insertAuditTeam(t, false)
 	full := &models.AuditEvent{
 		ActorUserID:    strp(uuid.NewString()),
 		ActorEmail:     "ada@example.com",
 		ActorName:      "Ada",
 		ActorType:      models.AuditActorUser,
 		OrganizationID: strp(uuid.NewString()),
-		TeamID:         strp(uuid.NewString()),
+		TeamID:         strp(sharedTeamID),
 		TeamName:       strp("Platform"),
 		ProjectID:      strp(uuid.NewString()),
 		ProjectName:    strp("vibexp"),
@@ -103,12 +229,15 @@ func TestIntegrationAuditEvent_InsertRoundTrip(t *testing.T) {
 	minimal.Source = models.AuditSourceSystem
 	require.NoError(t, repo.Insert(ctx, minimal))
 
+	inOrganization, _, err := repo.List(ctx, models.AuditEventFilter{OrganizationID: full.OrganizationID})
+	require.NoError(t, err)
+	require.Len(t, inOrganization, 1)
 	events, next, err := repo.List(ctx, models.AuditEventFilter{})
 	require.NoError(t, err)
 	assert.Nil(t, next)
-	require.Len(t, events, 2)
+	require.Len(t, events, 1)
 
-	got := events[0] // full is newer (now) than minimal (auditBase)
+	got := inOrganization[0]
 	assert.Equal(t, full.ID, got.ID)
 	assert.True(t, full.CreatedAt.Equal(got.CreatedAt))
 	assert.Equal(t, full.ActorUserID, got.ActorUserID)
@@ -134,7 +263,7 @@ func TestIntegrationAuditEvent_InsertRoundTrip(t *testing.T) {
 	assert.Equal(t, full.RequestID, got.RequestID)
 	assert.JSONEq(t, string(full.Metadata), string(got.Metadata))
 
-	empty := events[1]
+	empty := events[0]
 	assert.Equal(t, minimal.ID, empty.ID)
 	assert.True(t, auditBase.Equal(empty.CreatedAt), "a caller-supplied time is stored")
 	assert.Nil(t, empty.ActorUserID)
@@ -190,6 +319,7 @@ type auditFilterFixture struct {
 	teamA, teamB string
 	projectA     string
 	byName       map[string]string // fixture row name -> id
+	org          *string           // the organization of every row
 }
 
 func newAuditFilterFixture(t *testing.T) *auditFilterFixture {
@@ -199,8 +329,9 @@ func newAuditFilterFixture(t *testing.T) *auditFilterFixture {
 		repo:     NewAuditEventRepository(integrationDB),
 		userA:    uuid.NewString(),
 		userB:    uuid.NewString(),
-		teamA:    uuid.NewString(),
-		teamB:    uuid.NewString(),
+		teamA:    insertAuditTeam(t, false),
+		teamB:    insertAuditTeam(t, false),
+		org:      strp(uuid.NewString()),
 		projectA: uuid.NewString(),
 		byName:   map[string]string{},
 	}
@@ -224,7 +355,7 @@ func newAuditFilterFixture(t *testing.T) *auditFilterFixture {
 		}},
 		{"b-denied", 2 * time.Hour, func(e *models.AuditEvent) {
 			e.ActorUserID, e.ActorEmail = &f.userB, "grace@example.com"
-			e.TeamID, e.OrganizationID = &f.teamB, strp("org-b")
+			e.TeamID = &f.teamB
 			e.Operation, e.Outcome = models.AuditOpAuthzDenied, models.AuditOutcomeDenied
 			e.Source = models.AuditSourceAPI
 			e.IP = strp("198.51.100.20")
@@ -247,6 +378,7 @@ func newAuditFilterFixture(t *testing.T) *auditFilterFixture {
 	}
 	for _, r := range rows {
 		e := auditRow(r.at)
+		e.OrganizationID = f.org
 		r.set(e)
 		f.byName[r.name] = insertAudit(t, f.repo, e)
 	}
@@ -279,7 +411,6 @@ func TestIntegrationAuditEvent_ListFilters(t *testing.T) {
 		{"actor", models.AuditEventFilter{ActorUserID: &f.userA},
 			[]string{"a-mcp-memory", "a-web-prompt"}},
 		{"team", models.AuditEventFilter{TeamID: &f.teamB}, []string{"b-denied"}},
-		{"organization", models.AuditEventFilter{OrganizationID: strp("org-b")}, []string{"b-denied"}},
 		{"project", models.AuditEventFilter{ProjectID: &f.projectA}, []string{"a-web-prompt"}},
 		{"resource type", models.AuditEventFilter{ResourceType: strp("memory")}, []string{"a-mcp-memory"}},
 		{"operations (any of)", models.AuditEventFilter{
@@ -315,6 +446,7 @@ func TestIntegrationAuditEvent_ListFilters(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			tc.filter.OrganizationID = f.org
 			assert.Equal(t, f.ids(tc.want...), listIDs(t, f.repo, tc.filter))
 		})
 	}
@@ -333,7 +465,7 @@ func TestIntegrationAuditEvent_ListQueryEscapesWildcards(t *testing.T) {
 	}
 	for query, want := range cases {
 		t.Run(query, func(t *testing.T) {
-			assert.Equal(t, f.ids(want...), listIDs(t, f.repo, models.AuditEventFilter{Query: strp(query)}),
+			assert.Equal(t, f.ids(want...), listIDs(t, f.repo, models.AuditEventFilter{OrganizationID: f.org, Query: strp(query)}),
 				"the term must match literally, never the lookalike row")
 		})
 	}
@@ -509,8 +641,9 @@ func TestIntegrationAuditEvent_CountMatchesListFilters(t *testing.T) {
 	}
 	for name, filter := range filters {
 		t.Run(name, func(t *testing.T) {
+			filter.OrganizationID = f.org
 			listed := listIDs(t, f.repo, models.AuditEventFilter{
-				ActorUserID: filter.ActorUserID, TeamID: filter.TeamID, Query: filter.Query,
+				OrganizationID: f.org, ActorUserID: filter.ActorUserID, TeamID: filter.TeamID, Query: filter.Query,
 				From: filter.From, To: filter.To, Outcomes: filter.Outcomes, Sources: filter.Sources,
 				Limit: repositories.AuditEventListMaxLimit,
 			})
@@ -524,7 +657,7 @@ func TestIntegrationAuditEvent_CountMatchesListFilters(t *testing.T) {
 
 	t.Run("ignores the limit and the cursor", func(t *testing.T) {
 		n, err := f.repo.Count(context.Background(), models.AuditEventFilter{
-			Limit: 1, After: &models.AuditCursor{CreatedAt: auditBase.Add(time.Hour), ID: f.byName["a-mcp-memory"]},
+			OrganizationID: f.org, Limit: 1, After: &models.AuditCursor{CreatedAt: auditBase.Add(time.Hour), ID: f.byName["a-mcp-memory"]},
 		})
 		require.NoError(t, err)
 		assert.Equal(t, 7, n)

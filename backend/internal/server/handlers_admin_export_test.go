@@ -425,13 +425,16 @@ func TestAdminExportSpecParity(t *testing.T) {
 		return out
 	}
 
-	for _, list := range []string{"users", "teams", "projects", "audit-events"} {
+	for _, list := range []string{
+		"/api/v1/admin/users", "/api/v1/admin/teams", "/api/v1/admin/projects", "/api/v1/admin/audit-events",
+		"/api/v1/organizations/{organization_id}/audit-events",
+	} {
 		t.Run(list, func(t *testing.T) {
-			listParams := params("/api/v1/admin/" + list)
-			exportParams := params("/api/v1/admin/" + list + "/export")
+			listParams := params(list)
+			exportParams := params(list + "/export")
 			assert.NotEmpty(t, exportParams)
 			assert.Equal(t, listParams, exportParams)
-			for _, raw := range spec.Paths["/api/v1/admin/"+list+"/export"].Get.Parameters {
+			for _, raw := range spec.Paths[list+"/export"].Get.Parameters {
 				assert.NotContains(t, string(raw), `"name":"page"`)
 				assert.NotContains(t, string(raw), `"name":"limit"`)
 				assert.NotContains(t, string(raw), `"name":"cursor"`)

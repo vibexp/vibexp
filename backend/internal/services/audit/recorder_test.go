@@ -396,6 +396,7 @@ func TestRecord_TeamAndProjectNames(t *testing.T) {
 		assert.Equal(t, ptr("Given team"), got.TeamName)
 		assert.Equal(t, ptr("given-org"), got.OrganizationID)
 		assert.Equal(t, ptr("Given project"), got.ProjectName)
+		assert.Empty(t, h.logs.String())
 	})
 
 	t.Run("the project lookup does not need a member actor", func(t *testing.T) {
@@ -428,6 +429,10 @@ func TestRecord_TeamAndProjectNames(t *testing.T) {
 		assert.Nil(t, got.OrganizationID)
 		assert.Nil(t, got.ProjectName)
 		assert.Empty(t, h.drops.got())
+		// The event is in no audit log, so an operator must be able to find it.
+		assert.Contains(t, h.logs.String(), "it is in no audit log")
+		assert.Contains(t, h.logs.String(), "operation=team.deleted")
+		assert.Contains(t, h.logs.String(), "team_id="+testTeamID)
 	})
 
 	t.Run("a given team name is kept while the organization is looked up", func(t *testing.T) {

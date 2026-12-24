@@ -181,16 +181,55 @@ func (r *AuditEventRepository) Count(ctx context.Context, f models.AuditEventFil
 	return n, nil
 }
 
-// buildAuditEventWhere turns a filter into the AND of its set fields.
+// auditSharedTeamPredicate leaves the events of private workspaces out of an
+// organization's log: its admins never read those. A deleted team can no longer
+// be looked up, so its events stay only when the log itself proves that it was
+// shared, by an operation that exists for shared teams alone. Without that proof
+// they are hidden: not every deletion of a workspace is recorded, so the absence
+// of a purge event proves nothing.
+const auditSharedTeamPredicate = `(team_id IS NULL
+	OR team_id IN (SELECT t.id::text FROM teams t WHERE NOT t.is_personal)
+	OR (team_id NOT IN (SELECT t.id::text FROM teams t WHERE t.is_personal)
+		AND team_id IN (SELECT shared.team_id FROM audit_events shared
+			WHERE shared.operation IN (?, ?, ?) AND shared.team_id IS NOT NULL)))`
+
+// auditSincePrivatePredicate leaves out what happened in a team while it still
+// was a private workspace: before it was transferred to the organization, or
+// before migration 028 made it an ordinary team. Retention purges the oldest
+// events first, so the event that marks the change outlives those it hides.
+const auditSincePrivatePredicate = `NOT EXISTS (SELECT 1 FROM audit_events opened
+	WHERE opened.team_id = audit_events.team_id AND opened.created_at > audit_events.created_at
+		AND (opened.operation = ? OR (opened.operation = ? AND opened.metadata -> 'is_personal' IS NOT NULL)))`
+
+// auditLogScope is the predicate for the log f reads. An event with a team but
+// no organization is in neither log: the recorder could not look the team up,
+// and it may well concern an organization or a private workspace.
+func auditLogScope(f models.AuditEventFilter) squirrel.Sqlizer {
+	if f.OrganizationID == nil {
+		return squirrel.And{
+			squirrel.Eq{auditOrganizationColumn: nil},
+			squirrel.Eq{"team_id": nil},
+		}
+	}
+	return squirrel.And{
+		squirrel.Eq{auditOrganizationColumn: *f.OrganizationID},
+		squirrel.Expr(auditSharedTeamPredicate, string(models.AuditOpTeamCreated), string(models.AuditOpTeamDeleted),
+			string(models.AuditOpOrganizationWorkspaceTransferred)),
+		squirrel.Expr(auditSincePrivatePredicate, string(models.AuditOpOrganizationWorkspaceTransferred),
+			string(models.AuditOpTeamUpdated)),
+	}
+}
+
+// buildAuditEventWhere turns a filter into the AND of the log it reads and its
+// set fields.
 func buildAuditEventWhere(f models.AuditEventFilter) squirrel.And {
-	where := squirrel.And{}
+	where := squirrel.And{auditLogScope(f)}
 
 	for _, eq := range []struct {
 		col string
 		val *string
 	}{
 		{"actor_user_id", f.ActorUserID},
-		{auditOrganizationColumn, f.OrganizationID},
 		{"team_id", f.TeamID},
 		{"project_id", f.ProjectID},
 		{"resource_type", f.ResourceType},

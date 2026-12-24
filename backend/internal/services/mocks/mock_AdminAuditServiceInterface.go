@@ -81,6 +81,65 @@ func (_c *MockAdminAuditServiceInterface_Export_Call) RunAndReturn(run func(cont
 	return _c
 }
 
+// ExportForOrganization provides a mock function with given fields: ctx, userID, organizationID, f
+func (_m *MockAdminAuditServiceInterface) ExportForOrganization(ctx context.Context, userID string, organizationID string, f models.AuditEventFilter) (services.AdminExport, error) {
+	ret := _m.Called(ctx, userID, organizationID, f)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ExportForOrganization")
+	}
+
+	var r0 services.AdminExport
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, models.AuditEventFilter) (services.AdminExport, error)); ok {
+		return rf(ctx, userID, organizationID, f)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, models.AuditEventFilter) services.AdminExport); ok {
+		r0 = rf(ctx, userID, organizationID, f)
+	} else {
+		r0 = ret.Get(0).(services.AdminExport)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, models.AuditEventFilter) error); ok {
+		r1 = rf(ctx, userID, organizationID, f)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminAuditServiceInterface_ExportForOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExportForOrganization'
+type MockAdminAuditServiceInterface_ExportForOrganization_Call struct {
+	*mock.Call
+}
+
+// ExportForOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - f models.AuditEventFilter
+func (_e *MockAdminAuditServiceInterface_Expecter) ExportForOrganization(ctx interface{}, userID interface{}, organizationID interface{}, f interface{}) *MockAdminAuditServiceInterface_ExportForOrganization_Call {
+	return &MockAdminAuditServiceInterface_ExportForOrganization_Call{Call: _e.mock.On("ExportForOrganization", ctx, userID, organizationID, f)}
+}
+
+func (_c *MockAdminAuditServiceInterface_ExportForOrganization_Call) Run(run func(ctx context.Context, userID string, organizationID string, f models.AuditEventFilter)) *MockAdminAuditServiceInterface_ExportForOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(models.AuditEventFilter))
+	})
+	return _c
+}
+
+func (_c *MockAdminAuditServiceInterface_ExportForOrganization_Call) Return(_a0 services.AdminExport, _a1 error) *MockAdminAuditServiceInterface_ExportForOrganization_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminAuditServiceInterface_ExportForOrganization_Call) RunAndReturn(run func(context.Context, string, string, models.AuditEventFilter) (services.AdminExport, error)) *MockAdminAuditServiceInterface_ExportForOrganization_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // List provides a mock function with given fields: ctx, f
 func (_m *MockAdminAuditServiceInterface) List(ctx context.Context, f models.AuditEventFilter) ([]models.AuditEvent, *models.AuditCursor, error) {
 	ret := _m.Called(ctx, f)
@@ -145,6 +204,76 @@ func (_c *MockAdminAuditServiceInterface_List_Call) Return(_a0 []models.AuditEve
 }
 
 func (_c *MockAdminAuditServiceInterface_List_Call) RunAndReturn(run func(context.Context, models.AuditEventFilter) ([]models.AuditEvent, *models.AuditCursor, error)) *MockAdminAuditServiceInterface_List_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListForOrganization provides a mock function with given fields: ctx, userID, organizationID, f
+func (_m *MockAdminAuditServiceInterface) ListForOrganization(ctx context.Context, userID string, organizationID string, f models.AuditEventFilter) ([]models.AuditEvent, *models.AuditCursor, error) {
+	ret := _m.Called(ctx, userID, organizationID, f)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListForOrganization")
+	}
+
+	var r0 []models.AuditEvent
+	var r1 *models.AuditCursor
+	var r2 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, models.AuditEventFilter) ([]models.AuditEvent, *models.AuditCursor, error)); ok {
+		return rf(ctx, userID, organizationID, f)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, models.AuditEventFilter) []models.AuditEvent); ok {
+		r0 = rf(ctx, userID, organizationID, f)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.AuditEvent)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, models.AuditEventFilter) *models.AuditCursor); ok {
+		r1 = rf(ctx, userID, organizationID, f)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*models.AuditCursor)
+		}
+	}
+
+	if rf, ok := ret.Get(2).(func(context.Context, string, string, models.AuditEventFilter) error); ok {
+		r2 = rf(ctx, userID, organizationID, f)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
+}
+
+// MockAdminAuditServiceInterface_ListForOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListForOrganization'
+type MockAdminAuditServiceInterface_ListForOrganization_Call struct {
+	*mock.Call
+}
+
+// ListForOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - f models.AuditEventFilter
+func (_e *MockAdminAuditServiceInterface_Expecter) ListForOrganization(ctx interface{}, userID interface{}, organizationID interface{}, f interface{}) *MockAdminAuditServiceInterface_ListForOrganization_Call {
+	return &MockAdminAuditServiceInterface_ListForOrganization_Call{Call: _e.mock.On("ListForOrganization", ctx, userID, organizationID, f)}
+}
+
+func (_c *MockAdminAuditServiceInterface_ListForOrganization_Call) Run(run func(ctx context.Context, userID string, organizationID string, f models.AuditEventFilter)) *MockAdminAuditServiceInterface_ListForOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(models.AuditEventFilter))
+	})
+	return _c
+}
+
+func (_c *MockAdminAuditServiceInterface_ListForOrganization_Call) Return(_a0 []models.AuditEvent, _a1 *models.AuditCursor, _a2 error) *MockAdminAuditServiceInterface_ListForOrganization_Call {
+	_c.Call.Return(_a0, _a1, _a2)
+	return _c
+}
+
+func (_c *MockAdminAuditServiceInterface_ListForOrganization_Call) RunAndReturn(run func(context.Context, string, string, models.AuditEventFilter) ([]models.AuditEvent, *models.AuditCursor, error)) *MockAdminAuditServiceInterface_ListForOrganization_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -1672,6 +1672,10 @@ paths:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-invitations-invitation_id"
   /api/v1/organizations/{organization_id}/invitations/{invitation_id}/resend:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-invitations-invitation_id-resend"
+  /api/v1/organizations/{organization_id}/audit-events:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-audit-events"
+  /api/v1/organizations/{organization_id}/audit-events/export:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-audit-events-export"
   /api/v1/organizations/{organization_id}/settings/embedding-provider:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-embedding-provider"
   /api/v1/organizations/{organization_id}/settings/embedding-provider/switch-over:

@@ -536,10 +536,9 @@ func (s *Server) adminBindErrorHandler(w http.ResponseWriter, r *http.Request, e
 	apierrors.WriteJSONError(w, r, apierrors.NewBadRequestError(err.Error()))
 }
 
-// adminResponseErrorHandler writes errors returned by the strict handler
-// implementations. *apierrors.APIError carries the intended RFC 9457 error;
-// anything else is defensive and maps to a generic 500.
-func (s *Server) adminResponseErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
+// abortStartedExport aborts the connection when err ended a CSV export whose
+// response had already started, and returns otherwise.
+func (s *Server) abortStartedExport(w http.ResponseWriter, err error) {
 	// A CSV export that failed mid-stream has already sent its 200 and part of
 	// the body. Writing a problem document now would only append JSON to the
 	// CSV, and ending the response normally would hand the admin a well-formed
@@ -553,13 +552,20 @@ func (s *Server) adminResponseErrorHandler(w http.ResponseWriter, r *http.Reques
 	// before WriteHeader, so that header is what marks a started export.
 	var streamErr *adminExportStreamError
 	if errors.As(err, &streamErr) {
-		s.logger.With("error", err).Error("Admin export aborted mid-stream")
+		s.logger.With("error", err).Error("CSV export aborted mid-stream")
 		panic(http.ErrAbortHandler) //nolint:forbidigo // intentional connection abort, see above
 	}
 	if w.Header().Get("Content-Type") == adminExportContentType {
-		s.logger.With("error", err).Warn("Admin export client went away mid-stream")
+		s.logger.With("error", err).Warn("CSV export client went away mid-stream")
 		panic(http.ErrAbortHandler) //nolint:forbidigo // intentional connection abort, see above
 	}
+}
+
+// adminResponseErrorHandler writes errors returned by the strict handler
+// implementations. *apierrors.APIError carries the intended RFC 9457 error;
+// anything else is defensive and maps to a generic 500.
+func (s *Server) adminResponseErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
+	s.abortStartedExport(w, err)
 
 	// A blocked hard delete is a documented 409 payload, not a problem document:
 	// the SPA renders the blocker list so the admin knows which teams to transfer

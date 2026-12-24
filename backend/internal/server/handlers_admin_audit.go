@@ -20,7 +20,8 @@ import (
 
 // The instance audit log for instance admins (#1516, epic #1510): a keyset
 // listing and a CSV export of the same filter. Both bind their params through
-// toAuditEventFilter, so an export can never disagree with the list.
+// toAuditEventFilter, so an export can never disagree with the list. An
+// organization's log (handlers_organization_audit.go) binds through it too.
 //
 // Authorization is instanceAdminMiddleware, which 404s every non-admin and
 // anonymous caller on these routes.
@@ -36,6 +37,8 @@ const (
 	// adminAuditMaxResourceTypeLength mirrors the spec's maxLength on
 	// resource_type.
 	adminAuditMaxResourceTypeLength = 64
+	// auditExportList names the audit log in the record of an export.
+	auditExportList = "audit"
 )
 
 // errAdminAuditCursor is the 400 detail for a cursor this server did not issue.
@@ -83,7 +86,7 @@ func (a *adminStrictServer) ExportAdminAuditEvents(
 	}
 
 	body := a.startAdminExport(ctx, adminExportRequest{
-		list: "audit", activityType: activities.ActivityTypeAdminAuditExported, params: request.Params,
+		list: auditExportList, activityType: activities.ActivityTypeAdminAuditExported, params: request.Params,
 	}, exp)
 	return admingen.ExportAdminAuditEvents200TextcsvResponse{
 		Body: body,
@@ -100,12 +103,11 @@ func (a *adminStrictServer) ExportAdminAuditEvents(
 // this checks what it does not: the enums, the bounds and the cursor.
 func toAuditEventFilter(p admingen.ListAdminAuditEventsParams) (models.AuditEventFilter, error) {
 	f := models.AuditEventFilter{
-		ActorUserID:    uuidParamString(p.ActorUserId),
-		OrganizationID: uuidParamString(p.OrganizationId),
-		TeamID:         uuidParamString(p.TeamId),
-		ProjectID:      uuidParamString(p.ProjectId),
-		From:           p.From,
-		To:             p.To,
+		ActorUserID: uuidParamString(p.ActorUserId),
+		TeamID:      uuidParamString(p.TeamId),
+		ProjectID:   uuidParamString(p.ProjectId),
+		From:        p.From,
+		To:          p.To,
 	}
 	if f.From != nil && f.To != nil && !f.From.Before(*f.To) {
 		return models.AuditEventFilter{}, apierrors.NewBadRequestError("invalid range: from must be before to")

@@ -458,10 +458,13 @@ func ProvideAuditPurgeService(
 	return services.NewAuditPurgeService(settings, events, logger)
 }
 
-// ProvideAdminAuditService creates the instance admin's read side of the audit
-// log (#1516): the paged listing and the CSV export.
-func ProvideAdminAuditService(events repositories.AuditEventRepository) services.AdminAuditServiceInterface {
-	return services.NewAdminAuditService(events)
+// ProvideAdminAuditService creates the read side of the audit log: the paged
+// listing and the CSV export, of the instance (#1516) and of an organization.
+func ProvideAdminAuditService(
+	events repositories.AuditEventRepository,
+	organizationAuthz services.OrganizationAuthorizationServiceInterface,
+) services.AdminAuditServiceInterface {
+	return services.NewAdminAuditService(events, organizationAuthz)
 }
 
 // ProvideInstanceSettingsAuditObserver records every durable instance

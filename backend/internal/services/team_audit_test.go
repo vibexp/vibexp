@@ -97,6 +97,7 @@ func TestTeamAudit_UpdatedRecordsOldAndNew(t *testing.T) {
 
 func TestTeamAudit_Deleted(t *testing.T) {
 	f := newTeamAuditFixture(t, nil)
+	f.team.OrganizationID = testOrganizationID
 	f.users.EXPECT().GetByID(mock.Anything, teamAuditActor).Return(&models.User{ID: teamAuditActor}, nil)
 	f.members.EXPECT().GetByTeamID(mock.Anything, teamAuditTeamID).Return([]models.TeamMember{{}}, nil)
 	f.members.EXPECT().Delete(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
@@ -107,6 +108,7 @@ func TestTeamAudit_Deleted(t *testing.T) {
 	e := f.events.only(t)
 	assert.Equal(t, models.AuditOpTeamDeleted, e.Operation)
 	assert.Equal(t, "Platform", e.ResourceName, "the name is snapshotted before the cascade")
+	assert.Equal(t, testOrganizationID, e.OrganizationID, "the team is gone when the recorder would look it up")
 }
 
 func TestTeamAudit_RoleChangedRecordsOldAndNewRole(t *testing.T) {

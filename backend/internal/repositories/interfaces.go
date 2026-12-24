@@ -1531,8 +1531,8 @@ const (
 
 // AuditEventRepository stores the instance audit log (#1511, epic #1510). The
 // log is append-only: rows are inserted and, past retention, purged, and never
-// updated. It is not tenancy-scoped, because only instance admins read it;
-// authorization is the caller's job.
+// updated. Every read is of one log, the instance's or one organization's (see
+// AuditEventFilter.OrganizationID); authorization is the caller's job.
 type AuditEventRepository interface {
 	// Insert stores one event. An empty ID and a zero CreatedAt are generated
 	// by the database; both are written back to e. Nil or empty Metadata is

@@ -446,7 +446,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	workspacePurger := providers.ProvideWorkspacePurgeService(organizationRepository, objectStore, recorder, logger)
 	accountPurgeRepository := providers.ProvideAccountPurgeRepository(db)
 	accountPurger := providers.ProvideAccountPurgeService(accountPurgeRepository, instanceAdminResolver, recorder, logger)
-	adminAuditServiceInterface := providers.ProvideAdminAuditService(auditEventRepository)
+	adminAuditServiceInterface := providers.ProvideAdminAuditService(auditEventRepository, organizationAuthorizationServiceInterface)
 	userCredentialRepository := providers.ProvideUserCredentialRepository(db)
 	passwordAuthServiceInterface := providers.ProvidePasswordAuthService(userRepository, userCredentialRepository, authPolicyResolver, accessAllowlistResolver, logger)
 	accountServiceDeps := providers.AccountServiceDeps{

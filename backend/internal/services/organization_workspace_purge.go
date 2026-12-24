@@ -115,11 +115,13 @@ func (s *WorkspacePurgeService) purge(ctx context.Context, workspace models.Purg
 	if err != nil || !done {
 		return false, err
 	}
-	// The team is gone: the event names it and its organization itself.
+	// The team is gone: the event identifies it and names its organization
+	// itself. It leaves out the workspace's name, which the owner chose and the
+	// organization's admins, who read this event, never see.
 	audit.SafeRecord(ctx, s.audit, audit.Event{
 		Operation:      models.AuditOpOrganizationWorkspacePurged, // no actor: the system purges
 		OrganizationID: workspace.OrganizationID,
-		ResourceType:   models.AuditResourceTypeTeam, ResourceID: workspace.TeamID, ResourceName: workspace.TeamName,
+		ResourceType:   models.AuditResourceTypeTeam, ResourceID: workspace.TeamID,
 		Metadata: map[string]any{auditMetaTargetUserID: workspace.UserID, "attachments_deleted": objects},
 	})
 	return true, nil

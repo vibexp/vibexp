@@ -128,7 +128,7 @@ func TestWorkspacePurge_DeletesEveryDueWorkspaceAndItsObjects(t *testing.T) {
 	assert.Nil(t, events[0].Actor, "the system purges: no actor")
 	assert.Equal(t, "org", events[0].OrganizationID)
 	assert.Equal(t, "t1", events[0].ResourceID)
-	assert.Equal(t, "Private Workspace", events[0].ResourceName)
+	assert.Empty(t, events[0].ResourceName, "the workspace's name is private")
 	assert.Equal(t, 2, events[0].Metadata["attachments_deleted"])
 }
 
