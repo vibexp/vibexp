@@ -78,6 +78,15 @@ function pageOf(
   }
 }
 
+/**
+ * Fake timers that move only when a test moves them. The repo-wide default
+ * (`shouldAdvanceTime` in vitest.config.ts) also lets real time through, so on
+ * a busy machine a 300 ms debounce fired before the test reached 300 ms (#1861).
+ */
+function freezeTimers() {
+  vi.useFakeTimers({ shouldAdvanceTime: false })
+}
+
 let hook: ReturnType<typeof useAdminTeamSearch>
 
 function Probe() {
@@ -190,7 +199,7 @@ it('debounces a query change and resets to page 1', async () => {
 it('keeps the pages scrolled in while the query is unchanged (#1448)', async () => {
   // Fake timers, so "after the debounce" is a step of the test, not a race with
   // how fast the machine runs it.
-  vi.useFakeTimers()
+  freezeTimers()
   try {
     mockAdminService.listTeams
       .mockResolvedValueOnce(pageOf([team('t1', 'Alpha')], 1, 2))
@@ -226,7 +235,7 @@ it('keeps the pages scrolled in while the query is unchanged (#1448)', async () 
 })
 
 it('waits for typing to pause, then searches once from page 1', async () => {
-  vi.useFakeTimers()
+  freezeTimers()
   try {
     mockAdminService.listTeams
       .mockResolvedValueOnce(pageOf([team('t1', 'Alpha')], 1, 2))
@@ -292,7 +301,7 @@ it('waits for typing to pause, then searches once from page 1', async () => {
 })
 
 it('cancels the pending reset when the query is typed back before the debounce', async () => {
-  vi.useFakeTimers()
+  freezeTimers()
   try {
     mockAdminService.listTeams
       .mockResolvedValueOnce(pageOf([team('t1', 'Alpha')], 1, 2))
