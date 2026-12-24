@@ -294,8 +294,8 @@ func (d *DigestRunner) sendTeamDigestEmail(
 		return
 	}
 
-	// The team ID selects the sender: the team's own provider when it has
-	// configured one, otherwise the instance provider. The teamless group passes
+	// The team ID selects the sender: the team's own provider, its
+	// organization's or the instance's. The teamless group passes
 	// "" and therefore always sends from the instance.
 	if sendErr := d.emailSvc.SendNotificationEmail(
 		ctx, group.teamID, user.Email,

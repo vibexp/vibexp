@@ -45,6 +45,7 @@ packages:
       OrganizationStatusServiceInterface:
       OrganizationTypeServiceInterface:
       TeamOverrideChecker:
+      OrganizationEmailProviderServiceInterface:
       OrganizationModelProviderServiceInterface:
       OrganizationEmbeddingProviderServiceInterface:
       AuthServiceInterface:
@@ -200,6 +201,7 @@ packages:
       ScheduleRepository:
       SearchRepository:
       SignInMethodRepository:
+      OrganizationEmailProviderRepository:
       TeamEmailProviderRepository:
       TeamInvitationRepository:
       TeamFreshnessSettingsRepository:

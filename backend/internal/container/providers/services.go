@@ -798,16 +798,19 @@ func ProvideIdentityProviderResolver(
 	})
 }
 
-// ProvideEmailSenderResolver creates the send-time sender resolver. Both the
-// team provider and the INSTANCE FALLBACK are read from the database per send
-// (#1188), so nothing about the instance provider is fixed at wire time.
-func ProvideEmailSenderResolver(
-	repo repositories.TeamEmailProviderRepository,
-	instanceRepo repositories.InstanceEmailProviderRepository,
-	enc services.EncryptionServiceInterface,
-	logger *slog.Logger,
-) services.EmailSenderResolver {
-	return services.NewEmailSenderResolver(repo, instanceRepo, enc, logger)
+// ProvideEmailSenderResolver creates the send-time sender resolver. Every tier,
+// the instance included, is read from the database per send (#1188), so nothing
+// about a provider is fixed at wire time.
+func ProvideEmailSenderResolver(deps services.EmailSenderResolverDeps) services.EmailSenderResolver {
+	return services.NewEmailSenderResolver(deps)
+}
+
+// ProvideOrganizationEmailProviderService creates the service behind the email
+// provider an organization owns (#1758).
+func ProvideOrganizationEmailProviderService(
+	deps services.OrganizationEmailProviderServiceDeps,
+) services.OrganizationEmailProviderServiceInterface {
+	return services.NewOrganizationEmailProviderService(deps)
 }
 
 // ProvideKnowledgePulseService creates the Knowledge Pulse service.

@@ -2624,8 +2624,11 @@ api-v1-admin-teams-id-config-email-provider:
   get:
     summary: Get a team's email provider
     description: |
-      Returns the team's effective email provider: its own when configured
-      (`source: team`), otherwise the instance provider (`source: instance`).
+      Returns the team's email provider and which one sends its mail: its own
+      (`source: team`), its organization's (`source: organization`) or the
+      instance's (`source: instance`). A provider of its own is described even
+      when it is not in use, because the organization does not let its teams
+      override the email settings.
       The credential surfaces only as `has_secret`; the last error text and the
       SMTP username are never included. `status` is derived from the last
       success/error timestamps.

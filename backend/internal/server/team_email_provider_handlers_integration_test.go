@@ -145,7 +145,9 @@ func TestHandleGetTeamEmailProvider_InstanceFallback_SpecConformance(t *testing.
 			c := newMockTeamEmailProviderContainer(t)
 			c.teamEmailProviderService.EXPECT().
 				GetEffective(mock.Anything, "user-123", "team-123").
-				Return(models.NewTeamEmailProviderEffectiveInstance("noreply@instance.test"), nil)
+				Return(&models.TeamEmailProviderEffective{
+					Source: "instance", EffectiveFromAddress: "noreply@instance.test", TeamOverrideAllowed: true,
+				}, nil)
 
 			req := makeTeamEmailProviderRequest(http.MethodGet, "/api/v1/team-123/"+prefix, nil)
 			w := httptest.NewRecorder()
@@ -237,10 +239,7 @@ func TestHandleUpsertTeamEmailProvider_SpecConformance(t *testing.T) {
 			stored := sampleTeamProvider()
 			c.teamEmailProviderService.EXPECT().
 				Upsert(mock.Anything, "user-123", "team-123", body).
-				Return(stored, nil)
-			c.teamEmailProviderService.EXPECT().
-				EffectiveFromProvider(stored).
-				Return(models.NewTeamEmailProviderEffectiveTeam(stored, sampleTeamSettings()))
+				Return(models.NewTeamEmailProviderEffectiveTeam(stored, sampleTeamSettings()), nil)
 
 			req := makeTeamEmailProviderRequest(http.MethodPut, "/api/v1/team-123/"+prefix, body)
 			w := httptest.NewRecorder()
@@ -512,7 +511,9 @@ func TestTeamEmailProviderHandlers_MemberCanRead(t *testing.T) {
 	c := newMockTeamEmailProviderContainer(t)
 	c.teamEmailProviderService.EXPECT().
 		GetEffective(mock.Anything, "user-123", "team-123").
-		Return(models.NewTeamEmailProviderEffectiveInstance("noreply@instance.test"), nil)
+		Return(&models.TeamEmailProviderEffective{
+			Source: "instance", EffectiveFromAddress: "noreply@instance.test", TeamOverrideAllowed: true,
+		}, nil)
 
 	req := makeTeamEmailProviderRequest(http.MethodGet, "/api/v1/team-123/email-provider", nil)
 	w := httptest.NewRecorder()

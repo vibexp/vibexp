@@ -266,6 +266,12 @@ func ProvideTeamEmailProviderRepository(db *database.DB) repositories.TeamEmailP
 	return postgres.NewTeamEmailProviderRepository(db)
 }
 
+// ProvideOrganizationEmailProviderRepository creates the repository of the
+// organizations' email providers (#1758).
+func ProvideOrganizationEmailProviderRepository(db *database.DB) repositories.OrganizationEmailProviderRepository {
+	return postgres.NewOrganizationEmailProviderRepository(db)
+}
+
 // ProvideInstanceEmailProviderRepository creates a new InstanceEmailProviderRepository
 func ProvideInstanceEmailProviderRepository(db *database.DB) repositories.InstanceEmailProviderRepository {
 	return postgres.NewInstanceEmailProviderRepository(db)

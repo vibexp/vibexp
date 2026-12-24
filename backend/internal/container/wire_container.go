@@ -122,6 +122,7 @@ type WireContainer struct {
 	organizationModelProviderService     services.OrganizationModelProviderServiceInterface
 	organizationSearchSettingsService    services.OrganizationSearchSettingsServiceInterface
 	organizationAISummarySettingsService services.OrganizationAISummarySettingsServiceInterface
+	organizationEmailProviderService     services.OrganizationEmailProviderServiceInterface
 
 	organizationStatusService services.OrganizationStatusServiceInterface
 	organizationTypeService   services.OrganizationTypeServiceInterface
@@ -716,6 +717,12 @@ func (c *WireContainer) TeamOverridePolicyService() services.TeamOverridePolicyS
 // providers an organization owns
 func (c *WireContainer) OrganizationModelProviderService() services.OrganizationModelProviderServiceInterface {
 	return c.organizationModelProviderService
+}
+
+// OrganizationEmailProviderService returns the service behind an organization's
+// email provider (#1758).
+func (c *WireContainer) OrganizationEmailProviderService() services.OrganizationEmailProviderServiceInterface {
+	return c.organizationEmailProviderService
 }
 
 // OrganizationStatusService returns the service behind an organization's custom

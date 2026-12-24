@@ -7,10 +7,9 @@ import (
 
 // TeamEmailProvider is a team's own outbound email provider (#501, epic #499).
 //
-// Mail configuration is instance-wide today, so every team sends through the
-// operator's provider and from the operator's address. A row here overrides that
-// for one team; the ABSENCE of a row is what selects the instance fallback, which
-// is why there is no Enabled field. At most one row exists per team, enforced by
+// A row overrides, for one team, the provider of its organization or the
+// instance, as long as the organization allows it; the ABSENCE of a row is what
+// selects the inherited one, which is why there is no Enabled field. At most one row exists per team, enforced by
 // unique_team_email_provider rather than by application code.
 //
 // SecretEncrypted holds ciphertext produced by the encryption service. The
@@ -171,10 +170,10 @@ func NewTeamEmailProviderTestResponse(result *TeamEmailProviderTestResult) *Team
 }
 
 // TeamEmailProviderEffective is what GET returns: the configuration actually in
-// force for a team, whether it is the team's own or the instance fallback.
+// force for a team, whether it is the team's own or an inherited one.
 //
 // This read NEVER 404s. "No row" is a meaningful, valid state — it means the team
-// inherits the instance provider — so reporting it as a missing resource would be
+// inherits a provider — so reporting it as a missing resource would be
 // wrong and would make the fallback invisible to the UI.
 //
 // EffectiveFromAddress is safe to disclose to any team member: it is already in
@@ -182,7 +181,9 @@ func NewTeamEmailProviderTestResponse(result *TeamEmailProviderTestResult) *Team
 type TeamEmailProviderEffective struct {
 	// Configured is true when the team has its own provider row.
 	Configured bool `json:"configured"`
-	// Source is "team" or "instance" — which provider will actually send.
+	// Source is "team", "organization" or "instance": which provider will
+	// actually send. It is not "team" while Configured is true and the
+	// organization does not let its teams override the email settings.
 	Source string `json:"source"`
 	// EffectiveFromAddress is the address mail will actually come from.
 	EffectiveFromAddress string `json:"effective_from_address"`
@@ -190,9 +191,15 @@ type TeamEmailProviderEffective struct {
 	ProviderType *string `json:"provider_type"`
 	// HasCredential reports that a secret is stored, without disclosing it.
 	HasCredential bool `json:"has_credential"`
+	// TeamOverrideAllowed says whether the organization lets its teams have a
+	// provider of their own.
+	TeamOverrideAllowed bool `json:"team_override_allowed"`
+	// OrganizationDefaults is who mail comes from without a team provider, nil
+	// when the organization has no provider.
+	OrganizationDefaults *EmailSenderIdentity `json:"organization_defaults"`
 
 	// The remaining fields describe the team's own row and are omitted entirely
-	// when the team inherits the instance provider.
+	// when it has none.
 	FromAddress *string `json:"from_address,omitempty"`
 	FromName    *string `json:"from_name,omitempty"`
 	ReplyTo     *string `json:"reply_to,omitempty"`
@@ -206,18 +213,6 @@ type TeamEmailProviderEffective struct {
 	LastSuccessAt *time.Time `json:"last_success_at,omitempty"`
 	LastError     *string    `json:"last_error,omitempty"`
 	LastErrorAt   *time.Time `json:"last_error_at,omitempty"`
-}
-
-// NewTeamEmailProviderEffectiveInstance builds the GET view for a team with no
-// provider of its own.
-func NewTeamEmailProviderEffectiveInstance(instanceFromAddress string) *TeamEmailProviderEffective {
-	return &TeamEmailProviderEffective{
-		Configured:           false,
-		Source:               "instance",
-		EffectiveFromAddress: instanceFromAddress,
-		ProviderType:         nil,
-		HasCredential:        false,
-	}
 }
 
 // NewTeamEmailProviderEffectiveTeam builds the GET view for a team using its own
@@ -277,8 +272,8 @@ func (p *TeamEmailProvider) IsHealthy() bool {
 	return emailDeliveryHealthy(p.LastSuccessAt, p.LastErrorAt)
 }
 
-// emailDeliveryHealthy is the health rule shared by the team and instance
-// providers: healthy unless the last observed attempt failed, and healthy when
+// emailDeliveryHealthy is the health rule shared by the team, organization
+// and instance providers: healthy unless the last observed attempt failed, and healthy when
 // nothing has been attempted yet.
 func emailDeliveryHealthy(lastSuccessAt, lastErrorAt *time.Time) bool {
 	if lastErrorAt == nil {

@@ -146,6 +146,9 @@ func (s *Server) organizationsBindErrorHandler(w http.ResponseWriter, r *http.Re
 	msg := msgInvalidRequestBody
 	if errors.Is(err, openapi_types.ErrValidationEmail) {
 		msg = "every address in emails must be a valid email address"
+		if strings.Contains(r.URL.Path, organizationEmailProviderPathSuffix) {
+			msg = "from_address and reply_to must be valid email addresses"
+		}
 	}
 	var param *organizationsgen.InvalidParamFormatError
 	if errors.As(err, &param) {

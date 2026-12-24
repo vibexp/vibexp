@@ -421,10 +421,17 @@ func sameStoredProviderType(stored *models.InstanceEmailProvider, providerType s
 // base URL/domain. Postmark and SendGrid have fixed vendor endpoints, so the
 // type alone identifies them.
 func sameStoredDestination(stored *models.InstanceEmailProvider, req models.UpsertTeamEmailProviderRequest) bool {
-	if !sameStoredProviderType(stored, req.ProviderType) {
+	return stored != nil && sameEmailDestination(stored.ProviderType, stored.Settings, req)
+}
+
+// sameEmailDestination is sameStoredDestination for any stored configuration.
+func sameEmailDestination(
+	providerType string, settings json.RawMessage, req models.UpsertTeamEmailProviderRequest,
+) bool {
+	if normalizeProviderType(providerType) != normalizeProviderType(req.ProviderType) {
 		return false
 	}
-	storedSettings := settingsUnionFromStored(stored.ProviderType, stored.Settings)
+	storedSettings := settingsUnionFromStored(providerType, settings)
 	if storedSettings == nil {
 		storedSettings = &models.TeamEmailProviderSettings{}
 	}

@@ -619,6 +619,10 @@ func (b *BaseMockContainer) OrganizationModelProviderService() services.Organiza
 	return nil
 }
 
+func (b *BaseMockContainer) OrganizationEmailProviderService() services.OrganizationEmailProviderServiceInterface {
+	return nil
+}
+
 func (b *BaseMockContainer) OrganizationStatusService() services.OrganizationStatusServiceInterface {
 	return nil
 }

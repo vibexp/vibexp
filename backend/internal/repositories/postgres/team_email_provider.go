@@ -51,7 +51,7 @@ func scanTeamEmailProvider(row rowScanner) (*models.TeamEmailProvider, error) {
 // GetByTeamID retrieves the team's email provider.
 //
 // ErrTeamEmailProviderNotFound is the ordinary result for a team that has not
-// configured its own provider — the caller falls back to the instance provider.
+// configured its own provider — the team inherits one.
 func (r *TeamEmailProviderRepository) GetByTeamID(
 	ctx context.Context, teamID string,
 ) (*models.TeamEmailProvider, error) {
@@ -120,8 +120,8 @@ func (r *TeamEmailProviderRepository) Upsert(
 	return nil
 }
 
-// Delete removes the team's email provider, reverting the team to the instance
-// provider.
+// Delete removes the team's email provider, reverting the team to the inherited
+// one.
 func (r *TeamEmailProviderRepository) Delete(ctx context.Context, teamID string) error {
 	query := `DELETE FROM team_email_providers WHERE team_id = $1`
 

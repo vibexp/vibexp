@@ -141,6 +141,9 @@ const (
 	CodeInstanceEmailProviderNotConfigured    = "INSTANCE_EMAIL_PROVIDER_NOT_CONFIGURED"
 	CodeInstanceEmailProviderValidationFailed = "INSTANCE_EMAIL_PROVIDER_VALIDATION_FAILED"
 
+	// Organization Email Provider Errors (#1758)
+	CodeOrganizationEmailProviderValidationFailed = "ORGANIZATION_EMAIL_PROVIDER_VALIDATION_FAILED"
+
 	// Instance search + AI summary settings errors (#1200)
 	CodeInstanceSettingsValidationFailed = "INSTANCE_SETTINGS_VALIDATION_FAILED"
 	CodeInstanceSettingsVersionConflict  = "INSTANCE_SETTINGS_VERSION_CONFLICT"
@@ -264,6 +267,8 @@ var errorTitles = map[string]string{
 	// Instance email provider errors (#1189)
 	CodeInstanceEmailProviderNotConfigured:    "Instance Email Provider Not Configured",
 	CodeInstanceEmailProviderValidationFailed: "Instance Email Provider Validation Failed",
+
+	CodeOrganizationEmailProviderValidationFailed: "Organization Email Provider Validation Failed",
 
 	// Instance search + AI summary settings errors (#1200)
 	CodeInstanceSettingsValidationFailed: "Instance Settings Validation Failed",

@@ -16962,6 +16962,359 @@
         ]
       }
     },
+    "/api/v1/organizations/{organization_id}/settings/email-provider": {
+      "parameters": [
+        {
+          "name": "organization_id",
+          "in": "path",
+          "required": true,
+          "description": "Organization identifier",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Get the organization's email provider",
+        "description": "Returns the email provider the organization owns. Requires\n`org.settings.update`: owners and admins of the organization. The credential\nis never returned.\n\nAn organization without a provider is not an error: `configured` is false\nand the instance's provider sends.\n\nThe organization's own mail, such as its invitations, goes through this\nprovider. Its teams inherit it: a team without a provider of its own, or\nwhose organization does not let teams override the email settings, sends\nthrough it too.\n",
+        "operationId": "getOrganizationEmailProvider",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organization's email provider",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationEmailProviderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings (`FORBIDDEN`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "put": {
+        "summary": "Configure the organization's email provider",
+        "description": "Creates or replaces the organization's email provider. Requires\n`org.settings.update`. The credential is encrypted at rest.\n\n`secret` is required the first time. Omit it later to keep the stored one,\nwhich works only for the same destination: it must be sent again when the\nprovider type, the SMTP host, port or username, or the Mailgun domain or base\nURL changes. An empty string is rejected.\n",
+        "operationId": "upsertOrganizationEmailProvider",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertTeamEmailProviderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The stored configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationEmailProviderResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id, malformed JSON body or email address (`BAD_REQUEST`), or an invalid configuration (`ORGANIZATION_EMAIL_PROVIDER_VALIDATION_FAILED` with `validation_errors`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings (`FORBIDDEN`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "delete": {
+        "summary": "Remove the organization's email provider",
+        "description": "Removes the provider, so the instance's applies to the organization and to\nthe teams that inherited it. Requires `org.settings.update`. It is a no-op\nwhen there is none.\n",
+        "operationId": "deleteOrganizationEmailProvider",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The organization has no email provider of its own any more"
+          },
+          "400": {
+            "description": "Invalid organization id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings (`FORBIDDEN`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/settings/email-provider/test": {
+      "parameters": [
+        {
+          "name": "organization_id",
+          "in": "path",
+          "required": true,
+          "description": "Organization identifier",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "summary": "Send a test email with a candidate configuration",
+        "description": "Sends a test message with the configuration in the request body, which is not\nstored. Requires `org.settings.update`. The recipient is always the acting\nuser's own account email.\n\nWithout `secret` the stored one is used, under the same rule as for a save:\nnever for another destination than it was stored for.\n\nA failed send is reported with `is_valid: false` and a fixed\n`details.error_details` category, not as an HTTP error.\n",
+        "operationId": "testOrganizationEmailProvider",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertTeamEmailProviderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Test outcome (successful or not)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamEmailProviderTestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id, malformed JSON body or email address (`BAD_REQUEST`), or an invalid configuration (`ORGANIZATION_EMAIL_PROVIDER_VALIDATION_FAILED` with `validation_errors`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings (`FORBIDDEN`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
     "/api/v1/organizations/{organization_id}/settings/statuses": {
       "get": {
         "summary": "List the statuses an organization defines",
@@ -22113,7 +22466,7 @@
     "/api/v1/admin/teams/{id}/config/email-provider": {
       "get": {
         "summary": "Get a team's email provider",
-        "description": "Returns the team's effective email provider: its own when configured\n(`source: team`), otherwise the instance provider (`source: instance`).\nThe credential surfaces only as `has_secret`; the last error text and the\nSMTP username are never included. `status` is derived from the last\nsuccess/error timestamps.\nRead-only. Instance-admin only; non-admin and unauthenticated requests\nreceive 404, as does an unknown team id.\n",
+        "description": "Returns the team's email provider and which one sends its mail: its own\n(`source: team`), its organization's (`source: organization`) or the\ninstance's (`source: instance`). A provider of its own is described even\nwhen it is not in use, because the organization does not let its teams\noverride the email settings.\nThe credential surfaces only as `has_secret`; the last error text and the\nSMTP username are never included. `status` is derived from the last\nsuccess/error timestamps.\nRead-only. Instance-admin only; non-admin and unauthenticated requests\nreceive 404, as does an unknown team id.\n",
         "operationId": "getAdminTeamEmailProvider",
         "tags": [
           "Admin"
@@ -33875,7 +34228,7 @@
       ],
       "get": {
         "summary": "Get the team's effective email configuration",
-        "description": "Returns the email configuration in force for the team.\n\nThis **always returns 200**, never 404. A team without its own provider is\ninheriting the instance provider, which is a valid state the caller needs\ndescribed — it reports `configured: false`, `source: \"instance\"` and the\ninstance's `effective_from_address`.\n\nReadable by any team member: the response carries no credential, and\n`effective_from_address` is already in the From: header of every mail those\nmembers receive.\n",
+        "description": "Returns the email configuration in force for the team.\n\nThis **always returns 200**, never 404. A team without its own provider\ninherits the one of its organization, or else the instance's, which is a\nvalid state the caller needs described — it reports `configured: false`,\nand `source` and `effective_from_address` say what sends instead.\n\nWhile the organization does not let its teams override the email settings\n(`team_override_allowed: false`), a team's own provider is not used. It is\nstill described, so that it can be removed.\n\nReadable by any team member: the response carries no credential, and\n`effective_from_address` is already in the From: header of every mail those\nmembers receive.\n",
         "operationId": "getTeamEmailProvider",
         "security": [
           {
@@ -33913,7 +34266,7 @@
       },
       "put": {
         "summary": "Configure the team's email provider",
-        "description": "Creates or replaces the team's email provider. Idempotent: the same body\napplied twice leaves one row and returns 200 both times.\n\n`secret` is required the first time. On a team that already has a provider,\nomit it to keep the stored credential; sending an empty string is rejected\nrather than treated as \"clear\", because a provider without a credential\ncannot send and silently disabling a team's mail is worse than an error.\n\nA team-supplied `settings.smtp.host` or `settings.mailgun.base_url` that\nresolves into a reserved network range is rejected before anything is\nstored or dialled.\n",
+        "description": "Creates or replaces the team's email provider. Idempotent: the same body\napplied twice leaves one row and returns 200 both times.\n\n`secret` is required the first time. On a team that already has a provider,\nomit it to keep the stored credential; sending an empty string is rejected\nrather than treated as \"clear\", because a provider without a credential\ncannot send and silently disabling a team's mail is worse than an error.\nThe stored credential is kept only for the destination it was saved for: it\nmust be sent again when the provider type, the SMTP host, port or username,\nor the Mailgun domain or base URL changes.\n\nA team-supplied `settings.smtp.host` or `settings.mailgun.base_url` that\nresolves into a reserved network range is rejected before anything is\nstored or dialled.\n",
         "operationId": "upsertTeamEmailProvider",
         "security": [
           {
@@ -33945,7 +34298,7 @@
             }
           },
           "400": {
-            "description": "Malformed JSON body (`BAD_REQUEST`), or an invalid configuration (`TEAM_EMAIL_PROVIDER_VALIDATION_FAILED` with `validation_errors`) — an unknown provider type, a missing or mismatched settings block, an empty `secret`, a malformed address, or a destination that is not allowed",
+            "description": "Malformed JSON body (`BAD_REQUEST`), or an invalid configuration (`TEAM_EMAIL_PROVIDER_VALIDATION_FAILED` with `validation_errors`) — an unknown provider type, a missing or mismatched settings block, an empty `secret`, an omitted `secret` for a new destination, a malformed address, or a destination that is not allowed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -33965,7 +34318,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - configuring the team's email provider requires team owner/admin (`FORBIDDEN`)",
+            "description": "Forbidden - configuring the team's email provider requires team owner/admin (`FORBIDDEN`), or the organization does not let its teams override the email settings (`TEAM_OVERRIDE_NOT_ALLOWED`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -33981,7 +34334,7 @@
       },
       "delete": {
         "summary": "Remove the team's email provider",
-        "description": "Deletes the team's provider, so the team reverts to the instance provider.\nA subsequent GET reports `source: \"instance\"`.\n\nDeleting when the team has no provider of its own returns 409 rather than\n404: the endpoint exists and the team is addressable, it is simply not in a\nstate that can serve the request.\n",
+        "description": "Deletes the team's provider, so the team reverts to the provider of its\norganization, or else the instance's. This works whether or not the\norganization lets its teams override the email settings.\n\nDeleting when the team has no provider of its own returns 409 rather than\n404: the endpoint exists and the team is addressable, it is simply not in a\nstate that can serve the request.\n",
         "operationId": "deleteTeamEmailProvider",
         "security": [
           {
@@ -33993,7 +34346,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Provider removed; the team now uses the instance provider"
+            "description": "Provider removed; the team now uses the inherited provider"
           },
           "401": {
             "description": "Unauthorized",
@@ -34098,7 +34451,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - testing the team's email provider requires team owner/admin (`FORBIDDEN`)",
+            "description": "Forbidden - testing the team's email provider requires team owner/admin (`FORBIDDEN`), or the organization does not let its teams override the email settings (`TEAM_OVERRIDE_NOT_ALLOWED`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34128,7 +34481,7 @@
       ],
       "get": {
         "summary": "Get the team's effective email configuration",
-        "description": "Returns the email configuration in force for the team.\n\nThis **always returns 200**, never 404. A team without its own provider is\ninheriting the instance provider, which is a valid state the caller needs\ndescribed — it reports `configured: false`, `source: \"instance\"` and the\ninstance's `effective_from_address`.\n\nReadable by any team member: the response carries no credential, and\n`effective_from_address` is already in the From: header of every mail those\nmembers receive.\n",
+        "description": "Returns the email configuration in force for the team.\n\nThis **always returns 200**, never 404. A team without its own provider\ninherits the one of its organization, or else the instance's, which is a\nvalid state the caller needs described — it reports `configured: false`,\nand `source` and `effective_from_address` say what sends instead.\n\nWhile the organization does not let its teams override the email settings\n(`team_override_allowed: false`), a team's own provider is not used. It is\nstill described, so that it can be removed.\n\nReadable by any team member: the response carries no credential, and\n`effective_from_address` is already in the From: header of every mail those\nmembers receive.\n",
         "operationId": "getTeamEmailProviderSettings",
         "security": [
           {
@@ -34166,7 +34519,7 @@
       },
       "put": {
         "summary": "Configure the team's email provider",
-        "description": "Creates or replaces the team's email provider. Idempotent: the same body\napplied twice leaves one row and returns 200 both times.\n\n`secret` is required the first time. On a team that already has a provider,\nomit it to keep the stored credential; sending an empty string is rejected\nrather than treated as \"clear\", because a provider without a credential\ncannot send and silently disabling a team's mail is worse than an error.\n\nA team-supplied `settings.smtp.host` or `settings.mailgun.base_url` that\nresolves into a reserved network range is rejected before anything is\nstored or dialled.\n",
+        "description": "Creates or replaces the team's email provider. Idempotent: the same body\napplied twice leaves one row and returns 200 both times.\n\n`secret` is required the first time. On a team that already has a provider,\nomit it to keep the stored credential; sending an empty string is rejected\nrather than treated as \"clear\", because a provider without a credential\ncannot send and silently disabling a team's mail is worse than an error.\nThe stored credential is kept only for the destination it was saved for: it\nmust be sent again when the provider type, the SMTP host, port or username,\nor the Mailgun domain or base URL changes.\n\nA team-supplied `settings.smtp.host` or `settings.mailgun.base_url` that\nresolves into a reserved network range is rejected before anything is\nstored or dialled.\n",
         "operationId": "upsertTeamEmailProviderSettings",
         "security": [
           {
@@ -34198,7 +34551,7 @@
             }
           },
           "400": {
-            "description": "Malformed JSON body (`BAD_REQUEST`), or an invalid configuration (`TEAM_EMAIL_PROVIDER_VALIDATION_FAILED` with `validation_errors`) — an unknown provider type, a missing or mismatched settings block, an empty `secret`, a malformed address, or a destination that is not allowed",
+            "description": "Malformed JSON body (`BAD_REQUEST`), or an invalid configuration (`TEAM_EMAIL_PROVIDER_VALIDATION_FAILED` with `validation_errors`) — an unknown provider type, a missing or mismatched settings block, an empty `secret`, an omitted `secret` for a new destination, a malformed address, or a destination that is not allowed",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34218,7 +34571,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - configuring the team's email provider requires team owner/admin (`FORBIDDEN`)",
+            "description": "Forbidden - configuring the team's email provider requires team owner/admin (`FORBIDDEN`), or the organization does not let its teams override the email settings (`TEAM_OVERRIDE_NOT_ALLOWED`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34234,7 +34587,7 @@
       },
       "delete": {
         "summary": "Remove the team's email provider",
-        "description": "Deletes the team's provider, so the team reverts to the instance provider.\nA subsequent GET reports `source: \"instance\"`.\n\nDeleting when the team has no provider of its own returns 409 rather than\n404: the endpoint exists and the team is addressable, it is simply not in a\nstate that can serve the request.\n",
+        "description": "Deletes the team's provider, so the team reverts to the provider of its\norganization, or else the instance's. This works whether or not the\norganization lets its teams override the email settings.\n\nDeleting when the team has no provider of its own returns 409 rather than\n404: the endpoint exists and the team is addressable, it is simply not in a\nstate that can serve the request.\n",
         "operationId": "deleteTeamEmailProviderSettings",
         "security": [
           {
@@ -34246,7 +34599,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Provider removed; the team now uses the instance provider"
+            "description": "Provider removed; the team now uses the inherited provider"
           },
           "401": {
             "description": "Unauthorized",
@@ -34351,7 +34704,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - testing the team's email provider requires team owner/admin (`FORBIDDEN`)",
+            "description": "Forbidden - testing the team's email provider requires team owner/admin (`FORBIDDEN`), or the organization does not let its teams override the email settings (`TEAM_OVERRIDE_NOT_ALLOWED`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -41483,7 +41836,7 @@
       },
       "UpsertTeamEmailProviderRequest": {
         "type": "object",
-        "description": "The team's email provider configuration. This is an upsert, so the same body creates or replaces.",
+        "description": "The email provider configuration of a team or an organization. This is an upsert, so the same body creates or replaces.",
         "properties": {
           "provider_type": {
             "type": "string",
@@ -41501,7 +41854,7 @@
           },
           "secret": {
             "type": "string",
-            "description": "The provider's single credential (SMTP password, Mailgun sending key, Postmark server token, or SendGrid API key). Required when configuring a provider for the first time.\nOn a team that already has a provider, OMIT this field to keep the stored credential — it is never returned, so a client cannot resend it. An explicitly empty string is rejected: a provider with no credential cannot send, so clearing it would silently disable the team's mail.",
+            "description": "The provider's single credential (SMTP password, Mailgun sending key, Postmark server token, or SendGrid API key). Required when configuring a provider for the first time.\nWhere a provider is stored already, OMIT this field to keep the stored credential — it is never returned, so a client cannot resend it. It is kept only for the same destination: send it again when the provider type, the SMTP host, port or username, or the Mailgun domain or base URL changes. An explicitly empty string is rejected: a provider with no credential cannot send, so clearing it would silently disable the team's mail.",
             "example": "key-abc123"
           },
           "from_address": {
@@ -41531,31 +41884,32 @@
       },
       "TeamEmailProviderResponse": {
         "type": "object",
-        "description": "The email configuration in force for a team — its own provider, or the instance provider it inherits. This is never a 404: a team without its own provider is inheriting one, which is a state the caller needs described.\nNo field here can carry the credential; `has_credential` reports only that one is stored.",
+        "description": "The email configuration in force for a team — its own provider, or the one it inherits from its organization or the instance. This is never a 404: a team without its own provider is inheriting one, which is a state the caller needs described.\nNo field here can carry the credential; `has_credential` reports only that one is stored.",
         "properties": {
           "configured": {
             "type": "boolean",
-            "description": "Whether the team has its own provider configured.",
+            "description": "Whether the team has its own provider configured. It is not the one in use while `team_override_allowed` is false.",
             "example": true
           },
           "source": {
             "type": "string",
-            "description": "Which provider will actually send: the team's own, or the instance provider from the deployment configuration.",
+            "description": "Which provider will actually send: the team's own, the one of its organization, or the instance's.",
             "enum": [
               "team",
+              "organization",
               "instance"
             ],
             "example": "team"
           },
           "effective_from_address": {
             "type": "string",
-            "description": "The address mail will actually be sent from — the team's when configured, otherwise the instance's.",
+            "description": "The address mail will actually be sent from: that of the provider `source` names.",
             "example": "hello@acme.test"
           },
           "provider_type": {
             "type": "string",
             "nullable": true,
-            "description": "The team's provider type, or null when the team inherits the instance provider.",
+            "description": "The team's provider type, or null when the team has no provider.",
             "enum": [
               "smtp",
               "mailgun",
@@ -41572,7 +41926,7 @@
           },
           "from_address": {
             "type": "string",
-            "description": "The team's configured from address. Absent when inheriting the instance provider.",
+            "description": "The team's configured from address. Absent when the team has no provider.",
             "example": "hello@acme.test"
           },
           "from_name": {
@@ -41612,6 +41966,21 @@
             "format": "date-time",
             "nullable": true,
             "description": "When the last delivery error occurred."
+          },
+          "team_override_allowed": {
+            "type": "boolean",
+            "description": "Whether the organization lets its teams have an email provider of their own. When false, saving or testing one is refused with `TEAM_OVERRIDE_NOT_ALLOWED`; removing one always works.",
+            "example": true
+          },
+          "organization_defaults": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EmailSenderIdentity"
+              }
+            ],
+            "description": "Who the organization's provider sends as. `null` means that the organization has none; a failed read is an error, never `null`. The rest of its configuration is for the organization's admins."
           }
         },
         "required": [
@@ -41619,7 +41988,9 @@
           "source",
           "effective_from_address",
           "provider_type",
-          "has_credential"
+          "has_credential",
+          "team_override_allowed",
+          "organization_defaults"
         ]
       },
       "TeamEmailProviderTestDetails": {
@@ -41665,6 +42036,137 @@
           "message",
           "recipient",
           "details"
+        ]
+      },
+      "EmailSenderIdentity": {
+        "type": "object",
+        "description": "Who mail comes from, as its recipients see it.",
+        "properties": {
+          "from_address": {
+            "type": "string",
+            "example": "hello@acme.test"
+          },
+          "from_name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Acme"
+          },
+          "reply_to": {
+            "type": "string",
+            "nullable": true,
+            "example": "support@acme.test"
+          }
+        },
+        "required": [
+          "from_address",
+          "from_name",
+          "reply_to"
+        ]
+      },
+      "OrganizationEmailProviderResponse": {
+        "type": "object",
+        "description": "The email provider of an organization. When it has none, `configured` is false, the provider's fields are null and the instance's provider sends. The credential is never returned; `has_credential` reports only that one is stored.",
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "Whether the organization has its own provider.",
+            "example": true
+          },
+          "source": {
+            "type": "string",
+            "description": "Which provider sends the organization's mail.",
+            "enum": [
+              "organization",
+              "instance"
+            ],
+            "x-enum-varnames": [
+              "OrganizationEmailProviderSourceOrganization",
+              "OrganizationEmailProviderSourceInstance"
+            ],
+            "example": "organization"
+          },
+          "effective_from_address": {
+            "type": "string",
+            "description": "The address the organization's mail comes from. Empty when neither the organization nor the instance has a provider; mail is then not sent.",
+            "example": "hello@acme.test"
+          },
+          "provider_type": {
+            "type": "string",
+            "nullable": true,
+            "description": "One of `smtp`, `mailgun`, `postmark` and `sendgrid`.",
+            "example": "mailgun"
+          },
+          "settings": {
+            "type": "object",
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeamEmailProviderSettings"
+              }
+            ],
+            "description": "Non-secret settings of the provider type; null for SendGrid, which has none."
+          },
+          "has_credential": {
+            "type": "boolean",
+            "example": true
+          },
+          "from_address": {
+            "type": "string",
+            "nullable": true,
+            "example": "hello@acme.test"
+          },
+          "from_name": {
+            "type": "string",
+            "nullable": true,
+            "example": "Acme"
+          },
+          "reply_to": {
+            "type": "string",
+            "nullable": true,
+            "example": "support@acme.test"
+          },
+          "is_healthy": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "Whether the last observed send succeeded; true before the first one.",
+            "example": true
+          },
+          "last_success_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "last_error": {
+            "type": "string",
+            "nullable": true,
+            "description": "The last delivery error, kept after recovery. Use `is_healthy` for the current state."
+          },
+          "last_error_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "configured",
+          "source",
+          "effective_from_address",
+          "provider_type",
+          "settings",
+          "has_credential",
+          "from_address",
+          "from_name",
+          "reply_to",
+          "is_healthy",
+          "last_success_at",
+          "last_error",
+          "last_error_at",
+          "updated_at"
         ]
       },
       "SupportRequest": {
@@ -52524,7 +53026,7 @@
           "provider_type": {
             "type": "string",
             "nullable": true,
-            "description": "The team provider's type; `null` when inheriting the instance provider."
+            "description": "The team provider's type; `null` when the team has no provider of its own."
           },
           "from_address": {
             "type": "string",
@@ -52545,7 +53047,7 @@
               }
             ],
             "nullable": true,
-            "description": "`null` when inheriting the instance provider, or when the stored settings\ncould not be decoded.\n"
+            "description": "`null` when the team has no provider of its own, or when the stored settings\ncould not be decoded.\n"
           },
           "has_secret": {
             "type": "boolean",
@@ -52563,7 +53065,7 @@
           },
           "status": {
             "type": "string",
-            "description": "Derived from the two timestamps: `unknown` when inheriting or never used,\n`healthy` when the last send succeeded (or none failed), `failing` when\nthe last recorded send failed.\n",
+            "description": "Derived from the two timestamps: `unknown` when the team's own provider is\nnot in use or never sent,\n`healthy` when the last send succeeded (or none failed), `failing` when\nthe last recorded send failed.\n",
             "enum": [
               "healthy",
               "failing",

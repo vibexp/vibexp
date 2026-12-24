@@ -461,26 +461,26 @@ type InstanceEmailProviderServiceInterface interface {
 // by middleware and the secret never leaves the server).
 type TeamEmailProviderServiceInterface interface {
 	// Get returns the team's provider, or repositories.ErrTeamEmailProviderNotFound
-	// when the team inherits the instance provider.
+	// when the team inherits one.
 	Get(ctx context.Context, userID, teamID string) (*models.TeamEmailProvider, error)
-	// GetEffective reports the configuration in force — the team's own provider
-	// or the instance fallback. It never reports not-found: inheriting the
-	// instance provider is a valid state, not an absence.
+	// GetEffective reports the configuration in force — the team's own provider,
+	// its organization's or the instance's. It never reports not-found:
+	// inheriting a provider is a valid state, not an absence.
 	GetEffective(ctx context.Context, userID, teamID string) (*models.TeamEmailProviderEffective, error)
-	// Upsert validates, encrypts and stores the team's provider. An omitted
-	// secret keeps the stored one; an empty secret is a validation error.
+	// Upsert validates, encrypts and stores the team's provider and returns the
+	// configuration in force after it. An omitted secret keeps the stored one,
+	// and is a validation error when the provider type, the server or the account
+	// changes; so is an empty secret. It is a *TeamOverrideRefusedError while the organization allows no overrides.
 	Upsert(ctx context.Context, userID, teamID string,
-		req models.UpsertTeamEmailProviderRequest) (*models.TeamEmailProvider, error)
-	// EffectiveFromProvider builds the effective view from a row the caller
-	// already holds, so a write can describe its own result without re-reading.
-	EffectiveFromProvider(provider *models.TeamEmailProvider) *models.TeamEmailProviderEffective
-	// Delete removes the team's provider, reverting it to the instance provider.
+		req models.UpsertTeamEmailProviderRequest) (*models.TeamEmailProviderEffective, error)
+	// Delete removes the team's provider, reverting it to the inherited one. The
+	// organization's override policy does not matter.
 	Delete(ctx context.Context, userID, teamID string) error
 	// Test sends a real message using the configuration in the request rather
 	// than the stored row, so credentials can be verified before saving. The
 	// recipient is always the acting user's own account email — never
 	// caller-supplied — and a delivery failure is reported in the result, not as
-	// an error.
+	// an error. It is refused like Upsert while overrides are off.
 	Test(ctx context.Context, userID, teamID string,
 		req models.TestTeamEmailProviderRequest) (*models.TeamEmailProviderTestResult, error)
 }
@@ -491,11 +491,11 @@ type EmailServiceInterface interface {
 	// context, and support correspondence belongs to the operator, so it always
 	// sends from the instance provider and takes no team ID.
 	SendSupportRequest(ctx context.Context, userName, userEmail string, req *models.SupportRequest) error
-	// SendTeamInvitation sends as the inviting team when it has its own provider.
+	// SendTeamInvitation sends as the inviting team, see EmailSenderResolver.
 	SendTeamInvitation(ctx context.Context, teamID string,
 		invitation *models.TeamInvitation, teamName, inviterName string) error
-	// SendOrganizationInvitation sends from the instance: an organization has no
-	// email provider of its own. teamNames are the teams the invitee joins.
+	// SendOrganizationInvitation sends as invitation.OrganizationID: through its
+	// own provider or else the instance's, never a team's. teamNames are the teams the invitee joins.
 	SendOrganizationInvitation(ctx context.Context, invitation *models.OrganizationInvitation,
 		organizationName, inviterName string, teamNames []string) error
 	// SendNotificationEmail sends a transactional notification email on behalf of

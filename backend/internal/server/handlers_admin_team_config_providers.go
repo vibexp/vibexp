@@ -232,11 +232,10 @@ func effectiveSMTPTLSMode(mode string) admingen.SMTPTLSMode {
 
 // adminEmailStatus derives the provider's health from its two timestamps.
 // TeamEmailProvider.IsHealthy reports a never-used provider as healthy; an
-// operator view must not claim health nobody observed, so that case — and the
-// inherited instance provider, whose health the team row cannot speak for — is
-// `unknown`.
+// operator view must not claim health nobody observed, so that case — and an
+// inherited provider, whose health the team row cannot speak for — is `unknown`.
 func adminEmailStatus(eff *models.TeamEmailProviderEffective) admingen.AdminTeamEmailProviderConfigStatus {
-	if !eff.Configured || (eff.LastSuccessAt == nil && eff.LastErrorAt == nil) {
+	if eff.Source != string(models.SettingSourceTeam) || (eff.LastSuccessAt == nil && eff.LastErrorAt == nil) {
 		return admingen.Unknown
 	}
 	if eff.LastErrorAt == nil {

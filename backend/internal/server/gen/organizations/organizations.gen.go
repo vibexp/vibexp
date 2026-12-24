@@ -79,6 +79,24 @@ func (e OrganizationAISummarySettingsSource) Valid() bool {
 	}
 }
 
+// Defines values for OrganizationEmailProviderResponseSource.
+const (
+	OrganizationEmailProviderSourceInstance     OrganizationEmailProviderResponseSource = "instance"
+	OrganizationEmailProviderSourceOrganization OrganizationEmailProviderResponseSource = "organization"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationEmailProviderResponseSource enum.
+func (e OrganizationEmailProviderResponseSource) Valid() bool {
+	switch e {
+	case OrganizationEmailProviderSourceInstance:
+		return true
+	case OrganizationEmailProviderSourceOrganization:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrganizationInvitationStatus.
 const (
 	Accepted OrganizationInvitationStatus = "accepted"
@@ -322,6 +340,27 @@ func (e ProviderModelListMessage) Valid() bool {
 	}
 }
 
+// Defines values for SMTPTLSMode.
+const (
+	SMTPTLSModeImplicit      SMTPTLSMode = "implicit"
+	SMTPTLSModeOpportunistic SMTPTLSMode = "opportunistic"
+	SMTPTLSModeStarttls      SMTPTLSMode = "starttls"
+)
+
+// Valid indicates whether the value is a known member of the SMTPTLSMode enum.
+func (e SMTPTLSMode) Valid() bool {
+	switch e {
+	case SMTPTLSModeImplicit:
+		return true
+	case SMTPTLSModeOpportunistic:
+		return true
+	case SMTPTLSModeStarttls:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StatusResourceType.
 const (
 	StatusResourceTypeArtifact  StatusResourceType = "artifact"
@@ -367,6 +406,24 @@ func (e TeamAISummarySettingsValuesStyle) Valid() bool {
 	}
 }
 
+// Defines values for TeamEmailProviderTestDetailsErrorDetails.
+const (
+	ConfigurationInvalid TeamEmailProviderTestDetailsErrorDetails = "configuration_invalid"
+	SendFailed           TeamEmailProviderTestDetailsErrorDetails = "send_failed"
+)
+
+// Valid indicates whether the value is a known member of the TeamEmailProviderTestDetailsErrorDetails enum.
+func (e TeamEmailProviderTestDetailsErrorDetails) Valid() bool {
+	switch e {
+	case ConfigurationInvalid:
+		return true
+	case SendFailed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateTeamAISummarySettingsRequestStyle.
 const (
 	UpdateTeamAISummarySettingsRequestStyleBalanced UpdateTeamAISummarySettingsRequestStyle = "balanced"
@@ -382,6 +439,30 @@ func (e UpdateTeamAISummarySettingsRequestStyle) Valid() bool {
 	case UpdateTeamAISummarySettingsRequestStyleConcise:
 		return true
 	case UpdateTeamAISummarySettingsRequestStyleDetailed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpsertTeamEmailProviderRequestProviderType.
+const (
+	Mailgun  UpsertTeamEmailProviderRequestProviderType = "mailgun"
+	Postmark UpsertTeamEmailProviderRequestProviderType = "postmark"
+	Sendgrid UpsertTeamEmailProviderRequestProviderType = "sendgrid"
+	Smtp     UpsertTeamEmailProviderRequestProviderType = "smtp"
+)
+
+// Valid indicates whether the value is a known member of the UpsertTeamEmailProviderRequestProviderType enum.
+func (e UpsertTeamEmailProviderRequestProviderType) Valid() bool {
+	switch e {
+	case Mailgun:
+		return true
+	case Postmark:
+		return true
+	case Sendgrid:
+		return true
+	case Smtp:
 		return true
 	default:
 		return false
@@ -496,6 +577,15 @@ type ListProviderModelsRequest struct {
 	ProviderType string              `json:"provider_type"`
 }
 
+// MailgunProviderSettings Non-secret Mailgun settings. The sending key is the provider's secret.
+type MailgunProviderSettings struct {
+	// BaseUrl Optional API base URL, to select a non-US region (for example https://api.eu.mailgun.net/v3). A missing /v2|/v3|/v4 suffix is normalised to /v3.
+	BaseUrl *string `json:"base_url,omitempty"`
+
+	// Domain The Mailgun sending domain. Must be a bare domain, not a URL.
+	Domain string `json:"domain"`
+}
+
 // ModelProvider defines model for ModelProvider.
 type ModelProvider struct {
 	BaseUrl       *string   `json:"base_url,omitempty"`
@@ -592,6 +682,40 @@ type OrganizationAISummarySettings struct {
 
 // OrganizationAISummarySettingsSource Where `values` come from: `organization` when the organization stored a profile, `instance` when it has none and the instance defaults apply.
 type OrganizationAISummarySettingsSource string
+
+// OrganizationEmailProviderResponse The email provider of an organization. When it has none, `configured` is false, the provider's fields are null and the instance's provider sends. The credential is never returned; `has_credential` reports only that one is stored.
+type OrganizationEmailProviderResponse struct {
+	// Configured Whether the organization has its own provider.
+	Configured bool `json:"configured"`
+
+	// EffectiveFromAddress The address the organization's mail comes from. Empty when neither the organization nor the instance has a provider; mail is then not sent.
+	EffectiveFromAddress string  `json:"effective_from_address"`
+	FromAddress          *string `json:"from_address"`
+	FromName             *string `json:"from_name"`
+	HasCredential        bool    `json:"has_credential"`
+
+	// IsHealthy Whether the last observed send succeeded; true before the first one.
+	IsHealthy *bool `json:"is_healthy"`
+
+	// LastError The last delivery error, kept after recovery. Use `is_healthy` for the current state.
+	LastError     *string    `json:"last_error"`
+	LastErrorAt   *time.Time `json:"last_error_at"`
+	LastSuccessAt *time.Time `json:"last_success_at"`
+
+	// ProviderType One of `smtp`, `mailgun`, `postmark` and `sendgrid`.
+	ProviderType *string `json:"provider_type"`
+	ReplyTo      *string `json:"reply_to"`
+
+	// Settings Non-secret settings of the provider type; null for SendGrid, which has none.
+	Settings *TeamEmailProviderSettings `json:"settings"`
+
+	// Source Which provider sends the organization's mail.
+	Source    OrganizationEmailProviderResponseSource `json:"source"`
+	UpdatedAt *time.Time                              `json:"updated_at"`
+}
+
+// OrganizationEmailProviderResponseSource Which provider sends the organization's mail.
+type OrganizationEmailProviderResponseSource string
 
 // OrganizationEmbeddingProvider The embedding provider of an organization, used by its teams.
 type OrganizationEmbeddingProvider struct {
@@ -830,6 +954,12 @@ type OrganizationTeamOwner struct {
 	UserId openapi_types.UUID  `json:"user_id"`
 }
 
+// PostmarkProviderSettings Non-secret Postmark settings. The server token is the provider's secret.
+type PostmarkProviderSettings struct {
+	// MessageStream Postmark message stream to send on. Defaults to "outbound", the default transactional stream.
+	MessageStream *string `json:"message_stream,omitempty"`
+}
+
 // ProviderModel defines model for ProviderModel.
 type ProviderModel struct {
 	// Id Model identifier, exactly as the provider reports it.
@@ -853,6 +983,24 @@ type ProviderModelList struct {
 
 // ProviderModelListMessage Why the listing failed, as a fixed category — never the provider's raw response or the URL. Omitted on success and when the provider simply does not implement model listing.
 type ProviderModelListMessage string
+
+// SMTPProviderSettings Non-secret SMTP settings. The password is the provider's secret.
+type SMTPProviderSettings struct {
+	// Host SMTP server hostname.
+	Host string `json:"host"`
+
+	// Port SMTP port, as a string. Must parse to 1-65535.
+	Port string `json:"port"`
+
+	// TlsMode How the SMTP connection is secured. `opportunistic` upgrades with STARTTLS when the server offers it and otherwise sends in clear text; `starttls` requires the STARTTLS upgrade and fails the send when the server does not offer it; `implicit` speaks TLS from the first byte (SMTPS, usually port 465). The certificate is verified and TLS 1.2 is the minimum. Absent means `opportunistic`.
+	TlsMode *SMTPTLSMode `json:"tls_mode,omitempty"`
+
+	// Username SMTP username, when the server requires authentication.
+	Username *string `json:"username,omitempty"`
+}
+
+// SMTPTLSMode How the SMTP connection is secured. `opportunistic` upgrades with STARTTLS when the server offers it and otherwise sends in clear text; `starttls` requires the STARTTLS upgrade and fails the send when the server does not offer it; `implicit` speaks TLS from the first byte (SMTPS, usually port 465). The certificate is verified and TLS 1.2 is the minimum. Absent means `opportunistic`.
+type SMTPTLSMode string
 
 // StatusDefinition One status a team may give a resource of `resource_type`. A system status (`is_system: true`) is built in, identical for every team and cannot be renamed or deleted; it has no `id` and no timestamps. A custom status belongs to the team, or to its organization, whose teams all inherit it. `source` says which.
 type StatusDefinition struct {
@@ -916,6 +1064,42 @@ type TeamAISummarySettingsValues struct {
 
 // TeamAISummarySettingsValuesStyle Requested length/depth of the generated summary.
 type TeamAISummarySettingsValuesStyle string
+
+// TeamEmailProviderSettings Per-type non-secret settings. Exactly the block matching `provider_type` may be present; a block belonging to another type is rejected rather than ignored. SendGrid has no block — its only configuration is its API key, which is the secret.
+type TeamEmailProviderSettings struct {
+	// Mailgun Non-secret Mailgun settings. The sending key is the provider's secret.
+	Mailgun *MailgunProviderSettings `json:"mailgun,omitempty"`
+
+	// Postmark Non-secret Postmark settings. The server token is the provider's secret.
+	Postmark *PostmarkProviderSettings `json:"postmark,omitempty"`
+
+	// Smtp Non-secret SMTP settings. The password is the provider's secret.
+	Smtp *SMTPProviderSettings `json:"smtp,omitempty"`
+}
+
+// TeamEmailProviderTestDetails Fixed-category detail for a failed test send. The real upstream error is logged server-side only.
+type TeamEmailProviderTestDetails struct {
+	// ErrorDetails Why the test failed: `configuration_invalid` when the provider could not be built at all (nothing was dialled), `send_failed` when it was built but delivery failed. Absent on success.
+	ErrorDetails *TeamEmailProviderTestDetailsErrorDetails `json:"error_details,omitempty"`
+}
+
+// TeamEmailProviderTestDetailsErrorDetails Why the test failed: `configuration_invalid` when the provider could not be built at all (nothing was dialled), `send_failed` when it was built but delivery failed. Absent on success.
+type TeamEmailProviderTestDetailsErrorDetails string
+
+// TeamEmailProviderTestResponse Outcome of a test send. A failed send is reported here with `is_valid: false`, not as an HTTP error — the caller asked whether the configuration works, and "no, because X" is a successful answer.
+type TeamEmailProviderTestResponse struct {
+	// Details Fixed-category detail for a failed test send. The real upstream error is logged server-side only.
+	Details TeamEmailProviderTestDetails `json:"details"`
+
+	// IsValid Whether the test message was accepted by the provider.
+	IsValid bool `json:"is_valid"`
+
+	// Message Human-readable outcome, safe to show to an admin.
+	Message string `json:"message"`
+
+	// Recipient Where the test message was sent. Always the acting user's own account email — this endpoint never accepts a caller-supplied recipient, so it cannot be used to send mail to third parties.
+	Recipient string `json:"recipient"`
+}
 
 // TeamSearchSettingsValues A complete search ranking profile. The three weights are normalized by their sum at ranking time, so they need not pre-sum to 1.
 type TeamSearchSettingsValues struct {
@@ -1070,6 +1254,31 @@ type UpdateTeamSearchSettingsRequest struct {
 	RecencyRankingEnabled bool    `json:"recency_ranking_enabled"`
 }
 
+// UpsertTeamEmailProviderRequest The email provider configuration of a team or an organization. This is an upsert, so the same body creates or replaces.
+type UpsertTeamEmailProviderRequest struct {
+	// FromAddress The address the team's mail is sent from.
+	FromAddress openapi_types.Email `json:"from_address"`
+
+	// FromName Optional display name shown beside the from address.
+	FromName *string `json:"from_name,omitempty"`
+
+	// ProviderType Which provider to send through. Matched case-insensitively.
+	ProviderType UpsertTeamEmailProviderRequestProviderType `json:"provider_type"`
+
+	// ReplyTo Optional Reply-To address.
+	ReplyTo *openapi_types.Email `json:"reply_to,omitempty"`
+
+	// Secret The provider's single credential (SMTP password, Mailgun sending key, Postmark server token, or SendGrid API key). Required when configuring a provider for the first time.
+	// Where a provider is stored already, OMIT this field to keep the stored credential — it is never returned, so a client cannot resend it. It is kept only for the same destination: send it again when the provider type, the SMTP host, port or username, or the Mailgun domain or base URL changes. An explicitly empty string is rejected: a provider with no credential cannot send, so clearing it would silently disable the team's mail.
+	Secret *string `json:"secret,omitempty"`
+
+	// Settings Per-type non-secret settings. Exactly the block matching `provider_type` may be present; a block belonging to another type is rejected rather than ignored. SendGrid has no block — its only configuration is its API key, which is the secret.
+	Settings *TeamEmailProviderSettings `json:"settings,omitempty"`
+}
+
+// UpsertTeamEmailProviderRequestProviderType Which provider to send through. Matched case-insensitively.
+type UpsertTeamEmailProviderRequestProviderType string
+
 // ValidateEmbeddingProviderRequest defines model for ValidateEmbeddingProviderRequest.
 type ValidateEmbeddingProviderRequest struct {
 	ApiKey  *string `json:"api_key,omitempty"`
@@ -1215,6 +1424,12 @@ type TransferOrganizationMemberWorkspaceJSONRequestBody = TransferOrganizationMe
 // UpdateOrganizationAISummarySettingsJSONRequestBody defines body for UpdateOrganizationAISummarySettings for application/json ContentType.
 type UpdateOrganizationAISummarySettingsJSONRequestBody = UpdateTeamAISummarySettingsRequest
 
+// UpsertOrganizationEmailProviderJSONRequestBody defines body for UpsertOrganizationEmailProvider for application/json ContentType.
+type UpsertOrganizationEmailProviderJSONRequestBody = UpsertTeamEmailProviderRequest
+
+// TestOrganizationEmailProviderJSONRequestBody defines body for TestOrganizationEmailProvider for application/json ContentType.
+type TestOrganizationEmailProviderJSONRequestBody = UpsertTeamEmailProviderRequest
+
 // UpdateOrganizationEmbeddingProviderJSONRequestBody defines body for UpdateOrganizationEmbeddingProvider for application/json ContentType.
 type UpdateOrganizationEmbeddingProviderJSONRequestBody = UpdateOrganizationEmbeddingProviderRequest
 
@@ -1295,6 +1510,18 @@ type ServerInterface interface {
 	// Replace the organization's AI summary settings
 	// (PUT /api/v1/organizations/{organization_id}/settings/ai-summary)
 	UpdateOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Remove the organization's email provider
+	// (DELETE /api/v1/organizations/{organization_id}/settings/email-provider)
+	DeleteOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Get the organization's email provider
+	// (GET /api/v1/organizations/{organization_id}/settings/email-provider)
+	GetOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Configure the organization's email provider
+	// (PUT /api/v1/organizations/{organization_id}/settings/email-provider)
+	UpsertOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Send a test email with a candidate configuration
+	// (POST /api/v1/organizations/{organization_id}/settings/email-provider/test)
+	TestOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// Delete the organization's embedding provider
 	// (DELETE /api/v1/organizations/{organization_id}/settings/embedding-provider)
 	DeleteOrganizationEmbeddingProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -1454,6 +1681,30 @@ func (_ Unimplemented) GetOrganizationAISummarySettings(w http.ResponseWriter, r
 // Replace the organization's AI summary settings
 // (PUT /api/v1/organizations/{organization_id}/settings/ai-summary)
 func (_ Unimplemented) UpdateOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Remove the organization's email provider
+// (DELETE /api/v1/organizations/{organization_id}/settings/email-provider)
+func (_ Unimplemented) DeleteOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get the organization's email provider
+// (GET /api/v1/organizations/{organization_id}/settings/email-provider)
+func (_ Unimplemented) GetOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Configure the organization's email provider
+// (PUT /api/v1/organizations/{organization_id}/settings/email-provider)
+func (_ Unimplemented) UpsertOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Send a test email with a candidate configuration
+// (POST /api/v1/organizations/{organization_id}/settings/email-provider/test)
+func (_ Unimplemented) TestOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2219,6 +2470,142 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationAISummarySettings(w http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganizationAISummarySettings(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteOrganizationEmailProvider operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOrganizationEmailProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOrganizationEmailProvider(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationEmailProvider operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationEmailProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationEmailProvider(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpsertOrganizationEmailProvider operation middleware
+func (siw *ServerInterfaceWrapper) UpsertOrganizationEmailProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpsertOrganizationEmailProvider(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestOrganizationEmailProvider operation middleware
+func (siw *ServerInterfaceWrapper) TestOrganizationEmailProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestOrganizationEmailProvider(w, r, organizationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3317,6 +3704,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/ai-summary", wrapper.UpdateOrganizationAISummarySettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/email-provider", wrapper.DeleteOrganizationEmailProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/email-provider", wrapper.GetOrganizationEmailProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/email-provider", wrapper.UpsertOrganizationEmailProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/email-provider/test", wrapper.TestOrganizationEmailProvider)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/embedding-provider", wrapper.DeleteOrganizationEmbeddingProvider)
@@ -4707,6 +5106,370 @@ func (response UpdateOrganizationAISummarySettings404ApplicationProblemPlusJSONR
 type UpdateOrganizationAISummarySettings500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response UpdateOrganizationAISummarySettings500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationAISummarySettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationEmailProviderRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type DeleteOrganizationEmailProviderResponseObject interface {
+	VisitDeleteOrganizationEmailProviderResponse(w http.ResponseWriter) error
+}
+
+type DeleteOrganizationEmailProvider204Response struct {
+}
+
+func (response DeleteOrganizationEmailProvider204Response) VisitDeleteOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteOrganizationEmailProvider400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationEmailProvider400ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationEmailProvider401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationEmailProvider401ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationEmailProvider403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationEmailProvider403ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationEmailProvider404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationEmailProvider404ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationEmailProvider500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationEmailProvider500ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmailProviderRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type GetOrganizationEmailProviderResponseObject interface {
+	VisitGetOrganizationEmailProviderResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationEmailProvider200JSONResponse OrganizationEmailProviderResponse
+
+func (response GetOrganizationEmailProvider200JSONResponse) VisitGetOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmailProvider400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmailProvider400ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmailProvider401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmailProvider401ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmailProvider403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmailProvider403ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmailProvider404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmailProvider404ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationEmailProvider500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationEmailProvider500ApplicationProblemPlusJSONResponse) VisitGetOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpsertOrganizationEmailProviderRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *UpsertOrganizationEmailProviderJSONRequestBody
+}
+
+type UpsertOrganizationEmailProviderResponseObject interface {
+	VisitUpsertOrganizationEmailProviderResponse(w http.ResponseWriter) error
+}
+
+type UpsertOrganizationEmailProvider200JSONResponse OrganizationEmailProviderResponse
+
+func (response UpsertOrganizationEmailProvider200JSONResponse) VisitUpsertOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpsertOrganizationEmailProvider400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpsertOrganizationEmailProvider400ApplicationProblemPlusJSONResponse) VisitUpsertOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpsertOrganizationEmailProvider401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpsertOrganizationEmailProvider401ApplicationProblemPlusJSONResponse) VisitUpsertOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpsertOrganizationEmailProvider403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpsertOrganizationEmailProvider403ApplicationProblemPlusJSONResponse) VisitUpsertOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpsertOrganizationEmailProvider404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpsertOrganizationEmailProvider404ApplicationProblemPlusJSONResponse) VisitUpsertOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpsertOrganizationEmailProvider500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpsertOrganizationEmailProvider500ApplicationProblemPlusJSONResponse) VisitUpsertOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestOrganizationEmailProviderRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *TestOrganizationEmailProviderJSONRequestBody
+}
+
+type TestOrganizationEmailProviderResponseObject interface {
+	VisitTestOrganizationEmailProviderResponse(w http.ResponseWriter) error
+}
+
+type TestOrganizationEmailProvider200JSONResponse TeamEmailProviderTestResponse
+
+func (response TestOrganizationEmailProvider200JSONResponse) VisitTestOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestOrganizationEmailProvider400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response TestOrganizationEmailProvider400ApplicationProblemPlusJSONResponse) VisitTestOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestOrganizationEmailProvider401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response TestOrganizationEmailProvider401ApplicationProblemPlusJSONResponse) VisitTestOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestOrganizationEmailProvider403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response TestOrganizationEmailProvider403ApplicationProblemPlusJSONResponse) VisitTestOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestOrganizationEmailProvider404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response TestOrganizationEmailProvider404ApplicationProblemPlusJSONResponse) VisitTestOrganizationEmailProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestOrganizationEmailProvider500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response TestOrganizationEmailProvider500ApplicationProblemPlusJSONResponse) VisitTestOrganizationEmailProviderResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -7050,6 +7813,18 @@ type StrictServerInterface interface {
 	// Replace the organization's AI summary settings
 	// (PUT /api/v1/organizations/{organization_id}/settings/ai-summary)
 	UpdateOrganizationAISummarySettings(ctx context.Context, request UpdateOrganizationAISummarySettingsRequestObject) (UpdateOrganizationAISummarySettingsResponseObject, error)
+	// Remove the organization's email provider
+	// (DELETE /api/v1/organizations/{organization_id}/settings/email-provider)
+	DeleteOrganizationEmailProvider(ctx context.Context, request DeleteOrganizationEmailProviderRequestObject) (DeleteOrganizationEmailProviderResponseObject, error)
+	// Get the organization's email provider
+	// (GET /api/v1/organizations/{organization_id}/settings/email-provider)
+	GetOrganizationEmailProvider(ctx context.Context, request GetOrganizationEmailProviderRequestObject) (GetOrganizationEmailProviderResponseObject, error)
+	// Configure the organization's email provider
+	// (PUT /api/v1/organizations/{organization_id}/settings/email-provider)
+	UpsertOrganizationEmailProvider(ctx context.Context, request UpsertOrganizationEmailProviderRequestObject) (UpsertOrganizationEmailProviderResponseObject, error)
+	// Send a test email with a candidate configuration
+	// (POST /api/v1/organizations/{organization_id}/settings/email-provider/test)
+	TestOrganizationEmailProvider(ctx context.Context, request TestOrganizationEmailProviderRequestObject) (TestOrganizationEmailProviderResponseObject, error)
 	// Delete the organization's embedding provider
 	// (DELETE /api/v1/organizations/{organization_id}/settings/embedding-provider)
 	DeleteOrganizationEmbeddingProvider(ctx context.Context, request DeleteOrganizationEmbeddingProviderRequestObject) (DeleteOrganizationEmbeddingProviderResponseObject, error)
@@ -7545,6 +8320,124 @@ func (sh *strictHandler) UpdateOrganizationAISummarySettings(w http.ResponseWrit
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationAISummarySettingsResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationAISummarySettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteOrganizationEmailProvider operation middleware
+func (sh *strictHandler) DeleteOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request DeleteOrganizationEmailProviderRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteOrganizationEmailProvider(ctx, request.(DeleteOrganizationEmailProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteOrganizationEmailProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteOrganizationEmailProviderResponseObject); ok {
+		if err := validResponse.VisitDeleteOrganizationEmailProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationEmailProvider operation middleware
+func (sh *strictHandler) GetOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request GetOrganizationEmailProviderRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationEmailProvider(ctx, request.(GetOrganizationEmailProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationEmailProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationEmailProviderResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationEmailProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpsertOrganizationEmailProvider operation middleware
+func (sh *strictHandler) UpsertOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request UpsertOrganizationEmailProviderRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body UpsertOrganizationEmailProviderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpsertOrganizationEmailProvider(ctx, request.(UpsertOrganizationEmailProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpsertOrganizationEmailProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpsertOrganizationEmailProviderResponseObject); ok {
+		if err := validResponse.VisitUpsertOrganizationEmailProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestOrganizationEmailProvider operation middleware
+func (sh *strictHandler) TestOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request TestOrganizationEmailProviderRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body TestOrganizationEmailProviderJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TestOrganizationEmailProvider(ctx, request.(TestOrganizationEmailProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestOrganizationEmailProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestOrganizationEmailProviderResponseObject); ok {
+		if err := validResponse.VisitTestOrganizationEmailProviderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

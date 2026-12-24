@@ -487,7 +487,7 @@ func NewDateRangeError() *APIError {
 // provider of its own. It is a 409 rather than a 404: the endpoint exists and the
 // team is addressable, it is simply not in a state that can serve the request.
 //
-// Note that GET never returns this — a team inheriting the instance provider is a
+// Note that GET never returns this — a team inheriting a provider is a
 // valid state that GET describes rather than refuses.
 func NewTeamEmailProviderNotConfiguredError() *APIError {
 	return NewAPIError(
@@ -552,6 +552,19 @@ func NewInstanceEmailProviderValidationError(detail string, validationErrors []V
 	err := NewAPIError(
 		CodeInstanceEmailProviderValidationFailed,
 		GetErrorTitle(CodeInstanceEmailProviderValidationFailed),
+		detail,
+		http.StatusBadRequest,
+	)
+	err.ValidationErrors = validationErrors
+	return err
+}
+
+// NewOrganizationEmailProviderValidationError reports an invalid organization
+// email provider configuration with the offending fields (#1758).
+func NewOrganizationEmailProviderValidationError(detail string, validationErrors []ValidationError) *APIError {
+	err := NewAPIError(
+		CodeOrganizationEmailProviderValidationFailed,
+		GetErrorTitle(CodeOrganizationEmailProviderValidationFailed),
 		detail,
 		http.StatusBadRequest,
 	)
