@@ -10174,7 +10174,8 @@ paths:
         total count.
 
         Events in members' private workspaces are left out, also after the
-        workspace is deleted. Instance-level events, such as sign-ins, belong to no
+        workspace is deleted. A workspace transferred to the organization is a team
+        from then on: only events since the transfer are returned. Instance-level events, such as sign-ins, belong to no
         organization and are not returned either. Requires `org.audit.read`: owners
         and admins of the organization.
       operationId: listOrganizationAuditEvents
@@ -10340,7 +10341,8 @@ paths:
         is recorded as an `audit.export` audit event of the organization.
 
         Events in members' private workspaces are left out, also after the
-        workspace is deleted. Instance-level events, such as sign-ins, belong to no
+        workspace is deleted. A workspace transferred to the organization is a team
+        from then on: only events since the transfer are returned. Instance-level events, such as sign-ins, belong to no
         organization and are not returned either. Requires `org.audit.read`: owners
         and admins of the organization.
       operationId: exportOrganizationAuditEvents
@@ -18271,6 +18273,7 @@ paths:
         when, through which channel, and how it ended. It holds only events that
         concern no organization, such as sign-ins, instance settings and admin
         actions; `listOrganizationAuditEvents` returns those of an organization.
+        They have no team either, so `team_id` and `project_id` match nothing here.
         Filters combine with AND;
         a repeated parameter matches any of its values. Pages are keyset-based:
         pass the previous page's `next_cursor` as `cursor` to continue. There is

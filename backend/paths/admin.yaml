@@ -3149,6 +3149,7 @@ api-v1-admin-audit-events:
       when, through which channel, and how it ended. It holds only events that
       concern no organization, such as sign-ins, instance settings and admin
       actions; `listOrganizationAuditEvents` returns those of an organization.
+      They have no team either, so `team_id` and `project_id` match nothing here.
       Filters combine with AND;
       a repeated parameter matches any of its values. Pages are keyset-based:
       pass the previous page's `next_cursor` as `cursor` to continue. There is

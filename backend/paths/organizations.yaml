@@ -938,7 +938,8 @@ api-v1-organizations-organization_id-audit-events:
       total count.
 
       Events in members' private workspaces are left out, also after the
-      workspace is deleted. Instance-level events, such as sign-ins, belong to no
+      workspace is deleted. A workspace transferred to the organization is a team
+      from then on: only events since the transfer are returned. Instance-level events, such as sign-ins, belong to no
       organization and are not returned either. Requires `org.audit.read`: owners
       and admins of the organization.
     operationId: listOrganizationAuditEvents
@@ -1108,7 +1109,8 @@ api-v1-organizations-organization_id-audit-events-export:
       is recorded as an `audit.export` audit event of the organization.
 
       Events in members' private workspaces are left out, also after the
-      workspace is deleted. Instance-level events, such as sign-ins, belong to no
+      workspace is deleted. A workspace transferred to the organization is a team
+      from then on: only events since the transfer are returned. Instance-level events, such as sign-ins, belong to no
       organization and are not returned either. Requires `org.audit.read`: owners
       and admins of the organization.
     operationId: exportOrganizationAuditEvents

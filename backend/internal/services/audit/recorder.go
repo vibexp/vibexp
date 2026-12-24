@@ -397,6 +397,13 @@ func (r *AsyncRecorder) persist(p *pending) {
 
 	if err := r.repo.Insert(ctx, &p.row); err != nil {
 		r.drop(DropReasonPersist, "failed to record audit event", p.row.Operation, "error", err)
+		return
+	}
+	// Neither the instance's nor an organization's log lists such an event, so
+	// this line is how an operator finds it.
+	if p.row.TeamID != nil && p.row.OrganizationID == nil {
+		r.logger.With("event_id", p.row.ID, "operation", p.row.Operation, "team_id", *p.row.TeamID).
+			Warn("audit event has a team but no organization: it is in no audit log")
 	}
 }
 

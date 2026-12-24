@@ -379,7 +379,8 @@ type AuditCursor struct {
 type AuditEventFilter struct {
 	// OrganizationID selects that organization's log, which leaves out members'
 	// private workspaces. Nil selects the instance's log, the events of no
-	// organization: a caller that forgets it never reads an organization's.
+	// organization and no team: a caller that forgets it never reads an
+	// organization's.
 	OrganizationID *string
 
 	ActorUserID  *string

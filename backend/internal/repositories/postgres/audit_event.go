@@ -193,15 +193,30 @@ const auditSharedTeamPredicate = `(team_id IS NULL
 		AND team_id IN (SELECT shared.team_id FROM audit_events shared
 			WHERE shared.operation IN (?, ?, ?) AND shared.team_id IS NOT NULL)))`
 
-// auditLogScope is the predicate for the log f reads.
+// auditSincePrivatePredicate leaves out what happened in a team while it still
+// was a private workspace: before it was transferred to the organization, or
+// before migration 028 made it an ordinary team. Retention purges the oldest
+// events first, so the event that marks the change outlives those it hides.
+const auditSincePrivatePredicate = `NOT EXISTS (SELECT 1 FROM audit_events opened
+	WHERE opened.team_id = audit_events.team_id AND opened.created_at > audit_events.created_at
+		AND (opened.operation = ? OR (opened.operation = ? AND opened.metadata -> 'is_personal' IS NOT NULL)))`
+
+// auditLogScope is the predicate for the log f reads. An event with a team but
+// no organization is in neither log: the recorder could not look the team up,
+// and it may well concern an organization or a private workspace.
 func auditLogScope(f models.AuditEventFilter) squirrel.Sqlizer {
 	if f.OrganizationID == nil {
-		return squirrel.Eq{auditOrganizationColumn: nil}
+		return squirrel.And{
+			squirrel.Eq{auditOrganizationColumn: nil},
+			squirrel.Eq{"team_id": nil},
+		}
 	}
 	return squirrel.And{
 		squirrel.Eq{auditOrganizationColumn: *f.OrganizationID},
 		squirrel.Expr(auditSharedTeamPredicate, string(models.AuditOpTeamCreated), string(models.AuditOpTeamDeleted),
 			string(models.AuditOpOrganizationWorkspaceTransferred)),
+		squirrel.Expr(auditSincePrivatePredicate, string(models.AuditOpOrganizationWorkspaceTransferred),
+			string(models.AuditOpTeamUpdated)),
 	}
 }
 

@@ -45,7 +45,7 @@ func TestBuildAuditEventWhere(t *testing.T) {
 	t.Run("an empty filter reads the instance's log, never an organization's", func(t *testing.T) {
 		sql, args, err := buildAuditEventWhere(models.AuditEventFilter{}).ToSql()
 		require.NoError(t, err)
-		assert.Equal(t, "(organization_id IS NULL)", sql)
+		assert.Equal(t, "((organization_id IS NULL AND team_id IS NULL))", sql)
 		assert.Empty(t, args)
 	})
 
@@ -55,7 +55,8 @@ func TestBuildAuditEventWhere(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, sql, "organization_id = ?")
 		assert.Contains(t, sql, "NOT t.is_personal")
-		assert.Equal(t, []any{id, "team.created", "team.deleted", "organization.workspace.transferred"}, args)
+		assert.Equal(t, []any{id, "team.created", "team.deleted", "organization.workspace.transferred",
+			"organization.workspace.transferred", "team.updated"}, args)
 	})
 
 	t.Run("every field becomes one ANDed predicate", func(t *testing.T) {
