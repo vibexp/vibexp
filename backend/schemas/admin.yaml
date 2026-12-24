@@ -1464,9 +1464,10 @@ AdminUserCreationPoint:
 AdminUserResourceCreationMetrics:
   type: object
   description: |
-    Resources the user created per bucket, stacked by type
-    (GET /api/v1/admin/users/{id}/resource-creation-metrics). Every bucket in
-    the range is present with an explicit 0 for every type.
+    Resources the user created per bucket, stacked by type. Every bucket in the
+    range is present with an explicit 0 for every type. The instance-wide
+    operation counts every team; the organization one only that organization's
+    teams, without private workspaces.
   required:
     - from
     - to
@@ -1595,9 +1596,10 @@ AdminUserNotificationPreferences:
 AdminUserAccessMetrics:
   type: object
   description: |
-    Resource accesses by the user per bucket and source, across every team
-    (GET /api/v1/admin/users/{id}/resource-access-metrics). Every bucket in the
-    range is present with an explicit 0 for each source that appears.
+    Resource accesses by the user per bucket and source. Every bucket in the
+    range is present with an explicit 0 for each source that appears. The
+    instance-wide operation counts every team; the organization one only that
+    organization's teams, without private workspaces.
   required:
     - from
     - to

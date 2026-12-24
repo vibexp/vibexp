@@ -40,6 +40,7 @@ packages:
       TeamAccessResolver:
       OrganizationServiceInterface:
       OrganizationMemberServiceInterface:
+      OrganizationMemberAccountServiceInterface:
       OrganizationInvitationServiceInterface:
       OrganizationAuthorizationServiceInterface:
       TeamOverridePolicyServiceInterface:
@@ -216,6 +217,7 @@ packages:
       TeamFreshnessSettingsRepository:
       AccountPurgeRepository:
       OrganizationRepository:
+      OrganizationMemberInsightsRepository:
       OrganizationInvitationRepository:
       OrganizationStatusRepository:
       OrganizationTypeRepository:

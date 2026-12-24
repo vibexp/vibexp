@@ -603,6 +603,10 @@ func (b *BaseMockContainer) OrganizationMemberService() services.OrganizationMem
 	return nil
 }
 
+func (b *BaseMockContainer) OrganizationMemberAccountService() services.OrganizationMemberAccountServiceInterface {
+	return nil
+}
+
 func (b *BaseMockContainer) TeamOverridePolicyService() services.TeamOverridePolicyServiceInterface {
 	return nil
 }

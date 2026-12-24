@@ -64,6 +64,11 @@ var ErrAccountEmailUnavailable = errors.New("the instance has no email provider"
 var ErrAccountEmailUnverifiedShared = errors.New(
 	"the address is not verified and someone signs in to this account with a provider; share a link instead")
 
+// ErrAccountLinkIneligible refuses to email a link to an account that may not
+// get one from someone who does not administer the instance. It never says why:
+// the reason is about the account, not the asker's organization.
+var ErrAccountLinkIneligible = errors.New("no link can be emailed for this account")
+
 // AccountEmailRunners are the two background runners of the account emails.
 // They are separate on purpose: Requests serves a public endpoint that anyone
 // can fill, and Notices carries the owner's only out-of-band signal that their
@@ -110,6 +115,13 @@ type AccountLinkMailerInterface interface {
 	// ErrAccountEmailUnverifiedShared), or nil. It lets a caller refuse before
 	// it changes anything.
 	CheckResetEmail(ctx context.Context, userID string) error
+	// EmailMemberLink emails a setup or reset link (purpose) on behalf of an
+	// organization administrator (#1772), who has no say over the account. The
+	// account must be eligible as for a forgot-password request, or it returns
+	// ErrAccountLinkIneligible, and the last emailed link of this purpose must
+	// be old enough, or it returns ErrAccountLinkTooRecent. It returns
+	// ErrAccountEmailUnavailable without an instance email provider.
+	EmailMemberLink(ctx context.Context, userID, purpose string) (time.Time, error)
 	// RequestPasswordReset is the forgot-password request for an address. It
 	// returns at once and never reports anything about the address: whether a
 	// reset email is sent is decided, and the email sent, in the background.
@@ -223,6 +235,46 @@ func (m *AccountLinkMailer) EmailResetLink(ctx context.Context, userID, createdB
 		})
 }
 
+// EmailMemberLink implements AccountLinkMailerInterface. The link is issued with
+// no CreatedBy, like one the owner asked for: that way the store refuses it when
+// an instance administrator disabled the password, and a link an instance
+// administrator handed over in person stays valid.
+func (m *AccountLinkMailer) EmailMemberLink(ctx context.Context, userID, purpose string) (time.Time, error) {
+	works, err := m.emailWorks(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if !works {
+		return time.Time{}, ErrAccountEmailUnavailable
+	}
+	user, err := m.users.GetByID(ctx, userID)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("load the account for a member link: %w", err)
+	}
+	skipped, err := m.linkIneligible(ctx, user)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if skipped != "" {
+		m.logger.With("user_id", userID, "reason", skipped).Info("Refused to email a member an account link")
+		return time.Time{}, ErrAccountLinkIneligible
+	}
+	send := m.email.SendPasswordReset
+	if purpose == models.AccountTokenPurposeSetup {
+		send = m.email.SendAccountSetup
+	}
+	expiresAt, err := m.tokens.IssueByEmail(ctx,
+		IssueAccountLinkParams{UserID: userID, Purpose: purpose, MinInterval: passwordResetEmailCooldown},
+		func(ctx context.Context, link AccountLinkEmail) error {
+			return send(ctx, accountLinkMessage(link, m.now()))
+		})
+	if errors.Is(err, repositories.ErrUserCredentialDisabled) {
+		// Disabled after the eligibility check above; the store refused it.
+		return time.Time{}, ErrAccountLinkIneligible
+	}
+	return expiresAt, err
+}
+
 // accountLinkMessage turns an issued link into the message the email service
 // sends. This is the one place a link is handed to the mailer.
 func accountLinkMessage(link AccountLinkEmail, now time.Time) AccountLinkMessage {
@@ -316,31 +368,41 @@ func (m *AccountLinkMailer) resetRecipient(
 	if err != nil {
 		return nil, "", fmt.Errorf("look up the account for a password reset: %w", err)
 	}
+	skipped, err = m.linkIneligible(ctx, user)
+	if err != nil || skipped != "" {
+		return nil, skipped, err
+	}
+	return user, "", nil
+}
+
+// linkIneligible returns why the account may not be emailed a link nobody who
+// administers the instance asked for, or "". See sendPasswordReset for the rules.
+func (m *AccountLinkMailer) linkIneligible(ctx context.Context, user *models.User) (skipped string, err error) {
 	if user.IsSuspended() {
-		return nil, resetSkippedSuspended, nil
+		return resetSkippedSuspended, nil
 	}
 	err = ensureEmailAllowed(ctx, m.allowlist, m.logger, user.Email, LocalSignInProvider, true)
 	if errors.Is(err, ErrAccessRestricted) {
-		return nil, resetSkippedNotAllowed, nil
+		return resetSkippedNotAllowed, nil
 	}
 	if err != nil {
-		return nil, "", err
+		return "", err
 	}
 	status, err := m.passwords.PasswordStatus(ctx, user.ID)
 	if err != nil {
-		return nil, "", fmt.Errorf("read the password status for a password reset: %w", err)
+		return "", fmt.Errorf("read the password status for a password reset: %w", err)
 	}
 	if status.Set && !status.Usable {
-		return nil, resetSkippedDisabled, nil
+		return resetSkippedDisabled, nil
 	}
 	shared, err := m.unverifiedWithIdentity(ctx, user)
 	if err != nil {
-		return nil, "", err
+		return "", err
 	}
 	if shared {
-		return nil, resetSkippedShared, nil
+		return resetSkippedShared, nil
 	}
-	return user, "", nil
+	return "", nil
 }
 
 // unverifiedWithIdentity reports whether the account's address was never

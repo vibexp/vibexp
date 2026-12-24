@@ -374,6 +374,48 @@ func (e AdminAuditSource) Valid() bool {
 	}
 }
 
+// Defines values for AdminUserAccessMetricsGranularity.
+const (
+	AdminUserAccessMetricsGranularityDay   AdminUserAccessMetricsGranularity = "day"
+	AdminUserAccessMetricsGranularityMonth AdminUserAccessMetricsGranularity = "month"
+	AdminUserAccessMetricsGranularityWeek  AdminUserAccessMetricsGranularity = "week"
+)
+
+// Valid indicates whether the value is a known member of the AdminUserAccessMetricsGranularity enum.
+func (e AdminUserAccessMetricsGranularity) Valid() bool {
+	switch e {
+	case AdminUserAccessMetricsGranularityDay:
+		return true
+	case AdminUserAccessMetricsGranularityMonth:
+		return true
+	case AdminUserAccessMetricsGranularityWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminUserResourceCreationMetricsGranularity.
+const (
+	AdminUserResourceCreationMetricsGranularityDay   AdminUserResourceCreationMetricsGranularity = "day"
+	AdminUserResourceCreationMetricsGranularityMonth AdminUserResourceCreationMetricsGranularity = "month"
+	AdminUserResourceCreationMetricsGranularityWeek  AdminUserResourceCreationMetricsGranularity = "week"
+)
+
+// Valid indicates whether the value is a known member of the AdminUserResourceCreationMetricsGranularity enum.
+func (e AdminUserResourceCreationMetricsGranularity) Valid() bool {
+	switch e {
+	case AdminUserResourceCreationMetricsGranularityDay:
+		return true
+	case AdminUserResourceCreationMetricsGranularityMonth:
+		return true
+	case AdminUserResourceCreationMetricsGranularityWeek:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DefinitionSource.
 const (
 	DefinitionSourceOrganization DefinitionSource = "organization"
@@ -620,6 +662,27 @@ func (e OrganizationMemberStatus) Valid() bool {
 	}
 }
 
+// Defines values for OrganizationMemberTeamRole.
+const (
+	OrganizationMemberTeamRoleAdmin  OrganizationMemberTeamRole = "admin"
+	OrganizationMemberTeamRoleMember OrganizationMemberTeamRole = "member"
+	OrganizationMemberTeamRoleOwner  OrganizationMemberTeamRole = "owner"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationMemberTeamRole enum.
+func (e OrganizationMemberTeamRole) Valid() bool {
+	switch e {
+	case OrganizationMemberTeamRoleAdmin:
+		return true
+	case OrganizationMemberTeamRoleMember:
+		return true
+	case OrganizationMemberTeamRoleOwner:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrganizationPermission.
 const (
 	OrgAuditRead        OrganizationPermission = "org.audit.read"
@@ -763,16 +826,16 @@ func (e OrganizationTeamPermissions) Valid() bool {
 
 // Defines values for OrganizationTeamAssignmentRole.
 const (
-	Admin  OrganizationTeamAssignmentRole = "admin"
-	Member OrganizationTeamAssignmentRole = "member"
+	OrganizationTeamAssignmentRoleAdmin  OrganizationTeamAssignmentRole = "admin"
+	OrganizationTeamAssignmentRoleMember OrganizationTeamAssignmentRole = "member"
 )
 
 // Valid indicates whether the value is a known member of the OrganizationTeamAssignmentRole enum.
 func (e OrganizationTeamAssignmentRole) Valid() bool {
 	switch e {
-	case Admin:
+	case OrganizationTeamAssignmentRoleAdmin:
 		return true
-	case Member:
+	case OrganizationTeamAssignmentRoleMember:
 		return true
 	default:
 		return false
@@ -959,6 +1022,48 @@ func (e ValidateGitHubAppConfigDetailsErrorDetails) Valid() bool {
 	}
 }
 
+// Defines values for GetOrganizationMemberResourceAccessMetricsParamsGranularity.
+const (
+	GetOrganizationMemberResourceAccessMetricsParamsGranularityDay   GetOrganizationMemberResourceAccessMetricsParamsGranularity = "day"
+	GetOrganizationMemberResourceAccessMetricsParamsGranularityMonth GetOrganizationMemberResourceAccessMetricsParamsGranularity = "month"
+	GetOrganizationMemberResourceAccessMetricsParamsGranularityWeek  GetOrganizationMemberResourceAccessMetricsParamsGranularity = "week"
+)
+
+// Valid indicates whether the value is a known member of the GetOrganizationMemberResourceAccessMetricsParamsGranularity enum.
+func (e GetOrganizationMemberResourceAccessMetricsParamsGranularity) Valid() bool {
+	switch e {
+	case GetOrganizationMemberResourceAccessMetricsParamsGranularityDay:
+		return true
+	case GetOrganizationMemberResourceAccessMetricsParamsGranularityMonth:
+		return true
+	case GetOrganizationMemberResourceAccessMetricsParamsGranularityWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetOrganizationMemberResourceCreationMetricsParamsGranularity.
+const (
+	GetOrganizationMemberResourceCreationMetricsParamsGranularityDay   GetOrganizationMemberResourceCreationMetricsParamsGranularity = "day"
+	GetOrganizationMemberResourceCreationMetricsParamsGranularityMonth GetOrganizationMemberResourceCreationMetricsParamsGranularity = "month"
+	GetOrganizationMemberResourceCreationMetricsParamsGranularityWeek  GetOrganizationMemberResourceCreationMetricsParamsGranularity = "week"
+)
+
+// Valid indicates whether the value is a known member of the GetOrganizationMemberResourceCreationMetricsParamsGranularity enum.
+func (e GetOrganizationMemberResourceCreationMetricsParamsGranularity) Valid() bool {
+	switch e {
+	case GetOrganizationMemberResourceCreationMetricsParamsGranularityDay:
+		return true
+	case GetOrganizationMemberResourceCreationMetricsParamsGranularityMonth:
+		return true
+	case GetOrganizationMemberResourceCreationMetricsParamsGranularityWeek:
+		return true
+	default:
+		return false
+	}
+}
+
 // AdminAuditActorType Who performed the operation: a signed-in `user` (including an AI tool acting
 // for them), the server itself (`system`), or an unauthenticated request
 // (`anonymous`).
@@ -1063,6 +1168,100 @@ type AdminAuditOutcome string
 
 // AdminAuditSource The channel an audited operation arrived through.
 type AdminAuditSource string
+
+// AdminResourceCounts How many resources of each type belong to the listed row. On a user row
+// these are the resources the user authored, counted by the author column of
+// each table (feeds by creator, feed items by poster); on a team row they are
+// the resources in the team, counted by team_id. Every row counts regardless
+// of its status or archive state. `total` is the sum of the nine types.
+type AdminResourceCounts struct {
+	Agents      int64 `json:"agents"`
+	Artifacts   int64 `json:"artifacts"`
+	Attachments int64 `json:"attachments"`
+	Blueprints  int64 `json:"blueprints"`
+	Comments    int64 `json:"comments"`
+	FeedItems   int64 `json:"feed_items"`
+	Feeds       int64 `json:"feeds"`
+	Memories    int64 `json:"memories"`
+	Prompts     int64 `json:"prompts"`
+
+	// Total Sum of the nine per-type counts.
+	Total int64 `json:"total"`
+}
+
+// AdminSourcePoint A count for one access source within one time bucket.
+type AdminSourcePoint struct {
+	// Bucket Start of the bucket, in UTC.
+	Bucket time.Time `json:"bucket"`
+	Count  int64     `json:"count"`
+
+	// Source Access source (e.g. "web", "cli", "mcp").
+	Source string `json:"source"`
+}
+
+// AdminUserAccessMetrics Resource accesses by the user per bucket and source. Every bucket in the
+// range is present with an explicit 0 for each source that appears. The
+// instance-wide operation counts every team; the organization one only that
+// organization's teams, without private workspaces.
+type AdminUserAccessMetrics struct {
+	// AccessBySource One point per (bucket, source), ascending by bucket then source.
+	AccessBySource []AdminSourcePoint `json:"access_by_source"`
+
+	// EarliestRetainedAt Oldest access event still retained (now minus
+	// `retention.access_event_days`); buckets before it read as zeros.
+	EarliestRetainedAt time.Time `json:"earliest_retained_at"`
+
+	// From Inclusive start of the range actually used, snapped DOWN to the start of
+	// its bucket (same rule as AdminTimeseriesResponse.from).
+	From time.Time `json:"from"`
+
+	// Granularity Bucket size actually used.
+	Granularity AdminUserAccessMetricsGranularity `json:"granularity"`
+
+	// To Exclusive end of the range actually used (after defaulting); not snapped.
+	To time.Time `json:"to"`
+}
+
+// AdminUserAccessMetricsGranularity Bucket size actually used.
+type AdminUserAccessMetricsGranularity string
+
+// AdminUserCreationPoint How many resources of each type the user created within one time bucket.
+type AdminUserCreationPoint struct {
+	Agents      int64 `json:"agents"`
+	Artifacts   int64 `json:"artifacts"`
+	Attachments int64 `json:"attachments"`
+	Blueprints  int64 `json:"blueprints"`
+
+	// Bucket Start of the bucket, in UTC.
+	Bucket    time.Time `json:"bucket"`
+	Comments  int64     `json:"comments"`
+	FeedItems int64     `json:"feed_items"`
+	Feeds     int64     `json:"feeds"`
+	Memories  int64     `json:"memories"`
+	Prompts   int64     `json:"prompts"`
+}
+
+// AdminUserResourceCreationMetrics Resources the user created per bucket, stacked by type. Every bucket in the
+// range is present with an explicit 0 for every type. The instance-wide
+// operation counts every team; the organization one only that organization's
+// teams, without private workspaces.
+type AdminUserResourceCreationMetrics struct {
+	// From Inclusive start of the range actually used, snapped DOWN to the start of
+	// its bucket (same rule as AdminTimeseriesResponse.from).
+	From time.Time `json:"from"`
+
+	// Granularity Bucket size actually used.
+	Granularity AdminUserResourceCreationMetricsGranularity `json:"granularity"`
+
+	// Series One point per bucket, ascending by bucket.
+	Series []AdminUserCreationPoint `json:"series"`
+
+	// To Exclusive end of the range actually used (after defaulting); not snapped.
+	To time.Time `json:"to"`
+}
+
+// AdminUserResourceCreationMetricsGranularity Bucket size actually used.
+type AdminUserResourceCreationMetricsGranularity string
 
 // CreateGitHubAppConfigRequest Registers a team's GitHub App. There is deliberately no webhook_secret field — the server generates it and returns it once.
 type CreateGitHubAppConfigRequest struct {
@@ -1673,6 +1872,28 @@ type OrganizationMember struct {
 	UserId    openapi_types.UUID `json:"user_id"`
 }
 
+// OrganizationMemberInsights How many resources of each type a member created in the organization's
+// teams. The per-team counts add up to `totals`. Private workspaces are left
+// out.
+type OrganizationMemberInsights struct {
+	// Teams The teams the member created resources in, by name.
+	Teams []OrganizationMemberTeamResourceCounts `json:"teams"`
+
+	// Totals How many resources of each type belong to the listed row. On a user row
+	// these are the resources the user authored, counted by the author column of
+	// each table (feeds by creator, feed items by poster); on a team row they are
+	// the resources in the team, counted by team_id. Every row counts regardless
+	// of its status or archive state. `total` is the sum of the nine types.
+	Totals AdminResourceCounts `json:"totals"`
+	UserId openapi_types.UUID  `json:"user_id"`
+}
+
+// OrganizationMemberLink A setup or password reset link that was emailed to a member.
+type OrganizationMemberLink struct {
+	// ExpiresAt When the link stops working
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
 // OrganizationMemberListResponse defines model for OrganizationMemberListResponse.
 type OrganizationMemberListResponse struct {
 	Members []OrganizationMember `json:"members"`
@@ -1684,8 +1905,48 @@ type OrganizationMemberListResponse struct {
 	TotalPages int `json:"total_pages"`
 }
 
+// OrganizationMemberProfile What an organization's administrators see of one member.
+type OrganizationMemberProfile struct {
+	// Member A member of an organization, as the directory lists them.
+	Member OrganizationMember `json:"member"`
+
+	// NeedsSetup Whether the member has no way to sign in yet and needs a setup link
+	NeedsSetup bool `json:"needs_setup"`
+
+	// Teams The organization's teams the member is in, by name. Private workspaces are left out.
+	Teams []OrganizationMemberTeam `json:"teams"`
+}
+
 // OrganizationMemberStatus Active members, or members removed in the last 30 days.
 type OrganizationMemberStatus string
+
+// OrganizationMemberTeam A team of the organization the member is in.
+type OrganizationMemberTeam struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+
+	// Role The member's role in the team
+	Role OrganizationMemberTeamRole `json:"role"`
+}
+
+// OrganizationMemberTeamRole The member's role in the team
+type OrganizationMemberTeamRole string
+
+// OrganizationMemberTeamResourceCounts How many resources the member created in one team.
+type OrganizationMemberTeamResourceCounts struct {
+	// Counts How many resources of each type belong to the listed row. On a user row
+	// these are the resources the user authored, counted by the author column of
+	// each table (feeds by creator, feed items by poster); on a team row they are
+	// the resources in the team, counted by team_id. Every row counts regardless
+	// of its status or archive state. `total` is the sum of the nine types.
+	Counts AdminResourceCounts `json:"counts"`
+
+	// IsMember Whether the member is still in the team. What they created there stays
+	// in the team after they leave it, and is still counted.
+	IsMember bool               `json:"is_member"`
+	TeamId   openapi_types.UUID `json:"team_id"`
+	TeamName string             `json:"team_name"`
+}
 
 // OrganizationPermission An action on an organization. The values are stable API surface, and a test
 // keeps them identical to the constants in `internal/authz`:
@@ -2379,6 +2640,36 @@ type RemoveOrganizationMemberParams struct {
 	NewTeamOwnerId *openapi_types.UUID `form:"new_team_owner_id,omitempty" json:"new_team_owner_id,omitempty"`
 }
 
+// GetOrganizationMemberResourceAccessMetricsParams defines parameters for GetOrganizationMemberResourceAccessMetrics.
+type GetOrganizationMemberResourceAccessMetricsParams struct {
+	// From Inclusive start of the range. Defaults to 30 days before `to`.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Exclusive end of the range. Defaults to now.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Granularity Bucket size.
+	Granularity *GetOrganizationMemberResourceAccessMetricsParamsGranularity `form:"granularity,omitempty" json:"granularity,omitempty"`
+}
+
+// GetOrganizationMemberResourceAccessMetricsParamsGranularity defines parameters for GetOrganizationMemberResourceAccessMetrics.
+type GetOrganizationMemberResourceAccessMetricsParamsGranularity string
+
+// GetOrganizationMemberResourceCreationMetricsParams defines parameters for GetOrganizationMemberResourceCreationMetrics.
+type GetOrganizationMemberResourceCreationMetricsParams struct {
+	// From Inclusive start of the range. Defaults to 30 days before `to`.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Exclusive end of the range. Defaults to now.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Granularity Bucket size.
+	Granularity *GetOrganizationMemberResourceCreationMetricsParamsGranularity `form:"granularity,omitempty" json:"granularity,omitempty"`
+}
+
+// GetOrganizationMemberResourceCreationMetricsParamsGranularity defines parameters for GetOrganizationMemberResourceCreationMetrics.
+type GetOrganizationMemberResourceCreationMetricsParamsGranularity string
+
 // ListOrganizationStatusesParams defines parameters for ListOrganizationStatuses.
 type ListOrganizationStatusesParams struct {
 	// ResourceType Resource type whose statuses to list
@@ -2510,12 +2801,30 @@ type ServerInterface interface {
 	// Remove a member from an organization
 	// (DELETE /api/v1/organizations/{organization_id}/members/{user_id})
 	RemoveOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID, params RemoveOrganizationMemberParams)
+	// Get a member
+	// (GET /api/v1/organizations/{organization_id}/members/{user_id})
+	GetOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
 	// Change a member's organization role
 	// (PATCH /api/v1/organizations/{organization_id}/members/{user_id})
 	UpdateOrganizationMemberRole(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
+	// Get a member's resource counts
+	// (GET /api/v1/organizations/{organization_id}/members/{user_id}/insights)
+	GetOrganizationMemberInsights(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
+	// Email a member a password reset link
+	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/reset-link)
+	EmailOrganizationMemberResetLink(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
+	// Get a member's resource accesses by source
+	// (GET /api/v1/organizations/{organization_id}/members/{user_id}/resource-access-metrics)
+	GetOrganizationMemberResourceAccessMetrics(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID, params GetOrganizationMemberResourceAccessMetricsParams)
+	// Get a member's resource creation over time
+	// (GET /api/v1/organizations/{organization_id}/members/{user_id}/resource-creation-metrics)
+	GetOrganizationMemberResourceCreationMetrics(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID, params GetOrganizationMemberResourceCreationMetricsParams)
 	// Restore a removed member
 	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/restore)
 	RestoreOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
+	// Email a member a setup link
+	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/setup-link)
+	EmailOrganizationMemberSetupLink(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
 	// Transfer a removed member's private workspace to the organization
 	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 	TransferOrganizationMemberWorkspace(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
@@ -2735,15 +3044,51 @@ func (_ Unimplemented) RemoveOrganizationMember(w http.ResponseWriter, r *http.R
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// Get a member
+// (GET /api/v1/organizations/{organization_id}/members/{user_id})
+func (_ Unimplemented) GetOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // Change a member's organization role
 // (PATCH /api/v1/organizations/{organization_id}/members/{user_id})
 func (_ Unimplemented) UpdateOrganizationMemberRole(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// Get a member's resource counts
+// (GET /api/v1/organizations/{organization_id}/members/{user_id}/insights)
+func (_ Unimplemented) GetOrganizationMemberInsights(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Email a member a password reset link
+// (POST /api/v1/organizations/{organization_id}/members/{user_id}/reset-link)
+func (_ Unimplemented) EmailOrganizationMemberResetLink(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get a member's resource accesses by source
+// (GET /api/v1/organizations/{organization_id}/members/{user_id}/resource-access-metrics)
+func (_ Unimplemented) GetOrganizationMemberResourceAccessMetrics(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID, params GetOrganizationMemberResourceAccessMetricsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get a member's resource creation over time
+// (GET /api/v1/organizations/{organization_id}/members/{user_id}/resource-creation-metrics)
+func (_ Unimplemented) GetOrganizationMemberResourceCreationMetrics(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID, params GetOrganizationMemberResourceCreationMetricsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // Restore a removed member
 // (POST /api/v1/organizations/{organization_id}/members/{user_id}/restore)
 func (_ Unimplemented) RestoreOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Email a member a setup link
+// (POST /api/v1/organizations/{organization_id}/members/{user_id}/setup-link)
+func (_ Unimplemented) EmailOrganizationMemberSetupLink(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3809,6 +4154,49 @@ func (siw *ServerInterfaceWrapper) RemoveOrganizationMember(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// GetOrganizationMember operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationMember(w, r, organizationId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // UpdateOrganizationMemberRole operation middleware
 func (siw *ServerInterfaceWrapper) UpdateOrganizationMemberRole(w http.ResponseWriter, r *http.Request) {
 
@@ -3852,6 +4240,262 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationMemberRole(w http.ResponseW
 	handler.ServeHTTP(w, r)
 }
 
+// GetOrganizationMemberInsights operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationMemberInsights(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationMemberInsights(w, r, organizationId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EmailOrganizationMemberResetLink operation middleware
+func (siw *ServerInterfaceWrapper) EmailOrganizationMemberResetLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EmailOrganizationMemberResetLink(w, r, organizationId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationMemberResourceAccessMetrics operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationMemberResourceAccessMetrics(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetOrganizationMemberResourceAccessMetricsParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "granularity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "granularity", r.URL.Query(), &params.Granularity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "granularity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "granularity", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationMemberResourceAccessMetrics(w, r, organizationId, userId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationMemberResourceCreationMetrics operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationMemberResourceCreationMetrics(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetOrganizationMemberResourceCreationMetricsParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "granularity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "granularity", r.URL.Query(), &params.Granularity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "granularity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "granularity", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationMemberResourceCreationMetrics(w, r, organizationId, userId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RestoreOrganizationMember operation middleware
 func (siw *ServerInterfaceWrapper) RestoreOrganizationMember(w http.ResponseWriter, r *http.Request) {
 
@@ -3886,6 +4530,49 @@ func (siw *ServerInterfaceWrapper) RestoreOrganizationMember(w http.ResponseWrit
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RestoreOrganizationMember(w, r, organizationId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EmailOrganizationMemberSetupLink operation middleware
+func (siw *ServerInterfaceWrapper) EmailOrganizationMemberSetupLink(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "user_id" -------------
+	var userId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EmailOrganizationMemberSetupLink(w, r, organizationId, userId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5919,10 +6606,28 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}", wrapper.RemoveOrganizationMember)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}", wrapper.GetOrganizationMember)
+	})
+	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}", wrapper.UpdateOrganizationMemberRole)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/insights", wrapper.GetOrganizationMemberInsights)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/reset-link", wrapper.EmailOrganizationMemberResetLink)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/resource-access-metrics", wrapper.GetOrganizationMemberResourceAccessMetrics)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/resource-creation-metrics", wrapper.GetOrganizationMemberResourceCreationMetrics)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/restore", wrapper.RestoreOrganizationMember)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/setup-link", wrapper.EmailOrganizationMemberSetupLink)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace", wrapper.TransferOrganizationMemberWorkspace)
@@ -7013,6 +7718,99 @@ func (response RemoveOrganizationMember500ApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type GetOrganizationMemberRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	UserId         openapi_types.UUID `json:"user_id"`
+}
+
+type GetOrganizationMemberResponseObject interface {
+	VisitGetOrganizationMemberResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationMember200JSONResponse OrganizationMemberProfile
+
+func (response GetOrganizationMember200JSONResponse) VisitGetOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMember400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMember400ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMember401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMember401ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMember403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMember403ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMember404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMember404ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMember500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMember500ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateOrganizationMemberRoleRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 	UserId         openapi_types.UUID `json:"user_id"`
@@ -7121,6 +7919,408 @@ func (response UpdateOrganizationMemberRole500ApplicationProblemPlusJSONResponse
 	return err
 }
 
+type GetOrganizationMemberInsightsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	UserId         openapi_types.UUID `json:"user_id"`
+}
+
+type GetOrganizationMemberInsightsResponseObject interface {
+	VisitGetOrganizationMemberInsightsResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationMemberInsights200JSONResponse OrganizationMemberInsights
+
+func (response GetOrganizationMemberInsights200JSONResponse) VisitGetOrganizationMemberInsightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberInsights400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberInsights400ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberInsightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberInsights401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberInsights401ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberInsightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberInsights403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberInsights403ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberInsightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberInsights404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberInsights404ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberInsightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberInsights500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberInsights500ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberInsightsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberResetLinkRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	UserId         openapi_types.UUID `json:"user_id"`
+}
+
+type EmailOrganizationMemberResetLinkResponseObject interface {
+	VisitEmailOrganizationMemberResetLinkResponse(w http.ResponseWriter) error
+}
+
+type EmailOrganizationMemberResetLink200JSONResponse OrganizationMemberLink
+
+func (response EmailOrganizationMemberResetLink200JSONResponse) VisitEmailOrganizationMemberResetLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberResetLink400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberResetLink400ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberResetLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberResetLink401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberResetLink401ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberResetLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberResetLink403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberResetLink403ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberResetLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberResetLink404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberResetLink404ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberResetLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberResetLink409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberResetLink409ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberResetLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberResetLink429ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberResetLink429ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberResetLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberResetLink500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberResetLink500ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberResetLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberResourceAccessMetricsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	UserId         openapi_types.UUID `json:"user_id"`
+	Params         GetOrganizationMemberResourceAccessMetricsParams
+}
+
+type GetOrganizationMemberResourceAccessMetricsResponseObject interface {
+	VisitGetOrganizationMemberResourceAccessMetricsResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationMemberResourceAccessMetrics200JSONResponse AdminUserAccessMetrics
+
+func (response GetOrganizationMemberResourceAccessMetrics200JSONResponse) VisitGetOrganizationMemberResourceAccessMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberResourceAccessMetrics400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberResourceAccessMetrics400ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResourceAccessMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberResourceAccessMetrics401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberResourceAccessMetrics401ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResourceAccessMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberResourceAccessMetrics403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberResourceAccessMetrics403ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResourceAccessMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberResourceAccessMetrics404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberResourceAccessMetrics404ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResourceAccessMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberResourceAccessMetrics500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberResourceAccessMetrics500ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResourceAccessMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberResourceCreationMetricsRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	UserId         openapi_types.UUID `json:"user_id"`
+	Params         GetOrganizationMemberResourceCreationMetricsParams
+}
+
+type GetOrganizationMemberResourceCreationMetricsResponseObject interface {
+	VisitGetOrganizationMemberResourceCreationMetricsResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationMemberResourceCreationMetrics200JSONResponse AdminUserResourceCreationMetrics
+
+func (response GetOrganizationMemberResourceCreationMetrics200JSONResponse) VisitGetOrganizationMemberResourceCreationMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberResourceCreationMetrics400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberResourceCreationMetrics400ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResourceCreationMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberResourceCreationMetrics401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberResourceCreationMetrics401ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResourceCreationMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberResourceCreationMetrics403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberResourceCreationMetrics403ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResourceCreationMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberResourceCreationMetrics404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberResourceCreationMetrics404ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResourceCreationMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationMemberResourceCreationMetrics500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationMemberResourceCreationMetrics500ApplicationProblemPlusJSONResponse) VisitGetOrganizationMemberResourceCreationMetricsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RestoreOrganizationMemberRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 	UserId         openapi_types.UUID `json:"user_id"`
@@ -7217,6 +8417,127 @@ func (response RestoreOrganizationMember409ApplicationProblemPlusJSONResponse) V
 type RestoreOrganizationMember500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response RestoreOrganizationMember500ApplicationProblemPlusJSONResponse) VisitRestoreOrganizationMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberSetupLinkRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	UserId         openapi_types.UUID `json:"user_id"`
+}
+
+type EmailOrganizationMemberSetupLinkResponseObject interface {
+	VisitEmailOrganizationMemberSetupLinkResponse(w http.ResponseWriter) error
+}
+
+type EmailOrganizationMemberSetupLink200JSONResponse OrganizationMemberLink
+
+func (response EmailOrganizationMemberSetupLink200JSONResponse) VisitEmailOrganizationMemberSetupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberSetupLink400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberSetupLink400ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberSetupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberSetupLink401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberSetupLink401ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberSetupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberSetupLink403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberSetupLink403ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberSetupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberSetupLink404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberSetupLink404ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberSetupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberSetupLink409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberSetupLink409ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberSetupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberSetupLink429ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberSetupLink429ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberSetupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EmailOrganizationMemberSetupLink500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response EmailOrganizationMemberSetupLink500ApplicationProblemPlusJSONResponse) VisitEmailOrganizationMemberSetupLinkResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -12136,12 +13457,30 @@ type StrictServerInterface interface {
 	// Remove a member from an organization
 	// (DELETE /api/v1/organizations/{organization_id}/members/{user_id})
 	RemoveOrganizationMember(ctx context.Context, request RemoveOrganizationMemberRequestObject) (RemoveOrganizationMemberResponseObject, error)
+	// Get a member
+	// (GET /api/v1/organizations/{organization_id}/members/{user_id})
+	GetOrganizationMember(ctx context.Context, request GetOrganizationMemberRequestObject) (GetOrganizationMemberResponseObject, error)
 	// Change a member's organization role
 	// (PATCH /api/v1/organizations/{organization_id}/members/{user_id})
 	UpdateOrganizationMemberRole(ctx context.Context, request UpdateOrganizationMemberRoleRequestObject) (UpdateOrganizationMemberRoleResponseObject, error)
+	// Get a member's resource counts
+	// (GET /api/v1/organizations/{organization_id}/members/{user_id}/insights)
+	GetOrganizationMemberInsights(ctx context.Context, request GetOrganizationMemberInsightsRequestObject) (GetOrganizationMemberInsightsResponseObject, error)
+	// Email a member a password reset link
+	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/reset-link)
+	EmailOrganizationMemberResetLink(ctx context.Context, request EmailOrganizationMemberResetLinkRequestObject) (EmailOrganizationMemberResetLinkResponseObject, error)
+	// Get a member's resource accesses by source
+	// (GET /api/v1/organizations/{organization_id}/members/{user_id}/resource-access-metrics)
+	GetOrganizationMemberResourceAccessMetrics(ctx context.Context, request GetOrganizationMemberResourceAccessMetricsRequestObject) (GetOrganizationMemberResourceAccessMetricsResponseObject, error)
+	// Get a member's resource creation over time
+	// (GET /api/v1/organizations/{organization_id}/members/{user_id}/resource-creation-metrics)
+	GetOrganizationMemberResourceCreationMetrics(ctx context.Context, request GetOrganizationMemberResourceCreationMetricsRequestObject) (GetOrganizationMemberResourceCreationMetricsResponseObject, error)
 	// Restore a removed member
 	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/restore)
 	RestoreOrganizationMember(ctx context.Context, request RestoreOrganizationMemberRequestObject) (RestoreOrganizationMemberResponseObject, error)
+	// Email a member a setup link
+	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/setup-link)
+	EmailOrganizationMemberSetupLink(ctx context.Context, request EmailOrganizationMemberSetupLinkRequestObject) (EmailOrganizationMemberSetupLinkResponseObject, error)
 	// Transfer a removed member's private workspace to the organization
 	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 	TransferOrganizationMemberWorkspace(ctx context.Context, request TransferOrganizationMemberWorkspaceRequestObject) (TransferOrganizationMemberWorkspaceResponseObject, error)
@@ -12599,6 +13938,33 @@ func (sh *strictHandler) RemoveOrganizationMember(w http.ResponseWriter, r *http
 	}
 }
 
+// GetOrganizationMember operation middleware
+func (sh *strictHandler) GetOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	var request GetOrganizationMemberRequestObject
+
+	request.OrganizationId = organizationId
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationMember(ctx, request.(GetOrganizationMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationMemberResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UpdateOrganizationMemberRole operation middleware
 func (sh *strictHandler) UpdateOrganizationMemberRole(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
 	var request UpdateOrganizationMemberRoleRequestObject
@@ -12633,6 +13999,116 @@ func (sh *strictHandler) UpdateOrganizationMemberRole(w http.ResponseWriter, r *
 	}
 }
 
+// GetOrganizationMemberInsights operation middleware
+func (sh *strictHandler) GetOrganizationMemberInsights(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	var request GetOrganizationMemberInsightsRequestObject
+
+	request.OrganizationId = organizationId
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationMemberInsights(ctx, request.(GetOrganizationMemberInsightsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationMemberInsights")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationMemberInsightsResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationMemberInsightsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EmailOrganizationMemberResetLink operation middleware
+func (sh *strictHandler) EmailOrganizationMemberResetLink(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	var request EmailOrganizationMemberResetLinkRequestObject
+
+	request.OrganizationId = organizationId
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EmailOrganizationMemberResetLink(ctx, request.(EmailOrganizationMemberResetLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EmailOrganizationMemberResetLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EmailOrganizationMemberResetLinkResponseObject); ok {
+		if err := validResponse.VisitEmailOrganizationMemberResetLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationMemberResourceAccessMetrics operation middleware
+func (sh *strictHandler) GetOrganizationMemberResourceAccessMetrics(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID, params GetOrganizationMemberResourceAccessMetricsParams) {
+	var request GetOrganizationMemberResourceAccessMetricsRequestObject
+
+	request.OrganizationId = organizationId
+	request.UserId = userId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationMemberResourceAccessMetrics(ctx, request.(GetOrganizationMemberResourceAccessMetricsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationMemberResourceAccessMetrics")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationMemberResourceAccessMetricsResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationMemberResourceAccessMetricsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationMemberResourceCreationMetrics operation middleware
+func (sh *strictHandler) GetOrganizationMemberResourceCreationMetrics(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID, params GetOrganizationMemberResourceCreationMetricsParams) {
+	var request GetOrganizationMemberResourceCreationMetricsRequestObject
+
+	request.OrganizationId = organizationId
+	request.UserId = userId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationMemberResourceCreationMetrics(ctx, request.(GetOrganizationMemberResourceCreationMetricsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationMemberResourceCreationMetrics")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationMemberResourceCreationMetricsResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationMemberResourceCreationMetricsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RestoreOrganizationMember operation middleware
 func (sh *strictHandler) RestoreOrganizationMember(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
 	var request RestoreOrganizationMemberRequestObject
@@ -12653,6 +14129,33 @@ func (sh *strictHandler) RestoreOrganizationMember(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RestoreOrganizationMemberResponseObject); ok {
 		if err := validResponse.VisitRestoreOrganizationMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EmailOrganizationMemberSetupLink operation middleware
+func (sh *strictHandler) EmailOrganizationMemberSetupLink(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	var request EmailOrganizationMemberSetupLinkRequestObject
+
+	request.OrganizationId = organizationId
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EmailOrganizationMemberSetupLink(ctx, request.(EmailOrganizationMemberSetupLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EmailOrganizationMemberSetupLink")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EmailOrganizationMemberSetupLinkResponseObject); ok {
+		if err := validResponse.VisitEmailOrganizationMemberSetupLinkResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

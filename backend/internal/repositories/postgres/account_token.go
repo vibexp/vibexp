@@ -128,7 +128,7 @@ func (r *AccountTokenRepository) Replace(
 	// replaces the first. It is the lock Complete and ClearForClaim take, so a
 	// link is never issued into the middle of either.
 	return r.inUserTx(ctx, "replace", token.UserID, func(tx *sql.Tx) error {
-		if err := refuseSelfServiceResetWhileDisabled(ctx, tx, token); err != nil {
+		if err := refuseSelfServiceLinkWhileDisabled(ctx, tx, token); err != nil {
 			return err
 		}
 		if err := refuseWhileLiveLinkIsRecent(ctx, tx, token, unlessIssuedWithin); err != nil {
@@ -155,12 +155,12 @@ func (r *AccountTokenRepository) Replace(
 	})
 }
 
-// refuseSelfServiceResetWhileDisabled refuses a reset the owner asked for (no
-// administrator behind it) while an administrator has the password disabled:
-// completing it would lift the mark. It runs under the lock DisablePassword
+// refuseSelfServiceLinkWhileDisabled refuses a link of either purpose that no
+// instance administrator issued while one has the password disabled: completing
+// it would lift the mark. It runs under the lock DisablePassword
 // takes, so a disable that commits after the request was screened still wins.
-func refuseSelfServiceResetWhileDisabled(ctx context.Context, tx *sql.Tx, token *models.AccountToken) error {
-	if token.CreatedBy != nil || token.Purpose != models.AccountTokenPurposeReset {
+func refuseSelfServiceLinkWhileDisabled(ctx context.Context, tx *sql.Tx, token *models.AccountToken) error {
+	if token.CreatedBy != nil {
 		return nil
 	}
 	var disabled bool

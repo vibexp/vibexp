@@ -31,6 +31,8 @@ type ActivityFilters struct {
 	UserID *string `json:"user_id,omitempty"`
 	// OrganizationID keeps only activity that happened in that organization's
 	// teams. Activity without an organization, such as sign-ins, never matches.
+	// It INCLUDES activity in members' private workspaces, so it may only narrow a
+	// user's own activity: never feed a view for organization administrators.
 	OrganizationID *string    `json:"organization_id,omitempty"`
 	ActivityType   *string    `json:"activity_type,omitempty"`
 	EntityType     *string    `json:"entity_type,omitempty"`

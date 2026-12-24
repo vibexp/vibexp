@@ -14138,6 +14138,106 @@
       }
     },
     "/api/v1/organizations/{organization_id}/members/{user_id}": {
+      "get": {
+        "summary": "Get a member",
+        "description": "Requires `org.member.role.update`. Returns the member's directory entry, the\norganization's teams they are in, and whether their account still has to be\nset up. Their private workspace and their other organizations are left out.\n",
+        "operationId": "getOrganizationMember",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID of the member",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationMemberProfile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not manage members",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member, or the user is not a current member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
       "patch": {
         "summary": "Change a member's organization role",
         "description": "Requires `org.member.role.update`. Only an owner may change another\nowner's role or make someone an owner. The last owner cannot be demoted.\nSetting the role the member already has changes nothing.\n",
@@ -14358,6 +14458,626 @@
           },
           "500": {
             "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/members/{user_id}/insights": {
+      "get": {
+        "summary": "Get a member's resource counts",
+        "description": "Requires `org.member.role.update`. Returns how many resources of each type\nthe member created, in total and per team. Counts only what is in the organization's teams: nothing from another\norganization, and nothing from a private workspace.\n",
+        "operationId": "getOrganizationMemberInsights",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID of the member",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource counts per type, in total and per team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationMemberInsights"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not manage members",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member, or the user is not a current member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/members/{user_id}/resource-creation-metrics": {
+      "get": {
+        "summary": "Get a member's resource creation over time",
+        "description": "Requires `org.member.role.update`. Returns how many resources of each type\nthe member created per bucket, by default over the last 30 days. Every\nbucket is present with an explicit 0 for every type. Counts only what is in the organization's teams: nothing from another\norganization, and nothing from a private workspace.\n",
+        "operationId": "getOrganizationMemberResourceCreationMetrics",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID of the member",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive start of the range. Defaults to 30 days before `to`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Exclusive end of the range. Defaults to now.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "description": "Bucket size.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "default": "day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bucketed creation counts per type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserResourceCreationMetrics"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id, range or granularity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not manage members",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member, or the user is not a current member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/members/{user_id}/resource-access-metrics": {
+      "get": {
+        "summary": "Get a member's resource accesses by source",
+        "description": "Requires `org.member.role.update`. Returns how often the member opened\nresources per bucket and source (web, cli, mcp, api), by default over the\nlast 30 days. Counts only what is in the organization's teams: nothing from another\norganization, and nothing from a private workspace.\n\nAccess events are deleted after a retention time; buckets before\n`earliest_retained_at` read as zeros.\n",
+        "operationId": "getOrganizationMemberResourceAccessMetrics",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID of the member",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive start of the range. Defaults to 30 days before `to`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Exclusive end of the range. Defaults to now.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "description": "Bucket size.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "default": "day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bucketed access counts per source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserAccessMetrics"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id, range or granularity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not manage members",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member, or the user is not a current member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/members/{user_id}/setup-link": {
+      "post": {
+        "summary": "Email a member a setup link",
+        "description": "Requires `org.member.role.update`; only an owner may do it for an owner.\nEmails the member a one-time link to set up their account, through\nthe instance's email provider. The link is never returned: it opens the\nmember's account, which may belong to other organizations too.\n\nAnswers 409 when password sign-in is off (code `password_login_disabled`),\nwhen the instance has no email provider (`email_unavailable`), and when\nthis link cannot be sent for the account (`RESOURCE_CONFLICT`), for example\nbecause the account can already sign in. The answer does not say\nwhich reason applies. Answers 429 (`RATE_LIMIT_EXCEEDED`) when a link of\nthis kind was emailed to the account in the last 5 minutes, whoever asked\nfor it, and has not been used.\n",
+        "operationId": "emailOrganizationMemberSetupLink",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID of the member",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The link was emailed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationMemberLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id, or the member is the caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not manage members, or is not an owner and the member is one",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member, or the user is not a current member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No link can be sent; see the description",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A link was emailed to the account a few minutes ago",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error, or the email could not be sent",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/members/{user_id}/reset-link": {
+      "post": {
+        "summary": "Email a member a password reset link",
+        "description": "Requires `org.member.role.update`; only an owner may do it for an owner.\nEmails the member a one-time link to choose a new password, through\nthe instance's email provider. The link is never returned: it opens the\nmember's account, which may belong to other organizations too.\n\nAnswers 409 when password sign-in is off (code `password_login_disabled`),\nwhen the instance has no email provider (`email_unavailable`), and when\nthis link cannot be sent for the account (`RESOURCE_CONFLICT`), for example\nbecause the account still has to be set up. The answer does not say\nwhich reason applies. Answers 429 (`RATE_LIMIT_EXCEEDED`) when a link of\nthis kind was emailed to the account in the last 5 minutes, whoever asked\nfor it, and has not been used.\n",
+        "operationId": "emailOrganizationMemberResetLink",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID of the member",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The link was emailed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationMemberLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id, or the member is the caller",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not manage members, or is not an owner and the member is one",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member, or the user is not a current member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No link can be sent; see the description",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A link was emailed to the account a few minutes ago",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error, or the email could not be sent",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22948,7 +23668,8 @@
       },
       "get": {
         "summary": "List instance users",
-        "description": "Returns a paginated, instance-wide listing of users with each user's team\nand project counts, per-type authored-resource counts and the time of their\nmost recent resource. Supports case-insensitive search, typed filters, and allowlisted\nsorting; filters combine with AND and the pagination envelope reflects the\nfiltered set. Instance-admin only; non-admin and unauthenticated requests\nreceive 404.\n",
+        "deprecated": true,
+        "description": "**Deprecated**: use `listOrganizationMembers`\n(`GET /api/v1/organizations/{organization_id}/members`).\nThis operation will be removed in a later release.\n\nReturns a paginated, instance-wide listing of users with each user's team\nand project counts, per-type authored-resource counts and the time of their\nmost recent resource. Supports case-insensitive search, typed filters, and allowlisted\nsorting; filters combine with AND and the pagination envelope reflects the\nfiltered set. Instance-admin only; non-admin and unauthenticated requests\nreceive 404.\n",
         "operationId": "listAdminUsers",
         "tags": [
           "Admin"
@@ -23573,7 +24294,8 @@
       },
       "get": {
         "summary": "Get an instance user",
-        "description": "Returns one user with their team memberships (team name + the user's role\nin each team). Instance-admin only; non-admin and unauthenticated requests\nreceive 404, as does an unknown user id.\n",
+        "deprecated": true,
+        "description": "**Deprecated**: use `getOrganizationMember`\n(`GET /api/v1/organizations/{organization_id}/members/{user_id}`).\nThis operation will be removed in a later release.\n\nReturns one user with their team memberships (team name + the user's role\nin each team). Instance-admin only; non-admin and unauthenticated requests\nreceive 404, as does an unknown user id.\n",
         "operationId": "getAdminUser",
         "tags": [
           "Admin"
@@ -25888,7 +26610,8 @@
     "/api/v1/admin/users/{id}/insights": {
       "get": {
         "summary": "Get a user's resource counts",
-        "description": "Returns how many resources of each of the nine counted types (prompts,\nmemories, artifacts, blueprints, agents, feeds, feed items, comments,\nattachments) the user authored: instance-wide totals, per team, and per\nproject for the four project-scoped types. Counts only — no titles, slugs or\ncontent.\n\nInstance-admin only; non-admin and unauthenticated requests receive 404, as\ndoes an unknown user id.\n",
+        "deprecated": true,
+        "description": "**Deprecated**: use `getOrganizationMemberInsights`\n(`GET /api/v1/organizations/{organization_id}/members/{user_id}/insights`).\nThis operation will be removed in a later release.\n\nReturns how many resources of each of the nine counted types (prompts,\nmemories, artifacts, blueprints, agents, feeds, feed items, comments,\nattachments) the user authored: instance-wide totals, per team, and per\nproject for the four project-scoped types. Counts only — no titles, slugs or\ncontent.\n\nInstance-admin only; non-admin and unauthenticated requests receive 404, as\ndoes an unknown user id.\n",
         "operationId": "getAdminUserInsights",
         "tags": [
           "Admin"
@@ -25960,7 +26683,8 @@
     "/api/v1/admin/users/{id}/resource-creation-metrics": {
       "get": {
         "summary": "Get a user's resource creation series",
-        "description": "Returns how many resources of each type the user created per bucket over a\ntime range. Omitting the parameters yields the last 30 days at `day`\ngranularity, and the range rules match getAdminDashboardTimeseries. Every\nbucket is present with an explicit 0 for every type.\n\nInstance-admin only; non-admin and unauthenticated requests receive 404, as\ndoes an unknown user id.\n",
+        "deprecated": true,
+        "description": "**Deprecated**: use `getOrganizationMemberResourceCreationMetrics`\n(`GET /api/v1/organizations/{organization_id}/members/{user_id}/resource-creation-metrics`).\nThis operation will be removed in a later release.\n\nReturns how many resources of each type the user created per bucket over a\ntime range. Omitting the parameters yields the last 30 days at `day`\ngranularity, and the range rules match getAdminDashboardTimeseries. Every\nbucket is present with an explicit 0 for every type.\n\nInstance-admin only; non-admin and unauthenticated requests receive 404, as\ndoes an unknown user id.\n",
         "operationId": "getAdminUserResourceCreationMetrics",
         "tags": [
           "Admin"
@@ -26067,7 +26791,8 @@
     "/api/v1/admin/users/{id}/timeline": {
       "get": {
         "summary": "Get a user's resource timeline",
-        "description": "Returns an opaque, newest-first timeline of the resources the user created\nor updated: resource type, action, team, project and the first 8 characters\nof the resource id — never a title, slug or content. Cursor-paginated: pass\nthe previous page's `next_cursor` to continue.\n\n`updated` events are APPROXIMATE, by construction of the data:\n\n- Only the latest `updated_at` is stored, so a resource edited many times\n  appears as ONE `updated` event, at its latest edit.\n- There is no `updated_by` column. The event means \"a resource authored by\n  this user was last modified\", not \"this user edited it\" — a teammate's\n  edit, or a system write that bumps `updated_at` (for example a blueprint\n  GitHub re-sync or a team-wide artifact type rename), shows up here too.\n- An update is only reported when `updated_at` is more than one second after\n  `created_at`, so a never-edited resource produces no `updated` event.\n- Agents, feed items and attachments only ever produce `created` events.\n\nDeleted resources leave no trace (resources are hard-deleted).\n\nInstance-admin only; non-admin and unauthenticated requests receive 404, as\ndoes an unknown user id.\n",
+        "deprecated": true,
+        "description": "**Deprecated**, with no replacement: organization administrators see counts only.\nThis operation will be removed in a later release.\n\nReturns an opaque, newest-first timeline of the resources the user created\nor updated: resource type, action, team, project and the first 8 characters\nof the resource id — never a title, slug or content. Cursor-paginated: pass\nthe previous page's `next_cursor` to continue.\n\n`updated` events are APPROXIMATE, by construction of the data:\n\n- Only the latest `updated_at` is stored, so a resource edited many times\n  appears as ONE `updated` event, at its latest edit.\n- There is no `updated_by` column. The event means \"a resource authored by\n  this user was last modified\", not \"this user edited it\" — a teammate's\n  edit, or a system write that bumps `updated_at` (for example a blueprint\n  GitHub re-sync or a team-wide artifact type rename), shows up here too.\n- An update is only reported when `updated_at` is more than one second after\n  `created_at`, so a never-edited resource produces no `updated` event.\n- Agents, feed items and attachments only ever produce `created` events.\n\nDeleted resources leave no trace (resources are hard-deleted).\n\nInstance-admin only; non-admin and unauthenticated requests receive 404, as\ndoes an unknown user id.\n",
         "operationId": "getAdminUserTimeline",
         "tags": [
           "Admin"
@@ -26160,7 +26885,8 @@
     "/api/v1/admin/users/{id}/resource-access-metrics": {
       "get": {
         "summary": "Get a user's resource access series by source",
-        "description": "Returns how many times the user accessed (opened) resources per bucket and\nper access source (web, cli, mcp, api), across every team. Omitting the\nparameters yields the last 30 days at `day` granularity, and the range\nrules match getAdminDashboardTimeseries. Every bucket is present with an\nexplicit 0 for each source that appears in the range.\n\nAccess events are TTL-pruned (`retention.access_event_days`), so a range\nreaching back before `earliest_retained_at` reads as zeros there.\n\nInstance-admin only; non-admin and unauthenticated requests receive 404, as\ndoes an unknown user id.\n",
+        "deprecated": true,
+        "description": "**Deprecated**: use `getOrganizationMemberResourceAccessMetrics`\n(`GET /api/v1/organizations/{organization_id}/members/{user_id}/resource-access-metrics`).\nThis operation will be removed in a later release.\n\nReturns how many times the user accessed (opened) resources per bucket and\nper access source (web, cli, mcp, api), across every team. Omitting the\nparameters yields the last 30 days at `day` granularity, and the range\nrules match getAdminDashboardTimeseries. Every bucket is present with an\nexplicit 0 for each source that appears in the range.\n\nAccess events are TTL-pruned (`retention.access_event_days`), so a range\nreaching back before `earliest_retained_at` reads as zeros there.\n\nInstance-admin only; non-admin and unauthenticated requests receive 404, as\ndoes an unknown user id.\n",
         "operationId": "getAdminUserResourceAccessMetrics",
         "tags": [
           "Admin"
@@ -26267,7 +26993,8 @@
     "/api/v1/admin/users/{id}/top-accessed-resources": {
       "get": {
         "summary": "Get the resources a user accessed most",
-        "description": "Returns the resources the user accessed most often in a time range, across\nevery team, ranked by access count (ties broken by resource id). Rows are\nOPAQUE: resource type, team, project and the first 8 characters of the\nresource id — never a title, slug or content. A resource deleted since it\nwas accessed is still listed, with `resource_deleted: true` and no project.\n\n`from` defaults to 30 days before `to`, and `to` to now. Access events are\nTTL-pruned (`retention.access_event_days`), so accesses before\n`earliest_retained_at` are not counted.\n\nInstance-admin only; non-admin and unauthenticated requests receive 404, as\ndoes an unknown user id.\n",
+        "deprecated": true,
+        "description": "**Deprecated**, with no replacement: organization administrators see counts only.\nThis operation will be removed in a later release.\n\nReturns the resources the user accessed most often in a time range, across\nevery team, ranked by access count (ties broken by resource id). Rows are\nOPAQUE: resource type, team, project and the first 8 characters of the\nresource id — never a title, slug or content. A resource deleted since it\nwas accessed is still listed, with `resource_deleted: true` and no project.\n\n`from` defaults to 30 days before `to`, and `to` to now. Access events are\nTTL-pruned (`retention.access_event_days`), so accesses before\n`earliest_retained_at` are not counted.\n\nInstance-admin only; non-admin and unauthenticated requests receive 404, as\ndoes an unknown user id.\n",
         "operationId": "getAdminUserTopAccessedResources",
         "tags": [
           "Admin"
@@ -48925,6 +49652,125 @@
           }
         }
       },
+      "OrganizationMemberProfile": {
+        "type": "object",
+        "description": "What an organization's administrators see of one member.",
+        "required": [
+          "member",
+          "teams",
+          "needs_setup"
+        ],
+        "properties": {
+          "member": {
+            "$ref": "#/components/schemas/OrganizationMember"
+          },
+          "teams": {
+            "type": "array",
+            "description": "The organization's teams the member is in, by name. Private workspaces are left out.",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationMemberTeam"
+            }
+          },
+          "needs_setup": {
+            "type": "boolean",
+            "description": "Whether the member has no way to sign in yet and needs a setup link"
+          }
+        }
+      },
+      "OrganizationMemberTeam": {
+        "type": "object",
+        "description": "A team of the organization the member is in.",
+        "required": [
+          "id",
+          "name",
+          "role"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Platform"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "admin",
+              "member"
+            ],
+            "description": "The member's role in the team"
+          }
+        }
+      },
+      "OrganizationMemberInsights": {
+        "type": "object",
+        "description": "How many resources of each type a member created in the organization's\nteams. The per-team counts add up to `totals`. Private workspaces are left\nout.\n",
+        "required": [
+          "user_id",
+          "totals",
+          "teams"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AdminResourceCounts"
+          },
+          "teams": {
+            "type": "array",
+            "description": "The teams the member created resources in, by name.",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationMemberTeamResourceCounts"
+            }
+          }
+        }
+      },
+      "OrganizationMemberTeamResourceCounts": {
+        "type": "object",
+        "description": "How many resources the member created in one team.",
+        "required": [
+          "team_id",
+          "team_name",
+          "is_member",
+          "counts"
+        ],
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "team_name": {
+            "type": "string",
+            "example": "Platform"
+          },
+          "is_member": {
+            "type": "boolean",
+            "description": "Whether the member is still in the team. What they created there stays\nin the team after they leave it, and is still counted.\n"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/AdminResourceCounts"
+          }
+        }
+      },
+      "OrganizationMemberLink": {
+        "type": "object",
+        "description": "A setup or password reset link that was emailed to a member.",
+        "required": [
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the link stops working"
+          }
+        }
+      },
       "OrganizationMemberListResponse": {
         "type": "object",
         "required": [
@@ -54976,7 +55822,7 @@
       },
       "AdminUserResourceCreationMetrics": {
         "type": "object",
-        "description": "Resources the user created per bucket, stacked by type\n(GET /api/v1/admin/users/{id}/resource-creation-metrics). Every bucket in\nthe range is present with an explicit 0 for every type.\n",
+        "description": "Resources the user created per bucket, stacked by type. Every bucket in the\nrange is present with an explicit 0 for every type. The instance-wide\noperation counts every team; the organization one only that organization's\nteams, without private workspaces.\n",
         "required": [
           "from",
           "to",
@@ -55126,7 +55972,7 @@
       },
       "AdminUserAccessMetrics": {
         "type": "object",
-        "description": "Resource accesses by the user per bucket and source, across every team\n(GET /api/v1/admin/users/{id}/resource-access-metrics). Every bucket in the\nrange is present with an explicit 0 for each source that appears.\n",
+        "description": "Resource accesses by the user per bucket and source. Every bucket in the\nrange is present with an explicit 0 for each source that appears. The\ninstance-wide operation counts every team; the organization one only that\norganization's teams, without private workspaces.\n",
         "required": [
           "from",
           "to",

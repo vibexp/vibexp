@@ -84,7 +84,7 @@ func (a *adminStrictServer) GetAdminProjectResourceAccessMetrics(
 		To:                 metrics.To,
 		Granularity:        admingen.AdminProjectAccessMetricsGranularity(metrics.Granularity),
 		AccessBySource:     toGenAdminSourcePoints(metrics.AccessBySource),
-		EarliestRetainedAt: a.accessEventsEarliestRetainedAt(),
+		EarliestRetainedAt: a.s.accessEventsEarliestRetainedAt(),
 	}), nil
 }
 
@@ -115,7 +115,7 @@ func (a *adminStrictServer) GetAdminProjectTopAccessedResources(
 		From:               top.From,
 		To:                 top.To,
 		Items:              items,
-		EarliestRetainedAt: a.accessEventsEarliestRetainedAt(),
+		EarliestRetainedAt: a.s.accessEventsEarliestRetainedAt(),
 	}), nil
 }
 

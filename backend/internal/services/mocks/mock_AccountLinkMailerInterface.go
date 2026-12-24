@@ -70,6 +70,64 @@ func (_c *MockAccountLinkMailerInterface_CheckResetEmail_Call) RunAndReturn(run 
 	return _c
 }
 
+// EmailMemberLink provides a mock function with given fields: ctx, userID, purpose
+func (_m *MockAccountLinkMailerInterface) EmailMemberLink(ctx context.Context, userID string, purpose string) (time.Time, error) {
+	ret := _m.Called(ctx, userID, purpose)
+
+	if len(ret) == 0 {
+		panic("no return value specified for EmailMemberLink")
+	}
+
+	var r0 time.Time
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (time.Time, error)); ok {
+		return rf(ctx, userID, purpose)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) time.Time); ok {
+		r0 = rf(ctx, userID, purpose)
+	} else {
+		r0 = ret.Get(0).(time.Time)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, userID, purpose)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAccountLinkMailerInterface_EmailMemberLink_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EmailMemberLink'
+type MockAccountLinkMailerInterface_EmailMemberLink_Call struct {
+	*mock.Call
+}
+
+// EmailMemberLink is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - purpose string
+func (_e *MockAccountLinkMailerInterface_Expecter) EmailMemberLink(ctx interface{}, userID interface{}, purpose interface{}) *MockAccountLinkMailerInterface_EmailMemberLink_Call {
+	return &MockAccountLinkMailerInterface_EmailMemberLink_Call{Call: _e.mock.On("EmailMemberLink", ctx, userID, purpose)}
+}
+
+func (_c *MockAccountLinkMailerInterface_EmailMemberLink_Call) Run(run func(ctx context.Context, userID string, purpose string)) *MockAccountLinkMailerInterface_EmailMemberLink_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockAccountLinkMailerInterface_EmailMemberLink_Call) Return(_a0 time.Time, _a1 error) *MockAccountLinkMailerInterface_EmailMemberLink_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAccountLinkMailerInterface_EmailMemberLink_Call) RunAndReturn(run func(context.Context, string, string) (time.Time, error)) *MockAccountLinkMailerInterface_EmailMemberLink_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // EmailResetLink provides a mock function with given fields: ctx, userID, createdBy
 func (_m *MockAccountLinkMailerInterface) EmailResetLink(ctx context.Context, userID string, createdBy string) (time.Time, error) {
 	ret := _m.Called(ctx, userID, createdBy)

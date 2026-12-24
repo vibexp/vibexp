@@ -1523,6 +1523,14 @@ func ProvideOrganizationMemberService(
 	return services.NewOrganizationMemberService(organizations, teams, authorizer, recorder, logger)
 }
 
+// ProvideOrganizationMemberAccountService creates the service behind what
+// organization administrators see of a member and do for their sign-in (#1772)
+func ProvideOrganizationMemberAccountService(
+	deps services.OrganizationMemberAccountDeps,
+) services.OrganizationMemberAccountServiceInterface {
+	return services.NewOrganizationMemberAccountService(deps)
+}
+
 // ProvideTeamOverridePolicyService creates the service behind an organization's
 // team override policy (#1753).
 func ProvideTeamOverridePolicyService(

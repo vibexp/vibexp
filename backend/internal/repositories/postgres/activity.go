@@ -591,6 +591,8 @@ func buildActivityListConditions(filters repositories.ActivityFilters) squirrel.
 	if filters.UserID != nil {
 		conditions = append(conditions, squirrel.Eq{"user_id": *filters.UserID})
 	}
+	// Includes private workspace activity: for a user's own activity only, never
+	// for a view organization administrators can open.
 	if filters.OrganizationID != nil {
 		conditions = append(conditions, squirrel.Eq{auditOrganizationColumn: *filters.OrganizationID})
 	}

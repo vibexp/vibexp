@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,8 +58,11 @@ func TestMigration019_PerUserSeriesUsesTheIndex(t *testing.T) {
 		query string
 		args  []any
 	}{
-		"access by source": {fmt.Sprintf(adminUserAccessBySourceQueryFmt, adminTruncUnit("day")),
+		"access by source": {fmt.Sprintf(adminUserAccessBySourceQueryFmt, adminTruncUnit("day"), ""),
 			[]any{f.user, from, to}},
+		"access by source in an organization": {
+			fmt.Sprintf(adminUserAccessBySourceQueryFmt, adminTruncUnit("day"), fmt.Sprintf(organizationTeamPredicateFmt, 4)),
+			[]any{f.user, from, to, uuid.NewString()}},
 		"top accessed": {adminUserTopAccessedQuery, []any{f.user, from, to, 10}},
 	} {
 		t.Run(name, func(t *testing.T) {

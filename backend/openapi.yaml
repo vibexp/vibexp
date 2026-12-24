@@ -791,6 +791,16 @@ components:
       $ref: "./schemas/organizations.yaml#/CurrentUserOrganization"
     OrganizationMember:
       $ref: "./schemas/organizations.yaml#/OrganizationMember"
+    OrganizationMemberProfile:
+      $ref: "./schemas/organizations.yaml#/OrganizationMemberProfile"
+    OrganizationMemberTeam:
+      $ref: "./schemas/organizations.yaml#/OrganizationMemberTeam"
+    OrganizationMemberInsights:
+      $ref: "./schemas/organizations.yaml#/OrganizationMemberInsights"
+    OrganizationMemberTeamResourceCounts:
+      $ref: "./schemas/organizations.yaml#/OrganizationMemberTeamResourceCounts"
+    OrganizationMemberLink:
+      $ref: "./schemas/organizations.yaml#/OrganizationMemberLink"
     OrganizationMemberListResponse:
       $ref: "./schemas/organizations.yaml#/OrganizationMemberListResponse"
     OrganizationMemberStatus:
@@ -1658,6 +1668,16 @@ paths:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members"
   /api/v1/organizations/{organization_id}/members/{user_id}:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id"
+  /api/v1/organizations/{organization_id}/members/{user_id}/insights:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id-insights"
+  /api/v1/organizations/{organization_id}/members/{user_id}/resource-creation-metrics:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id-resource-creation-metrics"
+  /api/v1/organizations/{organization_id}/members/{user_id}/resource-access-metrics:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id-resource-access-metrics"
+  /api/v1/organizations/{organization_id}/members/{user_id}/setup-link:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id-setup-link"
+  /api/v1/organizations/{organization_id}/members/{user_id}/reset-link:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id-reset-link"
   /api/v1/organizations/{organization_id}/members/{user_id}/restore:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id-restore"
   /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace:

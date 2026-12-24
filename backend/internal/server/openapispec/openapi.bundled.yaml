@@ -9438,6 +9438,70 @@ paths:
       tags:
         - Organizations
   /api/v1/organizations/{organization_id}/members/{user_id}:
+    get:
+      summary: Get a member
+      description: |
+        Requires `org.member.role.update`. Returns the member's directory entry, the
+        organization's teams they are in, and whether their account still has to be
+        set up. Their private workspace and their other organizations are left out.
+      operationId: getOrganizationMember
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: user_id
+          in: path
+          required: true
+          description: User ID of the member
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The member
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMemberProfile'
+        '400':
+          description: Invalid id
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage members
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or the user is not a current member
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
     patch:
       summary: Change a member's organization role
       description: |
@@ -9590,6 +9654,428 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/members/{user_id}/insights:
+    get:
+      summary: Get a member's resource counts
+      description: |
+        Requires `org.member.role.update`. Returns how many resources of each type
+        the member created, in total and per team. Counts only what is in the organization's teams: nothing from another
+        organization, and nothing from a private workspace.
+      operationId: getOrganizationMemberInsights
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: user_id
+          in: path
+          required: true
+          description: User ID of the member
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Resource counts per type, in total and per team
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMemberInsights'
+        '400':
+          description: Invalid id
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage members
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or the user is not a current member
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/members/{user_id}/resource-creation-metrics:
+    get:
+      summary: Get a member's resource creation over time
+      description: |
+        Requires `org.member.role.update`. Returns how many resources of each type
+        the member created per bucket, by default over the last 30 days. Every
+        bucket is present with an explicit 0 for every type. Counts only what is in the organization's teams: nothing from another
+        organization, and nothing from a private workspace.
+      operationId: getOrganizationMemberResourceCreationMetrics
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: user_id
+          in: path
+          required: true
+          description: User ID of the member
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          description: Inclusive start of the range. Defaults to 30 days before `to`.
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Exclusive end of the range. Defaults to now.
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: granularity
+          in: query
+          description: Bucket size.
+          required: false
+          schema:
+            type: string
+            enum:
+              - day
+              - week
+              - month
+            default: day
+      responses:
+        '200':
+          description: Bucketed creation counts per type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserResourceCreationMetrics'
+        '400':
+          description: Invalid id, range or granularity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage members
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or the user is not a current member
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/members/{user_id}/resource-access-metrics:
+    get:
+      summary: Get a member's resource accesses by source
+      description: |
+        Requires `org.member.role.update`. Returns how often the member opened
+        resources per bucket and source (web, cli, mcp, api), by default over the
+        last 30 days. Counts only what is in the organization's teams: nothing from another
+        organization, and nothing from a private workspace.
+
+        Access events are deleted after a retention time; buckets before
+        `earliest_retained_at` read as zeros.
+      operationId: getOrganizationMemberResourceAccessMetrics
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: user_id
+          in: path
+          required: true
+          description: User ID of the member
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          description: Inclusive start of the range. Defaults to 30 days before `to`.
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Exclusive end of the range. Defaults to now.
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: granularity
+          in: query
+          description: Bucket size.
+          required: false
+          schema:
+            type: string
+            enum:
+              - day
+              - week
+              - month
+            default: day
+      responses:
+        '200':
+          description: Bucketed access counts per source
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserAccessMetrics'
+        '400':
+          description: Invalid id, range or granularity
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage members
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or the user is not a current member
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/members/{user_id}/setup-link:
+    post:
+      summary: Email a member a setup link
+      description: |
+        Requires `org.member.role.update`; only an owner may do it for an owner.
+        Emails the member a one-time link to set up their account, through
+        the instance's email provider. The link is never returned: it opens the
+        member's account, which may belong to other organizations too.
+
+        Answers 409 when password sign-in is off (code `password_login_disabled`),
+        when the instance has no email provider (`email_unavailable`), and when
+        this link cannot be sent for the account (`RESOURCE_CONFLICT`), for example
+        because the account can already sign in. The answer does not say
+        which reason applies. Answers 429 (`RATE_LIMIT_EXCEEDED`) when a link of
+        this kind was emailed to the account in the last 5 minutes, whoever asked
+        for it, and has not been used.
+      operationId: emailOrganizationMemberSetupLink
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: user_id
+          in: path
+          required: true
+          description: User ID of the member
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The link was emailed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMemberLink'
+        '400':
+          description: Invalid id, or the member is the caller
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage members, or is not an owner and the member is one
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or the user is not a current member
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: No link can be sent; see the description
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: A link was emailed to the account a few minutes ago
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error, or the email could not be sent
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/members/{user_id}/reset-link:
+    post:
+      summary: Email a member a password reset link
+      description: |
+        Requires `org.member.role.update`; only an owner may do it for an owner.
+        Emails the member a one-time link to choose a new password, through
+        the instance's email provider. The link is never returned: it opens the
+        member's account, which may belong to other organizations too.
+
+        Answers 409 when password sign-in is off (code `password_login_disabled`),
+        when the instance has no email provider (`email_unavailable`), and when
+        this link cannot be sent for the account (`RESOURCE_CONFLICT`), for example
+        because the account still has to be set up. The answer does not say
+        which reason applies. Answers 429 (`RATE_LIMIT_EXCEEDED`) when a link of
+        this kind was emailed to the account in the last 5 minutes, whoever asked
+        for it, and has not been used.
+      operationId: emailOrganizationMemberResetLink
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: user_id
+          in: path
+          required: true
+          description: User ID of the member
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The link was emailed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMemberLink'
+        '400':
+          description: Invalid id, or the member is the caller
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage members, or is not an owner and the member is one
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or the user is not a current member
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: No link can be sent; see the description
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: A link was emailed to the account a few minutes ago
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error, or the email could not be sent
           content:
             application/problem+json:
               schema:
@@ -15309,7 +15795,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     get:
       summary: List instance users
+      deprecated: true
       description: |
+        **Deprecated**: use `listOrganizationMembers`
+        (`GET /api/v1/organizations/{organization_id}/members`).
+        This operation will be removed in a later release.
+
         Returns a paginated, instance-wide listing of users with each user's team
         and project counts, per-type authored-resource counts and the time of their
         most recent resource. Supports case-insensitive search, typed filters, and allowlisted
@@ -15779,7 +16270,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
     get:
       summary: Get an instance user
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationMember`
+        (`GET /api/v1/organizations/{organization_id}/members/{user_id}`).
+        This operation will be removed in a later release.
+
         Returns one user with their team memberships (team name + the user's role
         in each team). Instance-admin only; non-admin and unauthenticated requests
         receive 404, as does an unknown user id.
@@ -17461,7 +17957,12 @@ paths:
   /api/v1/admin/users/{id}/insights:
     get:
       summary: Get a user's resource counts
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationMemberInsights`
+        (`GET /api/v1/organizations/{organization_id}/members/{user_id}/insights`).
+        This operation will be removed in a later release.
+
         Returns how many resources of each of the nine counted types (prompts,
         memories, artifacts, blueprints, agents, feeds, feed items, comments,
         attachments) the user authored: instance-wide totals, per team, and per
@@ -17512,7 +18013,12 @@ paths:
   /api/v1/admin/users/{id}/resource-creation-metrics:
     get:
       summary: Get a user's resource creation series
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationMemberResourceCreationMetrics`
+        (`GET /api/v1/organizations/{organization_id}/members/{user_id}/resource-creation-metrics`).
+        This operation will be removed in a later release.
+
         Returns how many resources of each type the user created per bucket over a
         time range. Omitting the parameters yields the last 30 days at `day`
         granularity, and the range rules match getAdminDashboardTimeseries. Every
@@ -17589,7 +18095,11 @@ paths:
   /api/v1/admin/users/{id}/timeline:
     get:
       summary: Get a user's resource timeline
+      deprecated: true
       description: |
+        **Deprecated**, with no replacement: organization administrators see counts only.
+        This operation will be removed in a later release.
+
         Returns an opaque, newest-first timeline of the resources the user created
         or updated: resource type, action, team, project and the first 8 characters
         of the resource id — never a title, slug or content. Cursor-paginated: pass
@@ -17668,7 +18178,12 @@ paths:
   /api/v1/admin/users/{id}/resource-access-metrics:
     get:
       summary: Get a user's resource access series by source
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationMemberResourceAccessMetrics`
+        (`GET /api/v1/organizations/{organization_id}/members/{user_id}/resource-access-metrics`).
+        This operation will be removed in a later release.
+
         Returns how many times the user accessed (opened) resources per bucket and
         per access source (web, cli, mcp, api), across every team. Omitting the
         parameters yields the last 30 days at `day` granularity, and the range
@@ -17749,7 +18264,11 @@ paths:
   /api/v1/admin/users/{id}/top-accessed-resources:
     get:
       summary: Get the resources a user accessed most
+      deprecated: true
       description: |
+        **Deprecated**, with no replacement: organization administrators see counts only.
+        This operation will be removed in a later release.
+
         Returns the resources the user accessed most often in a time range, across
         every team, ranked by access count (ties broken by resource id). Rows are
         OPAQUE: resource type, team, project and the first 8 characters of the
@@ -34197,6 +34716,98 @@ components:
           description: |
             When the removed member's private workspace is deleted, and can no
             longer be restored or transferred. Set only in the list of removed members.
+    OrganizationMemberProfile:
+      type: object
+      description: What an organization's administrators see of one member.
+      required:
+        - member
+        - teams
+        - needs_setup
+      properties:
+        member:
+          $ref: '#/components/schemas/OrganizationMember'
+        teams:
+          type: array
+          description: The organization's teams the member is in, by name. Private workspaces are left out.
+          items:
+            $ref: '#/components/schemas/OrganizationMemberTeam'
+        needs_setup:
+          type: boolean
+          description: Whether the member has no way to sign in yet and needs a setup link
+    OrganizationMemberTeam:
+      type: object
+      description: A team of the organization the member is in.
+      required:
+        - id
+        - name
+        - role
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Platform
+        role:
+          type: string
+          enum:
+            - owner
+            - admin
+            - member
+          description: The member's role in the team
+    OrganizationMemberInsights:
+      type: object
+      description: |
+        How many resources of each type a member created in the organization's
+        teams. The per-team counts add up to `totals`. Private workspaces are left
+        out.
+      required:
+        - user_id
+        - totals
+        - teams
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        totals:
+          $ref: '#/components/schemas/AdminResourceCounts'
+        teams:
+          type: array
+          description: The teams the member created resources in, by name.
+          items:
+            $ref: '#/components/schemas/OrganizationMemberTeamResourceCounts'
+    OrganizationMemberTeamResourceCounts:
+      type: object
+      description: How many resources the member created in one team.
+      required:
+        - team_id
+        - team_name
+        - is_member
+        - counts
+      properties:
+        team_id:
+          type: string
+          format: uuid
+        team_name:
+          type: string
+          example: Platform
+        is_member:
+          type: boolean
+          description: |
+            Whether the member is still in the team. What they created there stays
+            in the team after they leave it, and is still counted.
+        counts:
+          $ref: '#/components/schemas/AdminResourceCounts'
+    OrganizationMemberLink:
+      type: object
+      description: A setup or password reset link that was emailed to a member.
+      required:
+        - expires_at
+      properties:
+        expires_at:
+          type: string
+          format: date-time
+          description: When the link stops working
     OrganizationMemberListResponse:
       type: object
       required:
@@ -39097,9 +39708,10 @@ components:
     AdminUserResourceCreationMetrics:
       type: object
       description: |
-        Resources the user created per bucket, stacked by type
-        (GET /api/v1/admin/users/{id}/resource-creation-metrics). Every bucket in
-        the range is present with an explicit 0 for every type.
+        Resources the user created per bucket, stacked by type. Every bucket in the
+        range is present with an explicit 0 for every type. The instance-wide
+        operation counts every team; the organization one only that organization's
+        teams, without private workspaces.
       required:
         - from
         - to
@@ -39224,9 +39836,10 @@ components:
     AdminUserAccessMetrics:
       type: object
       description: |
-        Resource accesses by the user per bucket and source, across every team
-        (GET /api/v1/admin/users/{id}/resource-access-metrics). Every bucket in the
-        range is present with an explicit 0 for each source that appears.
+        Resource accesses by the user per bucket and source. Every bucket in the
+        range is present with an explicit 0 for each source that appears. The
+        instance-wide operation counts every team; the organization one only that
+        organization's teams, without private workspaces.
       required:
         - from
         - to

@@ -251,6 +251,12 @@ func ProvideBackofficeRepository(db *database.DB) repositories.BackofficeReposit
 	return postgres.NewBackofficeRepository(db)
 }
 
+// ProvideOrganizationMemberInsightsRepository creates a new
+// OrganizationMemberInsightsRepository
+func ProvideOrganizationMemberInsightsRepository(db *database.DB) repositories.OrganizationMemberInsightsRepository {
+	return postgres.NewOrganizationMemberInsightsRepository(db)
+}
+
 // ProvideAdminRepository creates a new AdminRepository
 func ProvideAdminRepository(db *database.DB) repositories.AdminRepository {
 	return postgres.NewAdminRepository(db)

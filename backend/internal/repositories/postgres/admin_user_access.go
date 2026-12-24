@@ -15,11 +15,12 @@ import (
 // or body column. resource_access_events.created_at is the AWARE family.
 
 // adminUserAccessBySourceQueryFmt is adminAccessBySourceQueryFmt scoped to one
-// user. The single %[1]s is the date_trunc unit from adminTruncUnit's allowlist.
+// user. %[1]s is the date_trunc unit from adminTruncUnit's allowlist. %[2]s
+// narrows the teams: empty for the instance-wide series.
 const adminUserAccessBySourceQueryFmt = `
 SELECT date_trunc('%[1]s', created_at AT TIME ZONE 'UTC') AS bucket, source, COUNT(*) AS count
 FROM resource_access_events
-WHERE user_id = $1 AND created_at >= $2 AND created_at < $3
+WHERE user_id = $1 AND created_at >= $2 AND created_at < $3%[2]s
 GROUP BY bucket, source
 ORDER BY bucket, source
 `
@@ -29,7 +30,7 @@ ORDER BY bucket, source
 func (r *AdminRepository) GetUserAccessBySourceSeries(
 	ctx context.Context, userID string, from, to time.Time, granularity string,
 ) ([]models.AdminSourcePoint, error) {
-	query := fmt.Sprintf(adminUserAccessBySourceQueryFmt, adminTruncUnit(granularity))
+	query := fmt.Sprintf(adminUserAccessBySourceQueryFmt, adminTruncUnit(granularity), "")
 	return queryAdminRows(ctx, r.db, "user access-by-source series", scanAdminSourcePoint,
 		query, userID, from, to)
 }

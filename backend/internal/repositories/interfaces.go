@@ -1620,6 +1620,8 @@ type ActivityFilters struct {
 	UserID *string
 	// OrganizationID matches the organization stored on the activity. Activity
 	// without one never matches.
+	// It INCLUDES activity in members' private workspaces, so it may only narrow a
+	// user's own activity: never feed a view for organization administrators.
 	OrganizationID *string
 	ActivityType   *string
 	EntityType     *string
@@ -1630,6 +1632,30 @@ type ActivityFilters struct {
 	DateTo         *string
 	Limit          int
 	Offset         int
+}
+
+// OrganizationMemberInsightsRepository reads what an organization's
+// administrators see of a member (#1772). It counts only the organization's
+// teams, never a private workspace. It does not check the membership.
+type OrganizationMemberInsightsRepository interface {
+	// ListTeams returns the organization's teams the user is in, by name.
+	ListTeams(ctx context.Context, organizationID, userID string) ([]models.OrganizationMemberTeam, error)
+	// IsPendingSetup reports whether the account has no way to sign in yet, or
+	// ErrUserNotFound.
+	IsPendingSetup(ctx context.Context, userID string) (bool, error)
+	// GetResourceCounts returns SPARSE (type, team, project) counts of the
+	// resources the user authored in the organization; the caller pivots them.
+	GetResourceCounts(ctx context.Context, organizationID, userID string) ([]models.AdminUserResourceCountRow, error)
+	// GetCreationSeries returns SPARSE (type, bucket, count) rows of the
+	// resources the user created in the organization in [from, to).
+	GetCreationSeries(
+		ctx context.Context, organizationID, userID string, from, to time.Time, granularity string,
+	) ([]models.AdminGrowthCount, error)
+	// GetAccessBySourceSeries returns SPARSE (bucket, source, count) rows of the
+	// user's resource accesses in the organization in [from, to).
+	GetAccessBySourceSeries(
+		ctx context.Context, organizationID, userID string, from, to time.Time, granularity string,
+	) ([]models.AdminSourcePoint, error)
 }
 
 // AgentRepository defines the interface for agent data access operations
@@ -2995,7 +3021,8 @@ type AccountTokenRepository interface {
 	// stored and the rest are refused. The age is measured on the database's
 	// clock.
 	//
-	// A reset link with no CreatedBy (the owner's own forgot-password request)
+	// A link with no CreatedBy (a forgot-password request, or one an organization
+	// administrator asked for, #1772)
 	// for a user whose password an administrator disabled is refused with
 	// ErrUserCredentialDisabled, under the same lock: completing it would lift
 	// the administrator's mark.
