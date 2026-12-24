@@ -522,10 +522,11 @@ type AgentServiceInterface interface {
 	GetAgentStats(ctx context.Context, userID, teamID string) (*models.AgentStatsResponse, error)
 	StartExecution(ctx context.Context, userID, teamID, agentID string, req *models.CreateAgentExecutionRequest,
 	) (*models.AgentExecution, error)
-	CompleteExecution(ctx context.Context, userID, executionID string, req *models.UpdateAgentExecutionRequest,
+	CompleteExecution(
+		ctx context.Context, userID, teamID, executionID string, req *models.UpdateAgentExecutionRequest,
 	) (*models.AgentExecution, error)
-	GetExecution(ctx context.Context, userID, executionID string) (*models.AgentExecution, error)
-	ListExecutions(ctx context.Context, userID string, filters AgentExecutionFilters,
+	GetExecution(ctx context.Context, userID, teamID, executionID string) (*models.AgentExecution, error)
+	ListExecutions(ctx context.Context, userID, teamID string, filters AgentExecutionFilters,
 	) ([]models.AgentExecution, int, error)
 }
 

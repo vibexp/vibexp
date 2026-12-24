@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/repositories/mocks"
 )
 
@@ -134,7 +135,7 @@ func TestAgentInvocationService_InvokeAgent_Success(t *testing.T) {
 		Duration: intPtr(100),
 	}
 
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
 	a2aClient.On("SupportsStreaming", agent).Return(false)
 	executionRepo.On("Create", mock.Anything, mock.MatchedBy(func(exec *models.AgentExecution) bool {
 		return exec.AgentID == "agent-1" && exec.Status == "running"
@@ -153,13 +154,12 @@ func TestAgentInvocationService_InvokeAgent_Success(t *testing.T) {
 
 	agentRepo.On("UpdateExecutionStats", mock.Anything, "agent-1", true, 100).Return(nil)
 
-	result, err := service.InvokeAgent(context.Background(), "user-1", "agent-1", input, nil)
+	result, err := service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", input, nil)
 
 	require.NoError(t, err)
 	assert.NotNil(t, result)
 	assert.Equal(t, "success", result.Status)
 	assert.Equal(t, "agent-1", result.AgentID)
-	assert.Equal(t, agent.TeamID, result.TeamID)
 
 	agentRepo.AssertExpectations(t)
 	executionRepo.AssertExpectations(t)
@@ -176,9 +176,9 @@ func TestAgentInvocationService_InvokeAgent_AgentNotFound(t *testing.T) {
 
 	service := NewAgentInvocationService(agentRepo, executionRepo, eventRepo, a2aClient, streamProcessor, logger)
 
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(nil, fmt.Errorf("agent not found"))
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(nil, fmt.Errorf("agent not found"))
 
-	result, err := service.InvokeAgent(context.Background(), "user-1", "agent-1", map[string]interface{}{}, nil)
+	result, err := service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", map[string]interface{}{}, nil)
 
 	require.Error(t, err)
 	assert.Nil(t, result)
@@ -205,9 +205,9 @@ func TestAgentInvocationService_InvokeAgent_AgentNotActive(t *testing.T) {
 		Status: "paused",
 	}
 
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
 
-	result, err := service.InvokeAgent(context.Background(), "user-1", "agent-1", map[string]interface{}{}, nil)
+	result, err := service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", map[string]interface{}{}, nil)
 
 	require.Error(t, err)
 	assert.Nil(t, result)
@@ -234,11 +234,11 @@ func TestAgentInvocationService_InvokeAgent_CreateExecutionFails(t *testing.T) {
 		Status: "active",
 	}
 
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
 	a2aClient.On("SupportsStreaming", agent).Return(false)
 	executionRepo.On("Create", mock.Anything, mock.Anything).Return(fmt.Errorf("database error"))
 
-	result, err := service.InvokeAgent(context.Background(), "user-1", "agent-1", map[string]interface{}{}, nil)
+	result, err := service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", map[string]interface{}{}, nil)
 
 	require.Error(t, err)
 	assert.Nil(t, result)
@@ -270,7 +270,7 @@ func TestAgentInvocationService_InvokeAgent_InvocationError(t *testing.T) {
 		},
 	}
 
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
 	a2aClient.On("SupportsStreaming", agent).Return(false)
 	executionRepo.On("Create", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
 		exec := args.Get(1).(*models.AgentExecution)
@@ -288,7 +288,7 @@ func TestAgentInvocationService_InvokeAgent_InvocationError(t *testing.T) {
 
 	agentRepo.On("UpdateExecutionStats", mock.Anything, "agent-1", false, mock.Anything).Return(nil)
 
-	result, err := service.InvokeAgent(context.Background(), "user-1", "agent-1", map[string]interface{}{}, nil)
+	result, err := service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", map[string]interface{}{}, nil)
 
 	require.NoError(t, err) // Error is stored in execution, not returned
 	assert.NotNil(t, result)
@@ -321,7 +321,7 @@ func TestAgentInvocationService_InvokeAgent_UpdateExecutionFails(t *testing.T) {
 		Duration: intPtr(100),
 	}
 
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
 	a2aClient.On("SupportsStreaming", agent).Return(false)
 	executionRepo.On("Create", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
 		exec := args.Get(1).(*models.AgentExecution)
@@ -334,7 +334,7 @@ func TestAgentInvocationService_InvokeAgent_UpdateExecutionFails(t *testing.T) {
 
 	executionRepo.On("Update", mock.Anything, mock.Anything).Return(fmt.Errorf("database error"))
 
-	result, err := service.InvokeAgent(context.Background(), "user-1", "agent-1", map[string]interface{}{}, nil)
+	result, err := service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", map[string]interface{}{}, nil)
 
 	require.Error(t, err)
 	assert.Nil(t, result)
@@ -367,7 +367,7 @@ func TestAgentInvocationService_InvokeAgent_StatsUpdateFails(t *testing.T) {
 		Duration: intPtr(100),
 	}
 
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
 	a2aClient.On("SupportsStreaming", agent).Return(false)
 	executionRepo.On("Create", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
 		exec := args.Get(1).(*models.AgentExecution)
@@ -382,7 +382,7 @@ func TestAgentInvocationService_InvokeAgent_StatsUpdateFails(t *testing.T) {
 
 	agentRepo.On("UpdateExecutionStats", mock.Anything, "agent-1", true, 100).Return(fmt.Errorf("stats update failed"))
 
-	result, err := service.InvokeAgent(context.Background(), "user-1", "agent-1", map[string]interface{}{}, nil)
+	result, err := service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", map[string]interface{}{}, nil)
 
 	require.NoError(t, err) // Should not fail
 	assert.NotNil(t, result)
@@ -422,7 +422,7 @@ func TestAgentInvocationService_InvokeAgent_Streaming(t *testing.T) {
 		"text": "Hello",
 	}
 
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
 	a2aClient.On("SupportsStreaming", agent).Return(true)
 
 	executionRepo.On("Create", mock.Anything, mock.MatchedBy(func(exec *models.AgentExecution) bool {
@@ -461,7 +461,7 @@ func TestAgentInvocationService_InvokeAgent_Streaming(t *testing.T) {
 			}
 		}).Return(nil)
 
-	result, err := service.InvokeAgent(context.Background(), "user-1", "agent-1", input, nil)
+	result, err := service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", input, nil)
 
 	require.NoError(t, err)
 	assert.NotNil(t, result)
@@ -505,7 +505,7 @@ func TestAgentInvocationService_InvokeAgent_StreamingError(t *testing.T) {
 		},
 	}
 
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
 	a2aClient.On("SupportsStreaming", agent).Return(true)
 
 	executionRepo.On("Create", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
@@ -532,7 +532,7 @@ func TestAgentInvocationService_InvokeAgent_StreamingError(t *testing.T) {
 			}
 		}).Return(nil)
 
-	result, err := service.InvokeAgent(context.Background(), "user-1", "agent-1", map[string]interface{}{}, nil)
+	result, err := service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", map[string]interface{}{}, nil)
 
 	require.NoError(t, err) // Main invoke should succeed (async)
 	assert.NotNil(t, result)
@@ -568,7 +568,7 @@ func TestAgentInvocationService_InvokeAgent_ChannelClosing(t *testing.T) {
 		},
 	}
 
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
 	a2aClient.On("SupportsStreaming", agent).Return(true)
 
 	executionRepo.On("Create", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
@@ -600,7 +600,7 @@ func TestAgentInvocationService_InvokeAgent_ChannelClosing(t *testing.T) {
 			channelClosed <- true
 		}).Return(nil)
 
-	_, err := service.InvokeAgent(context.Background(), "user-1", "agent-1", map[string]interface{}{}, nil)
+	_, err := service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", map[string]interface{}{}, nil)
 	require.NoError(t, err)
 
 	// Wait for channel to be closed and processed
@@ -609,5 +609,50 @@ func TestAgentInvocationService_InvokeAgent_ChannelClosing(t *testing.T) {
 		// Success - channel was closed properly
 	case <-time.After(500 * time.Millisecond):
 		t.Fatal("Channel was not closed within timeout")
+	}
+}
+
+// An agent the caller may not run is refused before anything happens: the
+// strict mocks fail on any execution row, request or stats update.
+func TestAgentInvocationService_InvokeAgent_RefusedBeforeAnySideEffect(t *testing.T) {
+	tests := []struct {
+		name           string
+		agent          *models.Agent
+		agentErr       error
+		conversationID *string
+		want           error
+	}{
+		{name: "agent of another team", agentErr: repositories.ErrAgentNotFound, want: repositories.ErrAgentNotFound},
+		{
+			name:  "agent created by another member",
+			agent: &models.Agent{ID: "agent-1", UserID: "user-2", TeamID: "team-1", Status: "active"},
+			want:  repositories.ErrAgentNotFound,
+		},
+		{
+			name:           "unknown conversation",
+			agent:          &models.Agent{ID: "agent-1", UserID: "user-1", TeamID: "team-1", Status: "active"},
+			conversationID: strPtr("conv-1"),
+			want:           repositories.ErrConversationNotFound,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			agentRepo := mocks.NewMockAgentRepository(t)
+			execRepo := mocks.NewMockAgentExecutionRepository(t)
+			client := &MockA2AHTTPClient{}
+			agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(tt.agent, tt.agentErr)
+			if tt.conversationID != nil {
+				execRepo.On("GetFirstExecutionInConversation", mock.Anything, "user-1", "agent-1", "conv-1").
+					Return(nil, repositories.ErrConversationNotFound)
+			}
+			service := NewAgentInvocationService(agentRepo, execRepo, nil, client, nil, slog.New(slog.DiscardHandler))
+
+			result, err := service.InvokeAgent(
+				context.Background(), "user-1", "team-1", "agent-1", map[string]interface{}{}, tt.conversationID)
+
+			assert.Nil(t, result)
+			assert.ErrorIs(t, err, tt.want)
+			assert.Empty(t, client.Calls)
+		})
 	}
 }

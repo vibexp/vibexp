@@ -70,14 +70,15 @@ func TestAgentExecutionRepository_Integration_ConversationsFlow(t *testing.T) {
 	t0, t1, t2 := base, base.Add(time.Minute), base.Add(2*time.Minute)
 	t3 := base.Add(3 * time.Minute)
 
-	// conv-1: three messages on agent A; conv-2: one later message on agent B.
+	// conv-1: three messages and conv-2: one later message, on agent A. conv-3: agent B.
 	seedConversationExecution(t, userID, agentA, "conv-1", "one", t0)
 	seedConversationExecution(t, userID, agentA, "conv-1", "two", t1)
 	seedConversationExecution(t, userID, agentA, "conv-1", "three", t2)
-	seedConversationExecution(t, userID, agentB, "conv-2", "solo", t3)
+	seedConversationExecution(t, userID, agentA, "conv-2", "solo", t3)
+	seedConversationExecution(t, userID, agentB, "conv-3", "other agent", t3)
 
 	t.Run("GetByConversationID returns chronological order", func(t *testing.T) {
-		executions, hasMore, total, err := repo.GetByConversationID(ctx, userID, "conv-1", 10, nil)
+		executions, hasMore, total, err := repo.GetByConversationID(ctx, userID, teamID, "conv-1", 10, nil)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"one", "two", "three"}, conversationInputTexts(executions))
 		assert.False(t, hasMore)
@@ -85,7 +86,7 @@ func TestAgentExecutionRepository_Integration_ConversationsFlow(t *testing.T) {
 	})
 
 	t.Run("GetByConversationID limit keeps the newest page and reports hasMore", func(t *testing.T) {
-		executions, hasMore, total, err := repo.GetByConversationID(ctx, userID, "conv-1", 2, nil)
+		executions, hasMore, total, err := repo.GetByConversationID(ctx, userID, teamID, "conv-1", 2, nil)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"two", "three"}, conversationInputTexts(executions),
 			"the newest executions win the page, returned oldest-first")
@@ -94,7 +95,7 @@ func TestAgentExecutionRepository_Integration_ConversationsFlow(t *testing.T) {
 	})
 
 	t.Run("GetByConversationID before cursor pages backwards", func(t *testing.T) {
-		executions, hasMore, total, err := repo.GetByConversationID(ctx, userID, "conv-1", 10, &t2)
+		executions, hasMore, total, err := repo.GetByConversationID(ctx, userID, teamID, "conv-1", 10, &t2)
 		require.NoError(t, err)
 		assert.Equal(t, []string{"one", "two"}, conversationInputTexts(executions))
 		assert.False(t, hasMore)
@@ -102,25 +103,25 @@ func TestAgentExecutionRepository_Integration_ConversationsFlow(t *testing.T) {
 	})
 
 	t.Run("GetFirstExecutionInConversation returns the earliest message", func(t *testing.T) {
-		first, err := repo.GetFirstExecutionInConversation(ctx, userID, "conv-1")
+		first, err := repo.GetFirstExecutionInConversation(ctx, userID, agentA, "conv-1")
 		require.NoError(t, err)
 		assert.Equal(t, "one", first.Input["text"])
 		require.NotNil(t, first.ConversationID)
 		assert.Equal(t, "conv-1", *first.ConversationID)
 
-		_, err = repo.GetFirstExecutionInConversation(ctx, userID, "conv-missing")
+		_, err = repo.GetFirstExecutionInConversation(ctx, userID, agentA, "conv-missing")
 		assert.ErrorIs(t, err, repositories.ErrConversationNotFound)
 	})
 
 	t.Run("ListConversations groups and orders by last activity DESC", func(t *testing.T) {
-		conversations, total, err := repo.ListConversations(ctx, userID, "", 1, 10)
+		conversations, total, err := repo.ListConversations(ctx, userID, agentA, 1, 10)
 		require.NoError(t, err)
 		assert.Equal(t, 2, total)
 		require.Len(t, conversations, 2)
 
 		// conv-2 (t3) is more recent than conv-1 (t2).
 		assert.Equal(t, "conv-2", conversations[0].ConversationID)
-		assert.Equal(t, agentB, conversations[0].AgentID)
+		assert.Equal(t, agentA, conversations[0].AgentID)
 		assert.Equal(t, 1, conversations[0].MessageCount)
 
 		conv1 := conversations[1]
@@ -135,11 +136,11 @@ func TestAgentExecutionRepository_Integration_ConversationsFlow(t *testing.T) {
 	})
 
 	t.Run("ListConversations filters by agent", func(t *testing.T) {
-		conversations, total, err := repo.ListConversations(ctx, userID, agentA, 1, 10)
+		conversations, total, err := repo.ListConversations(ctx, userID, agentB, 1, 10)
 		require.NoError(t, err)
 		assert.Equal(t, 1, total)
 		require.Len(t, conversations, 1)
-		assert.Equal(t, "conv-1", conversations[0].ConversationID)
+		assert.Equal(t, "conv-3", conversations[0].ConversationID)
 	})
 
 	t.Run("ListConversations excludes executions without a conversation", func(t *testing.T) {
@@ -148,7 +149,7 @@ func TestAgentExecutionRepository_Integration_ConversationsFlow(t *testing.T) {
 		}
 		require.NoError(t, repo.Create(ctx, loose))
 
-		conversations, total, err := repo.ListConversations(ctx, userID, "", 1, 10)
+		conversations, total, err := repo.ListConversations(ctx, userID, agentA, 1, 10)
 		require.NoError(t, err)
 		assert.Equal(t, 2, total)
 		assert.Len(t, conversations, 2)

@@ -47,7 +47,7 @@ func TestAgentInvocationTimeout_StreamingSurvivesPastSyncTimeout(t *testing.T) {
 		a2atest.Script{Streaming: true, Delay: 80 * time.Millisecond, Events: streamingLifecycle}, cfg)
 
 	exec, err := svc.InvokeAgent(
-		context.Background(), agent.UserID, agent.ID, map[string]interface{}{"text": "hi"}, nil)
+		context.Background(), agent.UserID, agent.TeamID, agent.ID, map[string]interface{}{"text": "hi"}, nil)
 	require.NoError(t, err)
 
 	// Assert the stream ran to COMPLETION (finalized success AND full artifact
@@ -58,7 +58,7 @@ func TestAgentInvocationTimeout_StreamingSurvivesPastSyncTimeout(t *testing.T) {
 	// completed was received. Status is finalized last, so waiting on it also
 	// guarantees the artifact is already persisted (no read race).
 	a2atest.Eventually(t, func() bool {
-		got, gerr := execStore.GetByID(context.Background(), agent.UserID, exec.ID)
+		got, gerr := execStore.GetByID(context.Background(), agent.UserID, agent.TeamID, exec.ID)
 		return gerr == nil && got.Status == "success" && artifactText(got) == "Hello world"
 	}, "a stream longer than default_timeout must complete, not be force-closed")
 }
@@ -80,16 +80,16 @@ func TestAgentInvocationTimeout_StreamingBoundedByStreamTimeout(t *testing.T) {
 
 	start := time.Now()
 	exec, err := svc.InvokeAgent(
-		context.Background(), agent.UserID, agent.ID, map[string]interface{}{"text": "hi"}, nil)
+		context.Background(), agent.UserID, agent.TeamID, agent.ID, map[string]interface{}{"text": "hi"}, nil)
 	require.NoError(t, err)
 
 	a2atest.Eventually(t, func() bool {
-		got, gerr := execStore.GetByID(context.Background(), agent.UserID, exec.ID)
+		got, gerr := execStore.GetByID(context.Background(), agent.UserID, agent.TeamID, exec.ID)
 		return gerr == nil && got.Status != "pending" && got.Status != "working"
 	}, "a stream exceeding stream_timeout must reach a terminal state, never wedged")
 	elapsed := time.Since(start)
 
-	got, gerr := execStore.GetByID(context.Background(), agent.UserID, exec.ID)
+	got, gerr := execStore.GetByID(context.Background(), agent.UserID, agent.TeamID, exec.ID)
 	require.NoError(t, gerr)
 	require.True(t, isTerminalStatus(got.Status), "final status %q must be terminal", got.Status)
 	// If stream_timeout did not fire, the stream would only finish near its ~1500ms

@@ -110,13 +110,13 @@ func nullIntPtr(i sql.NullInt64) *int {
 }
 
 // GetByID retrieves an agent execution by ID
-func (r *agentExecutionRepository) GetByID(ctx context.Context, userID, executionID string) (*models.AgentExecution, error) { //nolint:lll
+func (r *agentExecutionRepository) GetByID(ctx context.Context, userID, teamID, executionID string) (*models.AgentExecution, error) { //nolint:lll
 	query := `
 		SELECT id, agent_id, user_id, status, input, error, started_at, ended_at, duration,
-		       task_id, context_id, current_state, artifacts, conversation_id, version,
-		       (SELECT team_id FROM agents WHERE agents.id = agent_executions.agent_id)
+		       task_id, context_id, current_state, artifacts, conversation_id, version
 		FROM agent_executions
 		WHERE id = $1 AND user_id = $2
+		  AND agent_id IN (SELECT id FROM agents WHERE team_id = $3)
 	`
 
 	var execution models.AgentExecution
@@ -125,11 +125,10 @@ func (r *agentExecutionRepository) GetByID(ctx context.Context, userID, executio
 	var errorMsg, taskID, contextID, currentState, conversationID sql.NullString
 	var duration sql.NullInt64
 
-	err := r.db.QueryRowContext(ctx, query, executionID, userID).Scan(
+	err := r.db.QueryRowContext(ctx, query, executionID, userID, teamID).Scan(
 		&execution.ID, &execution.AgentID, &execution.UserID, &execution.Status,
 		&inputJSON, &errorMsg, &execution.StartedAt, &endedAt, &duration,
-		&taskID, &contextID, &currentState, &artifactsJSON, &conversationID, &execution.Version,
-		&execution.TeamID)
+		&taskID, &contextID, &currentState, &artifactsJSON, &conversationID, &execution.Version)
 
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -191,13 +190,15 @@ func unmarshalLoggedField(data []byte, dest any, field, logMsg, executionID stri
 
 // buildAgentExecutionListWhereClause builds the shared WHERE conditions for the
 // agent execution list query. The count and page queries consume the same
-// conditions, so they can never diverge. user_id is always constrained; the
+// conditions, so they can never diverge. The user and the team are always
+// constrained, the team through the agent: executions do not store it. The
 // remaining filters are appended only when their pointer is non-nil (no
 // empty-string checks — matching the prior hand-built query exactly).
 func buildAgentExecutionListWhereClause(
-	userID string, filters repositories.AgentExecutionFilters,
+	userID, teamID string, filters repositories.AgentExecutionFilters,
 ) squirrel.Sqlizer {
 	where := squirrel.And{squirrel.Eq{"user_id": userID}}
+	where = append(where, squirrel.Expr("agent_id IN (SELECT id FROM agents WHERE team_id = ?)", teamID))
 
 	if filters.AgentID != nil {
 		where = append(where, squirrel.Eq{"agent_id": *filters.AgentID})
@@ -217,10 +218,10 @@ func buildAgentExecutionListWhereClause(
 
 // List retrieves agent executions with filtering and pagination
 func (r *agentExecutionRepository) List(
-	ctx context.Context, userID string, filters repositories.AgentExecutionFilters,
+	ctx context.Context, userID, teamID string, filters repositories.AgentExecutionFilters,
 ) ([]models.AgentExecution, int, error) {
 	// Shared WHERE conditions guarantee the count and page queries can never diverge.
-	where := buildAgentExecutionListWhereClause(userID, filters)
+	where := buildAgentExecutionListWhereClause(userID, teamID, filters)
 
 	totalCount, err := r.countList(ctx, where)
 	if err != nil {
@@ -436,108 +437,6 @@ func (r *agentExecutionRepository) Update(ctx context.Context, execution *models
 	}
 
 	return nil
-}
-
-// GetByAgentID retrieves agent executions by agent ID
-func (r *agentExecutionRepository) GetByAgentID(
-	ctx context.Context, userID, agentID string, filters repositories.AgentExecutionFilters,
-) ([]models.AgentExecution, int, error) {
-	filters.AgentID = &agentID
-	return r.List(ctx, userID, filters)
-}
-
-// GetByTaskID finds an execution by A2A task identifier
-//
-//nolint:gocyclo,funlen,lll // Repository code with necessary complexity
-func (r *agentExecutionRepository) GetByTaskID(ctx context.Context, userID, taskID string) (*models.AgentExecution, error) {
-	query := `
-		SELECT id, agent_id, user_id, status, input, error, started_at, ended_at, duration,
-		       task_id, context_id, current_state, artifacts
-		FROM agent_executions
-		WHERE task_id = $1 AND user_id = $2
-	`
-
-	var execution models.AgentExecution
-	var inputJSON, artifactsJSON []byte
-	var endedAt sql.NullTime
-	var errorMsg sql.NullString
-	var duration sql.NullInt64
-	var taskIDVal, contextIDVal, currentStateVal sql.NullString
-
-	err := r.db.QueryRowContext(ctx, query, taskID, userID).Scan(
-		&execution.ID, &execution.AgentID, &execution.UserID, &execution.Status,
-		&inputJSON, &errorMsg, &execution.StartedAt, &endedAt, &duration,
-		&taskIDVal, &contextIDVal, &currentStateVal, &artifactsJSON)
-
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, repositories.ErrAgentExecutionNotFound
-		}
-		slog.Error(
-			"Failed to get agent execution by task ID",
-			"service", "vibexp-api",
-			"method", "GetByTaskID",
-			"task_id", taskID,
-			"user_id", userID,
-			"error", fmt.Sprintf("%+v", err),
-		)
-		return nil, fmt.Errorf("failed to get agent execution by task ID: %w", err)
-	}
-
-	// Handle nullable fields
-	if endedAt.Valid {
-		execution.EndedAt = &endedAt.Time
-	}
-
-	if errorMsg.Valid {
-		execution.Error = &errorMsg.String
-	}
-
-	if duration.Valid {
-		durationInt := int(duration.Int64)
-		execution.Duration = &durationInt
-	}
-
-	if taskIDVal.Valid {
-		execution.TaskID = &taskIDVal.String
-	}
-
-	if contextIDVal.Valid {
-		execution.ContextID = &contextIDVal.String
-	}
-
-	if currentStateVal.Valid {
-		execution.CurrentState = &currentStateVal.String
-	}
-
-	// Unmarshal JSON fields
-	if len(inputJSON) > 0 {
-		if err := json.Unmarshal(inputJSON, &execution.Input); err != nil {
-			slog.Error(
-				"Failed to unmarshal input",
-				"service", "vibexp-api",
-				"method", "GetByTaskID",
-				"task_id", taskID,
-				"error", fmt.Sprintf("%+v", err),
-			)
-			return nil, fmt.Errorf("failed to unmarshal input: %w", err)
-		}
-	}
-
-	if len(artifactsJSON) > 0 {
-		if err := json.Unmarshal(artifactsJSON, &execution.Artifacts); err != nil {
-			slog.Error(
-				"Failed to unmarshal artifacts",
-				"service", "vibexp-api",
-				"method", "GetByTaskID",
-				"task_id", taskID,
-				"error", fmt.Sprintf("%+v", err),
-			)
-			return nil, fmt.Errorf("failed to unmarshal artifacts: %w", err)
-		}
-	}
-
-	return &execution, nil
 }
 
 // UpdateTaskInfo updates A2A-specific fields (task_id, context_id, current_state)
@@ -768,11 +667,16 @@ func scanConversationExecutionRows(rows *sql.Rows, userID, conversationID string
 // count, falling back to the already-loaded count on query failure (warned,
 // as before).
 func (r *agentExecutionRepository) countConversationExecutions(
-	ctx context.Context, userID, conversationID string, fallback int,
+	ctx context.Context, userID, teamID, conversationID string, fallback int,
 ) int {
-	countQuery := `SELECT COUNT(*) FROM agent_executions WHERE user_id = $1 AND conversation_id = $2`
+	countQuery := `
+		SELECT COUNT(*)
+		FROM agent_executions
+		WHERE user_id = $1 AND conversation_id = $2
+		  AND agent_id IN (SELECT id FROM agents WHERE team_id = $3)
+	`
 	var totalCount int
-	if err := r.db.QueryRowContext(ctx, countQuery, userID, conversationID).Scan(&totalCount); err != nil {
+	if err := r.db.QueryRowContext(ctx, countQuery, userID, conversationID, teamID).Scan(&totalCount); err != nil {
 		slog.Warn(
 			"Failed to get total count",
 			"service", "vibexp-api",
@@ -787,17 +691,18 @@ func (r *agentExecutionRepository) countConversationExecutions(
 }
 
 func buildConversationExecutionsQuery(
-	userID, conversationID string, limit int, before *time.Time,
+	userID, teamID, conversationID string, limit int, before *time.Time,
 ) (string, []interface{}) {
 	query := `
 		SELECT id, agent_id, user_id, status, input, error, started_at, ended_at, duration,
 		       task_id, context_id, current_state, artifacts, conversation_id
 		FROM agent_executions
 		WHERE user_id = $1 AND conversation_id = $2
+		  AND agent_id IN (SELECT id FROM agents WHERE team_id = $3)
 	`
-	args := []interface{}{userID, conversationID}
+	args := []interface{}{userID, conversationID, teamID}
 	if before != nil {
-		query += ` AND started_at < $3`
+		query += ` AND started_at < $4`
 		args = append(args, before)
 	}
 	query += ` ORDER BY started_at DESC LIMIT $` + fmt.Sprintf("%d", len(args)+1)
@@ -807,11 +712,11 @@ func buildConversationExecutionsQuery(
 
 func (r *agentExecutionRepository) GetByConversationID(
 	ctx context.Context,
-	userID, conversationID string,
+	userID, teamID, conversationID string,
 	limit int,
 	before *time.Time,
 ) ([]models.AgentExecution, bool, int, error) {
-	query, args := buildConversationExecutionsQuery(userID, conversationID, limit, before)
+	query, args := buildConversationExecutionsQuery(userID, teamID, conversationID, limit, before)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -844,7 +749,7 @@ func (r *agentExecutionRepository) GetByConversationID(
 	// Check if there are more messages
 	hasMore := len(executions) == limit
 
-	totalCount := r.countConversationExecutions(ctx, userID, conversationID, len(executions))
+	totalCount := r.countConversationExecutions(ctx, userID, teamID, conversationID, len(executions))
 
 	slog.Info(
 		"Retrieved executions by conversation",
@@ -864,12 +769,12 @@ func (r *agentExecutionRepository) GetByConversationID(
 // This is useful for getting the context_id to use for continuing the conversation
 //
 //nolint:funlen,lll // Repository code with necessary complexity
-func (r *agentExecutionRepository) GetFirstExecutionInConversation(ctx context.Context, userID, conversationID string) (*models.AgentExecution, error) {
+func (r *agentExecutionRepository) GetFirstExecutionInConversation(ctx context.Context, userID, agentID, conversationID string) (*models.AgentExecution, error) {
 	query := `
 		SELECT id, agent_id, user_id, status, input, error, started_at, ended_at, duration,
 		       task_id, context_id, current_state, artifacts, conversation_id
 		FROM agent_executions
-		WHERE user_id = $1 AND conversation_id = $2
+		WHERE user_id = $1 AND agent_id = $2 AND conversation_id = $3
 		ORDER BY started_at ASC
 		LIMIT 1
 	`
@@ -877,7 +782,7 @@ func (r *agentExecutionRepository) GetFirstExecutionInConversation(ctx context.C
 	var execution models.AgentExecution
 	var inputJSON, artifactsJSON []byte
 
-	err := r.db.QueryRowContext(ctx, query, userID, conversationID).Scan(
+	err := r.db.QueryRowContext(ctx, query, userID, agentID, conversationID).Scan(
 		&execution.ID,
 		&execution.AgentID,
 		&execution.UserID,
@@ -986,108 +891,55 @@ func (r *agentExecutionRepository) ListConversations(
 ) ([]models.ConversationSummary, int, error) {
 	offset := (page - 1) * limit
 
-	// Build query conditionally based on whether agentID is provided
-	// When agentID is empty, we want to list all conversations across all agents
-	var query string
-	var rows *sql.Rows
-	var err error
-
-	if agentID == "" {
-		// Query for all conversations across all agents
-		query = `
-			WITH conversation_data AS (
-				SELECT
-					conversation_id,
-					agent_id,
-					COUNT(*) as message_count,
-					MIN(started_at) as started_at,
-					MAX(started_at) as last_activity_at,
-					(SELECT input->>'text'
-					 FROM agent_executions
-					 WHERE conversation_id = ae.conversation_id
-					   AND user_id = ae.user_id
-					 ORDER BY started_at ASC
-					 LIMIT 1) as first_message,
-					(SELECT input->>'text'
-					 FROM agent_executions
-					 WHERE conversation_id = ae.conversation_id
-					   AND user_id = ae.user_id
-					 ORDER BY started_at DESC
-					 LIMIT 1) as last_message,
-					(SELECT status
-					 FROM agent_executions
-					 WHERE conversation_id = ae.conversation_id
-					   AND user_id = ae.user_id
-					 ORDER BY started_at DESC
-					 LIMIT 1) as last_status
-				FROM agent_executions ae
-				WHERE user_id = $1
-				  AND conversation_id IS NOT NULL
-				GROUP BY conversation_id, agent_id, user_id
-			)
+	query := `
+		WITH conversation_data AS (
 			SELECT
 				conversation_id,
 				agent_id,
-				message_count,
-				COALESCE(first_message, '') as first_message,
-				COALESCE(last_message, '') as last_message,
-				started_at,
-				last_activity_at,
-				last_status
-			FROM conversation_data
-			ORDER BY last_activity_at DESC
-			LIMIT $2 OFFSET $3
-		`
-		rows, err = r.db.QueryContext(ctx, query, userID, limit, offset)
-	} else {
-		// Query for conversations filtered by specific agent
-		query = `
-			WITH conversation_data AS (
-				SELECT
-					conversation_id,
-					agent_id,
-					COUNT(*) as message_count,
-					MIN(started_at) as started_at,
-					MAX(started_at) as last_activity_at,
-					(SELECT input->>'text'
-					 FROM agent_executions
-					 WHERE conversation_id = ae.conversation_id
-					   AND user_id = ae.user_id
-					 ORDER BY started_at ASC
-					 LIMIT 1) as first_message,
-					(SELECT input->>'text'
-					 FROM agent_executions
-					 WHERE conversation_id = ae.conversation_id
-					   AND user_id = ae.user_id
-					 ORDER BY started_at DESC
-					 LIMIT 1) as last_message,
-					(SELECT status
-					 FROM agent_executions
-					 WHERE conversation_id = ae.conversation_id
-					   AND user_id = ae.user_id
-					 ORDER BY started_at DESC
-					 LIMIT 1) as last_status
-				FROM agent_executions ae
-				WHERE user_id = $1
-				  AND agent_id = $2
-				  AND conversation_id IS NOT NULL
-				GROUP BY conversation_id, agent_id, user_id
-			)
-			SELECT
-				conversation_id,
-				agent_id,
-				message_count,
-				COALESCE(first_message, '') as first_message,
-				COALESCE(last_message, '') as last_message,
-				started_at,
-				last_activity_at,
-				last_status
-			FROM conversation_data
-			ORDER BY last_activity_at DESC
-			LIMIT $3 OFFSET $4
-		`
-		rows, err = r.db.QueryContext(ctx, query, userID, agentID, limit, offset)
-	}
+				COUNT(*) as message_count,
+				MIN(started_at) as started_at,
+				MAX(started_at) as last_activity_at,
+				(SELECT input->>'text'
+				 FROM agent_executions
+				 WHERE conversation_id = ae.conversation_id
+				   AND user_id = ae.user_id
+				   AND agent_id = ae.agent_id
+				 ORDER BY started_at ASC
+				 LIMIT 1) as first_message,
+				(SELECT input->>'text'
+				 FROM agent_executions
+				 WHERE conversation_id = ae.conversation_id
+				   AND user_id = ae.user_id
+				   AND agent_id = ae.agent_id
+				 ORDER BY started_at DESC
+				 LIMIT 1) as last_message,
+				(SELECT status
+				 FROM agent_executions
+				 WHERE conversation_id = ae.conversation_id
+				   AND user_id = ae.user_id
+				   AND agent_id = ae.agent_id
+				 ORDER BY started_at DESC
+				 LIMIT 1) as last_status
+			FROM agent_executions ae
+			WHERE user_id = $1
+			  AND agent_id = $2
+			  AND conversation_id IS NOT NULL
+			GROUP BY conversation_id, agent_id, user_id
+		)
+		SELECT
+			conversation_id,
+			agent_id,
+			message_count,
+			COALESCE(first_message, '') as first_message,
+			COALESCE(last_message, '') as last_message,
+			started_at,
+			last_activity_at,
+			last_status
+		FROM conversation_data
+		ORDER BY last_activity_at DESC
+		LIMIT $3 OFFSET $4
+	`
+	rows, err := r.db.QueryContext(ctx, query, userID, agentID, limit, offset)
 	if err != nil {
 		slog.Error(
 			"Failed to query conversations",
@@ -1136,23 +988,13 @@ func (r *agentExecutionRepository) ListConversations(
 		return nil, 0, fmt.Errorf("error iterating rows: %w", rowsErr)
 	}
 
-	// Get total count - conditionally filter by agent_id
 	var totalCount int
-	if agentID == "" {
-		countQuery := `
-			SELECT COUNT(DISTINCT conversation_id)
-			FROM agent_executions
-			WHERE user_id = $1 AND conversation_id IS NOT NULL
-		`
-		err = r.db.QueryRowContext(ctx, countQuery, userID).Scan(&totalCount)
-	} else {
-		countQuery := `
-			SELECT COUNT(DISTINCT conversation_id)
-			FROM agent_executions
-			WHERE user_id = $1 AND agent_id = $2 AND conversation_id IS NOT NULL
-		`
-		err = r.db.QueryRowContext(ctx, countQuery, userID, agentID).Scan(&totalCount)
-	}
+	countQuery := `
+		SELECT COUNT(DISTINCT conversation_id)
+		FROM agent_executions
+		WHERE user_id = $1 AND agent_id = $2 AND conversation_id IS NOT NULL
+	`
+	err = r.db.QueryRowContext(ctx, countQuery, userID, agentID).Scan(&totalCount)
 	if err != nil {
 		slog.Warn(
 			"Failed to get total conversation count",

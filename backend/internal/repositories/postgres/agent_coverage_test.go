@@ -9,7 +9,6 @@ package postgres
 import (
 	"database/sql"
 	"testing"
-	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/lib/pq"
@@ -19,86 +18,6 @@ import (
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 )
-
-// agentCrossTeamColumns mirrors the 16-column projection of GetByIDCrossTeam.
-var agentCrossTeamColumns = []string{
-	"id", "user_id", "team_id", "name", "description", "status", "card_url",
-	"agent_card", "credentials", "last_run", "last_synced_at", "total_runs",
-	"success_rate", "created_at", "updated_at", "version",
-}
-
-func TestAgentRepository_GetByIDCrossTeam(t *testing.T) {
-	ctx := contextWithLogger()
-	now := time.Now()
-
-	tests := []struct {
-		name       string
-		id         string
-		setupMock  func(mock sqlmock.Sqlmock)
-		wantErrIs  error
-		wantErr    string
-		validateFn func(*testing.T, *models.Agent)
-	}{
-		{
-			name: "found returns the agent regardless of team",
-			id:   "agent-9",
-			setupMock: func(mock sqlmock.Sqlmock) {
-				rows := sqlmock.NewRows(agentCrossTeamColumns).AddRow(
-					"agent-9", "user-1", "team-other", "Shared Agent", "desc",
-					"active", nil, nil, nil, nil, nil, 7, 80.0, now, now, 3,
-				)
-				mock.ExpectQuery(`FROM agents\s+WHERE id = \$1 AND user_id = \$2`).
-					WithArgs("agent-9", "user-1").
-					WillReturnRows(rows)
-			},
-			validateFn: func(t *testing.T, a *models.Agent) {
-				assert.Equal(t, "agent-9", a.ID)
-				assert.Equal(t, "team-other", a.TeamID)
-				assert.Equal(t, 7, a.TotalRuns)
-				assert.Equal(t, int64(3), a.Version)
-			},
-		},
-		{
-			name: "no rows maps to ErrAgentNotFound",
-			id:   "missing",
-			setupMock: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(`FROM agents`).
-					WithArgs("missing", "user-1").
-					WillReturnError(sql.ErrNoRows)
-			},
-			wantErrIs: repositories.ErrAgentNotFound,
-		},
-		{
-			name: "generic error is wrapped",
-			id:   "agent-9",
-			setupMock: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(`FROM agents`).
-					WithArgs("agent-9", "user-1").
-					WillReturnError(sql.ErrConnDone)
-			},
-			wantErr: "failed to get agent (cross-team)",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			repo, mock, mockDB := setupAgentListTest(t)
-			defer closeMockDB(t, mockDB)
-
-			tt.setupMock(mock)
-
-			got, err := repo.GetByIDCrossTeam(ctx, "user-1", tt.id)
-
-			assertWantRepoErr(t, err, tt.wantErrIs, tt.wantErr)
-			if tt.validateFn != nil {
-				tt.validateFn(t, got)
-			} else {
-				assert.Nil(t, got)
-			}
-			assert.NoError(t, mock.ExpectationsWereMet())
-		})
-	}
-}
 
 func TestAgentRepository_GetStats(t *testing.T) {
 	ctx := contextWithLogger()

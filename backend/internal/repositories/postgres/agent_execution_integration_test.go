@@ -86,7 +86,7 @@ func TestAgentExecutionRepository_StreamingErrorPersists(t *testing.T) {
 	require.NoError(t, repo.UpdateStatus(ctx, execution.ID, "success"))
 
 	// The error status must survive.
-	got, err := repo.GetByID(ctx, userID, execution.ID)
+	got, err := repo.GetByID(ctx, userID, teamID, execution.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "error", got.Status, "a mid-stream error must not be overwritten back to success")
 	require.NotNil(t, got.Error)
@@ -115,7 +115,7 @@ func TestAgentExecutionRepository_CleanStreamFinalizesSuccess(t *testing.T) {
 
 	require.NoError(t, repo.UpdateStatus(ctx, execution.ID, "success"))
 
-	got, err := repo.GetByID(ctx, userID, execution.ID)
+	got, err := repo.GetByID(ctx, userID, teamID, execution.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "success", got.Status)
 }

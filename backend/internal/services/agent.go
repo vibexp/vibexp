@@ -610,9 +610,9 @@ func (s *AgentService) StartExecution(
 }
 
 func (s *AgentService) CompleteExecution(
-	ctx context.Context, userID, executionID string, req *models.UpdateAgentExecutionRequest,
+	ctx context.Context, userID, teamID, executionID string, req *models.UpdateAgentExecutionRequest,
 ) (*models.AgentExecution, error) {
-	execution, err := s.executionRepo.GetByID(ctx, userID, executionID)
+	execution, err := s.executionRepo.GetByID(ctx, userID, teamID, executionID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get execution: %w", err)
 	}
@@ -673,8 +673,10 @@ func (s *AgentService) CompleteExecution(
 	return execution, nil
 }
 
-func (s *AgentService) GetExecution(ctx context.Context, userID, executionID string) (*models.AgentExecution, error) {
-	execution, err := s.executionRepo.GetByID(ctx, userID, executionID)
+func (s *AgentService) GetExecution(
+	ctx context.Context, userID, teamID, executionID string,
+) (*models.AgentExecution, error) {
+	execution, err := s.executionRepo.GetByID(ctx, userID, teamID, executionID)
 	if err != nil {
 		s.logger.With(
 			"service", logServiceAgent,
@@ -690,7 +692,7 @@ func (s *AgentService) GetExecution(ctx context.Context, userID, executionID str
 }
 
 func (s *AgentService) ListExecutions(
-	ctx context.Context, userID string, filters AgentExecutionFilters,
+	ctx context.Context, userID, teamID string, filters AgentExecutionFilters,
 ) ([]models.AgentExecution, int, error) {
 	repoFilters := repositories.AgentExecutionFilters{
 		AgentID:  filters.AgentID,
@@ -708,7 +710,7 @@ func (s *AgentService) ListExecutions(
 		repoFilters.Page = 1
 	}
 
-	executions, totalCount, err := s.executionRepo.List(ctx, userID, repoFilters)
+	executions, totalCount, err := s.executionRepo.List(ctx, userID, teamID, repoFilters)
 	if err != nil {
 		s.logger.With(
 			"service", logServiceAgent,

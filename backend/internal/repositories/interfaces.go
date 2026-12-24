@@ -208,7 +208,7 @@ var (
 
 	// ErrConversationNotFound is returned by
 	// AgentExecutionRepository.GetFirstExecutionInConversation when the user has no
-	// execution in the given conversation.
+	// execution of the agent in the given conversation.
 	ErrConversationNotFound = errors.New("conversation not found")
 
 	// ErrAPIKeyNotFound is returned by APIKeyRepository lookups/deletes when no API key
@@ -1632,8 +1632,6 @@ type ActivityFilters struct {
 type AgentRepository interface {
 	Create(ctx context.Context, agent *models.Agent) error
 	GetByID(ctx context.Context, userID, teamID, agentID string) (*models.Agent, error)
-	// GetByIDCrossTeam searches for an agent across all user's teams
-	GetByIDCrossTeam(ctx context.Context, userID, agentID string) (*models.Agent, error)
 	List(ctx context.Context, userID string, filters AgentFilters) ([]models.Agent, int, error)
 	Update(ctx context.Context, agent *models.Agent) error
 	Delete(ctx context.Context, userID, teamID, agentID string) error
@@ -1658,21 +1656,26 @@ type AgentFilters struct {
 // AgentExecutionRepository defines the interface for agent execution data access operations
 type AgentExecutionRepository interface {
 	Create(ctx context.Context, execution *models.AgentExecution) error
-	GetByID(ctx context.Context, userID, executionID string) (*models.AgentExecution, error)
-	List(ctx context.Context, userID string, filters AgentExecutionFilters,
+	// GetByID returns the user's execution of an agent in the team. An execution
+	// of another team's agent is ErrAgentExecutionNotFound, like an unknown one.
+	GetByID(ctx context.Context, userID, teamID, executionID string) (*models.AgentExecution, error)
+	// List returns the user's executions of the team's agents.
+	List(ctx context.Context, userID, teamID string, filters AgentExecutionFilters,
 	) ([]models.AgentExecution, int, error)
 	Update(ctx context.Context, execution *models.AgentExecution) error
-	GetByAgentID(ctx context.Context, userID, agentID string, filters AgentExecutionFilters,
-	) ([]models.AgentExecution, int, error)
-	GetByTaskID(ctx context.Context, userID, taskID string) (*models.AgentExecution, error)
 	UpdateTaskInfo(ctx context.Context, executionID, taskID, contextID, currentState string) error
 	UpdateArtifacts(ctx context.Context, executionID string, artifacts []map[string]interface{}) error
 	UpdateStatus(ctx context.Context, executionID, status string) error
 
 	// Conversation-related methods
-	GetByConversationID(ctx context.Context, userID, conversationID string, limit int, before *time.Time,
+	// GetByConversationID returns the user's executions of the team's agents in
+	// the conversation. A conversation of another team is empty, like an unknown one.
+	GetByConversationID(ctx context.Context, userID, teamID, conversationID string, limit int, before *time.Time,
 	) ([]models.AgentExecution, bool, int, error)
-	GetFirstExecutionInConversation(ctx context.Context, userID, conversationID string,
+	// GetFirstExecutionInConversation returns the start of the user's
+	// conversation with the agent. A conversation with another agent is
+	// ErrConversationNotFound, like an unknown one.
+	GetFirstExecutionInConversation(ctx context.Context, userID, agentID, conversationID string,
 	) (*models.AgentExecution, error)
 	UpdateConversationID(ctx context.Context, executionID, conversationID string) error
 	ListConversations(ctx context.Context, userID, agentID string, page, limit int,

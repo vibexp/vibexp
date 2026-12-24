@@ -75,21 +75,3 @@ func TestIntegrationActivityOrganization(t *testing.T) {
 	_, err = repo.GetByID(ctx, userID, inOther)
 	assert.NoError(t, err)
 }
-
-// GetByID names the agent's team, which the activity of an execution needs.
-func TestIntegrationAgentExecutionGetByID_AgentTeam(t *testing.T) {
-	resetIntegrationTables(t)
-	ctx := context.Background()
-	userID := insertTestUser(t)
-	teamID := insertTestTeam(t, userID)
-	repo := NewAgentExecutionRepository(integrationDB)
-	execution := &models.AgentExecution{
-		AgentID: insertTestAgent(t, userID, teamID), UserID: userID, Status: "running",
-		Input: map[string]interface{}{},
-	}
-	require.NoError(t, repo.Create(ctx, execution))
-
-	got, err := repo.GetByID(ctx, userID, execution.ID)
-	require.NoError(t, err)
-	assert.Equal(t, teamID, got.TeamID)
-}

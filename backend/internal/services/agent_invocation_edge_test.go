@@ -60,12 +60,12 @@ func TestInvokeAgent_ConversationLookupFails(t *testing.T) {
 	)
 
 	agent := &models.Agent{ID: "agent-1", UserID: "user-1", Status: "active"}
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
-	execRepo.On("GetFirstExecutionInConversation", mock.Anything, "user-1", "conv-1").
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
+	execRepo.On("GetFirstExecutionInConversation", mock.Anything, "user-1", "agent-1", "conv-1").
 		Return(nil, fmt.Errorf("conversation not found"))
 
 	result, err := svc.InvokeAgent(
-		context.Background(), "user-1", "agent-1", map[string]interface{}{}, strPtr("conv-1"),
+		context.Background(), "user-1", "team-1", "agent-1", map[string]interface{}{}, strPtr("conv-1"),
 	)
 
 	require.Error(t, err)
@@ -90,13 +90,13 @@ func TestInvokeAgent_EmptyConversationIDStartsNewConversation(t *testing.T) {
 		return e.ID == "exec-1" && e.Status == "success"
 	})).Return(nil)
 
-	result, err := f.service.InvokeAgent(context.Background(), "user-1", "agent-1", f.input, strPtr(""))
+	result, err := f.service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", f.input, strPtr(""))
 
 	require.NoError(t, err)
 	require.NotNil(t, result.ConversationID)
 	assert.Equal(t, "exec-1", *result.ConversationID,
 		"a new conversation must be keyed by the first execution's id")
-	f.execRepo.AssertNotCalled(t, "GetFirstExecutionInConversation", mock.Anything, mock.Anything, mock.Anything)
+	f.execRepo.AssertNotCalled(t, "GetFirstExecutionInConversation", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	f.execRepo.AssertExpectations(t)
 	f.a2aClient.AssertExpectations(t)
 }
@@ -114,7 +114,7 @@ func TestInvokeAgent_SetConversationIDFailureIsNonFatal(t *testing.T) {
 	)
 
 	agent := &models.Agent{ID: "agent-1", UserID: "user-1", Status: "active"}
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
 	a2aClient.On("SupportsStreaming", agent).Return(false)
 	execRepo.On("Create", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
 		args.Get(1).(*models.AgentExecution).ID = "exec-1"
@@ -128,7 +128,7 @@ func TestInvokeAgent_SetConversationIDFailureIsNonFatal(t *testing.T) {
 	})).Return(nil)
 	agentRepo.On("UpdateExecutionStats", mock.Anything, "agent-1", true, 5).Return(nil)
 
-	result, err := svc.InvokeAgent(context.Background(), "user-1", "agent-1", map[string]interface{}{}, nil)
+	result, err := svc.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", map[string]interface{}{}, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "success", result.Status)
@@ -175,7 +175,7 @@ func TestInvokeAgentSync_TaskProgressPersistenceFailureDoesNotFailInvocation(t *
 	)
 
 	agent := &models.Agent{ID: "agent-1", UserID: "user-1", Status: "active"}
-	agentRepo.On("GetByIDCrossTeam", mock.Anything, "user-1", "agent-1").Return(agent, nil)
+	agentRepo.On("GetByID", mock.Anything, "user-1", "team-1", "agent-1").Return(agent, nil)
 	a2aClient.On("SupportsStreaming", agent).Return(false)
 	execRepo.On("Create", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
 		args.Get(1).(*models.AgentExecution).ID = "exec-1"
@@ -197,7 +197,7 @@ func TestInvokeAgentSync_TaskProgressPersistenceFailureDoesNotFailInvocation(t *
 	})).Return(nil)
 	agentRepo.On("UpdateExecutionStats", mock.Anything, "agent-1", true, 7).Return(nil)
 
-	result, err := svc.InvokeAgent(context.Background(), "user-1", "agent-1", map[string]interface{}{}, nil)
+	result, err := svc.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", map[string]interface{}{}, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "success", result.Status)
@@ -218,7 +218,7 @@ func TestInvokeAgentSync_ArtifactPersistenceFailureDoesNotFailInvocation(t *test
 	f.execRepo.On("UpdateArtifacts", mock.Anything, "exec-1", sampleReplyArtifacts).
 		Return(fmt.Errorf("jsonb too large")).Once()
 
-	result, err := f.service.InvokeAgent(context.Background(), "user-1", "agent-1", f.input, nil)
+	result, err := f.service.InvokeAgent(context.Background(), "user-1", "team-1", "agent-1", f.input, nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "success", result.Status)

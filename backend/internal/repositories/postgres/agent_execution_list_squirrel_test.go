@@ -37,6 +37,8 @@ func TestAgentExecutionRepository_List_SquirrelMigration(t *testing.T) {
 	dateFrom := "2026-01-01T00:00:00Z"
 	dateTo := "2026-12-31T23:59:59Z"
 
+	const teamScope = `agent_id IN \(SELECT id FROM agents WHERE team_id = \$2\)`
+
 	tests := []struct {
 		name        string
 		filters     repositories.AgentExecutionFilters
@@ -47,87 +49,87 @@ func TestAgentExecutionRepository_List_SquirrelMigration(t *testing.T) {
 		expectCount int
 	}{
 		{
-			name:        "baseline only user_id, default pagination",
+			name:        "baseline only user and team, default pagination",
 			filters:     repositories.AgentExecutionFilters{Page: 1, Limit: 10},
-			countArgs:   []driver.Value{"user-123"},
-			listMatcher: `FROM agent_executions WHERE \(user_id = \$1\) ORDER BY started_at DESC LIMIT 10 OFFSET 0`,
-			listArgs:    []driver.Value{"user-123"},
+			countArgs:   []driver.Value{"user-123", "team-123"},
+			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND ` + teamScope + `\) ORDER BY started_at DESC LIMIT 10 OFFSET 0`,
+			listArgs:    []driver.Value{"user-123", "team-123"},
 			expectTotal: 1,
 			expectCount: 1,
 		},
 		{
 			name:        "AgentID filter binds agent_id equality",
 			filters:     repositories.AgentExecutionFilters{AgentID: &agentID, Page: 1, Limit: 10},
-			countArgs:   []driver.Value{"user-123", "agent-123"},
-			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND agent_id = \$2\)`,
-			listArgs:    []driver.Value{"user-123", "agent-123"},
+			countArgs:   []driver.Value{"user-123", "team-123", "agent-123"},
+			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND ` + teamScope + ` AND agent_id = \$3\)`,
+			listArgs:    []driver.Value{"user-123", "team-123", "agent-123"},
 			expectTotal: 1,
 			expectCount: 1,
 		},
 		{
 			name:        "Status filter binds status equality",
 			filters:     repositories.AgentExecutionFilters{Status: &status, Page: 1, Limit: 10},
-			countArgs:   []driver.Value{"user-123", "success"},
-			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND status = \$2\)`,
-			listArgs:    []driver.Value{"user-123", "success"},
+			countArgs:   []driver.Value{"user-123", "team-123", "success"},
+			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND ` + teamScope + ` AND status = \$3\)`,
+			listArgs:    []driver.Value{"user-123", "team-123", "success"},
 			expectTotal: 1,
 			expectCount: 1,
 		},
 		{
 			name:        "DateFrom filter binds started_at >=",
 			filters:     repositories.AgentExecutionFilters{DateFrom: &dateFrom, Page: 1, Limit: 10},
-			countArgs:   []driver.Value{"user-123", dateFrom},
-			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND started_at >= \$2\)`,
-			listArgs:    []driver.Value{"user-123", dateFrom},
+			countArgs:   []driver.Value{"user-123", "team-123", dateFrom},
+			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND ` + teamScope + ` AND started_at >= \$3\)`,
+			listArgs:    []driver.Value{"user-123", "team-123", dateFrom},
 			expectTotal: 1,
 			expectCount: 1,
 		},
 		{
 			name:        "DateTo filter binds started_at <=",
 			filters:     repositories.AgentExecutionFilters{DateTo: &dateTo, Page: 1, Limit: 10},
-			countArgs:   []driver.Value{"user-123", dateTo},
-			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND started_at <= \$2\)`,
-			listArgs:    []driver.Value{"user-123", dateTo},
+			countArgs:   []driver.Value{"user-123", "team-123", dateTo},
+			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND ` + teamScope + ` AND started_at <= \$3\)`,
+			listArgs:    []driver.Value{"user-123", "team-123", dateTo},
 			expectTotal: 1,
 			expectCount: 1,
 		},
 		{
-			name: "all filters combined bind in order user, agent, status, from, to",
+			name: "all filters combined bind in order user, team, agent, status, from, to",
 			filters: repositories.AgentExecutionFilters{
 				AgentID: &agentID, Status: &status, DateFrom: &dateFrom, DateTo: &dateTo,
 				Page: 1, Limit: 10,
 			},
-			countArgs: []driver.Value{"user-123", "agent-123", "success", dateFrom, dateTo},
-			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND agent_id = \$2 AND ` +
-				`status = \$3 AND started_at >= \$4 AND started_at <= \$5\)`,
-			listArgs:    []driver.Value{"user-123", "agent-123", "success", dateFrom, dateTo},
+			countArgs: []driver.Value{"user-123", "team-123", "agent-123", "success", dateFrom, dateTo},
+			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND ` + teamScope + ` AND agent_id = \$3 AND ` +
+				`status = \$4 AND started_at >= \$5 AND started_at <= \$6\)`,
+			listArgs:    []driver.Value{"user-123", "team-123", "agent-123", "success", dateFrom, dateTo},
 			expectTotal: 1,
 			expectCount: 1,
 		},
 		{
 			name:        "defaulting: zero page and limit default to LIMIT 10 OFFSET 0",
 			filters:     repositories.AgentExecutionFilters{Page: 0, Limit: 0},
-			countArgs:   []driver.Value{"user-123"},
-			listMatcher: `FROM agent_executions WHERE \(user_id = \$1\) ORDER BY started_at DESC LIMIT 10 OFFSET 0`,
-			listArgs:    []driver.Value{"user-123"},
+			countArgs:   []driver.Value{"user-123", "team-123"},
+			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND ` + teamScope + `\) ORDER BY started_at DESC LIMIT 10 OFFSET 0`,
+			listArgs:    []driver.Value{"user-123", "team-123"},
 			expectTotal: 1,
 			expectCount: 1,
 		},
 		{
 			name:        "defaulting: negative page and limit default to LIMIT 10 OFFSET 0",
 			filters:     repositories.AgentExecutionFilters{Page: -3, Limit: -5},
-			countArgs:   []driver.Value{"user-123"},
-			listMatcher: `FROM agent_executions WHERE \(user_id = \$1\) ORDER BY started_at DESC LIMIT 10 OFFSET 0`,
-			listArgs:    []driver.Value{"user-123"},
+			countArgs:   []driver.Value{"user-123", "team-123"},
+			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND ` + teamScope + `\) ORDER BY started_at DESC LIMIT 10 OFFSET 0`,
+			listArgs:    []driver.Value{"user-123", "team-123"},
 			expectTotal: 1,
 			expectCount: 1,
 		},
 		{
 			name:        "pagination: page 3 limit 5 computes LIMIT 5 OFFSET 10",
 			filters:     repositories.AgentExecutionFilters{Page: 3, Limit: 5},
-			countArgs:   []driver.Value{"user-123"},
-			listMatcher: `FROM agent_executions WHERE \(user_id = \$1\) ORDER BY started_at DESC LIMIT 5 OFFSET 10`,
-			listArgs:    []driver.Value{"user-123"},
+			countArgs:   []driver.Value{"user-123", "team-123"},
+			listMatcher: `FROM agent_executions WHERE \(user_id = \$1 AND ` + teamScope + `\) ORDER BY started_at DESC LIMIT 5 OFFSET 10`,
+			listArgs:    []driver.Value{"user-123", "team-123"},
 			expectTotal: 1,
 			expectCount: 1,
 		},
@@ -149,7 +151,7 @@ func TestAgentExecutionRepository_List_SquirrelMigration(t *testing.T) {
 				WithArgs(tt.listArgs...).
 				WillReturnRows(agentExecutionOneRow(now))
 
-			executions, total, err := repo.List(ctx, "user-123", tt.filters)
+			executions, total, err := repo.List(ctx, "user-123", "team-123", tt.filters)
 
 			assert.NoError(t, err)
 			assert.NotNil(t, executions, "List must return a non-nil empty slice, never nil")
@@ -176,18 +178,18 @@ func TestAgentExecutionRepository_List_ExplicitProjection(t *testing.T) {
 	filters := repositories.AgentExecutionFilters{Page: 1, Limit: 10}
 
 	mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-		WithArgs("user-123").
+		WithArgs("user-123", "team-123").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	mock.ExpectQuery(
-		`SELECT id, agent_id, user_id, status, input, ` +
-			`error, started_at, ended_at, duration ` +
+		`SELECT id, agent_id, user_id, status, input, `+
+			`error, started_at, ended_at, duration `+
 			`FROM agent_executions WHERE`,
 	).
-		WithArgs("user-123").
+		WithArgs("user-123", "team-123").
 		WillReturnRows(agentExecutionOneRow(now))
 
-	executions, total, err := repo.List(ctx, "user-123", filters)
+	executions, total, err := repo.List(ctx, "user-123", "team-123", filters)
 	assert.NoError(t, err)
 	assert.Equal(t, 1, total)
 	require.Len(t, executions, 1)
@@ -215,16 +217,16 @@ func TestAgentExecutionRepository_List_NullHandling(t *testing.T) {
 		}()
 
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-			WithArgs("user-123").
+			WithArgs("user-123", "team-123").
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 		mock.ExpectQuery(`FROM agent_executions`).
-			WithArgs("user-123").
+			WithArgs("user-123", "team-123").
 			WillReturnRows(sqlmock.NewRows(agentExecutionListColumns).AddRow(
 				"exec-1", "agent-1", "user-123", "running",
 				[]byte(`{"text":"hi"}`), nil, now, nil, nil,
 			))
 
-		executions, _, err := repo.List(ctx, "user-123", filters)
+		executions, _, err := repo.List(ctx, "user-123", "team-123", filters)
 		require.NoError(t, err)
 		require.Len(t, executions, 1)
 		assert.Nil(t, executions[0].EndedAt)
@@ -242,16 +244,16 @@ func TestAgentExecutionRepository_List_NullHandling(t *testing.T) {
 		}()
 
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-			WithArgs("user-123").
+			WithArgs("user-123", "team-123").
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 		mock.ExpectQuery(`FROM agent_executions`).
-			WithArgs("user-123").
+			WithArgs("user-123", "team-123").
 			WillReturnRows(sqlmock.NewRows(agentExecutionListColumns).AddRow(
 				"exec-1", "agent-1", "user-123", "error",
 				[]byte(`{"text":"hi"}`), "boom", now, endedAt, int64(1500),
 			))
 
-		executions, _, err := repo.List(ctx, "user-123", filters)
+		executions, _, err := repo.List(ctx, "user-123", "team-123", filters)
 		require.NoError(t, err)
 		require.Len(t, executions, 1)
 		require.NotNil(t, executions[0].EndedAt)
@@ -280,16 +282,16 @@ func TestAgentExecutionRepository_List_InvalidInputJSON(t *testing.T) {
 	filters := repositories.AgentExecutionFilters{Page: 1, Limit: 10}
 
 	mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-		WithArgs("user-123").
+		WithArgs("user-123", "team-123").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 	mock.ExpectQuery(`FROM agent_executions`).
-		WithArgs("user-123").
+		WithArgs("user-123", "team-123").
 		WillReturnRows(sqlmock.NewRows(agentExecutionListColumns).AddRow(
 			"exec-1", "agent-1", "user-123", "success",
 			[]byte(`{not valid json`), nil, now, nil, nil,
 		))
 
-	executions, total, err := repo.List(ctx, "user-123", filters)
+	executions, total, err := repo.List(ctx, "user-123", "team-123", filters)
 
 	require.NoError(t, err, "malformed input JSON must not surface an error")
 	assert.Equal(t, 1, total)
@@ -313,7 +315,7 @@ func TestAgentExecutionRepository_List_ErrorPaths(t *testing.T) {
 			name: "count query error propagates wrapped",
 			setupMock: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-					WithArgs("user-123").
+					WithArgs("user-123", "team-123").
 					WillReturnError(sql.ErrConnDone)
 			},
 			wantErr: "failed to count agent executions",
@@ -322,10 +324,10 @@ func TestAgentExecutionRepository_List_ErrorPaths(t *testing.T) {
 			name: "list query error propagates wrapped",
 			setupMock: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-					WithArgs("user-123").
+					WithArgs("user-123", "team-123").
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 				mock.ExpectQuery(`FROM agent_executions`).
-					WithArgs("user-123").
+					WithArgs("user-123", "team-123").
 					WillReturnError(sql.ErrConnDone)
 			},
 			wantErr: "failed to list agent executions",
@@ -334,11 +336,11 @@ func TestAgentExecutionRepository_List_ErrorPaths(t *testing.T) {
 			name: "scan error propagates wrapped",
 			setupMock: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-					WithArgs("user-123").
+					WithArgs("user-123", "team-123").
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 				// One column instead of the nine the scan expects forces a scan error.
 				mock.ExpectQuery(`FROM agent_executions`).
-					WithArgs("user-123").
+					WithArgs("user-123", "team-123").
 					WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("exec-1"))
 			},
 			wantErr: "failed to scan agent execution",
@@ -347,14 +349,14 @@ func TestAgentExecutionRepository_List_ErrorPaths(t *testing.T) {
 			name: "row iteration error propagates wrapped",
 			setupMock: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-					WithArgs("user-123").
+					WithArgs("user-123", "team-123").
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 				rows := sqlmock.NewRows(agentExecutionListColumns).AddRow(
 					"exec-1", "agent-1", "user-123", "success",
 					[]byte(`{"text":"hi"}`), nil, now, nil, nil,
 				).RowError(0, sql.ErrConnDone)
 				mock.ExpectQuery(`FROM agent_executions`).
-					WithArgs("user-123").
+					WithArgs("user-123", "team-123").
 					WillReturnRows(rows)
 			},
 			wantErr: "failed to iterate agent executions",
@@ -372,7 +374,7 @@ func TestAgentExecutionRepository_List_ErrorPaths(t *testing.T) {
 
 			tt.setupMock(mock)
 
-			executions, total, err := repo.List(contextWithLogger(), "user-123", filters)
+			executions, total, err := repo.List(contextWithLogger(), "user-123", "team-123", filters)
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.wantErr)

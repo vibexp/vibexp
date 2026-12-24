@@ -59,7 +59,7 @@ func TestHandleListAgentExecutions_Success(t *testing.T) {
 
 	// Defaults must reach the service: page 1, limit 10, agent scoped, no filters.
 	mockContainer.agentService.On(
-		"ListExecutions", mock.Anything, "user-123",
+		"ListExecutions", mock.Anything, "user-123", conformanceTeamID,
 		mock.MatchedBy(func(f services.AgentExecutionFilters) bool {
 			return f.AgentID != nil && *f.AgentID == "agent-1" &&
 				f.Status == nil && f.DateFrom == nil && f.DateTo == nil &&
@@ -92,7 +92,7 @@ func TestHandleListAgentExecutions_FilterAndPaginationParams(t *testing.T) {
 	mockContainer := newMockAgentContainer(t)
 
 	mockContainer.agentService.On(
-		"ListExecutions", mock.Anything, "user-123",
+		"ListExecutions", mock.Anything, "user-123", conformanceTeamID,
 		mock.MatchedBy(func(f services.AgentExecutionFilters) bool {
 			return f.AgentID != nil && *f.AgentID == "agent-1" &&
 				f.Status != nil && *f.Status == "error" &&
@@ -128,7 +128,7 @@ func TestHandleListAgentExecutions_InvalidPaginationFallsBackToDefaults(t *testi
 
 	// page=0 and limit>100 are out of range and must fall back to 1/10.
 	mockContainer.agentService.On(
-		"ListExecutions", mock.Anything, "user-123",
+		"ListExecutions", mock.Anything, "user-123", conformanceTeamID,
 		mock.MatchedBy(func(f services.AgentExecutionFilters) bool {
 			return f.Page == 1 && f.Limit == 10
 		}),
@@ -149,7 +149,7 @@ func TestHandleListAgentExecutions_InvalidPaginationFallsBackToDefaults(t *testi
 func TestHandleListAgentExecutions_ServiceError(t *testing.T) {
 	mockContainer := newMockAgentContainer(t)
 
-	mockContainer.agentService.On("ListExecutions", mock.Anything, "user-123", mock.Anything).
+	mockContainer.agentService.On("ListExecutions", mock.Anything, "user-123", conformanceTeamID, mock.Anything).
 		Return(([]models.AgentExecution)(nil), 0, errors.New("database error"))
 
 	srv := createTestAgentServer(mockContainer)
@@ -185,7 +185,7 @@ func TestHandleExecuteAgent_Success(t *testing.T) {
 	// No conversation_id in the body → the service must receive a nil pointer
 	// (a new conversation is started).
 	mockContainer.agentInvocationService.On(
-		"InvokeAgent", mock.Anything, "user-123", "agent-1",
+		"InvokeAgent", mock.Anything, "user-123", conformanceTeamID, "agent-1",
 		map[string]interface{}{"prompt": "hello"}, (*string)(nil),
 	).Return(execution, nil)
 
@@ -219,7 +219,7 @@ func TestHandleExecuteAgent_ContinuesConversation(t *testing.T) {
 	}
 
 	mockContainer.agentInvocationService.On(
-		"InvokeAgent", mock.Anything, "user-123", "agent-1",
+		"InvokeAgent", mock.Anything, "user-123", conformanceTeamID, "agent-1",
 		map[string]interface{}{"prompt": "again"},
 		mock.MatchedBy(func(id *string) bool { return id != nil && *id == "conv-9" }),
 	).Return(execution, nil)
@@ -261,7 +261,7 @@ func TestHandleExecuteAgent_InvalidJSON(t *testing.T) {
 
 	// The strict invocation mock proves the service was never reached.
 	mockContainer.agentInvocationService.AssertNotCalled(t, "InvokeAgent",
-		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
 func TestHandleExecuteAgent_ErrorMapping(t *testing.T) {
@@ -274,6 +274,12 @@ func TestHandleExecuteAgent_ErrorMapping(t *testing.T) {
 		{
 			name:           "agent not found maps to 404",
 			serviceErr:     errors.New("agent not found"),
+			expectedStatus: http.StatusNotFound,
+			expectedCode:   "RESOURCE_NOT_FOUND",
+		},
+		{
+			name:           "unknown conversation maps to 404",
+			serviceErr:     fmt.Errorf("failed to get conversation: %w", repositories.ErrConversationNotFound),
 			expectedStatus: http.StatusNotFound,
 			expectedCode:   "RESOURCE_NOT_FOUND",
 		},
@@ -294,7 +300,7 @@ func TestHandleExecuteAgent_ErrorMapping(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockContainer := newMockAgentContainer(t)
 			mockContainer.agentInvocationService.On(
-				"InvokeAgent", mock.Anything, "user-123", "agent-1", mock.Anything, (*string)(nil),
+				"InvokeAgent", mock.Anything, "user-123", conformanceTeamID, "agent-1", mock.Anything, (*string)(nil),
 			).Return((*models.AgentExecution)(nil), tt.serviceErr)
 
 			srv := createTestAgentServer(mockContainer)
@@ -472,7 +478,7 @@ func TestHandleUpdateAgentCredentials_UnsupportedTypeRejected(t *testing.T) {
 	assert.Contains(t, response["detail"], "oauth2")
 
 	mockContainer.agentService.AssertNotCalled(t, "UpdateAgentCredentials",
-		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
 func TestHandleUpdateAgentCredentials_InvalidJSON(t *testing.T) {

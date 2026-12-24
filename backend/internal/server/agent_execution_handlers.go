@@ -38,7 +38,7 @@ func (s *Server) handleGetExecutionStatus(w http.ResponseWriter, r *http.Request
 	).Info("Get execution status request received")
 
 	// Get execution from repository
-	execution, err := s.container.AgentExecutionRepository().GetByID(r.Context(), userID, executionID)
+	execution, err := s.container.AgentExecutionRepository().GetByID(r.Context(), userID, teamID, executionID)
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,
@@ -112,7 +112,7 @@ func (s *Server) handleCancelExecution(w http.ResponseWriter, r *http.Request) {
 		"execution_id", executionID,
 	).Info("Cancel execution request received")
 
-	execution, err := s.container.AgentExecutionRepository().GetByID(r.Context(), userID, executionID)
+	execution, err := s.container.AgentExecutionRepository().GetByID(r.Context(), userID, teamID, executionID)
 	if err != nil {
 		if errors.Is(err, repositories.ErrAgentExecutionNotFound) {
 			writeErrorResponse(w, nil, "not_found", agentExecMsgExecutionNotFound, http.StatusNotFound)
@@ -292,7 +292,7 @@ func (s *Server) handleGetExecutionEvents(w http.ResponseWriter, r *http.Request
 	).Info("Get execution events request received")
 
 	// Verify execution belongs to user
-	execution, err := s.container.AgentExecutionRepository().GetByID(r.Context(), userID, executionID)
+	execution, err := s.container.AgentExecutionRepository().GetByID(r.Context(), userID, teamID, executionID)
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,
@@ -376,6 +376,7 @@ func (s *Server) handleGetConversationExecutions(w http.ResponseWriter, r *http.
 	executions, hasMore, totalCount, err := s.container.AgentExecutionRepository().GetByConversationID(
 		r.Context(),
 		userID,
+		teamID,
 		conversationID,
 		limit,
 		before,
@@ -392,23 +393,6 @@ func (s *Server) handleGetConversationExecutions(w http.ResponseWriter, r *http.
 
 		writeErrorResponse(w, nil, "internal_error", "Failed to retrieve conversation", http.StatusInternalServerError)
 		return
-	}
-
-	// Verify team ownership: get the first execution and validate its agent belongs to the team
-	if len(executions) > 0 {
-		_, err = s.container.AgentRepository().GetByID(r.Context(), userID, teamID, executions[0].AgentID)
-		if err != nil {
-			s.logger.With(
-				"service", serverLogServiceName,
-				"handler", "handleGetConversationExecutions",
-				"conversation_id", conversationID,
-				"agent_id", executions[0].AgentID,
-				"team_id", teamID,
-				"error", fmt.Sprintf("%+v", err),
-			).Warn("Conversation's agent not found in specified team")
-			writeErrorResponse(w, nil, "not_found", "Conversation not found", http.StatusNotFound)
-			return
-		}
 	}
 
 	// Return executions with pagination info

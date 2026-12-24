@@ -82,9 +82,9 @@ func (_c *MockAgentInvocationServiceInterface_CancelExecution_Call) RunAndReturn
 	return _c
 }
 
-// InvokeAgent provides a mock function with given fields: ctx, userID, agentID, input, conversationID
-func (_m *MockAgentInvocationServiceInterface) InvokeAgent(ctx context.Context, userID string, agentID string, input map[string]interface{}, conversationID *string) (*models.AgentExecution, error) {
-	ret := _m.Called(ctx, userID, agentID, input, conversationID)
+// InvokeAgent provides a mock function with given fields: ctx, userID, teamID, agentID, input, conversationID
+func (_m *MockAgentInvocationServiceInterface) InvokeAgent(ctx context.Context, userID string, teamID string, agentID string, input map[string]interface{}, conversationID *string) (*models.AgentExecution, error) {
+	ret := _m.Called(ctx, userID, teamID, agentID, input, conversationID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for InvokeAgent")
@@ -92,19 +92,19 @@ func (_m *MockAgentInvocationServiceInterface) InvokeAgent(ctx context.Context, 
 
 	var r0 *models.AgentExecution
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, map[string]interface{}, *string) (*models.AgentExecution, error)); ok {
-		return rf(ctx, userID, agentID, input, conversationID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, map[string]interface{}, *string) (*models.AgentExecution, error)); ok {
+		return rf(ctx, userID, teamID, agentID, input, conversationID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, map[string]interface{}, *string) *models.AgentExecution); ok {
-		r0 = rf(ctx, userID, agentID, input, conversationID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, map[string]interface{}, *string) *models.AgentExecution); ok {
+		r0 = rf(ctx, userID, teamID, agentID, input, conversationID)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.AgentExecution)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, map[string]interface{}, *string) error); ok {
-		r1 = rf(ctx, userID, agentID, input, conversationID)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string, map[string]interface{}, *string) error); ok {
+		r1 = rf(ctx, userID, teamID, agentID, input, conversationID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -120,16 +120,17 @@ type MockAgentInvocationServiceInterface_InvokeAgent_Call struct {
 // InvokeAgent is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
+//   - teamID string
 //   - agentID string
 //   - input map[string]interface{}
 //   - conversationID *string
-func (_e *MockAgentInvocationServiceInterface_Expecter) InvokeAgent(ctx interface{}, userID interface{}, agentID interface{}, input interface{}, conversationID interface{}) *MockAgentInvocationServiceInterface_InvokeAgent_Call {
-	return &MockAgentInvocationServiceInterface_InvokeAgent_Call{Call: _e.mock.On("InvokeAgent", ctx, userID, agentID, input, conversationID)}
+func (_e *MockAgentInvocationServiceInterface_Expecter) InvokeAgent(ctx interface{}, userID interface{}, teamID interface{}, agentID interface{}, input interface{}, conversationID interface{}) *MockAgentInvocationServiceInterface_InvokeAgent_Call {
+	return &MockAgentInvocationServiceInterface_InvokeAgent_Call{Call: _e.mock.On("InvokeAgent", ctx, userID, teamID, agentID, input, conversationID)}
 }
 
-func (_c *MockAgentInvocationServiceInterface_InvokeAgent_Call) Run(run func(ctx context.Context, userID string, agentID string, input map[string]interface{}, conversationID *string)) *MockAgentInvocationServiceInterface_InvokeAgent_Call {
+func (_c *MockAgentInvocationServiceInterface_InvokeAgent_Call) Run(run func(ctx context.Context, userID string, teamID string, agentID string, input map[string]interface{}, conversationID *string)) *MockAgentInvocationServiceInterface_InvokeAgent_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(map[string]interface{}), args[4].(*string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].(map[string]interface{}), args[5].(*string))
 	})
 	return _c
 }
@@ -139,7 +140,7 @@ func (_c *MockAgentInvocationServiceInterface_InvokeAgent_Call) Return(_a0 *mode
 	return _c
 }
 
-func (_c *MockAgentInvocationServiceInterface_InvokeAgent_Call) RunAndReturn(run func(context.Context, string, string, map[string]interface{}, *string) (*models.AgentExecution, error)) *MockAgentInvocationServiceInterface_InvokeAgent_Call {
+func (_c *MockAgentInvocationServiceInterface_InvokeAgent_Call) RunAndReturn(run func(context.Context, string, string, string, map[string]interface{}, *string) (*models.AgentExecution, error)) *MockAgentInvocationServiceInterface_InvokeAgent_Call {
 	_c.Call.Return(run)
 	return _c
 }

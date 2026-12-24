@@ -24,9 +24,9 @@ func (_m *MockAgentServiceInterface) EXPECT() *MockAgentServiceInterface_Expecte
 	return &MockAgentServiceInterface_Expecter{mock: &_m.Mock}
 }
 
-// CompleteExecution provides a mock function with given fields: ctx, userID, executionID, req
-func (_m *MockAgentServiceInterface) CompleteExecution(ctx context.Context, userID string, executionID string, req *models.UpdateAgentExecutionRequest) (*models.AgentExecution, error) {
-	ret := _m.Called(ctx, userID, executionID, req)
+// CompleteExecution provides a mock function with given fields: ctx, userID, teamID, executionID, req
+func (_m *MockAgentServiceInterface) CompleteExecution(ctx context.Context, userID string, teamID string, executionID string, req *models.UpdateAgentExecutionRequest) (*models.AgentExecution, error) {
+	ret := _m.Called(ctx, userID, teamID, executionID, req)
 
 	if len(ret) == 0 {
 		panic("no return value specified for CompleteExecution")
@@ -34,19 +34,19 @@ func (_m *MockAgentServiceInterface) CompleteExecution(ctx context.Context, user
 
 	var r0 *models.AgentExecution
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, *models.UpdateAgentExecutionRequest) (*models.AgentExecution, error)); ok {
-		return rf(ctx, userID, executionID, req)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, *models.UpdateAgentExecutionRequest) (*models.AgentExecution, error)); ok {
+		return rf(ctx, userID, teamID, executionID, req)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, *models.UpdateAgentExecutionRequest) *models.AgentExecution); ok {
-		r0 = rf(ctx, userID, executionID, req)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, *models.UpdateAgentExecutionRequest) *models.AgentExecution); ok {
+		r0 = rf(ctx, userID, teamID, executionID, req)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.AgentExecution)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, *models.UpdateAgentExecutionRequest) error); ok {
-		r1 = rf(ctx, userID, executionID, req)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string, *models.UpdateAgentExecutionRequest) error); ok {
+		r1 = rf(ctx, userID, teamID, executionID, req)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -62,15 +62,16 @@ type MockAgentServiceInterface_CompleteExecution_Call struct {
 // CompleteExecution is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
+//   - teamID string
 //   - executionID string
 //   - req *models.UpdateAgentExecutionRequest
-func (_e *MockAgentServiceInterface_Expecter) CompleteExecution(ctx interface{}, userID interface{}, executionID interface{}, req interface{}) *MockAgentServiceInterface_CompleteExecution_Call {
-	return &MockAgentServiceInterface_CompleteExecution_Call{Call: _e.mock.On("CompleteExecution", ctx, userID, executionID, req)}
+func (_e *MockAgentServiceInterface_Expecter) CompleteExecution(ctx interface{}, userID interface{}, teamID interface{}, executionID interface{}, req interface{}) *MockAgentServiceInterface_CompleteExecution_Call {
+	return &MockAgentServiceInterface_CompleteExecution_Call{Call: _e.mock.On("CompleteExecution", ctx, userID, teamID, executionID, req)}
 }
 
-func (_c *MockAgentServiceInterface_CompleteExecution_Call) Run(run func(ctx context.Context, userID string, executionID string, req *models.UpdateAgentExecutionRequest)) *MockAgentServiceInterface_CompleteExecution_Call {
+func (_c *MockAgentServiceInterface_CompleteExecution_Call) Run(run func(ctx context.Context, userID string, teamID string, executionID string, req *models.UpdateAgentExecutionRequest)) *MockAgentServiceInterface_CompleteExecution_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(*models.UpdateAgentExecutionRequest))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].(*models.UpdateAgentExecutionRequest))
 	})
 	return _c
 }
@@ -80,7 +81,7 @@ func (_c *MockAgentServiceInterface_CompleteExecution_Call) Return(_a0 *models.A
 	return _c
 }
 
-func (_c *MockAgentServiceInterface_CompleteExecution_Call) RunAndReturn(run func(context.Context, string, string, *models.UpdateAgentExecutionRequest) (*models.AgentExecution, error)) *MockAgentServiceInterface_CompleteExecution_Call {
+func (_c *MockAgentServiceInterface_CompleteExecution_Call) RunAndReturn(run func(context.Context, string, string, string, *models.UpdateAgentExecutionRequest) (*models.AgentExecution, error)) *MockAgentServiceInterface_CompleteExecution_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -316,9 +317,9 @@ func (_c *MockAgentServiceInterface_GetAgentStats_Call) RunAndReturn(run func(co
 	return _c
 }
 
-// GetExecution provides a mock function with given fields: ctx, userID, executionID
-func (_m *MockAgentServiceInterface) GetExecution(ctx context.Context, userID string, executionID string) (*models.AgentExecution, error) {
-	ret := _m.Called(ctx, userID, executionID)
+// GetExecution provides a mock function with given fields: ctx, userID, teamID, executionID
+func (_m *MockAgentServiceInterface) GetExecution(ctx context.Context, userID string, teamID string, executionID string) (*models.AgentExecution, error) {
+	ret := _m.Called(ctx, userID, teamID, executionID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetExecution")
@@ -326,19 +327,19 @@ func (_m *MockAgentServiceInterface) GetExecution(ctx context.Context, userID st
 
 	var r0 *models.AgentExecution
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.AgentExecution, error)); ok {
-		return rf(ctx, userID, executionID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) (*models.AgentExecution, error)); ok {
+		return rf(ctx, userID, teamID, executionID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.AgentExecution); ok {
-		r0 = rf(ctx, userID, executionID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) *models.AgentExecution); ok {
+		r0 = rf(ctx, userID, teamID, executionID)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.AgentExecution)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = rf(ctx, userID, executionID)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = rf(ctx, userID, teamID, executionID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -354,14 +355,15 @@ type MockAgentServiceInterface_GetExecution_Call struct {
 // GetExecution is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
+//   - teamID string
 //   - executionID string
-func (_e *MockAgentServiceInterface_Expecter) GetExecution(ctx interface{}, userID interface{}, executionID interface{}) *MockAgentServiceInterface_GetExecution_Call {
-	return &MockAgentServiceInterface_GetExecution_Call{Call: _e.mock.On("GetExecution", ctx, userID, executionID)}
+func (_e *MockAgentServiceInterface_Expecter) GetExecution(ctx interface{}, userID interface{}, teamID interface{}, executionID interface{}) *MockAgentServiceInterface_GetExecution_Call {
+	return &MockAgentServiceInterface_GetExecution_Call{Call: _e.mock.On("GetExecution", ctx, userID, teamID, executionID)}
 }
 
-func (_c *MockAgentServiceInterface_GetExecution_Call) Run(run func(ctx context.Context, userID string, executionID string)) *MockAgentServiceInterface_GetExecution_Call {
+func (_c *MockAgentServiceInterface_GetExecution_Call) Run(run func(ctx context.Context, userID string, teamID string, executionID string)) *MockAgentServiceInterface_GetExecution_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
 	})
 	return _c
 }
@@ -371,7 +373,7 @@ func (_c *MockAgentServiceInterface_GetExecution_Call) Return(_a0 *models.AgentE
 	return _c
 }
 
-func (_c *MockAgentServiceInterface_GetExecution_Call) RunAndReturn(run func(context.Context, string, string) (*models.AgentExecution, error)) *MockAgentServiceInterface_GetExecution_Call {
+func (_c *MockAgentServiceInterface_GetExecution_Call) RunAndReturn(run func(context.Context, string, string, string) (*models.AgentExecution, error)) *MockAgentServiceInterface_GetExecution_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -436,9 +438,9 @@ func (_c *MockAgentServiceInterface_ListAgents_Call) RunAndReturn(run func(conte
 	return _c
 }
 
-// ListExecutions provides a mock function with given fields: ctx, userID, filters
-func (_m *MockAgentServiceInterface) ListExecutions(ctx context.Context, userID string, filters services.AgentExecutionFilters) ([]models.AgentExecution, int, error) {
-	ret := _m.Called(ctx, userID, filters)
+// ListExecutions provides a mock function with given fields: ctx, userID, teamID, filters
+func (_m *MockAgentServiceInterface) ListExecutions(ctx context.Context, userID string, teamID string, filters services.AgentExecutionFilters) ([]models.AgentExecution, int, error) {
+	ret := _m.Called(ctx, userID, teamID, filters)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListExecutions")
@@ -447,25 +449,25 @@ func (_m *MockAgentServiceInterface) ListExecutions(ctx context.Context, userID 
 	var r0 []models.AgentExecution
 	var r1 int
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, services.AgentExecutionFilters) ([]models.AgentExecution, int, error)); ok {
-		return rf(ctx, userID, filters)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, services.AgentExecutionFilters) ([]models.AgentExecution, int, error)); ok {
+		return rf(ctx, userID, teamID, filters)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, services.AgentExecutionFilters) []models.AgentExecution); ok {
-		r0 = rf(ctx, userID, filters)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, services.AgentExecutionFilters) []models.AgentExecution); ok {
+		r0 = rf(ctx, userID, teamID, filters)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]models.AgentExecution)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, services.AgentExecutionFilters) int); ok {
-		r1 = rf(ctx, userID, filters)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, services.AgentExecutionFilters) int); ok {
+		r1 = rf(ctx, userID, teamID, filters)
 	} else {
 		r1 = ret.Get(1).(int)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, string, services.AgentExecutionFilters) error); ok {
-		r2 = rf(ctx, userID, filters)
+	if rf, ok := ret.Get(2).(func(context.Context, string, string, services.AgentExecutionFilters) error); ok {
+		r2 = rf(ctx, userID, teamID, filters)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -481,14 +483,15 @@ type MockAgentServiceInterface_ListExecutions_Call struct {
 // ListExecutions is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
+//   - teamID string
 //   - filters services.AgentExecutionFilters
-func (_e *MockAgentServiceInterface_Expecter) ListExecutions(ctx interface{}, userID interface{}, filters interface{}) *MockAgentServiceInterface_ListExecutions_Call {
-	return &MockAgentServiceInterface_ListExecutions_Call{Call: _e.mock.On("ListExecutions", ctx, userID, filters)}
+func (_e *MockAgentServiceInterface_Expecter) ListExecutions(ctx interface{}, userID interface{}, teamID interface{}, filters interface{}) *MockAgentServiceInterface_ListExecutions_Call {
+	return &MockAgentServiceInterface_ListExecutions_Call{Call: _e.mock.On("ListExecutions", ctx, userID, teamID, filters)}
 }
 
-func (_c *MockAgentServiceInterface_ListExecutions_Call) Run(run func(ctx context.Context, userID string, filters services.AgentExecutionFilters)) *MockAgentServiceInterface_ListExecutions_Call {
+func (_c *MockAgentServiceInterface_ListExecutions_Call) Run(run func(ctx context.Context, userID string, teamID string, filters services.AgentExecutionFilters)) *MockAgentServiceInterface_ListExecutions_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(services.AgentExecutionFilters))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(services.AgentExecutionFilters))
 	})
 	return _c
 }
@@ -498,7 +501,7 @@ func (_c *MockAgentServiceInterface_ListExecutions_Call) Return(_a0 []models.Age
 	return _c
 }
 
-func (_c *MockAgentServiceInterface_ListExecutions_Call) RunAndReturn(run func(context.Context, string, services.AgentExecutionFilters) ([]models.AgentExecution, int, error)) *MockAgentServiceInterface_ListExecutions_Call {
+func (_c *MockAgentServiceInterface_ListExecutions_Call) RunAndReturn(run func(context.Context, string, string, services.AgentExecutionFilters) ([]models.AgentExecution, int, error)) *MockAgentServiceInterface_ListExecutions_Call {
 	_c.Call.Return(run)
 	return _c
 }

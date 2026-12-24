@@ -181,66 +181,6 @@ func (_c *MockAgentRepository_GetByID_Call) RunAndReturn(run func(context.Contex
 	return _c
 }
 
-// GetByIDCrossTeam provides a mock function with given fields: ctx, userID, agentID
-func (_m *MockAgentRepository) GetByIDCrossTeam(ctx context.Context, userID string, agentID string) (*models.Agent, error) {
-	ret := _m.Called(ctx, userID, agentID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetByIDCrossTeam")
-	}
-
-	var r0 *models.Agent
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.Agent, error)); ok {
-		return rf(ctx, userID, agentID)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.Agent); ok {
-		r0 = rf(ctx, userID, agentID)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*models.Agent)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = rf(ctx, userID, agentID)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockAgentRepository_GetByIDCrossTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByIDCrossTeam'
-type MockAgentRepository_GetByIDCrossTeam_Call struct {
-	*mock.Call
-}
-
-// GetByIDCrossTeam is a helper method to define mock.On call
-//   - ctx context.Context
-//   - userID string
-//   - agentID string
-func (_e *MockAgentRepository_Expecter) GetByIDCrossTeam(ctx interface{}, userID interface{}, agentID interface{}) *MockAgentRepository_GetByIDCrossTeam_Call {
-	return &MockAgentRepository_GetByIDCrossTeam_Call{Call: _e.mock.On("GetByIDCrossTeam", ctx, userID, agentID)}
-}
-
-func (_c *MockAgentRepository_GetByIDCrossTeam_Call) Run(run func(ctx context.Context, userID string, agentID string)) *MockAgentRepository_GetByIDCrossTeam_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
-	})
-	return _c
-}
-
-func (_c *MockAgentRepository_GetByIDCrossTeam_Call) Return(_a0 *models.Agent, _a1 error) *MockAgentRepository_GetByIDCrossTeam_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockAgentRepository_GetByIDCrossTeam_Call) RunAndReturn(run func(context.Context, string, string) (*models.Agent, error)) *MockAgentRepository_GetByIDCrossTeam_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // GetNamesByIDsCrossTeam provides a mock function with given fields: ctx, userID, ids
 func (_m *MockAgentRepository) GetNamesByIDsCrossTeam(ctx context.Context, userID string, ids []string) (map[string]string, error) {
 	ret := _m.Called(ctx, userID, ids)

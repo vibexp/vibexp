@@ -49,7 +49,7 @@ func newExecutionWithAgentMocks(mockContainer *MockAgentExecutionContainer, stat
 		ID: branchTestAgentID, UserID: branchTestUserID, TeamID: branchTestTeamID, Name: "Test Agent",
 	}
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, branchTestUserID, branchTestExecutionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, branchTestUserID, branchTestTeamID, branchTestExecutionID).
 		Return(execution, nil)
 	mockContainer.agentRepo.On("GetByID", mock.Anything, branchTestUserID, branchTestTeamID, branchTestAgentID).
 		Return(agent, nil)
@@ -208,7 +208,7 @@ func TestHandleGetExecutionStatus_InternalError(t *testing.T) {
 	mockContainer := newMockAgentExecutionContainer()
 	executionID, userID, teamID := branchTestExecutionID, branchTestUserID, branchTestTeamID
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).
 		Return((*models.AgentExecution)(nil), errors.New("connection reset"))
 
 	srv := createTestExecutionServer(mockContainer)
@@ -235,7 +235,7 @@ func TestHandleGetConversationExecutions_RepositoryError(t *testing.T) {
 	conversationID, userID, teamID := "conv-1", "user-123", "team-123"
 
 	mockContainer.agentExecutionRepo.On(
-		"GetByConversationID", mock.Anything, userID, conversationID, 50, (*time.Time)(nil),
+		"GetByConversationID", mock.Anything, userID, teamID, conversationID, 50, (*time.Time)(nil),
 	).Return(([]models.AgentExecution)(nil), false, 0, errors.New("database error"))
 
 	srv := createTestExecutionServer(mockContainer)
@@ -255,15 +255,14 @@ func TestHandleGetConversationExecutions_RepositoryError(t *testing.T) {
 	mockContainer.agentExecutionRepo.AssertExpectations(t)
 }
 
-// TestHandleGetConversationExecutions_EmptyConversation: no executions means
-// the team-ownership check has nothing to verify and the handler returns an
-// empty (non-null) list.
+// TestHandleGetConversationExecutions_EmptyConversation: a conversation that is
+// unknown or belongs to another team is an empty (non-null) list.
 func TestHandleGetConversationExecutions_EmptyConversation(t *testing.T) {
 	mockContainer := newMockAgentExecutionContainer()
 	conversationID, userID, teamID := "conv-empty", "user-123", "team-123"
 
 	mockContainer.agentExecutionRepo.On(
-		"GetByConversationID", mock.Anything, userID, conversationID, 50, (*time.Time)(nil),
+		"GetByConversationID", mock.Anything, userID, teamID, conversationID, 50, (*time.Time)(nil),
 	).Return([]models.AgentExecution{}, false, 0, nil)
 
 	srv := createTestExecutionServer(mockContainer)
@@ -282,44 +281,7 @@ func TestHandleGetConversationExecutions_EmptyConversation(t *testing.T) {
 	assert.Equal(t, float64(0), response["count"])
 	assert.Empty(t, response["executions"].([]interface{}))
 
-	// With no executions there is no agent to team-check.
-	mockContainer.agentRepo.AssertNotCalled(t, "GetByID",
-		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	mockContainer.agentExecutionRepo.AssertExpectations(t)
-}
-
-// TestHandleGetConversationExecutions_CrossTeamNotFound: a conversation whose
-// agent is not in the requested team must 404 to avoid information leakage.
-func TestHandleGetConversationExecutions_CrossTeamNotFound(t *testing.T) {
-	mockContainer := newMockAgentExecutionContainer()
-	conversationID, userID, teamID := "conv-1", "user-123", "team-b"
-
-	executions := []models.AgentExecution{{
-		ID: "exec-1", AgentID: "agent-1", UserID: userID, Status: "completed",
-		ConversationID: &conversationID, StartedAt: time.Now(),
-	}}
-
-	mockContainer.agentExecutionRepo.On(
-		"GetByConversationID", mock.Anything, userID, conversationID, 50, (*time.Time)(nil),
-	).Return(executions, false, 1, nil)
-	mockContainer.agentRepo.On("GetByID", mock.Anything, userID, teamID, "agent-1").
-		Return((*models.Agent)(nil), repositories.ErrAgentNotFound)
-
-	srv := createTestExecutionServer(mockContainer)
-	req := makeExecutionAuthenticatedRequest(
-		"/api/v1/"+teamID+"/agents/conversations/"+conversationID+"/executions", userID)
-	w := httptest.NewRecorder()
-
-	srv.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusNotFound, w.Code)
-	specconformance.AssertConformsToSpec(t, req, w)
-
-	var response map[string]interface{}
-	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
-	assert.Equal(t, "Conversation not found", response["detail"])
-
-	mockContainer.agentRepo.AssertExpectations(t)
 }
 
 // TestHandleGetConversationExecutions_QueryParams: a valid limit and a valid
@@ -354,7 +316,7 @@ func TestHandleGetConversationExecutions_QueryParams(t *testing.T) {
 			conversationID, userID, teamID := "conv-1", "user-123", "team-123"
 
 			mockContainer.agentExecutionRepo.On(
-				"GetByConversationID", mock.Anything, userID, conversationID, tt.expectedLimit,
+				"GetByConversationID", mock.Anything, userID, teamID, conversationID, tt.expectedLimit,
 				mock.MatchedBy(func(got *time.Time) bool {
 					if tt.expectBefore == nil {
 						return got == nil

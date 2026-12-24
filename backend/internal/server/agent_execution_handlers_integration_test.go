@@ -44,9 +44,9 @@ func (m *MockAgentExecutionRepository) Create(ctx context.Context, execution *mo
 
 func (m *MockAgentExecutionRepository) GetByID(
 	ctx context.Context,
-	userID, executionID string,
+	userID, teamID, executionID string,
 ) (*models.AgentExecution, error) {
-	args := m.Called(ctx, userID, executionID)
+	args := m.Called(ctx, userID, teamID, executionID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -55,35 +55,15 @@ func (m *MockAgentExecutionRepository) GetByID(
 
 func (m *MockAgentExecutionRepository) List(
 	ctx context.Context,
-	userID string,
+	userID, teamID string,
 	filters repositories.AgentExecutionFilters,
 ) ([]models.AgentExecution, int, error) {
-	args := m.Called(ctx, userID, filters)
+	args := m.Called(ctx, userID, teamID, filters)
 	return args.Get(0).([]models.AgentExecution), args.Int(1), args.Error(2)
 }
 
 func (m *MockAgentExecutionRepository) Update(ctx context.Context, execution *models.AgentExecution) error {
 	return mockErr(&m.Mock, "Update", ctx, execution)
-}
-
-func (m *MockAgentExecutionRepository) GetByAgentID(
-	ctx context.Context,
-	userID, agentID string,
-	filters repositories.AgentExecutionFilters,
-) ([]models.AgentExecution, int, error) {
-	args := m.Called(ctx, userID, agentID, filters)
-	return args.Get(0).([]models.AgentExecution), args.Int(1), args.Error(2)
-}
-
-func (m *MockAgentExecutionRepository) GetByTaskID(
-	ctx context.Context,
-	userID, taskID string,
-) (*models.AgentExecution, error) {
-	args := m.Called(ctx, userID, taskID)
-	if args.Get(0) == nil {
-		return nil, args.Error(1)
-	}
-	return args.Get(0).(*models.AgentExecution), args.Error(1)
 }
 
 func (m *MockAgentExecutionRepository) UpdateTaskInfo(
@@ -105,11 +85,11 @@ func (m *MockAgentExecutionRepository) UpdateArtifacts(
 
 func (m *MockAgentExecutionRepository) GetByConversationID(
 	ctx context.Context,
-	userID, conversationID string,
+	userID, teamID, conversationID string,
 	limit int,
 	before *time.Time,
 ) ([]models.AgentExecution, bool, int, error) {
-	args := m.Called(ctx, userID, conversationID, limit, before)
+	args := m.Called(ctx, userID, teamID, conversationID, limit, before)
 	return args.Get(0).([]models.AgentExecution), args.Bool(1), args.Int(2), args.Error(3)
 }
 
@@ -124,9 +104,9 @@ func (m *MockAgentExecutionRepository) ListConversations(
 
 func (m *MockAgentExecutionRepository) GetFirstExecutionInConversation(
 	ctx context.Context,
-	userID, conversationID string,
+	userID, agentID, conversationID string,
 ) (*models.AgentExecution, error) {
-	args := m.Called(ctx, userID, conversationID)
+	args := m.Called(ctx, userID, agentID, conversationID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -157,14 +137,6 @@ func (m *MockAgentRepository) Create(ctx context.Context, agent *models.Agent) e
 
 func (m *MockAgentRepository) GetByID(ctx context.Context, userID, teamID, agentID string) (*models.Agent, error) {
 	args := m.Called(ctx, userID, teamID, agentID)
-	if args.Get(0) == nil {
-		return nil, args.Error(1)
-	}
-	return args.Get(0).(*models.Agent), args.Error(1)
-}
-
-func (m *MockAgentRepository) GetByIDCrossTeam(ctx context.Context, userID, agentID string) (*models.Agent, error) {
-	args := m.Called(ctx, userID, agentID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -367,7 +339,7 @@ func TestHandleGetExecutionStatus_Running(t *testing.T) {
 		Name:   "Test Agent",
 	}
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).
 		Return(expectedExecution, nil)
 	mockContainer.agentRepo.On("GetByID", mock.Anything, userID, teamID, agentID).
 		Return(expectedAgent, nil)
@@ -426,7 +398,7 @@ func TestHandleGetExecutionStatus_Completed(t *testing.T) {
 		Name:   "Test Agent",
 	}
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).
 		Return(expectedExecution, nil)
 	mockContainer.agentRepo.On("GetByID", mock.Anything, userID, teamID, agentID).
 		Return(expectedAgent, nil)
@@ -485,7 +457,7 @@ func TestHandleGetExecutionStatus_Failed(t *testing.T) {
 		Name:   "Test Agent",
 	}
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).
 		Return(expectedExecution, nil)
 	mockContainer.agentRepo.On("GetByID", mock.Anything, userID, teamID, agentID).
 		Return(expectedAgent, nil)
@@ -520,7 +492,7 @@ func TestHandleGetExecutionStatus_NotFound(t *testing.T) {
 	userID := "user-123"
 	teamID := "team-123"
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).
 		Return((*models.AgentExecution)(nil), repositories.ErrAgentExecutionNotFound)
 
 	srv := createTestExecutionServer(mockContainer)
@@ -551,7 +523,7 @@ func TestHandleGetExecutionStatus_Unauthorized(t *testing.T) {
 	teamID := "team-123"
 
 	// Simulate unauthorized access by returning not found error
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).
 		Return((*models.AgentExecution)(nil), repositories.ErrAgentExecutionNotFound)
 
 	srv := createTestExecutionServer(mockContainer)
@@ -608,7 +580,7 @@ func setupCursorBasedPollingMocks(
 		},
 	}
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).
 		Return(execution, nil)
 	mockContainer.agentRepo.On("GetByID", mock.Anything, userID, teamID, agentID).
 		Return(agent, nil)
@@ -742,7 +714,7 @@ func setupPageBasedPaginationMocks(
 		},
 	}
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).
 		Return(execution, nil)
 	mockContainer.agentRepo.On("GetByID", mock.Anything, userID, teamID, agentID).
 		Return(agent, nil)
@@ -818,7 +790,7 @@ func TestHandleGetExecutionEvents_EmptyEvents(t *testing.T) {
 		Name:   "Test Agent",
 	}
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).
 		Return(execution, nil)
 	mockContainer.agentRepo.On("GetByID", mock.Anything, userID, teamID, agentID).
 		Return(agent, nil)
@@ -859,7 +831,7 @@ func TestHandleGetExecutionEvents_NotFound(t *testing.T) {
 	userID := "user-123"
 	teamID := "team-123"
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).
 		Return((*models.AgentExecution)(nil), repositories.ErrAgentExecutionNotFound)
 
 	srv := createTestExecutionServer(mockContainer)
@@ -892,7 +864,7 @@ func TestHandleGetExecutionEvents_Unauthorized(t *testing.T) {
 	userID := "user-123"
 	teamID := "team-123"
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).
 		Return((*models.AgentExecution)(nil), repositories.ErrAgentExecutionNotFound)
 
 	srv := createTestExecutionServer(mockContainer)
@@ -949,7 +921,7 @@ func TestHandleGetExecutionEvents_WithPagination(t *testing.T) {
 		},
 	}
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).
 		Return(execution, nil)
 	mockContainer.agentRepo.On("GetByID", mock.Anything, userID, teamID, agentID).
 		Return(agent, nil)
@@ -1014,23 +986,15 @@ func TestHandleGetConversationExecutions_Success(t *testing.T) {
 		},
 	}
 
-	agent := &models.Agent{
-		ID:     agentID,
-		UserID: userID,
-		TeamID: teamID,
-		Name:   "Test Agent",
-	}
-
 	mockContainer.agentExecutionRepo.On(
 		"GetByConversationID",
 		mock.Anything,
 		userID,
+		teamID,
 		conversationID,
 		50,
 		(*time.Time)(nil),
 	).Return(executions, false, 2, nil)
-	mockContainer.agentRepo.On("GetByID", mock.Anything, userID, teamID, agentID).
-		Return(agent, nil)
 
 	srv := createTestExecutionServer(mockContainer)
 	req := makeExecutionAuthenticatedRequest(
@@ -1152,7 +1116,7 @@ func TestHandleGetExecutionStatus_CrossTeamAccess(t *testing.T) {
 	}
 
 	// Execution exists
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, requestedTeamID, executionID).
 		Return(expectedExecution, nil)
 
 	// But agent is not found in team B (returns error)
@@ -1203,7 +1167,7 @@ func TestHandleCancelExecution_Success(t *testing.T) {
 		CurrentState: &cancelledState, StartedAt: execution.StartedAt, Artifacts: []map[string]interface{}{},
 	}
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).Return(execution, nil)
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).Return(execution, nil)
 	mockContainer.agentRepo.On("GetByID", mock.Anything, userID, teamID, agentID).Return(agent, nil)
 	mockContainer.agentInvocationService.On("CancelExecution", mock.Anything, execution, agent).Return(cancelled, nil)
 
@@ -1227,7 +1191,7 @@ func TestHandleCancelExecution_AlreadyTerminal(t *testing.T) {
 	execution := &models.AgentExecution{ID: executionID, AgentID: agentID, UserID: userID, Status: "success"}
 	agent := &models.Agent{ID: agentID, UserID: userID, TeamID: teamID}
 
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).Return(execution, nil)
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).Return(execution, nil)
 	mockContainer.agentRepo.On("GetByID", mock.Anything, userID, teamID, agentID).Return(agent, nil)
 	mockContainer.agentInvocationService.On("CancelExecution", mock.Anything, execution, agent).
 		Return(nil, services.ErrExecutionNotCancelable)
@@ -1246,7 +1210,7 @@ func TestHandleCancelExecution_CrossTeamNotFound(t *testing.T) {
 	executionID, userID, teamID, agentID := "exec-1", "user-1", "other-team", "agent-1"
 
 	execution := &models.AgentExecution{ID: executionID, AgentID: agentID, UserID: userID, Status: "pending"}
-	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, executionID).Return(execution, nil)
+	mockContainer.agentExecutionRepo.On("GetByID", mock.Anything, userID, teamID, executionID).Return(execution, nil)
 	mockContainer.agentRepo.On("GetByID", mock.Anything, userID, teamID, agentID).
 		Return(nil, fmt.Errorf("agent not found in team"))
 

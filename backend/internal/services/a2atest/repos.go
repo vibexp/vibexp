@@ -50,10 +50,6 @@ func (s *AgentStore) GetByID(_ context.Context, _, _, agentID string) (*models.A
 	return s.get(agentID)
 }
 
-func (s *AgentStore) GetByIDCrossTeam(_ context.Context, _, agentID string) (*models.Agent, error) {
-	return s.get(agentID)
-}
-
 func (s *AgentStore) get(agentID string) (*models.Agent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -132,7 +128,7 @@ func (s *ExecutionStore) Create(_ context.Context, execution *models.AgentExecut
 	return nil
 }
 
-func (s *ExecutionStore) GetByID(_ context.Context, _, executionID string) (*models.AgentExecution, error) {
+func (s *ExecutionStore) GetByID(_ context.Context, _, _, executionID string) (*models.AgentExecution, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r, ok := s.byID[executionID]
@@ -201,13 +197,13 @@ func (s *ExecutionStore) UpdateStatus(_ context.Context, executionID, status str
 }
 
 func (s *ExecutionStore) GetFirstExecutionInConversation(
-	_ context.Context, _, conversationID string,
+	_ context.Context, _, agentID, conversationID string,
 ) (*models.AgentExecution, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, id := range s.order {
 		r := s.byID[id]
-		if r.ConversationID != nil && *r.ConversationID == conversationID {
+		if r.AgentID == agentID && r.ConversationID != nil && *r.ConversationID == conversationID {
 			cp := *r
 			return &cp, nil
 		}
@@ -230,23 +226,13 @@ func (s *ExecutionStore) UpdateConversationID(_ context.Context, executionID, co
 // Unused by the invocation path; present to satisfy the interface.
 
 func (s *ExecutionStore) List(
-	_ context.Context, _ string, _ repositories.AgentExecutionFilters,
-) ([]models.AgentExecution, int, error) {
-	return nil, 0, nil
-}
-
-func (s *ExecutionStore) GetByAgentID(
 	_ context.Context, _, _ string, _ repositories.AgentExecutionFilters,
 ) ([]models.AgentExecution, int, error) {
 	return nil, 0, nil
 }
 
-func (s *ExecutionStore) GetByTaskID(_ context.Context, _, _ string) (*models.AgentExecution, error) {
-	return nil, errNotFound
-}
-
 func (s *ExecutionStore) GetByConversationID(
-	_ context.Context, _, _ string, _ int, _ *time.Time,
+	_ context.Context, _, _, _ string, _ int, _ *time.Time,
 ) ([]models.AgentExecution, bool, int, error) {
 	return nil, false, 0, nil
 }

@@ -34,33 +34,6 @@ func conversationExecutionRow(rows *sqlmock.Rows, id, text string, startedAt tim
 	)
 }
 
-// TestAgentExecutionRepository_GetByAgentID verifies GetByAgentID forces the
-// agent_id filter into the shared List path (count and page bind it).
-func TestAgentExecutionRepository_GetByAgentID(t *testing.T) {
-	repo, mock, mockDB := setupAgentExecutionTest(t)
-	defer closeMockDB(t, mockDB)
-
-	ctx := contextWithLogger()
-	now := time.Now()
-
-	mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-		WithArgs("user-123", "agent-77").
-		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-	mock.ExpectQuery(`FROM agent_executions WHERE \(user_id = \$1 AND agent_id = \$2\)`).
-		WithArgs("user-123", "agent-77").
-		WillReturnRows(agentExecutionOneRow(now))
-
-	executions, total, err := repo.GetByAgentID(
-		ctx, "user-123", "agent-77", repositories.AgentExecutionFilters{Page: 1, Limit: 10},
-	)
-
-	require.NoError(t, err)
-	assert.Equal(t, 1, total)
-	require.Len(t, executions, 1)
-	assert.Equal(t, "exec-1", executions[0].ID)
-	assert.NoError(t, mock.ExpectationsWereMet())
-}
-
 func TestAgentExecutionRepository_GetByConversationID(t *testing.T) {
 	ctx := contextWithLogger()
 	now := time.Now()
@@ -83,11 +56,11 @@ func TestAgentExecutionRepository_GetByConversationID(t *testing.T) {
 				rows := sqlmock.NewRows(conversationExecutionColumns)
 				conversationExecutionRow(rows, "exec-2", "second", now)
 				conversationExecutionRow(rows, "exec-1", "first", now.Add(-time.Minute))
-				mock.ExpectQuery(`FROM agent_executions\s+WHERE user_id = \$1 AND conversation_id = \$2 ORDER BY started_at DESC LIMIT \$3`).
-					WithArgs("user-123", "conv-1", int64(2)).
+				mock.ExpectQuery(`FROM agent_executions\s+WHERE user_id = \$1 AND conversation_id = \$2 AND agent_id IN \(SELECT id FROM agents WHERE team_id = \$3\) ORDER BY started_at DESC LIMIT \$4`).
+					WithArgs("user-123", "conv-1", "team-123", int64(2)).
 					WillReturnRows(rows)
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions WHERE user_id = \$1 AND conversation_id = \$2`).
-					WithArgs("user-123", "conv-1").
+					WithArgs("user-123", "conv-1", "team-123").
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(5))
 			},
 			expectIDs:   []string{"exec-1", "exec-2"},
@@ -101,11 +74,11 @@ func TestAgentExecutionRepository_GetByConversationID(t *testing.T) {
 			setupMock: func(mock sqlmock.Sqlmock) {
 				rows := sqlmock.NewRows(conversationExecutionColumns)
 				conversationExecutionRow(rows, "exec-old", "old", before.Add(-time.Minute))
-				mock.ExpectQuery(`AND started_at < \$3 ORDER BY started_at DESC LIMIT \$4`).
-					WithArgs("user-123", "conv-1", before, int64(10)).
+				mock.ExpectQuery(`AND started_at < \$4 ORDER BY started_at DESC LIMIT \$5`).
+					WithArgs("user-123", "conv-1", "team-123", before, int64(10)).
 					WillReturnRows(rows)
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions WHERE user_id = \$1 AND conversation_id = \$2`).
-					WithArgs("user-123", "conv-1").
+					WithArgs("user-123", "conv-1", "team-123").
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(3))
 			},
 			expectIDs:   []string{"exec-old"},
@@ -119,10 +92,10 @@ func TestAgentExecutionRepository_GetByConversationID(t *testing.T) {
 				rows := sqlmock.NewRows(conversationExecutionColumns)
 				conversationExecutionRow(rows, "exec-1", "only", now)
 				mock.ExpectQuery(`FROM agent_executions\s+WHERE user_id = \$1 AND conversation_id = \$2`).
-					WithArgs("user-123", "conv-1", int64(10)).
+					WithArgs("user-123", "conv-1", "team-123", int64(10)).
 					WillReturnRows(rows)
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions WHERE user_id = \$1 AND conversation_id = \$2`).
-					WithArgs("user-123", "conv-1").
+					WithArgs("user-123", "conv-1", "team-123").
 					WillReturnError(sql.ErrConnDone)
 			},
 			expectIDs:   []string{"exec-1"},
@@ -134,7 +107,7 @@ func TestAgentExecutionRepository_GetByConversationID(t *testing.T) {
 			limit: 10,
 			setupMock: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery(`FROM agent_executions\s+WHERE user_id = \$1 AND conversation_id = \$2`).
-					WithArgs("user-123", "conv-1", int64(10)).
+					WithArgs("user-123", "conv-1", "team-123", int64(10)).
 					WillReturnError(sql.ErrConnDone)
 			},
 			wantErr: "failed to query executions",
@@ -145,7 +118,7 @@ func TestAgentExecutionRepository_GetByConversationID(t *testing.T) {
 			setupMock: func(mock sqlmock.Sqlmock) {
 				// One column instead of fourteen forces a scan error.
 				mock.ExpectQuery(`FROM agent_executions\s+WHERE user_id = \$1 AND conversation_id = \$2`).
-					WithArgs("user-123", "conv-1", int64(10)).
+					WithArgs("user-123", "conv-1", "team-123", int64(10)).
 					WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("exec-1"))
 			},
 			wantErr: "failed to scan execution",
@@ -160,7 +133,7 @@ func TestAgentExecutionRepository_GetByConversationID(t *testing.T) {
 			tt.setupMock(mock)
 
 			executions, hasMore, total, err := repo.GetByConversationID(
-				ctx, "user-123", "conv-1", tt.limit, tt.before,
+				ctx, "user-123", "team-123", "conv-1", tt.limit, tt.before,
 			)
 
 			if tt.wantErr != "" {
@@ -202,8 +175,8 @@ func TestAgentExecutionRepository_GetFirstExecutionInConversation(t *testing.T) 
 					[]byte(`{"text":"opening"}`), nil, now, nil, nil,
 					"task-1", "ctx-1", "completed", []byte(`[{"kind":"text"}]`), "conv-1",
 				)
-				mock.ExpectQuery(`FROM agent_executions\s+WHERE user_id = \$1 AND conversation_id = \$2\s+ORDER BY started_at ASC\s+LIMIT 1`).
-					WithArgs("user-123", "conv-1").
+				mock.ExpectQuery(`FROM agent_executions\s+WHERE user_id = \$1 AND agent_id = \$2 AND conversation_id = \$3\s+ORDER BY started_at ASC\s+LIMIT 1`).
+					WithArgs("user-123", "agent-1", "conv-1").
 					WillReturnRows(rows)
 			},
 			validateFn: func(t *testing.T, exec *models.AgentExecution) {
@@ -220,7 +193,7 @@ func TestAgentExecutionRepository_GetFirstExecutionInConversation(t *testing.T) 
 			name: "no rows maps to ErrConversationNotFound",
 			setupMock: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery(`ORDER BY started_at ASC`).
-					WithArgs("user-123", "conv-1").
+					WithArgs("user-123", "agent-1", "conv-1").
 					WillReturnError(sql.ErrNoRows)
 			},
 			wantErrIs: repositories.ErrConversationNotFound,
@@ -229,7 +202,7 @@ func TestAgentExecutionRepository_GetFirstExecutionInConversation(t *testing.T) 
 			name: "database error is wrapped",
 			setupMock: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery(`ORDER BY started_at ASC`).
-					WithArgs("user-123", "conv-1").
+					WithArgs("user-123", "agent-1", "conv-1").
 					WillReturnError(sql.ErrConnDone)
 			},
 			wantErr: "failed to get first execution",
@@ -243,7 +216,7 @@ func TestAgentExecutionRepository_GetFirstExecutionInConversation(t *testing.T) 
 					nil, nil, nil, nil, "conv-1",
 				)
 				mock.ExpectQuery(`ORDER BY started_at ASC`).
-					WithArgs("user-123", "conv-1").
+					WithArgs("user-123", "agent-1", "conv-1").
 					WillReturnRows(rows)
 			},
 			wantErr: "failed to unmarshal input",
@@ -257,7 +230,7 @@ func TestAgentExecutionRepository_GetFirstExecutionInConversation(t *testing.T) 
 
 			tt.setupMock(mock)
 
-			exec, err := repo.GetFirstExecutionInConversation(ctx, "user-123", "conv-1")
+			exec, err := repo.GetFirstExecutionInConversation(ctx, "user-123", "agent-1", "conv-1")
 
 			switch {
 			case tt.wantErrIs != nil:
@@ -286,7 +259,7 @@ func TestAgentExecutionRepository_ListConversations(t *testing.T) {
 
 	summaryRows := func() *sqlmock.Rows {
 		return sqlmock.NewRows(conversationSummaryColumns).
-			AddRow("conv-2", "agent-2", 1, "solo", "solo", now, now, "success").
+			AddRow("conv-2", "agent-1", 1, "solo", "solo", now, now, "success").
 			AddRow("conv-1", "agent-1", 3, "first", "third", now.Add(-time.Hour), now.Add(-time.Minute), "running")
 	}
 
@@ -302,16 +275,16 @@ func TestAgentExecutionRepository_ListConversations(t *testing.T) {
 		validateFn  func(*testing.T, []models.ConversationSummary)
 	}{
 		{
-			name:    "empty agentID lists across all agents and binds (user, limit, offset)",
-			agentID: "",
+			name:    "summaries keep the order and columns of the query",
+			agentID: "agent-1",
 			page:    1,
 			limit:   10,
 			setupMock: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery(`WITH conversation_data AS`).
-					WithArgs("user-123", int64(10), int64(0)).
+					WithArgs("user-123", "agent-1", int64(10), int64(0)).
 					WillReturnRows(summaryRows())
-				mock.ExpectQuery(`SELECT COUNT\(DISTINCT conversation_id\)\s+FROM agent_executions\s+WHERE user_id = \$1 AND conversation_id IS NOT NULL`).
-					WithArgs("user-123").
+				mock.ExpectQuery(`SELECT COUNT\(DISTINCT conversation_id\)\s+FROM agent_executions\s+WHERE user_id = \$1 AND agent_id = \$2 AND conversation_id IS NOT NULL`).
+					WithArgs("user-123", "agent-1").
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
 			},
 			expectIDs:   []string{"conv-2", "conv-1"},
@@ -342,15 +315,15 @@ func TestAgentExecutionRepository_ListConversations(t *testing.T) {
 		},
 		{
 			name:    "count failure falls back to page length without erroring",
-			agentID: "",
+			agentID: "agent-1",
 			page:    1,
 			limit:   10,
 			setupMock: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery(`WITH conversation_data AS`).
-					WithArgs("user-123", int64(10), int64(0)).
+					WithArgs("user-123", "agent-1", int64(10), int64(0)).
 					WillReturnRows(summaryRows())
 				mock.ExpectQuery(`SELECT COUNT\(DISTINCT conversation_id\)`).
-					WithArgs("user-123").
+					WithArgs("user-123", "agent-1").
 					WillReturnError(sql.ErrConnDone)
 			},
 			expectIDs:   []string{"conv-2", "conv-1"},
@@ -358,15 +331,15 @@ func TestAgentExecutionRepository_ListConversations(t *testing.T) {
 		},
 		{
 			name:    "empty result returns a non-nil empty slice",
-			agentID: "",
+			agentID: "agent-1",
 			page:    1,
 			limit:   10,
 			setupMock: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery(`WITH conversation_data AS`).
-					WithArgs("user-123", int64(10), int64(0)).
+					WithArgs("user-123", "agent-1", int64(10), int64(0)).
 					WillReturnRows(sqlmock.NewRows(conversationSummaryColumns))
 				mock.ExpectQuery(`SELECT COUNT\(DISTINCT conversation_id\)`).
-					WithArgs("user-123").
+					WithArgs("user-123", "agent-1").
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 			},
 			expectIDs:   []string{},
@@ -374,25 +347,25 @@ func TestAgentExecutionRepository_ListConversations(t *testing.T) {
 		},
 		{
 			name:    "query error propagates wrapped",
-			agentID: "",
+			agentID: "agent-1",
 			page:    1,
 			limit:   10,
 			setupMock: func(mock sqlmock.Sqlmock) {
 				mock.ExpectQuery(`WITH conversation_data AS`).
-					WithArgs("user-123", int64(10), int64(0)).
+					WithArgs("user-123", "agent-1", int64(10), int64(0)).
 					WillReturnError(sql.ErrConnDone)
 			},
 			wantErr: "failed to query conversations",
 		},
 		{
 			name:    "scan error propagates wrapped",
-			agentID: "",
+			agentID: "agent-1",
 			page:    1,
 			limit:   10,
 			setupMock: func(mock sqlmock.Sqlmock) {
 				// One column instead of eight forces a scan error.
 				mock.ExpectQuery(`WITH conversation_data AS`).
-					WithArgs("user-123", int64(10), int64(0)).
+					WithArgs("user-123", "agent-1", int64(10), int64(0)).
 					WillReturnRows(sqlmock.NewRows([]string{"conversation_id"}).AddRow("conv-1"))
 			},
 			wantErr: "failed to scan conversation",

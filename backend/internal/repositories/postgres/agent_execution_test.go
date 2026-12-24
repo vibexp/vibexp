@@ -172,14 +172,14 @@ func TestAgentExecutionRepository_GetByID(t *testing.T) {
 				rows := sqlmock.NewRows([]string{
 					"id", "agent_id", "user_id", "status", "input", "error",
 					"started_at", "ended_at", "duration", "task_id", "context_id",
-					"current_state", "artifacts", "conversation_id", "version", "team_id",
+					"current_state", "artifacts", "conversation_id", "version",
 				}).AddRow(
 					"exec-123", "agent-123", "user-123", "success", inputJSON, nil,
-					now, nil, nil, nil, nil, nil, nil, nil, 1, "team-123",
+					now, nil, nil, nil, nil, nil, nil, nil, 1,
 				)
 
 				mock.ExpectQuery(`SELECT .+ FROM agent_executions WHERE id`).
-					WithArgs("exec-123", "user-123").
+					WithArgs("exec-123", "user-123", "team-123").
 					WillReturnRows(rows)
 			},
 			expectErr: false,
@@ -188,7 +188,6 @@ func TestAgentExecutionRepository_GetByID(t *testing.T) {
 				assert.Equal(t, "agent-123", exec.AgentID)
 				assert.Equal(t, "user-123", exec.UserID)
 				assert.Equal(t, "success", exec.Status)
-				assert.Equal(t, "team-123", exec.TeamID)
 			},
 		},
 		{
@@ -197,7 +196,7 @@ func TestAgentExecutionRepository_GetByID(t *testing.T) {
 			executionID: "exec-notfound",
 			setupMock: func() {
 				mock.ExpectQuery(`SELECT .+ FROM agent_executions WHERE id`).
-					WithArgs("exec-notfound", "user-123").
+					WithArgs("exec-notfound", "user-123", "team-123").
 					WillReturnError(sql.ErrNoRows)
 			},
 			expectErr: true,
@@ -208,7 +207,7 @@ func TestAgentExecutionRepository_GetByID(t *testing.T) {
 			executionID: "exec-error",
 			setupMock: func() {
 				mock.ExpectQuery(`SELECT .+ FROM agent_executions WHERE id`).
-					WithArgs("exec-error", "user-123").
+					WithArgs("exec-error", "user-123", "team-123").
 					WillReturnError(sql.ErrConnDone)
 			},
 			expectErr: true,
@@ -219,7 +218,7 @@ func TestAgentExecutionRepository_GetByID(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.setupMock()
 
-			result, err := repo.GetByID(ctx, tt.userID, tt.executionID)
+			result, err := repo.GetByID(ctx, tt.userID, "team-123", tt.executionID)
 
 			if tt.expectErr {
 				assert.Error(t, err)
@@ -271,7 +270,7 @@ func TestAgentExecutionRepository_List(t *testing.T) {
 				// Count query
 				countRows := sqlmock.NewRows([]string{"count"}).AddRow(2)
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-					WithArgs("user-123").
+					WithArgs("user-123", "team-123").
 					WillReturnRows(countRows)
 
 				// List query
@@ -287,7 +286,7 @@ func TestAgentExecutionRepository_List(t *testing.T) {
 				)
 
 				mock.ExpectQuery(`SELECT .+ FROM agent_executions .* LIMIT 10 OFFSET 0`).
-					WithArgs("user-123").
+					WithArgs("user-123", "team-123").
 					WillReturnRows(rows)
 			},
 			expectErr:   false,
@@ -305,7 +304,7 @@ func TestAgentExecutionRepository_List(t *testing.T) {
 			setupMock: func() {
 				countRows := sqlmock.NewRows([]string{"count"}).AddRow(1)
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-					WithArgs("user-123", "agent-123").
+					WithArgs("user-123", "team-123", "agent-123").
 					WillReturnRows(countRows)
 
 				rows := sqlmock.NewRows([]string{
@@ -317,7 +316,7 @@ func TestAgentExecutionRepository_List(t *testing.T) {
 				)
 
 				mock.ExpectQuery(`SELECT .+ FROM agent_executions .* LIMIT 10 OFFSET 0`).
-					WithArgs("user-123", "agent-123").
+					WithArgs("user-123", "team-123", "agent-123").
 					WillReturnRows(rows)
 			},
 			expectErr:   false,
@@ -333,7 +332,7 @@ func TestAgentExecutionRepository_List(t *testing.T) {
 			},
 			setupMock: func() {
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-					WithArgs("user-error").
+					WithArgs("user-error", "team-123").
 					WillReturnError(sql.ErrConnDone)
 			},
 			expectErr:   true,
@@ -350,11 +349,11 @@ func TestAgentExecutionRepository_List(t *testing.T) {
 			setupMock: func() {
 				countRows := sqlmock.NewRows([]string{"count"}).AddRow(1)
 				mock.ExpectQuery(`SELECT COUNT\(\*\) FROM agent_executions`).
-					WithArgs("user-123").
+					WithArgs("user-123", "team-123").
 					WillReturnRows(countRows)
 
 				mock.ExpectQuery(`SELECT .+ FROM agent_executions .* LIMIT 10 OFFSET 0`).
-					WithArgs("user-123").
+					WithArgs("user-123", "team-123").
 					WillReturnError(sql.ErrConnDone)
 			},
 			expectErr:   true,
@@ -367,7 +366,7 @@ func TestAgentExecutionRepository_List(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.setupMock()
 
-			executions, total, err := repo.List(ctx, tt.userID, tt.filters)
+			executions, total, err := repo.List(ctx, tt.userID, "team-123", tt.filters)
 
 			if tt.expectErr {
 				assert.Error(t, err)
@@ -487,86 +486,6 @@ func TestAgentExecutionRepository_Update(t *testing.T) {
 				assert.Error(t, err)
 			} else {
 				assert.NoError(t, err)
-			}
-
-			assert.NoError(t, mock.ExpectationsWereMet())
-		})
-	}
-}
-
-//nolint:funlen // table-driven test with multiple test cases
-func TestAgentExecutionRepository_GetByTaskID(t *testing.T) {
-	repo, mock, mockDB := setupAgentExecutionTest(t)
-	defer func() {
-		if closeErr := mockDB.Close(); closeErr != nil {
-			t.Logf("Failed to close mock DB: %v", closeErr)
-		}
-	}()
-
-	ctx := contextWithLogger()
-	now := time.Now()
-	inputJSON, err := json.Marshal(map[string]interface{}{"text": "Test"})
-	require.NoError(t, err)
-
-	tests := []struct {
-		name       string
-		userID     string
-		taskID     string
-		setupMock  func()
-		expectErr  bool
-		validateFn func(*testing.T, *models.AgentExecution)
-	}{
-		{
-			name:   "successful retrieval",
-			userID: "user-123",
-			taskID: "task-123",
-			setupMock: func() {
-				rows := sqlmock.NewRows([]string{
-					"id", "agent_id", "user_id", "status", "input", "error",
-					"started_at", "ended_at", "duration", "task_id", "context_id",
-					"current_state", "artifacts",
-				}).AddRow(
-					"exec-123", "agent-123", "user-123", "working", inputJSON, nil,
-					now, nil, nil, "task-123", "ctx-123", "working", nil,
-				)
-
-				mock.ExpectQuery(`SELECT .+ FROM agent_executions WHERE task_id`).
-					WithArgs("task-123", "user-123").
-					WillReturnRows(rows)
-			},
-			expectErr: false,
-			validateFn: func(t *testing.T, exec *models.AgentExecution) {
-				assert.Equal(t, "exec-123", exec.ID)
-				assert.Equal(t, "task-123", *exec.TaskID)
-			},
-		},
-		{
-			name:   "not found",
-			userID: "user-123",
-			taskID: "task-notfound",
-			setupMock: func() {
-				mock.ExpectQuery(`SELECT .+ FROM agent_executions WHERE task_id`).
-					WithArgs("task-notfound", "user-123").
-					WillReturnError(sql.ErrNoRows)
-			},
-			expectErr: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.setupMock()
-
-			result, err := repo.GetByTaskID(ctx, tt.userID, tt.taskID)
-
-			if tt.expectErr {
-				assert.Error(t, err)
-				assert.Nil(t, result)
-			} else {
-				assert.NoError(t, err)
-				if tt.validateFn != nil {
-					tt.validateFn(t, result)
-				}
 			}
 
 			assert.NoError(t, mock.ExpectationsWereMet())
