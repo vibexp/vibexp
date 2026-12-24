@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 	"unicode/utf8"
@@ -81,6 +82,30 @@ type Recorder interface {
 	// Never blocks on I/O, never returns an error, never panics the caller.
 	Record(ctx context.Context, e Event)
 }
+
+// Preparer builds an audit event that the caller stores itself, in the
+// transaction of the change it is about. It is for the few events whose loss
+// would do harm; everything else goes through a Recorder.
+type Preparer interface {
+	// Prepare does the lookups Record leaves to the worker pool, so call it
+	// before opening the transaction. A failed lookup only leaves that name
+	// empty. The error is an event outside the vocabulary.
+	Prepare(ctx context.Context, e Event) (*models.AuditEvent, error)
+}
+
+// Prepare builds e with r. Unlike SafeRecord it reports a recorder that cannot
+// do it, because the change must not go through without its event.
+func Prepare(ctx context.Context, r Recorder, e Event) (*models.AuditEvent, error) {
+	p, ok := r.(Preparer)
+	if !ok {
+		return nil, fmt.Errorf("audit recorder %T cannot prepare an event", r)
+	}
+	return p.Prepare(ctx, e)
+}
+
+// ErrInvalidEvent is an event with an operation, outcome, source or actor type
+// outside the vocabulary.
+var ErrInvalidEvent = errors.New("audit event outside the vocabulary")
 
 // DropCounter counts audit events that could not be recorded in full, by
 // reason. *metrics.Metrics implements it.
@@ -164,7 +189,10 @@ type AsyncRecorder struct {
 	logger    *slog.Logger
 }
 
-var _ Recorder = (*AsyncRecorder)(nil)
+var (
+	_ Recorder = (*AsyncRecorder)(nil)
+	_ Preparer = (*AsyncRecorder)(nil)
+)
 
 // NewRecorder creates the audit recorder.
 func NewRecorder(deps RecorderDeps) *AsyncRecorder {
@@ -242,6 +270,18 @@ func (r *AsyncRecorder) Record(ctx context.Context, e Event) {
 		return
 	}
 	r.submitter.Submit(func() { r.persist(p) })
+}
+
+// Prepare implements Preparer.
+func (r *AsyncRecorder) Prepare(ctx context.Context, e Event) (*models.AuditEvent, error) {
+	p, ok := r.snapshot(ctx, e)
+	if !ok {
+		return nil, ErrInvalidEvent
+	}
+	ctx, cancel := context.WithTimeout(ctx, persistTimeout)
+	defer cancel()
+	r.complete(ctx, p)
+	return &p.row, nil
 }
 
 // snapshot builds the event from e and ctx. It does no I/O.
@@ -388,12 +428,7 @@ func (r *AsyncRecorder) persist(p *pending) {
 	ctx, cancel := context.WithTimeout(context.Background(), persistTimeout)
 	defer cancel()
 
-	r.resolveNames(ctx, p)
-
-	if !r.capture.CaptureClientInfo(ctx) {
-		p.row.IP = nil
-		p.row.UserAgent = nil
-	}
+	r.complete(ctx, p)
 
 	if err := r.repo.Insert(ctx, &p.row); err != nil {
 		r.drop(DropReasonPersist, "failed to record audit event", p.row.Operation, "error", err)
@@ -404,6 +439,17 @@ func (r *AsyncRecorder) persist(p *pending) {
 	if p.row.TeamID != nil && p.row.OrganizationID == nil {
 		r.logger.With("event_id", p.row.ID, "operation", p.row.Operation, "team_id", *p.row.TeamID).
 			Warn("audit event has a team but no organization: it is in no audit log")
+	}
+}
+
+// complete does what needs I/O before the row can be written: the missing names
+// and the setting that says whether to keep the client's IP and user agent.
+func (r *AsyncRecorder) complete(ctx context.Context, p *pending) {
+	r.resolveNames(ctx, p)
+
+	if !r.capture.CaptureClientInfo(ctx) {
+		p.row.IP = nil
+		p.row.UserAgent = nil
 	}
 }
 

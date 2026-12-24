@@ -47,7 +47,9 @@ var auditEventColumns = []string{
 
 // The ID and the timestamp fall back to the column defaults when the event
 // leaves them unset. Binding them (rather than leaving them out) lets a caller
-// that has a time of its own, such as a test fixture, store it.
+// that has a time of its own, such as a test fixture, store it. The default is
+// the time of the insert, not of its transaction's start: the event of a
+// workspace transfer must be newer than everything that happened before it.
 const insertAuditEventQuery = `
 	INSERT INTO audit_events (
 		id, created_at, actor_user_id, actor_email, actor_name, actor_type,
@@ -56,7 +58,7 @@ const insertAuditEventQuery = `
 		api_key_id, api_key_name, outcome, ip, user_agent, request_id, metadata,
 		organization_id
 	) VALUES (
-		COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), COALESCE($2::timestamptz, now()),
+		COALESCE(NULLIF($1, '')::uuid, gen_random_uuid()), COALESCE($2::timestamptz, clock_timestamp()),
 		$3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23,
 		$24
 	)
@@ -64,12 +66,20 @@ const insertAuditEventQuery = `
 
 // purgeAuditEventsBatchQuery deletes one batch. The LIMIT lives in a subquery
 // because Postgres DELETE has none; created_at uses idx_audit_events_created.
+// The oldest go first: the event of a workspace transfer must not be gone while
+// the older private events it hides are still there.
 const purgeAuditEventsBatchQuery = `
 	DELETE FROM audit_events
-	WHERE id IN (SELECT id FROM audit_events WHERE created_at < $1 LIMIT $2)`
+	WHERE id IN (SELECT id FROM audit_events WHERE created_at < $1 ORDER BY created_at, id LIMIT $2)`
 
 // Insert stores one audit event and writes back its id and created_at.
 func (r *AuditEventRepository) Insert(ctx context.Context, e *models.AuditEvent) error {
+	return insertAuditEvent(ctx, r.db, e)
+}
+
+// insertAuditEvent is Insert on db, which may be the transaction of the change
+// the event is about.
+func insertAuditEvent(ctx context.Context, db rowQuerier, e *models.AuditEvent) error {
 	if e == nil {
 		return errors.New("audit event is nil")
 	}
@@ -79,7 +89,7 @@ func (r *AuditEventRepository) Insert(ctx context.Context, e *models.AuditEvent)
 		createdAt = &e.CreatedAt
 	}
 
-	err := r.db.QueryRowContext(ctx, insertAuditEventQuery,
+	err := db.QueryRowContext(ctx, insertAuditEventQuery,
 		e.ID, createdAt, e.ActorUserID, e.ActorEmail, e.ActorName, string(e.ActorType),
 		e.TeamID, e.TeamName, e.ProjectID, e.ProjectName, string(e.Operation),
 		e.ResourceType, e.ResourceID, e.ResourceName, string(e.Source), e.AssistantName,

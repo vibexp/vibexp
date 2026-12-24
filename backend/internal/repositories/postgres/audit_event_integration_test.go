@@ -584,6 +584,21 @@ func TestIntegrationAuditEvent_PurgeOlderThanBatches(t *testing.T) {
 	assert.Zero(t, again, "a second purge finds nothing")
 }
 
+// Between two batches the event of a workspace transfer still hides what is
+// left of the workspace's private past.
+func TestIntegrationAuditEvent_PurgeTakesTheOldestFirst(t *testing.T) {
+	resetAuditEvents(t)
+	repo := NewAuditEventRepository(integrationDB)
+	newest := insertAudit(t, repo, auditRow(3*time.Second))
+	insertAudit(t, repo, auditRow(time.Second))
+	insertAudit(t, repo, auditRow(2*time.Second))
+
+	_, err := integrationDB.ExecContext(context.Background(), purgeAuditEventsBatchQuery, auditBase.Add(time.Hour), 2)
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{newest}, listIDs(t, repo, models.AuditEventFilter{}))
+}
+
 func TestIntegrationAuditEvent_PurgeExactMultipleOfBatch(t *testing.T) {
 	resetAuditEvents(t)
 	repo := NewAuditEventRepository(integrationDB)

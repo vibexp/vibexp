@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/models"
@@ -77,15 +78,25 @@ func (s *OrganizationMemberService) TransferMemberWorkspace(
 	if ownerID == targetUserID {
 		return nil, ErrInvalidTeamOwner
 	}
+	// The event is stored in the transfer's transaction: the organization's audit
+	// log needs it to hide what happened while the workspace was private.
+	event, err := audit.Prepare(ctx, s.audit, audit.Event{
+		Operation: models.AuditOpOrganizationWorkspaceTransferred, Actor: auditActorID(userID),
+		OrganizationID: organizationID, ResourceType: models.AuditResourceTypeTeam,
+		Metadata: map[string]any{auditMetaTargetUserID: targetUserID, auditMetaOwnerID: ownerID},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to prepare the audit event of a workspace transfer: %w", err)
+	}
 	var team *models.OrganizationTeam
 	draft := &models.Team{OrganizationID: organizationID, Name: name}
-	err := writeTeamWithUniqueSlug(ctx, s.teams, draft, func(ctx context.Context, draft *models.Team) error {
-		var err error
-		team, err = s.organizations.TransferMemberWorkspace(ctx, repositories.OrganizationWorkspaceTransfer{
+	err = writeTeamWithUniqueSlug(ctx, s.teams, draft, func(ctx context.Context, draft *models.Team) error {
+		var transferErr error
+		team, transferErr = s.organizations.TransferMemberWorkspace(ctx, repositories.OrganizationWorkspaceTransfer{
 			OrganizationID: organizationID, ActorID: userID, UserID: targetUserID, OwnerID: ownerID,
-			Name: draft.Name, Slug: draft.Slug,
+			Name: draft.Name, Slug: draft.Slug, Event: event,
 		}, checkTransfer(userID, ownerID))
-		return err
+		return transferErr
 	})
 	if err != nil {
 		return nil, err
@@ -97,12 +108,6 @@ func (s *OrganizationMemberService) TransferMemberWorkspace(
 	setOrganizationTeamPermissions(team)
 	s.logger.Info("Private workspace transferred", "organization_id", organizationID, "user_id", targetUserID,
 		"team_id", team.ID)
-	audit.SafeRecord(ctx, s.audit, audit.Event{
-		Operation: models.AuditOpOrganizationWorkspaceTransferred, Actor: auditActorID(userID),
-		OrganizationID: organizationID, TeamID: team.ID, TeamName: team.Name,
-		ResourceType: models.AuditResourceTypeTeam, ResourceID: team.ID, ResourceName: team.Name,
-		Metadata: map[string]any{auditMetaTargetUserID: targetUserID, auditMetaOwnerID: ownerID},
-	})
 	return team, nil
 }
 

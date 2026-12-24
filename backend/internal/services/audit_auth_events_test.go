@@ -21,6 +21,8 @@ import (
 type auditEvents struct {
 	mu  sync.Mutex
 	got []audit.Event
+	// prepareErr is what Prepare returns, if anything.
+	prepareErr error
 }
 
 func (a *auditEvents) Record(_ context.Context, e audit.Event) {

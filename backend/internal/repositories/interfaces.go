@@ -947,10 +947,14 @@ type OrganizationMemberRestore struct {
 }
 
 // OrganizationWorkspaceTransfer names whose workspace becomes a team, by whom,
-// who owns the team and its name and slug.
+// who owns the team and its name and slug. Event is the audit event of the
+// transfer. It is required: it marks when the workspace stopped being private,
+// and the organization's audit log hides everything older. It is stored in the
+// transfer's transaction, which fills in the team.
 type OrganizationWorkspaceTransfer struct {
 	OrganizationID, ActorID, UserID, OwnerID string
 	Name, Slug                               string
+	Event                                    *models.AuditEvent
 }
 
 // OrganizationRemovedMemberCheck decides whether a restore or a transfer may

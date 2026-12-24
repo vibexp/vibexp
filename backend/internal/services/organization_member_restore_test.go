@@ -2,6 +2,8 @@ package services
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,8 +19,21 @@ import (
 // removedState is a removed member as the repository fake holds them.
 type removedState struct {
 	role        models.OrganizationRole
-	err         error // what the repository reports about their state, if anything
-	transferred bool  // their workspace is gone
+	err         error              // what the repository reports about their state, if anything
+	transferred bool               // their workspace is gone
+	event       *models.AuditEvent // stored with the transfer
+}
+
+// Prepare implements audit.Preparer as the real recorder does, minus the lookups.
+func (a *auditEvents) Prepare(_ context.Context, e audit.Event) (*models.AuditEvent, error) {
+	if a.prepareErr != nil {
+		return nil, a.prepareErr
+	}
+	metadata, err := json.Marshal(e.Metadata)
+	return &models.AuditEvent{
+		Operation: e.Operation, ActorUserID: e.Actor.UserID, OrganizationID: &e.OrganizationID,
+		ResourceType: &e.ResourceType, Metadata: metadata,
+	}, err
 }
 
 // newRemovedMembers is newOrgMembers plus removed members, behind
@@ -75,7 +90,7 @@ func newRemovedMembers(t *testing.T, removed map[string]*removedState) *orgMembe
 			if state.transferred {
 				return nil, repositories.ErrOrganizationWorkspaceTransferred
 			}
-			state.transferred = true
+			state.transferred, state.event = true, tr.Event
 			return &models.OrganizationTeam{
 				ID: "ws", Name: tr.Name, Slug: tr.Slug, OwnerID: tr.OwnerID, MemberCount: 1,
 			}, nil
@@ -186,10 +201,11 @@ func TestOrganizationMember_TransferMemberWorkspace(t *testing.T) {
 
 			team, err := f.svc.TransferMemberWorkspace(context.Background(), tt.actor, "org", target, tt.owner, tt.team)
 
-			events := eventsOf(f.audit, models.AuditOpOrganizationWorkspaceTransferred)
+			assert.Empty(t, eventsOf(f.audit, models.AuditOpOrganizationWorkspaceTransferred),
+				"the event is stored with the transfer, never on its own")
 			if tt.wantErr != nil {
 				require.ErrorIs(t, err, tt.wantErr)
-				assert.Empty(t, events)
+				assert.Nil(t, state.event)
 				return
 			}
 			require.NoError(t, err)
@@ -201,16 +217,29 @@ func TestOrganizationMember_TransferMemberWorkspace(t *testing.T) {
 			}
 			assert.Equal(t, authz.RolePermissionStrings(wantRole), team.Permissions,
 				"the caller owns a workspace transferred to them and manages one transferred to someone else")
-			require.Len(t, events, 1, "one audit event per transfer")
-			assert.Equal(t, tt.actor, *events[0].Actor.UserID)
-			assert.Equal(t, team.ID, events[0].TeamID)
-			assert.Equal(t, "gone", events[0].Metadata[auditMetaTargetUserID])
-			assert.Equal(t, tt.wantOwner, events[0].Metadata[auditMetaOwnerID])
+			require.NotNil(t, state.event)
+			assert.Equal(t, models.AuditOpOrganizationWorkspaceTransferred, state.event.Operation)
+			assert.Equal(t, tt.actor, *state.event.ActorUserID)
+			assert.Equal(t, "org", *state.event.OrganizationID)
+			assert.JSONEq(t, `{"target_user_id":"gone","owner_id":"`+tt.wantOwner+`"}`, string(state.event.Metadata))
 
 			_, err = f.svc.TransferMemberWorkspace(context.Background(), tt.actor, "org", target, tt.owner, tt.team)
 			require.ErrorIs(t, err, repositories.ErrOrganizationWorkspaceTransferred, "a second transfer is refused")
 		})
 	}
+}
+
+// Without its event a transfer would show the workspace's private past to the
+// organization's admins, so it does not happen.
+func TestOrganizationMember_TransferNeedsItsAuditEvent(t *testing.T) {
+	state := &removedState{role: roleMember}
+	f := newRemovedMembers(t, map[string]*removedState{"gone": state})
+	f.audit.prepareErr = errors.New("audit down")
+
+	_, err := f.svc.TransferMemberWorkspace(context.Background(), "admin", "org", "gone", "", "Notes")
+
+	require.ErrorIs(t, err, f.audit.prepareErr)
+	assert.False(t, state.transferred)
 }
 
 // Listing removed members takes org.member.remove; the active directory does not.
