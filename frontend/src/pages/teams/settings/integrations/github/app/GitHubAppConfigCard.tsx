@@ -116,36 +116,14 @@ export function GitHubAppConfigCard({
   if (!config) {
     return (
       <>
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              {access.inherited
-                ? 'Use a GitHub App of the team’s own'
-                : 'Connect a GitHub App'}
-            </CardTitle>
-            <CardDescription>{setupDescription(text, access)}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <GitHubAppSetupGuide owner={owner} />
-            {canManage ? (
-              <Button
-                onClick={() => {
-                  setDialogOpen(true)
-                }}
-              >
-                Register GitHub App
-              </Button>
-            ) : (
-              <Alert>
-                <AlertTitle>Ask an owner or admin</AlertTitle>
-                <AlertDescription>
-                  Registering a GitHub App needs the permission to manage this
-                  team.
-                </AlertDescription>
-              </Alert>
-            )}
-          </CardContent>
-        </Card>
+        <GitHubAppSetupCard
+          owner={owner}
+          access={access}
+          canManage={canManage}
+          onRegister={() => {
+            setDialogOpen(true)
+          }}
+        />
 
         {canManage ? (
           <GitHubAppConfigDialog
@@ -210,79 +188,31 @@ export function GitHubAppConfigCard({
           </div>
 
           {access.canUseOwnApp ? (
-            <CopyableValue label="Callback URL" value={owner.callbackUrl} />
+            <GitHubAppEndpoints
+              callbackUrl={owner.callbackUrl}
+              config={config}
+            />
           ) : (
-            <Alert data-testid="github-app-unused">
-              <Info className="size-4" />
-              <AlertTitle>This App is not in use</AlertTitle>
-              <AlertDescription>
-                Your organization does not let teams use a GitHub App of their
-                own. The App can only be removed.
-              </AlertDescription>
-            </Alert>
+            <UnusedAppNotice />
           )}
 
-          {access.canUseOwnApp && config.webhook_url ? (
-            <CopyableValue label="Webhook URL" value={config.webhook_url} />
-          ) : null}
-
-          {access.canUseOwnApp && !config.has_webhook_secret ? (
-            <Alert variant="destructive">
-              <AlertTriangle className="h-4 w-4" />
-              <AlertTitle>No webhook secret set</AlertTitle>
-              <AlertDescription>
-                Installation events cannot be verified until one is configured.
-              </AlertDescription>
-            </Alert>
-          ) : null}
-
           {canManage ? (
-            <div className="flex flex-wrap gap-2">
-              {access.canUseOwnApp ? (
-                <>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setDialogOpen(true)
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      void handleVerify()
-                    }}
-                    disabled={verifying}
-                  >
-                    {verifying ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Verifying…
-                      </>
-                    ) : (
-                      'Verify'
-                    )}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setConfirmRotate(true)
-                    }}
-                  >
-                    Rotate webhook URL
-                  </Button>
-                </>
-              ) : null}
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  setConfirmDelete(true)
-                }}
-              >
-                Remove
-              </Button>
-            </div>
+            <GitHubAppActions
+              canUseOwnApp={access.canUseOwnApp}
+              verifying={verifying}
+              onEdit={() => {
+                setDialogOpen(true)
+              }}
+              onVerify={() => {
+                void handleVerify()
+              }}
+              onRotate={() => {
+                setConfirmRotate(true)
+              }}
+              onRemove={() => {
+                setConfirmDelete(true)
+              }}
+            />
           ) : (
             <p className="text-muted-foreground text-sm">
               Only a team owner or admin can change these settings.
@@ -385,5 +315,129 @@ function SecretBadge({
     <Badge variant={present ? 'secondary' : 'outline'}>
       {label}: {present ? 'Set' : 'Not set'}
     </Badge>
+  )
+}
+
+function GitHubAppSetupCard({
+  owner,
+  access,
+  canManage,
+  onRegister,
+}: Readonly<{
+  owner: GitHubOwner
+  access: GitHubAccess
+  canManage: boolean
+  onRegister: () => void
+}>) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {access.inherited
+            ? 'Use a GitHub App of the team’s own'
+            : 'Connect a GitHub App'}
+        </CardTitle>
+        <CardDescription>
+          {setupDescription(owner.text, access)}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-6">
+        <GitHubAppSetupGuide owner={owner} />
+        {canManage ? (
+          <Button onClick={onRegister}>Register GitHub App</Button>
+        ) : (
+          <Alert>
+            <AlertTitle>Ask an owner or admin</AlertTitle>
+            <AlertDescription>
+              Registering a GitHub App needs the permission to manage this team.
+            </AlertDescription>
+          </Alert>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** What GitHub needs to reach VibeXP. */
+function GitHubAppEndpoints({
+  callbackUrl,
+  config,
+}: Readonly<{ callbackUrl: string; config: GitHubAppRegistration }>) {
+  return (
+    <>
+      <CopyableValue label="Callback URL" value={callbackUrl} />
+
+      {config.webhook_url ? (
+        <CopyableValue label="Webhook URL" value={config.webhook_url} />
+      ) : null}
+
+      {!config.has_webhook_secret ? (
+        <Alert variant="destructive">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle>No webhook secret set</AlertTitle>
+          <AlertDescription>
+            Installation events cannot be verified until one is configured.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+    </>
+  )
+}
+
+function UnusedAppNotice() {
+  return (
+    <Alert data-testid="github-app-unused">
+      <Info className="size-4" />
+      <AlertTitle>This App is not in use</AlertTitle>
+      <AlertDescription>
+        Your organization does not let teams use a GitHub App of their own. The
+        App can only be removed.
+      </AlertDescription>
+    </Alert>
+  )
+}
+
+function GitHubAppActions({
+  canUseOwnApp,
+  verifying,
+  onEdit,
+  onVerify,
+  onRotate,
+  onRemove,
+}: Readonly<{
+  /** Without it, the App can only be removed. */
+  canUseOwnApp: boolean
+  verifying: boolean
+  onEdit: () => void
+  onVerify: () => void
+  onRotate: () => void
+  onRemove: () => void
+}>) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {canUseOwnApp ? (
+        <>
+          <Button variant="outline" onClick={onEdit}>
+            Edit
+          </Button>
+          <Button variant="outline" onClick={onVerify} disabled={verifying}>
+            {verifying ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Verifying…
+              </>
+            ) : (
+              'Verify'
+            )}
+          </Button>
+          <Button variant="outline" onClick={onRotate}>
+            Rotate webhook URL
+          </Button>
+        </>
+      ) : null}
+      <Button variant="destructive" onClick={onRemove}>
+        Remove
+      </Button>
+    </div>
   )
 }
