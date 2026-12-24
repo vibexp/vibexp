@@ -61,6 +61,7 @@ const systemType: Type = {
   slug: 'general',
   name: 'General',
   is_system: true,
+  source: 'system',
   created_at: '2026-06-15T09:00:00Z',
 }
 
@@ -71,6 +72,7 @@ const customType: Type = {
   slug: 'bug-report',
   name: 'Bug report',
   is_system: false,
+  source: 'team',
   created_at: '2026-06-15T10:00:00Z',
 }
 
@@ -170,6 +172,7 @@ describe('copy from another team (#833)', () => {
     slug: 'design-doc',
     name: 'Design doc',
     is_system: false,
+    source: 'team',
     created_at: '2026-06-15T11:00:00Z',
   }
 

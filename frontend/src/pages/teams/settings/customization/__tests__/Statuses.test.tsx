@@ -80,6 +80,7 @@ const system = (
   slug,
   name,
   is_system: true,
+  source: 'system',
   is_live: slug !== 'draft',
   usage_count: usage,
 })
@@ -92,6 +93,7 @@ const custom = (
   slug: 'in-review',
   name: 'In review',
   is_system: false,
+  source: 'team',
   is_live: true,
   usage_count: 12,
   created_at: '2026-10-01T00:00:00Z',

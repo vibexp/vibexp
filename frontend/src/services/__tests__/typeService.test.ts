@@ -38,6 +38,7 @@ const mockType: Type = vi.hoisted(() => ({
   slug: 'design-doc',
   name: 'Design Doc',
   is_system: false,
+  source: 'team',
   created_at: '2024-01-01T00:00:00Z',
 }))
 

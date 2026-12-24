@@ -62,6 +62,7 @@ const provider: ModelProviderResponse = {
   updated_at: '2023-01-01T00:00:00Z',
   version: 1,
   has_api_key: true,
+  inherited: false,
 }
 
 const defaults = {
@@ -76,6 +77,8 @@ const instanceSettings: TeamAISummarySettings = {
   source: 'instance',
   values: defaults,
   instance_defaults: defaults,
+  organization_defaults: null,
+  team_override_allowed: true,
   // The deprecated ceilings (#1199) are deliberately NOT the hard limits here,
   // so the tests below prove the form ignores them.
   max_top_n: 3,

@@ -13,6 +13,7 @@ const custom: StatusDefinition = {
   slug: 'in-review',
   name: 'In review',
   is_system: false,
+  source: 'team',
   is_live: true,
   usage_count: 2,
 }

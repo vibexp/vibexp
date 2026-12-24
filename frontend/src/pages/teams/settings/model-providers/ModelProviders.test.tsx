@@ -66,6 +66,7 @@ const provider: ModelProviderResponse = {
   updated_at: '2023-01-01T00:00:00Z',
   version: 1,
   has_api_key: true,
+  inherited: false,
 }
 
 // The team TeamScopeLayout resolved from the URL. Module-stable so a fresh
@@ -97,6 +98,8 @@ beforeEach(() => {
     source: 'instance',
     values: aiSummaryDefaults,
     instance_defaults: aiSummaryDefaults,
+    organization_defaults: null,
+    team_override_allowed: true,
     max_top_n: 10,
     max_output_tokens_ceiling: 4096,
     available: true,

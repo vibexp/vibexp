@@ -32,6 +32,7 @@ function status(slug: string, name: string): StatusDefinition {
     slug,
     name,
     is_system: false,
+    source: 'team',
     is_live: true,
     usage_count: 0,
   }

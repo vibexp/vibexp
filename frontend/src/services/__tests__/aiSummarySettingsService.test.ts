@@ -64,6 +64,8 @@ const settings: TeamAISummarySettings = {
   source: 'instance',
   values: instanceDefaults,
   instance_defaults: instanceDefaults,
+  organization_defaults: null,
+  team_override_allowed: true,
   max_top_n: 10,
   max_output_tokens_ceiling: 4096,
   available: true,
