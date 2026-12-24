@@ -1053,3 +1053,505 @@ api-v1-organizations-organization_id-settings-overrides:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     tags:
       - Organizations
+
+api-v1-organizations-organization_id-settings-statuses:
+  get:
+    summary: List the statuses an organization defines
+    description: |
+      Returns the built-in system statuses of `resource_type`, then the custom
+      statuses the organization defines for all of its teams. `usage_count` is
+      over every team of the organization, private workspaces included, except
+      for resources that carry a status their team defined itself. Requires
+      `org.settings.update`: owners and admins of the organization.
+    operationId: listOrganizationStatuses
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: resource_type
+        in: query
+        required: true
+        description: Resource type whose statuses to list
+        schema:
+          $ref: '../openapi.yaml#/components/schemas/StatusResourceType'
+    responses:
+      '200':
+        description: The statuses
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/StatusListResponse'
+      '400':
+        description: Invalid organization id, or a missing or unsupported resource_type
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  post:
+    summary: Create an organization status
+    description: |
+      Creates a custom status that every team of the organization can use at once,
+      beside its own. Requires `org.settings.update`. An organization may have at
+      most 20 custom statuses per resource type.
+
+      A slug one of the organization's teams already uses is rejected with `409`,
+      which names those teams. A private workspace that has the slug does not
+      prevent it: the workspace keeps using its own status.
+    operationId: createOrganizationStatus
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/CreateStatusRequest'
+    responses:
+      '201':
+        description: The created status
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/StatusDefinition'
+      '400':
+        description: Invalid organization id, a missing or an unknown field, an unsupported resource_type, an invalid slug or name, or the organization already has 20 custom statuses for this resource type
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The slug is a built-in status, or the organization or one of its teams already has a status with this slug for this resource type
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-statuses-id:
+  patch:
+    summary: Rename an organization status
+    description: |
+      Changes the display name of a custom status of the organization. The slug
+      never changes: resources store it. Requires `org.settings.update`.
+    operationId: updateOrganizationStatus
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        description: Custom status identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/UpdateStatusRequest'
+    responses:
+      '200':
+        description: The renamed status
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/StatusDefinition'
+      '400':
+        description: Invalid id, an unknown field (including slug), or an invalid name
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member of it, or it has no custom status with this id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  delete:
+    summary: Delete an organization status
+    description: |
+      Deletes a custom status of the organization. In every team of the
+      organization, the resources that carry it move to the default system status
+      of their type (`draft` for prompts, `active` otherwise) in the same
+      transaction, without changing their `updated_at`. A private workspace that
+      has a status of its own with the same slug keeps it and its resources.
+      Requires `org.settings.update`.
+
+      While a locked resource carries the status, nothing is changed and
+      the answer is `423` with the code `HAS_LOCKED_RESOURCES`. It says how many
+      there are in `metadata.locked_count`, private workspaces included, and does
+      not name them, because the caller may not be a member of the teams they
+      belong to.
+    operationId: deleteOrganizationStatus
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        description: Custom status identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The status was deleted and its resources were moved
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/DeleteStatusResponse'
+      '400':
+        description: Invalid id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member of it, or it has no custom status with this id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '423':
+        description: A locked resource carries the status. Nothing was changed.
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-types:
+  get:
+    summary: List the types an organization defines
+    description: |
+      Returns the system types of `resource_type`, then the custom types the
+      organization defines for all of its teams. Requires `org.settings.update`:
+      owners and admins of the organization.
+    operationId: listOrganizationTypes
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: resource_type
+        in: query
+        required: true
+        description: Resource whose types to list (currently only "artifacts")
+        schema:
+          type: string
+    responses:
+      '200':
+        description: The types
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/TypeListResponse'
+      '400':
+        description: Invalid organization id, or a missing or unsupported resource_type
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  post:
+    summary: Create an organization type
+    description: |
+      Creates a custom type that every team of the organization can use at once,
+      beside its own. Requires `org.settings.update`.
+
+      A slug one of the organization's teams already uses is rejected with `409`,
+      which names those teams. A private workspace that has the slug does not
+      prevent it: the workspace keeps using its own type.
+    operationId: createOrganizationType
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/CreateTypeRequest'
+    responses:
+      '201':
+        description: The created type
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/Type'
+      '400':
+        description: Invalid organization id, a missing or an unknown field, an unsupported resource_type, or an invalid slug or name
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: A system type, the organization or one of its teams already has a type with this slug for this resource
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-types-id:
+  delete:
+    summary: Delete an organization type
+    description: |
+      Deletes a custom type of the organization. In every team of the
+      organization, the artifacts that use it move to `general` in the same
+      transaction. A private workspace that has a type of its own with the same
+      slug keeps it and its artifacts. Requires `org.settings.update`.
+
+      While a locked resource uses the type, nothing is changed and
+      the answer is `423` with the code `HAS_LOCKED_RESOURCES`. It says how many
+      there are in `metadata.locked_count`, private workspaces included, and does
+      not name them, because the caller may not be a member of the teams they
+      belong to.
+    operationId: deleteOrganizationType
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: id
+        in: path
+        required: true
+        description: Custom type identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '204':
+        description: The type was deleted
+      '400':
+        description: Invalid id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member of it, or it has no custom type with this id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '423':
+        description: A locked artifact uses the type. Nothing was changed.
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

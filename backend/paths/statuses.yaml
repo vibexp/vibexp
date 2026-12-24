@@ -7,7 +7,8 @@ api-v1-team_id-statuses:
     summary: List the statuses of a resource type
     description: >
       Returns every status the team may give a resource of `resource_type`: the
-      built-in system statuses first, then the team's custom statuses. Each
+      built-in system statuses first, then the custom statuses of the team's
+      organization, then the team's own. Each
       carries `usage_count`, the number of the team's resources currently using
       it. Any team member may call this.
     operationId: listStatuses
@@ -67,7 +68,8 @@ api-v1-team_id-statuses:
     description: >
       Creates a status the team can give its resources of `resource_type`.
       Requires the `team.settings.update` permission (team owners and admins).
-      A team may have at most 20 custom statuses per resource type.
+      A team may have at most 20 custom statuses of its own per resource type.
+      A slug the team's organization already defines is rejected with `409`.
     operationId: createStatus
     security:
       - ApiKeyAuth: []
@@ -112,7 +114,7 @@ api-v1-team_id-statuses:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '409':
-        description: The slug is a built-in status, or the team already has a status with this slug for this resource type
+        description: The slug is a built-in status, or the team or its organization already has a status with this slug for this resource type
         content:
           application/problem+json:
             schema:
@@ -207,7 +209,9 @@ api-v1-team_id-statuses-id:
       many were moved. Moving a resource this way does not change its
       `updated_at`. Requires the `team.settings.update` permission (team owners
       and admins). A status carried by a locked prompt, blueprint or artifact
-      cannot be deleted (returns 423): unlock the resource first.
+      cannot be deleted (returns 423): unlock the resource first. When the
+      team's organization defines the same slug, the resources keep it and none
+      is moved.
     operationId: deleteStatus
     security:
       - ApiKeyAuth: []

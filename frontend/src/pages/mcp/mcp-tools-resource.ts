@@ -170,7 +170,7 @@ export const resourceTools: MCPTool[] = [
   {
     name: 'vibexp_io_list_statuses',
     description:
-      "List the statuses a team can use on its prompts, artifacts, blueprints and memories: the system statuses every team has, then the team's own custom ones, each with `is_system` and `is_live`. Call it before setting or filtering by `status`; omit `resource_type` to get all four types.",
+      "List the statuses a team can use on its prompts, artifacts, blueprints and memories: the system statuses every team has, then the custom ones of its organization, then the team's own, each with `is_system`, `source` (system, organization or team) and `is_live`. Call it before setting or filtering by `status`; omit `resource_type` to get all four types.",
     inputSchema: {
       type: 'object',
       properties: {

@@ -119,10 +119,13 @@ func (s *TypeService) CreateCustom(ctx context.Context, params CreateTypeParams)
 		return nil, err
 	}
 
-	// Reject collisions against a global default or an existing team row up
+	// Reject collisions against a global default or an existing row up
 	// front (the team partial unique index does not cover global-row slugs);
 	// Create itself is the race backstop.
-	if _, err := s.repo.GetBySlug(ctx, params.TeamID, params.ResourceType, params.Slug); err == nil {
+	if existing, err := s.repo.GetBySlug(ctx, params.TeamID, params.ResourceType, params.Slug); err == nil {
+		if existing.Source() == models.DefinitionSourceOrganization {
+			return nil, repositories.ErrTypeInOrganization
+		}
 		return nil, repositories.ErrTypeAlreadyExists
 	} else if !errors.Is(err, repositories.ErrTypeNotFound) {
 		return nil, err
@@ -238,11 +241,11 @@ func (s *TypeService) copyResourceTypes(
 
 	for i := range sourceTypes {
 		source := &sourceTypes[i]
-		// List unions the global system defaults with the team's own rows. The
-		// defaults exist in EVERY team, so copying one would collide at
-		// GetBySlug against the destination's copy of the same global row and
-		// report the whole system set as skipped.
-		if source.IsSystem {
+		// List unions the global system defaults and the organization's types
+		// with the team's own rows. Only the team's own are the team's to copy:
+		// the defaults exist in EVERY team, so copying one would report the whole
+		// system set as skipped, and an organization shares its types itself.
+		if source.Source() != models.DefinitionSourceTeam {
 			continue
 		}
 

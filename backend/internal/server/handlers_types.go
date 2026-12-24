@@ -100,12 +100,8 @@ func (t *typesStrictServer) CreateType(
 		Name:         request.Body.Name,
 	})
 	if err != nil {
-		if isTypeValidationError(err) {
-			return nil, apierrors.NewBadRequestError(err.Error())
-		}
-		if errors.Is(err, repositories.ErrTypeAlreadyExists) {
-			return nil, apierrors.NewResourceExistsError("type",
-				"A type with this slug already exists for this resource")
+		if apiErr := typesClientError(err); apiErr != nil {
+			return nil, apiErr
 		}
 		t.s.logger.With(
 			"handler", "CreateType",
@@ -136,8 +132,8 @@ func (t *typesStrictServer) DeleteType(
 	id := request.Id.String()
 
 	if err := t.s.container.TypeService().Delete(ctx, teamID, id); err != nil {
-		if errors.Is(err, repositories.ErrTypeNotFound) {
-			return nil, apierrors.NewResourceNotFoundError("type", "Type not found")
+		if apiErr := typesClientError(err); apiErr != nil {
+			return nil, apiErr
 		}
 		if lockedErr := lockedResourcesProblem(err); lockedErr != nil {
 			return nil, lockedErr
@@ -228,6 +224,24 @@ func toGenSkippedTypes(items []services.SkippedType) []typesgen.SkippedType {
 	return out
 }
 
+// typesClientError returns the 4xx a type service error documents, or nil for one
+// the caller did not cause.
+func typesClientError(err error) *apierrors.APIError {
+	switch {
+	case isTypeValidationError(err):
+		return apierrors.NewBadRequestError(err.Error())
+	case errors.Is(err, repositories.ErrTypeInOrganization):
+		return apierrors.NewResourceExistsError("type",
+			"Your organization already defines a type with this slug for this resource")
+	case errors.Is(err, repositories.ErrTypeAlreadyExists):
+		return apierrors.NewResourceExistsError("type",
+			"A type with this slug already exists for this resource")
+	case errors.Is(err, repositories.ErrTypeNotFound):
+		return apierrors.NewResourceNotFoundError("type", "Type not found")
+	}
+	return nil
+}
+
 // isTypeValidationError reports whether err is one of the TypeService input
 // validation sentinels (all map to 400).
 func isTypeValidationError(err error) bool {
@@ -264,10 +278,12 @@ func toGenType(item models.Type) (typesgen.Type, error) {
 		Slug:         item.Slug,
 		Name:         item.Name,
 		IsSystem:     item.IsSystem,
+		Source:       typesgen.DefinitionSource(item.Source()),
 		CreatedAt:    item.CreatedAt,
 	}
 
-	// team_id is omitted for global system defaults (empty on the model).
+	// team_id is omitted for a system default and an organization's type (empty on
+	// the model).
 	if item.TeamID != "" {
 		teamID, parseErr := uuid.Parse(item.TeamID)
 		if parseErr != nil {

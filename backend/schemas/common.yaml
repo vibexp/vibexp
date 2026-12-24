@@ -160,6 +160,19 @@ ResourceStatus:
   enum: [active, draft, archived, published, expired]
   example: "active"
 
+DefinitionSource:
+  type: string
+  description: >-
+    Who defined a status or a type a team can use: `system` for the ones built
+    into VibeXP, `organization` for the ones the team's organization defines for
+    all of its teams, `team` for the team's own. A team can only change its own.
+  enum: [system, organization, team]
+  x-enum-varnames:
+    - DefinitionSourceSystem
+    - DefinitionSourceOrganization
+    - DefinitionSourceTeam
+  example: "organization"
+
 PromptStatus:
   type: string
   maxLength: 50

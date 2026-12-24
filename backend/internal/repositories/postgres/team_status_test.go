@@ -28,7 +28,7 @@ import (
 var teamStatusTestNow = time.Date(2026, 10, 10, 9, 0, 0, 0, time.UTC)
 
 var teamStatusTestColumns = []string{
-	"id", "team_id", "resource_type", "slug", "name", "created_by", "created_at", "updated_at",
+	"id", "team_id", "organization_id", "resource_type", "slug", "name", "created_by", "created_at", "updated_at",
 }
 
 var errTeamStatusBoom = errors.New("connection reset")
@@ -59,7 +59,7 @@ func expectNoLockedStatusUse(mock sqlmock.Sqlmock, table string) {
 
 func teamStatusRow(createdBy any) *sqlmock.Rows {
 	return sqlmock.NewRows(teamStatusTestColumns).AddRow(
-		"status-1", "team-1", "artifact", "in-review", "In review", createdBy,
+		"status-1", "team-1", nil, "artifact", "in-review", "In review", createdBy,
 		teamStatusTestNow, teamStatusTestNow,
 	)
 }
@@ -102,6 +102,21 @@ func teamStatusAuditStored() *sqlmock.Rows {
 	})
 }
 
+// expectTeamOrganizationLock expects a team write to lock its organization.
+func expectTeamOrganizationLock(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery(`SELECT id FROM organizations ` +
+		`WHERE id = \(SELECT organization_id FROM teams WHERE id = \$1\) FOR SHARE`).
+		WithArgs("team-1").WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("org-1"))
+}
+
+// expectNoOrganizationSlug expects a lookup that finds no row of the
+// organization with the slug in table.
+func expectNoOrganizationSlug(mock sqlmock.Sqlmock, table, resourceType, slug string) {
+	mock.ExpectQuery(`SELECT 1 FROM `+table+` WHERE organization_id = \$1`).
+		WithArgs("org-1", resourceType, slug).
+		WillReturnRows(sqlmock.NewRows([]string{"exists"}).AddRow(false))
+}
+
 const (
 	teamStatusInsertQuery = `INSERT INTO team_statuses \(team_id, resource_type, slug, name, created_by\)`
 	teamStatusLockQuery   = `SELECT name\s+FROM team_statuses\s+WHERE team_id = \$1 AND id = \$2\s+FOR NO KEY UPDATE`
@@ -125,6 +140,8 @@ func TestTeamStatusRepository_Create(t *testing.T) {
 		t.Run(name+", audits the inserted row and commits", func(t *testing.T) {
 			repo, mock := newTeamStatusMockRepo(t)
 			mock.ExpectBegin()
+			expectTeamOrganizationLock(mock)
+			expectNoOrganizationSlug(mock, "team_statuses", "artifact", "in-review")
 			mock.ExpectQuery(teamStatusInsertQuery).
 				WithArgs("team-1", "artifact", "in-review", "In review", createdBy).
 				WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).
@@ -173,6 +190,8 @@ func TestTeamStatusRepository_Create(t *testing.T) {
 		t.Run(tc.name+" and nothing is audited", func(t *testing.T) {
 			repo, mock := newTeamStatusMockRepo(t)
 			mock.ExpectBegin()
+			expectTeamOrganizationLock(mock)
+			expectNoOrganizationSlug(mock, "team_statuses", "artifact", "in-review")
 			mock.ExpectQuery(teamStatusInsertQuery).WillReturnError(tc.queryErr)
 			mock.ExpectRollback()
 
@@ -202,6 +221,8 @@ func TestTeamStatusRepository_AuditedWrites_FailTogether(t *testing.T) {
 	}{
 		"create": {
 			change: func(mock sqlmock.Sqlmock) {
+				expectTeamOrganizationLock(mock)
+				expectNoOrganizationSlug(mock, "team_statuses", "artifact", "in-review")
 				mock.ExpectQuery(teamStatusInsertQuery).
 					WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).
 						AddRow("status-1", teamStatusTestNow, teamStatusTestNow))
@@ -225,7 +246,9 @@ func TestTeamStatusRepository_AuditedWrites_FailTogether(t *testing.T) {
 		},
 		"delete": {
 			change: func(mock sqlmock.Sqlmock) {
+				expectTeamOrganizationLock(mock)
 				mock.ExpectQuery(teamStatusDeleteQuery).WillReturnRows(teamStatusRow(nil))
+				expectNoOrganizationSlug(mock, "team_statuses", "artifact", "in-review")
 				expectNoLockedStatusUse(mock, "artifacts")
 				mock.ExpectExec(`SELECT set_config`).WillReturnResult(sqlmock.NewResult(0, 0))
 				mock.ExpectExec(`UPDATE artifacts SET status`).WillReturnResult(sqlmock.NewResult(0, 3))
@@ -356,13 +379,14 @@ func TestTeamStatusRepository_GetByID(t *testing.T) {
 }
 
 func TestTeamStatusRepository_List(t *testing.T) {
-	const query = `FROM team_statuses\s+WHERE team_id = \$1 AND resource_type = \$2\s+ORDER BY name ASC, slug ASC`
+	const query = `FROM team_statuses s WHERE s.resource_type = \$2 AND \(s.team_id = \$1 .+ ` +
+		`ORDER BY \(s.team_id IS NOT NULL\), s.name ASC, s.slug ASC`
 
 	t.Run("returns the rows in query order", func(t *testing.T) {
 		repo, mock := newTeamStatusMockRepo(t)
 		mock.ExpectQuery(query).WithArgs("team-1", "artifact").WillReturnRows(
 			teamStatusRow("user-1").AddRow(
-				"status-2", "team-1", "artifact", "shipped", "Shipped", nil,
+				"status-2", "team-1", nil, "artifact", "shipped", "Shipped", nil,
 				teamStatusTestNow, teamStatusTestNow,
 			))
 
@@ -568,7 +592,9 @@ func TestTeamStatusRepository_DeleteAndReassign(t *testing.T) {
 	t.Run("deletes, reassigns by the deleted row's slug, and commits", func(t *testing.T) {
 		repo, mock := newTeamStatusMockRepo(t)
 		mock.ExpectBegin()
+		expectTeamOrganizationLock(mock)
 		mock.ExpectQuery(deleteQuery).WithArgs("team-1", "status-1").WillReturnRows(teamStatusRow("user-1"))
+		expectNoOrganizationSlug(mock, "team_statuses", "artifact", "in-review")
 		expectNoLockedStatusUse(mock, "artifacts")
 		mock.ExpectExec(preserveQuery).WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectExec(reassignQuery).WithArgs("team-1", "active", "in-review").
@@ -598,10 +624,12 @@ func TestTeamStatusRepository_DeleteAndReassign(t *testing.T) {
 		} {
 			repo, mock := newTeamStatusMockRepo(t)
 			mock.ExpectBegin()
+			expectTeamOrganizationLock(mock)
 			mock.ExpectQuery(deleteQuery).WithArgs("team-1", "status-1").
 				WillReturnRows(sqlmock.NewRows(teamStatusTestColumns).AddRow(
-					"status-1", "team-1", resourceType, "in-review", "In review", nil,
+					"status-1", "team-1", nil, resourceType, "in-review", "In review", nil,
 					teamStatusTestNow, teamStatusTestNow))
+			expectNoOrganizationSlug(mock, "team_statuses", resourceType, "in-review")
 			// Memories cannot be locked, so their delete runs no lock check.
 			if resourceType != models.StatusResourceTypeMemory {
 				expectNoLockedStatusUse(mock, table)
@@ -622,6 +650,7 @@ func TestTeamStatusRepository_DeleteAndReassign(t *testing.T) {
 	t.Run("an unknown or foreign id rolls back as not-found", func(t *testing.T) {
 		repo, mock := newTeamStatusMockRepo(t)
 		mock.ExpectBegin()
+		expectTeamOrganizationLock(mock)
 		mock.ExpectQuery(deleteQuery).WithArgs("team-1", "status-1").WillReturnError(sql.ErrNoRows)
 		mock.ExpectRollback()
 
@@ -633,9 +662,10 @@ func TestTeamStatusRepository_DeleteAndReassign(t *testing.T) {
 	t.Run("a row of an unknown resource type rolls back", func(t *testing.T) {
 		repo, mock := newTeamStatusMockRepo(t)
 		mock.ExpectBegin()
+		expectTeamOrganizationLock(mock)
 		mock.ExpectQuery(deleteQuery).WithArgs("team-1", "status-1").
 			WillReturnRows(sqlmock.NewRows(teamStatusTestColumns).AddRow(
-				"status-1", "team-1", "widget", "in-review", "In review", nil,
+				"status-1", "team-1", nil, "widget", "in-review", "In review", nil,
 				teamStatusTestNow, teamStatusTestNow))
 		mock.ExpectRollback()
 
@@ -655,10 +685,12 @@ func TestTeamStatusRepository_DeleteAndReassign(t *testing.T) {
 		} {
 			repo, mock := newTeamStatusMockRepo(t)
 			mock.ExpectBegin()
+			expectTeamOrganizationLock(mock)
 			mock.ExpectQuery(deleteQuery).WithArgs("team-1", "status-1").
 				WillReturnRows(sqlmock.NewRows(teamStatusTestColumns).AddRow(
-					"status-1", "team-1", resourceType, "in-review", "In review", nil,
+					"status-1", "team-1", nil, resourceType, "in-review", "In review", nil,
 					teamStatusTestNow, teamStatusTestNow))
+			expectNoOrganizationSlug(mock, "team_statuses", resourceType, "in-review")
 			expectLockedResources(mock, lockedStatusPattern(table),
 				[]driver.Value{"team-1", "in-review"}, lockedTestArtifact)
 			mock.ExpectRollback()
@@ -680,7 +712,9 @@ func TestTeamStatusRepository_DeleteAndReassign(t *testing.T) {
 		"lock check": {
 			arrange: func(mock sqlmock.Sqlmock) {
 				mock.ExpectBegin()
+				expectTeamOrganizationLock(mock)
 				mock.ExpectQuery(deleteQuery).WillReturnRows(teamStatusRow(nil))
+				expectNoOrganizationSlug(mock, "team_statuses", "artifact", "in-review")
 				mock.ExpectQuery(lockedStatusPattern("artifacts")).WillReturnError(errTeamStatusBoom)
 				mock.ExpectRollback()
 			},
@@ -689,6 +723,7 @@ func TestTeamStatusRepository_DeleteAndReassign(t *testing.T) {
 		"delete": {
 			arrange: func(mock sqlmock.Sqlmock) {
 				mock.ExpectBegin()
+				expectTeamOrganizationLock(mock)
 				mock.ExpectQuery(deleteQuery).WillReturnError(errTeamStatusBoom)
 				mock.ExpectRollback()
 			},
@@ -697,7 +732,9 @@ func TestTeamStatusRepository_DeleteAndReassign(t *testing.T) {
 		"preserve updated_at": {
 			arrange: func(mock sqlmock.Sqlmock) {
 				mock.ExpectBegin()
+				expectTeamOrganizationLock(mock)
 				mock.ExpectQuery(deleteQuery).WillReturnRows(teamStatusRow(nil))
+				expectNoOrganizationSlug(mock, "team_statuses", "artifact", "in-review")
 				expectNoLockedStatusUse(mock, "artifacts")
 				mock.ExpectExec(preserveQuery).WillReturnError(errTeamStatusBoom)
 				mock.ExpectRollback()
@@ -707,7 +744,9 @@ func TestTeamStatusRepository_DeleteAndReassign(t *testing.T) {
 		"reassign": {
 			arrange: func(mock sqlmock.Sqlmock) {
 				mock.ExpectBegin()
+				expectTeamOrganizationLock(mock)
 				mock.ExpectQuery(deleteQuery).WillReturnRows(teamStatusRow(nil))
+				expectNoOrganizationSlug(mock, "team_statuses", "artifact", "in-review")
 				expectNoLockedStatusUse(mock, "artifacts")
 				mock.ExpectExec(preserveQuery).WillReturnResult(sqlmock.NewResult(0, 0))
 				mock.ExpectExec(reassignQuery).WillReturnError(errTeamStatusBoom)
@@ -718,7 +757,9 @@ func TestTeamStatusRepository_DeleteAndReassign(t *testing.T) {
 		"reassign result": {
 			arrange: func(mock sqlmock.Sqlmock) {
 				mock.ExpectBegin()
+				expectTeamOrganizationLock(mock)
 				mock.ExpectQuery(deleteQuery).WillReturnRows(teamStatusRow(nil))
+				expectNoOrganizationSlug(mock, "team_statuses", "artifact", "in-review")
 				expectNoLockedStatusUse(mock, "artifacts")
 				mock.ExpectExec(preserveQuery).WillReturnResult(sqlmock.NewResult(0, 0))
 				mock.ExpectExec(reassignQuery).WillReturnResult(sqlmock.NewErrorResult(errTeamStatusBoom))
@@ -744,8 +785,8 @@ func TestTeamStatusRepository_DeleteAndReassign(t *testing.T) {
 func TestTeamStatusRepository_ConfirmSlug(t *testing.T) {
 	// FOR KEY SHARE is the whole point of the statement: without it the read
 	// would not wait for a concurrent delete and would see its row (#1332).
-	const confirmQuery = `SELECT 1 FROM team_statuses ` +
-		`WHERE team_id = \$1 AND resource_type = \$2 AND slug = \$3 FOR KEY SHARE`
+	const confirmQuery = `SELECT 1 FROM team_statuses WHERE resource_type = \$2 AND slug = \$3 ` +
+		`AND \(team_id = \$1 OR organization_id = \(SELECT organization_id FROM teams WHERE id = \$1\)\) FOR KEY SHARE`
 	ctx := context.Background()
 
 	t.Run("a row is a confirmation", func(t *testing.T) {

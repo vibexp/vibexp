@@ -82,10 +82,11 @@ func TestListStatuses_SingleResourceTypeKeepsCatalogOrder(t *testing.T) {
 	customID := "status-row-1"
 	catalog.EXPECT().List(mock.Anything, testTeamUUID, models.StatusResourceTypeArtifact).
 		Return([]services.CatalogStatus{
-			{Slug: "active", Name: "Active", IsSystem: true, IsLive: true},
+			{Slug: "active", Name: "Active", IsSystem: true, Source: models.DefinitionSourceSystem, IsLive: true},
 			{Slug: "draft", Name: "Draft", IsSystem: true, IsLive: false},
 			{Slug: "archived", Name: "Archived", IsSystem: true, IsLive: false},
-			{ID: &customID, Slug: "in-review", Name: "In review", IsLive: true},
+			{Slug: "legal-hold", Name: "Legal hold", IsLive: true, Source: models.DefinitionSourceOrganization},
+			{ID: &customID, Slug: "in-review", Name: "In review", IsLive: true, Source: models.DefinitionSourceTeam},
 		}, nil).Once()
 
 	// The discriminator is trimmed and lowercased, like its sibling tools'.
@@ -95,10 +96,11 @@ func TestListStatuses_SingleResourceTypeKeepsCatalogOrder(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, result.IsError)
 	assert.Equal(t, []mcpStatusItem{
-		{ResourceType: "artifact", Slug: "active", Name: "Active", IsSystem: true, IsLive: true},
+		{ResourceType: "artifact", Slug: "active", Name: "Active", IsSystem: true, Source: "system", IsLive: true},
 		{ResourceType: "artifact", Slug: "draft", Name: "Draft", IsSystem: true},
 		{ResourceType: "artifact", Slug: "archived", Name: "Archived", IsSystem: true},
-		{ResourceType: "artifact", Slug: "in-review", Name: "In review", IsLive: true},
+		{ResourceType: "artifact", Slug: "legal-hold", Name: "Legal hold", Source: "organization", IsLive: true},
+		{ResourceType: "artifact", Slug: "in-review", Name: "In review", Source: "team", IsLive: true},
 	}, decodeStatusesResult(t, result).Statuses)
 
 	// The payload carries exactly the documented fields: the custom row's id
@@ -107,10 +109,10 @@ func TestListStatuses_SingleResourceTypeKeepsCatalogOrder(t *testing.T) {
 		Statuses []map[string]any `json:"statuses"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(mcpTextOf(t, result)), &raw))
-	require.Len(t, raw.Statuses, 4)
+	require.Len(t, raw.Statuses, 5)
 	for _, item := range raw.Statuses {
 		assert.ElementsMatch(t,
-			[]string{"resource_type", "slug", "name", "is_system", "is_live"}, mapKeys(item))
+			[]string{"resource_type", "slug", "name", "is_system", "source", "is_live"}, mapKeys(item))
 	}
 }
 

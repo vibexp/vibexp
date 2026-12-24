@@ -201,13 +201,14 @@ type AttachmentServiceInterface interface {
 
 // StatusCatalogServiceInterface answers which statuses a team may use for a
 // resource type (epic #1263): the type's system statuses, defined in Go, plus
-// the team's own rows in `team_statuses`. It is read-only and authorizes
+// the rows of its organization (#1760) and its own in `team_statuses`. It is read-only and authorizes
 // nothing -- whether the caller may see the team is the caller's concern --
 // and every method returns ErrStatusResourceTypeUnsupported for a resource
 // type that has no status catalog.
 type StatusCatalogServiceInterface interface {
 	// List returns the catalog for (teamID, resourceType): the system statuses
-	// in their declared order, then the team's custom statuses.
+	// in their declared order, then the organization's custom statuses, then the
+	// team's.
 	List(ctx context.Context, teamID, resourceType string) ([]CatalogStatus, error)
 	// IsAllowed reports whether status is in that catalog. An empty status is
 	// not: "not supplied" is the caller's to default.
@@ -235,12 +236,13 @@ type StatusCatalogServiceInterface interface {
 // custom types without changing this interface.
 type TypeServiceInterface interface {
 	// List returns every type visible to the team for resourceType: the global
-	// system defaults plus the team's custom types.
+	// system defaults, then its organization's types, then its own.
 	List(ctx context.Context, teamID, resourceType string) ([]models.Type, error)
 	// CreateCustom validates and creates a team-owned custom type. It returns a
 	// validation sentinel (ErrType*) for bad input, or
 	// repositories.ErrTypeAlreadyExists when the slug collides with a global
-	// default or an existing team type.
+	// default or an existing team type, as repositories.ErrTypeInOrganization
+	// when it collides with a type of the team's organization.
 	CreateCustom(ctx context.Context, params CreateTypeParams) (*models.Type, error)
 	// Delete removes a team-owned custom type by id and atomically reassigns the
 	// resources that referenced it to the resource's system default. It returns
@@ -249,7 +251,7 @@ type TypeServiceInterface interface {
 	// changing nothing, while a locked artifact uses the type.
 	Delete(ctx context.Context, teamID, id string) error
 	// ValidateType reports whether (resourceType, slug) is a type visible to the
-	// team — a global default or one of the team's custom types.
+	// team — a global default, or a custom type of its organization or its own.
 	ValidateType(ctx context.Context, teamID, resourceType, slug string) (bool, error)
 	// CopyFromTeam merges another team's custom types into params.TeamID and
 	// returns what was added and what was skipped (epic #827).
@@ -257,7 +259,8 @@ type TypeServiceInterface interface {
 	// It authorizes both teams through AuthorizeCrossTeamCopy, destination
 	// first, and is the only TypeService operation that does — the rest rely on
 	// the tenancy middleware, which never sees the source team. Global system
-	// defaults are excluded from the source set, a slug the destination already
+	// defaults and the types of the source's organization are excluded from the
+	// source set, a slug the destination already
 	// uses is skipped rather than failing the copy, and the whole action writes
 	// exactly one team-settings audit entry.
 	//

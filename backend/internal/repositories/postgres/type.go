@@ -12,8 +12,8 @@ import (
 )
 
 // TypeRepository is the Postgres implementation of repositories.TypeRepository.
-// Global system defaults (team_id NULL) and a team's own custom types live in
-// the same table; reads union the two and writes are scoped to the team.
+// Global system defaults, an organization's types and a team's own live in the
+// same table; reads union the three and writes are scoped to the team.
 type TypeRepository struct {
 	db *database.DB
 }
@@ -24,7 +24,30 @@ func NewTypeRepository(db *database.DB) repositories.TypeRepository {
 }
 
 // typeColumns is the shared SELECT column list, ordered to match scanType.
-const typeColumns = "id, team_id, resource_type, slug, name, is_system, created_by, created_at, updated_at"
+const typeColumns = "id, team_id, organization_id, resource_type, slug, name, is_system, " +
+	"created_by, created_at, updated_at"
+
+// typeResourceArtifacts is the one resource type that consumes types today.
+const typeResourceArtifacts = "artifacts"
+
+const (
+	// typeInOrganizationSQL reports whether organization $1 defines the slug.
+	typeInOrganizationSQL = `
+		SELECT EXISTS (
+			SELECT 1 FROM types
+			 WHERE organization_id = $1 AND resource_type = $2 AND slug = $3)`
+
+	// typeVisibleSQL restricts a statement on types y with resource type $1 to
+	// the rows team $2 can use: system defaults, its own, and its organization's
+	// unless the team has its own row for the slug.
+	typeVisibleSQL = ` y.resource_type = $1
+		AND (y.is_system
+		     OR y.team_id = $2
+		     OR (y.organization_id = (SELECT organization_id FROM teams WHERE id = $2)
+		         AND NOT EXISTS (
+		             SELECT 1 FROM types own
+		              WHERE own.team_id = $2 AND own.resource_type = $1 AND own.slug = y.slug)))`
+)
 
 func (r *TypeRepository) Create(ctx context.Context, t *models.Type) error {
 	query := `
@@ -38,31 +61,51 @@ func (r *TypeRepository) Create(ctx context.Context, t *models.Type) error {
 		createdBy = t.CreatedBy
 	}
 
-	err := r.db.QueryRowContext(ctx, query,
-		t.TeamID, t.ResourceType, t.Slug, t.Name, createdBy,
-	).Scan(&t.ID, &t.CreatedAt, &t.UpdatedAt)
+	created := *t
+	err := runInTx(ctx, r.db, "type create", func(tx *sql.Tx) error {
+		organizationID, err := lockOrganizationOfTeam(ctx, tx, t.TeamID, repositories.ErrTeamNotFound)
+		if err != nil {
+			return err
+		}
+		taken, err := organizationDefines(ctx, tx, typeInOrganizationSQL, organizationID, t.ResourceType, t.Slug)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return repositories.ErrTypeInOrganization
+		}
+		return mapTypeInsertError(tx.QueryRowContext(ctx, query,
+			t.TeamID, t.ResourceType, t.Slug, t.Name, createdBy,
+		).Scan(&created.ID, &created.CreatedAt, &created.UpdatedAt))
+	})
 	if err != nil {
-		if uniqueViolation(err) != nil {
-			return repositories.ErrTypeAlreadyExists
-		}
-		if isFKViolation(err) {
-			return fmt.Errorf("team not found for type: %w", err)
-		}
+		return err
+	}
+	created.IsSystem = false
+	*t = created
+	return nil
+}
+
+// mapTypeInsertError names the constraint failures an insert into types can hit.
+func mapTypeInsertError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case uniqueViolation(err) != nil:
+		return repositories.ErrTypeAlreadyExists
+	case isFKViolation(err):
+		return fmt.Errorf("team not found for type: %w", err)
+	default:
 		return fmt.Errorf("failed to create type: %w", err)
 	}
-	t.IsSystem = false
-	return nil
 }
 
 func (r *TypeRepository) GetBySlug(
 	ctx context.Context, teamID, resourceType, slug string,
 ) (*models.Type, error) {
-	// Match a global default (team_id IS NULL) or one of this team's own rows.
-	query := "SELECT " + typeColumns + " FROM types " +
-		"WHERE resource_type = $1 AND slug = $2 AND (team_id IS NULL OR team_id = $3) " +
-		"LIMIT 1"
+	query := "SELECT " + typeColumns + " FROM types y WHERE" + typeVisibleSQL + " AND y.slug = $3 LIMIT 1"
 
-	t, err := scanType(r.db.QueryRowContext(ctx, query, resourceType, slug, teamID))
+	t, err := scanType(r.db.QueryRowContext(ctx, query, resourceType, teamID, slug))
 	if err != nil {
 		return nil, mapNoRows(
 			fmt.Errorf("failed to get type by slug: %w", err),
@@ -75,9 +118,8 @@ func (r *TypeRepository) GetBySlug(
 func (r *TypeRepository) List(
 	ctx context.Context, teamID, resourceType string,
 ) ([]models.Type, error) {
-	query := "SELECT " + typeColumns + " FROM types " +
-		"WHERE resource_type = $1 AND (team_id IS NULL OR team_id = $2) " +
-		"ORDER BY is_system DESC, name ASC"
+	query := "SELECT " + typeColumns + " FROM types y WHERE" + typeVisibleSQL +
+		" ORDER BY y.is_system DESC, (y.team_id IS NOT NULL), y.name ASC"
 
 	rows, err := r.db.QueryContext(ctx, query, resourceType, teamID)
 	if err != nil {
@@ -121,6 +163,11 @@ func (r *TypeRepository) DeleteCustom(
 		}
 	}()
 
+	organizationID, err := lockOrganizationOfTeam(ctx, tx, teamID, repositories.ErrTypeNotFound)
+	if err != nil {
+		return err
+	}
+
 	// Delete only a non-system row owned by this team; capture its slug and
 	// resource_type so we can reassign the resources that referenced it. A
 	// system default or another team's row matches nothing here.
@@ -137,10 +184,17 @@ func (r *TypeRepository) DeleteCustom(
 		)
 	}
 
+	// The organization's type of the same slug now applies to the team, so the
+	// resources carry a valid type and stay as they are.
+	inherited, err := organizationDefines(ctx, tx, typeInOrganizationSQL, organizationID, resourceType, deletedSlug)
+	if err != nil {
+		return err
+	}
+
 	// Reassign resources that referenced the deleted type to the fallback. Only
 	// artifacts consume types today; other resource types will be added here as
 	// they adopt the customizable-types system.
-	if resourceType == "artifacts" {
+	if resourceType == typeResourceArtifacts && !inherited {
 		// type is a frozen field of a locked artifact (issue #1290). Refusing
 		// here, after the DELETE, lets the deferred rollback restore the type
 		// row, so nothing changes.
@@ -164,21 +218,30 @@ func (r *TypeRepository) DeleteCustom(
 }
 
 // scanType scans one type row (from *sql.Row or *sql.Rows via rowScanner),
-// mapping nullable team_id/created_by to empty strings on the model (global
-// defaults have a NULL team_id).
+// mapping the nullable owners and created_by to empty strings on the model (a
+// global default has no owner).
 func scanType(s rowScanner) (*models.Type, error) {
 	var (
-		t         models.Type
-		teamID    sql.NullString
-		createdBy sql.NullString
+		t                                 models.Type
+		teamID, organizationID, createdBy sql.NullString
 	)
 	if err := s.Scan(
-		&t.ID, &teamID, &t.ResourceType, &t.Slug, &t.Name,
+		&t.ID, &teamID, &organizationID, &t.ResourceType, &t.Slug, &t.Name,
 		&t.IsSystem, &createdBy, &t.CreatedAt, &t.UpdatedAt,
 	); err != nil {
 		return nil, err
 	}
 	t.TeamID = teamID.String
+	t.OrganizationID = organizationID.String
 	t.CreatedBy = createdBy.String
 	return &t, nil
+}
+
+// scanTypeRow is scanType for the list helpers, which collect values.
+func scanTypeRow(rows *sql.Rows) (models.Type, error) {
+	t, err := scanType(rows)
+	if err != nil {
+		return models.Type{}, err
+	}
+	return *t, nil
 }

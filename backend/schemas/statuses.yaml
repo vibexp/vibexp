@@ -34,7 +34,8 @@ StatusDefinition:
     One status a team may give a resource of `resource_type`. A system status
     (`is_system: true`) is built in, identical for every team and cannot be
     renamed or deleted; it has no `id` and no timestamps. A custom status
-    belongs to the team.
+    belongs to the team, or to its organization, whose teams all inherit it.
+    `source` says which.
   properties:
     id:
       type: string
@@ -46,8 +47,8 @@ StatusDefinition:
     slug:
       type: string
       description: >
-        The value stored on the resource. Unique per team and resource type,
-        and immutable once created.
+        The value stored on the resource. Unique among the statuses a team can
+        use for a resource type, and immutable once created.
       example: "in-review"
     name:
       type: string
@@ -57,6 +58,8 @@ StatusDefinition:
       type: boolean
       description: True for a built-in status, which cannot be renamed or deleted
       example: false
+    source:
+      $ref: '../openapi.yaml#/components/schemas/DefinitionSource'
     is_live:
       type: boolean
       description: >
@@ -67,9 +70,10 @@ StatusDefinition:
     usage_count:
       type: integer
       description: >
-        How many of the team's resources of this type currently carry the
-        status. For a custom status this is the number of resources a delete
-        would move to the default status.
+        How many resources of this type currently carry the status: the team's,
+        or those of all teams of the organization in an organization's list. For
+        a custom status listed by its owner this is the number of resources a
+        delete would move to the default status.
       example: 12
     created_at:
       type: string
@@ -86,16 +90,19 @@ StatusDefinition:
     - slug
     - name
     - is_system
+    - source
     - is_live
     - usage_count
 
 StatusListResponse:
   type: object
-  description: The system statuses of a resource type followed by the team's custom ones
+  description: The system statuses of a resource type followed by the custom ones
   properties:
     statuses:
       type: array
-      description: System statuses first, in their built-in order, then custom statuses by name
+      description: >
+        System statuses first, in their built-in order, then the organization's
+        custom statuses by name, then the team's own by name
       items:
         $ref: '#/StatusDefinition'
   required:

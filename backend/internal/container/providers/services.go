@@ -1665,3 +1665,23 @@ func ProvideScheduler(
 		DueLimit:     int(cfg.Scheduler.DueLimit),
 	}, logger, reconcilers...)
 }
+
+// ProvideOrganizationStatusService creates the service behind an organization's
+// custom statuses (#1760).
+func ProvideOrganizationStatusService(
+	repo repositories.OrganizationStatusRepository,
+	authorizer services.OrganizationAuthorizationServiceInterface,
+	recorder audit.Recorder, logger *slog.Logger,
+) services.OrganizationStatusServiceInterface {
+	return services.NewOrganizationStatusService(repo, authorizer, recorder, logger)
+}
+
+// ProvideOrganizationTypeService creates the service behind an organization's
+// custom types (#1760).
+func ProvideOrganizationTypeService(
+	repo repositories.OrganizationTypeRepository,
+	authorizer services.OrganizationAuthorizationServiceInterface,
+	recorder audit.Recorder,
+) services.OrganizationTypeServiceInterface {
+	return services.NewOrganizationTypeService(repo, authorizer, recorder)
+}

@@ -4,8 +4,8 @@ Type:
   type: object
   description: >
     A resource category. System defaults are global and read-only (is_system
-    true, no team_id); custom types belong to a team. Uniqueness is on
-    (team_id, resource_type, slug).
+    true); a custom type belongs to a team, or to an organization, whose teams
+    all inherit it. `source` says which.
   properties:
     id:
       type: string
@@ -15,7 +15,7 @@ Type:
     team_id:
       type: string
       format: uuid
-      description: Owning team; omitted for global system defaults
+      description: Owning team; omitted unless `source` is `team`
       example: "660e8400-e29b-41d4-a716-446655440001"
     resource_type:
       type: string
@@ -23,7 +23,7 @@ Type:
       example: "artifacts"
     slug:
       type: string
-      description: URL-safe identifier, unique per (team, resource_type)
+      description: URL-safe identifier, unique among the types a team can use for a resource
       example: "bug-report"
     name:
       type: string
@@ -33,6 +33,8 @@ Type:
       type: boolean
       description: True for built-in defaults that cannot be edited or deleted
       example: false
+    source:
+      $ref: '../openapi.yaml#/components/schemas/DefinitionSource'
     created_at:
       type: string
       format: date-time
@@ -44,11 +46,12 @@ Type:
     - slug
     - name
     - is_system
+    - source
     - created_at
 
 CreateTypeRequest:
   type: object
-  description: Request body for creating a team-owned custom type
+  description: Request body for creating a custom type
   properties:
     resource_type:
       type: string
@@ -69,11 +72,11 @@ CreateTypeRequest:
 
 TypeListResponse:
   type: object
-  description: System defaults plus the team's custom types for a resource
+  description: The system defaults for a resource, followed by the custom types
   properties:
     types:
       type: array
-      description: Types visible to the team, system defaults first
+      description: System defaults first, then the organization's types, then the team's own
       items:
         $ref: '#/Type'
     total_count:
@@ -125,8 +128,8 @@ CopyTypesResponse:
   description: >
     Outcome of copying a team's custom types. The copy is a merge: types whose
     slug is free in the destination are added, the rest are reported as skipped.
-    System defaults are never part of the source set — every team already has
-    them.
+    System defaults and the types of the source team's organization are never
+    part of the source set.
   properties:
     added:
       type: array

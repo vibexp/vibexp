@@ -611,6 +611,14 @@ func (b *BaseMockContainer) OrganizationModelProviderService() services.Organiza
 	return nil
 }
 
+func (b *BaseMockContainer) OrganizationStatusService() services.OrganizationStatusServiceInterface {
+	return nil
+}
+
+func (b *BaseMockContainer) OrganizationTypeService() services.OrganizationTypeServiceInterface {
+	return nil
+}
+
 func (b *BaseMockContainer) OrganizationInvitationService() services.OrganizationInvitationServiceInterface {
 	return noOrganizationInvitations{}
 }

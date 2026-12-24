@@ -1106,6 +1106,27 @@ func (e AdminUserTimelineEventResourceType) Valid() bool {
 	}
 }
 
+// Defines values for DefinitionSource.
+const (
+	DefinitionSourceOrganization DefinitionSource = "organization"
+	DefinitionSourceSystem       DefinitionSource = "system"
+	DefinitionSourceTeam         DefinitionSource = "team"
+)
+
+// Valid indicates whether the value is a known member of the DefinitionSource enum.
+func (e DefinitionSource) Valid() bool {
+	switch e {
+	case DefinitionSourceOrganization:
+		return true
+	case DefinitionSourceSystem:
+		return true
+	case DefinitionSourceTeam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationTypePreferenceEmail.
 const (
 	Digest  NotificationTypePreferenceEmail = "digest"
@@ -1758,11 +1779,14 @@ type AdminArtifactType struct {
 	CreatedAt time.Time          `json:"created_at"`
 	Id        openapi_types.UUID `json:"id"`
 
-	// IsSystem True for a global system default, false for the team's own custom type.
-	IsSystem  bool      `json:"is_system"`
-	Name      string    `json:"name"`
-	Slug      string    `json:"slug"`
-	UpdatedAt time.Time `json:"updated_at"`
+	// IsSystem True for a global system default, false for a custom type.
+	IsSystem bool   `json:"is_system"`
+	Name     string `json:"name"`
+	Slug     string `json:"slug"`
+
+	// Source Who defined a status or a type a team can use: `system` for the ones built into VibeXP, `organization` for the ones the team's organization defines for all of its teams, `team` for the team's own. A team can only change its own.
+	Source    DefinitionSource `json:"source"`
+	UpdatedAt time.Time        `json:"updated_at"`
 }
 
 // AdminAuditActorType Who performed the operation: a signed-in `user` (including an AI tool acting
@@ -3512,7 +3536,7 @@ type AdminTeamAISummaryConfig struct {
 
 // AdminTeamArtifactTypes The artifact types a team sees (GET /api/v1/admin/teams/{id}/config/artifact-types).
 type AdminTeamArtifactTypes struct {
-	// Types System types first, then custom types, each by name.
+	// Types System types first, then the organization's, then the team's own, each by name.
 	Types []AdminArtifactType `json:"types"`
 }
 
@@ -4363,6 +4387,9 @@ type AdminUserUpdateRequest struct {
 	// Name The user's display name.
 	Name string `json:"name"`
 }
+
+// DefinitionSource Who defined a status or a type a team can use: `system` for the ones built into VibeXP, `organization` for the ones the team's organization defines for all of its teams, `team` for the team's own. A team can only change its own.
+type DefinitionSource string
 
 // EmailNotificationPreferences defines model for EmailNotificationPreferences.
 type EmailNotificationPreferences struct {

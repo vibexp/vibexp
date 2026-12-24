@@ -33,6 +33,10 @@ var (
 	// MaxCustomStatusesPerResourceType custom statuses for the resource type.
 	ErrStatusLimitReached = errors.New(
 		"a team can have at most 20 custom statuses per resource type")
+	// ErrOrganizationStatusLimitReached is ErrStatusLimitReached for the
+	// statuses of an organization, which do not count towards a team's.
+	ErrOrganizationStatusLimitReached = errors.New(
+		"an organization can have at most 20 custom statuses per resource type")
 	// ErrStatusReserved is returned when a slug is one of
 	// models.ReservedStatusSlugs.
 	ErrStatusReserved = errors.New("slug is a built-in status and cannot be used")
@@ -44,8 +48,8 @@ const (
 	statusSlugMaxLen = 50
 	statusNameMaxLen = 50
 
-	// MaxCustomStatusesPerResourceType caps a team's custom statuses for one
-	// resource type. It keeps a status picker usable; it is not a security
+	// MaxCustomStatusesPerResourceType caps the custom statuses one team, or one
+	// organization, defines for one resource type. It keeps a status picker usable; it is not a security
 	// boundary, so it is checked before the insert rather than inside it, and
 	// two concurrent creates can leave a team one over.
 	MaxCustomStatusesPerResourceType = 20
@@ -114,7 +118,8 @@ type StatusDeletion struct {
 // always means nothing was stored and the request can be retried as it is.
 type StatusManagementServiceInterface interface {
 	// List returns the catalog for (teamID, resourceType) with usage counts:
-	// system statuses first, then the team's custom ones. It returns
+	// system statuses first, then the organization's, then the team's own. It
+	// returns
 	// ErrStatusResourceTypeUnsupported for an unknown resource type.
 	List(ctx context.Context, teamID, resourceType string) ([]ManagedStatus, error)
 	// Create validates and stores a custom status. The returned UsageCount is
@@ -123,11 +128,12 @@ type StatusManagementServiceInterface interface {
 	// ErrStatusResourceTypeUnsupported or an ErrStatus* validation sentinel for
 	// bad input, ErrStatusReserved for a built-in slug,
 	// ErrStatusLimitReached at the cap, and repositories.ErrTeamStatusExists
-	// when the team already has the slug for that resource type.
+	// when the team already has the slug for that resource type, as
+	// repositories.ErrTeamStatusInOrganization when its organization defines it.
 	Create(ctx context.Context, params CreateStatusParams) (*ManagedStatus, error)
 	// Rename changes a custom status's display name; the slug is immutable. It
 	// returns repositories.ErrTeamStatusNotFound for an id the team does not
-	// have. The usage count is read after the rename has committed, so a
+	// have, which includes a status of its organization. The usage count is read after the rename has committed, so a
 	// failure to read it is logged and reported as UsageCount 0 rather than
 	// failing a rename that is already stored; List is the exact figure.
 	Rename(ctx context.Context, params RenameStatusParams) (*ManagedStatus, error)
@@ -402,6 +408,7 @@ func managedStatus(row *models.TeamStatus, usageCount int) *ManagedStatus {
 			ID:        &row.ID,
 			Slug:      row.Slug,
 			Name:      row.Name,
+			Source:    row.Source(),
 			IsLive:    models.IsLiveStatus(row.ResourceType, row.Slug),
 			CreatedAt: &createdAt,
 			UpdatedAt: &updatedAt,
