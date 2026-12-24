@@ -5,7 +5,10 @@
 api-v1-team_id-integrations-github-status:
   get:
     summary: Get GitHub App installation status
-    description: Returns the GitHub App installation status for the specified team.
+    description: |
+      Returns the GitHub App installation the team uses: its own, or its
+      organization's when the team has no App or may not use its own. `source`
+      says which. A private workspace does not inherit the organization's App.
     operationId: getGitHubStatus
     security:
       - BearerAuth: []
@@ -75,7 +78,9 @@ api-v1-team_id-integrations-github-install-url:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Forbidden - user does not have access to this team, or is not a team owner/admin
+        description: >-
+          Forbidden - user does not have access to this team, is not a team owner/admin, or
+          the organization does not let its teams use their own App (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -176,15 +181,16 @@ api-v1-team_id-integrations-github-callback:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - state does not match team, the caller is not a team owner/admin, or the
-          caller has no access to the submitted GitHub App installation on GitHub
+          Forbidden - state does not match team, the caller is not a team owner/admin, the
+          organization does not let its teams use their own App (`TEAM_OVERRIDE_NOT_ALLOWED`),
+          or the caller has no access to the submitted GitHub App installation on GitHub
         content:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '409':
         description: >-
-          Conflict - this GitHub organization is already connected to another team, or the
+          Conflict - this GitHub organization is already connected to another team or organization, or the
           team has no GitHub App configured to complete the installation against
         content:
           application/problem+json:
@@ -416,7 +422,10 @@ api-v1-team_id-integrations-github-import-blueprints:
 api-v1-team_id-integrations-github-disconnect:
   delete:
     summary: Disconnect GitHub App installation
-    description: Removes the GitHub App installation link for the team.
+    description: >-
+      Removes the team's own GitHub App installation. It works also when the team
+      uses its organization's App, which it does not touch, and when the team has
+      no installation of its own.
     operationId: disconnectGitHub
     security:
       - BearerAuth: []
@@ -429,7 +438,7 @@ api-v1-team_id-integrations-github-disconnect:
         description: Team ID (UUID)
     responses:
       '204':
-        description: GitHub installation disconnected successfully
+        description: The team has no installation of its own
       '401':
         description: Unauthorized
         content:

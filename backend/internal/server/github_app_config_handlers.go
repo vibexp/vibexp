@@ -36,19 +36,29 @@ const githubAppPermissionMessage = "You do not have permission to manage this te
 // the team is addressable, it is simply not in a state that can serve the
 // request. A 404 would wrongly suggest a bad URL.
 func writeGitHubAppConfigError(w http.ResponseWriter, r *http.Request, err error) bool {
-	switch {
-	case stderrors.Is(err, services.ErrGitHubAppNotConfigured):
-		errors.WriteJSONError(w, r, errors.NewGitHubAppNotConfiguredError())
-	case stderrors.Is(err, services.ErrGitHubAppAlreadyRegistered):
-		errors.WriteJSONError(w, r, errors.NewGitHubAppAlreadyRegisteredError())
-	case stderrors.Is(err, services.ErrGitHubAppConfigExists):
-		errors.WriteJSONError(w, r, errors.NewGitHubAppConfigExistsError())
-	case stderrors.Is(err, services.ErrGitHubAppConfigConflict):
-		errors.WriteJSONError(w, r, errors.NewGitHubAppConfigConflictError())
-	default:
+	apiErr := gitHubAppConfigAPIError(err)
+	if apiErr == nil {
 		return false
 	}
+	errors.WriteJSONError(w, r, apiErr)
 	return true
+}
+
+// gitHubAppConfigAPIError is the 409 of a service sentinel, nil for any other
+// error.
+func gitHubAppConfigAPIError(err error) *errors.APIError {
+	switch {
+	case stderrors.Is(err, services.ErrGitHubAppNotConfigured):
+		return errors.NewGitHubAppNotConfiguredError()
+	case stderrors.Is(err, services.ErrGitHubAppAlreadyRegistered):
+		return errors.NewGitHubAppAlreadyRegisteredError()
+	case stderrors.Is(err, services.ErrGitHubAppConfigExists):
+		return errors.NewGitHubAppConfigExistsError()
+	case stderrors.Is(err, services.ErrGitHubAppConfigConflict):
+		return errors.NewGitHubAppConfigConflictError()
+	default:
+		return nil
+	}
 }
 
 // writeGitHubAppAPIError is the shared tail of every handler's error path:
@@ -58,6 +68,10 @@ func writeGitHubAppConfigError(w http.ResponseWriter, r *http.Request, err error
 func (s *Server) writeGitHubAppAPIError(
 	w http.ResponseWriter, r *http.Request, handler, userID, teamID string, err error, fallback string,
 ) {
+	if apiErr, ok := teamOverrideRefusedError(err); ok {
+		errors.WriteJSONError(w, r, apiErr)
+		return
+	}
 	if writeIfPermissionDeniedWithMessage(w, r, err, githubAppPermissionMessage) {
 		return
 	}

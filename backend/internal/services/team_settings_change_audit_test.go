@@ -162,7 +162,7 @@ func TestTeamSettingsAuditor_EveryRecorderOptionSetsTheRecorder(t *testing.T) {
 		"model_provider": NewModelProviderService(nil, nil, localDevProviderConfig(), nil, nil, nil,
 			WithModelProviderAuditRecorder(events)).teamSettingsAuditor,
 		"freshness": NewFreshnessService(FreshnessServiceDeps{AuditRecorder: events}).teamSettingsAuditor,
-		"github_app_config": NewGitHubAppConfigService(nil, nil, nil, nil, "",
+		"github_app_config": NewGitHubAppConfigService(nil, nil, nil, stubOverrides(true), nil, "",
 			WithGitHubAppConfigAuditRecorder(events)).teamSettingsAuditor,
 		"github_app": NewGitHubAppService(GitHubAppServiceDeps{AuditRecorder: events}).(*GitHubAppService).
 			teamSettingsAuditor,

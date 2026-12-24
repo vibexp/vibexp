@@ -42,7 +42,7 @@ func newResolverForTest(
 	require.NoError(t, err)
 
 	built := 0
-	r, _ := NewGitHubAppClientResolver(repo, enc, slog.New(slog.DiscardHandler)).(*githubAppClientResolver)
+	r, _ := NewGitHubAppClientResolver(repo, stubOverrides(true), enc, slog.New(slog.DiscardHandler)).(*githubAppClientResolver)
 	r.build = func(cfg *config.GitHubAppConfig, _ *slog.Logger) external.GitHubAppClient {
 		built++
 		return &fakeResolvedClient{
@@ -89,9 +89,9 @@ func TestResolver_DifferentTeamsGetDifferentClients(t *testing.T) {
 	repo.EXPECT().GetByTeamID(ctx, "team-b").
 		Return(storedAppConfig(t, r, "cfg-b", "team-b", "2002", 1), nil)
 
-	a, err := r.ResolveForTeam(ctx, "team-a")
+	a, err := r.Resolve(ctx, models.TeamGitHubAppOwner("team-a"))
 	require.NoError(t, err)
-	b, err := r.ResolveForTeam(ctx, "team-b")
+	b, err := r.Resolve(ctx, models.TeamGitHubAppOwner("team-b"))
 	require.NoError(t, err)
 
 	assert.NotSame(t, a.Client, b.Client)
@@ -118,7 +118,7 @@ func TestResolver_NoConfigIsTypedError(t *testing.T) {
 	repo.EXPECT().GetByTeamID(ctx, "team-a").
 		Return(nil, repositories.ErrGitHubAppConfigNotFound)
 
-	_, err := r.ResolveForTeam(ctx, "team-a")
+	_, err := r.Resolve(ctx, models.TeamGitHubAppOwner("team-a"))
 	assert.ErrorIs(t, err, ErrGitHubAppNotConfigured)
 	assert.Zero(t, *built, "no client should be built for a team with no App")
 }
@@ -133,7 +133,7 @@ func TestResolver_RepositoryFailureIsNotNotConfigured(t *testing.T) {
 	boom := errors.New("connection reset")
 	repo.EXPECT().GetByTeamID(ctx, "team-a").Return(nil, boom)
 
-	_, err := r.ResolveForTeam(ctx, "team-a")
+	_, err := r.Resolve(ctx, models.TeamGitHubAppOwner("team-a"))
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrGitHubAppNotConfigured)
 	assert.ErrorIs(t, err, boom)
@@ -148,9 +148,9 @@ func TestResolver_Caching(t *testing.T) {
 		repo.EXPECT().GetByTeamID(ctx, "team-a").
 			Return(storedAppConfig(t, r, "cfg-a", "team-a", "1001", 1), nil).Twice()
 
-		first, err := r.ResolveForTeam(ctx, "team-a")
+		first, err := r.Resolve(ctx, models.TeamGitHubAppOwner("team-a"))
 		require.NoError(t, err)
-		second, err := r.ResolveForTeam(ctx, "team-a")
+		second, err := r.Resolve(ctx, models.TeamGitHubAppOwner("team-a"))
 		require.NoError(t, err)
 
 		assert.Same(t, first.Client, second.Client)
@@ -165,12 +165,12 @@ func TestResolver_Caching(t *testing.T) {
 
 		repo.EXPECT().GetByTeamID(ctx, "team-a").
 			Return(storedAppConfig(t, r, "cfg-a", "team-a", "1001", 1), nil).Once()
-		first, err := r.ResolveForTeam(ctx, "team-a")
+		first, err := r.Resolve(ctx, models.TeamGitHubAppOwner("team-a"))
 		require.NoError(t, err)
 
 		repo.EXPECT().GetByTeamID(ctx, "team-a").
 			Return(storedAppConfig(t, r, "cfg-a", "team-a", "9999", 2), nil).Once()
-		second, err := r.ResolveForTeam(ctx, "team-a")
+		second, err := r.Resolve(ctx, models.TeamGitHubAppOwner("team-a"))
 		require.NoError(t, err)
 
 		assert.NotSame(t, first.Client, second.Client)
@@ -185,10 +185,10 @@ func TestResolver_Caching(t *testing.T) {
 		repo.EXPECT().GetByTeamID(ctx, "team-a").
 			Return(storedAppConfig(t, r, "cfg-a", "team-a", "1001", 1), nil).Twice()
 
-		_, err := r.ResolveForTeam(ctx, "team-a")
+		_, err := r.Resolve(ctx, models.TeamGitHubAppOwner("team-a"))
 		require.NoError(t, err)
 		r.Evict("cfg-a")
-		_, err = r.ResolveForTeam(ctx, "team-a")
+		_, err = r.Resolve(ctx, models.TeamGitHubAppOwner("team-a"))
 		require.NoError(t, err)
 
 		assert.Equal(t, 2, *built, "an evicted entry must be rebuilt")
@@ -213,7 +213,7 @@ func TestResolver_CacheIsBounded(t *testing.T) {
 		team := fmt.Sprintf("team-%d", i)
 		repo.EXPECT().GetByTeamID(ctx, team).
 			Return(storedAppConfig(t, r, fmt.Sprintf("cfg-%d", i), team, fmt.Sprintf("%d", 1000+i), 1), nil).Once()
-		_, err := r.ResolveForTeam(ctx, team)
+		_, err := r.Resolve(ctx, models.TeamGitHubAppOwner(team))
 		require.NoError(t, err)
 	}
 
@@ -242,7 +242,7 @@ func TestResolver_UnusablePrivateKeyFails(t *testing.T) {
 	stored.PrivateKeyEncrypted = garbage
 	repo.EXPECT().GetByTeamID(ctx, "team-a").Return(stored, nil)
 
-	_, err = r.ResolveForTeam(ctx, "team-a")
+	_, err = r.Resolve(ctx, models.TeamGitHubAppOwner("team-a"))
 	require.Error(t, err)
 	assert.Zero(t, *built)
 }
@@ -256,7 +256,7 @@ func TestResolver_NeverLogsDecryptedCredentials(t *testing.T) {
 	var logs bytes.Buffer
 	enc, err := NewEncryptionService(testEncryptionKey)
 	require.NoError(t, err)
-	r, _ := NewGitHubAppClientResolver(repo, enc,
+	r, _ := NewGitHubAppClientResolver(repo, stubOverrides(true), enc,
 		slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	).(*githubAppClientResolver)
 
@@ -274,7 +274,7 @@ func TestResolver_NeverLogsDecryptedCredentials(t *testing.T) {
 		ClientSecretEncrypted: encCS, WebhookSecretEncrypted: encWS, Version: 1,
 	}, nil)
 
-	_, err = r.ResolveForTeam(ctx, "team-a")
+	_, err = r.Resolve(ctx, models.TeamGitHubAppOwner("team-a"))
 	require.NoError(t, err)
 
 	out := logs.String()

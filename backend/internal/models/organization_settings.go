@@ -120,7 +120,9 @@ func ParseTeamOverridePolicy(raw json.RawMessage) (TeamOverridePolicy, error) {
 // organization it belongs to.
 type OrganizationTeamOverridePolicy struct {
 	OrganizationID string
-	Policy         TeamOverridePolicy
+	// PrivateWorkspace says that the team is somebody's private workspace.
+	PrivateWorkspace bool
+	Policy           TeamOverridePolicy
 }
 
 // SettingSource names the tier a resolved setting value comes from.

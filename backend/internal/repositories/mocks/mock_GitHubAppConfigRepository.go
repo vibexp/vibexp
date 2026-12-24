@@ -69,17 +69,17 @@ func (_c *MockGitHubAppConfigRepository_Create_Call) RunAndReturn(run func(conte
 	return _c
 }
 
-// Delete provides a mock function with given fields: ctx, teamID, configID
-func (_m *MockGitHubAppConfigRepository) Delete(ctx context.Context, teamID string, configID string) error {
-	ret := _m.Called(ctx, teamID, configID)
+// Delete provides a mock function with given fields: ctx, owner, configID
+func (_m *MockGitHubAppConfigRepository) Delete(ctx context.Context, owner models.GitHubAppOwner, configID string) error {
+	ret := _m.Called(ctx, owner, configID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Delete")
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
-		r0 = rf(ctx, teamID, configID)
+	if rf, ok := ret.Get(0).(func(context.Context, models.GitHubAppOwner, string) error); ok {
+		r0 = rf(ctx, owner, configID)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -94,15 +94,15 @@ type MockGitHubAppConfigRepository_Delete_Call struct {
 
 // Delete is a helper method to define mock.On call
 //   - ctx context.Context
-//   - teamID string
+//   - owner models.GitHubAppOwner
 //   - configID string
-func (_e *MockGitHubAppConfigRepository_Expecter) Delete(ctx interface{}, teamID interface{}, configID interface{}) *MockGitHubAppConfigRepository_Delete_Call {
-	return &MockGitHubAppConfigRepository_Delete_Call{Call: _e.mock.On("Delete", ctx, teamID, configID)}
+func (_e *MockGitHubAppConfigRepository_Expecter) Delete(ctx interface{}, owner interface{}, configID interface{}) *MockGitHubAppConfigRepository_Delete_Call {
+	return &MockGitHubAppConfigRepository_Delete_Call{Call: _e.mock.On("Delete", ctx, owner, configID)}
 }
 
-func (_c *MockGitHubAppConfigRepository_Delete_Call) Run(run func(ctx context.Context, teamID string, configID string)) *MockGitHubAppConfigRepository_Delete_Call {
+func (_c *MockGitHubAppConfigRepository_Delete_Call) Run(run func(ctx context.Context, owner models.GitHubAppOwner, configID string)) *MockGitHubAppConfigRepository_Delete_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
+		run(args[0].(context.Context), args[1].(models.GitHubAppOwner), args[2].(string))
 	})
 	return _c
 }
@@ -112,7 +112,7 @@ func (_c *MockGitHubAppConfigRepository_Delete_Call) Return(_a0 error) *MockGitH
 	return _c
 }
 
-func (_c *MockGitHubAppConfigRepository_Delete_Call) RunAndReturn(run func(context.Context, string, string) error) *MockGitHubAppConfigRepository_Delete_Call {
+func (_c *MockGitHubAppConfigRepository_Delete_Call) RunAndReturn(run func(context.Context, models.GitHubAppOwner, string) error) *MockGitHubAppConfigRepository_Delete_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -173,6 +173,65 @@ func (_c *MockGitHubAppConfigRepository_GetByID_Call) Return(_a0 *models.GitHubA
 }
 
 func (_c *MockGitHubAppConfigRepository_GetByID_Call) RunAndReturn(run func(context.Context, string, string) (*models.GitHubAppConfig, error)) *MockGitHubAppConfigRepository_GetByID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetByOrganizationID provides a mock function with given fields: ctx, organizationID
+func (_m *MockGitHubAppConfigRepository) GetByOrganizationID(ctx context.Context, organizationID string) (*models.GitHubAppConfig, error) {
+	ret := _m.Called(ctx, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByOrganizationID")
+	}
+
+	var r0 *models.GitHubAppConfig
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.GitHubAppConfig, error)); ok {
+		return rf(ctx, organizationID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.GitHubAppConfig); ok {
+		r0 = rf(ctx, organizationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.GitHubAppConfig)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, organizationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockGitHubAppConfigRepository_GetByOrganizationID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByOrganizationID'
+type MockGitHubAppConfigRepository_GetByOrganizationID_Call struct {
+	*mock.Call
+}
+
+// GetByOrganizationID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+func (_e *MockGitHubAppConfigRepository_Expecter) GetByOrganizationID(ctx interface{}, organizationID interface{}) *MockGitHubAppConfigRepository_GetByOrganizationID_Call {
+	return &MockGitHubAppConfigRepository_GetByOrganizationID_Call{Call: _e.mock.On("GetByOrganizationID", ctx, organizationID)}
+}
+
+func (_c *MockGitHubAppConfigRepository_GetByOrganizationID_Call) Run(run func(ctx context.Context, organizationID string)) *MockGitHubAppConfigRepository_GetByOrganizationID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockGitHubAppConfigRepository_GetByOrganizationID_Call) Return(_a0 *models.GitHubAppConfig, _a1 error) *MockGitHubAppConfigRepository_GetByOrganizationID_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockGitHubAppConfigRepository_GetByOrganizationID_Call) RunAndReturn(run func(context.Context, string) (*models.GitHubAppConfig, error)) *MockGitHubAppConfigRepository_GetByOrganizationID_Call {
 	_c.Call.Return(run)
 	return _c
 }

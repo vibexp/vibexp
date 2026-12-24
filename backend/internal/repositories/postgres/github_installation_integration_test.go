@@ -133,7 +133,7 @@ func TestGitHubInstallationRepositoryIntegration_InstallationIDIsUniquePerApp(t 
 	// is what proves the constraint swap actually happened.
 	err := repo.Create(ctx, buildGitHubInstallation(teamA, appA, 2001))
 	require.Error(t, err, "one App must not record the same installation_id twice")
-	require.NotNil(t, uniqueViolation(err), "expected a unique violation, got: %v", err)
+	require.ErrorIs(t, err, repositories.ErrGitHubInstallationTaken)
 
 	// Each team still resolves to its own row via the team-scoped read. The
 	// un-scoped GetByInstallationID is now ambiguous across Apps by design;
@@ -231,7 +231,7 @@ func TestGitHubInstallationRepositoryIntegration_ReinstallFlow(t *testing.T) {
 
 	first := buildGitHubInstallation(teamID, appConfigID, 3001)
 	require.NoError(t, repo.Create(ctx, first))
-	require.NoError(t, repo.Delete(ctx, teamID))
+	require.NoError(t, repo.Delete(ctx, first.ID, 3001))
 
 	second := buildGitHubInstallation(teamID, appConfigID, 3001)
 	second.AccountLogin = "octo-org-reinstalled"
@@ -309,13 +309,16 @@ func TestGitHubInstallationRepositoryIntegration_DeleteThenRedeleteIsNotFound(t 
 	teamID := insertTestTeam(t, userID)
 	appConfigID := insertTestGitHubAppConfig(t, teamID, "5001")
 
-	require.NoError(t, repo.Create(ctx, buildGitHubInstallation(teamID, appConfigID, 5001)))
-	require.NoError(t, repo.Delete(ctx, teamID))
+	stored := buildGitHubInstallation(teamID, appConfigID, 5001)
+	require.NoError(t, repo.Create(ctx, stored))
+	assert.ErrorIs(t, repo.Delete(ctx, stored.ID, 5002), repositories.ErrGitHubInstallationNotFound,
+		"a report about another installation must not remove this one")
+	require.NoError(t, repo.Delete(ctx, stored.ID, 5001))
 
 	_, err := repo.GetByTeamID(ctx, teamID)
 	assert.ErrorIs(t, err, repositories.ErrGitHubInstallationNotFound)
 
-	err = repo.Delete(ctx, teamID)
+	err = repo.Delete(ctx, stored.ID, 5001)
 	assert.ErrorIs(t, err, repositories.ErrGitHubInstallationNotFound, "re-delete must report not-found")
 }
 

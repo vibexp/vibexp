@@ -47,6 +47,7 @@ packages:
       OrganizationTypeServiceInterface:
       TeamOverrideChecker:
       OrganizationEmailProviderServiceInterface:
+      OrganizationGitHubAppServiceInterface:
       OrganizationModelProviderServiceInterface:
       OrganizationEmbeddingProviderServiceInterface:
       AuthServiceInterface:

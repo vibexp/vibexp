@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/external"
@@ -136,6 +137,12 @@ type GitHubTestContainer struct {
 	// BaseMockContainer returns nil, which would panic the moment a handler
 	// consults it, so tests that reach one must set this.
 	authzService services.AuthorizationServiceInterface
+	// overrides is the organization's rule for the install URL (#1759).
+	overrides services.TeamOverridePolicyServiceInterface
+}
+
+func (c *GitHubTestContainer) TeamOverridePolicyService() services.TeamOverridePolicyServiceInterface {
+	return c.overrides
 }
 
 func (c *GitHubTestContainer) GitHubAppService() services.GitHubAppServiceInterface {
@@ -348,14 +355,18 @@ func TestHandleGitHubStatus_Success(t *testing.T) {
 	srv := createGitHubTestServer(container)
 
 	installedAt := time.Date(2024, 1, 15, 10, 30, 0, 0, time.UTC)
+	source := models.SettingSourceOrganization
 	container.gitHubAppService.On(
 		"GetInstallationStatus", mock.Anything, githubTestTeamID,
-	).Return(&models.GitHubInstallationStatus{
-		Installed:      true,
-		AccountLogin:   "my-org",
-		InstallationID: 12345678,
-		Suspended:      false,
-		InstalledAt:    installedAt,
+	).Return(&models.TeamGitHubStatus{
+		GitHubInstallationStatus: models.GitHubInstallationStatus{
+			Installed:      true,
+			AccountLogin:   "my-org",
+			InstallationID: 12345678,
+			InstalledAt:    installedAt,
+		},
+		Source:                  &source,
+		InheritsOrganizationApp: true,
 	}, nil)
 
 	req := httptest.NewRequest(http.MethodGet,
@@ -369,13 +380,40 @@ func TestHandleGitHubStatus_Success(t *testing.T) {
 	assert.Equal(t, http.StatusOK, rr.Code)
 	specconformance.AssertConformsToSpec(t, req, rr)
 
-	var resp models.GitHubInstallationStatus
+	var resp models.TeamGitHubStatus
 	err := json.NewDecoder(rr.Body).Decode(&resp)
 	assert.NoError(t, err)
 	assert.True(t, resp.Installed)
 	assert.Equal(t, "my-org", resp.AccountLogin)
+	require.NotNil(t, resp.Source)
+	assert.Equal(t, models.SettingSourceOrganization, *resp.Source)
+	assert.False(t, resp.TeamOverrideAllowed)
+	assert.True(t, resp.InheritsOrganizationApp)
 
 	container.gitHubAppService.AssertExpectations(t)
+}
+
+// A private workspace that may not use its own App has no GitHub at all, which
+// is not the same as not being connected yet (#1759).
+func TestHandleGitHubStatus_PrivateWorkspaceWithoutGitHub(t *testing.T) {
+	container, _ := newGitHubTestContainer(t)
+	srv := createGitHubTestServer(container)
+	container.gitHubAppService.On("GetInstallationStatus", mock.Anything, githubTestTeamID).
+		Return(&models.TeamGitHubStatus{}, nil)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/"+githubTestTeamID+"/integrations/github/status", nil)
+	req = req.WithContext(context.WithValue(req.Context(), contextKeyUserID, githubTestUserID))
+	req = addGitHubChiParams(req, map[string]string{"team_id": githubTestTeamID})
+	rr := httptest.NewRecorder()
+	srv.handleGitHubStatus(rr, req)
+
+	specconformance.AssertConformsToSpec(t, req, rr)
+	var resp map[string]any
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	assert.Equal(t, false, resp["installed"])
+	assert.Nil(t, resp["source"])
+	assert.Equal(t, false, resp["team_override_allowed"])
+	assert.Equal(t, false, resp["inherits_organization_app"])
 }
 
 // =============================================================================

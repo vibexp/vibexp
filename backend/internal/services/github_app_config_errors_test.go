@@ -74,7 +74,7 @@ func TestGitHubAppConfigService_RepositoryFailuresAreNotNotConfigured(t *testing
 		repo := mocks.NewMockGitHubAppConfigRepository(t)
 		svc := newAppConfigService(t, repo)
 		repo.EXPECT().GetByTeamID(ctx, testAppConfigTeamID).Return(storedConfig(t, svc), nil)
-		repo.EXPECT().Delete(ctx, testAppConfigTeamID, "cfg-1").Return(boom)
+		repo.EXPECT().Delete(ctx, models.TeamGitHubAppOwner(testAppConfigTeamID), "cfg-1").Return(boom)
 
 		err := svc.DeleteAppConfig(ctx, testAppConfigTeamID, testAppConfigUserID)
 		require.Error(t, err)
@@ -159,7 +159,7 @@ func TestGitHubAppConfigService_WebhookURLDegradesSafely(t *testing.T) {
 	require.NoError(t, err)
 
 	repo := mocks.NewMockGitHubAppConfigRepository(t)
-	svc := NewGitHubAppConfigService(repo, enc, permissiveProviderAuthz{}, nil, "")
+	svc := NewGitHubAppConfigService(repo, enc, permissiveProviderAuthz{}, stubOverrides(true), nil, "")
 	stored := storedConfig(t, svc)
 	repo.EXPECT().GetByTeamID(ctx, testAppConfigTeamID).Return(stored, nil)
 
@@ -176,7 +176,7 @@ func TestGitHubAppConfigService_WebhookURLTrimsTrailingSlash(t *testing.T) {
 	require.NoError(t, err)
 
 	repo := mocks.NewMockGitHubAppConfigRepository(t)
-	svc := NewGitHubAppConfigService(repo, enc, permissiveProviderAuthz{}, nil, "https://vibexp.example/")
+	svc := NewGitHubAppConfigService(repo, enc, permissiveProviderAuthz{}, stubOverrides(true), nil, "https://vibexp.example/")
 	stored := storedConfig(t, svc)
 	repo.EXPECT().GetByTeamID(ctx, testAppConfigTeamID).Return(stored, nil)
 

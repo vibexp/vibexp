@@ -244,14 +244,14 @@ func NewGitHubAppNotConfiguredError() *APIError {
 	)
 }
 
-// NewGitHubAppAlreadyRegisteredError reports that another team already
-// registered this App. A GitHub App has exactly one hook_url, so two teams
-// sharing one would leave the second team's webhook dead.
+// NewGitHubAppAlreadyRegisteredError reports that another team or an
+// organization already registered this App. A GitHub App has exactly one hook_url, so two owners
+// sharing one would leave the second one's webhook dead.
 func NewGitHubAppAlreadyRegisteredError() *APIError {
 	return NewAPIError(
 		CodeGitHubAppAlreadyRegistered,
 		GetErrorTitle(CodeGitHubAppAlreadyRegistered),
-		"This GitHub App is already registered by another team",
+		"This GitHub App is already registered by another team or organization",
 		http.StatusConflict,
 	)
 }

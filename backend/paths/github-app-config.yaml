@@ -97,7 +97,9 @@ api-v1-github-app:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`)
+          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`),
+          and an organization that lets its teams use their own App
+          (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -105,7 +107,7 @@ api-v1-github-app:
       '409':
         description: >-
           The team already has an App configured (`GITHUB_APP_CONFIG_EXISTS`), or
-          another team already registered this `app_id`
+          another team or an organization already registered this `app_id`
           (`GITHUB_APP_ALREADY_REGISTERED`) — a GitHub App has a single webhook
           URL, so it cannot be shared across teams
         content:
@@ -157,7 +159,9 @@ api-v1-github-app:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`)
+          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`),
+          and an organization that lets its teams use their own App
+          (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -165,7 +169,7 @@ api-v1-github-app:
       '409':
         description: >-
           The team has no GitHub App configured (`GITHUB_APP_NOT_CONFIGURED`),
-          another team already registered this `app_id`
+          another team or an organization already registered this `app_id`
           (`GITHUB_APP_ALREADY_REGISTERED`), or the configuration was modified
           concurrently (`GITHUB_APP_CONFIG_CONFLICT`)
         content:
@@ -253,7 +257,9 @@ api-v1-github-app-validate:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`)
+          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`),
+          and an organization that lets its teams use their own App
+          (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -304,13 +310,15 @@ api-v1-github-app-rotate-webhook-token:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`)
+          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`),
+          and an organization that lets its teams use their own App
+          (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '409':
-        description: The team has no GitHub App configured (`GITHUB_APP_NOT_CONFIGURED`)
+        description: The team has no GitHub App configured (`GITHUB_APP_NOT_CONFIGURED`), or it was changed at the same time (`GITHUB_APP_CONFIG_CONFLICT`)
         content:
           application/problem+json:
             schema:
@@ -418,7 +426,9 @@ api-v1-settings-github-app:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`)
+          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`),
+          and an organization that lets its teams use their own App
+          (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -426,7 +436,7 @@ api-v1-settings-github-app:
       '409':
         description: >-
           The team already has an App configured (`GITHUB_APP_CONFIG_EXISTS`), or
-          another team already registered this `app_id`
+          another team or an organization already registered this `app_id`
           (`GITHUB_APP_ALREADY_REGISTERED`) — a GitHub App has a single webhook
           URL, so it cannot be shared across teams
         content:
@@ -478,7 +488,9 @@ api-v1-settings-github-app:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`)
+          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`),
+          and an organization that lets its teams use their own App
+          (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -486,7 +498,7 @@ api-v1-settings-github-app:
       '409':
         description: >-
           The team has no GitHub App configured (`GITHUB_APP_NOT_CONFIGURED`),
-          another team already registered this `app_id`
+          another team or an organization already registered this `app_id`
           (`GITHUB_APP_ALREADY_REGISTERED`), or the configuration was modified
           concurrently (`GITHUB_APP_CONFIG_CONFLICT`)
         content:
@@ -574,7 +586,9 @@ api-v1-settings-github-app-validate:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`)
+          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`),
+          and an organization that lets its teams use their own App
+          (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -625,13 +639,15 @@ api-v1-settings-github-app-rotate-webhook-token:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`)
+          Forbidden - managing the GitHub App requires team owner/admin (`FORBIDDEN`),
+          and an organization that lets its teams use their own App
+          (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '409':
-        description: The team has no GitHub App configured (`GITHUB_APP_NOT_CONFIGURED`)
+        description: The team has no GitHub App configured (`GITHUB_APP_NOT_CONFIGURED`), or it was changed at the same time (`GITHUB_APP_CONFIG_CONFLICT`)
         content:
           application/problem+json:
             schema:

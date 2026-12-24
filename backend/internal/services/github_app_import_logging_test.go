@@ -93,6 +93,7 @@ func newImportLoggingService(
 		ProjectRepo:      projectRepo,
 		BlueprintRepo:    blueprintRepo,
 		Clients:          resolverFor(githubClient),
+		Overrides:        stubOverrides(true),
 		EncryptionSvc:    encryptionSvc,
 		EventManager:     eventManager,
 		Authz:            allowAllAuthz{},

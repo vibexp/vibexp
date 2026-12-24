@@ -35,6 +35,7 @@ func buildGitHubAppServiceForReposTest(
 		InstallationRepo: installationRepo,
 		ProjectRepo:      projectRepo,
 		Clients:          resolverFor(githubClient),
+		Overrides:        stubOverrides(true),
 		Authz:            allowAllAuthz{},
 		Logger:           logger,
 	})
@@ -313,7 +314,7 @@ func TestGetRepositories_InstallationGoneRemovesRecord(t *testing.T) {
 		Return(sampleInstallationForRepos(), nil)
 	githubClient.On("GetInstallationRepositories", mock.Anything, int64(99999), 1).
 		Return([]models.GitHubRepository{}, 0, goneInstallationErr())
-	installationRepo.On("Delete", mock.Anything, "team-123").Return(nil)
+	installationRepo.On("Delete", mock.Anything, sampleInstallationForRepos().ID, int64(99999)).Return(nil)
 
 	svc := buildGitHubAppServiceForReposTest(installationRepo, projectRepo, githubClient, nil)
 
@@ -340,7 +341,7 @@ func TestGetRepositories_InstallationGoneDeleteFailureStillSurfacesError(t *test
 		Return(sampleInstallationForRepos(), nil)
 	githubClient.On("GetInstallationRepositories", mock.Anything, int64(99999), 1).
 		Return([]models.GitHubRepository{}, 0, goneInstallationErr())
-	installationRepo.On("Delete", mock.Anything, "team-123").
+	installationRepo.On("Delete", mock.Anything, sampleInstallationForRepos().ID, int64(99999)).
 		Return(errors.New("db unavailable"))
 
 	svc := buildGitHubAppServiceForReposTest(installationRepo, projectRepo, githubClient, nil)
@@ -367,7 +368,7 @@ func TestGetAccessibleRepoURLs_InstallationGoneReturnsEmpty(t *testing.T) {
 		Return(sampleInstallationForRepos(), nil)
 	githubClient.On("GetInstallationRepositories", mock.Anything, int64(99999), 1).
 		Return([]models.GitHubRepository{}, 0, goneInstallationErr())
-	installationRepo.On("Delete", mock.Anything, "team-123").Return(nil)
+	installationRepo.On("Delete", mock.Anything, sampleInstallationForRepos().ID, int64(99999)).Return(nil)
 
 	svc := buildGitHubAppServiceForReposTest(installationRepo, projectRepo, githubClient, nil)
 
@@ -394,7 +395,7 @@ func TestGetRepositories_InstallationGoneAlreadyDeletedIsBenign(t *testing.T) {
 		Return(sampleInstallationForRepos(), nil)
 	githubClient.On("GetInstallationRepositories", mock.Anything, int64(99999), 1).
 		Return([]models.GitHubRepository{}, 0, goneInstallationErr())
-	installationRepo.On("Delete", mock.Anything, "team-123").
+	installationRepo.On("Delete", mock.Anything, sampleInstallationForRepos().ID, int64(99999)).
 		Return(repositories.ErrGitHubInstallationNotFound)
 
 	svc := buildGitHubAppServiceForReposTest(installationRepo, projectRepo, githubClient, logger)

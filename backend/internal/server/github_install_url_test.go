@@ -14,6 +14,7 @@ import (
 
 	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/services"
 	svcmocks "github.com/vibexp/vibexp/internal/services/mocks"
 	"github.com/vibexp/vibexp/internal/specconformance"
 )
@@ -40,6 +41,33 @@ func allowGitHubInstallURL(t *testing.T, container *GitHubTestContainer, teamID 
 	authzSvc := svcmocks.NewMockAuthorizationServiceInterface(t)
 	authzSvc.On("Can", mock.Anything, githubTestUserID, teamID, authz.TeamUpdate).Return(nil)
 	container.authzService = authzSvc
+	expectGitHubOverride(t, container, teamID, nil)
+}
+
+func expectGitHubOverride(t *testing.T, container *GitHubTestContainer, teamID string, err error) {
+	t.Helper()
+	overrides := svcmocks.NewMockTeamOverridePolicyServiceInterface(t)
+	overrides.EXPECT().AuthorizeTeamWrite(mock.Anything, teamID, models.OrganizationSettingGroupGitHub).Return(err)
+	container.overrides = overrides
+}
+
+// TestHandleGitHubInstallURL_RefusedByTheOrganization: a team that may not use
+// its own App gets no link to install it (#1759).
+func TestHandleGitHubInstallURL_RefusedByTheOrganization(t *testing.T) {
+	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
+	container.overrides.(*svcmocks.MockTeamOverridePolicyServiceInterface).ExpectedCalls = nil
+	expectGitHubOverride(t, container, githubTestTeamID, &services.TeamOverrideRefusedError{
+		Group: models.OrganizationSettingGroupGitHub, OrganizationID: orgTestID,
+	})
+
+	req := newGitHubInstallURLRequest(githubTestTeamID)
+	rr := httptest.NewRecorder()
+	createGitHubTestServer(container).handleGitHubInstallURL(rr, req)
+
+	assert.Equal(t, http.StatusForbidden, rr.Code)
+	specconformance.AssertConformsToSpec(t, req, rr)
+	assert.Contains(t, rr.Body.String(), "TEAM_OVERRIDE_NOT_ALLOWED")
 }
 
 // TestHandleGitHubInstallURL_UsesTeamsOwnApp is the core of #482: the URL
@@ -65,7 +93,7 @@ func TestHandleGitHubInstallURL_UsesTeamsOwnApp(t *testing.T) {
 	state := installURLState(t, installURL)
 	verified, ok := srv.verifyGitHubState(state)
 	require.True(t, ok, "the minted state must verify")
-	assert.Equal(t, githubTestTeamID, verified.teamID)
+	assert.Equal(t, githubTestTeamID, verified.owner)
 	assert.Equal(t, githubTestAppConfigID, verified.appConfigID)
 	assert.Equal(t, int64(0), verified.installationID,
 		"the installation does not exist yet, so the state is minted unbound")

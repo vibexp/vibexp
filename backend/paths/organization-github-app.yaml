@@ -1,0 +1,637 @@
+# GitHub App of an organization (#1759, epic #1727). It belongs to the
+# Organizations domain and reuses the request schemas of the teams' App.
+
+api-v1-organizations-organization_id-settings-integrations-github-status:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  get:
+    summary: Get the status of the organization's GitHub installation
+    description: |
+      Returns the installation of the organization's GitHub App. Requires
+      `org.settings.update`: owners and admins of the organization.
+
+      An organization without an App or without an installation is not an error:
+      `installed` is false.
+    operationId: getOrganizationGitHubStatus
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    responses:
+      '200':
+        description: The organization's installation
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationGitHubInstallationStatus'
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-integrations-github-install-url:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  get:
+    summary: Get the install URL of the organization's GitHub App
+    description: |
+      Returns a signed URL that installs the organization's App on a GitHub account.
+      Requires `org.settings.update`.
+
+      **The repositories selected on GitHub during the installation are the limit of
+      what the organization's teams reach.** Every member of every team that uses the
+      organization's App can list those repositories, private ones included, and
+      import blueprints from them. Private workspaces do not use the organization's
+      App.
+    operationId: getOrganizationGitHubInstallURL
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    responses:
+      '200':
+        description: The install URL
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/GitHubInstallURL'
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The organization has no GitHub App (`GITHUB_APP_NOT_CONFIGURED`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-integrations-github-callback:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  post:
+    summary: Complete the installation of the organization's GitHub App
+    description: |
+      Connects the installation GitHub has just created. Requires
+      `org.settings.update`.
+
+      `state` must come from this organization's install URL and its current App; a
+      state made for a team is refused. `code` is exchanged for a user access token,
+      and the installation is connected only when that GitHub user has access to it.
+    operationId: handleOrganizationGitHubCallback
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/OrganizationGitHubCallbackRequest'
+    responses:
+      '201':
+        description: The installation is connected
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/GitHubCallbackResponse'
+      '400':
+        description: Invalid organization id, malformed JSON body, missing fields, or a `state` that is invalid, expired or made for another installation or App
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`), `state` was made for a team or another organization, or the caller has no access to the installation on GitHub (`installation_not_authorized`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The organization has no GitHub App (`GITHUB_APP_NOT_CONFIGURED`), or the installation is connected elsewhere on this instance (`installation_already_connected`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '503':
+        description: The App has no usable OAuth credentials, so the caller's access cannot be checked (`github_user_auth_not_configured`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-integrations-github-disconnect:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  delete:
+    summary: Disconnect the organization's GitHub installation
+    description: |
+      Removes the installation and keeps the App. Teams that used it lose access to
+      its repositories; what they imported stays. Requires `org.settings.update`. It
+      is a no-op when nothing is connected.
+    operationId: disconnectOrganizationGitHub
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    responses:
+      '204':
+        description: The installation is disconnected
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-integrations-github-app:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  get:
+    summary: Get the organization's GitHub App
+    description: |
+      Returns the App the organization registered. Requires `org.settings.update`.
+      Secrets are never returned: the response has `has_private_key`,
+      `has_client_secret` and `has_webhook_secret` instead.
+    operationId: getOrganizationGitHubApp
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    responses:
+      '200':
+        description: The organization's App
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationGitHubAppConfig'
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The organization has no GitHub App (`GITHUB_APP_NOT_CONFIGURED`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  post:
+    summary: Register the organization's GitHub App
+    description: |
+      Registers the App that the organization's teams use when they have none of
+      their own, or may not use their own. Requires `org.settings.update`.
+      `private_key` and `client_secret` are encrypted at rest and never returned.
+
+      The server generates the webhook secret and returns it **in this response
+      only**.
+    operationId: createOrganizationGitHubApp
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/CreateGitHubAppConfigRequest'
+    responses:
+      '200':
+        description: The App is registered. Only this response has `webhook_secret`.
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/CreateOrganizationGitHubAppConfigResponse'
+      '400':
+        description: Invalid organization id, malformed JSON body (`BAD_REQUEST`), or missing fields or an unusable private key (`VALIDATION_FAILED` with `validation_errors`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The organization already has an App (`GITHUB_APP_CONFIG_EXISTS`), or a team or another organization registered this `app_id` (`GITHUB_APP_ALREADY_REGISTERED`), because a GitHub App has one webhook URL
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  put:
+    summary: Update the organization's GitHub App
+    description: |
+      Changes the registration. Omitted fields keep the stored value; an empty value is
+      rejected. Requires `org.settings.update`.
+    operationId: updateOrganizationGitHubApp
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/UpdateGitHubAppConfigRequest'
+    responses:
+      '200':
+        description: The updated App
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationGitHubAppConfig'
+      '400':
+        description: Invalid organization id, malformed JSON body (`BAD_REQUEST`), or an empty field or unusable private key (`VALIDATION_FAILED` with `validation_errors`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The organization has no GitHub App (`GITHUB_APP_NOT_CONFIGURED`), the `app_id` is registered elsewhere on this instance (`GITHUB_APP_ALREADY_REGISTERED`), or the App was changed at the same time (`GITHUB_APP_CONFIG_CONFLICT`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  delete:
+    summary: Delete the organization's GitHub App
+    description: |
+      Removes the App and its installation. Teams that used it lose access to its
+      repositories; what they imported stays. Requires `org.settings.update`.
+    operationId: deleteOrganizationGitHubApp
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    responses:
+      '204':
+        description: The App is deleted
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The organization has no GitHub App (`GITHUB_APP_NOT_CONFIGURED`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-integrations-github-app-validate:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  post:
+    summary: Validate the organization's GitHub App
+    description: |
+      Asks GitHub whether the stored credentials work, and which permissions the App
+      has. A failed check is a 200 with `is_valid: false`. Requires
+      `org.settings.update`.
+    operationId: validateOrganizationGitHubApp
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    responses:
+      '200':
+        description: The result, successful or not
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ValidateGitHubAppConfigResponse'
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The organization has no GitHub App (`GITHUB_APP_NOT_CONFIGURED`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-integrations-github-app-rotate-webhook-token:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  post:
+    summary: Rotate the webhook token of the organization's GitHub App
+    description: |
+      Makes a new token, which changes `webhook_url`. The old URL stops working at
+      once, so set the new one on GitHub. It does not change the webhook secret.
+      Requires `org.settings.update`.
+    operationId: rotateOrganizationGitHubAppWebhookToken
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    responses:
+      '200':
+        description: The App with its new `webhook_url`
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationGitHubAppConfig'
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The organization has no GitHub App (`GITHUB_APP_NOT_CONFIGURED`), or it was changed at the same time (`GITHUB_APP_CONFIG_CONFLICT`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

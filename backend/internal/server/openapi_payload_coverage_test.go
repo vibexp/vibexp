@@ -73,7 +73,6 @@ var payloadCoverageLedger = map[string]string{
 	"DELETE /api/v1/settings/api-keys/{id}":                           "TODO(#1714): uncovered",
 	"DELETE /api/v1/{team_id}/feed-items/{item_id}":                   "TODO(#1714): uncovered",
 	"DELETE /api/v1/{team_id}/feeds/{feed_id}":                        "TODO(#1714): uncovered",
-	"DELETE /api/v1/{team_id}/integrations/github/disconnect":         "TODO(#1714): uncovered",
 	"DELETE /api/v1/{team_id}/memories/{id}":                          "TODO(#1714): uncovered",
 	"DELETE /api/v1/{team_id}/prompts/{slug}/share":                   "TODO(#1714): uncovered",
 	"GET /api/v1/activities/entity-types":                             "TODO(#1714): uncovered",

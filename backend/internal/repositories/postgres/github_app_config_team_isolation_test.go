@@ -88,7 +88,7 @@ func TestGitHubAppConfigRepository_Update_CrossTeamIsolation(t *testing.T) {
 	// foreign-team write matches nothing and RETURNING yields no row.
 	mock.ExpectQuery(`UPDATE github_app_configs`).
 		WithArgs(isolationConfigID, isolationForeignTeam, int64(1), "999", "hijack", "Iv1.evil",
-			"enc-pk", "enc-cs", "enc-ws", "tok-evil").
+			"enc-pk", "enc-cs", "enc-ws", "tok-evil", "").
 		WillReturnError(sql.ErrNoRows)
 
 	err := repo.Update(context.Background(), config)
@@ -99,11 +99,11 @@ func TestGitHubAppConfigRepository_Update_CrossTeamIsolation(t *testing.T) {
 func TestGitHubAppConfigRepository_Delete_CrossTeamIsolation(t *testing.T) {
 	repo, mock := setupGitHubAppConfigIsolationTest(t)
 
-	mock.ExpectExec(`DELETE FROM github_app_configs WHERE id = \$1 AND team_id = \$2`).
-		WithArgs(isolationConfigID, isolationForeignTeam).
+	mock.ExpectExec(`DELETE FROM github_app_configs\s+WHERE id = \$1\s+AND team_id IS NOT DISTINCT FROM`).
+		WithArgs(isolationConfigID, isolationForeignTeam, "").
 		WillReturnResult(sqlmock.NewResult(0, 0))
 
-	err := repo.Delete(context.Background(), isolationForeignTeam, isolationConfigID)
+	err := repo.Delete(context.Background(), models.TeamGitHubAppOwner(isolationForeignTeam), isolationConfigID)
 	assert.ErrorIs(t, err, repositories.ErrGitHubAppConfigNotFound)
 	assert.NoError(t, mock.ExpectationsWereMet())
 }

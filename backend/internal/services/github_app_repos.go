@@ -16,10 +16,10 @@ import (
 const maxRepoPages = 100
 
 // GetAccessibleRepoURLs returns a set of normalized HTML URLs for all repositories
-// accessible through the team's GitHub installation.
+// accessible through the GitHub installation the team uses.
 // Returns an empty map (not an error) when no installation exists or the installation is suspended.
 func (s *GitHubAppService) GetAccessibleRepoURLs(ctx context.Context, teamID string) (map[string]bool, error) {
-	installation, err := s.installationRepo.GetByTeamID(ctx, teamID)
+	installation, err := s.installationForTeam(ctx, teamID)
 	if err != nil {
 		if errors.Is(err, repositories.ErrGitHubInstallationNotFound) {
 			return map[string]bool{}, nil
@@ -31,26 +31,26 @@ func (s *GitHubAppService) GetAccessibleRepoURLs(ctx context.Context, teamID str
 		return map[string]bool{}, nil
 	}
 
-	client, err := s.resolveClient(ctx, teamID)
+	client, err := s.resolveClient(ctx, installation.Owner())
 	if err != nil {
 		return nil, err
 	}
 
-	return s.fetchAllRepoURLs(ctx, client, teamID, installation.InstallationID)
+	return s.fetchAllRepoURLs(ctx, client, teamID, installation)
 }
 
 // fetchAllRepoURLs pages through all accessible repositories for an installation and
 // returns a set of normalized HTML URLs. A safety cap of maxRepoPages pages prevents
 // unbounded iteration if the API behaves unexpectedly.
 func (s *GitHubAppService) fetchAllRepoURLs(
-	ctx context.Context, client external.GitHubAppClient, teamID string, installationID int64,
+	ctx context.Context, client external.GitHubAppClient, teamID string, installation *models.GitHubInstallation,
 ) (map[string]bool, error) {
 	repoURLs := make(map[string]bool)
 	for page := 1; page <= maxRepoPages; page++ {
-		repos, _, err := client.GetInstallationRepositories(ctx, installationID, page)
+		repos, _, err := client.GetInstallationRepositories(ctx, installation.InstallationID, page)
 		if err != nil {
 			if errors.Is(err, external.ErrGitHubInstallationGone) {
-				s.removeGoneInstallation(ctx, teamID, installationID)
+				s.removeGoneInstallation(ctx, installation)
 				return map[string]bool{}, nil
 			}
 			return nil, fmt.Errorf("failed to get installation repositories: %w", err)
@@ -67,7 +67,7 @@ func (s *GitHubAppService) fetchAllRepoURLs(
 			s.logger.With(
 				"service", "github-app-service",
 				"team_id", teamID,
-				"installation_id", installationID,
+				"installation_id", installation.InstallationID,
 				"pages_fetched", maxRepoPages,
 			).Warn("fetchAllRepoURLs: reached max page limit; some repositories may not be reflected")
 		}
@@ -98,12 +98,12 @@ func (s *GitHubAppService) GetRepositories(
 	teamID, userID string,
 	page int,
 ) (*models.GitHubRepositoriesResponse, error) {
-	installation, err := s.installationRepo.GetByTeamID(ctx, teamID)
+	installation, err := s.installationForTeam(ctx, teamID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get installation: %w", err)
 	}
 
-	client, err := s.resolveClient(ctx, teamID)
+	client, err := s.resolveClient(ctx, installation.Owner())
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ func (s *GitHubAppService) GetRepositories(
 	repos, totalCount, err := client.GetInstallationRepositories(ctx, installation.InstallationID, page)
 	if err != nil {
 		if errors.Is(err, external.ErrGitHubInstallationGone) {
-			s.removeGoneInstallation(ctx, teamID, installation.InstallationID)
+			s.removeGoneInstallation(ctx, installation)
 		}
 		return nil, fmt.Errorf("failed to get repositories: %w", err)
 	}

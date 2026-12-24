@@ -35,14 +35,14 @@ func setupGitHubAppConfigTest(t *testing.T) (*GitHubAppConfigRepository, sqlmock
 
 // githubAppConfigColumnNames mirrors githubAppConfigColumns, in order.
 var githubAppConfigColumnNames = []string{
-	"id", "team_id", "user_id", "app_id", "app_slug", "client_id",
+	"id", "team_id", "organization_id", "user_id", "app_id", "app_slug", "client_id",
 	"private_key_encrypted", "client_secret_encrypted", "webhook_secret_encrypted",
 	"webhook_token", "created_at", "updated_at", "version",
 }
 
 func githubAppConfigRow(now time.Time) *sqlmock.Rows {
 	return sqlmock.NewRows(githubAppConfigColumnNames).AddRow(
-		"cfg-1", "team-1", "user-1", "123456", "my-app", "Iv1.abc",
+		"cfg-1", "team-1", "", "user-1", "123456", "my-app", "Iv1.abc",
 		"enc-pk", "enc-cs", "enc-ws", "tok-abc", now, now, int64(1),
 	)
 }
@@ -72,7 +72,7 @@ func TestGitHubAppConfigRepository_Create(t *testing.T) {
 
 		mock.ExpectQuery(`INSERT INTO github_app_configs`).
 			WithArgs("team-1", config.UserID, "123456", "my-app", "Iv1.abc",
-				"enc-pk", "enc-cs", "enc-ws", "tok-abc").
+				"enc-pk", "enc-cs", "enc-ws", "tok-abc", "").
 			WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at", "version"}).
 				AddRow("cfg-1", now, now, int64(1)))
 
@@ -103,7 +103,7 @@ func TestGitHubAppConfigRepository_Create(t *testing.T) {
 			WillReturnError(&pq.Error{Code: "23505", Constraint: "unique_team_github_app"})
 
 		err := repo.Create(ctx, newGitHubAppConfig())
-		assert.ErrorIs(t, err, repositories.ErrGitHubAppConfigTeamTaken)
+		assert.ErrorIs(t, err, repositories.ErrGitHubAppConfigOwnerTaken)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -120,7 +120,7 @@ func TestGitHubAppConfigRepository_Create(t *testing.T) {
 		// It must stay distinguishable from the two that mean "this App/team is
 		// taken" — those are user-facing 409s, this one is retryable.
 		assert.NotErrorIs(t, err, repositories.ErrGitHubAppAlreadyRegistered)
-		assert.NotErrorIs(t, err, repositories.ErrGitHubAppConfigTeamTaken)
+		assert.NotErrorIs(t, err, repositories.ErrGitHubAppConfigOwnerTaken)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -135,7 +135,7 @@ func TestGitHubAppConfigRepository_Create(t *testing.T) {
 		err := repo.Create(ctx, newGitHubAppConfig())
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, repositories.ErrGitHubAppAlreadyRegistered)
-		assert.NotErrorIs(t, err, repositories.ErrGitHubAppConfigTeamTaken)
+		assert.NotErrorIs(t, err, repositories.ErrGitHubAppConfigOwnerTaken)
 		assert.NotErrorIs(t, err, repositories.ErrGitHubAppWebhookTokenTaken)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
@@ -263,7 +263,7 @@ func TestGitHubAppConfigRepository_Update(t *testing.T) {
 
 		mock.ExpectQuery(`UPDATE github_app_configs`).
 			WithArgs("cfg-1", "team-1", int64(3), "123456", "my-app", "Iv1.abc",
-				"enc-pk", "enc-cs", "enc-ws", "tok-abc").
+				"enc-pk", "enc-cs", "enc-ws", "tok-abc", "").
 			WillReturnRows(sqlmock.NewRows([]string{"updated_at", "version"}).AddRow(now, int64(4)))
 
 		require.NoError(t, repo.Update(ctx, config))
@@ -309,11 +309,11 @@ func TestGitHubAppConfigRepository_Delete(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		repo, mock := setupGitHubAppConfigTest(t)
 
-		mock.ExpectExec(`DELETE FROM github_app_configs WHERE id = \$1 AND team_id = \$2`).
-			WithArgs("cfg-1", "team-1").
+		mock.ExpectExec(`DELETE FROM github_app_configs\s+WHERE id = \$1\s+AND team_id IS NOT DISTINCT FROM`).
+			WithArgs("cfg-1", "team-1", "").
 			WillReturnResult(sqlmock.NewResult(0, 1))
 
-		require.NoError(t, repo.Delete(ctx, "team-1", "cfg-1"))
+		require.NoError(t, repo.Delete(ctx, models.TeamGitHubAppOwner("team-1"), "cfg-1"))
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
@@ -321,10 +321,10 @@ func TestGitHubAppConfigRepository_Delete(t *testing.T) {
 		repo, mock := setupGitHubAppConfigTest(t)
 
 		mock.ExpectExec(`DELETE FROM github_app_configs`).
-			WithArgs("cfg-1", "team-1").
+			WithArgs("cfg-1", "team-1", "").
 			WillReturnResult(sqlmock.NewResult(0, 0))
 
-		err := repo.Delete(ctx, "team-1", "cfg-1")
+		err := repo.Delete(ctx, models.TeamGitHubAppOwner("team-1"), "cfg-1")
 		assert.ErrorIs(t, err, repositories.ErrGitHubAppConfigNotFound)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
@@ -333,10 +333,10 @@ func TestGitHubAppConfigRepository_Delete(t *testing.T) {
 		repo, mock := setupGitHubAppConfigTest(t)
 
 		mock.ExpectExec(`DELETE FROM github_app_configs`).
-			WithArgs("cfg-1", "team-1").
+			WithArgs("cfg-1", "team-1", "").
 			WillReturnError(errors.New("boom"))
 
-		err := repo.Delete(ctx, "team-1", "cfg-1")
+		err := repo.Delete(ctx, models.TeamGitHubAppOwner("team-1"), "cfg-1")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to delete GitHub App config")
 		require.NoError(t, mock.ExpectationsWereMet())
@@ -346,10 +346,10 @@ func TestGitHubAppConfigRepository_Delete(t *testing.T) {
 		repo, mock := setupGitHubAppConfigTest(t)
 
 		mock.ExpectExec(`DELETE FROM github_app_configs`).
-			WithArgs("cfg-1", "team-1").
+			WithArgs("cfg-1", "team-1", "").
 			WillReturnResult(sqlmock.NewErrorResult(errors.New("rows boom")))
 
-		err := repo.Delete(ctx, "team-1", "cfg-1")
+		err := repo.Delete(ctx, models.TeamGitHubAppOwner("team-1"), "cfg-1")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "failed to get rows affected")
 		require.NoError(t, mock.ExpectationsWereMet())

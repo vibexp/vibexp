@@ -96,7 +96,7 @@ func TestGitHubAppConfigAudit_UpdateRotateAndDelete(t *testing.T) {
 	svc, repo, events = newAppConfigAuditService(t)
 	stored = storedConfig(t, svc)
 	repo.EXPECT().GetByTeamID(mock.Anything, testAppConfigTeamID).Return(stored, nil)
-	repo.EXPECT().Delete(mock.Anything, testAppConfigTeamID, stored.ID).Return(nil)
+	repo.EXPECT().Delete(mock.Anything, models.TeamGitHubAppOwner(testAppConfigTeamID), stored.ID).Return(nil)
 	require.NoError(t, svc.DeleteAppConfig(context.Background(), testAppConfigTeamID, testAppConfigUserID))
 	metadata = requireTeamSettingsEvent(t, events, testAppConfigTeamID, teamSettingsSurfaceGitHubApp,
 		teamSettingsActionDelete)
@@ -110,7 +110,7 @@ func TestGitHubAppConfigAudit_NothingOnFailure(t *testing.T) {
 	repo.EXPECT().Create(mock.Anything, mock.Anything).Return(errSettingsStore)
 	repo.EXPECT().GetByTeamID(mock.Anything, testAppConfigTeamID).Return(storedConfig(t, svc), nil)
 	repo.EXPECT().Update(mock.Anything, mock.Anything).Return(errSettingsStore)
-	repo.EXPECT().Delete(mock.Anything, testAppConfigTeamID, mock.Anything).Return(errSettingsStore)
+	repo.EXPECT().Delete(mock.Anything, models.TeamGitHubAppOwner(testAppConfigTeamID), mock.Anything).Return(errSettingsStore)
 
 	ctx := context.Background()
 	_, err := svc.CreateAppConfig(ctx, testAppConfigTeamID, testAppConfigUserID, validCreateRequest(t))
@@ -157,8 +157,8 @@ func TestGitHubAppAudit_DisconnectRecordsTheRemovedInstallation(t *testing.T) {
 	installationRepo := new(MockGitHubInstallationRepository)
 	eventManager := new(MockEventPublisher)
 	installationRepo.On("GetByTeamID", mock.Anything, settingsAuditTeam).
-		Return(&models.GitHubInstallation{InstallationID: 777, AccountLogin: "myorg"}, nil)
-	installationRepo.On("Delete", mock.Anything, settingsAuditTeam).Return(nil)
+		Return(&models.GitHubInstallation{ID: "inst-1", InstallationID: 777, AccountLogin: "myorg"}, nil)
+	installationRepo.On("Delete", mock.Anything, "inst-1", int64(777)).Return(nil)
 	eventManager.On("Publish", mock.Anything, mock.Anything).Return(nil)
 	svc := newCallbackTestServiceWithAuthz(installationRepo, new(MockGitHubAppClient), eventManager,
 		allowAllAuthz{}).(*GitHubAppService)
@@ -175,8 +175,8 @@ func TestGitHubAppAudit_DisconnectRecordsTheRemovedInstallation(t *testing.T) {
 func TestGitHubAppAudit_NothingOnFailureOrDenial(t *testing.T) {
 	installationRepo := new(MockGitHubInstallationRepository)
 	installationRepo.On("GetByTeamID", mock.Anything, settingsAuditTeam).
-		Return(&models.GitHubInstallation{InstallationID: 777}, nil)
-	installationRepo.On("Delete", mock.Anything, settingsAuditTeam).Return(errSettingsStore)
+		Return(&models.GitHubInstallation{ID: "inst-1", InstallationID: 777}, nil)
+	installationRepo.On("Delete", mock.Anything, "inst-1", int64(777)).Return(errSettingsStore)
 	svc := newCallbackTestServiceWithAuthz(installationRepo, new(MockGitHubAppClient), new(MockEventPublisher),
 		allowAllAuthz{}).(*GitHubAppService)
 	events := &auditEvents{}

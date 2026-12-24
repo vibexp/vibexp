@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,8 +12,10 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/vibexp/vibexp/internal/authz"
+	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services"
 	svcmocks "github.com/vibexp/vibexp/internal/services/mocks"
+	"github.com/vibexp/vibexp/internal/specconformance"
 )
 
 // Regression tests for #463: the install callback must not bind an installation
@@ -177,6 +180,25 @@ func TestHandleGitHubDisconnect_MemberRoleDenied(t *testing.T) {
 	container.gitHubAppService.AssertExpectations(t)
 }
 
+// A team that only uses its organization's App has nothing of its own to
+// disconnect, which is a success (#1759).
+func TestHandleGitHubDisconnect_NothingOfItsOwn(t *testing.T) {
+	container, _ := newGitHubTestContainer(t)
+	container.gitHubAppService.On(
+		"DisconnectInstallation", mock.Anything, githubTestUserID, githubTestTeamID,
+	).Return(fmt.Errorf("failed to get installation: %w", repositories.ErrGitHubInstallationNotFound))
+	req := httptest.NewRequest(http.MethodDelete,
+		"/api/v1/"+githubTestTeamID+"/integrations/github/disconnect", nil)
+	req = req.WithContext(context.WithValue(req.Context(), contextKeyUserID, githubTestUserID))
+	req = addGitHubChiParams(req, map[string]string{"team_id": githubTestTeamID})
+	rr := httptest.NewRecorder()
+
+	createGitHubTestServer(container).handleGitHubDisconnect(rr, req)
+
+	assert.Equal(t, http.StatusNoContent, rr.Code)
+	specconformance.AssertConformsToSpec(t, req, rr)
+}
+
 // TestHandleGitHubInstallURL_Authorization covers the gate added with #463:
 // minting an install URL needs the same permission as completing the callback,
 // so a member cannot install the App on a GitHub org and then be refused at the
@@ -204,6 +226,7 @@ func TestHandleGitHubInstallURL_Authorization(t *testing.T) {
 			container.authzService = authzSvc
 			if tt.hasAppConfig {
 				expectGitHubAppConfig(container)
+				expectGitHubOverride(t, container, githubTestTeamID, nil)
 			}
 
 			srv := createGitHubTestServer(container)

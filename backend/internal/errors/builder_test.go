@@ -222,12 +222,12 @@ func embeddingProviderBuilderScenarios() []builderContractScenario {
 			wantDetail: "This team has no GitHub App configured",
 		},
 		{
-			name:       "github app already registered by another team",
+			name:       "github app already registered by another team or organization",
 			build:      NewGitHubAppAlreadyRegisteredError,
 			wantStatus: http.StatusConflict,
 			wantCode:   "GITHUB_APP_ALREADY_REGISTERED",
 			wantTitle:  "GitHub App Already Registered",
-			wantDetail: "This GitHub App is already registered by another team",
+			wantDetail: "This GitHub App is already registered by another team or organization",
 		},
 		{
 			name:       "github app config already exists for this team",

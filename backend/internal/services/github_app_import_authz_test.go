@@ -36,6 +36,7 @@ func importProjectAsMember(t *testing.T, projectRepo *MockProjectRepository) (*m
 		InstallationRepo: installationRepo,
 		ProjectRepo:      projectRepo,
 		Clients:          resolverFor(githubClient),
+		Overrides:        stubOverrides(true),
 		EventManager:     eventManager,
 		Authz:            memberAuthz{},
 		Logger:           slog.New(slog.DiscardHandler),

@@ -2,7 +2,8 @@ package models
 
 import "time"
 
-// GitHubAppConfig is a team's own GitHub App registration (#477, epic #476).
+// GitHubAppConfig is the GitHub App registration of a team (#477, epic #476) or
+// of an organization (#1759).
 // It replaces the instance-wide App that used to live in config.yaml, so each
 // team can use its own GitHub org, permission scope and rate-limit budget.
 //
@@ -14,6 +15,9 @@ import "time"
 type GitHubAppConfig struct {
 	ID     string `json:"id" db:"id"`
 	TeamID string `json:"team_id" db:"team_id"`
+	// OrganizationID is set, and TeamID empty, for an organization's App. It is
+	// not in this JSON, which only serves the team endpoints.
+	OrganizationID string `json:"-" db:"organization_id"`
 	// UserID records who registered the App. Informational only: the team FK is
 	// the tenancy boundary, and no read is ever scoped by this column.
 	UserID *string `json:"user_id,omitempty" db:"user_id"`
@@ -38,6 +42,11 @@ type GitHubAppConfig struct {
 	CreatedAt    time.Time `json:"created_at" db:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at" db:"updated_at"`
 	Version      int64     `json:"version" db:"version"`
+}
+
+// Owner is who the App belongs to.
+func (c *GitHubAppConfig) Owner() GitHubAppOwner {
+	return GitHubAppOwner{TeamID: c.TeamID, OrganizationID: c.OrganizationID}
 }
 
 // CreateGitHubAppConfigRequest is the payload for registering a team's App.

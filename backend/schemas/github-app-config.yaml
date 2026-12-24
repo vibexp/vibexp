@@ -257,3 +257,74 @@ ValidateGitHubAppConfigDetails:
         - insufficient_permissions
         - connection_failed
       example: "invalid_credentials"
+
+# GitHub App of an organization (#1759).
+OrganizationGitHubAppConfig:
+  type: object
+  description: The GitHub App registration of an organization. Never carries secret values.
+  required:
+    - id
+    - organization_id
+    - app_id
+    - app_slug
+    - client_id
+    - has_private_key
+    - has_client_secret
+    - has_webhook_secret
+    - webhook_url
+    - created_at
+    - updated_at
+    - version
+  properties:
+    id:
+      type: string
+      format: uuid
+    organization_id:
+      type: string
+      format: uuid
+    app_id:
+      type: string
+      description: GitHub's numeric App id, carried as a string.
+      example: "123456"
+    app_slug:
+      type: string
+      description: The App's slug, which builds its install URL.
+      example: "acme-vibexp"
+    client_id:
+      type: string
+      description: The App's OAuth client id. Not a secret.
+      example: "Iv1.a1b2c3d4e5f6"
+    has_private_key:
+      type: boolean
+    has_client_secret:
+      type: boolean
+    has_webhook_secret:
+      type: boolean
+    webhook_url:
+      type: string
+      description: >-
+        The webhook URL to set on GitHub. Empty when the instance has no public
+        base URL.
+      example: "https://vibexp.example.com/api/v1/webhooks/github/8Xk2mQ7pR4tN"
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+    version:
+      type: integer
+      format: int64
+      description: Increases with every change.
+
+CreateOrganizationGitHubAppConfigResponse:
+  description: The registered App with its webhook secret, which no other response has.
+  allOf:
+    - $ref: '../openapi.yaml#/components/schemas/OrganizationGitHubAppConfig'
+    - type: object
+      properties:
+        webhook_secret:
+          type: string
+          description: The generated webhook secret. Set it on GitHub now; it cannot be read again.
+      required:
+        - webhook_secret

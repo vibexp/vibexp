@@ -193,6 +193,7 @@ type Container interface {
 	TeamOverridePolicyService() services.TeamOverridePolicyServiceInterface
 	OrganizationModelProviderService() services.OrganizationModelProviderServiceInterface
 	OrganizationEmailProviderService() services.OrganizationEmailProviderServiceInterface
+	OrganizationGitHubAppService() services.OrganizationGitHubAppServiceInterface
 	OrganizationStatusService() services.OrganizationStatusServiceInterface
 	OrganizationTypeService() services.OrganizationTypeServiceInterface
 	OrganizationEmbeddingProviderService() services.OrganizationEmbeddingProviderServiceInterface

@@ -68,7 +68,7 @@ func newAppConfigService(
 	t.Helper()
 	enc, err := NewEncryptionService(testEncryptionKey)
 	require.NoError(t, err)
-	return NewGitHubAppConfigService(repo, enc, permissiveProviderAuthz{}, nil, "https://vibexp.example")
+	return NewGitHubAppConfigService(repo, enc, permissiveProviderAuthz{}, stubOverrides(true), nil, "https://vibexp.example")
 }
 
 func validCreateRequest(t *testing.T) models.CreateGitHubAppConfigRequest {
@@ -260,7 +260,7 @@ func TestGitHubAppConfigService_Create(t *testing.T) {
 		repo := mocks.NewMockGitHubAppConfigRepository(t)
 		svc := newAppConfigService(t, repo)
 		repo.EXPECT().Create(ctx, mock.Anything).
-			Return(repositories.ErrGitHubAppConfigTeamTaken)
+			Return(repositories.ErrGitHubAppConfigOwnerTaken)
 
 		_, err := svc.CreateAppConfig(
 			ctx, testAppConfigTeamID, testAppConfigUserID, validCreateRequest(t))
@@ -383,6 +383,10 @@ func TestGitHubAppConfigService_UpdateSecretSemantics(t *testing.T) {
 		_, err := svc.UpdateAppConfig(ctx, testAppConfigTeamID, testAppConfigUserID,
 			models.UpdateGitHubAppConfigRequest{AppSlug: ptr("x")})
 		assert.ErrorIs(t, err, ErrGitHubAppConfigConflict)
+		_, err = svc.RotateWebhookToken(ctx, testAppConfigTeamID, testAppConfigUserID)
+		assert.ErrorIs(t, err, ErrGitHubAppConfigConflict)
+		_, err = svc.RotateWebhookSecret(ctx, testAppConfigTeamID, testAppConfigUserID)
+		assert.ErrorIs(t, err, ErrGitHubAppConfigConflict)
 	})
 }
 
@@ -393,7 +397,7 @@ func TestGitHubAppConfigService_Delete(t *testing.T) {
 	svc := newAppConfigService(t, repo)
 	stored := storedConfig(t, svc)
 	repo.EXPECT().GetByTeamID(ctx, testAppConfigTeamID).Return(stored, nil)
-	repo.EXPECT().Delete(ctx, testAppConfigTeamID, "cfg-1").Return(nil)
+	repo.EXPECT().Delete(ctx, models.TeamGitHubAppOwner(testAppConfigTeamID), "cfg-1").Return(nil)
 
 	require.NoError(t, svc.DeleteAppConfig(ctx, testAppConfigTeamID, testAppConfigUserID))
 }
@@ -409,11 +413,11 @@ func TestGitHubAppConfigService_DeleteEvictsCachedClient(t *testing.T) {
 	require.NoError(t, err)
 
 	evictor := &staticGitHubAppResolver{}
-	svc := NewGitHubAppConfigService(repo, enc, permissiveProviderAuthz{}, evictor, "https://vibexp.example")
+	svc := NewGitHubAppConfigService(repo, enc, permissiveProviderAuthz{}, stubOverrides(true), evictor, "https://vibexp.example")
 
 	stored := storedConfig(t, svc)
 	repo.EXPECT().GetByTeamID(ctx, testAppConfigTeamID).Return(stored, nil)
-	repo.EXPECT().Delete(ctx, testAppConfigTeamID, "cfg-1").Return(nil)
+	repo.EXPECT().Delete(ctx, models.TeamGitHubAppOwner(testAppConfigTeamID), "cfg-1").Return(nil)
 
 	require.NoError(t, svc.DeleteAppConfig(ctx, testAppConfigTeamID, testAppConfigUserID))
 	assert.Equal(t, []string{"cfg-1"}, evictor.evicted,
@@ -430,11 +434,11 @@ func TestGitHubAppConfigService_FailedDeleteDoesNotEvict(t *testing.T) {
 	require.NoError(t, err)
 
 	evictor := &staticGitHubAppResolver{}
-	svc := NewGitHubAppConfigService(repo, enc, permissiveProviderAuthz{}, evictor, "https://vibexp.example")
+	svc := NewGitHubAppConfigService(repo, enc, permissiveProviderAuthz{}, stubOverrides(true), evictor, "https://vibexp.example")
 
 	stored := storedConfig(t, svc)
 	repo.EXPECT().GetByTeamID(ctx, testAppConfigTeamID).Return(stored, nil)
-	repo.EXPECT().Delete(ctx, testAppConfigTeamID, "cfg-1").Return(errors.New("boom"))
+	repo.EXPECT().Delete(ctx, models.TeamGitHubAppOwner(testAppConfigTeamID), "cfg-1").Return(errors.New("boom"))
 
 	require.Error(t, svc.DeleteAppConfig(ctx, testAppConfigTeamID, testAppConfigUserID))
 	assert.Empty(t, evictor.evicted)
@@ -495,10 +499,23 @@ func TestGitHubAppConfigService_ResolveWebhookToken(t *testing.T) {
 		target, err := svc.ResolveWebhookToken(ctx, "tok-abc")
 		require.NoError(t, err)
 		assert.Equal(t, "cfg-1", target.AppConfigID)
-		assert.Equal(t, testAppConfigTeamID, target.TeamID)
+		assert.Equal(t, testAppConfigTeamID, target.Owner.TeamID)
 		// The handler HMACs against this, so it must be plaintext, not ciphertext.
 		assert.Equal(t, "ws-secret", target.WebhookSecret)
 		assert.NotEqual(t, stored.WebhookSecretEncrypted, target.WebhookSecret)
+	})
+
+	t.Run("resolves an organization's App", func(t *testing.T) {
+		repo := mocks.NewMockGitHubAppConfigRepository(t)
+		svc := newAppConfigService(t, repo)
+		stored := storedConfig(t, svc)
+		stored.TeamID, stored.OrganizationID = "", testProviderOrgID
+		repo.EXPECT().GetByWebhookToken(ctx, "tok-abc").Return(stored, nil)
+
+		target, err := svc.ResolveWebhookToken(ctx, "tok-abc")
+		require.NoError(t, err)
+		assert.Equal(t, models.OrganizationGitHubAppOwner(testProviderOrgID), target.Owner)
+		assert.Equal(t, "ws-secret", target.WebhookSecret)
 	})
 
 	t.Run("unknown token maps to the sentinel", func(t *testing.T) {

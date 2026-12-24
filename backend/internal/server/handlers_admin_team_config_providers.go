@@ -247,8 +247,9 @@ func adminEmailStatus(eff *models.TeamEmailProviderEffective) admingen.AdminTeam
 	return admingen.Healthy
 }
 
-// GetAdminTeamGitHubConfig returns the team's GitHub App registration (secrets
-// and webhook URL redacted) and its recorded installation status. It never
+// GetAdminTeamGitHubConfig returns the team's own GitHub App registration (secrets
+// and webhook URL redacted), its recorded installation status, and whose App
+// the team uses. It never
 // calls GitHub: repositories are not listed because the only source for them
 // mints a token, calls the API and can delete the installation row.
 func (a *adminStrictServer) GetAdminTeamGitHubConfig(
@@ -275,14 +276,24 @@ func (a *adminStrictServer) GetAdminTeamGitHubConfig(
 		appConfig = &converted
 	}
 
-	status, err := a.s.container.GitHubAppService().GetInstallationStatus(ctx, teamID)
+	status, err := a.s.container.GitHubAppService().GetOwnInstallationStatus(ctx, teamID)
 	if err != nil {
 		return nil, a.adminConfigInternalError(handler, teamID, err)
+	}
+	inUse, err := a.s.container.GitHubAppService().GetInstallationStatus(ctx, teamID)
+	if err != nil {
+		return nil, a.adminConfigInternalError(handler, teamID, err)
+	}
+	var source *admingen.AdminTeamGitHubConfigSource
+	if inUse.Source != nil {
+		value := admingen.AdminTeamGitHubConfigSource(*inUse.Source)
+		source = &value
 	}
 
 	return admingen.GetAdminTeamGitHubConfig200JSONResponse(admingen.AdminTeamGitHubConfig{
 		AppConfig:    appConfig,
 		Installation: toGenAdminGitHubInstallation(status),
+		Source:       source,
 	}), nil
 }
 

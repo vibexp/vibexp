@@ -76,10 +76,10 @@ func (r *OrganizationRepository) GetTeamOverridePolicyForTeam(
 		raw json.RawMessage
 	)
 	err := r.db.QueryRowContext(ctx,
-		`SELECT o.id, o.allow_team_overrides
+		`SELECT o.id, o.allow_team_overrides, t.is_personal
 		FROM teams t
 		JOIN organizations o ON o.id = t.organization_id
-		WHERE t.id = $1`, teamID).Scan(&out.OrganizationID, &raw)
+		WHERE t.id = $1`, teamID).Scan(&out.OrganizationID, &raw, &out.PrivateWorkspace)
 	if err != nil {
 		return nil, mapNoRows(
 			fmt.Errorf("failed to get the team override policy of a team: %w", err), repositories.ErrTeamNotFound)

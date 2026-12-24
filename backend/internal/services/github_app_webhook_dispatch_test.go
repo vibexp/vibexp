@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -57,6 +58,43 @@ func TestGitHubAppService_HandleWebhookEvent_ScopedToApp(t *testing.T) {
 		// failure worth 500-ing over.
 		assert.NoError(t, svc.HandleWebhookEvent(ctx, "cfg-b", "installation", 4242, "deleted"))
 		installationRepo.AssertExpectations(t)
+	})
+
+	// Every change goes to the row that the delivering App's installation was read
+	// from, whoever owns it (#1759).
+	t.Run("an event changes the row it was read from", func(t *testing.T) {
+		for _, installation := range []*models.GitHubInstallation{
+			{ID: "inst", TeamID: "team-a", AppConfigID: "cfg-a", InstallationID: 4242},
+			{ID: "inst", OrganizationID: "org-a", AppConfigID: "cfg-a", InstallationID: 4242},
+		} {
+			for action, expect := range map[string]func(*MockGitHubInstallationRepository) *mock.Call{
+				"deleted": func(m *MockGitHubInstallationRepository) *mock.Call {
+					return m.On("Delete", mock.Anything, "inst", int64(4242))
+				},
+				"suspend": func(m *MockGitHubInstallationRepository) *mock.Call {
+					return m.On("SetSuspended", mock.Anything, "inst", int64(4242),
+						mock.MatchedBy(func(at *time.Time) bool { return at != nil }))
+				},
+				"unsuspend": func(m *MockGitHubInstallationRepository) *mock.Call {
+					return m.On("SetSuspended", mock.Anything, "inst", int64(4242), (*time.Time)(nil))
+				},
+			} {
+				// The row may have moved on to another installation since: no error.
+				for _, result := range []error{nil, repositories.ErrGitHubInstallationNotFound} {
+					svc, installationRepo := newSvc(t)
+					installationRepo.On("GetByAppConfigAndInstallationID", mock.Anything, "cfg-a", int64(4242)).
+						Return(installation, nil)
+					expect(installationRepo).Return(result)
+					require.NoError(t, svc.HandleWebhookEvent(ctx, "cfg-a", "installation", 4242, action))
+					installationRepo.AssertExpectations(t)
+				}
+				svc, installationRepo := newSvc(t)
+				installationRepo.On("GetByAppConfigAndInstallationID", mock.Anything, "cfg-a", int64(4242)).
+					Return(installation, nil)
+				expect(installationRepo).Return(errors.New("connection reset"))
+				require.Error(t, svc.HandleWebhookEvent(ctx, "cfg-a", "installation", 4242, action))
+			}
+		}
 	})
 
 	t.Run("a repository failure surfaces", func(t *testing.T) {

@@ -429,22 +429,22 @@ func (e OrganizationTeamAssignmentRole) Valid() bool {
 
 // Defines values for ProviderModelListMessage.
 const (
-	ConnectionFailed      ProviderModelListMessage = "connection_failed"
-	DestinationNotAllowed ProviderModelListMessage = "destination_not_allowed"
-	MisconfiguredProvider ProviderModelListMessage = "misconfigured_provider"
-	Unauthorized          ProviderModelListMessage = "unauthorized"
+	ProviderModelListMessageConnectionFailed      ProviderModelListMessage = "connection_failed"
+	ProviderModelListMessageDestinationNotAllowed ProviderModelListMessage = "destination_not_allowed"
+	ProviderModelListMessageMisconfiguredProvider ProviderModelListMessage = "misconfigured_provider"
+	ProviderModelListMessageUnauthorized          ProviderModelListMessage = "unauthorized"
 )
 
 // Valid indicates whether the value is a known member of the ProviderModelListMessage enum.
 func (e ProviderModelListMessage) Valid() bool {
 	switch e {
-	case ConnectionFailed:
+	case ProviderModelListMessageConnectionFailed:
 		return true
-	case DestinationNotAllowed:
+	case ProviderModelListMessageDestinationNotAllowed:
 		return true
-	case MisconfiguredProvider:
+	case ProviderModelListMessageMisconfiguredProvider:
 		return true
-	case Unauthorized:
+	case ProviderModelListMessageUnauthorized:
 		return true
 	default:
 		return false
@@ -580,6 +580,51 @@ func (e UpsertTeamEmailProviderRequestProviderType) Valid() bool {
 	}
 }
 
+// Defines values for ValidateGitHubAppConfigDetailsErrorDetails.
+const (
+	ValidateGitHubAppConfigDetailsErrorDetailsAppNotFound             ValidateGitHubAppConfigDetailsErrorDetails = "app_not_found"
+	ValidateGitHubAppConfigDetailsErrorDetailsConnectionFailed        ValidateGitHubAppConfigDetailsErrorDetails = "connection_failed"
+	ValidateGitHubAppConfigDetailsErrorDetailsInsufficientPermissions ValidateGitHubAppConfigDetailsErrorDetails = "insufficient_permissions"
+	ValidateGitHubAppConfigDetailsErrorDetailsInvalidCredentials      ValidateGitHubAppConfigDetailsErrorDetails = "invalid_credentials"
+	ValidateGitHubAppConfigDetailsErrorDetailsSlugMismatch            ValidateGitHubAppConfigDetailsErrorDetails = "slug_mismatch"
+)
+
+// Valid indicates whether the value is a known member of the ValidateGitHubAppConfigDetailsErrorDetails enum.
+func (e ValidateGitHubAppConfigDetailsErrorDetails) Valid() bool {
+	switch e {
+	case ValidateGitHubAppConfigDetailsErrorDetailsAppNotFound:
+		return true
+	case ValidateGitHubAppConfigDetailsErrorDetailsConnectionFailed:
+		return true
+	case ValidateGitHubAppConfigDetailsErrorDetailsInsufficientPermissions:
+		return true
+	case ValidateGitHubAppConfigDetailsErrorDetailsInvalidCredentials:
+		return true
+	case ValidateGitHubAppConfigDetailsErrorDetailsSlugMismatch:
+		return true
+	default:
+		return false
+	}
+}
+
+// CreateGitHubAppConfigRequest Registers a team's GitHub App. There is deliberately no webhook_secret field — the server generates it and returns it once.
+type CreateGitHubAppConfigRequest struct {
+	// AppId GitHub's numeric App id.
+	AppId string `json:"app_id"`
+
+	// AppSlug The App's slug, used to build its install URL.
+	AppSlug string `json:"app_slug"`
+
+	// ClientId The App's OAuth client id.
+	ClientId string `json:"client_id"`
+
+	// ClientSecret The App's OAuth client secret. Encrypted at rest and never returned.
+	ClientSecret string `json:"client_secret"`
+
+	// PrivateKey The App's RSA private key, as raw PEM or base64-encoded PEM. Encrypted at rest and never returned.
+	PrivateKey string `json:"private_key"`
+}
+
 // CreateModelProviderRequest defines model for CreateModelProviderRequest.
 type CreateModelProviderRequest struct {
 	ApiKey        *string                 `json:"api_key,omitempty"`
@@ -606,6 +651,34 @@ type CreateOrganizationFreshnessRuleRequest struct {
 
 	// ThresholdDays Days without a qualifying access after which a resource is stale.
 	ThresholdDays int32 `json:"threshold_days"`
+}
+
+// CreateOrganizationGitHubAppConfigResponse defines model for CreateOrganizationGitHubAppConfigResponse.
+type CreateOrganizationGitHubAppConfigResponse struct {
+	// AppId GitHub's numeric App id, carried as a string.
+	AppId string `json:"app_id"`
+
+	// AppSlug The App's slug, which builds its install URL.
+	AppSlug string `json:"app_slug"`
+
+	// ClientId The App's OAuth client id. Not a secret.
+	ClientId         string             `json:"client_id"`
+	CreatedAt        time.Time          `json:"created_at"`
+	HasClientSecret  bool               `json:"has_client_secret"`
+	HasPrivateKey    bool               `json:"has_private_key"`
+	HasWebhookSecret bool               `json:"has_webhook_secret"`
+	Id               openapi_types.UUID `json:"id"`
+	OrganizationId   openapi_types.UUID `json:"organization_id"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+
+	// Version Increases with every change.
+	Version int64 `json:"version"`
+
+	// WebhookSecret The generated webhook secret. Set it on GitHub now; it cannot be read again.
+	WebhookSecret string `json:"webhook_secret"`
+
+	// WebhookUrl The webhook URL to set on GitHub. Empty when the instance has no public base URL.
+	WebhookUrl string `json:"webhook_url"`
 }
 
 // CreateOrganizationInvitationsRequest defines model for CreateOrganizationInvitationsRequest.
@@ -768,6 +841,18 @@ type FreshnessSettingsValues struct {
 
 	// ReversibilityEnabled Whether accessing or editing a stale resource clears its stale state.
 	ReversibilityEnabled bool `json:"reversibility_enabled"`
+}
+
+// GitHubCallbackResponse Response returned after successfully completing the GitHub App installation callback
+type GitHubCallbackResponse struct {
+	// Reconnected Whether this was a reconnection to an existing installation (true) or a new installation (false)
+	Reconnected bool `json:"reconnected"`
+}
+
+// GitHubInstallURL GitHub App installation URL with CSRF protection state parameter
+type GitHubInstallURL struct {
+	// InstallUrl URL to redirect the user to for installing the GitHub App
+	InstallUrl string `json:"install_url"`
 }
 
 // ListProviderModelsRequest Inline connection details for the provider whose models to list. The provider does not have to be saved yet: this is what lets a model be picked while the base URL and key are still being entered.
@@ -1007,6 +1092,62 @@ type OrganizationFreshnessSettings struct {
 
 // OrganizationFreshnessSettingsSource Where `values` come from: `organization` when the organization stored settings, `instance` when it has none and the built-in defaults apply.
 type OrganizationFreshnessSettingsSource string
+
+// OrganizationGitHubAppConfig The GitHub App registration of an organization. Never carries secret values.
+type OrganizationGitHubAppConfig struct {
+	// AppId GitHub's numeric App id, carried as a string.
+	AppId string `json:"app_id"`
+
+	// AppSlug The App's slug, which builds its install URL.
+	AppSlug string `json:"app_slug"`
+
+	// ClientId The App's OAuth client id. Not a secret.
+	ClientId         string             `json:"client_id"`
+	CreatedAt        time.Time          `json:"created_at"`
+	HasClientSecret  bool               `json:"has_client_secret"`
+	HasPrivateKey    bool               `json:"has_private_key"`
+	HasWebhookSecret bool               `json:"has_webhook_secret"`
+	Id               openapi_types.UUID `json:"id"`
+	OrganizationId   openapi_types.UUID `json:"organization_id"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+
+	// Version Increases with every change.
+	Version int64 `json:"version"`
+
+	// WebhookUrl The webhook URL to set on GitHub. Empty when the instance has no public base URL.
+	WebhookUrl string `json:"webhook_url"`
+}
+
+// OrganizationGitHubCallbackRequest What GitHub appended to the redirect after the installation.
+type OrganizationGitHubCallbackRequest struct {
+	// Code OAuth authorization code, exchanged for a user access token to check the caller's access to the installation.
+	Code           string `json:"code"`
+	InstallationId int64  `json:"installation_id"`
+
+	// SetupAction Accepted and ignored.
+	SetupAction *string `json:"setup_action,omitempty"`
+
+	// State The signed state from the organization's install URL.
+	State string `json:"state"`
+}
+
+// OrganizationGitHubInstallationStatus Status of the installation of an organization's GitHub App
+type OrganizationGitHubInstallationStatus struct {
+	// AccountLogin GitHub account or organization login that installed the app (present when installed is true)
+	AccountLogin *string `json:"account_login,omitempty"`
+
+	// InstallationId GitHub installation ID (present when installed is true)
+	InstallationId *int64 `json:"installation_id,omitempty"`
+
+	// Installed Whether the GitHub App is installed for the organization
+	Installed bool `json:"installed"`
+
+	// InstalledAt When the GitHub App was installed (present when installed is true)
+	InstalledAt *time.Time `json:"installed_at,omitempty"`
+
+	// Suspended Whether the installation is currently suspended
+	Suspended *bool `json:"suspended,omitempty"`
+}
 
 // OrganizationInvitation defines model for OrganizationInvitation.
 type OrganizationInvitation struct {
@@ -1425,6 +1566,19 @@ type TypeListResponse struct {
 	Types []Type `json:"types"`
 }
 
+// UpdateGitHubAppConfigRequest Edits the team's App registration. Every field is optional; an omitted field keeps the stored value. An explicitly EMPTY value is rejected rather than treated as a clear — a GitHub App with no private key is not a meaningful state, so a blank value is far more likely a client bug than an intent. webhook_secret is absent for the same reason it is absent from create: it is server-generated, and replaced through the rotation endpoint.
+type UpdateGitHubAppConfigRequest struct {
+	AppId    *string `json:"app_id,omitempty"`
+	AppSlug  *string `json:"app_slug,omitempty"`
+	ClientId *string `json:"client_id,omitempty"`
+
+	// ClientSecret Replacement OAuth client secret.
+	ClientSecret *string `json:"client_secret,omitempty"`
+
+	// PrivateKey Replacement RSA private key (raw PEM or base64-encoded PEM).
+	PrivateKey *string `json:"private_key,omitempty"`
+}
+
 // UpdateModelProviderRequest defines model for UpdateModelProviderRequest.
 type UpdateModelProviderRequest struct {
 	ApiKey        *string                 `json:"api_key,omitempty"`
@@ -1586,6 +1740,35 @@ type ValidateEmbeddingProviderResponse struct {
 	Message string `json:"message"`
 }
 
+// ValidateGitHubAppConfigDetails Fixed-category diagnostics for a validation probe.
+type ValidateGitHubAppConfigDetails struct {
+	// ErrorDetails Fixed failure category. Never carries upstream error text, which would reveal what the server could and could not reach.
+	ErrorDetails   *ValidateGitHubAppConfigDetailsErrorDetails `json:"error_details,omitempty"`
+	ResponseTimeMs *int                                        `json:"response_time_ms,omitempty"`
+
+	// StatusCode HTTP status GitHub returned, when the probe got that far.
+	StatusCode *int `json:"status_code,omitempty"`
+}
+
+// ValidateGitHubAppConfigDetailsErrorDetails Fixed failure category. Never carries upstream error text, which would reveal what the server could and could not reach.
+type ValidateGitHubAppConfigDetailsErrorDetails string
+
+// ValidateGitHubAppConfigResponse Result of probing GitHub with the stored credentials. A failed probe is reported here with is_valid=false, not as an HTTP error — a wrong key is user-correctable, not a server fault. error_details is always one of a fixed set of categories so the response cannot become an oracle for what the server could reach; the real upstream error is logged server-side only.
+type ValidateGitHubAppConfigResponse struct {
+	// AppSlug The slug GitHub reports for the authenticated App, echoed so a mismatch with the stored value is visible rather than silently producing a broken install URL later.
+	AppSlug *string `json:"app_slug,omitempty"`
+
+	// Details Fixed-category diagnostics for a validation probe.
+	Details *ValidateGitHubAppConfigDetails `json:"details,omitempty"`
+	IsValid bool                            `json:"is_valid"`
+
+	// Message Human-readable summary of the outcome.
+	Message string `json:"message"`
+
+	// Permissions The App's granted permissions, so a missing contents/metadata read can be surfaced before it breaks an import.
+	Permissions *map[string]string `json:"permissions,omitempty"`
+}
+
 // ValidateModelProviderRequest defines model for ValidateModelProviderRequest.
 type ValidateModelProviderRequest struct {
 	ApiKey        *string                 `json:"api_key,omitempty"`
@@ -1725,6 +1908,15 @@ type CreateOrganizationFreshnessRuleJSONRequestBody = CreateOrganizationFreshnes
 // UpdateOrganizationFreshnessRuleJSONRequestBody defines body for UpdateOrganizationFreshnessRule for application/json ContentType.
 type UpdateOrganizationFreshnessRuleJSONRequestBody = UpdateOrganizationFreshnessRuleRequest
 
+// CreateOrganizationGitHubAppJSONRequestBody defines body for CreateOrganizationGitHubApp for application/json ContentType.
+type CreateOrganizationGitHubAppJSONRequestBody = CreateGitHubAppConfigRequest
+
+// UpdateOrganizationGitHubAppJSONRequestBody defines body for UpdateOrganizationGitHubApp for application/json ContentType.
+type UpdateOrganizationGitHubAppJSONRequestBody = UpdateGitHubAppConfigRequest
+
+// HandleOrganizationGitHubCallbackJSONRequestBody defines body for HandleOrganizationGitHubCallback for application/json ContentType.
+type HandleOrganizationGitHubCallbackJSONRequestBody = OrganizationGitHubCallbackRequest
+
 // CreateOrganizationModelProviderJSONRequestBody defines body for CreateOrganizationModelProvider for application/json ContentType.
 type CreateOrganizationModelProviderJSONRequestBody = CreateModelProviderRequest
 
@@ -1850,6 +2042,36 @@ type ServerInterface interface {
 	// Replace an organization freshness rule
 	// (PUT /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id})
 	UpdateOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, ruleId openapi_types.UUID)
+	// Delete the organization's GitHub App
+	// (DELETE /api/v1/organizations/{organization_id}/settings/integrations/github/app)
+	DeleteOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Get the organization's GitHub App
+	// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/app)
+	GetOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Register the organization's GitHub App
+	// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app)
+	CreateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Update the organization's GitHub App
+	// (PUT /api/v1/organizations/{organization_id}/settings/integrations/github/app)
+	UpdateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Rotate the webhook token of the organization's GitHub App
+	// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/rotate-webhook-token)
+	RotateOrganizationGitHubAppWebhookToken(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Validate the organization's GitHub App
+	// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/validate)
+	ValidateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Complete the installation of the organization's GitHub App
+	// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/callback)
+	HandleOrganizationGitHubCallback(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Disconnect the organization's GitHub installation
+	// (DELETE /api/v1/organizations/{organization_id}/settings/integrations/github/disconnect)
+	DisconnectOrganizationGitHub(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Get the install URL of the organization's GitHub App
+	// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/install-url)
+	GetOrganizationGitHubInstallURL(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Get the status of the organization's GitHub installation
+	// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/status)
+	GetOrganizationGitHubStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// List the organization's model providers
 	// (GET /api/v1/organizations/{organization_id}/settings/model-providers)
 	ListOrganizationModelProviders(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -2099,6 +2321,66 @@ func (_ Unimplemented) DeleteOrganizationFreshnessRule(w http.ResponseWriter, r 
 // Replace an organization freshness rule
 // (PUT /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id})
 func (_ Unimplemented) UpdateOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, ruleId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Delete the organization's GitHub App
+// (DELETE /api/v1/organizations/{organization_id}/settings/integrations/github/app)
+func (_ Unimplemented) DeleteOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get the organization's GitHub App
+// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/app)
+func (_ Unimplemented) GetOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Register the organization's GitHub App
+// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app)
+func (_ Unimplemented) CreateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Update the organization's GitHub App
+// (PUT /api/v1/organizations/{organization_id}/settings/integrations/github/app)
+func (_ Unimplemented) UpdateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Rotate the webhook token of the organization's GitHub App
+// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/rotate-webhook-token)
+func (_ Unimplemented) RotateOrganizationGitHubAppWebhookToken(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Validate the organization's GitHub App
+// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/validate)
+func (_ Unimplemented) ValidateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Complete the installation of the organization's GitHub App
+// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/callback)
+func (_ Unimplemented) HandleOrganizationGitHubCallback(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Disconnect the organization's GitHub installation
+// (DELETE /api/v1/organizations/{organization_id}/settings/integrations/github/disconnect)
+func (_ Unimplemented) DisconnectOrganizationGitHub(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get the install URL of the organization's GitHub App
+// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/install-url)
+func (_ Unimplemented) GetOrganizationGitHubInstallURL(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get the status of the organization's GitHub installation
+// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/status)
+func (_ Unimplemented) GetOrganizationGitHubStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -3445,6 +3727,346 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationFreshnessRule(w http.Respon
 	handler.ServeHTTP(w, r)
 }
 
+// DeleteOrganizationGitHubApp operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOrganizationGitHubApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOrganizationGitHubApp(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationGitHubApp operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationGitHubApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationGitHubApp(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateOrganizationGitHubApp operation middleware
+func (siw *ServerInterfaceWrapper) CreateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateOrganizationGitHubApp(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrganizationGitHubApp operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrganizationGitHubApp(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RotateOrganizationGitHubAppWebhookToken operation middleware
+func (siw *ServerInterfaceWrapper) RotateOrganizationGitHubAppWebhookToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RotateOrganizationGitHubAppWebhookToken(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ValidateOrganizationGitHubApp operation middleware
+func (siw *ServerInterfaceWrapper) ValidateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ValidateOrganizationGitHubApp(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleOrganizationGitHubCallback operation middleware
+func (siw *ServerInterfaceWrapper) HandleOrganizationGitHubCallback(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleOrganizationGitHubCallback(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DisconnectOrganizationGitHub operation middleware
+func (siw *ServerInterfaceWrapper) DisconnectOrganizationGitHub(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DisconnectOrganizationGitHub(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationGitHubInstallURL operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationGitHubInstallURL(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationGitHubInstallURL(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationGitHubStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationGitHubStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationGitHubStatus(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrganizationModelProviders operation middleware
 func (siw *ServerInterfaceWrapper) ListOrganizationModelProviders(w http.ResponseWriter, r *http.Request) {
 
@@ -4449,6 +5071,36 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id}", wrapper.UpdateOrganizationFreshnessRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/app", wrapper.DeleteOrganizationGitHubApp)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/app", wrapper.GetOrganizationGitHubApp)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/app", wrapper.CreateOrganizationGitHubApp)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/app", wrapper.UpdateOrganizationGitHubApp)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/app/rotate-webhook-token", wrapper.RotateOrganizationGitHubAppWebhookToken)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/app/validate", wrapper.ValidateOrganizationGitHubApp)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/callback", wrapper.HandleOrganizationGitHubCallback)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/disconnect", wrapper.DisconnectOrganizationGitHub)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/install-url", wrapper.GetOrganizationGitHubInstallURL)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/status", wrapper.GetOrganizationGitHubStatus)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/model-providers", wrapper.ListOrganizationModelProviders)
@@ -7374,6 +8026,1043 @@ func (response UpdateOrganizationFreshnessRule500ApplicationProblemPlusJSONRespo
 	return err
 }
 
+type DeleteOrganizationGitHubAppRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type DeleteOrganizationGitHubAppResponseObject interface {
+	VisitDeleteOrganizationGitHubAppResponse(w http.ResponseWriter) error
+}
+
+type DeleteOrganizationGitHubApp204Response struct {
+}
+
+func (response DeleteOrganizationGitHubApp204Response) VisitDeleteOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteOrganizationGitHubApp400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationGitHubApp400ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationGitHubApp401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationGitHubApp401ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationGitHubApp403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationGitHubApp403ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationGitHubApp404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationGitHubApp404ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationGitHubApp409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationGitHubApp409ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteOrganizationGitHubApp500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DeleteOrganizationGitHubApp500ApplicationProblemPlusJSONResponse) VisitDeleteOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubAppRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type GetOrganizationGitHubAppResponseObject interface {
+	VisitGetOrganizationGitHubAppResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationGitHubApp200JSONResponse OrganizationGitHubAppConfig
+
+func (response GetOrganizationGitHubApp200JSONResponse) VisitGetOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubApp400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubApp400ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubApp401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubApp401ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubApp403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubApp403ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubApp404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubApp404ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubApp409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubApp409ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubApp500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubApp500ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationGitHubAppRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *CreateOrganizationGitHubAppJSONRequestBody
+}
+
+type CreateOrganizationGitHubAppResponseObject interface {
+	VisitCreateOrganizationGitHubAppResponse(w http.ResponseWriter) error
+}
+
+type CreateOrganizationGitHubApp200JSONResponse CreateOrganizationGitHubAppConfigResponse
+
+func (response CreateOrganizationGitHubApp200JSONResponse) VisitCreateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationGitHubApp400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationGitHubApp400ApplicationProblemPlusJSONResponse) VisitCreateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationGitHubApp401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationGitHubApp401ApplicationProblemPlusJSONResponse) VisitCreateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationGitHubApp403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationGitHubApp403ApplicationProblemPlusJSONResponse) VisitCreateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationGitHubApp404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationGitHubApp404ApplicationProblemPlusJSONResponse) VisitCreateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationGitHubApp409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationGitHubApp409ApplicationProblemPlusJSONResponse) VisitCreateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrganizationGitHubApp500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateOrganizationGitHubApp500ApplicationProblemPlusJSONResponse) VisitCreateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationGitHubAppRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *UpdateOrganizationGitHubAppJSONRequestBody
+}
+
+type UpdateOrganizationGitHubAppResponseObject interface {
+	VisitUpdateOrganizationGitHubAppResponse(w http.ResponseWriter) error
+}
+
+type UpdateOrganizationGitHubApp200JSONResponse OrganizationGitHubAppConfig
+
+func (response UpdateOrganizationGitHubApp200JSONResponse) VisitUpdateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationGitHubApp400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationGitHubApp400ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationGitHubApp401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationGitHubApp401ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationGitHubApp403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationGitHubApp403ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationGitHubApp404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationGitHubApp404ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationGitHubApp409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationGitHubApp409ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationGitHubApp500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationGitHubApp500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateOrganizationGitHubAppWebhookTokenRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type RotateOrganizationGitHubAppWebhookTokenResponseObject interface {
+	VisitRotateOrganizationGitHubAppWebhookTokenResponse(w http.ResponseWriter) error
+}
+
+type RotateOrganizationGitHubAppWebhookToken200JSONResponse OrganizationGitHubAppConfig
+
+func (response RotateOrganizationGitHubAppWebhookToken200JSONResponse) VisitRotateOrganizationGitHubAppWebhookTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateOrganizationGitHubAppWebhookToken400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RotateOrganizationGitHubAppWebhookToken400ApplicationProblemPlusJSONResponse) VisitRotateOrganizationGitHubAppWebhookTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateOrganizationGitHubAppWebhookToken401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RotateOrganizationGitHubAppWebhookToken401ApplicationProblemPlusJSONResponse) VisitRotateOrganizationGitHubAppWebhookTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateOrganizationGitHubAppWebhookToken403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RotateOrganizationGitHubAppWebhookToken403ApplicationProblemPlusJSONResponse) VisitRotateOrganizationGitHubAppWebhookTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateOrganizationGitHubAppWebhookToken404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RotateOrganizationGitHubAppWebhookToken404ApplicationProblemPlusJSONResponse) VisitRotateOrganizationGitHubAppWebhookTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateOrganizationGitHubAppWebhookToken409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RotateOrganizationGitHubAppWebhookToken409ApplicationProblemPlusJSONResponse) VisitRotateOrganizationGitHubAppWebhookTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RotateOrganizationGitHubAppWebhookToken500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response RotateOrganizationGitHubAppWebhookToken500ApplicationProblemPlusJSONResponse) VisitRotateOrganizationGitHubAppWebhookTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationGitHubAppRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type ValidateOrganizationGitHubAppResponseObject interface {
+	VisitValidateOrganizationGitHubAppResponse(w http.ResponseWriter) error
+}
+
+type ValidateOrganizationGitHubApp200JSONResponse ValidateGitHubAppConfigResponse
+
+func (response ValidateOrganizationGitHubApp200JSONResponse) VisitValidateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationGitHubApp400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationGitHubApp400ApplicationProblemPlusJSONResponse) VisitValidateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationGitHubApp401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationGitHubApp401ApplicationProblemPlusJSONResponse) VisitValidateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationGitHubApp403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationGitHubApp403ApplicationProblemPlusJSONResponse) VisitValidateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationGitHubApp404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationGitHubApp404ApplicationProblemPlusJSONResponse) VisitValidateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationGitHubApp409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationGitHubApp409ApplicationProblemPlusJSONResponse) VisitValidateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateOrganizationGitHubApp500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ValidateOrganizationGitHubApp500ApplicationProblemPlusJSONResponse) VisitValidateOrganizationGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandleOrganizationGitHubCallbackRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *HandleOrganizationGitHubCallbackJSONRequestBody
+}
+
+type HandleOrganizationGitHubCallbackResponseObject interface {
+	VisitHandleOrganizationGitHubCallbackResponse(w http.ResponseWriter) error
+}
+
+type HandleOrganizationGitHubCallback201JSONResponse GitHubCallbackResponse
+
+func (response HandleOrganizationGitHubCallback201JSONResponse) VisitHandleOrganizationGitHubCallbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandleOrganizationGitHubCallback400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response HandleOrganizationGitHubCallback400ApplicationProblemPlusJSONResponse) VisitHandleOrganizationGitHubCallbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandleOrganizationGitHubCallback401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response HandleOrganizationGitHubCallback401ApplicationProblemPlusJSONResponse) VisitHandleOrganizationGitHubCallbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandleOrganizationGitHubCallback403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response HandleOrganizationGitHubCallback403ApplicationProblemPlusJSONResponse) VisitHandleOrganizationGitHubCallbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandleOrganizationGitHubCallback404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response HandleOrganizationGitHubCallback404ApplicationProblemPlusJSONResponse) VisitHandleOrganizationGitHubCallbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandleOrganizationGitHubCallback409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response HandleOrganizationGitHubCallback409ApplicationProblemPlusJSONResponse) VisitHandleOrganizationGitHubCallbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandleOrganizationGitHubCallback500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response HandleOrganizationGitHubCallback500ApplicationProblemPlusJSONResponse) VisitHandleOrganizationGitHubCallbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type HandleOrganizationGitHubCallback503ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response HandleOrganizationGitHubCallback503ApplicationProblemPlusJSONResponse) VisitHandleOrganizationGitHubCallbackResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectOrganizationGitHubRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type DisconnectOrganizationGitHubResponseObject interface {
+	VisitDisconnectOrganizationGitHubResponse(w http.ResponseWriter) error
+}
+
+type DisconnectOrganizationGitHub204Response struct {
+}
+
+func (response DisconnectOrganizationGitHub204Response) VisitDisconnectOrganizationGitHubResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DisconnectOrganizationGitHub400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DisconnectOrganizationGitHub400ApplicationProblemPlusJSONResponse) VisitDisconnectOrganizationGitHubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectOrganizationGitHub401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DisconnectOrganizationGitHub401ApplicationProblemPlusJSONResponse) VisitDisconnectOrganizationGitHubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectOrganizationGitHub403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DisconnectOrganizationGitHub403ApplicationProblemPlusJSONResponse) VisitDisconnectOrganizationGitHubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectOrganizationGitHub404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DisconnectOrganizationGitHub404ApplicationProblemPlusJSONResponse) VisitDisconnectOrganizationGitHubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DisconnectOrganizationGitHub500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response DisconnectOrganizationGitHub500ApplicationProblemPlusJSONResponse) VisitDisconnectOrganizationGitHubResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubInstallURLRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type GetOrganizationGitHubInstallURLResponseObject interface {
+	VisitGetOrganizationGitHubInstallURLResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationGitHubInstallURL200JSONResponse GitHubInstallURL
+
+func (response GetOrganizationGitHubInstallURL200JSONResponse) VisitGetOrganizationGitHubInstallURLResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubInstallURL400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubInstallURL400ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubInstallURLResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubInstallURL401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubInstallURL401ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubInstallURLResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubInstallURL403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubInstallURL403ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubInstallURLResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubInstallURL404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubInstallURL404ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubInstallURLResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubInstallURL409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubInstallURL409ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubInstallURLResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubInstallURL500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubInstallURL500ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubInstallURLResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubStatusRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type GetOrganizationGitHubStatusResponseObject interface {
+	VisitGetOrganizationGitHubStatusResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationGitHubStatus200JSONResponse OrganizationGitHubInstallationStatus
+
+func (response GetOrganizationGitHubStatus200JSONResponse) VisitGetOrganizationGitHubStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubStatus400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubStatus400ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubStatus401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubStatus401ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubStatus403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubStatus403ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubStatus404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubStatus404ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubStatus500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubStatus500ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationModelProvidersRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 }
@@ -9393,6 +11082,36 @@ type StrictServerInterface interface {
 	// Replace an organization freshness rule
 	// (PUT /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id})
 	UpdateOrganizationFreshnessRule(ctx context.Context, request UpdateOrganizationFreshnessRuleRequestObject) (UpdateOrganizationFreshnessRuleResponseObject, error)
+	// Delete the organization's GitHub App
+	// (DELETE /api/v1/organizations/{organization_id}/settings/integrations/github/app)
+	DeleteOrganizationGitHubApp(ctx context.Context, request DeleteOrganizationGitHubAppRequestObject) (DeleteOrganizationGitHubAppResponseObject, error)
+	// Get the organization's GitHub App
+	// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/app)
+	GetOrganizationGitHubApp(ctx context.Context, request GetOrganizationGitHubAppRequestObject) (GetOrganizationGitHubAppResponseObject, error)
+	// Register the organization's GitHub App
+	// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app)
+	CreateOrganizationGitHubApp(ctx context.Context, request CreateOrganizationGitHubAppRequestObject) (CreateOrganizationGitHubAppResponseObject, error)
+	// Update the organization's GitHub App
+	// (PUT /api/v1/organizations/{organization_id}/settings/integrations/github/app)
+	UpdateOrganizationGitHubApp(ctx context.Context, request UpdateOrganizationGitHubAppRequestObject) (UpdateOrganizationGitHubAppResponseObject, error)
+	// Rotate the webhook token of the organization's GitHub App
+	// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/rotate-webhook-token)
+	RotateOrganizationGitHubAppWebhookToken(ctx context.Context, request RotateOrganizationGitHubAppWebhookTokenRequestObject) (RotateOrganizationGitHubAppWebhookTokenResponseObject, error)
+	// Validate the organization's GitHub App
+	// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/validate)
+	ValidateOrganizationGitHubApp(ctx context.Context, request ValidateOrganizationGitHubAppRequestObject) (ValidateOrganizationGitHubAppResponseObject, error)
+	// Complete the installation of the organization's GitHub App
+	// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/callback)
+	HandleOrganizationGitHubCallback(ctx context.Context, request HandleOrganizationGitHubCallbackRequestObject) (HandleOrganizationGitHubCallbackResponseObject, error)
+	// Disconnect the organization's GitHub installation
+	// (DELETE /api/v1/organizations/{organization_id}/settings/integrations/github/disconnect)
+	DisconnectOrganizationGitHub(ctx context.Context, request DisconnectOrganizationGitHubRequestObject) (DisconnectOrganizationGitHubResponseObject, error)
+	// Get the install URL of the organization's GitHub App
+	// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/install-url)
+	GetOrganizationGitHubInstallURL(ctx context.Context, request GetOrganizationGitHubInstallURLRequestObject) (GetOrganizationGitHubInstallURLResponseObject, error)
+	// Get the status of the organization's GitHub installation
+	// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/status)
+	GetOrganizationGitHubStatus(ctx context.Context, request GetOrganizationGitHubStatusRequestObject) (GetOrganizationGitHubStatusResponseObject, error)
 	// List the organization's model providers
 	// (GET /api/v1/organizations/{organization_id}/settings/model-providers)
 	ListOrganizationModelProviders(ctx context.Context, request ListOrganizationModelProvidersRequestObject) (ListOrganizationModelProvidersResponseObject, error)
@@ -10376,6 +12095,287 @@ func (sh *strictHandler) UpdateOrganizationFreshnessRule(w http.ResponseWriter, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationFreshnessRuleResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationFreshnessRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteOrganizationGitHubApp operation middleware
+func (sh *strictHandler) DeleteOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request DeleteOrganizationGitHubAppRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteOrganizationGitHubApp(ctx, request.(DeleteOrganizationGitHubAppRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteOrganizationGitHubApp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteOrganizationGitHubAppResponseObject); ok {
+		if err := validResponse.VisitDeleteOrganizationGitHubAppResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationGitHubApp operation middleware
+func (sh *strictHandler) GetOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request GetOrganizationGitHubAppRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationGitHubApp(ctx, request.(GetOrganizationGitHubAppRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationGitHubApp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationGitHubAppResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationGitHubAppResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateOrganizationGitHubApp operation middleware
+func (sh *strictHandler) CreateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request CreateOrganizationGitHubAppRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body CreateOrganizationGitHubAppJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateOrganizationGitHubApp(ctx, request.(CreateOrganizationGitHubAppRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateOrganizationGitHubApp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateOrganizationGitHubAppResponseObject); ok {
+		if err := validResponse.VisitCreateOrganizationGitHubAppResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOrganizationGitHubApp operation middleware
+func (sh *strictHandler) UpdateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request UpdateOrganizationGitHubAppRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body UpdateOrganizationGitHubAppJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateOrganizationGitHubApp(ctx, request.(UpdateOrganizationGitHubAppRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOrganizationGitHubApp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOrganizationGitHubAppResponseObject); ok {
+		if err := validResponse.VisitUpdateOrganizationGitHubAppResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RotateOrganizationGitHubAppWebhookToken operation middleware
+func (sh *strictHandler) RotateOrganizationGitHubAppWebhookToken(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request RotateOrganizationGitHubAppWebhookTokenRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RotateOrganizationGitHubAppWebhookToken(ctx, request.(RotateOrganizationGitHubAppWebhookTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RotateOrganizationGitHubAppWebhookToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RotateOrganizationGitHubAppWebhookTokenResponseObject); ok {
+		if err := validResponse.VisitRotateOrganizationGitHubAppWebhookTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ValidateOrganizationGitHubApp operation middleware
+func (sh *strictHandler) ValidateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request ValidateOrganizationGitHubAppRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ValidateOrganizationGitHubApp(ctx, request.(ValidateOrganizationGitHubAppRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ValidateOrganizationGitHubApp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ValidateOrganizationGitHubAppResponseObject); ok {
+		if err := validResponse.VisitValidateOrganizationGitHubAppResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// HandleOrganizationGitHubCallback operation middleware
+func (sh *strictHandler) HandleOrganizationGitHubCallback(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request HandleOrganizationGitHubCallbackRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body HandleOrganizationGitHubCallbackJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.HandleOrganizationGitHubCallback(ctx, request.(HandleOrganizationGitHubCallbackRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "HandleOrganizationGitHubCallback")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(HandleOrganizationGitHubCallbackResponseObject); ok {
+		if err := validResponse.VisitHandleOrganizationGitHubCallbackResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DisconnectOrganizationGitHub operation middleware
+func (sh *strictHandler) DisconnectOrganizationGitHub(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request DisconnectOrganizationGitHubRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DisconnectOrganizationGitHub(ctx, request.(DisconnectOrganizationGitHubRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DisconnectOrganizationGitHub")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DisconnectOrganizationGitHubResponseObject); ok {
+		if err := validResponse.VisitDisconnectOrganizationGitHubResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationGitHubInstallURL operation middleware
+func (sh *strictHandler) GetOrganizationGitHubInstallURL(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request GetOrganizationGitHubInstallURLRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationGitHubInstallURL(ctx, request.(GetOrganizationGitHubInstallURLRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationGitHubInstallURL")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationGitHubInstallURLResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationGitHubInstallURLResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationGitHubStatus operation middleware
+func (sh *strictHandler) GetOrganizationGitHubStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request GetOrganizationGitHubStatusRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationGitHubStatus(ctx, request.(GetOrganizationGitHubStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationGitHubStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationGitHubStatusResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationGitHubStatusResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

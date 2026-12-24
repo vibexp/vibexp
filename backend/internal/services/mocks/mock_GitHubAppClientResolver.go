@@ -6,6 +6,8 @@ import (
 	context "context"
 
 	mock "github.com/stretchr/testify/mock"
+	models "github.com/vibexp/vibexp/internal/models"
+
 	services "github.com/vibexp/vibexp/internal/services"
 )
 
@@ -55,24 +57,24 @@ func (_c *MockGitHubAppClientResolver_Evict_Call) RunAndReturn(run func(string))
 	return _c
 }
 
-// ResolveForTeam provides a mock function with given fields: ctx, teamID
-func (_m *MockGitHubAppClientResolver) ResolveForTeam(ctx context.Context, teamID string) (*services.ResolvedGitHubApp, error) {
+// ForTeam provides a mock function with given fields: ctx, teamID
+func (_m *MockGitHubAppClientResolver) ForTeam(ctx context.Context, teamID string) (*models.TeamGitHubApp, error) {
 	ret := _m.Called(ctx, teamID)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ResolveForTeam")
+		panic("no return value specified for ForTeam")
 	}
 
-	var r0 *services.ResolvedGitHubApp
+	var r0 *models.TeamGitHubApp
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) (*services.ResolvedGitHubApp, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.TeamGitHubApp, error)); ok {
 		return rf(ctx, teamID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) *services.ResolvedGitHubApp); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.TeamGitHubApp); ok {
 		r0 = rf(ctx, teamID)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*services.ResolvedGitHubApp)
+			r0 = ret.Get(0).(*models.TeamGitHubApp)
 		}
 	}
 
@@ -85,31 +87,90 @@ func (_m *MockGitHubAppClientResolver) ResolveForTeam(ctx context.Context, teamI
 	return r0, r1
 }
 
-// MockGitHubAppClientResolver_ResolveForTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ResolveForTeam'
-type MockGitHubAppClientResolver_ResolveForTeam_Call struct {
+// MockGitHubAppClientResolver_ForTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ForTeam'
+type MockGitHubAppClientResolver_ForTeam_Call struct {
 	*mock.Call
 }
 
-// ResolveForTeam is a helper method to define mock.On call
+// ForTeam is a helper method to define mock.On call
 //   - ctx context.Context
 //   - teamID string
-func (_e *MockGitHubAppClientResolver_Expecter) ResolveForTeam(ctx interface{}, teamID interface{}) *MockGitHubAppClientResolver_ResolveForTeam_Call {
-	return &MockGitHubAppClientResolver_ResolveForTeam_Call{Call: _e.mock.On("ResolveForTeam", ctx, teamID)}
+func (_e *MockGitHubAppClientResolver_Expecter) ForTeam(ctx interface{}, teamID interface{}) *MockGitHubAppClientResolver_ForTeam_Call {
+	return &MockGitHubAppClientResolver_ForTeam_Call{Call: _e.mock.On("ForTeam", ctx, teamID)}
 }
 
-func (_c *MockGitHubAppClientResolver_ResolveForTeam_Call) Run(run func(ctx context.Context, teamID string)) *MockGitHubAppClientResolver_ResolveForTeam_Call {
+func (_c *MockGitHubAppClientResolver_ForTeam_Call) Run(run func(ctx context.Context, teamID string)) *MockGitHubAppClientResolver_ForTeam_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		run(args[0].(context.Context), args[1].(string))
 	})
 	return _c
 }
 
-func (_c *MockGitHubAppClientResolver_ResolveForTeam_Call) Return(_a0 *services.ResolvedGitHubApp, _a1 error) *MockGitHubAppClientResolver_ResolveForTeam_Call {
+func (_c *MockGitHubAppClientResolver_ForTeam_Call) Return(_a0 *models.TeamGitHubApp, _a1 error) *MockGitHubAppClientResolver_ForTeam_Call {
 	_c.Call.Return(_a0, _a1)
 	return _c
 }
 
-func (_c *MockGitHubAppClientResolver_ResolveForTeam_Call) RunAndReturn(run func(context.Context, string) (*services.ResolvedGitHubApp, error)) *MockGitHubAppClientResolver_ResolveForTeam_Call {
+func (_c *MockGitHubAppClientResolver_ForTeam_Call) RunAndReturn(run func(context.Context, string) (*models.TeamGitHubApp, error)) *MockGitHubAppClientResolver_ForTeam_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Resolve provides a mock function with given fields: ctx, owner
+func (_m *MockGitHubAppClientResolver) Resolve(ctx context.Context, owner models.GitHubAppOwner) (*services.ResolvedGitHubApp, error) {
+	ret := _m.Called(ctx, owner)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Resolve")
+	}
+
+	var r0 *services.ResolvedGitHubApp
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, models.GitHubAppOwner) (*services.ResolvedGitHubApp, error)); ok {
+		return rf(ctx, owner)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, models.GitHubAppOwner) *services.ResolvedGitHubApp); ok {
+		r0 = rf(ctx, owner)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*services.ResolvedGitHubApp)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, models.GitHubAppOwner) error); ok {
+		r1 = rf(ctx, owner)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockGitHubAppClientResolver_Resolve_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Resolve'
+type MockGitHubAppClientResolver_Resolve_Call struct {
+	*mock.Call
+}
+
+// Resolve is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner models.GitHubAppOwner
+func (_e *MockGitHubAppClientResolver_Expecter) Resolve(ctx interface{}, owner interface{}) *MockGitHubAppClientResolver_Resolve_Call {
+	return &MockGitHubAppClientResolver_Resolve_Call{Call: _e.mock.On("Resolve", ctx, owner)}
+}
+
+func (_c *MockGitHubAppClientResolver_Resolve_Call) Run(run func(ctx context.Context, owner models.GitHubAppOwner)) *MockGitHubAppClientResolver_Resolve_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(models.GitHubAppOwner))
+	})
+	return _c
+}
+
+func (_c *MockGitHubAppClientResolver_Resolve_Call) Return(_a0 *services.ResolvedGitHubApp, _a1 error) *MockGitHubAppClientResolver_Resolve_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockGitHubAppClientResolver_Resolve_Call) RunAndReturn(run func(context.Context, models.GitHubAppOwner) (*services.ResolvedGitHubApp, error)) *MockGitHubAppClientResolver_Resolve_Call {
 	_c.Call.Return(run)
 	return _c
 }
