@@ -3619,11 +3619,11 @@ type AdminTeamEmailProviderConfig struct {
 	LastErrorAt   *time.Time `json:"last_error_at"`
 	LastSuccessAt *time.Time `json:"last_success_at"`
 
-	// ProviderType The team provider's type; `null` when inheriting the instance provider.
+	// ProviderType The team provider's type; `null` when the team has no provider of its own.
 	ProviderType *string `json:"provider_type"`
 	ReplyTo      *string `json:"reply_to"`
 
-	// Settings `null` when inheriting the instance provider, or when the stored settings
+	// Settings `null` when the team has no provider of its own, or when the stored settings
 	// could not be decoded.
 	Settings *AdminEmailSettings `json:"settings"`
 
@@ -3632,13 +3632,15 @@ type AdminTeamEmailProviderConfig struct {
 	// organization, `instance` when it inherits the deployment defaults.
 	Source AdminTeamConfigSource `json:"source"`
 
-	// Status Derived from the two timestamps: `unknown` when inheriting or never used,
+	// Status Derived from the two timestamps: `unknown` when the team's own provider is
+	// not in use or never sent,
 	// `healthy` when the last send succeeded (or none failed), `failing` when
 	// the last recorded send failed.
 	Status AdminTeamEmailProviderConfigStatus `json:"status"`
 }
 
-// AdminTeamEmailProviderConfigStatus Derived from the two timestamps: `unknown` when inheriting or never used,
+// AdminTeamEmailProviderConfigStatus Derived from the two timestamps: `unknown` when the team's own provider is
+// not in use or never sent,
 // `healthy` when the last send succeeded (or none failed), `failing` when
 // the last recorded send failed.
 type AdminTeamEmailProviderConfigStatus string

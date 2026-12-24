@@ -170,10 +170,10 @@ mcp:
 # provider: smtp | mailgun | postmark | sendgrid. Set the secret for the one you
 # pick.
 #
-# This is the INSTANCE provider, and also the FALLBACK for every team that has
-# not configured its own. A team that brings its own provider (Settings ->
-# Email Provider) sends through that instead, from its own address; only support
-# mail always uses the instance provider. Team credentials are encrypted with
+# This is the INSTANCE provider, and also the FALLBACK for every organization
+# and team that has not configured its own. Those send through their own provider
+# instead, from their own address; support and account mail always uses the
+# instance provider. Their credentials are encrypted with
 # security.encryption_key, so rotating that key invalidates them.
 # See https://docs.vibexp.io/user-guide/integrations/email-provider/
 email:

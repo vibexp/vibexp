@@ -203,9 +203,9 @@ func TestIntegrationLegacyEmailImport_UpgradePathSendsThroughImportedRow(t *test
 	assert.Equal(t, "noreply@legacy.test", after["from_address"])
 
 	// The instance sender now resolves to that row, and mail goes out through it.
-	resolver := services.NewEmailSenderResolver(
-		NewTeamEmailProviderRepository(integrationDB), NewInstanceEmailProviderRepository(integrationDB),
-		enc, slog.New(slog.DiscardHandler))
+	resolver := services.NewEmailSenderResolver(services.EmailSenderResolverDeps{
+		Instance: NewInstanceEmailProviderRepository(integrationDB), Enc: enc, Logger: slog.New(slog.DiscardHandler),
+	})
 	sender, err := resolver.Resolve(ctx, "")
 	require.NoError(t, err)
 	require.IsType(t, &implementations.SMTPEmailProvider{}, sender.Provider, "must not be the discard stub")

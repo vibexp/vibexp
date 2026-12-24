@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +55,10 @@ func (r *stubSenderResolver) Resolve(context.Context, string) (*ResolvedEmailSen
 		return nil, r.resolveErr
 	}
 	return r.sender, nil
+}
+
+func (r *stubSenderResolver) ResolveForOrganization(ctx context.Context, _ string) (*ResolvedEmailSender, error) {
+	return r.Resolve(ctx, "")
 }
 
 func (r *stubSenderResolver) RecordSendOutcome(
@@ -565,8 +568,7 @@ func TestEmailService_SendEmail_UsesTheStoredInstanceFromAddress(t *testing.T) {
 	instanceRepo.On("Get", mock.Anything).Return(storedInstanceSMTPRow("noreply@vibexp.io"), nil)
 	instanceRepo.On("RecordSuccess", mock.Anything, mock.Anything).Return(nil)
 
-	resolver := NewEmailSenderResolver(
-		repomocks.NewMockTeamEmailProviderRepository(t), instanceRepo, nil, slog.New(slog.DiscardHandler))
+	resolver := newTestResolver(t, repomocks.NewMockTeamEmailProviderRepository(t), nil, instanceRepo)
 	// Swap the built provider for the mock so nothing is dialled.
 	service := NewEmailService(&providerSwappingResolver{EmailSenderResolver: resolver, provider: mockProvider}, noSiteInfo{},
 		&config.Config{})
@@ -897,6 +899,13 @@ type recordingResolver struct {
 	sender   *ResolvedEmailSender
 	identity InstanceEmailIdentity
 	teamIDs  []string
+	// organizationIDs is the same for ResolveForOrganization.
+	organizationIDs []string
+}
+
+func (r *recordingResolver) ResolveForOrganization(_ context.Context, id string) (*ResolvedEmailSender, error) {
+	r.organizationIDs = append(r.organizationIDs, id)
+	return r.sender, nil
 }
 
 func (r *recordingResolver) InstanceIdentity(context.Context) (InstanceEmailIdentity, error) {
@@ -1037,7 +1046,7 @@ func TestSendOrganizationInvitation(t *testing.T) {
 	service := NewEmailService(resolver, fixedSiteInfo{},
 		&config.Config{Frontend: config.FrontendConfig{BaseURL: "https://app.example.com/"}})
 	invitation := &models.OrganizationInvitation{
-		InviteeEmail: "new@example.com", Token: "tok", Role: models.OrganizationRoleMember,
+		OrganizationID: "org-1", InviteeEmail: "new@example.com", Token: "tok", Role: models.OrganizationRoleMember,
 		ExpiresAt: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
 	}
 
@@ -1045,7 +1054,8 @@ func TestSendOrganizationInvitation(t *testing.T) {
 	require.NoError(t, service.SendOrganizationInvitation(t.Context(), invitation, "Acme", "Ada",
 		[]string{"Platform", "Design"}))
 
-	assert.Equal(t, []string{"", ""}, resolver.teamIDs, "sent by the instance, not by a team")
+	assert.Equal(t, []string{"org-1", "org-1"}, resolver.organizationIDs)
+	assert.Empty(t, resolver.teamIDs, "sent by the organization, not by a team")
 	require.Len(t, sent, 2)
 	assert.Equal(t, []string{"new@example.com"}, sent[0].Message.GetTo())
 	assert.Contains(t, sent[0].Message.GetSubject(), "join Acme")

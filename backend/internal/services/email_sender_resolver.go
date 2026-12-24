@@ -18,8 +18,9 @@ import (
 
 // Sources reported by ResolvedEmailSender.Source.
 const (
-	EmailSenderSourceTeam     = "team"
-	EmailSenderSourceInstance = "instance"
+	EmailSenderSourceTeam         = "team"
+	EmailSenderSourceOrganization = "organization"
+	EmailSenderSourceInstance     = "instance"
 )
 
 // ResolvedEmailSender is everything needed to send one message: which provider to
@@ -29,11 +30,14 @@ type ResolvedEmailSender struct {
 	FromAddress string
 	FromName    string
 	ReplyTo     string
-	// Source is "team" or "instance", for logging — it tells an operator reading
+	// Source is "team", "organization" or "instance", for logging — it tells an operator reading
 	// the logs whose credentials a message went out on.
 	Source string
-	// TeamID is the team whose provider was used; empty for the instance branch.
+	// TeamID is the team whose provider was used; empty for every other source.
 	TeamID string
+	// OrganizationID is the organization whose provider was used; empty for
+	// every other source.
+	OrganizationID string
 }
 
 // InstanceEmailIdentity is the instance's own mail identity, read from the
@@ -46,20 +50,24 @@ type InstanceEmailIdentity struct {
 
 // EmailSenderResolver picks the provider and sender identity for a message.
 //
-// This is the codebase's first team-override -> instance-fallback resolver. The
-// existing per-team provider domains have no fallback at all
-// (EmbeddingProviderService.ResolveActiveProvider returns (nil, nil) and callers
-// no-op), so this is new architecture rather than a clone of one.
+// A team's mail goes through the team's provider when its organization lets
+// teams override the email settings, else through the organization's, else
+// through the instance's (#1758).
 //
-// Both branches are resolved at SEND time from the database, never at wire
+// Every tier is resolved at SEND time from the database, never at wire
 // time and never cached (the same reasoning as TeamSearchSettingsResolver): a
-// team or instance admin's change takes effect on the next message, with no
+// team, organization or instance admin's change takes effect on the next message, with no
 // restart, and one primary-key read is negligible next to an SMTP or HTTP send.
 type EmailSenderResolver interface {
+	// Resolve picks the sender of a team's mail; an empty teamID is the
+	// instance's own mail.
 	Resolve(ctx context.Context, teamID string) (*ResolvedEmailSender, error)
+	// ResolveForOrganization picks the sender of the organization's own mail,
+	// such as an invitation: its provider or the instance's, never a team's.
+	ResolveForOrganization(ctx context.Context, organizationID string) (*ResolvedEmailSender, error)
 	// RecordSendOutcome stamps the delivery health of one send attempt on the
-	// row the sender was built from: the team's row for a team sender, the
-	// instance row for an instance sender. It is a no-op for the stub sender of
+	// row the sender was built from: the team's, the organization's or the
+	// instance's. It is a no-op for the stub sender of
 	// an unconfigured instance, which has no row to stamp.
 	//
 	// It lives beside Resolve because only this type knows which row a sender
@@ -78,11 +86,23 @@ type EmailSenderResolver interface {
 // long-lived process is still reported again.
 const instanceUnconfiguredWarnInterval = 15 * time.Minute
 
-// teamEmailSenderResolver resolves a team's own provider, falling back to the
-// instance provider stored in instance_email_provider.
+// EmailSenderResolverDeps groups the dependencies of the resolver. Wire fills it
+// via wire.Struct.
+type EmailSenderResolverDeps struct {
+	Teams         repositories.TeamEmailProviderRepository
+	Organizations repositories.OrganizationEmailProviderRepository
+	Instance      repositories.InstanceEmailProviderRepository
+	Overrides     TeamOverrideChecker
+	Enc           EncryptionServiceInterface
+	Logger        *slog.Logger
+}
+
+// teamEmailSenderResolver implements EmailSenderResolver.
 type teamEmailSenderResolver struct {
 	repo         repositories.TeamEmailProviderRepository
+	orgRepo      repositories.OrganizationEmailProviderRepository
 	instanceRepo repositories.InstanceEmailProviderRepository
+	overrides    TeamOverrideChecker
 	enc          EncryptionServiceInterface
 	logger       *slog.Logger
 	now          func() time.Time
@@ -94,46 +114,116 @@ type teamEmailSenderResolver struct {
 var _ EmailSenderResolver = (*teamEmailSenderResolver)(nil)
 
 // NewEmailSenderResolver creates the send-time sender resolver.
-func NewEmailSenderResolver(
-	repo repositories.TeamEmailProviderRepository,
-	instanceRepo repositories.InstanceEmailProviderRepository,
-	enc EncryptionServiceInterface,
-	logger *slog.Logger,
-) EmailSenderResolver {
+func NewEmailSenderResolver(deps EmailSenderResolverDeps) EmailSenderResolver {
 	return &teamEmailSenderResolver{
-		repo:         repo,
-		instanceRepo: instanceRepo,
-		enc:          enc,
-		logger:       logger,
+		repo:         deps.Teams,
+		orgRepo:      deps.Organizations,
+		instanceRepo: deps.Instance,
+		overrides:    deps.Overrides,
+		enc:          deps.Enc,
+		logger:       deps.Logger,
 		now:          time.Now,
 	}
 }
 
 // Resolve returns the provider and identity to send a message for teamID with.
 //
-// Only two conditions select the instance provider: no team at all, and a team
-// with no configured row. Every other outcome — a repository failure, a secret
-// that will not decrypt, a row that will not build a provider — is returned as an
-// error and never silently falls back (epic #499 decision 7). Falling back there
-// would send a team's mail from the operator's address using the operator's
-// credentials, which is precisely what a team configures its own provider to
-// avoid.
+// Only an absent configuration selects the next tier: no team at all, a team
+// deleted meanwhile, or a tier with no configured row. A team row the
+// organization does not allow counts as absent. Every other outcome — a policy
+// or a row that cannot be read, a secret that will not decrypt, a row that will
+// not build a provider — is returned as an error and never silently falls back
+// (epic #499 decision 7). Falling back there would send mail from somebody
+// else's address using their credentials, which is precisely what configuring a
+// provider is meant to avoid.
 func (r *teamEmailSenderResolver) Resolve(
 	ctx context.Context, teamID string,
 ) (*ResolvedEmailSender, error) {
 	if strings.TrimSpace(teamID) == "" {
 		return r.instanceSender(ctx)
 	}
-
-	provider, err := r.repo.GetByTeamID(ctx, teamID)
+	if r.overrides == nil {
+		return nil, errTeamOverridesNotConfigured
+	}
+	scope, err := r.overrides.ForTeam(ctx, teamID)
+	if errors.Is(err, repositories.ErrTeamNotFound) {
+		return r.instanceSender(ctx)
+	}
 	if err != nil {
-		if errors.Is(err, repositories.ErrTeamEmailProviderNotFound) {
-			return r.instanceSender(ctx)
-		}
-		return nil, fmt.Errorf("failed to resolve the team email provider: %w", err)
+		return nil, fmt.Errorf("failed to resolve the team override policy: %w", err)
 	}
 
-	return r.teamSender(provider)
+	allowed := scope.Policy.Allows(models.OrganizationSettingGroupEmail)
+	var own *models.TeamEmailProvider
+	if allowed {
+		own, err = r.repo.GetByTeamID(ctx, teamID)
+		if err != nil && !errors.Is(err, repositories.ErrTeamEmailProviderNotFound) {
+			return nil, fmt.Errorf("failed to resolve the team email provider: %w", err)
+		}
+	}
+	// A team row is only read when it may apply, so it wins.
+	if own != nil {
+		return r.teamSender(own)
+	}
+	return r.ResolveForOrganization(ctx, scope.OrganizationID)
+}
+
+// ResolveForOrganization implements EmailSenderResolver. It fails like Resolve
+// rather than fall back when the organization's provider cannot be used.
+func (r *teamEmailSenderResolver) ResolveForOrganization(
+	ctx context.Context, organizationID string,
+) (*ResolvedEmailSender, error) {
+	row, err := organizationEmailRow(ctx, r.orgRepo, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	if row == nil {
+		return r.instanceSender(ctx)
+	}
+
+	label := "organization " + organizationID
+	secret, err := r.decryptSecret(row.SecretEncrypted)
+	if err != nil {
+		return nil, fmt.Errorf("failed to decrypt the email provider secret for %s: %w", label, err)
+	}
+	built, err := buildStoredProvider(row.ProviderType, row.Settings, secret, label, r.logger)
+	if err != nil {
+		return nil, err
+	}
+	return &ResolvedEmailSender{
+		Provider:       built,
+		FromAddress:    row.FromAddress,
+		FromName:       derefOrEmpty(row.FromName),
+		ReplyTo:        derefOrEmpty(row.ReplyTo),
+		Source:         EmailSenderSourceOrganization,
+		OrganizationID: organizationID,
+	}, nil
+}
+
+// errTeamOverridesNotConfigured is a wiring bug. Without the policy nobody knows
+// whether a team's provider applies, so the callers fail.
+var errTeamOverridesNotConfigured = errors.New("team override policy is not configured")
+
+// emailSettingSource names the tier in effect for a team's mail. The instance
+// always counts as present: without a row it discards the mail.
+func emailSettingSource(overrideAllowed, team, organization bool) models.SettingSource {
+	policy := models.TeamOverridePolicy{models.OrganizationSettingGroupEmail: overrideAllowed}
+	return models.ResolveSettingSource(policy, models.OrganizationSettingGroupEmail,
+		models.SettingTiers{Team: team, Organization: organization, Instance: true})
+}
+
+// organizationEmailRow reads the organization's provider, nil when it has none.
+func organizationEmailRow(
+	ctx context.Context, repo repositories.OrganizationEmailProviderRepository, organizationID string,
+) (*models.OrganizationEmailProvider, error) {
+	row, err := repo.Get(ctx, organizationID)
+	if errors.Is(err, repositories.ErrOrganizationEmailProviderNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the organization email provider: %w", err)
+	}
+	return row, nil
 }
 
 // instanceSender builds the instance sender from the instance row, read per
@@ -265,6 +355,8 @@ func (r *teamEmailSenderResolver) RecordSendOutcome(
 			return nil
 		}
 		return r.repo.RecordSendResult(ctx, sender.TeamID, sendErr, r.now().UTC())
+	case EmailSenderSourceOrganization:
+		return r.orgRepo.RecordSendResult(ctx, sender.OrganizationID, sendErr, r.now().UTC())
 	case EmailSenderSourceInstance:
 		return r.recordInstanceOutcome(ctx, sender, sendErr)
 	default:
@@ -313,8 +405,8 @@ func teamEmailLabel(teamID string) string {
 	return "team " + teamID
 }
 
-// buildStoredProvider builds a provider from a stored configuration (a team or
-// the instance row) through the shared factory, which keeps the four-way
+// buildStoredProvider builds a provider from a stored configuration (a team, an
+// organization or the instance row) through the shared factory, which keeps the four-way
 // provider switch in one place. label names the owner in error messages.
 //
 // NewEmailProvider answers an SMTP spec with no host or port with the no-op

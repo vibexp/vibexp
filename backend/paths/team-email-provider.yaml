@@ -29,10 +29,14 @@ api-v1-team-email-provider:
     description: |
       Returns the email configuration in force for the team.
 
-      This **always returns 200**, never 404. A team without its own provider is
-      inheriting the instance provider, which is a valid state the caller needs
-      described — it reports `configured: false`, `source: "instance"` and the
-      instance's `effective_from_address`.
+      This **always returns 200**, never 404. A team without its own provider
+      inherits the one of its organization, or else the instance's, which is a
+      valid state the caller needs described — it reports `configured: false`,
+      and `source` and `effective_from_address` say what sends instead.
+
+      While the organization does not let its teams override the email settings
+      (`team_override_allowed: false`), a team's own provider is not used. It is
+      still described, so that it can be removed.
 
       Readable by any team member: the response carries no credential, and
       `effective_from_address` is already in the From: header of every mail those
@@ -67,6 +71,9 @@ api-v1-team-email-provider:
       omit it to keep the stored credential; sending an empty string is rejected
       rather than treated as "clear", because a provider without a credential
       cannot send and silently disabling a team's mail is worse than an error.
+      The stored credential is kept only for the destination it was saved for: it
+      must be sent again when the provider type, the SMTP host, port or username,
+      or the Mailgun domain or base URL changes.
 
       A team-supplied `settings.smtp.host` or `settings.mailgun.base_url` that
       resolves into a reserved network range is rejected before anything is
@@ -93,7 +100,7 @@ api-v1-team-email-provider:
           Malformed JSON body (`BAD_REQUEST`), or an invalid configuration
           (`TEAM_EMAIL_PROVIDER_VALIDATION_FAILED` with `validation_errors`) —
           an unknown provider type, a missing or mismatched settings block, an
-          empty `secret`, a malformed address, or a destination that is not
+          empty `secret`, an omitted `secret` for a new destination, a malformed address, or a destination that is not
           allowed
         content:
           application/problem+json:
@@ -108,7 +115,8 @@ api-v1-team-email-provider:
       '403':
         description: >-
           Forbidden - configuring the team's email provider requires team
-          owner/admin (`FORBIDDEN`)
+          owner/admin (`FORBIDDEN`), or the organization does not let its teams
+          override the email settings (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -119,8 +127,9 @@ api-v1-team-email-provider:
   delete:
     summary: Remove the team's email provider
     description: |
-      Deletes the team's provider, so the team reverts to the instance provider.
-      A subsequent GET reports `source: "instance"`.
+      Deletes the team's provider, so the team reverts to the provider of its
+      organization, or else the instance's. This works whether or not the
+      organization lets its teams override the email settings.
 
       Deleting when the team has no provider of its own returns 409 rather than
       404: the endpoint exists and the team is addressable, it is simply not in a
@@ -131,7 +140,7 @@ api-v1-team-email-provider:
       - CookieAuth: []
     responses:
       '204':
-        description: Provider removed; the team now uses the instance provider
+        description: Provider removed; the team now uses the inherited provider
       '401':
         description: Unauthorized
         content:
@@ -220,7 +229,8 @@ api-v1-team-email-provider-test:
       '403':
         description: >-
           Forbidden - testing the team's email provider requires team
-          owner/admin (`FORBIDDEN`)
+          owner/admin (`FORBIDDEN`), or the organization does not let its teams
+          override the email settings (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -256,10 +266,14 @@ api-v1-settings-email-provider:
     description: |
       Returns the email configuration in force for the team.
 
-      This **always returns 200**, never 404. A team without its own provider is
-      inheriting the instance provider, which is a valid state the caller needs
-      described — it reports `configured: false`, `source: "instance"` and the
-      instance's `effective_from_address`.
+      This **always returns 200**, never 404. A team without its own provider
+      inherits the one of its organization, or else the instance's, which is a
+      valid state the caller needs described — it reports `configured: false`,
+      and `source` and `effective_from_address` say what sends instead.
+
+      While the organization does not let its teams override the email settings
+      (`team_override_allowed: false`), a team's own provider is not used. It is
+      still described, so that it can be removed.
 
       Readable by any team member: the response carries no credential, and
       `effective_from_address` is already in the From: header of every mail those
@@ -294,6 +308,9 @@ api-v1-settings-email-provider:
       omit it to keep the stored credential; sending an empty string is rejected
       rather than treated as "clear", because a provider without a credential
       cannot send and silently disabling a team's mail is worse than an error.
+      The stored credential is kept only for the destination it was saved for: it
+      must be sent again when the provider type, the SMTP host, port or username,
+      or the Mailgun domain or base URL changes.
 
       A team-supplied `settings.smtp.host` or `settings.mailgun.base_url` that
       resolves into a reserved network range is rejected before anything is
@@ -320,7 +337,7 @@ api-v1-settings-email-provider:
           Malformed JSON body (`BAD_REQUEST`), or an invalid configuration
           (`TEAM_EMAIL_PROVIDER_VALIDATION_FAILED` with `validation_errors`) —
           an unknown provider type, a missing or mismatched settings block, an
-          empty `secret`, a malformed address, or a destination that is not
+          empty `secret`, an omitted `secret` for a new destination, a malformed address, or a destination that is not
           allowed
         content:
           application/problem+json:
@@ -335,7 +352,8 @@ api-v1-settings-email-provider:
       '403':
         description: >-
           Forbidden - configuring the team's email provider requires team
-          owner/admin (`FORBIDDEN`)
+          owner/admin (`FORBIDDEN`), or the organization does not let its teams
+          override the email settings (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -346,8 +364,9 @@ api-v1-settings-email-provider:
   delete:
     summary: Remove the team's email provider
     description: |
-      Deletes the team's provider, so the team reverts to the instance provider.
-      A subsequent GET reports `source: "instance"`.
+      Deletes the team's provider, so the team reverts to the provider of its
+      organization, or else the instance's. This works whether or not the
+      organization lets its teams override the email settings.
 
       Deleting when the team has no provider of its own returns 409 rather than
       404: the endpoint exists and the team is addressable, it is simply not in a
@@ -358,7 +377,7 @@ api-v1-settings-email-provider:
       - CookieAuth: []
     responses:
       '204':
-        description: Provider removed; the team now uses the instance provider
+        description: Provider removed; the team now uses the inherited provider
       '401':
         description: Unauthorized
         content:
@@ -447,7 +466,8 @@ api-v1-settings-email-provider-test:
       '403':
         description: >-
           Forbidden - testing the team's email provider requires team
-          owner/admin (`FORBIDDEN`)
+          owner/admin (`FORBIDDEN`), or the organization does not let its teams
+          override the email settings (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:

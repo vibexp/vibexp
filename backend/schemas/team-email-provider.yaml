@@ -104,8 +104,8 @@ TeamEmailProviderSettings:
 UpsertTeamEmailProviderRequest:
   type: object
   description: >-
-    The team's email provider configuration. This is an upsert, so the same body
-    creates or replaces.
+    The email provider configuration of a team or an organization. This is an
+    upsert, so the same body creates or replaces.
   properties:
     provider_type:
       type: string
@@ -125,8 +125,11 @@ UpsertTeamEmailProviderRequest:
         Postmark server token, or SendGrid API key). Required when configuring a
         provider for the first time.
 
-        On a team that already has a provider, OMIT this field to keep the stored
-        credential — it is never returned, so a client cannot resend it. An
+        Where a provider is stored already, OMIT this field to keep the stored
+        credential — it is never returned, so a client cannot resend it. It is
+        kept only for the same destination: send it again when the provider type,
+        the SMTP host, port or username, or the Mailgun domain or base URL
+        changes. An
         explicitly empty string is rejected: a provider with no credential cannot
         send, so clearing it would silently disable the team's mail.
       example: "key-abc123"
@@ -153,8 +156,8 @@ UpsertTeamEmailProviderRequest:
 TeamEmailProviderResponse:
   type: object
   description: >-
-    The email configuration in force for a team — its own provider, or the
-    instance provider it inherits. This is never a 404: a team without its own
+    The email configuration in force for a team — its own provider, or the one it
+    inherits from its organization or the instance. This is never a 404: a team without its own
     provider is inheriting one, which is a state the caller needs described.
 
     No field here can carry the credential; `has_credential` reports only that
@@ -162,29 +165,31 @@ TeamEmailProviderResponse:
   properties:
     configured:
       type: boolean
-      description: Whether the team has its own provider configured.
+      description: >-
+        Whether the team has its own provider configured. It is not the one in
+        use while `team_override_allowed` is false.
       example: true
     source:
       type: string
       description: >-
-        Which provider will actually send: the team's own, or the instance
-        provider from the deployment configuration.
+        Which provider will actually send: the team's own, the one of its
+        organization, or the instance's.
       enum:
         - team
+        - organization
         - instance
       example: "team"
     effective_from_address:
       type: string
       description: >-
-        The address mail will actually be sent from — the team's when configured,
-        otherwise the instance's.
+        The address mail will actually be sent from: that of the provider
+        `source` names.
       example: "hello@acme.test"
     provider_type:
       type: string
       nullable: true
       description: >-
-        The team's provider type, or null when the team inherits the instance
-        provider.
+        The team's provider type, or null when the team has no provider.
       enum:
         - smtp
         - mailgun
@@ -201,7 +206,7 @@ TeamEmailProviderResponse:
     from_address:
       type: string
       description: >-
-        The team's configured from address. Absent when inheriting the instance
+        The team's configured from address. Absent when the team has no
         provider.
       example: "hello@acme.test"
     from_name:
@@ -241,12 +246,141 @@ TeamEmailProviderResponse:
       format: date-time
       nullable: true
       description: When the last delivery error occurred.
+    team_override_allowed:
+      type: boolean
+      description: >-
+        Whether the organization lets its teams have an email provider of their
+        own. When false, saving or testing one is refused with
+        `TEAM_OVERRIDE_NOT_ALLOWED`; removing one always works.
+      example: true
+    organization_defaults:
+      type: object
+      nullable: true
+      allOf:
+        - $ref: '../openapi.yaml#/components/schemas/EmailSenderIdentity'
+      description: >-
+        Who the organization's provider sends as. `null` means that the
+        organization has none; a failed read is an error, never `null`. The rest
+        of its configuration is for the organization's admins.
   required:
     - configured
     - source
     - effective_from_address
     - provider_type
     - has_credential
+    - team_override_allowed
+    - organization_defaults
+
+EmailSenderIdentity:
+  type: object
+  description: Who mail comes from, as its recipients see it.
+  properties:
+    from_address:
+      type: string
+      example: "hello@acme.test"
+    from_name:
+      type: string
+      nullable: true
+      example: "Acme"
+    reply_to:
+      type: string
+      nullable: true
+      example: "support@acme.test"
+  required:
+    - from_address
+    - from_name
+    - reply_to
+
+OrganizationEmailProviderResponse:
+  type: object
+  description: >-
+    The email provider of an organization. When it has none, `configured` is
+    false, the provider's fields are null and the instance's provider sends. The
+    credential is never returned; `has_credential` reports only that one is
+    stored.
+  properties:
+    configured:
+      type: boolean
+      description: Whether the organization has its own provider.
+      example: true
+    source:
+      type: string
+      description: Which provider sends the organization's mail.
+      enum:
+        - organization
+        - instance
+      x-enum-varnames:
+        - OrganizationEmailProviderSourceOrganization
+        - OrganizationEmailProviderSourceInstance
+      example: "organization"
+    effective_from_address:
+      type: string
+      description: >-
+        The address the organization's mail comes from. Empty when neither the
+        organization nor the instance has a provider; mail is then not sent.
+      example: "hello@acme.test"
+    provider_type:
+      type: string
+      nullable: true
+      description: One of `smtp`, `mailgun`, `postmark` and `sendgrid`.
+      example: "mailgun"
+    settings:
+      type: object
+      nullable: true
+      allOf:
+        - $ref: '../openapi.yaml#/components/schemas/TeamEmailProviderSettings'
+      description: Non-secret settings of the provider type; null for SendGrid, which has none.
+    has_credential:
+      type: boolean
+      example: true
+    from_address:
+      type: string
+      nullable: true
+      example: "hello@acme.test"
+    from_name:
+      type: string
+      nullable: true
+      example: "Acme"
+    reply_to:
+      type: string
+      nullable: true
+      example: "support@acme.test"
+    is_healthy:
+      type: boolean
+      nullable: true
+      description: Whether the last observed send succeeded; true before the first one.
+      example: true
+    last_success_at:
+      type: string
+      format: date-time
+      nullable: true
+    last_error:
+      type: string
+      nullable: true
+      description: The last delivery error, kept after recovery. Use `is_healthy` for the current state.
+    last_error_at:
+      type: string
+      format: date-time
+      nullable: true
+    updated_at:
+      type: string
+      format: date-time
+      nullable: true
+  required:
+    - configured
+    - source
+    - effective_from_address
+    - provider_type
+    - settings
+    - has_credential
+    - from_address
+    - from_name
+    - reply_to
+    - is_healthy
+    - last_success_at
+    - last_error
+    - last_error_at
+    - updated_at
 
 TeamEmailProviderTestDetails:
   type: object

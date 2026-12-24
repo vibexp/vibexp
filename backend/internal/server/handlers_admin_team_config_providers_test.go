@@ -338,7 +338,9 @@ func TestGetAdminTeamEmailProvider_EchoesStoredTLSMode(t *testing.T) {
 }
 
 func TestGetAdminTeamEmailProvider_InstanceSource(t *testing.T) {
-	body, code := serveAdminEmail(t, models.NewTeamEmailProviderEffectiveInstance("mail@vibexp.example"))
+	body, code := serveAdminEmail(t, &models.TeamEmailProviderEffective{
+		Source: "instance", EffectiveFromAddress: "mail@vibexp.example", TeamOverrideAllowed: true,
+	})
 
 	require.Equal(t, http.StatusOK, code)
 	assert.JSONEq(t, `{
@@ -398,24 +400,25 @@ func TestAdminEmailStatus(t *testing.T) {
 	older := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	newer := older.Add(time.Hour)
 	tests := []struct {
-		name       string
-		configured bool
-		success    *time.Time
-		failure    *time.Time
-		want       admingen.AdminTeamEmailProviderConfigStatus
+		name    string
+		source  string
+		success *time.Time
+		failure *time.Time
+		want    admingen.AdminTeamEmailProviderConfigStatus
 	}{
-		{"instance is unknown", false, &newer, nil, admingen.Unknown},
-		{"never used is unknown", true, nil, nil, admingen.Unknown},
-		{"only successes is healthy", true, &newer, nil, admingen.Healthy},
-		{"only failures is failing", true, nil, &newer, admingen.Failing},
-		{"failure after success is failing", true, &older, &newer, admingen.Failing},
-		{"same instant is failing", true, &older, &older, admingen.Failing},
-		{"success after failure is healthy", true, &newer, &older, admingen.Healthy},
+		{"instance is unknown", "instance", &newer, nil, admingen.Unknown},
+		{"a team row not in effect is unknown", "organization", &newer, nil, admingen.Unknown},
+		{"never used is unknown", "team", nil, nil, admingen.Unknown},
+		{"only successes is healthy", "team", &newer, nil, admingen.Healthy},
+		{"only failures is failing", "team", nil, &newer, admingen.Failing},
+		{"failure after success is failing", "team", &older, &newer, admingen.Failing},
+		{"same instant is failing", "team", &older, &older, admingen.Failing},
+		{"success after failure is healthy", "team", &newer, &older, admingen.Healthy},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			got := adminEmailStatus(&models.TeamEmailProviderEffective{
-				Configured: tc.configured, LastSuccessAt: tc.success, LastErrorAt: tc.failure,
+				Configured: true, Source: tc.source, LastSuccessAt: tc.success, LastErrorAt: tc.failure,
 			})
 			assert.Equal(t, tc.want, got)
 		})

@@ -342,9 +342,14 @@ var (
 
 	// ErrTeamEmailProviderNotFound is returned by TeamEmailProviderRepository
 	// reads and deletes when the team has no email provider row. For reads this
-	// is the ordinary case, not a fault: it means the team has not overridden the
-	// instance provider, and the caller falls back to it (epic #499 decision 2).
+	// is the ordinary case, not a fault: the team inherits its organization's
+	// provider, or else the instance's.
 	ErrTeamEmailProviderNotFound = errors.New("team email provider not found")
+
+	// ErrOrganizationEmailProviderNotFound is returned by
+	// OrganizationEmailProviderRepository when the organization has no provider
+	// of its own and uses the instance's.
+	ErrOrganizationEmailProviderNotFound = errors.New("organization email provider not found")
 
 	// ErrInstanceEmailProviderNotFound is returned by
 	// InstanceEmailProviderRepository.Get and Delete when no instance provider
@@ -2411,16 +2416,15 @@ type GitHubAppConfigRepository interface {
 // never encrypts or decrypts.
 type TeamEmailProviderRepository interface {
 	// GetByTeamID returns the team's provider, or ErrTeamEmailProviderNotFound
-	// when the team has none — which means "inherits the instance provider",
-	// not "broken".
+	// when the team has none — which means "inherits a provider", not "broken".
 	GetByTeamID(ctx context.Context, teamID string) (*models.TeamEmailProvider, error)
 	// Upsert creates or replaces the team's provider in one statement, keyed on
 	// team_id, bumping Version and refreshing ID/CreatedAt/UpdatedAt on the
 	// passed struct. Calling it twice for a team updates in place; it can never
 	// produce a second row.
 	Upsert(ctx context.Context, provider *models.TeamEmailProvider) error
-	// Delete removes the team's provider, reverting it to the instance
-	// provider. Returns ErrTeamEmailProviderNotFound when there was nothing to
+	// Delete removes the team's provider, reverting it to the inherited
+	// one. Returns ErrTeamEmailProviderNotFound when there was nothing to
 	// delete.
 	Delete(ctx context.Context, teamID string) error
 	// RecordSendResult stamps the outcome of one send attempt: last_success_at
@@ -2431,6 +2435,24 @@ type TeamEmailProviderRepository interface {
 	// timestamps (see models.TeamEmailProvider.IsHealthy), which keeps the last
 	// failure readable after recovery.
 	RecordSendResult(ctx context.Context, teamID string, sendErr error, at time.Time) error
+}
+
+// OrganizationEmailProviderRepository stores the outbound email provider of an
+// organization (#1758), at most one each. It stores the ciphertext it is given
+// and never encrypts or decrypts.
+type OrganizationEmailProviderRepository interface {
+	// Get returns the organization's provider, or
+	// ErrOrganizationEmailProviderNotFound when it uses the instance's.
+	Get(ctx context.Context, organizationID string) (*models.OrganizationEmailProvider, error)
+	// Upsert creates or replaces the provider and refreshes CreatedAt, UpdatedAt
+	// and Version on the passed struct. It keeps the delivery health.
+	Upsert(ctx context.Context, provider *models.OrganizationEmailProvider) error
+	// Delete removes the provider. ErrOrganizationEmailProviderNotFound means
+	// there was none.
+	Delete(ctx context.Context, organizationID string) error
+	// RecordSendResult stamps one send attempt, like
+	// TeamEmailProviderRepository.RecordSendResult. A missing row is no error.
+	RecordSendResult(ctx context.Context, organizationID string, sendErr error, at time.Time) error
 }
 
 // InstanceEmailProviderRepository defines the data access operations for the

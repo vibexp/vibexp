@@ -185,6 +185,65 @@ func (_c *MockEmailSenderResolver_Resolve_Call) RunAndReturn(run func(context.Co
 	return _c
 }
 
+// ResolveForOrganization provides a mock function with given fields: ctx, organizationID
+func (_m *MockEmailSenderResolver) ResolveForOrganization(ctx context.Context, organizationID string) (*services.ResolvedEmailSender, error) {
+	ret := _m.Called(ctx, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ResolveForOrganization")
+	}
+
+	var r0 *services.ResolvedEmailSender
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*services.ResolvedEmailSender, error)); ok {
+		return rf(ctx, organizationID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) *services.ResolvedEmailSender); ok {
+		r0 = rf(ctx, organizationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*services.ResolvedEmailSender)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, organizationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockEmailSenderResolver_ResolveForOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ResolveForOrganization'
+type MockEmailSenderResolver_ResolveForOrganization_Call struct {
+	*mock.Call
+}
+
+// ResolveForOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+func (_e *MockEmailSenderResolver_Expecter) ResolveForOrganization(ctx interface{}, organizationID interface{}) *MockEmailSenderResolver_ResolveForOrganization_Call {
+	return &MockEmailSenderResolver_ResolveForOrganization_Call{Call: _e.mock.On("ResolveForOrganization", ctx, organizationID)}
+}
+
+func (_c *MockEmailSenderResolver_ResolveForOrganization_Call) Run(run func(ctx context.Context, organizationID string)) *MockEmailSenderResolver_ResolveForOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockEmailSenderResolver_ResolveForOrganization_Call) Return(_a0 *services.ResolvedEmailSender, _a1 error) *MockEmailSenderResolver_ResolveForOrganization_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockEmailSenderResolver_ResolveForOrganization_Call) RunAndReturn(run func(context.Context, string) (*services.ResolvedEmailSender, error)) *MockEmailSenderResolver_ResolveForOrganization_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // NewMockEmailSenderResolver creates a new instance of MockEmailSenderResolver. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockEmailSenderResolver(t interface {

@@ -28,14 +28,23 @@ const (
 	EmailProviderTypeSendGrid = "sendgrid"
 )
 
+// Fields of an email provider configuration, as validation errors and audit
+// events name them.
+const (
+	emailFieldSecret       = "secret"
+	emailFieldProviderType = "provider_type"
+	emailFieldFromAddress  = "from_address"
+	emailFieldReplyTo      = "reply_to"
+)
+
 // testEmailSubject and testEmailBody are the fixed content of a test send. The
 // caller supplies no message content, so the endpoint cannot be used to send
 // arbitrary mail.
 const (
 	testEmailSubject  = "VibeXP test email"
-	testEmailBodyText = "This is a test email from VibeXP confirming your team's " +
+	testEmailBodyText = "This is a test email from VibeXP confirming that your " +
 		"email provider is configured correctly."
-	testEmailBodyHTML = "<p>This is a test email from VibeXP confirming your team's " +
+	testEmailBodyHTML = "<p>This is a test email from VibeXP confirming that your " +
 		"email provider is configured correctly.</p>"
 )
 
@@ -46,8 +55,11 @@ type TeamEmailProviderService struct {
 	// instanceRepo supplies the instance fallback identity reported by
 	// GetEffective for a team with no row of its own.
 	instanceRepo repositories.InstanceEmailProviderRepository
-	userRepo     repositories.UserRepository
-	enc          EncryptionServiceInterface
+	// orgRepo and overrides are the organization between the two (#1758).
+	orgRepo   repositories.OrganizationEmailProviderRepository
+	overrides TeamOverrideChecker
+	userRepo  repositories.UserRepository
+	enc       EncryptionServiceInterface
 	// guard bounds every destination built from team-supplied input (an SMTP host
 	// or a Mailgun base URL), so configuring a provider cannot be used to probe
 	// the deployment's internal network (#464).
@@ -67,6 +79,8 @@ var _ TeamEmailProviderServiceInterface = (*TeamEmailProviderService)(nil)
 type TeamEmailProviderServiceDeps struct {
 	Repo         repositories.TeamEmailProviderRepository
 	InstanceRepo repositories.InstanceEmailProviderRepository
+	OrgRepo      repositories.OrganizationEmailProviderRepository
+	Overrides    TeamOverrideChecker
 	UserRepo     repositories.UserRepository
 	Enc          EncryptionServiceInterface
 	Config       *config.Config
@@ -82,6 +96,8 @@ func NewTeamEmailProviderService(deps TeamEmailProviderServiceDeps) *TeamEmailPr
 	return &TeamEmailProviderService{
 		repo:                deps.Repo,
 		instanceRepo:        deps.InstanceRepo,
+		orgRepo:             deps.OrgRepo,
+		overrides:           deps.Overrides,
 		userRepo:            deps.UserRepo,
 		enc:                 deps.Enc,
 		guard:               ssrfGuardForConfig(deps.Config),
@@ -98,6 +114,19 @@ func (s *TeamEmailProviderService) authorizeMutation(ctx context.Context, userID
 		return fmt.Errorf("%w: authorization service is not configured", ErrPermissionDenied)
 	}
 	return s.authz.Can(ctx, userID, teamID, authz.TeamUpdate)
+}
+
+// authorizeOverride gates upsert and test, but not delete: a team may always
+// remove its own provider. It needs the caller's permission and, on top, an
+// organization that lets its teams override the email settings.
+func (s *TeamEmailProviderService) authorizeOverride(ctx context.Context, userID, teamID string) error {
+	if err := s.authorizeMutation(ctx, userID, teamID); err != nil {
+		return err
+	}
+	if s.overrides == nil {
+		return errTeamOverridesNotConfigured
+	}
+	return s.overrides.AuthorizeTeamWrite(ctx, teamID, models.OrganizationSettingGroupEmail)
 }
 
 // encrypt delegates to the shared, fail-closed EncryptionService, preserving the
@@ -132,48 +161,73 @@ func (s *TeamEmailProviderService) Get(
 }
 
 // GetEffective reports the configuration actually in force for a team: its own
-// provider when it has one, otherwise the instance fallback.
+// provider when it has one it may use, else its organization's, else the
+// instance's.
 //
-// It never reports "not found" — a team without a row is inheriting the instance
-// provider, which is a valid state the caller needs described, not an absence. It
-// also deliberately does NOT construct a provider: a stored row that cannot be
-// built must still be readable, or an admin could not see the configuration they
-// need to fix.
+// It never reports "not found" — a team without a row is inheriting a provider,
+// which is a valid state the caller needs described, not an absence. It also
+// deliberately does NOT construct a provider: a stored row that cannot be built
+// must still be readable, or an admin could not see the configuration they need
+// to fix. For the same reason a team row that is not in effect, because the
+// organization stopped allowing overrides, is still described; Source and
+// EffectiveFromAddress say what really sends.
 func (s *TeamEmailProviderService) GetEffective(
 	ctx context.Context, userID, teamID string,
 ) (*models.TeamEmailProviderEffective, error) {
 	provider, err := s.Get(ctx, userID, teamID)
-	if err != nil {
-		if errors.Is(err, repositories.ErrTeamEmailProviderNotFound) {
-			return s.effectiveInstance(ctx)
-		}
+	if err != nil && !errors.Is(err, repositories.ErrTeamEmailProviderNotFound) {
 		return nil, err
 	}
-
-	return models.NewTeamEmailProviderEffectiveTeam(provider, teamSettingsUnion(provider)), nil
-}
-
-// effectiveInstance describes a team inheriting the instance provider, with
-// the from-address read from the instance row at request time. An instance
-// with no row reports an empty from-address: its mail is discarded by the stub.
-func (s *TeamEmailProviderService) effectiveInstance(
-	ctx context.Context,
-) (*models.TeamEmailProviderEffective, error) {
-	row, err := s.instanceRepo.Get(ctx)
-	if err != nil && !errors.Is(err, repositories.ErrInstanceEmailProviderNotFound) {
-		return nil, fmt.Errorf("failed to read the instance email provider: %w", err)
+	scope, organization, err := s.inherited(ctx, teamID)
+	if err != nil {
+		return nil, err
 	}
-	return models.NewTeamEmailProviderEffectiveInstance(InstanceFromAddress(row)), nil
+	allowed := scope.Policy.Allows(models.OrganizationSettingGroupEmail)
+
+	effective := &models.TeamEmailProviderEffective{}
+	if provider != nil {
+		effective = models.NewTeamEmailProviderEffectiveTeam(provider, teamSettingsUnion(provider))
+	}
+	effective.TeamOverrideAllowed = allowed
+	if organization != nil {
+		effective.OrganizationDefaults = organization.Identity()
+	}
+
+	source := emailSettingSource(allowed, provider != nil, organization != nil)
+	effective.Source = string(source)
+	switch source {
+	case models.SettingSourceTeam:
+	case models.SettingSourceOrganization:
+		effective.EffectiveFromAddress = organization.FromAddress
+	default:
+		// An instance with no row reports an empty from-address: its mail is
+		// discarded by the stub.
+		row, err := s.instanceRepo.Get(ctx)
+		if err != nil && !errors.Is(err, repositories.ErrInstanceEmailProviderNotFound) {
+			return nil, fmt.Errorf("failed to read the instance email provider: %w", err)
+		}
+		effective.EffectiveFromAddress = InstanceFromAddress(row)
+	}
+	return effective, nil
 }
 
-// EffectiveFromProvider builds the effective view from a row the caller already
-// has, so a write can describe its own result without a second read (and without
-// a window where a concurrent change makes the response describe a state that was
-// never stored).
-func (s *TeamEmailProviderService) EffectiveFromProvider(
-	provider *models.TeamEmailProvider,
-) *models.TeamEmailProviderEffective {
-	return models.NewTeamEmailProviderEffectiveTeam(provider, teamSettingsUnion(provider))
+// inherited reads what the team's organization decides for it: the override
+// policy, and the organization's provider, nil when it has none.
+func (s *TeamEmailProviderService) inherited(
+	ctx context.Context, teamID string,
+) (scope *models.OrganizationTeamOverridePolicy, organization *models.OrganizationEmailProvider, err error) {
+	if s.overrides == nil {
+		return nil, nil, errTeamOverridesNotConfigured
+	}
+	scope, err = s.overrides.ForTeam(ctx, teamID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("resolve the team override policy: %w", err)
+	}
+	organization, err = organizationEmailRow(ctx, s.orgRepo, scope.OrganizationID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return scope, organization, nil
 }
 
 // teamSettingsUnion lifts the row's stored settings block into the per-type union
@@ -190,7 +244,7 @@ func teamSettingsUnion(provider *models.TeamEmailProvider) *models.TeamEmailProv
 }
 
 // settingsUnionFromStored is teamSettingsUnion for any stored configuration,
-// team or instance.
+// team, organization or instance.
 func settingsUnionFromStored(providerType string, settings json.RawMessage) *models.TeamEmailProviderSettings {
 	if len(settings) == 0 {
 		return nil
@@ -224,15 +278,16 @@ func settingsUnionFromStored(providerType string, settings json.RawMessage) *mod
 	return union
 }
 
-// Upsert validates, encrypts and stores the team's provider.
+// Upsert validates, encrypts and stores the team's provider, and returns the
+// configuration in force after it.
 //
 // Order matters: authorize, then validate, then SSRF-check, and only then touch
 // the repository — so a denied or malformed request never reaches storage and a
 // disallowed destination is rejected before anything is persisted.
 func (s *TeamEmailProviderService) Upsert(
 	ctx context.Context, userID, teamID string, req models.UpsertTeamEmailProviderRequest,
-) (*models.TeamEmailProvider, error) {
-	if err := s.authorizeMutation(ctx, userID, teamID); err != nil {
+) (*models.TeamEmailProviderEffective, error) {
+	if err := s.authorizeOverride(ctx, userID, teamID); err != nil {
 		return nil, err
 	}
 
@@ -240,17 +295,22 @@ func (s *TeamEmailProviderService) Upsert(
 	if err != nil && !errors.Is(err, repositories.ErrTeamEmailProviderNotFound) {
 		return nil, err
 	}
-	isCreate := existing == nil
-
-	if verr := validateUpsertRequest(req, isCreate); verr != nil {
+	if verr := validateUpsertRequest(req, existing == nil); verr != nil {
 		return nil, verr
+	}
+	storedSecret := ""
+	if existing != nil {
+		storedSecret = existing.SecretEncrypted
+		if verr := requireSecretForNewDestination(existing.ProviderType, existing.Settings, req); verr != nil {
+			return nil, verr
+		}
 	}
 
 	if guardErr := s.guardRequestDestinations(ctx, req); guardErr != nil {
 		return nil, guardErr
 	}
 
-	secretEncrypted, err := s.resolveSecret(req, existing)
+	secretEncrypted, err := s.resolveSecret(req, storedSecret)
 	if err != nil {
 		return nil, err
 	}
@@ -258,6 +318,19 @@ func (s *TeamEmailProviderService) Upsert(
 	settings, err := marshalProviderSettings(req)
 	if err != nil {
 		return nil, err
+	}
+
+	// Read before the write, so that a failed read cannot report a stored
+	// change as failed.
+	scope, organization, err := s.inherited(ctx, teamID)
+	if err != nil {
+		return nil, err
+	}
+	if !scope.Policy.Allows(models.OrganizationSettingGroupEmail) {
+		// The policy changed since the check above.
+		return nil, &TeamOverrideRefusedError{
+			Group: models.OrganizationSettingGroupEmail, OrganizationID: scope.OrganizationID,
+		}
 	}
 
 	provider := &models.TeamEmailProvider{
@@ -282,14 +355,20 @@ func (s *TeamEmailProviderService) Upsert(
 		change.Before = emailProviderAuditValues(existing)
 	}
 	if req.Secret != nil {
-		change.Withheld = []string{"secret"}
+		change.Withheld = []string{emailFieldSecret}
 	}
 	s.record(ctx, change)
 
-	return provider, nil
+	effective := models.NewTeamEmailProviderEffectiveTeam(provider, teamSettingsUnion(provider))
+	effective.TeamOverrideAllowed = true
+	if organization != nil {
+		effective.OrganizationDefaults = organization.Identity()
+	}
+	return effective, nil
 }
 
-// Delete removes the team's provider, reverting it to the instance provider.
+// Delete removes the team's provider, reverting it to the inherited one. It works
+// whether or not the organization lets teams override the email settings.
 func (s *TeamEmailProviderService) Delete(ctx context.Context, userID, teamID string) error {
 	if err := s.authorizeMutation(ctx, userID, teamID); err != nil {
 		return err
@@ -320,22 +399,29 @@ func (s *TeamEmailProviderService) Delete(ctx context.Context, userID, teamID st
 // provider: the type, the sender identity and the non-secret settings of its
 // type. The credential (SecretEncrypted) is never read here.
 func emailProviderAuditValues(provider *models.TeamEmailProvider) map[string]any {
+	return storedEmailAuditValues(provider.ProviderType, provider.Settings, models.EmailSenderIdentity{
+		FromAddress: provider.FromAddress, FromName: provider.FromName, ReplyTo: provider.ReplyTo,
+	})
+}
+
+// storedEmailAuditValues is emailProviderAuditValues for any stored
+// configuration, team or organization.
+func storedEmailAuditValues(
+	providerType string, settings json.RawMessage, sender models.EmailSenderIdentity,
+) map[string]any {
 	values := map[string]any{
-		"provider_type": provider.ProviderType,
-		"from_address":  provider.FromAddress,
-		"from_name":     optionalAuditString(provider.FromName),
-		"reply_to":      optionalAuditString(provider.ReplyTo),
+		emailFieldProviderType: providerType,
+		emailFieldFromAddress:  sender.FromAddress,
+		"from_name":            optionalAuditString(sender.FromName),
+		emailFieldReplyTo:      optionalAuditString(sender.ReplyTo),
 	}
-	union := settingsUnionFromStored(provider.ProviderType, provider.Settings)
+	union := settingsUnionFromStored(providerType, settings)
 	switch {
 	case union == nil:
 	case union.SMTP != nil:
 		values["host"], values["port"], values["username"] = union.SMTP.Host, union.SMTP.Port, union.SMTP.Username
 		// The effective mode, so spelling out the default is not a change.
-		values["tls_mode"] = implementations.SMTPTLSModeOpportunistic
-		if union.SMTP.TLSMode != "" {
-			values["tls_mode"] = union.SMTP.TLSMode
-		}
+		values["tls_mode"] = smtpTLSModeOrDefault(union.SMTP.TLSMode)
 	case union.Mailgun != nil:
 		values["domain"], values["base_url"] = union.Mailgun.Domain, union.Mailgun.BaseURL
 	case union.Postmark != nil:
@@ -354,7 +440,7 @@ func emailProviderAuditValues(provider *models.TeamEmailProvider) map[string]any
 func (s *TeamEmailProviderService) Test(
 	ctx context.Context, userID, teamID string, req models.TestTeamEmailProviderRequest,
 ) (*models.TeamEmailProviderTestResult, error) {
-	if err := s.authorizeMutation(ctx, userID, teamID); err != nil {
+	if err := s.authorizeOverride(ctx, userID, teamID); err != nil {
 		return nil, err
 	}
 
@@ -364,27 +450,30 @@ func (s *TeamEmailProviderService) Test(
 		return nil, verr
 	}
 
-	if err := s.guardRequestDestinations(ctx, req.UpsertTeamEmailProviderRequest); err != nil {
+	return s.sendTest(ctx, userID, "team email provider test",
+		req.UpsertTeamEmailProviderRequest, derefOrEmpty(req.Secret))
+}
+
+// sendTest sends the test message with the validated configuration in req and
+// secret to the acting user's own address. what prefixes error messages.
+func (s *TeamEmailProviderService) sendTest(
+	ctx context.Context, userID, what string, req models.UpsertTeamEmailProviderRequest, secret string,
+) (*models.TeamEmailProviderTestResult, error) {
+	if err := s.guardRequestDestinations(ctx, req); err != nil {
 		return nil, err
 	}
 
-	recipient, err := actingUserEmail(ctx, s.userRepo, userID, "team email provider test")
+	recipient, err := actingUserEmail(ctx, s.userRepo, userID, what)
 	if err != nil {
 		return nil, err
 	}
 
-	secret := ""
-	if req.Secret != nil {
-		secret = *req.Secret
-	}
-
-	provider, err := implementations.NewEmailProvider(
-		providerSpecFromRequest(req.UpsertTeamEmailProviderRequest, secret), s.logger)
+	provider, err := implementations.NewEmailProvider(providerSpecFromRequest(req, secret), s.logger)
 	if err != nil {
 		return testConfigInvalid(recipient, err), nil
 	}
 
-	return sendTestMessage(ctx, provider, testSenderFromRequest(req.UpsertTeamEmailProviderRequest), recipient), nil
+	return sendTestMessage(ctx, provider, testSenderFromRequest(req), recipient), nil
 }
 
 // testConfigInvalid is the test result for a configuration that could not
@@ -473,11 +562,11 @@ func actingUserEmail(
 }
 
 // resolveSecret decides what ciphertext to store: a supplied secret is
-// encrypted, an omitted one keeps the stored value. Validation has already
-// rejected the empty string and an omitted secret on create, so an absent secret
-// here always means "keep".
+// encrypted, an omitted one keeps stored, the ciphertext in place. Validation has
+// already rejected the empty string, and an omitted secret on create or for a new
+// destination, so an absent secret here always means "keep".
 func (s *TeamEmailProviderService) resolveSecret(
-	req models.UpsertTeamEmailProviderRequest, existing *models.TeamEmailProvider,
+	req models.UpsertTeamEmailProviderRequest, stored string,
 ) (string, error) {
 	if req.Secret != nil {
 		encrypted, err := s.encrypt(*req.Secret)
@@ -486,7 +575,30 @@ func (s *TeamEmailProviderService) resolveSecret(
 		}
 		return encrypted, nil
 	}
-	return existing.SecretEncrypted, nil
+	return stored, nil
+}
+
+// smtpTLSModeOrDefault is the mode an SMTP provider sends with.
+func smtpTLSModeOrDefault(mode string) string {
+	if mode == "" {
+		return implementations.SMTPTLSModeOpportunistic
+	}
+	return mode
+}
+
+// requireSecretForNewDestination rejects a save that would keep the stored
+// credential for another destination than it was saved for: that would hand a
+// write-only secret to whoever can edit the settings.
+func requireSecretForNewDestination(
+	providerType string, settings json.RawMessage, req models.UpsertTeamEmailProviderRequest,
+) error {
+	if req.Secret != nil || sameEmailDestination(providerType, settings, req) {
+		return nil
+	}
+	return &TeamEmailProviderValidationError{Fields: []FieldError{{
+		Field:   emailFieldSecret,
+		Message: "must be sent again when the provider type, the server or the account changes",
+	}}}
 }
 
 // guardRequestDestinations rejects a team-supplied destination in a reserved
@@ -621,7 +733,7 @@ func validateUpsertRequest(req models.UpsertTeamEmailProviderRequest, isCreate b
 	validator, supported := emailProviderValidators[providerType]
 	if !supported {
 		fields = append(fields, FieldError{
-			Field: "provider_type",
+			Field: emailFieldProviderType,
 			Message: fmt.Sprintf("must be one of %s, %s, %s, %s",
 				EmailProviderTypeSMTP, EmailProviderTypeMailgun,
 				EmailProviderTypePostmark, EmailProviderTypeSendGrid),
@@ -644,19 +756,22 @@ func validateUpsertRequest(req models.UpsertTeamEmailProviderRequest, isCreate b
 // fieldMsgRequired is the field-validation message for a missing required value.
 const fieldMsgRequired = "is required"
 
+// fieldMsgValidEmail is the field-validation message for a malformed address.
+const fieldMsgValidEmail = "must be a valid email address"
+
 func validateSenderIdentity(req models.UpsertTeamEmailProviderRequest) []FieldError {
 	var fields []FieldError
 
 	from := strings.TrimSpace(req.FromAddress)
 	if from == "" {
-		fields = append(fields, FieldError{Field: "from_address", Message: fieldMsgRequired})
+		fields = append(fields, FieldError{Field: emailFieldFromAddress, Message: fieldMsgRequired})
 	} else if _, err := mail.ParseAddress(from); err != nil {
-		fields = append(fields, FieldError{Field: "from_address", Message: "must be a valid email address"})
+		fields = append(fields, FieldError{Field: emailFieldFromAddress, Message: fieldMsgValidEmail})
 	}
 
 	if replyTo := optionalValue(req.ReplyTo); replyTo != "" {
 		if _, err := mail.ParseAddress(replyTo); err != nil {
-			fields = append(fields, FieldError{Field: "reply_to", Message: "must be a valid email address"})
+			fields = append(fields, FieldError{Field: emailFieldReplyTo, Message: fieldMsgValidEmail})
 		}
 	}
 
@@ -666,13 +781,13 @@ func validateSenderIdentity(req models.UpsertTeamEmailProviderRequest) []FieldEr
 func validateSecret(req models.UpsertTeamEmailProviderRequest, isCreate bool) []FieldError {
 	switch {
 	case req.Secret == nil && isCreate:
-		return []FieldError{{Field: "secret", Message: fieldMsgRequired}}
+		return []FieldError{{Field: emailFieldSecret, Message: fieldMsgRequired}}
 	case req.Secret != nil && strings.TrimSpace(*req.Secret) == "":
 		// Explicitly not treated as "clear the secret": a provider with no
 		// credential cannot send, and silently disabling a team's mail is worse
 		// than rejecting the request.
 		return []FieldError{{
-			Field:   "secret",
+			Field:   emailFieldSecret,
 			Message: "cannot be empty; omit the field to keep the stored secret",
 		}}
 	default:

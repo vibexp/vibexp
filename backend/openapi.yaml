@@ -389,6 +389,10 @@ components:
       $ref: "./schemas/team-email-provider.yaml#/TeamEmailProviderTestDetails"
     TeamEmailProviderTestResponse:
       $ref: "./schemas/team-email-provider.yaml#/TeamEmailProviderTestResponse"
+    EmailSenderIdentity:
+      $ref: "./schemas/team-email-provider.yaml#/EmailSenderIdentity"
+    OrganizationEmailProviderResponse:
+      $ref: "./schemas/team-email-provider.yaml#/OrganizationEmailProviderResponse"
 
     # Import support schemas
     SupportRequest:
@@ -1658,6 +1662,10 @@ paths:
     $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers-validate"
   /api/v1/organizations/{organization_id}/settings/model-providers/models:
     $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers-models"
+  /api/v1/organizations/{organization_id}/settings/email-provider:
+    $ref: "./paths/organization-email-provider.yaml#/api-v1-organizations-organization_id-settings-email-provider"
+  /api/v1/organizations/{organization_id}/settings/email-provider/test:
+    $ref: "./paths/organization-email-provider.yaml#/api-v1-organizations-organization_id-settings-email-provider-test"
   /api/v1/organizations/{organization_id}/settings/statuses:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-statuses"
   /api/v1/organizations/{organization_id}/settings/statuses/{id}:

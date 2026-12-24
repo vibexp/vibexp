@@ -1,0 +1,244 @@
+# Email provider of an organization (#1758, epic #1727). It belongs to the
+# Organizations domain and reuses the request schema of the teams' provider.
+
+api-v1-organizations-organization_id-settings-email-provider:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  get:
+    summary: Get the organization's email provider
+    description: |
+      Returns the email provider the organization owns. Requires
+      `org.settings.update`: owners and admins of the organization. The credential
+      is never returned.
+
+      An organization without a provider is not an error: `configured` is false
+      and the instance's provider sends.
+
+      The organization's own mail, such as its invitations, goes through this
+      provider. Its teams inherit it: a team without a provider of its own, or
+      whose organization does not let teams override the email settings, sends
+      through it too.
+    operationId: getOrganizationEmailProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    responses:
+      '200':
+        description: The organization's email provider
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationEmailProviderResponse'
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  put:
+    summary: Configure the organization's email provider
+    description: |
+      Creates or replaces the organization's email provider. Requires
+      `org.settings.update`. The credential is encrypted at rest.
+
+      `secret` is required the first time. Omit it later to keep the stored one,
+      which works only for the same destination: it must be sent again when the
+      provider type, the SMTP host, port or username, or the Mailgun domain or base
+      URL changes. An empty string is rejected.
+    operationId: upsertOrganizationEmailProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/UpsertTeamEmailProviderRequest'
+    responses:
+      '200':
+        description: The stored configuration
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationEmailProviderResponse'
+      '400':
+        description: Invalid organization id, malformed JSON body or email address (`BAD_REQUEST`), or an invalid configuration (`ORGANIZATION_EMAIL_PROVIDER_VALIDATION_FAILED` with `validation_errors`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  delete:
+    summary: Remove the organization's email provider
+    description: |
+      Removes the provider, so the instance's applies to the organization and to
+      the teams that inherited it. Requires `org.settings.update`. It is a no-op
+      when there is none.
+    operationId: deleteOrganizationEmailProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    responses:
+      '204':
+        description: The organization has no email provider of its own any more
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-email-provider-test:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  post:
+    summary: Send a test email with a candidate configuration
+    description: |
+      Sends a test message with the configuration in the request body, which is not
+      stored. Requires `org.settings.update`. The recipient is always the acting
+      user's own account email.
+
+      Without `secret` the stored one is used, under the same rule as for a save:
+      never for another destination than it was stored for.
+
+      A failed send is reported with `is_valid: false` and a fixed
+      `details.error_details` category, not as an HTTP error.
+    operationId: testOrganizationEmailProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/UpsertTeamEmailProviderRequest'
+    responses:
+      '200':
+        description: Test outcome (successful or not)
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/TeamEmailProviderTestResponse'
+      '400':
+        description: Invalid organization id, malformed JSON body or email address (`BAD_REQUEST`), or an invalid configuration (`ORGANIZATION_EMAIL_PROVIDER_VALIDATION_FAILED` with `validation_errors`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

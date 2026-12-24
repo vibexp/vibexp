@@ -232,10 +232,10 @@ mcp:
 # by `make backend-run-dev`; inbox at http://localhost:8025).
 #
 # This is the INSTANCE provider, and since epic #499 it is also the FALLBACK for
-# every team that has not configured its own. A team that brings its own
-# provider (Settings -> Email Provider) sends its invitations, notifications and
-# digests through that instead, from its own address; only support mail always
-# uses the instance provider. Team credentials are encrypted with
+# every organization and team that has not configured its own. Those send their
+# invitations, notifications and digests through their own provider instead, from
+# their own address; support and account mail always uses the instance provider.
+# Their credentials are encrypted with
 # security.encryption_key. See https://docs.vibexp.io/user-guide/integrations/email-provider/
 email:
   provider: "smtp"

@@ -71,6 +71,10 @@ func (s *Server) writeTeamEmailProviderAPIError(
 	if writeIfPermissionDeniedWithMessage(w, r, err, teamEmailProviderPermissionMessage) {
 		return
 	}
+	if apiErr, refused := teamOverrideRefusedError(err); refused {
+		errors.WriteJSONError(w, r, apiErr)
+		return
+	}
 	if writeTeamEmailProviderError(w, r, err) {
 		return
 	}
@@ -96,8 +100,8 @@ func teamEmailProviderRequestContext(r *http.Request) (userID, teamID string) {
 
 // handleGetTeamEmailProvider reports the configuration in force for the team.
 //
-// This ALWAYS returns 200. A team with no provider of its own is inheriting the
-// instance provider — a valid state the caller needs described, not a missing
+// This ALWAYS returns 200. A team with no provider of its own is inheriting one
+// — a valid state the caller needs described, not a missing
 // resource. Returning 404 would make the fallback invisible to the UI.
 func (s *Server) handleGetTeamEmailProvider(w http.ResponseWriter, r *http.Request) {
 	userID, teamID := teamEmailProviderRequestContext(r)
@@ -122,22 +126,18 @@ func (s *Server) handleUpsertTeamEmailProvider(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	provider, err := s.container.TeamEmailProviderService().Upsert(r.Context(), userID, teamID, req)
+	effective, err := s.container.TeamEmailProviderService().Upsert(r.Context(), userID, teamID, req)
 	if err != nil {
 		s.writeTeamEmailProviderAPIError(w, r, "handleUpsertTeamEmailProvider", userID, teamID, err,
 			errors.NewTeamEmailProviderUpdateFailedError("Unable to save the email provider configuration."))
 		return
 	}
 
-	// Built from the row Upsert just returned, not re-read: GET and PUT share the
-	// same constructor, so a second round trip would buy nothing and would open a
-	// window where a concurrent delete makes this response describe a state that
-	// was never stored.
-	writeOK(w, s.container.TeamEmailProviderService().EffectiveFromProvider(provider), s.logger)
+	writeOK(w, effective, s.logger)
 }
 
 // handleDeleteTeamEmailProvider removes the team's provider, reverting it to the
-// instance provider.
+// inherited one.
 func (s *Server) handleDeleteTeamEmailProvider(w http.ResponseWriter, r *http.Request) {
 	userID, teamID := teamEmailProviderRequestContext(r)
 

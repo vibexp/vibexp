@@ -27,6 +27,8 @@ func newTestTeamEmailProviderService(
 	require.NoError(t, err)
 	return NewTeamEmailProviderService(TeamEmailProviderServiceDeps{
 		Repo:         repo,
+		OrgRepo:      organizationWithoutEmailProvider(t),
+		Overrides:    stubOverrides(true),
 		InstanceRepo: repomocks.NewMockInstanceEmailProviderRepository(t),
 		UserRepo:     userRepo,
 		Enc:          enc,
@@ -177,6 +179,7 @@ func TestTeamEmailProvider_Upsert_OmittedSecretKeepsStored(t *testing.T) {
 	existing := &models.TeamEmailProvider{
 		TeamID:          testProviderTeamID,
 		ProviderType:    EmailProviderTypeSMTP,
+		Settings:        json.RawMessage(`{"host":"localhost","port":"587","username":"mailer@example.com"}`),
 		SecretEncrypted: "existing-ciphertext",
 		FromAddress:     "old@example.com",
 	}
@@ -558,6 +561,8 @@ func TestTeamEmailProvider_Test_DoesNotRequireEncryption(t *testing.T) {
 
 	svc := NewTeamEmailProviderService(TeamEmailProviderServiceDeps{
 		Repo:         repomocks.NewMockTeamEmailProviderRepository(t),
+		OrgRepo:      organizationWithoutEmailProvider(t),
+		Overrides:    stubOverrides(true),
 		InstanceRepo: repomocks.NewMockInstanceEmailProviderRepository(t),
 		UserRepo:     userRepo,
 		Enc:          nil,
@@ -669,6 +674,8 @@ func TestTeamEmailProvider_Upsert_NilEncryptionFailsClosed(t *testing.T) {
 
 	svc := NewTeamEmailProviderService(TeamEmailProviderServiceDeps{
 		Repo:         repo,
+		OrgRepo:      organizationWithoutEmailProvider(t),
+		Overrides:    stubOverrides(true),
 		InstanceRepo: repomocks.NewMockInstanceEmailProviderRepository(t),
 		UserRepo:     repomocks.NewMockUserRepository(t),
 		Enc:          nil,
@@ -701,6 +708,8 @@ func TestTeamEmailProvider_GetEffective_InstanceFallback(t *testing.T) {
 
 	svc := NewTeamEmailProviderService(TeamEmailProviderServiceDeps{
 		Repo:         repo,
+		OrgRepo:      organizationWithoutEmailProvider(t),
+		Overrides:    stubOverrides(true),
 		InstanceRepo: instanceRepo,
 		UserRepo:     repomocks.NewMockUserRepository(t),
 		Enc:          enc,
@@ -731,6 +740,8 @@ func TestTeamEmailProvider_GetEffective_InstanceRowStates(t *testing.T) {
 
 		svc := NewTeamEmailProviderService(TeamEmailProviderServiceDeps{
 			Repo:         repo,
+			OrgRepo:      organizationWithoutEmailProvider(t),
+			Overrides:    stubOverrides(true),
 			InstanceRepo: instanceRepo,
 			UserRepo:     repomocks.NewMockUserRepository(t),
 			Enc:          nil,
@@ -754,6 +765,8 @@ func TestTeamEmailProvider_GetEffective_InstanceRowStates(t *testing.T) {
 
 		svc := NewTeamEmailProviderService(TeamEmailProviderServiceDeps{
 			Repo:         repo,
+			OrgRepo:      organizationWithoutEmailProvider(t),
+			Overrides:    stubOverrides(true),
 			InstanceRepo: instanceRepo,
 			UserRepo:     repomocks.NewMockUserRepository(t),
 			Enc:          nil,
@@ -840,33 +853,7 @@ func TestTeamEmailProvider_GetEffective_NeverSerializesTheSecret(t *testing.T) {
 	assert.Contains(t, string(encoded), `"has_credential":true`)
 }
 
-// --- EffectiveFromProvider / settings union -----------------------------------
-
-// A write describes its own result from the row it just stored, without a second
-// read.
-func TestTeamEmailProvider_EffectiveFromProvider(t *testing.T) {
-	svc := newTestTeamEmailProviderService(t,
-		repomocks.NewMockTeamEmailProviderRepository(t),
-		repomocks.NewMockUserRepository(t), permissiveProviderAuthz{})
-
-	fromName := "Acme"
-	effective := svc.EffectiveFromProvider(&models.TeamEmailProvider{
-		TeamID:          testProviderTeamID,
-		ProviderType:    EmailProviderTypeMailgun,
-		Settings:        json.RawMessage(`{"domain":"mg.acme.test"}`),
-		SecretEncrypted: "ciphertext",
-		FromAddress:     "hello@acme.test",
-		FromName:        &fromName,
-	})
-
-	assert.True(t, effective.Configured)
-	assert.Equal(t, "team", effective.Source)
-	assert.Equal(t, "hello@acme.test", effective.EffectiveFromAddress)
-	assert.True(t, effective.HasCredential)
-	require.NotNil(t, effective.Settings)
-	require.NotNil(t, effective.Settings.Mailgun)
-	assert.Equal(t, "mg.acme.test", effective.Settings.Mailgun.Domain)
-}
+// --- Settings union -----------------------------------------------------------
 
 // The stored blob holds only the inner block, so the union must be rebuilt per
 // provider type — the shape the API documents and that round-trips into a PUT.

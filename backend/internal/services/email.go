@@ -137,21 +137,26 @@ func (es *EmailService) SendSupportRequest(
 	return nil
 }
 
-// sendEmail delivers one message on behalf of teamID.
-//
-// teamID selects the sender: a team that has configured its own provider sends
-// through it and as itself, and any other value (including empty) falls back to
-// the instance provider. Mail that is not attributable to a team — support
-// requests — passes an empty teamID deliberately.
-//
-// A failure is never retried through the instance provider (epic #499 decision
-// 7): silently re-sending a team's mail from the operator's address is worse than
-// a visible failure.
+// sendEmail delivers one message on behalf of teamID, which selects the sender;
+// see EmailSenderResolver.Resolve. Mail that is not attributable to a team —
+// support requests — passes an empty teamID deliberately and comes from the
+// instance.
 func (es *EmailService) sendEmail(ctx context.Context, teamID, to, subject, htmlBody, textBody string) error {
 	sender, err := es.resolver.Resolve(ctx, teamID)
 	if err != nil {
 		return fmt.Errorf("failed to resolve the email sender: %w", err)
 	}
+	return es.sendAs(ctx, sender, to, subject, htmlBody, textBody)
+}
+
+// sendAs delivers one message as sender.
+//
+// A failure is never retried through another provider (epic #499 decision 7):
+// silently re-sending a team's mail from the operator's address is worse than a
+// visible failure.
+func (es *EmailService) sendAs(
+	ctx context.Context, sender *ResolvedEmailSender, to, subject, htmlBody, textBody string,
+) error {
 
 	// A BARE from-address only, deliberately. gomail validates this field with
 	// a plain email regex and silently substitutes "" for anything else, so an
@@ -172,7 +177,7 @@ func (es *EmailService) sendEmail(ctx context.Context, teamID, to, subject, html
 	// recorded failures could never be shown as recovered. A bookkeeping failure
 	// must not mask the send result, so it is logged rather than returned.
 	if recordErr := es.resolver.RecordSendOutcome(ctx, sender, sendErr); recordErr != nil {
-		slog.With("team_id", sender.TeamID, "error", recordErr).
+		slog.With("team_id", sender.TeamID, "organization_id", sender.OrganizationID, "error", recordErr).
 			Warn("Failed to record the email delivery outcome")
 	}
 
@@ -195,6 +200,7 @@ func (es *EmailService) logEmailSent(to, subject, htmlBody, textBody string, sen
 		// logs can tell a team send from an instance send.
 		"email_sender_source", sender.Source,
 		"team_id", sender.TeamID,
+		"organization_id", sender.OrganizationID,
 		"text_body", textBody != "",
 		"html_body", htmlBody != "",
 		"multipart", textBody != "" && htmlBody != "",
@@ -297,7 +303,8 @@ func (es *EmailService) sendSupportAcknowledgement(
 }
 
 // SendNotificationEmail sends a transactional notification email on behalf of
-// teamID. An empty teamID resolves to the instance sender.
+// teamID, which gets its organization's sender when it has none of its own. An
+// empty teamID resolves to the instance sender.
 func (es *EmailService) SendNotificationEmail(ctx context.Context, teamID, to, subject, htmlBody string) error {
 	return es.sendEmail(ctx, teamID, to, subject, htmlBody, "")
 }
@@ -374,7 +381,15 @@ func (es *EmailService) SendOrganizationInvitation(
 		ExpiryDate:       invitation.ExpiresAt.Format("January 2, 2006"),
 	}
 	subject := fmt.Sprintf("You have been invited to join %s on %s", organizationName, layout.Brand.DisplayName)
-	return es.sendAccountEmail(ctx, "templates/email/organization-invitation", invitation.InviteeEmail, subject, data)
+	htmlBody, textBody, err := es.renderEmail("templates/email/organization-invitation", data)
+	if err != nil {
+		return err
+	}
+	sender, err := es.resolver.ResolveForOrganization(ctx, invitation.OrganizationID)
+	if err != nil {
+		return fmt.Errorf("failed to resolve the email sender: %w", err)
+	}
+	return es.sendAs(ctx, sender, invitation.InviteeEmail, subject, htmlBody, textBody)
 }
 
 // renderTemplateFromFS renders an HTML template from the embedded filesystem
@@ -666,15 +681,24 @@ type PasswordChangedNotice struct {
 func (es *EmailService) sendAccountEmail(
 	ctx context.Context, templateBase, to, subject string, data interface{},
 ) error {
-	htmlBody, err := es.renderTemplateFromFS(emailBaseTemplate, templateBase+".html", data)
+	htmlBody, textBody, err := es.renderEmail(templateBase, data)
 	if err != nil {
-		return fmt.Errorf("failed to render HTML template: %w", err)
-	}
-	textBody, err := es.renderTextTemplateFromFS(templateBase+".txt", data)
-	if err != nil {
-		return fmt.Errorf("failed to render text template: %w", err)
+		return err
 	}
 	return es.sendEmail(ctx, "", to, subject, htmlBody, textBody)
+}
+
+// renderEmail renders templateBase+".html" and ".txt".
+func (es *EmailService) renderEmail(templateBase string, data any) (htmlBody, textBody string, err error) {
+	htmlBody, err = es.renderTemplateFromFS(emailBaseTemplate, templateBase+".html", data)
+	if err != nil {
+		return "", "", fmt.Errorf("failed to render HTML template: %w", err)
+	}
+	textBody, err = es.renderTextTemplateFromFS(templateBase+".txt", data)
+	if err != nil {
+		return "", "", fmt.Errorf("failed to render text template: %w", err)
+	}
+	return htmlBody, textBody, nil
 }
 
 // durationInWords writes a link's lifetime the way a person would: "1 hour",

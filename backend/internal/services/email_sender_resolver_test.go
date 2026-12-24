@@ -31,7 +31,20 @@ func newTestResolver(
 		// would fail on the unexpected call.
 		instanceRepo = repomocks.NewMockInstanceEmailProviderRepository(t)
 	}
-	return NewEmailSenderResolver(repo, instanceRepo, enc, slog.New(slog.DiscardHandler))
+	return NewEmailSenderResolver(EmailSenderResolverDeps{
+		Teams: repo, Organizations: organizationWithoutEmailProvider(t), Instance: instanceRepo,
+		Overrides: stubOverrides(true), Enc: enc, Logger: slog.New(slog.DiscardHandler),
+	})
+}
+
+// organizationWithoutEmailProvider is the repository of an organization that
+// uses the instance's provider.
+func organizationWithoutEmailProvider(t *testing.T) *repomocks.MockOrganizationEmailProviderRepository {
+	t.Helper()
+	repo := repomocks.NewMockOrganizationEmailProviderRepository(t)
+	repo.EXPECT().Get(mock.Anything, testProviderOrgID).
+		Return(nil, repositories.ErrOrganizationEmailProviderNotFound).Maybe()
+	return repo
 }
 
 // storedTeamProvider builds a row whose secret is encrypted with the test key, as
@@ -380,8 +393,9 @@ func TestResolve_UnconfiguredInstanceUsesTheStubAndWarnsRateLimited(t *testing.T
 	instanceRepo.On("Get", mock.Anything).Return(nil, repositories.ErrInstanceEmailProviderNotFound)
 
 	logger, recorder := logtest.New()
-	resolver := NewEmailSenderResolver(
-		repomocks.NewMockTeamEmailProviderRepository(t), instanceRepo, nil, logger).(*teamEmailSenderResolver)
+	resolver := NewEmailSenderResolver(EmailSenderResolverDeps{
+		Instance: instanceRepo, Logger: logger,
+	}).(*teamEmailSenderResolver)
 	clock := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
 	resolver.now = func() time.Time { return clock }
 
