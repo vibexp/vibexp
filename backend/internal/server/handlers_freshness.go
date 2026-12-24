@@ -1,15 +1,11 @@
 package server
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -371,83 +367,45 @@ var (
 	freshnessSettingsBodyFields = []string{"interval_seconds", "reversibility_enabled"}
 )
 
-// freshnessBodyProblem reports why a complete-replacement body is unacceptable:
-// unknown fields first, then missing ones. Pure, so it is directly testable.
-func freshnessBodyProblem(fields map[string]json.RawMessage, required []string) string {
-	unknown := make([]string, 0)
-	for name := range fields {
-		if !slices.Contains(required, name) {
-			unknown = append(unknown, name)
-		}
-	}
-	if len(unknown) > 0 {
-		slices.Sort(unknown)
-		return "unknown field(s): " + strings.Join(unknown, ", ")
-	}
+// The rule fields for which null is accepted. project_id is nullable in the
+// spec: every project of the team. mediums is not, but null has always bound to
+// the empty list, which means any medium, so rejecting it would break clients
+// that send null for an empty list.
+const (
+	freshnessFieldProjectID = "project_id"
+	freshnessFieldMediums   = "mediums"
+)
 
-	missing := make([]string, 0)
-	for _, name := range required {
-		if _, ok := fields[name]; !ok {
-			missing = append(missing, name)
-		}
+// The bodies built from the field lists above.
+var (
+	freshnessRuleBody = completeBody{
+		required: freshnessRuleBodyFields,
+		nullable: []string{freshnessFieldProjectID, freshnessFieldMediums},
 	}
-	if len(missing) > 0 {
-		return "missing required field(s): " + strings.Join(missing, ", ")
-	}
-	return ""
-}
+	freshnessSettingsBody = completeBody{required: freshnessSettingsBodyFields}
+)
 
 // requireCompleteFreshnessBody rejects a PUT body that omits a required field
-// or carries an unknown one.
-//
-// The spec declares `additionalProperties: false` and marks every field
-// required, but oapi-codegen enforces NEITHER — a mistyped key would silently
-// zero-value that dimension of a complete replacement, turning a typo into a
-// policy change. This middleware is what actually enforces the contract, and
-// only for PUT: POST /rules is a create with documented optional fields.
+// or carries an unknown one (requireCompleteBody). Only for PUT: POST /rules is
+// a create with documented optional fields.
 func (s *Server) requireCompleteFreshnessBody(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		required, ok := freshnessRequiredBodyFields(r)
-		if !ok {
-			next.ServeHTTP(w, r)
-			return
-		}
-
-		raw, err := io.ReadAll(r.Body)
-		if err != nil {
-			apierrors.WriteJSONError(w, r, apierrors.NewBadRequestError(freshnessMsgBodyRequired))
-			return
-		}
-		// Restore the body for the generated binder, which reads it again.
-		r.Body = io.NopCloser(bytes.NewReader(raw))
-
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(raw, &fields); err != nil {
-			// Malformed JSON is the binder's error to report, with its wording.
-			next.ServeHTTP(w, r)
-			return
-		}
-		if problem := freshnessBodyProblem(fields, required); problem != "" {
-			apierrors.WriteJSONError(w, r, apierrors.NewBadRequestError(problem))
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+	return requireCompleteBody(freshnessCompleteBody)(next)
 }
 
-// freshnessRequiredBodyFields returns the field set a request must carry in
-// full, and whether this request is subject to the check at all.
-func freshnessRequiredBodyFields(r *http.Request) ([]string, bool) {
+// freshnessCompleteBody returns the body a request must carry in full, and
+// whether this request is subject to the check at all.
+func freshnessCompleteBody(r *http.Request) (completeBody, bool) {
 	if r.Method != http.MethodPut {
-		return nil, false
+		return completeBody{}, false
 	}
+	path := completeBodyPath(r)
 	switch {
-	case strings.HasSuffix(r.URL.Path, "/settings/freshness"):
-		return freshnessSettingsBodyFields, true
-	case strings.Contains(r.URL.Path, "/freshness/rules/"):
-		return freshnessRuleBodyFields, true
+	case strings.HasSuffix(path, "/settings/freshness"):
+		return freshnessSettingsBody, true
+	case strings.Contains(path, "/freshness/rules/"):
+		return freshnessRuleBody, true
 	default:
-		return nil, false
+		return completeBody{}, false
 	}
 }
 

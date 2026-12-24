@@ -926,3 +926,130 @@ api-v1-organizations-organization_id-teams:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     tags:
       - Organizations
+
+api-v1-organizations-organization_id-settings-overrides:
+  get:
+    summary: Get the team override policy
+    description: |
+      Returns, per setting group, whether the organization's teams may override
+      the organization's settings. Requires `org.settings.update`: owners and
+      admins of the organization.
+    operationId: getOrganizationTeamOverridePolicy
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The team override policy
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationTeamOverridePolicy'
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  put:
+    summary: Replace the team override policy
+    description: |
+      Replaces the whole policy. Requires `org.settings.update`. Every group is
+      required: a body that leaves one out, or names a field that is not a
+      group, is rejected and nothing is stored.
+
+      Turning a group off takes effect at once. The teams' own settings for
+      that group stay stored and apply again when the group is turned back on.
+      A team that then tries to change them gets `403` with the code
+      `TEAM_OVERRIDE_NOT_ALLOWED`.
+    operationId: updateOrganizationTeamOverridePolicy
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/OrganizationTeamOverridePolicy'
+    responses:
+      '200':
+        description: The stored team override policy
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationTeamOverridePolicy'
+      '400':
+        description: Invalid organization id, or a body with a missing or an unknown field
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

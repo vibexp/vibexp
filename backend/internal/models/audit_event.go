@@ -181,6 +181,10 @@ const (
 	// The invited person is the actor of these two (#1741).
 	AuditOpOrganizationInviteAccepted AuditOperation = "organization.invite.accepted"
 	AuditOpOrganizationInviteRejected AuditOperation = "organization.invite.rejected"
+	// AuditOpOrganizationSettingsUpdated is any organization-level settings
+	// change (#1753, epic #1727). Its metadata names the surface, as
+	// team.settings.updated does.
+	AuditOpOrganizationSettingsUpdated AuditOperation = "organization.settings.updated"
 )
 
 // Instance administration.
@@ -236,7 +240,7 @@ var allAuditOperations = []AuditOperation{
 	AuditOpOrganizationInviteSent, AuditOpOrganizationInviteRevoked,
 	AuditOpOrganizationInviteAccepted, AuditOpOrganizationInviteRejected,
 	AuditOpOrganizationMemberRestored, AuditOpOrganizationWorkspaceTransferred,
-	AuditOpOrganizationWorkspacePurged,
+	AuditOpOrganizationWorkspacePurged, AuditOpOrganizationSettingsUpdated,
 
 	AuditOpInstanceSettingsUpdated, AuditOpInstanceUserPurged,
 	AuditOpAdminUserCreated, AuditOpAdminUserUpdated, AuditOpAdminUserSuspended,
@@ -304,6 +308,9 @@ const (
 	// resource id is the user's.
 	AuditResourceTypeOrganizationMember     = "organization_member"
 	AuditResourceTypeOrganizationInvitation = "organization_invitation"
+	// AuditResourceTypeOrganizationSettings is an organization.settings.updated
+	// event; the resource name is the settings surface's label.
+	AuditResourceTypeOrganizationSettings = "organization_settings"
 )
 
 // AuditEvent is one row of the instance audit log (audit_events).

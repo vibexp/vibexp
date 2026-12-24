@@ -1,0 +1,164 @@
+package models
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+)
+
+// OrganizationSettingGroup names a group of organization-owned settings that a
+// team may be allowed to override (#1753, epic #1727). The values are stored
+// as keys of organizations.allow_team_overrides and published by the API.
+//
+// Embedding is deliberately not a group: it is organization-only, so that all
+// of an organization's vectors come from one model.
+type OrganizationSettingGroup string
+
+const (
+	// OrganizationSettingGroupModelProviders is the model (LLM) providers.
+	OrganizationSettingGroupModelProviders OrganizationSettingGroup = "model_providers"
+	// OrganizationSettingGroupSearch is the search ranking profile.
+	OrganizationSettingGroupSearch OrganizationSettingGroup = "search"
+	// OrganizationSettingGroupAISummary is the AI summary of search results.
+	OrganizationSettingGroupAISummary OrganizationSettingGroup = "ai_summary"
+	// OrganizationSettingGroupEmail is the email provider.
+	OrganizationSettingGroupEmail OrganizationSettingGroup = "email"
+	// OrganizationSettingGroupGitHub is the GitHub App.
+	OrganizationSettingGroupGitHub OrganizationSettingGroup = "github"
+	// OrganizationSettingGroupFreshness is the freshness settings and rules.
+	OrganizationSettingGroupFreshness OrganizationSettingGroup = "freshness"
+)
+
+// allOrganizationSettingGroups is the closed list, in the order it is published.
+//
+// Adding a group leaves it off for every organization, the default one
+// included, until a migration turns it on there.
+var allOrganizationSettingGroups = []OrganizationSettingGroup{
+	OrganizationSettingGroupModelProviders,
+	OrganizationSettingGroupSearch,
+	OrganizationSettingGroupAISummary,
+	OrganizationSettingGroupEmail,
+	OrganizationSettingGroupGitHub,
+	OrganizationSettingGroupFreshness,
+}
+
+// AllOrganizationSettingGroups returns every setting group. The result is a
+// fresh copy.
+func AllOrganizationSettingGroups() []OrganizationSettingGroup {
+	return append([]OrganizationSettingGroup(nil), allOrganizationSettingGroups...)
+}
+
+// IsValid reports whether g is one of AllOrganizationSettingGroups.
+func (g OrganizationSettingGroup) IsValid() bool {
+	for _, group := range allOrganizationSettingGroups {
+		if group == g {
+			return true
+		}
+	}
+	return false
+}
+
+// TeamOverridePolicy says, per setting group, whether the teams of an
+// organization may override the organization's settings. A group that is
+// missing is not overridable, and so is every group of a nil policy.
+type TeamOverridePolicy map[OrganizationSettingGroup]bool
+
+// Allows reports whether teams may override group. It is false for a group
+// outside the vocabulary.
+func (p TeamOverridePolicy) Allows(group OrganizationSettingGroup) bool {
+	return p[group]
+}
+
+// Normalized returns a policy holding exactly the known groups, each with its
+// value in p. It is what gets stored and compared.
+func (p TeamOverridePolicy) Normalized() TeamOverridePolicy {
+	out := make(TeamOverridePolicy, len(allOrganizationSettingGroups))
+	for _, group := range allOrganizationSettingGroups {
+		out[group] = p[group]
+	}
+	return out
+}
+
+// ChangedGroups returns the groups whose value differs between p and next, in
+// the published order. Never nil.
+func (p TeamOverridePolicy) ChangedGroups(next TeamOverridePolicy) []OrganizationSettingGroup {
+	changed := make([]OrganizationSettingGroup, 0)
+	for _, group := range allOrganizationSettingGroups {
+		if p[group] != next[group] {
+			changed = append(changed, group)
+		}
+	}
+	return changed
+}
+
+// ParseTeamOverridePolicy reads organizations.allow_team_overrides. An empty
+// value and an empty object mean that nothing is overridable. A key outside the
+// vocabulary is dropped, and a value that is not the boolean true counts as
+// false, so nothing but an explicit true ever allows an override. Anything that
+// is not a JSON object is an error.
+func ParseTeamOverridePolicy(raw json.RawMessage) (TeamOverridePolicy, error) {
+	policy := TeamOverridePolicy{}.Normalized()
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return policy, nil
+	}
+	var stored map[string]any
+	if err := json.Unmarshal(raw, &stored); err != nil {
+		return policy, fmt.Errorf("team override policy is not a JSON object: %w", err)
+	}
+	if stored == nil {
+		return policy, fmt.Errorf("team override policy is not a JSON object: got null")
+	}
+	for _, group := range allOrganizationSettingGroups {
+		if allowed, ok := stored[string(group)].(bool); ok {
+			policy[group] = allowed
+		}
+	}
+	return policy, nil
+}
+
+// OrganizationTeamOverridePolicy is a team override policy together with the
+// organization it belongs to.
+type OrganizationTeamOverridePolicy struct {
+	OrganizationID string
+	Policy         TeamOverridePolicy
+}
+
+// SettingSource names the tier a resolved setting value comes from.
+type SettingSource string
+
+const (
+	// SettingSourceTeam is the team's own value.
+	SettingSourceTeam SettingSource = "team"
+	// SettingSourceOrganization is the value of the team's organization.
+	SettingSourceOrganization SettingSource = "organization"
+	// SettingSourceInstance is the instance default.
+	SettingSourceInstance SettingSource = "instance"
+	// SettingSourceBuiltIn is the value compiled into the server.
+	SettingSourceBuiltIn SettingSource = "built_in"
+)
+
+// SettingTiers says which tiers hold a value for one setting of one team.
+// There is no field for the built-in value: it always exists.
+type SettingTiers struct {
+	Team, Organization, Instance bool
+}
+
+// ResolveSettingSource is the one place the precedence of organization-owned
+// settings is written down: the team's value when the organization lets teams
+// override the group, then the organization's, then the instance default, then
+// the built-in value. A team value the policy does not allow is ignored, not an
+// error, so turning an override off takes effect without deleting anything.
+func ResolveSettingSource(
+	policy TeamOverridePolicy, group OrganizationSettingGroup, tiers SettingTiers,
+) SettingSource {
+	switch {
+	case tiers.Team && policy.Allows(group):
+		return SettingSourceTeam
+	case tiers.Organization:
+		return SettingSourceOrganization
+	case tiers.Instance:
+		return SettingSourceInstance
+	default:
+		return SettingSourceBuiltIn
+	}
+}

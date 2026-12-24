@@ -777,6 +777,16 @@ type OrganizationRepository interface {
 	ListMembers(ctx context.Context, organizationID string) ([]models.OrganizationMember, error)
 	// Count returns how many organizations the instance has.
 	Count(ctx context.Context) (int, error)
+	// ReplaceTeamOverridePolicy stores policy, normalized, as the organization's
+	// team override policy and returns the policy it replaced (#1753). Calls for
+	// one organization take turns, so the returned policy is the one that was
+	// overwritten. Returns ErrOrganizationNotFound.
+	ReplaceTeamOverridePolicy(
+		ctx context.Context, organizationID string, policy models.TeamOverridePolicy,
+	) (models.TeamOverridePolicy, error)
+	// GetTeamOverridePolicyForTeam returns the organization the team belongs to
+	// and that organization's team override policy. Returns ErrTeamNotFound.
+	GetTeamOverridePolicyForTeam(ctx context.Context, teamID string) (*models.OrganizationTeamOverridePolicy, error)
 	// AssignOwnersOnce makes each of userIDs an owner of the organization unless
 	// it did so before, in one statement, and returns the members it assigned
 	// now. Someone who is not a member, or who was assigned once and demoted

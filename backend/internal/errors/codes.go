@@ -158,6 +158,10 @@ const (
 	// CodeInvitationNotPending signals that an organization invitation can no
 	// longer be revoked or resent (#1740).
 	CodeInvitationNotPending = "INVITATION_NOT_PENDING"
+	// CodeTeamOverrideNotAllowed signals a team settings write refused because
+	// the team's organization does not let teams override that setting group
+	// (#1753).
+	CodeTeamOverrideNotAllowed = "TEAM_OVERRIDE_NOT_ALLOWED"
 
 	// Model provider errors
 	CodeModelProviderNotFound          = "MODEL_PROVIDER_NOT_FOUND"
@@ -267,6 +271,7 @@ var errorTitles = map[string]string{
 	CodeLockoutRisk:                  "Lockout Risk",
 	CodeLastOrganizationOwner:        "Last Organization Owner",
 	CodeInvitationNotPending:         "Invitation Not Pending",
+	CodeTeamOverrideNotAllowed:       "Team Override Not Allowed",
 
 	// Resource lock errors (#1288)
 	CodeResourceLocked:    "Resource Locked",

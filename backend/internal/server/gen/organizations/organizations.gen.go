@@ -457,6 +457,36 @@ type OrganizationTeamListResponse struct {
 	TotalPages int `json:"total_pages"`
 }
 
+// OrganizationTeamOverridePolicy Per setting group, whether the teams of the organization may override the
+// organization's settings. `true` lets a team keep and change its own
+// settings for that group; `false` makes the organization's settings apply
+// to every team, and team settings that already exist are ignored, not
+// deleted.
+//
+// Both the response and the request body of the policy: there is no partial
+// update, so a request names every group.
+//
+// The embedding provider has no entry. It is always set by the organization.
+type OrganizationTeamOverridePolicy struct {
+	// AiSummary The AI summary of search results.
+	AiSummary bool `json:"ai_summary"`
+
+	// Email The email provider.
+	Email bool `json:"email"`
+
+	// Freshness Freshness settings and rules.
+	Freshness bool `json:"freshness"`
+
+	// Github The GitHub App.
+	Github bool `json:"github"`
+
+	// ModelProviders Model (LLM) providers.
+	ModelProviders bool `json:"model_providers"`
+
+	// Search The search ranking profile.
+	Search bool `json:"search"`
+}
+
 // OrganizationTeamOwner defines model for OrganizationTeamOwner.
 type OrganizationTeamOwner struct {
 	Email  openapi_types.Email `json:"email"`
@@ -564,6 +594,9 @@ type UpdateOrganizationMemberRoleJSONRequestBody = UpdateOrganizationMemberRoleR
 // TransferOrganizationMemberWorkspaceJSONRequestBody defines body for TransferOrganizationMemberWorkspace for application/json ContentType.
 type TransferOrganizationMemberWorkspaceJSONRequestBody = TransferOrganizationMemberWorkspaceRequest
 
+// UpdateOrganizationTeamOverridePolicyJSONRequestBody defines body for UpdateOrganizationTeamOverridePolicy for application/json ContentType.
+type UpdateOrganizationTeamOverridePolicyJSONRequestBody = OrganizationTeamOverridePolicy
+
 // TransferOrganizationOwnershipJSONRequestBody defines body for TransferOrganizationOwnership for application/json ContentType.
 type TransferOrganizationOwnershipJSONRequestBody = TransferOrganizationOwnershipRequest
 
@@ -602,6 +635,12 @@ type ServerInterface interface {
 	// Transfer a removed member's private workspace to the organization
 	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 	TransferOrganizationMemberWorkspace(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID)
+	// Get the team override policy
+	// (GET /api/v1/organizations/{organization_id}/settings/overrides)
+	GetOrganizationTeamOverridePolicy(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Replace the team override policy
+	// (PUT /api/v1/organizations/{organization_id}/settings/overrides)
+	UpdateOrganizationTeamOverridePolicy(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// List an organization's teams
 	// (GET /api/v1/organizations/{organization_id}/teams)
 	ListOrganizationTeams(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params ListOrganizationTeamsParams)
@@ -677,6 +716,18 @@ func (_ Unimplemented) RestoreOrganizationMember(w http.ResponseWriter, r *http.
 // Transfer a removed member's private workspace to the organization
 // (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 func (_ Unimplemented) TransferOrganizationMemberWorkspace(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, userId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get the team override policy
+// (GET /api/v1/organizations/{organization_id}/settings/overrides)
+func (_ Unimplemented) GetOrganizationTeamOverridePolicy(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Replace the team override policy
+// (PUT /api/v1/organizations/{organization_id}/settings/overrides)
+func (_ Unimplemented) UpdateOrganizationTeamOverridePolicy(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1217,6 +1268,74 @@ func (siw *ServerInterfaceWrapper) TransferOrganizationMemberWorkspace(w http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetOrganizationTeamOverridePolicy operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationTeamOverridePolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationTeamOverridePolicy(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrganizationTeamOverridePolicy operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrganizationTeamOverridePolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrganizationTeamOverridePolicy(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrganizationTeams operation middleware
 func (siw *ServerInterfaceWrapper) ListOrganizationTeams(w http.ResponseWriter, r *http.Request) {
 
@@ -1472,6 +1591,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace", wrapper.TransferOrganizationMemberWorkspace)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/overrides", wrapper.GetOrganizationTeamOverridePolicy)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/overrides", wrapper.UpdateOrganizationTeamOverridePolicy)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/teams", wrapper.ListOrganizationTeams)
@@ -2536,6 +2661,191 @@ func (response TransferOrganizationMemberWorkspace500ApplicationProblemPlusJSONR
 	return err
 }
 
+type GetOrganizationTeamOverridePolicyRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type GetOrganizationTeamOverridePolicyResponseObject interface {
+	VisitGetOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationTeamOverridePolicy200JSONResponse OrganizationTeamOverridePolicy
+
+func (response GetOrganizationTeamOverridePolicy200JSONResponse) VisitGetOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationTeamOverridePolicy400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationTeamOverridePolicy400ApplicationProblemPlusJSONResponse) VisitGetOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationTeamOverridePolicy401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationTeamOverridePolicy401ApplicationProblemPlusJSONResponse) VisitGetOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationTeamOverridePolicy403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationTeamOverridePolicy403ApplicationProblemPlusJSONResponse) VisitGetOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationTeamOverridePolicy404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationTeamOverridePolicy404ApplicationProblemPlusJSONResponse) VisitGetOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationTeamOverridePolicy500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationTeamOverridePolicy500ApplicationProblemPlusJSONResponse) VisitGetOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationTeamOverridePolicyRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *UpdateOrganizationTeamOverridePolicyJSONRequestBody
+}
+
+type UpdateOrganizationTeamOverridePolicyResponseObject interface {
+	VisitUpdateOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error
+}
+
+type UpdateOrganizationTeamOverridePolicy200JSONResponse OrganizationTeamOverridePolicy
+
+func (response UpdateOrganizationTeamOverridePolicy200JSONResponse) VisitUpdateOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationTeamOverridePolicy400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationTeamOverridePolicy400ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationTeamOverridePolicy401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationTeamOverridePolicy401ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationTeamOverridePolicy403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationTeamOverridePolicy403ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationTeamOverridePolicy404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationTeamOverridePolicy404ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationTeamOverridePolicy500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationTeamOverridePolicy500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationTeamsRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 	Params         ListOrganizationTeamsParams
@@ -2757,6 +3067,12 @@ type StrictServerInterface interface {
 	// Transfer a removed member's private workspace to the organization
 	// (POST /api/v1/organizations/{organization_id}/members/{user_id}/transfer-workspace)
 	TransferOrganizationMemberWorkspace(ctx context.Context, request TransferOrganizationMemberWorkspaceRequestObject) (TransferOrganizationMemberWorkspaceResponseObject, error)
+	// Get the team override policy
+	// (GET /api/v1/organizations/{organization_id}/settings/overrides)
+	GetOrganizationTeamOverridePolicy(ctx context.Context, request GetOrganizationTeamOverridePolicyRequestObject) (GetOrganizationTeamOverridePolicyResponseObject, error)
+	// Replace the team override policy
+	// (PUT /api/v1/organizations/{organization_id}/settings/overrides)
+	UpdateOrganizationTeamOverridePolicy(ctx context.Context, request UpdateOrganizationTeamOverridePolicyRequestObject) (UpdateOrganizationTeamOverridePolicyResponseObject, error)
 	// List an organization's teams
 	// (GET /api/v1/organizations/{organization_id}/teams)
 	ListOrganizationTeams(ctx context.Context, request ListOrganizationTeamsRequestObject) (ListOrganizationTeamsResponseObject, error)
@@ -3101,6 +3417,65 @@ func (sh *strictHandler) TransferOrganizationMemberWorkspace(w http.ResponseWrit
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(TransferOrganizationMemberWorkspaceResponseObject); ok {
 		if err := validResponse.VisitTransferOrganizationMemberWorkspaceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationTeamOverridePolicy operation middleware
+func (sh *strictHandler) GetOrganizationTeamOverridePolicy(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request GetOrganizationTeamOverridePolicyRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationTeamOverridePolicy(ctx, request.(GetOrganizationTeamOverridePolicyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationTeamOverridePolicy")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationTeamOverridePolicyResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationTeamOverridePolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOrganizationTeamOverridePolicy operation middleware
+func (sh *strictHandler) UpdateOrganizationTeamOverridePolicy(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request UpdateOrganizationTeamOverridePolicyRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body UpdateOrganizationTeamOverridePolicyJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateOrganizationTeamOverridePolicy(ctx, request.(UpdateOrganizationTeamOverridePolicyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOrganizationTeamOverridePolicy")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOrganizationTeamOverridePolicyResponseObject); ok {
+		if err := validResponse.VisitUpdateOrganizationTeamOverridePolicyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

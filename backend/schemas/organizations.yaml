@@ -504,3 +504,52 @@ OrganizationTeamListResponse:
     total_pages:
       type: integer
       example: 1
+
+# --- Team override policy (issue #1753, epic #1727) ---
+
+OrganizationTeamOverridePolicy:
+  type: object
+  description: |
+    Per setting group, whether the teams of the organization may override the
+    organization's settings. `true` lets a team keep and change its own
+    settings for that group; `false` makes the organization's settings apply
+    to every team, and team settings that already exist are ignored, not
+    deleted.
+
+    Both the response and the request body of the policy: there is no partial
+    update, so a request names every group.
+
+    The embedding provider has no entry. It is always set by the organization.
+  additionalProperties: false
+  required:
+    - model_providers
+    - search
+    - ai_summary
+    - email
+    - github
+    - freshness
+  properties:
+    model_providers:
+      type: boolean
+      description: Model (LLM) providers.
+      example: true
+    search:
+      type: boolean
+      description: The search ranking profile.
+      example: true
+    ai_summary:
+      type: boolean
+      description: The AI summary of search results.
+      example: false
+    email:
+      type: boolean
+      description: The email provider.
+      example: false
+    github:
+      type: boolean
+      description: The GitHub App.
+      example: false
+    freshness:
+      type: boolean
+      description: Freshness settings and rules.
+      example: true

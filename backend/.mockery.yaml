@@ -41,6 +41,8 @@ packages:
       OrganizationMemberServiceInterface:
       OrganizationInvitationServiceInterface:
       OrganizationAuthorizationServiceInterface:
+      TeamOverridePolicyServiceInterface:
+      TeamOverrideChecker:
       AuthServiceInterface:
       BlueprintServiceInterface:
       CardFetcher:

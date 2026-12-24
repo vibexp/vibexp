@@ -1,0 +1,82 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+
+	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
+)
+
+// ReplaceTeamOverridePolicy implements repositories.OrganizationRepository.
+// The organization row is locked first, so two replacements take turns and each
+// returns the policy the other one wrote.
+func (r *OrganizationRepository) ReplaceTeamOverridePolicy(
+	ctx context.Context, organizationID string, policy models.TeamOverridePolicy,
+) (models.TeamOverridePolicy, error) {
+	stored, err := json.Marshal(policy.Normalized())
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode team override policy: %w", err)
+	}
+
+	var previous models.TeamOverridePolicy
+	err = r.inTx(ctx, "team override policy update", func(tx *sql.Tx) error {
+		var txErr error
+		previous, txErr = swapTeamOverridePolicy(ctx, tx, organizationID, stored)
+		return txErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	return previous, nil
+}
+
+// swapTeamOverridePolicy locks the organization, stores the encoded policy and
+// returns the policy that was there.
+func swapTeamOverridePolicy(
+	ctx context.Context, tx *sql.Tx, organizationID string, stored []byte,
+) (models.TeamOverridePolicy, error) {
+	var raw json.RawMessage
+	err := tx.QueryRowContext(ctx,
+		`SELECT allow_team_overrides FROM organizations WHERE id = $1 FOR NO KEY UPDATE`, organizationID).Scan(&raw)
+	if err != nil {
+		return nil, mapNoRows(
+			fmt.Errorf("failed to lock organization: %w", err), repositories.ErrOrganizationNotFound)
+	}
+	previous, err := models.ParseTeamOverridePolicy(raw)
+	if err != nil {
+		return nil, err
+	}
+	_, err = tx.ExecContext(ctx,
+		`UPDATE organizations SET allow_team_overrides = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
+		organizationID, stored)
+	if err != nil {
+		return nil, fmt.Errorf("failed to store team override policy: %w", err)
+	}
+	return previous, nil
+}
+
+// GetTeamOverridePolicyForTeam implements repositories.OrganizationRepository.
+func (r *OrganizationRepository) GetTeamOverridePolicyForTeam(
+	ctx context.Context, teamID string,
+) (*models.OrganizationTeamOverridePolicy, error) {
+	var (
+		out models.OrganizationTeamOverridePolicy
+		raw json.RawMessage
+	)
+	err := r.db.QueryRowContext(ctx,
+		`SELECT o.id, o.allow_team_overrides
+		FROM teams t
+		JOIN organizations o ON o.id = t.organization_id
+		WHERE t.id = $1`, teamID).Scan(&out.OrganizationID, &raw)
+	if err != nil {
+		return nil, mapNoRows(
+			fmt.Errorf("failed to get the team override policy of a team: %w", err), repositories.ErrTeamNotFound)
+	}
+	if out.Policy, err = models.ParseTeamOverridePolicy(raw); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}

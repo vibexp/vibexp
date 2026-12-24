@@ -377,6 +377,65 @@ func (_c *MockOrganizationRepository_GetMemberDetail_Call) RunAndReturn(run func
 	return _c
 }
 
+// GetTeamOverridePolicyForTeam provides a mock function with given fields: ctx, teamID
+func (_m *MockOrganizationRepository) GetTeamOverridePolicyForTeam(ctx context.Context, teamID string) (*models.OrganizationTeamOverridePolicy, error) {
+	ret := _m.Called(ctx, teamID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetTeamOverridePolicyForTeam")
+	}
+
+	var r0 *models.OrganizationTeamOverridePolicy
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.OrganizationTeamOverridePolicy, error)); ok {
+		return rf(ctx, teamID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.OrganizationTeamOverridePolicy); ok {
+		r0 = rf(ctx, teamID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.OrganizationTeamOverridePolicy)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, teamID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationRepository_GetTeamOverridePolicyForTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetTeamOverridePolicyForTeam'
+type MockOrganizationRepository_GetTeamOverridePolicyForTeam_Call struct {
+	*mock.Call
+}
+
+// GetTeamOverridePolicyForTeam is a helper method to define mock.On call
+//   - ctx context.Context
+//   - teamID string
+func (_e *MockOrganizationRepository_Expecter) GetTeamOverridePolicyForTeam(ctx interface{}, teamID interface{}) *MockOrganizationRepository_GetTeamOverridePolicyForTeam_Call {
+	return &MockOrganizationRepository_GetTeamOverridePolicyForTeam_Call{Call: _e.mock.On("GetTeamOverridePolicyForTeam", ctx, teamID)}
+}
+
+func (_c *MockOrganizationRepository_GetTeamOverridePolicyForTeam_Call) Run(run func(ctx context.Context, teamID string)) *MockOrganizationRepository_GetTeamOverridePolicyForTeam_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_GetTeamOverridePolicyForTeam_Call) Return(_a0 *models.OrganizationTeamOverridePolicy, _a1 error) *MockOrganizationRepository_GetTeamOverridePolicyForTeam_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_GetTeamOverridePolicyForTeam_Call) RunAndReturn(run func(context.Context, string) (*models.OrganizationTeamOverridePolicy, error)) *MockOrganizationRepository_GetTeamOverridePolicyForTeam_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListForUser provides a mock function with given fields: ctx, userID
 func (_m *MockOrganizationRepository) ListForUser(ctx context.Context, userID string) ([]models.UserOrganization, error) {
 	ret := _m.Called(ctx, userID)
@@ -796,6 +855,66 @@ func (_c *MockOrganizationRepository_RemoveMember_Call) Return(_a0 *models.Remov
 }
 
 func (_c *MockOrganizationRepository_RemoveMember_Call) RunAndReturn(run func(context.Context, repositories.OrganizationMemberRemoval, repositories.OrganizationRemovalCheck) (*models.RemovedOrganizationMember, error)) *MockOrganizationRepository_RemoveMember_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReplaceTeamOverridePolicy provides a mock function with given fields: ctx, organizationID, policy
+func (_m *MockOrganizationRepository) ReplaceTeamOverridePolicy(ctx context.Context, organizationID string, policy models.TeamOverridePolicy) (models.TeamOverridePolicy, error) {
+	ret := _m.Called(ctx, organizationID, policy)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReplaceTeamOverridePolicy")
+	}
+
+	var r0 models.TeamOverridePolicy
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, models.TeamOverridePolicy) (models.TeamOverridePolicy, error)); ok {
+		return rf(ctx, organizationID, policy)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, models.TeamOverridePolicy) models.TeamOverridePolicy); ok {
+		r0 = rf(ctx, organizationID, policy)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(models.TeamOverridePolicy)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, models.TeamOverridePolicy) error); ok {
+		r1 = rf(ctx, organizationID, policy)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationRepository_ReplaceTeamOverridePolicy_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReplaceTeamOverridePolicy'
+type MockOrganizationRepository_ReplaceTeamOverridePolicy_Call struct {
+	*mock.Call
+}
+
+// ReplaceTeamOverridePolicy is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - policy models.TeamOverridePolicy
+func (_e *MockOrganizationRepository_Expecter) ReplaceTeamOverridePolicy(ctx interface{}, organizationID interface{}, policy interface{}) *MockOrganizationRepository_ReplaceTeamOverridePolicy_Call {
+	return &MockOrganizationRepository_ReplaceTeamOverridePolicy_Call{Call: _e.mock.On("ReplaceTeamOverridePolicy", ctx, organizationID, policy)}
+}
+
+func (_c *MockOrganizationRepository_ReplaceTeamOverridePolicy_Call) Run(run func(ctx context.Context, organizationID string, policy models.TeamOverridePolicy)) *MockOrganizationRepository_ReplaceTeamOverridePolicy_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(models.TeamOverridePolicy))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_ReplaceTeamOverridePolicy_Call) Return(_a0 models.TeamOverridePolicy, _a1 error) *MockOrganizationRepository_ReplaceTeamOverridePolicy_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_ReplaceTeamOverridePolicy_Call) RunAndReturn(run func(context.Context, string, models.TeamOverridePolicy) (models.TeamOverridePolicy, error)) *MockOrganizationRepository_ReplaceTeamOverridePolicy_Call {
 	_c.Call.Return(run)
 	return _c
 }

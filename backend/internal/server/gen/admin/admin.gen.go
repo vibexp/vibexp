@@ -129,6 +129,7 @@ const (
 	AdminAuditOperationOrganizationMemberRemoved          AdminAuditOperation = "organization.member.removed"
 	AdminAuditOperationOrganizationMemberRestored         AdminAuditOperation = "organization.member.restored"
 	AdminAuditOperationOrganizationMemberRoleChanged      AdminAuditOperation = "organization.member.role_changed"
+	AdminAuditOperationOrganizationSettingsUpdated        AdminAuditOperation = "organization.settings.updated"
 	AdminAuditOperationOrganizationWorkspacePurged        AdminAuditOperation = "organization.workspace.purged"
 	AdminAuditOperationOrganizationWorkspaceTransferred   AdminAuditOperation = "organization.workspace.transferred"
 	AdminAuditOperationProjectCreate                      AdminAuditOperation = "project.create"
@@ -281,6 +282,8 @@ func (e AdminAuditOperation) Valid() bool {
 	case AdminAuditOperationOrganizationMemberRestored:
 		return true
 	case AdminAuditOperationOrganizationMemberRoleChanged:
+		return true
+	case AdminAuditOperationOrganizationSettingsUpdated:
 		return true
 	case AdminAuditOperationOrganizationWorkspacePurged:
 		return true

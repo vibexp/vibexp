@@ -1420,6 +1420,16 @@ func ProvideOrganizationMemberService(
 	return services.NewOrganizationMemberService(organizations, teams, authorizer, recorder, logger)
 }
 
+// ProvideTeamOverridePolicyService creates the service behind an organization's
+// team override policy (#1753).
+func ProvideTeamOverridePolicyService(
+	organizations repositories.OrganizationRepository,
+	authorizer services.OrganizationAuthorizationServiceInterface,
+	recorder audit.Recorder, logger *slog.Logger,
+) services.TeamOverridePolicyServiceInterface {
+	return services.NewTeamOverridePolicyService(organizations, authorizer, recorder, logger)
+}
+
 // ProvideTeamService creates a new TeamService
 func ProvideTeamService(
 	orgRepo repositories.OrganizationRepository,

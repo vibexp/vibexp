@@ -66,6 +66,8 @@ func createTestFreshnessServer(svc services.FreshnessServiceInterface) *Server {
 			ResponseErrorHandlerFunc: srv.freshnessResponseErrorHandler,
 		},
 	)
+	// As server.go mounts it: a trailing slash resolves to the same route.
+	r.Use(stripAPITrailingSlash)
 	r.Use(srv.requireCompleteFreshnessBody)
 	freshnessgen.HandlerWithOptions(strict, freshnessgen.ChiServerOptions{
 		BaseRouter:       r,
@@ -237,6 +239,26 @@ func TestUpdateFreshnessRule_OK(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 }
 
+// A client that marshals an empty list as null, as a Go client does for a nil
+// slice, has always been able to say "any medium" that way.
+func TestUpdateFreshnessRule_NullMediumsMeansAnyMedium(t *testing.T) {
+	svc := servicesmocks.NewMockFreshnessServiceInterface(t)
+	svc.EXPECT().
+		UpdateRule(mock.Anything, testFreshnessUserID, testFreshnessTeamID, testFreshnessRuleID,
+			mock.MatchedBy(func(input services.FreshnessRuleInput) bool {
+				return len(input.Mediums) == 0 && input.ProjectID == nil && input.Enabled
+			})).
+		Return(sampleFreshnessRule(), nil)
+
+	srv := createTestFreshnessServer(svc)
+	body := `{"project_id":null,"resource_types":["artifact"],"mediums":null,` +
+		`"threshold_days":45,"enabled":true}`
+	w := httptest.NewRecorder()
+	srv.ServeHTTP(w, makeFreshnessRequest(http.MethodPut, freshnessRulePath, body))
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+}
+
 func TestDeleteFreshnessRule_NoContent(t *testing.T) {
 	svc := servicesmocks.NewMockFreshnessServiceInterface(t)
 	svc.EXPECT().
@@ -384,6 +406,27 @@ func TestFreshnessHandlers_PutRejectsIncompleteBody(t *testing.T) {
 			body:   `{"interval_seconds":7200,"reversibility_enabled":true,"extra":1}`,
 			wantIn: "unknown field(s): extra",
 		},
+		{
+			// The router serves `/x/` as `/x` (#800), so the guard must too.
+			name:   "settings missing field on the trailing-slash path",
+			path:   freshnessSettingsPath + "/",
+			body:   `{"interval_seconds":7200}`,
+			wantIn: "missing required field(s): reversibility_enabled",
+		},
+		{
+			name:   "settings null is not a value",
+			path:   freshnessSettingsPath,
+			body:   `{"interval_seconds":7200,"reversibility_enabled":null}`,
+			wantIn: "missing required field(s): reversibility_enabled",
+		},
+		{
+			// project_id may be null (every project); enabled may not.
+			name: "rule null in a field that is not nullable",
+			path: freshnessRulePath,
+			body: `{"project_id":null,"resource_types":["artifact"],"mediums":[],` +
+				`"threshold_days":30,"enabled":null}`,
+			wantIn: "missing required field(s): enabled",
+		},
 	}
 
 	for _, tt := range tests {
@@ -398,6 +441,13 @@ func TestFreshnessHandlers_PutRejectsIncompleteBody(t *testing.T) {
 			assert.Contains(t, w.Body.String(), tt.wantIn)
 		})
 	}
+}
+
+// The fields for which null is accepted are still fields a body must name.
+func TestFreshnessCompleteBodies(t *testing.T) {
+	assert.Equal(t, []string{"project_id", "mediums"}, freshnessRuleBody.nullable)
+	assert.Subset(t, freshnessRuleBody.required, freshnessRuleBody.nullable)
+	assert.Empty(t, freshnessSettingsBody.nullable)
 }
 
 // The strict handlers reject a missing body before touching the service.
@@ -478,29 +528,4 @@ func TestFreshnessHandlers_InvalidUUIDIsBadRequest(t *testing.T) {
 
 	require.Equal(t, http.StatusBadRequest, w.Code)
 	assert.Contains(t, w.Body.String(), "rule_id must be a valid UUID")
-}
-
-// freshnessBodyProblem is a pure function; exercise its ordering directly.
-func TestFreshnessBodyProblem(t *testing.T) {
-	required := []string{"a", "b"}
-
-	t.Run("unknown fields are reported before missing ones", func(t *testing.T) {
-		fields := map[string]json.RawMessage{"a": []byte(`1`), "z": []byte(`1`)}
-		assert.Equal(t, "unknown field(s): z", freshnessBodyProblem(fields, required))
-	})
-
-	t.Run("unknown fields are sorted for a stable message", func(t *testing.T) {
-		fields := map[string]json.RawMessage{"a": []byte(`1`), "b": []byte(`1`), "z": []byte(`1`), "y": []byte(`1`)}
-		assert.Equal(t, "unknown field(s): y, z", freshnessBodyProblem(fields, required))
-	})
-
-	t.Run("missing fields keep the declared order", func(t *testing.T) {
-		assert.Equal(t, "missing required field(s): a, b",
-			freshnessBodyProblem(map[string]json.RawMessage{}, required))
-	})
-
-	t.Run("a complete body has no problem", func(t *testing.T) {
-		fields := map[string]json.RawMessage{"a": []byte(`1`), "b": []byte(`1`)}
-		assert.Empty(t, freshnessBodyProblem(fields, required))
-	})
 }
