@@ -17913,7 +17913,7 @@
           {
             "name": "pending_setup",
             "in": "query",
-            "description": "Narrow to accounts that have no way to sign in yet (`true`), or to\nthose that do (`false`).\n",
+            "description": "Narrow to accounts that have no way to sign in yet (`true`), or to\nthose that do (`false`). A retired account (`status: deleted`) is\nnever pending setup, so `false` includes it.\n",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -22348,7 +22348,7 @@
           {
             "name": "pending_setup",
             "in": "query",
-            "description": "Narrow to accounts that have no way to sign in yet (`true`), or to\nthose that do (`false`).\n",
+            "description": "Narrow to accounts that have no way to sign in yet (`true`), or to\nthose that do (`false`). A retired account (`status: deleted`) is\nnever pending setup, so `false` includes it.\n",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -47038,7 +47038,7 @@
           },
           "pending_setup": {
             "type": "boolean",
-            "description": "The account has no way to sign in yet: no password and no linked\nidentity. Derived from the account's sign-in methods, not a status.\n"
+            "description": "The account has no way to sign in yet: no password and no linked\nidentity. Derived from the account's sign-in methods, not a status.\nAlways false for a retired account (`status: deleted`), which has\nneither but is not waiting to be set up.\n"
           },
           "id": {
             "type": "string",
@@ -47268,7 +47268,7 @@
           },
           "pending_setup": {
             "type": "boolean",
-            "description": "The account has no way to sign in yet: no password and no linked\nidentity. Derived from the account's sign-in methods, not a status.\n"
+            "description": "The account has no way to sign in yet: no password and no linked\nidentity. Derived from the account's sign-in methods, not a status.\nAlways false for a retired account (`status: deleted`), which has\nneither but is not waiting to be set up.\n"
           },
           "id": {
             "type": "string",

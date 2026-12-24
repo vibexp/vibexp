@@ -241,7 +241,9 @@ func (s *AdminAccountService) SetUpNewUser(ctx context.Context, actorID, userID 
 
 // setupLinkTarget returns the account a setup link may be issued for, or why
 // not: it is the administrator's own, password sign-in is off, it does not
-// exist, or it can already sign in.
+// exist, it is suspended or retired, or it can already sign in. The status is
+// checked first because a retired account is never pending setup (#1831), so
+// the other order would refuse it as "can already sign in".
 func (s *AdminAccountService) setupLinkTarget(
 	ctx context.Context, actorID, userID string,
 ) (*models.AdminUserDetail, error) {
@@ -262,11 +264,11 @@ func (s *AdminAccountService) setupLinkTarget(
 	if detail == nil {
 		return nil, ErrAdminUserNotFound
 	}
-	if !detail.SignIn.PendingSetup {
-		return nil, ErrAdminAccountHasSignInMethod
-	}
 	if models.IsBlockedUserStatus(detail.Status) {
 		return nil, ErrAdminAccountSuspended
+	}
+	if !detail.SignIn.PendingSetup {
+		return nil, ErrAdminAccountHasSignInMethod
 	}
 	return detail, nil
 }

@@ -19,8 +19,11 @@ import {
   USER_RANGE_FILTERS,
 } from '@/pages/admin/users/userAdvancedFilters'
 
-/** `all` sends no `status` param; the other two map to the API enum. */
-export type UserStatusFilter = 'all' | 'active' | 'suspended'
+/**
+ * `all` sends no `status` param; the others map to the API enum. `deleted` is
+ * an account retired after 30 days without an organization (#1748, #1831).
+ */
+export type UserStatusFilter = 'all' | 'active' | 'suspended' | 'deleted'
 
 /** `all` sends no `pending_setup`; `pending` and `done` send true and false. */
 export type UserSetupFilter = 'all' | 'pending' | 'done'
@@ -139,6 +142,7 @@ export function UserFilters({
           <SelectItem value="all">All statuses</SelectItem>
           <SelectItem value="active">Active</SelectItem>
           <SelectItem value="suspended">Suspended</SelectItem>
+          <SelectItem value="deleted">Deleted</SelectItem>
         </SelectContent>
       </Select>
 

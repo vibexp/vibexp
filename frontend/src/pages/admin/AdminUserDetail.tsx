@@ -112,6 +112,9 @@ export function AdminUserDetail() {
   }, [load])
 
   const suspended = user?.status === 'suspended'
+  // Retired after 30 days without an organization (#1748): the server refuses
+  // to suspend or reactivate it, so neither is offered (#1831).
+  const retired = user?.status === 'deleted'
   const actionable = canActOn(user, actingAdmin)
   const blockedReason = actionBlockedReason(user, actingAdmin)
   const { passwordLogin, emailLinks } = useAccountLinkSettings()
@@ -227,22 +230,24 @@ export function AdminUserDetail() {
                   <Pencil className="mr-2 size-4" aria-hidden />
                   Edit
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!actionable}
-                  title={blockedReason ?? undefined}
-                  onClick={() => {
-                    setStatusDialogOpen(true)
-                  }}
-                >
-                  {suspended ? (
-                    <UserCheck className="mr-2 size-4" aria-hidden />
-                  ) : (
-                    <Ban className="mr-2 size-4" aria-hidden />
-                  )}
-                  {suspended ? 'Reactivate' : 'Suspend'}
-                </Button>
+                {!retired && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!actionable}
+                    title={blockedReason ?? undefined}
+                    onClick={() => {
+                      setStatusDialogOpen(true)
+                    }}
+                  >
+                    {suspended ? (
+                      <UserCheck className="mr-2 size-4" aria-hidden />
+                    ) : (
+                      <Ban className="mr-2 size-4" aria-hidden />
+                    )}
+                    {suspended ? 'Reactivate' : 'Suspend'}
+                  </Button>
+                )}
                 <Button
                   variant="destructive"
                   size="sm"
@@ -261,6 +266,15 @@ export function AdminUserDetail() {
 
           {blockedReason && (
             <p className="text-muted-foreground text-sm">{blockedReason}</p>
+          )}
+          {retired && (
+            <p
+              className="text-muted-foreground text-sm"
+              data-testid="user-retired-note"
+            >
+              This account was retired: it can no longer be suspended,
+              reactivated or sent links.
+            </p>
           )}
           {signInNote && (
             <p
@@ -333,7 +347,7 @@ export function AdminUserDetail() {
             refusal={refusal}
             deleting={deleting}
             onConfirm={handleDelete}
-            canSuspendInstead={!suspended}
+            canSuspendInstead={!suspended && !retired}
             onSuspendInstead={() => {
               setDeleteOpen(false)
               setStatusDialogOpen(true)

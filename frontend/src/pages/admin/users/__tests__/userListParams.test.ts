@@ -93,6 +93,7 @@ describe('statusParam', () => {
   it.each([
     ['active', 'active'],
     ['suspended', 'suspended'],
+    ['deleted', 'deleted'],
     ['all', undefined],
     ['', undefined],
     ['bogus', undefined],

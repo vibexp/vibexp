@@ -88,6 +88,8 @@ AdminUserListItem:
       description: |
         The account has no way to sign in yet: no password and no linked
         identity. Derived from the account's sign-in methods, not a status.
+        Always false for a retired account (`status: deleted`), which has
+        neither but is not waiting to be set up.
     id:
       type: string
       format: uuid
@@ -291,6 +293,8 @@ AdminUserDetail:
       description: |
         The account has no way to sign in yet: no password and no linked
         identity. Derived from the account's sign-in methods, not a status.
+        Always false for a retired account (`status: deleted`), which has
+        neither but is not waiting to be set up.
     id:
       type: string
       format: uuid

@@ -216,11 +216,13 @@ const (
 	// Sign-in state (#1436). An account has a way in when it has a password
 	// (cr) or any identity at all, internal ones included (si.n): a dev-login
 	// or legacy row still means somebody signed in. The listed methods leave
-	// the internal ones out.
+	// the internal ones out. A retired account (status deleted, #1748) has had
+	// both removed, but it is not waiting to be set up, so it is never pending
+	// (#1831).
 	colUserHasLocalSignIn  = "(cr.user_id IS NOT NULL)"
 	colUserLocalSignInOff  = "COALESCE(cr.disabled, false)"
 	colUserIdentityMethods = "COALESCE(si.providers, '{}')"
-	colUserPendingSetup    = "(cr.user_id IS NULL AND COALESCE(si.n, 0) = 0)"
+	colUserPendingSetup    = "(u.status <> 'deleted' AND cr.user_id IS NULL AND COALESCE(si.n, 0) = 0)"
 
 	// GREATEST ignores NULLs, so this is NULL only for a user with no resources.
 	colUserLastResourceCreatedAt = "GREATEST(pr.last_at, me.last_at, ar.last_at, bp.last_at, " +
@@ -295,8 +297,9 @@ func appendAdminCountRange(where squirrel.And, col string, r repositories.AdminC
 	return where
 }
 
-// appendPendingSetupFilter keeps only accounts with (true) or without (false)
-// a way to sign in yet; nil adds nothing.
+// appendPendingSetupFilter keeps only accounts that are (true) or are not
+// (false) waiting to be set up; nil adds nothing. A retired account is never
+// pending, so false includes it.
 func appendPendingSetupFilter(where squirrel.And, pendingSetup *bool) squirrel.And {
 	switch {
 	case pendingSetup == nil:

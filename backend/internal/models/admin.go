@@ -54,7 +54,9 @@ type AdminUserSignIn struct {
 	// PasswordDisabled is whether an administrator disabled that password.
 	PasswordDisabled bool
 	// PendingSetup is whether the account has no way in yet: no password and
-	// no linked identity of any kind. Derived, not a status.
+	// no linked identity of any kind. Derived, not a status. Always false for
+	// a retired (deleted) account, which has neither but is not waiting to be
+	// set up (#1831).
 	PendingSetup bool
 }
 

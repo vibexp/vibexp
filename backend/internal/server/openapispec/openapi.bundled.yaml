@@ -11972,7 +11972,8 @@ paths:
           in: query
           description: |
             Narrow to accounts that have no way to sign in yet (`true`), or to
-            those that do (`false`).
+            those that do (`false`). A retired account (`status: deleted`) is
+            never pending setup, so `false` includes it.
           required: false
           schema:
             type: boolean
@@ -15278,7 +15279,8 @@ paths:
           in: query
           description: |
             Narrow to accounts that have no way to sign in yet (`true`), or to
-            those that do (`false`).
+            those that do (`false`). A retired account (`status: deleted`) is
+            never pending setup, so `false` includes it.
           required: false
           schema:
             type: boolean
@@ -33337,6 +33339,8 @@ components:
           description: |
             The account has no way to sign in yet: no password and no linked
             identity. Derived from the account's sign-in methods, not a status.
+            Always false for a retired account (`status: deleted`), which has
+            neither but is not waiting to be set up.
         id:
           type: string
           format: uuid
@@ -33538,6 +33542,8 @@ components:
           description: |
             The account has no way to sign in yet: no password and no linked
             identity. Derived from the account's sign-in methods, not a status.
+            Always false for a retired account (`status: deleted`), which has
+            neither but is not waiting to be set up.
         id:
           type: string
           format: uuid

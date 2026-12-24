@@ -10,9 +10,13 @@ import type { AdminUserListParams } from '@/services/adminService'
  * without rendering the page.
  */
 
-/** `all` must send nothing; the other two are the API's enum values. */
-export function statusParam(value: string): 'active' | 'suspended' | undefined {
-  return value === 'active' || value === 'suspended' ? value : undefined
+/** `all` must send nothing; the others are the API's enum values. */
+export function statusParam(
+  value: string
+): 'active' | 'suspended' | 'deleted' | undefined {
+  return value === 'active' || value === 'suspended' || value === 'deleted'
+    ? value
+    : undefined
 }
 
 /** `all` sends nothing; `pending` and `done` filter on `pending_setup` (#1443). */
