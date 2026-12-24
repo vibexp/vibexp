@@ -11,15 +11,16 @@ import (
 	"github.com/vibexp/vibexp/internal/models"
 )
 
-// Status discovery (#1268). A team can add its own statuses to the system ones
-// (epic #1263), and the `status` descriptions on the write tools are struct
-// tags, which cannot carry a per-team value. This tool is how an agent learns
-// which statuses a team actually has before it sets or filters by one.
+// Status discovery (#1268). A team and its organization can add statuses to the
+// system ones (epic #1263, #1760), and the `status` descriptions on the write
+// tools are struct tags, which cannot carry a per-team value. This tool is how an
+// agent learns which statuses a team actually has before it sets or filters by one.
 const listStatusesToolName = "vibexp_io_list_statuses"
 
 const listStatusesToolDescription = "List the statuses a team can use on its prompts, artifacts, blueprints " +
-	"and memories: the system statuses every team has, then the team's own custom ones, each with `is_system` " +
-	"and `is_live`. Call it before setting or filtering by `status`; omit `resource_type` to get all four types."
+	"and memories: the system statuses every team has, then the custom ones of its organization, then the team's " +
+	"own, each with `is_system`, `source` (system, organization or team) and `is_live`. Call it before setting " +
+	"or filtering by `status`; omit `resource_type` to get all four types."
 
 // statusListHint points an agent that sent an unknown status at the discovery
 // tool. It is appended to the service's rejection, which already lists the
@@ -41,6 +42,7 @@ type mcpStatusItem struct {
 	Slug         string `json:"slug"`
 	Name         string `json:"name"`
 	IsSystem     bool   `json:"is_system"`
+	Source       string `json:"source"`
 	IsLive       bool   `json:"is_live"`
 }
 
@@ -102,6 +104,7 @@ func (s *Server) listStatuses(
 				Slug:         catalog[i].Slug,
 				Name:         catalog[i].Name,
 				IsSystem:     catalog[i].IsSystem,
+				Source:       string(catalog[i].Source),
 				IsLive:       catalog[i].IsLive,
 			})
 		}

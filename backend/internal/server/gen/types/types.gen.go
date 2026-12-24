@@ -22,6 +22,27 @@ const (
 	CookieAuthScopes cookieAuthContextKey = "CookieAuth.Scopes"
 )
 
+// Defines values for DefinitionSource.
+const (
+	DefinitionSourceOrganization DefinitionSource = "organization"
+	DefinitionSourceSystem       DefinitionSource = "system"
+	DefinitionSourceTeam         DefinitionSource = "team"
+)
+
+// Valid indicates whether the value is a known member of the DefinitionSource enum.
+func (e DefinitionSource) Valid() bool {
+	switch e {
+	case DefinitionSourceOrganization:
+		return true
+	case DefinitionSourceSystem:
+		return true
+	case DefinitionSourceTeam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LockedResourceRefResourceType.
 const (
 	LockedResourceRefResourceTypeArtifact  LockedResourceRefResourceType = "artifact"
@@ -49,7 +70,7 @@ type CopyTypesRequest struct {
 	SourceTeamId openapi_types.UUID `json:"source_team_id"`
 }
 
-// CopyTypesResponse Outcome of copying a team's custom types. The copy is a merge: types whose slug is free in the destination are added, the rest are reported as skipped. System defaults are never part of the source set — every team already has them.
+// CopyTypesResponse Outcome of copying a team's custom types. The copy is a merge: types whose slug is free in the destination are added, the rest are reported as skipped. System defaults and the types of the source team's organization are never part of the source set.
 type CopyTypesResponse struct {
 	// Added Types created in the destination team
 	Added []Type `json:"added"`
@@ -64,7 +85,7 @@ type CopyTypesResponse struct {
 	SkippedCount int `json:"skipped_count"`
 }
 
-// CreateTypeRequest Request body for creating a team-owned custom type
+// CreateTypeRequest Request body for creating a custom type
 type CreateTypeRequest struct {
 	// Name Human-readable display name
 	Name string `json:"name"`
@@ -75,6 +96,9 @@ type CreateTypeRequest struct {
 	// Slug URL-safe identifier (lowercase letters, numbers, hyphens)
 	Slug string `json:"slug"`
 }
+
+// DefinitionSource Who defined a status or a type a team can use: `system` for the ones built into VibeXP, `organization` for the ones the team's organization defines for all of its teams, `team` for the team's own. A team can only change its own.
+type DefinitionSource string
 
 // ErrorResponse RFC 9457 Problem Details for HTTP APIs
 type ErrorResponse struct {
@@ -169,7 +193,7 @@ type SkippedType struct {
 	Slug string `json:"slug"`
 }
 
-// Type A resource category. System defaults are global and read-only (is_system true, no team_id); custom types belong to a team. Uniqueness is on (team_id, resource_type, slug).
+// Type A resource category. System defaults are global and read-only (is_system true); a custom type belongs to a team, or to an organization, whose teams all inherit it. `source` says which.
 type Type struct {
 	// CreatedAt Timestamp when the type was created
 	CreatedAt time.Time `json:"created_at"`
@@ -186,19 +210,22 @@ type Type struct {
 	// ResourceType Resource the type applies to (e.g. "artifacts")
 	ResourceType string `json:"resource_type"`
 
-	// Slug URL-safe identifier, unique per (team, resource_type)
+	// Slug URL-safe identifier, unique among the types a team can use for a resource
 	Slug string `json:"slug"`
 
-	// TeamId Owning team; omitted for global system defaults
+	// Source Who defined a status or a type a team can use: `system` for the ones built into VibeXP, `organization` for the ones the team's organization defines for all of its teams, `team` for the team's own. A team can only change its own.
+	Source DefinitionSource `json:"source"`
+
+	// TeamId Owning team; omitted unless `source` is `team`
 	TeamId *openapi_types.UUID `json:"team_id,omitempty"`
 }
 
-// TypeListResponse System defaults plus the team's custom types for a resource
+// TypeListResponse The system defaults for a resource, followed by the custom types
 type TypeListResponse struct {
 	// TotalCount Number of types in the list
 	TotalCount int `json:"total_count"`
 
-	// Types Types visible to the team, system defaults first
+	// Types System defaults first, then the organization's types, then the team's own
 	Types []Type `json:"types"`
 }
 

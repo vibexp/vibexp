@@ -26,7 +26,7 @@ import (
 var typeTestNow = time.Date(2026, 7, 4, 11, 0, 0, 0, time.UTC)
 
 var typeTestColumns = []string{
-	"id", "team_id", "resource_type", "slug", "name", "is_system", "created_by", "created_at", "updated_at",
+	"id", "team_id", "organization_id", "resource_type", "slug", "name", "is_system", "created_by", "created_at", "updated_at",
 }
 
 func newTypeMockRepo(t *testing.T) (repositories.TypeRepository, sqlmock.Sqlmock, *sql.DB) {
@@ -38,7 +38,7 @@ func newTypeMockRepo(t *testing.T) (repositories.TypeRepository, sqlmock.Sqlmock
 // typeSystemRows is a global system default: NULL team_id and created_by.
 func typeSystemRows() *sqlmock.Rows {
 	return sqlmock.NewRows(typeTestColumns).AddRow(
-		"type-1", nil, "artifacts", "bug-report", "Bug report", true, nil, typeTestNow, typeTestNow,
+		"type-1", nil, nil, "artifacts", "bug-report", "Bug report", true, nil, typeTestNow, typeTestNow,
 	)
 }
 
@@ -95,13 +95,18 @@ func runTypeCreateScenario(t *testing.T, sc typeCreateScenario) {
 	}
 	// The pattern pins the contract that is_system is the literal FALSE — a
 	// caller can never insert a system type through Create.
+	mock.ExpectBegin()
+	expectTeamOrganizationLock(mock)
+	expectNoOrganizationSlug(mock, "types", "artifacts", "bug-report")
 	exp := mock.ExpectQuery(`INSERT INTO types .+ VALUES \(\$1, \$2, \$3, \$4, FALSE, \$5\)`).
 		WithArgs("team-1", "artifacts", "bug-report", "Bug report", creatorArg)
 	if sc.queryErr != nil {
 		exp.WillReturnError(sc.queryErr)
+		mock.ExpectRollback()
 	} else {
 		exp.WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).
 			AddRow("type-1", typeTestNow, typeTestNow))
+		mock.ExpectCommit()
 	}
 
 	typ := &models.Type{
@@ -150,10 +155,11 @@ func TestTypeRepository_Create(t *testing.T) {
 	}
 }
 
-// typeGetPattern pins the global-or-team WHERE clause: a slug resolves to a
-// global default (team_id IS NULL) or to the team's own row.
-const typeGetPattern = `FROM types WHERE resource_type = \$1 AND slug = \$2 ` +
-	`AND \(team_id IS NULL OR team_id = \$3\)`
+// typeGetPattern pins the WHERE clause: a slug resolves to a global default, the
+// team's own row or its organization's. Which one wins is covered against a real
+// schema in organization_definitions_integration_test.go.
+const typeGetPattern = `FROM types y WHERE y.resource_type = \$1 ` +
+	`AND \(y.is_system OR y.team_id = \$2 OR .+ AND y.slug = \$3`
 
 type typeGetScenario struct {
 	name     string
@@ -167,7 +173,7 @@ func runTypeGetScenario(t *testing.T, sc typeGetScenario) {
 	repo, mock, mockDB := newTypeMockRepo(t)
 	defer closeMockDB(t, mockDB)
 
-	exp := mock.ExpectQuery(typeGetPattern).WithArgs("artifacts", "bug-report", "team-1")
+	exp := mock.ExpectQuery(typeGetPattern).WithArgs("artifacts", "team-1", "bug-report")
 	if sc.queryErr != nil {
 		exp.WillReturnError(sc.queryErr)
 	} else {
@@ -202,8 +208,8 @@ func TestTypeRepository_GetBySlug(t *testing.T) {
 }
 
 // typeListPattern pins the union WHERE and the system-first ordering.
-const typeListPattern = `FROM types WHERE resource_type = \$1 AND \(team_id IS NULL OR team_id = \$2\) ` +
-	`ORDER BY is_system DESC, name ASC`
+const typeListPattern = `FROM types y WHERE y.resource_type = \$1 AND \(y.is_system OR y.team_id = \$2 OR .+ ` +
+	`ORDER BY y.is_system DESC, \(y.team_id IS NOT NULL\), y.name ASC`
 
 type typeListScenario struct {
 	name     string
@@ -243,7 +249,7 @@ func TestTypeRepository_List(t *testing.T) {
 			name: "happy path maps a system row and a team row",
 			rows: func() *sqlmock.Rows {
 				return typeSystemRows().AddRow(
-					"type-2", "team-1", "artifacts", "meeting-notes", "Meeting notes",
+					"type-2", "team-1", nil, "artifacts", "meeting-notes", "Meeting notes",
 					false, "user-1", typeTestNow, typeTestNow,
 				)
 			},
@@ -271,7 +277,7 @@ func TestTypeRepository_List(t *testing.T) {
 			name: "scan error is wrapped",
 			rows: func() *sqlmock.Rows {
 				return sqlmock.NewRows(typeTestColumns).AddRow(
-					"type-1", nil, "artifacts", "bug-report", "Bug report",
+					"type-1", nil, nil, "artifacts", "bug-report", "Bug report",
 					"not-a-bool", nil, typeTestNow, typeTestNow,
 				)
 			},
@@ -300,9 +306,11 @@ func expectNoLockedTypeUse(mock sqlmock.Sqlmock) {
 // expectTypeDeleteRow expects the transactional DELETE ... RETURNING to hit
 // and hand back the deleted row's slug plus the given resource_type.
 func expectTypeDeleteRow(mock sqlmock.Sqlmock, resourceType string) {
+	expectTeamOrganizationLock(mock)
 	mock.ExpectQuery(typeDeletePattern).
 		WithArgs("type-1", "team-1").
 		WillReturnRows(sqlmock.NewRows([]string{"slug", "resource_type"}).AddRow("old-slug", resourceType))
+	expectNoOrganizationSlug(mock, "types", resourceType, "old-slug")
 }
 
 type typeDeleteScenario struct {
@@ -354,6 +362,7 @@ func TestTypeRepository_DeleteCustom(t *testing.T) {
 			name: "delete matching nothing maps to not-found and rolls back",
 			setup: func(mock sqlmock.Sqlmock) {
 				mock.ExpectBegin()
+				expectTeamOrganizationLock(mock)
 				mock.ExpectQuery(typeDeletePattern).
 					WithArgs("type-1", "team-1").
 					WillReturnError(sql.ErrNoRows)

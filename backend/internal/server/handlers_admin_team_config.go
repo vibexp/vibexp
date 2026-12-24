@@ -243,7 +243,7 @@ func toGenAdminFreshnessRules(rules []*models.FreshnessRule) ([]admingen.AdminFr
 	return out, nil
 }
 
-// GetAdminTeamArtifactTypes returns the system and custom artifact types the
+// GetAdminTeamArtifactTypes returns the system, organization and own artifact types the
 // team sees.
 func (a *adminStrictServer) GetAdminTeamArtifactTypes(
 	ctx context.Context, request admingen.GetAdminTeamArtifactTypesRequestObject,
@@ -261,7 +261,8 @@ func (a *adminStrictServer) GetAdminTeamArtifactTypes(
 
 	// make(...,0,...): `types` is a required array on a generated type.
 	genTypes := make([]admingen.AdminArtifactType, 0, len(types))
-	for _, t := range types {
+	for i := range types {
+		t := &types[i]
 		id, perr := parseAdminUUID("type", t.ID)
 		if perr != nil {
 			return nil, a.adminConfigInternalError(handler, teamID, perr)
@@ -271,6 +272,7 @@ func (a *adminStrictServer) GetAdminTeamArtifactTypes(
 			Slug:      t.Slug,
 			Name:      t.Name,
 			IsSystem:  t.IsSystem,
+			Source:    admingen.DefinitionSource(t.Source()),
 			CreatedAt: t.CreatedAt,
 			UpdatedAt: t.UpdatedAt,
 		})

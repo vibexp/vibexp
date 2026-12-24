@@ -8,8 +8,8 @@ api-v1-team_id-types:
     summary: List types for a resource
     description: >
       Returns every type visible to the team for the given `resource_type`: the
-      global system defaults plus the team's own custom types, system defaults
-      first.
+      global system defaults, then the types of the team's organization, then
+      the team's own.
     operationId: listTypes
     security:
       - ApiKeyAuth: []

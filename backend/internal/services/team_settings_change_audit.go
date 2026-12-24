@@ -66,6 +66,12 @@ const (
 	teamSettingsMetaChangedFields = "changed_fields"
 	teamSettingsMetaBeforeSource  = "before_source"
 	teamSettingsMetaAfterSource   = "after_source"
+
+	// Keys shared by the custom status and custom type changes.
+	teamSettingsMetaResourceType    = "resource_type"
+	teamSettingsMetaReassignedCount = "reassigned_count"
+	teamSettingsMetaTypeID          = "type_id"
+	teamSettingsMetaTypeSlug        = "type_slug"
 	// teamSettingsSourceInstanceDefault marks a side holding the inherited
 	// instance defaults.
 	teamSettingsSourceInstanceDefault = "instance_default"

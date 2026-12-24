@@ -112,6 +112,8 @@ func TestTypeService_CopyFromTeam_AddsMissingSkipsExistingExcludesSystem(t *test
 		// A global default. It exists in the destination too, so copying it
 		// would report the whole system set as skipped.
 		{ID: "sys-1", Slug: "general", Name: "General", ResourceType: "artifacts", IsSystem: true},
+		// The source's organization defines it, so it is not the source's to copy.
+		{ID: "org-1", OrganizationID: "org", Slug: "adr", Name: "ADR", ResourceType: "artifacts"},
 		{ID: "src-1", Slug: "bug-report", Name: "Bug report", ResourceType: "artifacts"},
 		{ID: "src-2", Slug: "runbook", Name: "Runbook", ResourceType: "artifacts"},
 	}, nil)

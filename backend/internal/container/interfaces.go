@@ -192,6 +192,8 @@ type Container interface {
 	OrganizationInvitationService() services.OrganizationInvitationServiceInterface
 	TeamOverridePolicyService() services.TeamOverridePolicyServiceInterface
 	OrganizationModelProviderService() services.OrganizationModelProviderServiceInterface
+	OrganizationStatusService() services.OrganizationStatusServiceInterface
+	OrganizationTypeService() services.OrganizationTypeServiceInterface
 	TeamService() services.TeamServiceInterface
 	TeamInvitationService() *services.TeamInvitationService
 	ProjectService() services.ProjectServiceInterface

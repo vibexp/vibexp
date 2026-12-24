@@ -16035,6 +16035,755 @@
         ]
       }
     },
+    "/api/v1/organizations/{organization_id}/settings/statuses": {
+      "get": {
+        "summary": "List the statuses an organization defines",
+        "description": "Returns the built-in system statuses of `resource_type`, then the custom\nstatuses the organization defines for all of its teams. `usage_count` is\nover every team of the organization, private workspaces included, except\nfor resources that carry a status their team defined itself. Requires\n`org.settings.update`: owners and admins of the organization.\n",
+        "operationId": "listOrganizationStatuses",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "resource_type",
+            "in": "query",
+            "required": true,
+            "description": "Resource type whose statuses to list",
+            "schema": {
+              "$ref": "#/components/schemas/StatusResourceType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The statuses",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id, or a missing or unsupported resource_type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "post": {
+        "summary": "Create an organization status",
+        "description": "Creates a custom status that every team of the organization can use at once,\nbeside its own. Requires `org.settings.update`. An organization may have at\nmost 20 custom statuses per resource type.\n\nA slug one of the organization's teams already uses is rejected with `409`,\nwhich names those teams. A private workspace that has the slug does not\nprevent it: the workspace keeps using its own status.\n",
+        "operationId": "createOrganizationStatus",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusDefinition"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id, a missing or an unknown field, an unsupported resource_type, an invalid slug or name, or the organization already has 20 custom statuses for this resource type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The slug is a built-in status, or the organization or one of its teams already has a status with this slug for this resource type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/settings/statuses/{id}": {
+      "patch": {
+        "summary": "Rename an organization status",
+        "description": "Changes the display name of a custom status of the organization. The slug\nnever changes: resources store it. Requires `org.settings.update`.\n",
+        "operationId": "updateOrganizationStatus",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Custom status identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The renamed status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusDefinition"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id, an unknown field (including slug), or an invalid name",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member of it, or it has no custom status with this id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "delete": {
+        "summary": "Delete an organization status",
+        "description": "Deletes a custom status of the organization. In every team of the\norganization, the resources that carry it move to the default system status\nof their type (`draft` for prompts, `active` otherwise) in the same\ntransaction, without changing their `updated_at`. A private workspace that\nhas a status of its own with the same slug keeps it and its resources.\nRequires `org.settings.update`.\n\nWhile a locked resource carries the status, nothing is changed and\nthe answer is `423` with the code `HAS_LOCKED_RESOURCES`. It says how many\nthere are in `metadata.locked_count`, private workspaces included, and does\nnot name them, because the caller may not be a member of the teams they\nbelong to.\n",
+        "operationId": "deleteOrganizationStatus",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Custom status identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The status was deleted and its resources were moved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member of it, or it has no custom status with this id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "A locked resource carries the status. Nothing was changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/settings/types": {
+      "get": {
+        "summary": "List the types an organization defines",
+        "description": "Returns the system types of `resource_type`, then the custom types the\norganization defines for all of its teams. Requires `org.settings.update`:\nowners and admins of the organization.\n",
+        "operationId": "listOrganizationTypes",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "resource_type",
+            "in": "query",
+            "required": true,
+            "description": "Resource whose types to list (currently only \"artifacts\")",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The types",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TypeListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id, or a missing or unsupported resource_type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "post": {
+        "summary": "Create an organization type",
+        "description": "Creates a custom type that every team of the organization can use at once,\nbeside its own. Requires `org.settings.update`.\n\nA slug one of the organization's teams already uses is rejected with `409`,\nwhich names those teams. A private workspace that has the slug does not\nprevent it: the workspace keeps using its own type.\n",
+        "operationId": "createOrganizationType",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTypeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Type"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id, a missing or an unknown field, an unsupported resource_type, or an invalid slug or name",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A system type, the organization or one of its teams already has a type with this slug for this resource",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/settings/types/{id}": {
+      "delete": {
+        "summary": "Delete an organization type",
+        "description": "Deletes a custom type of the organization. In every team of the\norganization, the artifacts that use it move to `general` in the same\ntransaction. A private workspace that has a type of its own with the same\nslug keeps it and its artifacts. Requires `org.settings.update`.\n\nWhile a locked resource uses the type, nothing is changed and\nthe answer is `423` with the code `HAS_LOCKED_RESOURCES`. It says how many\nthere are in `metadata.locked_count`, private workspaces included, and does\nnot name them, because the caller may not be a member of the teams they\nbelong to.\n",
+        "operationId": "deleteOrganizationType",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Custom type identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The type was deleted"
+          },
+          "400": {
+            "description": "Invalid id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, the caller is not a member of it, or it has no custom type with this id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "423": {
+            "description": "A locked artifact uses the type. Nothing was changed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
     "/api/v1/teams/{id}/members/{userId}/role": {
       "patch": {
         "summary": "Change a team member's role",
@@ -17685,7 +18434,7 @@
     "/api/v1/{team_id}/types": {
       "get": {
         "summary": "List types for a resource",
-        "description": "Returns every type visible to the team for the given `resource_type`: the global system defaults plus the team's own custom types, system defaults first.\n",
+        "description": "Returns every type visible to the team for the given `resource_type`: the global system defaults, then the types of the team's organization, then the team's own.\n",
         "operationId": "listTypes",
         "security": [
           {
@@ -18073,7 +18822,7 @@
     "/api/v1/{team_id}/statuses": {
       "get": {
         "summary": "List the statuses of a resource type",
-        "description": "Returns every status the team may give a resource of `resource_type`: the built-in system statuses first, then the team's custom statuses. Each carries `usage_count`, the number of the team's resources currently using it. Any team member may call this.\n",
+        "description": "Returns every status the team may give a resource of `resource_type`: the built-in system statuses first, then the custom statuses of the team's organization, then the team's own. Each carries `usage_count`, the number of the team's resources currently using it. Any team member may call this.\n",
         "operationId": "listStatuses",
         "security": [
           {
@@ -18162,7 +18911,7 @@
       },
       "post": {
         "summary": "Create a custom status",
-        "description": "Creates a status the team can give its resources of `resource_type`. Requires the `team.settings.update` permission (team owners and admins). A team may have at most 20 custom statuses per resource type.\n",
+        "description": "Creates a status the team can give its resources of `resource_type`. Requires the `team.settings.update` permission (team owners and admins). A team may have at most 20 custom statuses of its own per resource type. A slug the team's organization already defines is rejected with `409`.\n",
         "operationId": "createStatus",
         "security": [
           {
@@ -18236,7 +18985,7 @@
             }
           },
           "409": {
-            "description": "The slug is a built-in status, or the team already has a status with this slug for this resource type",
+            "description": "The slug is a built-in status, or the team or its organization already has a status with this slug for this resource type",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18374,7 +19123,7 @@
       },
       "delete": {
         "summary": "Delete a custom status",
-        "description": "Deletes a custom status. Every resource of the team that carries it is moved to the resource type's default system status (`draft` for prompts, `active` otherwise) in the same transaction, and the response reports how many were moved. Moving a resource this way does not change its `updated_at`. Requires the `team.settings.update` permission (team owners and admins). A status carried by a locked prompt, blueprint or artifact cannot be deleted (returns 423): unlock the resource first.\n",
+        "description": "Deletes a custom status. Every resource of the team that carries it is moved to the resource type's default system status (`draft` for prompts, `active` otherwise) in the same transaction, and the response reports how many were moved. Moving a resource this way does not change its `updated_at`. Requires the `team.settings.update` permission (team owners and admins). A status carried by a locked prompt, blueprint or artifact cannot be deleted (returns 423): unlock the resource first. When the team's organization defines the same slug, the resources keep it and none is moved.\n",
         "operationId": "deleteStatus",
         "security": [
           {
@@ -35792,6 +36541,21 @@
         ],
         "example": "active"
       },
+      "DefinitionSource": {
+        "type": "string",
+        "description": "Who defined a status or a type a team can use: `system` for the ones built into VibeXP, `organization` for the ones the team's organization defines for all of its teams, `team` for the team's own. A team can only change its own.",
+        "enum": [
+          "system",
+          "organization",
+          "team"
+        ],
+        "x-enum-varnames": [
+          "DefinitionSourceSystem",
+          "DefinitionSourceOrganization",
+          "DefinitionSourceTeam"
+        ],
+        "example": "organization"
+      },
       "PromptStatus": {
         "type": "string",
         "maxLength": 50,
@@ -45385,7 +46149,7 @@
       },
       "Type": {
         "type": "object",
-        "description": "A resource category. System defaults are global and read-only (is_system true, no team_id); custom types belong to a team. Uniqueness is on (team_id, resource_type, slug).\n",
+        "description": "A resource category. System defaults are global and read-only (is_system true); a custom type belongs to a team, or to an organization, whose teams all inherit it. `source` says which.\n",
         "properties": {
           "id": {
             "type": "string",
@@ -45396,7 +46160,7 @@
           "team_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Owning team; omitted for global system defaults",
+            "description": "Owning team; omitted unless `source` is `team`",
             "example": "660e8400-e29b-41d4-a716-446655440001"
           },
           "resource_type": {
@@ -45406,7 +46170,7 @@
           },
           "slug": {
             "type": "string",
-            "description": "URL-safe identifier, unique per (team, resource_type)",
+            "description": "URL-safe identifier, unique among the types a team can use for a resource",
             "example": "bug-report"
           },
           "name": {
@@ -45418,6 +46182,9 @@
             "type": "boolean",
             "description": "True for built-in defaults that cannot be edited or deleted",
             "example": false
+          },
+          "source": {
+            "$ref": "#/components/schemas/DefinitionSource"
           },
           "created_at": {
             "type": "string",
@@ -45432,12 +46199,13 @@
           "slug",
           "name",
           "is_system",
+          "source",
           "created_at"
         ]
       },
       "CreateTypeRequest": {
         "type": "object",
-        "description": "Request body for creating a team-owned custom type",
+        "description": "Request body for creating a custom type",
         "properties": {
           "resource_type": {
             "type": "string",
@@ -45463,11 +46231,11 @@
       },
       "TypeListResponse": {
         "type": "object",
-        "description": "System defaults plus the team's custom types for a resource",
+        "description": "The system defaults for a resource, followed by the custom types",
         "properties": {
           "types": {
             "type": "array",
-            "description": "Types visible to the team, system defaults first",
+            "description": "System defaults first, then the organization's types, then the team's own",
             "items": {
               "$ref": "#/components/schemas/Type"
             }
@@ -45520,7 +46288,7 @@
       },
       "CopyTypesResponse": {
         "type": "object",
-        "description": "Outcome of copying a team's custom types. The copy is a merge: types whose slug is free in the destination are added, the rest are reported as skipped. System defaults are never part of the source set — every team already has them.\n",
+        "description": "Outcome of copying a team's custom types. The copy is a merge: types whose slug is free in the destination are added, the rest are reported as skipped. System defaults and the types of the source team's organization are never part of the source set.\n",
         "properties": {
           "added": {
             "type": "array",
@@ -45573,7 +46341,7 @@
       },
       "StatusDefinition": {
         "type": "object",
-        "description": "One status a team may give a resource of `resource_type`. A system status (`is_system: true`) is built in, identical for every team and cannot be renamed or deleted; it has no `id` and no timestamps. A custom status belongs to the team.\n",
+        "description": "One status a team may give a resource of `resource_type`. A system status (`is_system: true`) is built in, identical for every team and cannot be renamed or deleted; it has no `id` and no timestamps. A custom status belongs to the team, or to its organization, whose teams all inherit it. `source` says which.\n",
         "properties": {
           "id": {
             "type": "string",
@@ -45586,7 +46354,7 @@
           },
           "slug": {
             "type": "string",
-            "description": "The value stored on the resource. Unique per team and resource type, and immutable once created.\n",
+            "description": "The value stored on the resource. Unique among the statuses a team can use for a resource type, and immutable once created.\n",
             "example": "in-review"
           },
           "name": {
@@ -45599,6 +46367,9 @@
             "description": "True for a built-in status, which cannot be renamed or deleted",
             "example": false
           },
+          "source": {
+            "$ref": "#/components/schemas/DefinitionSource"
+          },
           "is_live": {
             "type": "boolean",
             "description": "Whether a resource carrying this status counts as live, usable content. False only for the built-in work-in-progress and retired statuses (`draft`, `archived`, `expired`); always true for a custom status.\n",
@@ -45606,7 +46377,7 @@
           },
           "usage_count": {
             "type": "integer",
-            "description": "How many of the team's resources of this type currently carry the status. For a custom status this is the number of resources a delete would move to the default status.\n",
+            "description": "How many resources of this type currently carry the status: the team's, or those of all teams of the organization in an organization's list. For a custom status listed by its owner this is the number of resources a delete would move to the default status.\n",
             "example": 12
           },
           "created_at": {
@@ -45627,17 +46398,18 @@
           "slug",
           "name",
           "is_system",
+          "source",
           "is_live",
           "usage_count"
         ]
       },
       "StatusListResponse": {
         "type": "object",
-        "description": "The system statuses of a resource type followed by the team's custom ones",
+        "description": "The system statuses of a resource type followed by the custom ones",
         "properties": {
           "statuses": {
             "type": "array",
-            "description": "System statuses first, in their built-in order, then custom statuses by name",
+            "description": "System statuses first, in their built-in order, then the organization's custom statuses by name, then the team's own by name\n",
             "items": {
               "$ref": "#/components/schemas/StatusDefinition"
             }
@@ -50015,6 +50787,7 @@
           "slug",
           "name",
           "is_system",
+          "source",
           "created_at",
           "updated_at"
         ],
@@ -50031,7 +50804,10 @@
           },
           "is_system": {
             "type": "boolean",
-            "description": "True for a global system default, false for the team's own custom type."
+            "description": "True for a global system default, false for a custom type."
+          },
+          "source": {
+            "$ref": "#/components/schemas/DefinitionSource"
           },
           "created_at": {
             "type": "string",
@@ -50053,7 +50829,7 @@
         "properties": {
           "types": {
             "type": "array",
-            "description": "System types first, then custom types, each by name.",
+            "description": "System types first, then the organization's, then the team's own, each by name.",
             "items": {
               "$ref": "#/components/schemas/AdminArtifactType"
             }

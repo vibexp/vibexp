@@ -90,6 +90,8 @@ components:
     # Shared status vocabulary and the per-resource-type subsets drawn from it (#912)
     ResourceStatus:
       $ref: "./schemas/common.yaml#/ResourceStatus"
+    DefinitionSource:
+      $ref: "./schemas/common.yaml#/DefinitionSource"
     PromptStatus:
       $ref: "./schemas/common.yaml#/PromptStatus"
     ArtifactStatus:
@@ -1640,6 +1642,14 @@ paths:
     $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers-validate"
   /api/v1/organizations/{organization_id}/settings/model-providers/models:
     $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers-models"
+  /api/v1/organizations/{organization_id}/settings/statuses:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-statuses"
+  /api/v1/organizations/{organization_id}/settings/statuses/{id}:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-statuses-id"
+  /api/v1/organizations/{organization_id}/settings/types:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-types"
+  /api/v1/organizations/{organization_id}/settings/types/{id}:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-types-id"
   /api/v1/teams/{id}/members/{userId}/role:
     $ref: "./paths/teams.yaml#/api-v1-teams-id-members-userId-role"
   /api/v1/teams/{id}/transfer-ownership:

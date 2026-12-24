@@ -90,6 +90,14 @@ func TestTypeService_CreateCustom_Conflict(t *testing.T) {
 		TeamID: testTypeTeamID, UserID: testTypeUserID, ResourceType: "artifacts", Slug: "general", Name: "General",
 	})
 	assert.ErrorIs(t, err, repositories.ErrTypeAlreadyExists)
+	assert.NotErrorIs(t, err, repositories.ErrTypeInOrganization)
+
+	repo.EXPECT().GetBySlug(mock.Anything, testTypeTeamID, "artifacts", "runbook").
+		Return(&models.Type{Slug: "runbook", OrganizationID: "org-1"}, nil)
+	_, err = svc.CreateCustom(context.Background(), CreateTypeParams{
+		TeamID: testTypeTeamID, UserID: testTypeUserID, ResourceType: "artifacts", Slug: "runbook", Name: "Runbook",
+	})
+	assert.ErrorIs(t, err, repositories.ErrTypeInOrganization)
 }
 
 func TestTypeService_CreateCustom_Success(t *testing.T) {

@@ -106,7 +106,7 @@ func managedCustomStatus() *services.ManagedStatus {
 	created, updated := testStatusesNow, testStatusesNow.Add(time.Hour)
 	return &services.ManagedStatus{
 		CatalogStatus: services.CatalogStatus{
-			ID: &id, Slug: "in-review", Name: "In review", IsLive: true,
+			ID: &id, Slug: "in-review", Name: "In review", IsLive: true, Source: models.DefinitionSourceTeam,
 			CreatedAt: &created, UpdatedAt: &updated,
 		},
 		ResourceType: models.StatusResourceTypeArtifact,
@@ -119,11 +119,11 @@ func TestListStatuses_SystemAndCustom(t *testing.T) {
 	svc.EXPECT().List(mock.Anything, testStatusesTeamID, models.StatusResourceTypeArtifact).
 		Return([]services.ManagedStatus{
 			{
-				CatalogStatus: services.CatalogStatus{Slug: "active", Name: "Active", IsSystem: true, IsLive: true},
+				CatalogStatus: services.CatalogStatus{Slug: "active", Name: "Active", IsSystem: true, IsLive: true, Source: models.DefinitionSourceSystem},
 				ResourceType:  models.StatusResourceTypeArtifact, UsageCount: 7,
 			},
 			{
-				CatalogStatus: services.CatalogStatus{Slug: "draft", Name: "Draft", IsSystem: true},
+				CatalogStatus: services.CatalogStatus{Slug: "draft", Name: "Draft", IsSystem: true, Source: models.DefinitionSourceSystem},
 				ResourceType:  models.StatusResourceTypeArtifact,
 			},
 			*managedCustomStatus(),
@@ -141,14 +141,14 @@ func TestListStatuses_SystemAndCustom(t *testing.T) {
 	// A system status has no id and no timestamps: the keys are absent.
 	assert.Equal(t, map[string]interface{}{
 		"resource_type": "artifact", "slug": "active", "name": "Active",
-		"is_system": true, "is_live": true, "usage_count": float64(7),
+		"is_system": true, "source": "system", "is_live": true, "usage_count": float64(7),
 	}, resp.Statuses[0])
 	assert.Equal(t, false, resp.Statuses[1]["is_live"])
 	assert.Equal(t, float64(0), resp.Statuses[1]["usage_count"])
 
 	assert.Equal(t, map[string]interface{}{
 		"id": testStatusesRowID, "resource_type": "artifact", "slug": "in-review", "name": "In review",
-		"is_system": false, "is_live": true, "usage_count": float64(3),
+		"is_system": false, "source": "team", "is_live": true, "usage_count": float64(3),
 		"created_at": "2026-10-10T09:00:00Z", "updated_at": "2026-10-10T10:00:00Z",
 	}, resp.Statuses[2])
 }
@@ -254,6 +254,17 @@ func TestCreateStatus_ServiceErrorsMapToDocumentedResponses(t *testing.T) {
 			assert.NotContains(t, detail, "connection reset")
 		})
 	}
+}
+
+func TestCreateStatus_SlugOfTheOrganization(t *testing.T) {
+	svc := servicesmocks.NewMockStatusManagementServiceInterface(t)
+	svc.EXPECT().Create(mock.Anything, mock.Anything).Return(nil, repositories.ErrTeamStatusInOrganization)
+
+	w := serveStatuses(t, newStatusesTestServer(svc), http.MethodPost, testStatusesBase,
+		`{"resource_type":"artifact","slug":"in-review","name":"In review"}`)
+
+	detail := requireStatusesProblem(t, w, http.StatusConflict, "RESOURCE_EXISTS")
+	assert.Contains(t, detail, "Your organization already defines a status with this slug")
 }
 
 func TestCreateStatus_BodyIsGuardedBeforeTheService(t *testing.T) {

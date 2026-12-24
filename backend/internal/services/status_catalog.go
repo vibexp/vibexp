@@ -16,8 +16,8 @@ import (
 // resource_type is not one of models.StatusResourceTypes.
 var ErrStatusResourceTypeUnsupported = errors.New("resource_type has no status catalog")
 
-// CatalogStatus is one entry of a team's status catalog for a resource type:
-// either a system status, defined in Go, or one of the team's custom rows.
+// CatalogStatus is one entry of a status catalog for a resource type: a system
+// status, defined in Go, or a custom row of the organization or the team.
 type CatalogStatus struct {
 	// ID is the team_statuses row id of a custom status, and nil for a system
 	// status, which has no row.
@@ -27,6 +27,9 @@ type CatalogStatus struct {
 	Name string
 	// IsSystem is true for the statuses every team has and none can edit.
 	IsSystem bool
+	// Source says who defined the status. A custom status whose source is the
+	// organization can only be changed there, not by the team.
+	Source models.DefinitionSource
 	// IsLive is models.IsLiveStatus for this slug; always true for a custom
 	// status.
 	IsLive bool
@@ -49,7 +52,8 @@ func NewStatusCatalogService(repo repositories.TeamStatusRepository) *StatusCata
 }
 
 // List returns the system statuses of resourceType in their declared order,
-// then the team's custom statuses in the repository's order.
+// then the custom statuses in the repository's order: the organization's, then
+// the team's own.
 func (s *StatusCatalogService) List(
 	ctx context.Context, teamID, resourceType string,
 ) ([]CatalogStatus, error) {
@@ -62,12 +66,19 @@ func (s *StatusCatalogService) List(
 		return nil, fmt.Errorf("failed to list team statuses: %w", err)
 	}
 
+	return composeStatusCatalog(resourceType, system, custom), nil
+}
+
+// composeStatusCatalog puts the system statuses of resourceType before the
+// custom rows.
+func composeStatusCatalog(resourceType string, system []string, custom []models.TeamStatus) []CatalogStatus {
 	catalog := make([]CatalogStatus, 0, len(system)+len(custom))
 	for _, slug := range system {
 		catalog = append(catalog, CatalogStatus{
 			Slug:     slug,
 			Name:     systemStatusName(slug),
 			IsSystem: true,
+			Source:   models.DefinitionSourceSystem,
 			IsLive:   models.IsLiveStatus(resourceType, slug),
 		})
 	}
@@ -83,16 +94,17 @@ func (s *StatusCatalogService) List(
 			ID:        &row.ID,
 			Slug:      row.Slug,
 			Name:      row.Name,
+			Source:    row.Source(),
 			IsLive:    models.IsLiveStatus(resourceType, row.Slug),
 			CreatedAt: &row.CreatedAt,
 			UpdatedAt: &row.UpdatedAt,
 		})
 	}
-	return catalog, nil
+	return catalog
 }
 
 // IsAllowed reports whether status is a system status of resourceType or one
-// of the team's custom statuses for it. A system status is answered without a
+// of the custom statuses the team can use for it. A system status is answered without a
 // query.
 func (s *StatusCatalogService) IsAllowed(
 	ctx context.Context, teamID, resourceType, status string,
@@ -132,7 +144,7 @@ func (s *StatusCatalogService) AllowedSlugs(
 }
 
 // ConfirmCustom reports whether status is a system status of resourceType or a
-// custom status the team still has, taking the row lock that makes the answer
+// custom status the team can still use, taking the row lock that makes the answer
 // safe to act on after a write (see TeamStatusRepository.ConfirmSlug).
 func (s *StatusCatalogService) ConfirmCustom(
 	ctx context.Context, teamID, resourceType, status string,

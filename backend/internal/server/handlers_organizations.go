@@ -42,6 +42,7 @@ func (s *Server) setupOrganizationsRoutes(r chi.Router) {
 		ErrorHandlerFunc: s.organizationsBindErrorHandler,
 		Middlewares: []organizationsgen.MiddlewareFunc{
 			requireCompleteBody(organizationSettingsBody),
+			requireCompleteBody(organizationDefinitionBody),
 		},
 	})
 }

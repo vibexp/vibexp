@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 
 	"github.com/lib/pq"
 
@@ -21,22 +20,7 @@ const workspacePurgeLockID int64 = 0x7662_7773_7072_6772 // "vbwsprgr"
 // inTx runs fn in a transaction and commits when it returns nil; what names the
 // work in errors.
 func (r *OrganizationRepository) inTx(ctx context.Context, what string, fn func(tx *sql.Tx) error) error {
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("failed to begin %s: %w", what, err)
-	}
-	defer func() {
-		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
-			slog.Error("Failed to roll back "+what, "error", rollbackErr)
-		}
-	}()
-	if err := fn(tx); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("failed to commit %s: %w", what, err)
-	}
-	return nil
+	return runInTx(ctx, r.db, what, fn)
 }
 
 // removedMember is a removed member, as lockRemovedMember found them.

@@ -121,6 +121,9 @@ type WireContainer struct {
 
 	organizationModelProviderService services.OrganizationModelProviderServiceInterface
 
+	organizationStatusService services.OrganizationStatusServiceInterface
+	organizationTypeService   services.OrganizationTypeServiceInterface
+
 	teamService             services.TeamServiceInterface
 	teamInvitationService   *services.TeamInvitationService
 	projectService          services.ProjectServiceInterface
@@ -708,6 +711,18 @@ func (c *WireContainer) TeamOverridePolicyService() services.TeamOverridePolicyS
 // providers an organization owns
 func (c *WireContainer) OrganizationModelProviderService() services.OrganizationModelProviderServiceInterface {
 	return c.organizationModelProviderService
+}
+
+// OrganizationStatusService returns the service behind an organization's custom
+// statuses
+func (c *WireContainer) OrganizationStatusService() services.OrganizationStatusServiceInterface {
+	return c.organizationStatusService
+}
+
+// OrganizationTypeService returns the service behind an organization's custom
+// types
+func (c *WireContainer) OrganizationTypeService() services.OrganizationTypeServiceInterface {
+	return c.organizationTypeService
 }
 
 func (c *WireContainer) TeamService() services.TeamServiceInterface {

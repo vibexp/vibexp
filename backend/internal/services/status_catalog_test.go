@@ -49,11 +49,13 @@ func TestStatusCatalogService_List_SystemThenCustom(t *testing.T) {
 	id1, id2 := "status-1", "status-2"
 	created, renamed := testStatusCreatedAt, testStatusUpdatedAt
 	assert.Equal(t, []CatalogStatus{
-		{Slug: "active", Name: "Active", IsSystem: true, IsLive: true},
-		{Slug: "draft", Name: "Draft", IsSystem: true, IsLive: false},
-		{Slug: "archived", Name: "Archived", IsSystem: true, IsLive: false},
-		{ID: &id1, Slug: "in-review", Name: "In review", IsLive: true, CreatedAt: &created, UpdatedAt: &renamed},
-		{ID: &id2, Slug: "shipped", Name: "Shipped", IsLive: true, CreatedAt: &created, UpdatedAt: &renamed},
+		{Slug: "active", Name: "Active", IsSystem: true, Source: models.DefinitionSourceSystem, IsLive: true},
+		{Slug: "draft", Name: "Draft", IsSystem: true, Source: models.DefinitionSourceSystem, IsLive: false},
+		{Slug: "archived", Name: "Archived", IsSystem: true, Source: models.DefinitionSourceSystem, IsLive: false},
+		{ID: &id1, Slug: "in-review", Name: "In review", Source: models.DefinitionSourceTeam,
+			IsLive: true, CreatedAt: &created, UpdatedAt: &renamed},
+		{ID: &id2, Slug: "shipped", Name: "Shipped", Source: models.DefinitionSourceTeam,
+			IsLive: true, CreatedAt: &created, UpdatedAt: &renamed},
 	}, got)
 }
 

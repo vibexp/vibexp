@@ -1946,6 +1946,7 @@ AdminArtifactType:
     - slug
     - name
     - is_system
+    - source
     - created_at
     - updated_at
   properties:
@@ -1958,7 +1959,9 @@ AdminArtifactType:
       type: string
     is_system:
       type: boolean
-      description: True for a global system default, false for the team's own custom type.
+      description: True for a global system default, false for a custom type.
+    source:
+      $ref: '../openapi.yaml#/components/schemas/DefinitionSource'
     created_at:
       type: string
       format: date-time
@@ -1975,7 +1978,7 @@ AdminTeamArtifactTypes:
   properties:
     types:
       type: array
-      description: System types first, then custom types, each by name.
+      description: System types first, then the organization's, then the team's own, each by name.
       items:
         $ref: '#/AdminArtifactType'
 

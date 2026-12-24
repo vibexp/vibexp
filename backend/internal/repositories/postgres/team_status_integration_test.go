@@ -152,7 +152,7 @@ func TestIntegrationTeamStatusRepository_UnknownTeamOrCreator(t *testing.T) {
 	err := f.repo.Create(context.Background(), &models.TeamStatus{
 		TeamID: ghost, ResourceType: models.StatusResourceTypeArtifact, Slug: "x", Name: "X",
 	}, testStatusAudit)
-	require.ErrorContains(t, err, "team or creator not found")
+	require.ErrorContains(t, err, "team not found")
 
 	err = f.repo.Create(context.Background(), &models.TeamStatus{
 		TeamID: f.teamA, ResourceType: models.StatusResourceTypeArtifact, Slug: "x", Name: "X",

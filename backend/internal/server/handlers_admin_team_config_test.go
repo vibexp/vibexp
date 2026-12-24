@@ -461,7 +461,7 @@ func TestGetAdminTeamArtifactTypes(t *testing.T) {
 	}{
 		{"empty set serializes as []", []models.Type{}, nil},
 		{"system and custom types", types, []string{
-			"types[].id", "types[].slug", "types[].name", "types[].is_system",
+			"types[].id", "types[].slug", "types[].name", "types[].is_system", "types[].source",
 			"types[].created_at", "types[].updated_at",
 		}},
 	}

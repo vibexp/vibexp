@@ -95,6 +95,11 @@ func TestSpecEnumsMatchServiceAllowlists(t *testing.T) {
 			goName:  "models.ResourceStatuses (internal/models/status.go)",
 			goValue: models.ResourceStatuses,
 		},
+		{
+			schema:  "DefinitionSource",
+			goName:  "models.AllDefinitionSources (internal/models/definition_source.go)",
+			goValue: definitionSourceNames(),
+		},
 	}
 
 	for _, tc := range cases {
@@ -175,4 +180,12 @@ func TestStatusSchemasAreOpenAndNameSystemValues(t *testing.T) {
 			}
 		})
 	}
+}
+
+func definitionSourceNames() []string {
+	names := make([]string, 0)
+	for _, source := range models.AllDefinitionSources() {
+		names = append(names, string(source))
+	}
+	return names
 }

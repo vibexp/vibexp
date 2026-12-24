@@ -13,7 +13,7 @@ import (
 )
 
 // TeamStatusRepository is the Postgres implementation of
-// repositories.TeamStatusRepository. Every statement carries team_id: the
+// repositories.TeamStatusRepository. Every statement carries the team's id: the
 // repository is tenancy-only and decides nothing about roles (epic #220 D3).
 type TeamStatusRepository struct {
 	db *database.DB
@@ -34,15 +34,20 @@ const (
 		RETURNING id, created_at, updated_at`
 
 	teamStatusGetByIDSQL = `
-		SELECT id, team_id, resource_type, slug, name, created_by, created_at, updated_at
+		SELECT id, team_id, organization_id, resource_type, slug, name, created_by, created_at, updated_at
 		  FROM team_statuses
 		 WHERE team_id = $1 AND id = $2`
 
 	teamStatusListSQL = `
-		SELECT id, team_id, resource_type, slug, name, created_by, created_at, updated_at
-		  FROM team_statuses
-		 WHERE team_id = $1 AND resource_type = $2
-		 ORDER BY name ASC, slug ASC`
+		SELECT id, team_id, organization_id, resource_type, slug, name, created_by, created_at, updated_at
+		  FROM team_statuses s
+		 WHERE s.resource_type = $2
+		   AND (s.team_id = $1
+		        OR (s.organization_id = (SELECT organization_id FROM teams WHERE id = $1)
+		            AND NOT EXISTS (
+		                SELECT 1 FROM team_statuses own
+		                 WHERE own.team_id = $1 AND own.resource_type = $2 AND own.slug = s.slug)))
+		 ORDER BY (s.team_id IS NOT NULL), s.name ASC, s.slug ASC`
 
 	teamStatusCountSQL = `
 		SELECT count(*) FROM team_statuses WHERE team_id = $1 AND resource_type = $2`
@@ -63,12 +68,12 @@ const (
 		UPDATE team_statuses
 		   SET name = $3, updated_at = now()
 		 WHERE team_id = $1 AND id = $2
-		RETURNING id, team_id, resource_type, slug, name, created_by, created_at, updated_at`
+		RETURNING id, team_id, organization_id, resource_type, slug, name, created_by, created_at, updated_at`
 
 	teamStatusDeleteReturningSQL = `
 		DELETE FROM team_statuses
 		 WHERE team_id = $1 AND id = $2
-		RETURNING id, team_id, resource_type, slug, name, created_by, created_at, updated_at`
+		RETURNING id, team_id, organization_id, resource_type, slug, name, created_by, created_at, updated_at`
 
 	// teamStatusConfirmSlugSQL takes FOR KEY SHARE on the status row, which
 	// conflicts with the lock DeleteAndReassign's DELETE holds until it commits:
@@ -76,8 +81,15 @@ const (
 	teamStatusConfirmSlugSQL = `
 		SELECT 1
 		  FROM team_statuses
-		 WHERE team_id = $1 AND resource_type = $2 AND slug = $3
+		 WHERE resource_type = $2 AND slug = $3
+		   AND (team_id = $1 OR organization_id = (SELECT organization_id FROM teams WHERE id = $1))
 		   FOR KEY SHARE`
+
+	// teamStatusInOrganizationSQL reports whether organization $1 defines the slug.
+	teamStatusInOrganizationSQL = `
+		SELECT EXISTS (
+			SELECT 1 FROM team_statuses
+			 WHERE organization_id = $1 AND resource_type = $2 AND slug = $3)`
 
 	// teamStatusPreserveUpdatedAtSQL switches off, for the current transaction
 	// only, the trigger that stamps memories.updated_at on every update
@@ -224,7 +236,19 @@ func (r *TeamStatusRepository) Create(
 			// The insert fills a copy: the caller's model is only populated
 			// once the row and its audit entry are both committed.
 			created := *status
-			err := tx.QueryRowContext(ctx, teamStatusInsertSQL,
+			organizationID, err := lockOrganizationOfTeam(ctx, tx, created.TeamID, repositories.ErrTeamNotFound)
+			if err != nil {
+				return repositories.TeamStatusChange{}, err
+			}
+			taken, err := organizationDefines(ctx, tx, teamStatusInOrganizationSQL,
+				organizationID, created.ResourceType, created.Slug)
+			if err != nil {
+				return repositories.TeamStatusChange{}, err
+			}
+			if taken {
+				return repositories.TeamStatusChange{}, repositories.ErrTeamStatusInOrganization
+			}
+			err = tx.QueryRowContext(ctx, teamStatusInsertSQL,
 				created.TeamID, created.ResourceType, created.Slug, created.Name, created.CreatedBy,
 			).Scan(&created.ID, &created.CreatedAt, &created.UpdatedAt)
 			if err != nil {
@@ -317,17 +341,22 @@ func (r *TeamStatusRepository) UsageCounts(
 		return nil, fmt.Errorf("%w: %q", errTeamStatusResourceTypeUnknown, resourceType)
 	}
 
+	return queryStatusCounts(ctx, r.db, table.usage, teamID)
+}
+
+// queryStatusCounts runs a statement that returns statuses with their counts.
+func queryStatusCounts(ctx context.Context, db *database.DB, query string, args ...any) (map[string]int, error) {
 	type statusCount struct {
 		status string
 		count  int
 	}
-	rows, err := queryAdminRows(ctx, r.db, "status usage counts",
+	rows, err := queryAdminRows(ctx, db, "status usage counts",
 		func(rows *sql.Rows) (statusCount, error) {
 			var row statusCount
 			err := rows.Scan(&row.status, &row.count)
 			return row, err
 		},
-		table.usage, teamID)
+		query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -359,7 +388,11 @@ func deleteAndReassignTeamStatus(
 ) (repositories.TeamStatusChange, error) {
 	var none repositories.TeamStatusChange
 
-	// Deleting first takes the row lock, so two concurrent deletes of one
+	organizationID, err := lockOrganizationOfTeam(ctx, tx, teamID, repositories.ErrTeamStatusNotFound)
+	if err != nil {
+		return none, err
+	}
+	// Deleting before the reassignment takes the row lock, so two concurrent deletes of one
 	// status cannot both reassign: the second finds no row.
 	deleted, err := scanTeamStatus(tx.QueryRowContext(ctx, teamStatusDeleteReturningSQL, teamID, id))
 	if err != nil {
@@ -372,6 +405,16 @@ func deleteAndReassignTeamStatus(
 	table, ok := teamStatusResourceTables[deleted.ResourceType]
 	if !ok {
 		return none, fmt.Errorf("%w: %q", errTeamStatusResourceTypeUnknown, deleted.ResourceType)
+	}
+	// The organization's status of the same slug now applies to the team, so the
+	// resources carry a valid status and stay as they are.
+	inherited, err := organizationDefines(ctx, tx, teamStatusInOrganizationSQL,
+		organizationID, deleted.ResourceType, deleted.Slug)
+	if err != nil {
+		return none, err
+	}
+	if inherited {
+		return repositories.TeamStatusChange{Status: &deleted}, nil
 	}
 	// Refusing after the DELETE lets the transaction's rollback restore the
 	// status row, so nothing changes.
@@ -436,11 +479,16 @@ func (r *TeamStatusRepository) ReassignResource(
 
 // scanTeamStatus scans one team_statuses row, from a single-row lookup or a
 // result set. created_by scans straight into the model's *string: NULL is nil.
+// The owner that is not set (team or organization) is empty on the model.
 func scanTeamStatus(s rowScanner) (models.TeamStatus, error) {
-	var status models.TeamStatus
+	var (
+		status                 models.TeamStatus
+		teamID, organizationID sql.NullString
+	)
 	err := s.Scan(
-		&status.ID, &status.TeamID, &status.ResourceType, &status.Slug, &status.Name,
+		&status.ID, &teamID, &organizationID, &status.ResourceType, &status.Slug, &status.Name,
 		&status.CreatedBy, &status.CreatedAt, &status.UpdatedAt,
 	)
+	status.TeamID, status.OrganizationID = teamID.String, organizationID.String
 	return status, err
 }

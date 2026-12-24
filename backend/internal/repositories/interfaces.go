@@ -43,6 +43,44 @@ func (e *LockedResourcesError) Unwrap() error {
 	return e.Reason
 }
 
+// SlugUsedByTeamsError refuses an organization status or type because teams of
+// the organization already have one with its slug (#1760). It names only teams an
+// organization admin can see: private workspaces are never mentioned.
+type SlugUsedByTeamsError struct {
+	// TeamNames are the names of the teams, at most MaxSlugConflictTeams.
+	TeamNames []string
+	// TeamCount is how many teams there are.
+	TeamCount int
+}
+
+// MaxSlugConflictTeams caps the names a SlugUsedByTeamsError carries.
+const MaxSlugConflictTeams = 5
+
+// Error implements the error interface.
+func (e *SlugUsedByTeamsError) Error() string {
+	return fmt.Sprintf("slug is used by %d team(s) of the organization", e.TeamCount)
+}
+
+// LockedResourcesCountError refuses to delete an organization status or type
+// because locked resources carry it (#1760). It counts them and names none: an
+// organization admin may delete a definition without being a member of the teams
+// that use it, and so may not learn what those teams wrote.
+type LockedResourcesCountError struct {
+	// Reason is ErrTypeUsedByLockedResource or ErrTeamStatusUsedByLockedResource.
+	Reason error
+	Count  int
+}
+
+// Error implements the error interface.
+func (e *LockedResourcesCountError) Error() string {
+	return fmt.Sprintf("%v (%d resources)", e.Reason, e.Count)
+}
+
+// Unwrap returns the reason sentinel.
+func (e *LockedResourcesCountError) Unwrap() error {
+	return e.Reason
+}
+
 // Sentinel errors for repository operations
 var (
 	// ErrGitHubInstallationNotFound is returned when a GitHub installation is not found
@@ -239,6 +277,15 @@ var (
 	// ErrTeamStatusExists is returned by TeamStatusRepository.Create when the
 	// team already has a status with the same (resource_type, slug).
 	ErrTeamStatusExists = errors.New("team status already exists")
+
+	// ErrTeamStatusInOrganization is returned by TeamStatusRepository.Create
+	// when the team's organization defines the slug, which the team therefore
+	// already has. It wraps ErrTeamStatusExists.
+	ErrTeamStatusInOrganization = fmt.Errorf("defined by the organization: %w", ErrTeamStatusExists)
+
+	// ErrTypeInOrganization is returned by TypeRepository.Create when the team's
+	// organization defines the slug. It wraps ErrTypeAlreadyExists.
+	ErrTypeInOrganization = fmt.Errorf("defined by the organization: %w", ErrTypeAlreadyExists)
 
 	// ErrResourceAlreadyLocked is returned by SetLock on the prompt, blueprint
 	// and artifact repositories when the resource already carries a lock. The
@@ -3285,15 +3332,19 @@ type TeamStatusRepository interface {
 	// Create inserts a custom status and its audit entry, populating the
 	// status's ID, CreatedAt and UpdatedAt from the persisted row once both are
 	// committed; on any error status is left as it was passed. It returns
-	// ErrTeamStatusExists when the team already has that (resource_type, slug).
+	// ErrTeamStatusExists when the team already has that (resource_type, slug),
+	// and ErrTeamStatusInOrganization when its organization does; the second
+	// check also holds against a concurrent OrganizationStatusRepository.Create.
 	Create(ctx context.Context, status *models.TeamStatus, audit TeamStatusAuditBuilder) error
 	// GetByID returns the team's status with the given id, or
 	// ErrTeamStatusNotFound.
 	GetByID(ctx context.Context, teamID, id string) (*models.TeamStatus, error)
-	// List returns the team's custom statuses for resourceType, ordered by name
-	// then slug. The result is never nil.
+	// List returns the custom statuses the team can use for resourceType: its
+	// organization's, then its own, each ordered by name then slug. A slug both
+	// have is listed once, as the team's own. The result is never nil.
 	List(ctx context.Context, teamID, resourceType string) ([]models.TeamStatus, error)
-	// Count returns how many custom statuses the team has for resourceType.
+	// Count returns how many custom statuses the team itself has for
+	// resourceType, not counting its organization's.
 	Count(ctx context.Context, teamID, resourceType string) (int, error)
 	// UpdateName renames the team's status with the given id, stores the audit
 	// entry and returns the updated row. The slug is immutable: resources
@@ -3320,12 +3371,15 @@ type TeamStatusRepository interface {
 	// a status disappearing is not an edit of the resource. While a locked
 	// prompt, blueprint or artifact carries the slug nothing changes and it
 	// returns a LockedResourcesError whose reason is
-	// ErrTeamStatusUsedByLockedResource: status is a frozen field.
+	// ErrTeamStatusUsedByLockedResource: status is a frozen field. When the
+	// team's organization defines the slug too, it stays valid in the team, so
+	// only the row goes and no resource moves.
 	DeleteAndReassign(
 		ctx context.Context, teamID, id, defaultStatus string, audit TeamStatusAuditBuilder,
 	) (*models.TeamStatus, int, error)
-	// ConfirmSlug reports whether the team still has the custom status slug for
-	// resourceType, and takes a key-share lock on its row to find out. A
+	// ConfirmSlug reports whether the team can still use the custom status slug
+	// for resourceType, its own or its organization's, and takes a key-share lock
+	// on the row to find out. A
 	// DeleteAndReassign of that status that has deleted the row but not yet
 	// committed holds a conflicting lock, so ConfirmSlug waits for it and then
 	// answers false. That makes it the check to run AFTER a resource write
@@ -3350,22 +3404,78 @@ type TeamStatusRepository interface {
 	) error
 }
 
+// OrganizationStatusRepository persists the custom statuses an organization
+// defines for all of its teams (#1760). The rows live in `team_statuses` beside
+// the teams' own, and every method is scoped by organizationID.
+//
+// A slug is refused when it exists at the other level, with one exception: a
+// private workspace does not stop its organization from taking a slug, because
+// an organization admin can neither see nor change what is in one. Both rows
+// then stay. A team with a row of its own keeps using that one, so nothing here
+// counts or moves that team's resources for the slug. This holds for any team
+// with its own row, since a private workspace can later become a normal team.
+type OrganizationStatusRepository interface {
+	// Create inserts a status, populating its ID, CreatedAt and UpdatedAt. It
+	// returns ErrTeamStatusExists when the organization already has that
+	// (resource_type, slug), a *SlugUsedByTeamsError when normal teams of the
+	// organization do -- also against a concurrent TeamStatusRepository.Create --
+	// and ErrOrganizationNotFound.
+	Create(ctx context.Context, status *models.TeamStatus) error
+	// GetByID returns the organization's status, or ErrTeamStatusNotFound.
+	GetByID(ctx context.Context, organizationID, id string) (*models.TeamStatus, error)
+	// List returns the organization's statuses for resourceType, ordered by name
+	// then slug. The result is never nil.
+	List(ctx context.Context, organizationID, resourceType string) ([]models.TeamStatus, error)
+	// UpdateName renames a status and returns the row and the name it replaced,
+	// or ErrTeamStatusNotFound. The slug is immutable.
+	UpdateName(ctx context.Context, organizationID, id, name string) (TeamStatusChange, error)
+	// UsageCounts is TeamStatusRepository.UsageCounts over every team of the
+	// organization.
+	UsageCounts(ctx context.Context, organizationID, resourceType string) (map[string]int, error)
+	// DeleteAndReassign is TeamStatusRepository.DeleteAndReassign over every team
+	// of the organization, in one transaction. While a locked resource would have
+	// to move it changes nothing and returns a *LockedResourcesCountError.
+	DeleteAndReassign(ctx context.Context, organizationID, id, defaultStatus string) (TeamStatusChange, error)
+}
+
+// OrganizationTypeRepository persists the custom types an organization defines
+// for all of its teams (#1760), in `types` beside the teams' own. The rules for a
+// slug that exists at both levels are those of OrganizationStatusRepository.
+type OrganizationTypeRepository interface {
+	// Create inserts a type, populating its ID, CreatedAt and UpdatedAt. It
+	// returns ErrTypeAlreadyExists when a system type or the organization already
+	// has that (resource_type, slug), a *SlugUsedByTeamsError when normal teams of
+	// the organization do -- also against a concurrent TypeRepository.Create --
+	// and ErrOrganizationNotFound.
+	Create(ctx context.Context, t *models.Type) error
+	// List returns the system types of resourceType, then the organization's.
+	List(ctx context.Context, organizationID, resourceType string) ([]models.Type, error)
+	// DeleteCustom is TypeRepository.DeleteCustom over every team of the
+	// organization. It returns the deleted type and how many resources moved to
+	// fallbackSlug, ErrTypeNotFound, or a *LockedResourcesCountError.
+	DeleteCustom(ctx context.Context, organizationID, id, fallbackSlug string) (*models.Type, int, error)
+}
+
 // TypeRepository persists the resource-type-agnostic, team-customizable type
-// taxonomy (table `types`). System defaults are global rows (team_id NULL,
-// is_system true) visible to every team; custom types belong to one team.
-// Lookups and lists union the global rows with the caller's team rows.
+// taxonomy (table `types`). System defaults are global rows (is_system true, no
+// owner) visible to every team; custom types belong to a team, or to an
+// organization and so to all of its teams (OrganizationTypeRepository). Lookups
+// and lists union the three. A slug that a team and its organization both have
+// resolves to the team's own row.
 type TypeRepository interface {
-	// Create inserts a custom (non-system) type row, populating its ID,
+	// Create inserts a custom (non-system) type row of a team, populating its ID,
 	// CreatedAt and UpdatedAt from the persisted row on return. It returns
 	// ErrTypeAlreadyExists when the (team_id, resource_type, slug) already
-	// exists.
+	// exists, and ErrTypeInOrganization when the team's organization has it; the
+	// second check also holds against a concurrent
+	// OrganizationTypeRepository.Create.
 	Create(ctx context.Context, t *models.Type) error
 	// GetBySlug returns the type matching (resourceType, slug) that is visible to
-	// teamID — either a global system default or one of the team's own rows. It
-	// returns ErrTypeNotFound when no such type exists.
+	// teamID: a global system default, one of its organization's or one of the
+	// team's own. It returns ErrTypeNotFound when no such type exists.
 	GetBySlug(ctx context.Context, teamID, resourceType, slug string) (*models.Type, error)
 	// List returns every type visible to teamID for resourceType: the global
-	// system defaults plus the team's own custom types, system defaults first.
+	// system defaults, then its organization's types, then its own.
 	List(ctx context.Context, teamID, resourceType string) ([]models.Type, error)
 	// DeleteCustom removes the custom type with the given id, scoped to teamID and
 	// is_system = false, and atomically reassigns any resource rows that
@@ -3373,7 +3483,9 @@ type TypeRepository interface {
 	// ErrTypeNotFound when no deletable row matched (missing, system default, or
 	// another team's), leaving all rows untouched. While a locked artifact
 	// carries the type it changes nothing and returns a LockedResourcesError
-	// whose reason is ErrTypeUsedByLockedResource: type is a frozen field.
+	// whose reason is ErrTypeUsedByLockedResource: type is a frozen field. When
+	// the team's organization defines the slug too, it stays valid in the team,
+	// so only the row goes and no resource moves.
 	DeleteCustom(ctx context.Context, teamID, id, fallbackSlug string) error
 }
 

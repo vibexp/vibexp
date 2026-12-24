@@ -42,6 +42,8 @@ packages:
       OrganizationInvitationServiceInterface:
       OrganizationAuthorizationServiceInterface:
       TeamOverridePolicyServiceInterface:
+      OrganizationStatusServiceInterface:
+      OrganizationTypeServiceInterface:
       TeamOverrideChecker:
       OrganizationModelProviderServiceInterface:
       AuthServiceInterface:
@@ -201,6 +203,8 @@ packages:
       AccountPurgeRepository:
       OrganizationRepository:
       OrganizationInvitationRepository:
+      OrganizationStatusRepository:
+      OrganizationTypeRepository:
       TeamMemberRepository:
       TeamRepository:
       TeamAISummarySettingsRepository:

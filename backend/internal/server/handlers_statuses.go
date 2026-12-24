@@ -167,6 +167,9 @@ func statusesClientError(err error) *apierrors.APIError {
 		return apierrors.NewResourceNotFoundError("status", statusesMsgNotFound)
 	case errors.Is(err, services.ErrStatusReserved):
 		return apierrors.NewResourceExistsError("status", services.ErrStatusReserved.Error())
+	case errors.Is(err, repositories.ErrTeamStatusInOrganization):
+		return apierrors.NewResourceExistsError("status",
+			"Your organization already defines a status with this slug for this resource type")
 	case errors.Is(err, repositories.ErrTeamStatusExists):
 		return apierrors.NewResourceExistsError("status",
 			"A status with this slug already exists for this resource type")
@@ -203,6 +206,7 @@ func toGenStatus(item *services.ManagedStatus) (statusesgen.StatusDefinition, er
 		Slug:         item.Slug,
 		Name:         item.Name,
 		IsSystem:     item.IsSystem,
+		Source:       statusesgen.DefinitionSource(item.Source),
 		IsLive:       item.IsLive,
 		UsageCount:   item.UsageCount,
 		CreatedAt:    item.CreatedAt,

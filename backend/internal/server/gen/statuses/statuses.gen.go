@@ -22,6 +22,27 @@ const (
 	CookieAuthScopes cookieAuthContextKey = "CookieAuth.Scopes"
 )
 
+// Defines values for DefinitionSource.
+const (
+	DefinitionSourceOrganization DefinitionSource = "organization"
+	DefinitionSourceSystem       DefinitionSource = "system"
+	DefinitionSourceTeam         DefinitionSource = "team"
+)
+
+// Valid indicates whether the value is a known member of the DefinitionSource enum.
+func (e DefinitionSource) Valid() bool {
+	switch e {
+	case DefinitionSourceOrganization:
+		return true
+	case DefinitionSourceSystem:
+		return true
+	case DefinitionSourceTeam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LockedResourceRefResourceType.
 const (
 	LockedResourceRefResourceTypeArtifact  LockedResourceRefResourceType = "artifact"
@@ -78,6 +99,9 @@ type CreateStatusRequest struct {
 	// Slug Lowercase letters and numbers in hyphen-separated groups, at most 50 characters. It cannot be one of the built-in statuses (`active`, `draft`, `archived`, `published`, `expired`), whichever resource type the status is for, and it cannot be changed later.
 	Slug string `json:"slug"`
 }
+
+// DefinitionSource Who defined a status or a type a team can use: `system` for the ones built into VibeXP, `organization` for the ones the team's organization defines for all of its teams, `team` for the team's own. A team can only change its own.
+type DefinitionSource string
 
 // DeleteStatusResponse The outcome of deleting a custom status
 type DeleteStatusResponse struct {
@@ -172,7 +196,7 @@ type LockedResourceRef struct {
 // LockedResourceRefResourceType The kind of resource that is locked.
 type LockedResourceRefResourceType string
 
-// StatusDefinition One status a team may give a resource of `resource_type`. A system status (`is_system: true`) is built in, identical for every team and cannot be renamed or deleted; it has no `id` and no timestamps. A custom status belongs to the team.
+// StatusDefinition One status a team may give a resource of `resource_type`. A system status (`is_system: true`) is built in, identical for every team and cannot be renamed or deleted; it has no `id` and no timestamps. A custom status belongs to the team, or to its organization, whose teams all inherit it. `source` says which.
 type StatusDefinition struct {
 	// CreatedAt When the custom status was created. Absent for a system status.
 	CreatedAt *time.Time `json:"created_at,omitempty"`
@@ -192,19 +216,22 @@ type StatusDefinition struct {
 	// ResourceType A resource type that carries a status. Singular, as in the comment and relation APIs.
 	ResourceType StatusResourceType `json:"resource_type"`
 
-	// Slug The value stored on the resource. Unique per team and resource type, and immutable once created.
+	// Slug The value stored on the resource. Unique among the statuses a team can use for a resource type, and immutable once created.
 	Slug string `json:"slug"`
+
+	// Source Who defined a status or a type a team can use: `system` for the ones built into VibeXP, `organization` for the ones the team's organization defines for all of its teams, `team` for the team's own. A team can only change its own.
+	Source DefinitionSource `json:"source"`
 
 	// UpdatedAt When the custom status was last renamed. Absent for a system status.
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
 
-	// UsageCount How many of the team's resources of this type currently carry the status. For a custom status this is the number of resources a delete would move to the default status.
+	// UsageCount How many resources of this type currently carry the status: the team's, or those of all teams of the organization in an organization's list. For a custom status listed by its owner this is the number of resources a delete would move to the default status.
 	UsageCount int `json:"usage_count"`
 }
 
-// StatusListResponse The system statuses of a resource type followed by the team's custom ones
+// StatusListResponse The system statuses of a resource type followed by the custom ones
 type StatusListResponse struct {
-	// Statuses System statuses first, in their built-in order, then custom statuses by name
+	// Statuses System statuses first, in their built-in order, then the organization's custom statuses by name, then the team's own by name
 	Statuses []StatusDefinition `json:"statuses"`
 }
 

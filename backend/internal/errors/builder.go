@@ -147,6 +147,17 @@ func NewHasLockedResourcesError(detail string, resources []LockedResource) *APIE
 	return err
 }
 
+// NewHasLockedResourcesCountError is NewHasLockedResourcesError for a caller who
+// may not see the locked resources (#1760): metadata carries locked_count and
+// names none.
+func NewHasLockedResourcesCountError(detail string, count int) *APIError {
+	err := NewAPIError(
+		CodeHasLockedResources, GetErrorTitle(CodeHasLockedResources), detail, http.StatusLocked,
+	)
+	err.Metadata = map[string]any{"locked_count": count}
+	return err
+}
+
 // NewInternalError creates an internal server error
 func NewInternalError(detail string) *APIError {
 	if detail == "" {

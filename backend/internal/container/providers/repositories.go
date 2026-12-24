@@ -150,6 +150,16 @@ func ProvideTeamStatusRepository(db *database.DB) repositories.TeamStatusReposit
 	return postgres.NewTeamStatusRepository(db)
 }
 
+// ProvideOrganizationStatusRepository creates a new OrganizationStatusRepository
+func ProvideOrganizationStatusRepository(db *database.DB) repositories.OrganizationStatusRepository {
+	return postgres.NewOrganizationStatusRepository(db)
+}
+
+// ProvideOrganizationTypeRepository creates a new OrganizationTypeRepository
+func ProvideOrganizationTypeRepository(db *database.DB) repositories.OrganizationTypeRepository {
+	return postgres.NewOrganizationTypeRepository(db)
+}
+
 // ProvideBlueprintRepository creates a new BlueprintRepository
 func ProvideBlueprintRepository(db *database.DB) repositories.BlueprintRepository {
 	return postgres.NewBlueprintRepository(db)

@@ -214,17 +214,22 @@ func TestCreateType_ValidationError(t *testing.T) {
 }
 
 func TestCreateType_Conflict(t *testing.T) {
-	svc := servicesmocks.NewMockTypeServiceInterface(t)
-	svc.EXPECT().CreateCustom(mock.Anything, mock.AnythingOfType("services.CreateTypeParams")).
-		Return(nil, repositories.ErrTypeAlreadyExists)
+	for err, detail := range map[error]string{
+		repositories.ErrTypeAlreadyExists:  "already exists",
+		repositories.ErrTypeInOrganization: "Your organization already defines a type with this slug",
+	} {
+		svc := servicesmocks.NewMockTypeServiceInterface(t)
+		svc.EXPECT().CreateCustom(mock.Anything, mock.AnythingOfType("services.CreateTypeParams")).Return(nil, err)
 
-	srv := createTestTypesServer(svc)
-	body := `{"resource_type":"artifacts","slug":"general","name":"General"}`
-	req := makeTypesRequest("POST", "/api/v1/"+testTypesTeamID+"/types", body)
-	w := httptest.NewRecorder()
-	srv.ServeHTTP(w, req)
+		srv := createTestTypesServer(svc)
+		body := `{"resource_type":"artifacts","slug":"general","name":"General"}`
+		req := makeTypesRequest("POST", "/api/v1/"+testTypesTeamID+"/types", body)
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, req)
 
-	assertTypesProblem(t, w, http.StatusConflict, "RESOURCE_EXISTS")
+		assert.Contains(t, w.Body.String(), detail)
+		assertTypesProblem(t, w, http.StatusConflict, "RESOURCE_EXISTS")
+	}
 }
 
 func TestDeleteType_Success(t *testing.T) {
