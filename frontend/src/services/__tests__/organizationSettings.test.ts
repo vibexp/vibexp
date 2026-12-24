@@ -73,6 +73,8 @@ describe('search settings', () => {
       values: ranking,
       instance_defaults: ranking,
       rank_candidate_cap: 200,
+      organization_defaults: null,
+      team_override_allowed: true,
     })
 
     client.GET.mockResolvedValueOnce(
@@ -194,9 +196,10 @@ describe('freshness', () => {
       enabled: true,
     }
     client.GET.mockResolvedValueOnce(respond({ rules: [{ id: 'r', ...rule }] }))
-    await expect(api.getRules()).resolves.toEqual([
-      { id: 'r', project_id: null, ...rule },
-    ])
+    await expect(api.getRules()).resolves.toEqual({
+      rules: [{ id: 'r', project_id: null, ...rule }],
+      organization_rules: [],
+    })
     await api.createRule({ ...rule, project_id: null })
     await api.updateRule('r', { ...rule, project_id: null })
     await api.deleteRule('r')

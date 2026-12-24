@@ -15,6 +15,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { toast } from '@/lib/toast'
 import { CoverageSection } from '@/pages/teams/settings/embedding-providers/EmbeddingCoverageSection'
+import { SwitchOverNotice } from '@/pages/teams/settings/embedding-providers/SwitchOverNotice'
+import { useSwitchOverRefresh } from '@/pages/teams/settings/embedding-providers/useSwitchOverRefresh'
 import type {
   EmbeddingCoverageResponse,
   EmbeddingProviderResponse,
@@ -154,6 +156,13 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
     void loadCoverage()
   }, [loadCoverage])
 
+  const switchOver = coverage?.switch_over
+  useSwitchOverRefresh(teamId, switchOver, (newCoverage, newProviders) => {
+    setCoverage(newCoverage)
+    setProviders(newProviders)
+    setListError(null)
+  })
+
   const defaultProviderId = providers.find(p => p.is_default)?.id
   const canReprocess =
     !!coverage?.has_active_provider && !!defaultProviderId && !coverageLoading
@@ -239,7 +248,11 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
     providersContent = (
       <Card>
         <CardContent className="text-muted-foreground p-4 text-sm">
-          This team uses its organization&apos;s embedding provider.
+          <span className="mr-2">
+            This team uses its organization&apos;s embedding provider
+            {switchOver ? `, with the model ${switchOver.model}` : ''}.
+          </span>
+          <StatusBadge tone="neutral">From organization</StatusBadge>
         </CardContent>
       </Card>
     )
@@ -259,6 +272,8 @@ export function EmbeddingProviders({ team }: Readonly<{ team: Team }>) {
         title="Embedding Providers"
         description="The provider behind this team's semantic search. Your organization's owners and admins set it up."
       />
+
+      {!loading && switchOver && <SwitchOverNotice switchOver={switchOver} />}
 
       {!loading &&
         (providers.length > 0 || usesOrganizationProvider || coverageError) && (

@@ -15,6 +15,7 @@ const TEXTS: EmailProviderTexts = {
     "Send the organization's invitations, and the mail of teams that do not use their own provider, through your own email provider.",
   inheriting:
     'The organization has no email provider of its own, so its mail is sent by the provider the instance operator configured.',
+  none: 'The organization has no email provider of its own.',
   configureHint:
     "Configure a provider below to send the organization's mail through your own instead.",
   providerDescription:
@@ -24,8 +25,8 @@ const TEXTS: EmailProviderTexts = {
   ownTitle: 'Organization provider',
   failureConsequence:
     'Mail of the organization, and of teams that do not use their own provider, is not falling back to the instance provider — it stops until this is fixed.',
-  revertDescription:
-    "The organization's stored provider and its credential are deleted. Its mail, and that of teams that do not use their own provider, will be sent by the instance provider instead.",
+  revertDescription: inherited =>
+    `The organization's stored provider and its credential are deleted. Its mail, and that of teams that do not use their own provider, will be sent by ${inherited} instead.`,
 }
 
 const secretRule = (
@@ -46,6 +47,7 @@ export function OrganizationEmailProvider({
   return (
     <EmailProviderManager
       api={api}
+      ownSource="organization"
       canEdit
       secretRule={secretRule}
       texts={TEXTS}

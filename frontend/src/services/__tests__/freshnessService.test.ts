@@ -85,20 +85,20 @@ describe('freshnessService', () => {
   })
 
   describe('getRules', () => {
-    it('unwraps the envelope to the bare rules array', async () => {
-      mockGeneratedClient.GET.mockReturnValue(success({ rules: [rule] }))
+    it('returns the rules of the team and of its organization', async () => {
+      const list = {
+        rules: [rule],
+        organization_rules: [],
+        source: 'team' as const,
+        team_override_allowed: true,
+      }
+      mockGeneratedClient.GET.mockReturnValue(success(list))
 
-      await expect(freshnessService.getRules(teamId)).resolves.toEqual([rule])
+      await expect(freshnessService.getRules(teamId)).resolves.toEqual(list)
 
       expect(mockGeneratedClient.GET).toHaveBeenCalledWith(rulesPath, {
         params: { path: { team_id: teamId } },
       })
-    })
-
-    it('resolves to an empty array when the team has no rules', async () => {
-      mockGeneratedClient.GET.mockReturnValue(success({ rules: [] }))
-
-      await expect(freshnessService.getRules(teamId)).resolves.toEqual([])
     })
 
     it('rejects with an ApiError when the caller is not a member', async () => {

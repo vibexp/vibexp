@@ -23,6 +23,7 @@ import {
 } from '@/features/email-provider/emailProviderForm'
 import { TestResultAlert } from '@/features/email-provider/TestResultAlert'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { canOverride } from '@/lib/settingInheritance'
 import { toast } from '@/lib/toast'
 import type {
   EmailProviderApi,
@@ -34,11 +35,14 @@ import {
   type EmailProviderTexts,
   ReadOnlyCard,
   StatusCard,
+  UnusedProviderCard,
 } from './EmailProviderStatus'
 
 interface EmailProviderManagerProps {
   /** Must be referentially stable: a new object loads the provider again. */
   api: EmailProviderApi
+  /** The `source` that says the provider is the owner's own. */
+  ownSource: 'team' | 'organization'
   canEdit: boolean
   /** Whether a blank credential blocks the action, and why. */
   secretRule: (
@@ -57,6 +61,7 @@ interface EmailProviderManagerProps {
  */
 export function EmailProviderManager({
   api,
+  ownSource,
   canEdit,
   secretRule,
   texts,
@@ -159,10 +164,14 @@ export function EmailProviderManager({
       await api.remove()
       setConfirmRevert(false)
       setTestResult(null)
-      toast.success('Reverted to the instance default')
+      toast.success(
+        !provider || canOverride(provider)
+          ? `Reverted to ${provider?.organization_defaults ? "the organization's provider" : 'the instance default'}`
+          : 'Provider removed'
+      )
       await load()
     } catch (err) {
-      handleError(err, 'Failed to revert to the instance default')
+      handleError(err, 'Failed to remove the provider')
     } finally {
       setReverting(false)
     }
@@ -197,22 +206,83 @@ export function EmailProviderManager({
     )
   }
 
-  if (!canEdit) {
+  const busy = saving || testing || reverting
+  const inherited = provider.organization_defaults
+    ? "the organization's provider"
+    : 'the instance default'
+  const revertDialog = (
+    <ConfirmDialog
+      open={confirmRevert}
+      onOpenChange={setConfirmRevert}
+      title={
+        canOverride(provider)
+          ? `Revert to ${inherited}?`
+          : "Remove this team's own provider?"
+      }
+      description={
+        canOverride(provider)
+          ? texts.revertDescription(inherited)
+          : 'The stored provider and its credential are deleted. Mail is not affected, because this provider is not in use.'
+      }
+      confirmLabel={canOverride(provider) ? 'Revert' : 'Remove'}
+      variant="destructive"
+      loading={reverting}
+      onConfirm={handleRevert}
+    />
+  )
+
+  if (!canOverride(provider)) {
     return (
       <div className="space-y-6">
         {header}
-        <StatusCard provider={provider} texts={texts} />
-        <ReadOnlyCard provider={provider} />
+        <StatusCard
+          provider={provider}
+          ownSource={ownSource}
+          canEdit={canEdit}
+          texts={texts}
+        />
+        {provider.configured && (
+          <UnusedProviderCard
+            provider={provider}
+            busy={busy}
+            onRemove={
+              canEdit
+                ? () => {
+                    setConfirmRevert(true)
+                  }
+                : undefined
+            }
+          />
+        )}
+        {revertDialog}
       </div>
     )
   }
 
-  const busy = saving || testing || reverting
+  if (!canEdit) {
+    return (
+      <div className="space-y-6">
+        {header}
+        <StatusCard
+          provider={provider}
+          ownSource={ownSource}
+          canEdit={canEdit}
+          texts={texts}
+        />
+        <ReadOnlyCard provider={provider} ownSource={ownSource} />
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">
       {header}
-      <StatusCard provider={provider} texts={texts} />
+      <StatusCard
+        provider={provider}
+        ownSource={ownSource}
+        canEdit={canEdit}
+        texts={texts}
+      />
 
       <Form {...form}>
         <form
@@ -251,7 +321,7 @@ export function EmailProviderManager({
                     }}
                   >
                     <RotateCcw className="mr-2 size-4" />
-                    Revert to instance default
+                    Revert to {inherited}
                   </Button>
                 )}
                 <Button
@@ -279,16 +349,7 @@ export function EmailProviderManager({
         </form>
       </Form>
 
-      <ConfirmDialog
-        open={confirmRevert}
-        onOpenChange={setConfirmRevert}
-        title="Revert to the instance default?"
-        description={texts.revertDescription}
-        confirmLabel="Revert"
-        variant="destructive"
-        loading={reverting}
-        onConfirm={handleRevert}
-      />
+      {revertDialog}
     </div>
   )
 }

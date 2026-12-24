@@ -1,7 +1,11 @@
 import { PageHeader } from '@/components/PageHeader'
 import { SettingSection } from '@/components/settings/SettingsGrid'
 import { usePermissions } from '@/hooks/usePermissions'
-import { teamSettingsCardsFor } from '@/pages/teams/settings/team-settings-cards'
+import { useTeamOverridePolicy } from '@/hooks/useTeamOverridePolicy'
+import {
+  type TeamSettingsCard,
+  teamSettingsCardsFor,
+} from '@/pages/teams/settings/team-settings-cards'
 import type { Team } from '@/services/teamService'
 
 /**
@@ -22,9 +26,16 @@ export function TeamSettings({ team }: Readonly<{ team: Team }>) {
   // permissions must be read off *it*. The ambient team is a different team on
   // a cold deep-link, which would gate this hub on the wrong team's role.
   const { can } = usePermissions(team)
-  const items = teamSettingsCardsFor(team.id).filter(
+  const { policy } = useTeamOverridePolicy(team.id)
+  const cards = teamSettingsCardsFor(team.id).filter(
     item => !item.permission || can(item.permission)
   )
+  // These stay reachable: the page shows the values that apply to the team, and
+  // lets it remove a provider it stored earlier.
+  const setByOrganization = (card: TeamSettingsCard) =>
+    !!policy && !!card.groups?.every(group => !policy[group])
+  const items = cards.filter(card => !setByOrganization(card))
+  const organizationItems = cards.filter(setByOrganization)
 
   return (
     <div className="space-y-8">
@@ -39,6 +50,12 @@ export function TeamSettings({ team }: Readonly<{ team: Team }>) {
           No team settings have moved here yet. Team-scoped configuration is
           still under Settings while it is relocated.
         </p>
+      )}
+      {organizationItems.length > 0 && (
+        <SettingSection
+          title="Set by your organization"
+          items={organizationItems}
+        />
       )}
     </div>
   )

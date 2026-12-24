@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 
 import type {
   FreshnessRule,
+  FreshnessRuleList,
   TeamFreshnessSettings,
 } from '@/services/freshnessService'
 import type { Team } from '@/services/teamService'
@@ -73,6 +74,17 @@ const rule = (overrides: Partial<FreshnessRule> = {}): FreshnessRule => ({
   ...overrides,
 })
 
+const ruleList = (
+  rules: FreshnessRule[],
+  overrides: Partial<FreshnessRuleList> = {}
+): FreshnessRuleList => ({
+  rules,
+  organization_rules: [],
+  source: rules.length > 0 ? 'team' : 'instance',
+  team_override_allowed: true,
+  ...overrides,
+})
+
 // Module-stable context objects — a fresh `currentTeam` per render would loop
 // any effect keyed on its identity.
 const adminTeam = {
@@ -116,7 +128,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockUseTeam.mockReturnValue(adminTeam)
   mockedFreshness.getSettings.mockResolvedValue(settings())
-  mockedFreshness.getRules.mockResolvedValue([])
+  mockedFreshness.getRules.mockResolvedValue(ruleList([]))
   mockedProjects.getProjects.mockResolvedValue({
     projects: [
       {
@@ -151,9 +163,9 @@ describe('FreshnessRulesTab', () => {
   })
 
   it('renders each rule as a readable sentence naming its project', async () => {
-    mockedFreshness.getRules.mockResolvedValue([
-      rule({ project_id: 'project-1', threshold_days: 30 }),
-    ])
+    mockedFreshness.getRules.mockResolvedValue(
+      ruleList([rule({ project_id: 'project-1', threshold_days: 30 })])
+    )
     renderPage()
     await waitForLoaded()
 
@@ -167,7 +179,9 @@ describe('FreshnessRulesTab', () => {
   })
 
   it('marks a disabled rule as such', async () => {
-    mockedFreshness.getRules.mockResolvedValue([rule({ enabled: false })])
+    mockedFreshness.getRules.mockResolvedValue(
+      ruleList([rule({ enabled: false })])
+    )
     renderPage()
     await waitForLoaded()
 
@@ -185,7 +199,7 @@ describe('FreshnessRulesTab', () => {
 
   describe('permission gating', () => {
     it('offers the write affordances to a holder of team.settings.update', async () => {
-      mockedFreshness.getRules.mockResolvedValue([rule()])
+      mockedFreshness.getRules.mockResolvedValue(ruleList([rule()]))
       renderPage()
       await waitForLoaded()
 
@@ -205,7 +219,7 @@ describe('FreshnessRulesTab', () => {
 
     it('hides every write affordance from a member without it', async () => {
       mockUseTeam.mockReturnValue(memberTeam)
-      mockedFreshness.getRules.mockResolvedValue([rule()])
+      mockedFreshness.getRules.mockResolvedValue(ruleList([rule()]))
       renderPage(asTeam(memberTeam))
       await waitForLoaded()
 
@@ -231,7 +245,7 @@ describe('FreshnessRulesTab', () => {
 
     it('still shows a member the rules, because they are team-wide policy', async () => {
       mockUseTeam.mockReturnValue(memberTeam)
-      mockedFreshness.getRules.mockResolvedValue([rule()])
+      mockedFreshness.getRules.mockResolvedValue(ruleList([rule()]))
       renderPage(asTeam(memberTeam))
       await waitForLoaded()
 
@@ -474,9 +488,15 @@ describe('FreshnessRulesTab', () => {
 
     it('edits an existing rule through a full replacement', async () => {
       const user = userEvent.setup()
-      mockedFreshness.getRules.mockResolvedValue([
-        rule({ project_id: 'project-1', mediums: ['web'], threshold_days: 30 }),
-      ])
+      mockedFreshness.getRules.mockResolvedValue(
+        ruleList([
+          rule({
+            project_id: 'project-1',
+            mediums: ['web'],
+            threshold_days: 30,
+          }),
+        ])
+      )
       mockedFreshness.updateRule.mockResolvedValue(rule())
       renderPage()
       await waitForLoaded()
@@ -512,7 +532,7 @@ describe('FreshnessRulesTab', () => {
 
     it('deletes a rule after the confirmation', async () => {
       const user = userEvent.setup()
-      mockedFreshness.getRules.mockResolvedValue([rule()])
+      mockedFreshness.getRules.mockResolvedValue(ruleList([rule()]))
       mockedFreshness.deleteRule.mockResolvedValue(undefined)
       renderPage()
       await waitForLoaded()
@@ -593,9 +613,9 @@ describe('FreshnessRulesTab', () => {
       .spyOn(console, 'error')
       .mockImplementation(() => undefined)
     mockedProjects.getProjects.mockRejectedValue(new Error('boom'))
-    mockedFreshness.getRules.mockResolvedValue([
-      rule({ project_id: 'project-1' }),
-    ])
+    mockedFreshness.getRules.mockResolvedValue(
+      ruleList([rule({ project_id: 'project-1' })])
+    )
     renderPage()
     await waitForLoaded()
 

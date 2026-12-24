@@ -1,9 +1,14 @@
 import { Pencil, Plus, RotateCcw, Timer, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
+import {
+  ReadOnlyReason,
+  SettingSourceBadge,
+} from '@/components/settings/SettingSource'
+import { StatusBadge } from '@/components/StatusBadge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -16,8 +21,10 @@ import {
 } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { canOverride, resetLabel, resetTarget } from '@/lib/settingInheritance'
 import { toast } from '@/lib/toast'
 import type {
+  FreshnessRulesView,
   FreshnessRuleView,
   FreshnessSettingsApi,
   FreshnessSettingsView,
@@ -46,6 +53,8 @@ const errorMessage = (error: unknown, fallback: string): string =>
 interface EvaluationCardProps {
   settings: FreshnessSettingsView
   hasOverride: boolean
+  sourceBadge: ReactNode
+  readOnlyReason: ReactNode
   intervalSeconds: number
   reversibility: boolean
   canEdit: boolean
@@ -61,6 +70,8 @@ interface EvaluationCardProps {
 function EvaluationCard({
   settings,
   hasOverride,
+  sourceBadge,
+  readOnlyReason,
   intervalSeconds,
   reversibility,
   canEdit,
@@ -73,7 +84,8 @@ function EvaluationCard({
   onReset,
 }: Readonly<EvaluationCardProps>) {
   const busy = saving || resetting
-  const defaultStaleFlags = settings.defaults.reversibility_enabled
+  const target = settings.organization_defaults ?? settings.defaults
+  const defaultStaleFlags = target.reversibility_enabled
     ? 'stale flags cleared on use'
     : 'stale flags kept until the next run'
   // An owner whose stored interval came from the API directly may match no
@@ -96,9 +108,7 @@ function EvaluationCard({
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>Evaluation</CardTitle>
-          {settings.source === 'instance' && (
-            <Badge variant="secondary">Using instance defaults</Badge>
-          )}
+          {sourceBadge}
         </div>
         <CardDescription>
           How often the rules below run, and whether using a resource clears its
@@ -106,11 +116,7 @@ function EvaluationCard({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {!canEdit && (
-          <p className="text-muted-foreground text-sm">
-            Only team owners and admins can change these settings.
-          </p>
-        )}
+        {readOnlyReason}
 
         <fieldset
           className="space-y-3"
@@ -159,8 +165,8 @@ function EvaluationCard({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-muted-foreground text-sm">
               {hasOverride
-                ? `Reset would restore ${describeInterval(
-                    settings.defaults.interval_seconds
+                ? `Reset would restore ${resetTarget(settings)}: ${describeInterval(
+                    target.interval_seconds
                   ).toLowerCase()} evaluation and ${defaultStaleFlags}.`
                 : ''}
             </p>
@@ -173,7 +179,7 @@ function EvaluationCard({
                   onClick={onReset}
                 >
                   <RotateCcw className="mr-2 size-4" />
-                  {resetting ? 'Resetting…' : 'Reset to defaults'}
+                  {resetting ? 'Resetting…' : resetLabel(settings)}
                 </Button>
               )}
               <Button size="sm" disabled={busy || !hasChanges} onClick={onSave}>
@@ -195,15 +201,26 @@ interface RulesCardProps {
   rules: FreshnessRuleView[]
   projectNames: Map<string, string>
   canEdit: boolean
+  canDelete: boolean
+  /** Whether only the organization can add a rule. */
+  setByOrganization?: boolean
+  /** Beside every rule, e.g. whose it is. */
+  label?: ReactNode
   onCreate: () => void
   onEdit: (rule: FreshnessRuleView) => void
   onDelete: (rule: FreshnessRuleView) => void
 }
 
+const NO_RULES =
+  'A rule marks resources stale when nobody has accessed them for a while — for example, artifacts nobody has opened in 90 days. Nothing is flagged until '
+
 function RulesCard({
   rules,
   projectNames,
   canEdit,
+  canDelete,
+  setByOrganization = false,
+  label,
   onCreate,
   onEdit,
   onDelete,
@@ -213,7 +230,7 @@ function RulesCard({
       <EmptyState
         icon={Timer}
         title="No freshness rules"
-        description="A rule marks resources stale when nobody has accessed them for a while — for example, artifacts nobody has opened in 90 days. Nothing is flagged until you add one."
+        description={`${NO_RULES}${setByOrganization ? 'your organization adds one' : 'you add one'}.`}
         actions={
           canEdit ? (
             <Button onClick={onCreate} data-testid="create-rule-button">
@@ -240,20 +257,25 @@ function RulesCard({
                     : projectNames.get(rule.project_id)
                 )}
               </p>
-              {!rule.enabled && <Badge variant="outline">Disabled</Badge>}
+              <div className="flex gap-2">
+                {!rule.enabled && <Badge variant="outline">Disabled</Badge>}
+                {label}
+              </div>
             </div>
-            {canEdit && (
+            {canDelete && (
               <div className="flex gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Edit rule"
-                  onClick={() => {
-                    onEdit(rule)
-                  }}
-                >
-                  <Pencil className="size-4" />
-                </Button>
+                {canEdit && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Edit rule"
+                    onClick={() => {
+                      onEdit(rule)
+                    }}
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="icon"
@@ -276,6 +298,14 @@ function RulesCard({
 // ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
+
+/** A team's rules and its organization's are never combined. */
+function inheritedRulesNote(ownCount: number, ownInUse: boolean): string {
+  if (!ownInUse) return 'Your organization sets the rules for its teams.'
+  return ownCount === 0
+    ? "Your organization's rules apply. As soon as this team has a rule of its own, even a disabled one, none of them do."
+    : 'Your organization has rules too. They do not apply while this team has a rule of its own, even a disabled one.'
+}
 
 interface FreshnessManagerProps {
   /** Must be referentially stable: a new object loads everything again. */
@@ -303,7 +333,10 @@ export function FreshnessManager({
   rulesDescription,
 }: Readonly<FreshnessManagerProps>) {
   const [settings, setSettings] = useState<FreshnessSettingsView | null>(null)
-  const [rules, setRules] = useState<FreshnessRuleView[]>([])
+  const [ruleLists, setRuleLists] = useState<FreshnessRulesView>({
+    rules: [],
+    organization_rules: [],
+  })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -344,7 +377,7 @@ export function FreshnessManager({
         api.getRules(),
       ])
       applySettings(loadedSettings)
-      setRules(loadedRules)
+      setRuleLists(loadedRules)
     } catch (err) {
       setError(errorMessage(err, 'Failed to load freshness settings'))
     } finally {
@@ -363,7 +396,7 @@ export function FreshnessManager({
   const refreshRules = useCallback(async () => {
     try {
       setError(null)
-      setRules(await api.getRules())
+      setRuleLists(await api.getRules())
     } catch (err) {
       setError(errorMessage(err, 'Failed to reload the rules'))
     }
@@ -398,12 +431,13 @@ export function FreshnessManager({
    * toast beside a stale form still displaying the overridden cadence.
    */
   const handleResetSettings = async () => {
+    if (!settings) return
     try {
       setResettingSettings(true)
       setError(null)
       await api.resetSettings()
       applySettings(await api.getSettings())
-      toast.success('Reset to the instance defaults')
+      toast.success(`Reset to ${resetTarget(settings)}`)
     } catch (err) {
       setError(errorMessage(err, 'Failed to reset freshness settings'))
     } finally {
@@ -481,6 +515,12 @@ export function FreshnessManager({
     return <div className="space-y-6">{errorAlert}</div>
   }
 
+  const canChange = canEdit && canOverride(settings)
+  const { rules, organization_rules: organizationRules } = ruleLists
+  const rulesInUse = canOverride(ruleLists)
+  const inheritsRules =
+    organizationRules.length > 0 && (rules.length === 0 || !rulesInUse)
+  const canChangeRules = canEdit && rulesInUse
   const projectNames = new Map(projects?.map(p => [p.id, p.name]))
   const hasSettingsChanges =
     intervalSeconds !== settings.interval_seconds ||
@@ -495,7 +535,16 @@ export function FreshnessManager({
         hasOverride={settings.source === ownSource}
         intervalSeconds={intervalSeconds}
         reversibility={reversibility}
-        canEdit={canEdit}
+        sourceBadge={
+          <SettingSourceBadge source={settings.source} ownSource={ownSource} />
+        }
+        readOnlyReason={
+          <ReadOnlyReason
+            canEdit={canEdit}
+            overrideAllowed={canOverride(settings)}
+          />
+        }
+        canEdit={canChange}
         saving={savingSettings}
         resetting={resettingSettings}
         hasChanges={hasSettingsChanges}
@@ -515,7 +564,7 @@ export function FreshnessManager({
             <h2 className="text-lg font-semibold">Rules</h2>
             <p className="text-muted-foreground text-sm">{rulesDescription}</p>
           </div>
-          {canEdit && rules.length > 0 && (
+          {canChangeRules && rules.length + organizationRules.length > 0 && (
             <Button onClick={openCreate} data-testid="create-rule-button">
               <Plus className="mr-2 size-4" />
               New rule
@@ -523,14 +572,44 @@ export function FreshnessManager({
           )}
         </div>
 
-        <RulesCard
-          rules={rules}
-          projectNames={projectNames}
-          canEdit={canEdit}
-          onCreate={openCreate}
-          onEdit={openEdit}
-          onDelete={setRuleToDelete}
-        />
+        {(organizationRules.length > 0 || !rulesInUse) && (
+          <p className="text-muted-foreground text-sm">
+            {inheritedRulesNote(rules.length, rulesInUse)}
+          </p>
+        )}
+
+        {inheritsRules && (
+          <RulesCard
+            rules={organizationRules}
+            projectNames={projectNames}
+            canEdit={false}
+            canDelete={false}
+            label={
+              <SettingSourceBadge source="organization" ownSource={ownSource} />
+            }
+            onCreate={openCreate}
+            onEdit={openEdit}
+            onDelete={setRuleToDelete}
+          />
+        )}
+
+        {(rules.length > 0 || !inheritsRules) && (
+          <RulesCard
+            rules={rules}
+            projectNames={projectNames}
+            canEdit={canChangeRules}
+            canDelete={canEdit}
+            setByOrganization={!rulesInUse}
+            label={
+              rulesInUse ? undefined : (
+                <StatusBadge tone="warning">Not in use</StatusBadge>
+              )
+            }
+            onCreate={openCreate}
+            onEdit={openEdit}
+            onDelete={setRuleToDelete}
+          />
+        )}
       </section>
 
       <FreshnessRuleDialog
@@ -553,7 +632,11 @@ export function FreshnessManager({
           if (!open) setRuleToDelete(null)
         }}
         title="Delete this rule?"
-        description="Resources flagged only by this rule stop being marked stale. This cannot be undone."
+        description={
+          rulesInUse && rules.length === 1 && organizationRules.length > 0
+            ? "It is this team's last rule, so your organization's rules apply from then on. This cannot be undone."
+            : 'Resources flagged only by this rule stop being marked stale. This cannot be undone.'
+        }
         confirmLabel="Delete"
         variant="destructive"
         loading={deleting}

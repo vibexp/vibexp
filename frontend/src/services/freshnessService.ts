@@ -4,6 +4,9 @@ import { generatedClient, unwrap } from '../lib/apiClientGenerated'
 
 // Generated wire types for the freshness domain — the OpenAPI spec is the
 // single source of truth; do not hand-write request/response shapes.
+/** The team's rules, its organization's, and which of the two apply. */
+export type FreshnessRuleList =
+  components['schemas']['FreshnessRuleListResponse']
 export type FreshnessRule = components['schemas']['FreshnessRule']
 export type FreshnessRuleResourceType =
   components['schemas']['FreshnessRuleResourceType']
@@ -57,13 +60,12 @@ export type FreshnessAuditListResponse =
  *    read so a reset can be previewed without a second call.
  */
 class FreshnessService {
-  async getRules(teamId: string): Promise<FreshnessRule[]> {
-    const response = await unwrap(
+  async getRules(teamId: string): Promise<FreshnessRuleList> {
+    return unwrap(
       generatedClient.GET('/api/v1/{team_id}/freshness/rules', {
         params: { path: { team_id: teamId } },
       })
     )
-    return response.rules
   }
 
   async createRule(

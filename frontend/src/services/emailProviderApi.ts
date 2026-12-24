@@ -1,5 +1,7 @@
 import type { components } from '@vibexp/api-client'
 
+import type { Inheritance } from '@/lib/settingInheritance'
+
 import { generatedClient, unwrap } from '../lib/apiClientGenerated'
 import {
   emailProviderService,
@@ -13,7 +15,8 @@ import {
 export type EmailProviderView = Omit<
   TeamEmailProviderResponse,
   'team_override_allowed' | 'organization_defaults'
->
+> &
+  Inheritance<components['schemas']['EmailSenderIdentity']>
 
 /**
  * The email provider operations of one owner. A team and an organization (#1764)

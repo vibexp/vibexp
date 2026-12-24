@@ -1,5 +1,7 @@
 import type { components } from '@vibexp/api-client'
 
+import type { Inheritance } from '@/lib/settingInheritance'
+
 import { generatedClient, unwrap } from '../lib/apiClientGenerated'
 import {
   type FreshnessRule,
@@ -12,7 +14,8 @@ import {
 export type FreshnessSettingsView = Pick<
   TeamFreshnessSettings,
   'source' | 'interval_seconds' | 'reversibility_enabled' | 'defaults'
->
+> &
+  Inheritance<TeamFreshnessSettings['defaults']>
 
 /** A rule of a team or an organization; an organization's names no project. */
 export type FreshnessRuleView = Pick<
@@ -25,6 +28,17 @@ export type FreshnessRuleView = Pick<
   | 'enabled'
 >
 
+export interface FreshnessRulesView {
+  /** The owner's own rules, the only ones it can change. */
+  rules: FreshnessRuleView[]
+  /**
+   * The rules of a team's organization. They apply only while the team has no
+   * rule of its own, or may not use any.
+   */
+  organization_rules: FreshnessRuleView[]
+  team_override_allowed?: boolean
+}
+
 /**
  * The freshness operations of one owner. A team and an organization (#1764) have
  * the same ones on different paths, so the settings and the rules are written
@@ -36,7 +50,7 @@ export interface FreshnessSettingsApi {
     request: UpdateTeamFreshnessSettingsRequest
   ) => Promise<FreshnessSettingsView>
   resetSettings: () => Promise<void>
-  getRules: () => Promise<FreshnessRuleView[]>
+  getRules: () => Promise<FreshnessRulesView>
   createRule: (request: UpdateFreshnessRuleRequest) => Promise<unknown>
   updateRule: (
     ruleId: string,
@@ -45,12 +59,22 @@ export interface FreshnessSettingsApi {
   deleteRule: (ruleId: string) => Promise<void>
 }
 
+const withoutProject = (
+  rule: components['schemas']['OrganizationFreshnessRule']
+): FreshnessRuleView => ({ ...rule, project_id: null })
+
 export function teamFreshnessSettingsApi(teamId: string): FreshnessSettingsApi {
   return {
     getSettings: () => freshnessService.getSettings(teamId),
     updateSettings: request => freshnessService.updateSettings(teamId, request),
     resetSettings: () => freshnessService.resetSettings(teamId),
-    getRules: () => freshnessService.getRules(teamId),
+    getRules: async () => {
+      const list = await freshnessService.getRules(teamId)
+      return {
+        ...list,
+        organization_rules: list.organization_rules.map(withoutProject),
+      }
+    },
     createRule: request => freshnessService.createRule(teamId, request),
     updateRule: (ruleId, request) =>
       freshnessService.updateRule(teamId, ruleId, request),
@@ -117,7 +141,7 @@ export function organizationFreshnessSettingsApi(
           { params: { path } }
         )
       )
-      return rules.map(rule => ({ ...rule, project_id: null }))
+      return { rules: rules.map(withoutProject), organization_rules: [] }
     },
     createRule: request =>
       unwrap(

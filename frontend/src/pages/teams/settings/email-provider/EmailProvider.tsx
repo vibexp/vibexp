@@ -17,13 +17,14 @@ const TEXTS: EmailProviderTexts = {
     "Send this team's invitations, notifications and digests through your own email provider.",
   inheriting:
     'This team has no email provider of its own, so its mail is sent by the provider the instance operator configured.',
+  none: 'This team has no email provider of its own.',
   configureHint:
     "Configure a provider below to send the team's mail through your own instead.",
   ownTitle: 'Team provider',
   failureConsequence:
-    'Team mail is not falling back to the instance provider — it stops until this is fixed.',
-  revertDescription:
-    "This team's stored provider and its credential are deleted. Mail will be sent by the instance provider instead.",
+    'Team mail is not falling back to another provider — it stops until this is fixed.',
+  revertDescription: inherited =>
+    `This team's stored provider and its credential are deleted. Mail will be sent by ${inherited} instead.`,
 }
 
 const secretRule = (
@@ -59,6 +60,7 @@ export function EmailProvider({ team }: Readonly<{ team: Team }>) {
   return (
     <EmailProviderManager
       api={api}
+      ownSource="team"
       canEdit={can('team.update')}
       secretRule={secretRule}
       texts={TEXTS}
