@@ -1,4 +1,14 @@
-import { Bot, Cpu, Shapes, Workflow } from 'lucide-react'
+import {
+  Bot,
+  Cpu,
+  Mail,
+  Network,
+  Shapes,
+  SlidersHorizontal,
+  Sparkles,
+  Timer,
+  Workflow,
+} from 'lucide-react'
 
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import type { SettingItem } from '@/components/settings/SettingsGrid'
@@ -48,5 +58,35 @@ export const ORGANIZATION_SETTINGS_CARDS: SettingItem[] = [
       'Custom statuses for prompts and other resources in every team.',
     icon: Workflow,
     href: `${BASE}/statuses`,
+  },
+  {
+    title: 'Search Settings',
+    description: 'How search results are ranked in teams by default.',
+    icon: SlidersHorizontal,
+    href: `${BASE}/search`,
+  },
+  {
+    title: 'AI Summary',
+    description: 'How search summarizes its results in teams by default.',
+    icon: Sparkles,
+    href: `${BASE}/ai-summary`,
+  },
+  {
+    title: 'Email Provider',
+    description: "Send the organization's email through your own provider.",
+    icon: Mail,
+    href: `${BASE}/email-provider`,
+  },
+  {
+    title: 'Resource Freshness',
+    description: 'Flag resources that teams have stopped using.',
+    icon: Timer,
+    href: `${BASE}/freshness`,
+  },
+  {
+    title: 'Team Overrides',
+    description: 'Which settings a team may replace with its own.',
+    icon: Network,
+    href: `${BASE}/overrides`,
   },
 ]

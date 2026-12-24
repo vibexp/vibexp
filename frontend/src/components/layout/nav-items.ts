@@ -125,4 +125,9 @@ export const STATIC_PAGE_LEAVES: ReadonlyMap<string, string> = new Map([
   ['/organization/settings/github', 'GitHub App'],
   ['/organization/settings/artifact-types', 'Artifact types'],
   ['/organization/settings/statuses', 'Statuses'],
+  ['/organization/settings/search', 'Search settings'],
+  ['/organization/settings/ai-summary', 'AI summary'],
+  ['/organization/settings/email-provider', 'Email provider'],
+  ['/organization/settings/freshness', 'Resource freshness'],
+  ['/organization/settings/overrides', 'Team overrides'],
 ])

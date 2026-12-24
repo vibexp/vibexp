@@ -318,3 +318,57 @@ export function secretError(
 
   return null
 }
+
+/**
+ * Whether the form targets the destination the stored credential was issued
+ * for — the server's `sameStoredDestination`: the same provider type and, where
+ * the user chooses the endpoint, the same SMTP host/port/username or Mailgun
+ * domain/base URL. Postmark and SendGrid have fixed vendor endpoints, so the
+ * type alone identifies them.
+ */
+export function sameStoredDestination(
+  stored: StoredEmailProvider,
+  values: EmailProviderFormValues
+): boolean {
+  if (!stored.configured || stored.provider_type !== values.provider_type) {
+    return false
+  }
+  const same = (a: string | undefined, b: string | undefined) =>
+    (a ?? '').trim() === (b ?? '').trim()
+
+  switch (values.provider_type) {
+    case 'smtp': {
+      const smtp = stored.settings?.smtp
+      return (
+        same(smtp?.host, values.smtp_host) &&
+        same(smtp?.port, values.smtp_port) &&
+        same(smtp?.username, values.smtp_username)
+      )
+    }
+    case 'mailgun': {
+      const mailgun = stored.settings?.mailgun
+      return (
+        same(mailgun?.domain, values.mailgun_domain) &&
+        same(mailgun?.base_url, values.mailgun_base_url)
+      )
+    }
+    default:
+      return true
+  }
+}
+
+/**
+ * `secretError` for an organization's provider (#1764). Its test borrows the
+ * stored credential, so one rule covers both actions: a blank credential is fine
+ * as long as the mail goes where the stored one was saved for. The server
+ * refuses anything else, for a save too.
+ */
+export function organizationSecretError(
+  stored: StoredEmailProvider,
+  values: EmailProviderFormValues
+): string | null {
+  if (values.secret?.trim()) return null
+  if (!stored.configured) return 'A credential is required'
+  if (sameStoredDestination(stored, values)) return null
+  return 'Enter the credential — the stored one is only used for the destination it was saved for.'
+}

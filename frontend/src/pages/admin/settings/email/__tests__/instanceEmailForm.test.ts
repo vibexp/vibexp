@@ -1,4 +1,7 @@
-import { EMPTY_FORM } from '@/features/email-provider/emailProviderForm'
+import {
+  EMPTY_FORM,
+  sameStoredDestination,
+} from '@/features/email-provider/emailProviderForm'
 import type { AdminInstanceEmailSettings } from '@/services/adminService'
 
 import {
@@ -7,7 +10,6 @@ import {
   type InstanceEmailFormValues,
   instanceEmailSchema,
   instanceSecretError,
-  sameStoredDestination,
   storedCredentialApplies,
   testSkipsStoredCredential,
   toInstanceFormValues,

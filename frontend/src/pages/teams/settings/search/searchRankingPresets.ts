@@ -1,7 +1,4 @@
-import type {
-  TeamSearchSettings,
-  TeamSearchSettingsValues,
-} from '@/services/searchSettingsService'
+import type { TeamSearchSettingsValues } from '@/services/searchSettingsService'
 
 /**
  * The three ranking profiles offered in the simple view.
@@ -109,17 +106,6 @@ export const sameValues = (
   closeEnough(a.rank_weight_created, b.rank_weight_created) &&
   closeEnough(a.rank_weight_updated, b.rank_weight_updated) &&
   closeEnough(a.rank_half_life_days, b.rank_half_life_days)
-
-/** The effective profile carried on a settings response, without its context. */
-export const effectiveValues = (
-  settings: TeamSearchSettings
-): TeamSearchSettingsValues => ({
-  recency_ranking_enabled: settings.recency_ranking_enabled,
-  rank_weight_relevance: settings.rank_weight_relevance,
-  rank_weight_created: settings.rank_weight_created,
-  rank_weight_updated: settings.rank_weight_updated,
-  rank_half_life_days: settings.rank_half_life_days,
-})
 
 /** One-line human summary, used to preview what a reset would restore. */
 export const describeValues = (values: TeamSearchSettingsValues) =>

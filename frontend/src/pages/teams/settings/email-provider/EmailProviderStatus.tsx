@@ -10,15 +10,34 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { providerTypeMeta } from '@/features/email-provider/emailProviderForm'
-import type { TeamEmailProviderResponse } from '@/services/emailProviderService'
+import type { EmailProviderView } from '@/services/emailProviderApi'
 
 /**
  * The read-only halves of the email-provider page: the status card every role
  * sees, and the configuration summary shown instead of the form to members.
  *
- * Split out of `EmailProvider.tsx` to keep that file under the project's
+ * Split out of `EmailProviderManager.tsx` to keep that file under the project's
  * `max-lines` / `max-lines-per-function` limits, which are ERRORS here.
  */
+
+/** What the page says about whose provider this is. */
+export interface EmailProviderTexts {
+  /** Under the page title. */
+  description: string
+  /** Why the instance's provider sends when there is no own one. */
+  inheriting: string
+  /** What configuring a provider changes. */
+  configureHint: string
+  /** The status card's title when there is an own provider. */
+  ownTitle: string
+  /** Under the provider card's title; the card has the team's copy. */
+  providerDescription?: string
+  /** Beside the credential while one is stored; same default. */
+  storedCredentialHint?: string
+  /** What a failing provider means for the owner's mail. */
+  failureConsequence: string
+  revertDescription: string
+}
 
 function formatTimestamp(value: string | null | undefined): string {
   if (!value) return 'unknown time'
@@ -30,11 +49,12 @@ function formatTimestamp(value: string | null | undefined): string {
 
 /**
  * Renders the three states the single GET response can describe: inheriting the
- * instance provider, a healthy team provider, and one whose delivery is failing.
+ * instance provider, a healthy own provider, and one whose delivery is failing.
  */
 export function StatusCard({
   provider,
-}: Readonly<{ provider: TeamEmailProviderResponse }>) {
+  texts,
+}: Readonly<{ provider: EmailProviderView; texts: EmailProviderTexts }>) {
   if (!provider.configured) {
     return (
       <Card>
@@ -43,20 +63,22 @@ export function StatusCard({
             <CardTitle>Using the instance default</CardTitle>
             <Badge variant="secondary">Instance provider</Badge>
           </div>
-          <CardDescription>
-            This team has no email provider of its own, so its mail is sent by
-            the provider the instance operator configured.
-          </CardDescription>
+          <CardDescription>{texts.inheriting}</CardDescription>
         </CardHeader>
         <CardContent>
           <p className="text-muted-foreground text-sm">
-            Mail is currently sent from{' '}
-            <span className="text-foreground font-medium">
-              {provider.effective_from_address}
-            </span>
-            {'. '}
-            Configure a provider below to send the team&apos;s mail through your
-            own instead.
+            {provider.effective_from_address ? (
+              <>
+                Mail is currently sent from{' '}
+                <span className="text-foreground font-medium">
+                  {provider.effective_from_address}
+                </span>
+                {'. '}
+              </>
+            ) : (
+              'The instance has no email provider either, so no mail is sent. '
+            )}
+            {texts.configureHint}
           </p>
         </CardContent>
       </Card>
@@ -73,7 +95,7 @@ export function StatusCard({
     <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Team provider</CardTitle>
+          <CardTitle>{texts.ownTitle}</CardTitle>
           <Badge variant={healthy ? 'secondary' : 'destructive'}>
             {healthy ? 'Healthy' : 'Delivery failing'}
           </Badge>
@@ -93,10 +115,7 @@ export function StatusCard({
             </AlertTitle>
             <AlertDescription>
               {provider.last_error}
-              <p className="mt-2">
-                Team mail is not falling back to the instance provider — it
-                stops until this is fixed.
-              </p>
+              <p className="mt-2">{texts.failureConsequence}</p>
             </AlertDescription>
           </Alert>
         )}
@@ -127,7 +146,7 @@ export function StatusCard({
  */
 export function ReadOnlyCard({
   provider,
-}: Readonly<{ provider: TeamEmailProviderResponse }>) {
+}: Readonly<{ provider: EmailProviderView }>) {
   const rows: { label: string; value: string }[] = provider.configured
     ? [
         {
