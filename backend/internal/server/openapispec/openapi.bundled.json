@@ -43374,7 +43374,8 @@
           "description",
           "owner",
           "member_count",
-          "created_at"
+          "created_at",
+          "permissions"
         ],
         "properties": {
           "id": {
@@ -43404,6 +43405,37 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "permissions": {
+            "type": "array",
+            "description": "What the requesting user may do in this team, expanded server-side from the role matrix, with the same values and meanings as `Team.permissions`. It follows the caller's role in the team, or the manager role when the caller is not in it. Clients MUST gate on these strings, not on the organization's `org.team.manage`. Always present.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "team.update",
+                "team.delete",
+                "team.transfer",
+                "team.settings.update",
+                "member.add",
+                "member.invite",
+                "member.remove",
+                "member.role.update",
+                "project.create",
+                "project.update",
+                "project.delete",
+                "resource.create",
+                "resource.update.any",
+                "resource.delete.own",
+                "resource.delete.any",
+                "resource.unlock.any",
+                "feed.delete.any"
+              ]
+            },
+            "example": [
+              "team.update",
+              "team.delete",
+              "member.add"
+            ]
           }
         }
       },

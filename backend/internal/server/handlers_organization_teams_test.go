@@ -47,6 +47,7 @@ func TestListOrganizationTeams(t *testing.T) {
 			Return([]models.OrganizationTeam{{
 				ID: orgTestID, Name: "Engineering", Slug: "engineering", OwnerID: orgTestTargetID, OwnerName: "Jane",
 				OwnerEmail: "jane@example.com", MemberCount: 4, CreatedAt: time.Unix(0, 0).UTC(),
+				Permissions: []string{"team.update", "member.add"},
 			}}, 11, nil)
 
 		rec := serveOrgTeams(t, svc, "?page=2&limit=10&search=+eng+")
@@ -54,8 +55,17 @@ func TestListOrganizationTeams(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		assert.JSONEq(t, `{"teams":[{"id":"`+orgTestID+`","name":"Engineering","slug":"engineering","description":"",
 			"owner":{"user_id":"`+orgTestTargetID+`","name":"Jane","email":"jane@example.com"},"member_count":4,
-			"created_at":"1970-01-01T00:00:00Z"}],"total_count":11,"page":2,"per_page":10,"total_pages":2}`,
+			"created_at":"1970-01-01T00:00:00Z","permissions":["team.update","member.add"]}],"total_count":11,"page":2,"per_page":10,"total_pages":2}`,
 			rec.Body.String())
+	})
+	t.Run("no permissions is an empty array", func(t *testing.T) {
+		svc := mocks.NewMockTeamServiceInterface(t)
+		svc.EXPECT().ListOrganizationTeams(mock.Anything, orgTestUserID, orgTestID,
+			repositories.OrganizationTeamFilter{Limit: 20}).
+			Return([]models.OrganizationTeam{{ID: orgTestID, OwnerID: orgTestTargetID, OwnerEmail: "jane@example.com"}}, 1, nil)
+		rec := serveOrgTeams(t, svc, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"permissions":[]`)
 	})
 	t.Run("no team is an empty array", func(t *testing.T) {
 		svc := mocks.NewMockTeamServiceInterface(t)

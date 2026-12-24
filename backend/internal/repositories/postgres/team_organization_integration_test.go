@@ -39,7 +39,7 @@ func TestIntegrationTeam_ListByOrganization(t *testing.T) {
 	}))
 	list := func(organizationID, search string, limit, offset int) ([]string, int) {
 		t.Helper()
-		got, total, err := teams.ListByOrganization(ctx, organizationID,
+		got, total, err := teams.ListByOrganization(ctx, organizationID, mate.ID,
 			repositories.OrganizationTeamFilter{Search: search, Limit: limit, Offset: offset})
 		require.NoError(t, err)
 		require.NotNil(t, got)
@@ -63,7 +63,7 @@ func TestIntegrationTeam_ListByOrganization(t *testing.T) {
 	assert.Empty(t, names, "another organization")
 	assert.Zero(t, total)
 
-	got, _, err := teams.ListByOrganization(ctx, org.ID, repositories.OrganizationTeamFilter{Search: "APPLE", Limit: 10})
+	got, _, err := teams.ListByOrganization(ctx, org.ID, mate.ID, repositories.OrganizationTeamFilter{Search: "APPLE", Limit: 10})
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, apple.ID, got[0].ID)
@@ -74,4 +74,43 @@ func TestIntegrationTeam_ListByOrganization(t *testing.T) {
 	assert.Equal(t, "owner@example.com", got[0].OwnerEmail)
 	assert.Equal(t, 2, got[0].MemberCount)
 	assert.False(t, got[0].CreatedAt.IsZero())
+}
+
+func TestIntegrationTeam_ListByOrganization_CallerRole(t *testing.T) {
+	resetIntegrationTables(t)
+	ctx := context.Background()
+	teams := NewTeamRepository(integrationDB)
+	members := NewTeamMemberRepository(integrationDB)
+	org, err := NewOrganizationRepository(integrationDB).GetDefault(ctx)
+	require.NoError(t, err)
+	caller, other := createOrgTestUser(t, "caller"), createOrgTestUser(t, "other")
+	create := func(name string, owner *models.User) *models.Team {
+		now := time.Now()
+		team := &models.Team{
+			OrganizationID: org.ID, OwnerID: owner.ID, Name: name, Slug: name, CreatedAt: now, UpdatedAt: now,
+		}
+		require.NoError(t, teams.Create(ctx, team))
+		return team
+	}
+	join := func(team *models.Team, role models.TeamMemberRole) {
+		require.NoError(t, members.Create(ctx, &models.TeamMember{TeamID: team.ID, UserID: caller.ID, Role: role}))
+	}
+	create("a-owned", caller)
+	join(create("b-admin", other), models.TeamMemberRoleAdmin)
+	join(create("c-member", other), models.TeamMemberRoleMember)
+	create("d-outside", other)
+
+	got, total, err := teams.ListByOrganization(ctx, org.ID, caller.ID, repositories.OrganizationTeamFilter{Limit: 10})
+	require.NoError(t, err)
+	require.Equal(t, 4, total)
+	roles, counts := map[string]models.TeamMemberRole{}, map[string]int{}
+	for _, team := range got {
+		roles[team.Name], counts[team.Name] = team.CallerRole, team.MemberCount
+	}
+	assert.Equal(t, map[string]models.TeamMemberRole{
+		"a-owned": models.TeamMemberRoleOwner, "b-admin": models.TeamMemberRoleAdmin,
+		"c-member": models.TeamMemberRoleMember, "d-outside": "",
+	}, roles)
+	assert.Equal(t, map[string]int{"a-owned": 1, "b-admin": 2, "c-member": 2, "d-outside": 1}, counts,
+		"the caller's join adds no row")
 }

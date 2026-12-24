@@ -25,20 +25,26 @@ import (
 //
 // Order is not asserted: an enum is a set, and the spec listing it in matrix
 // declaration order is documentation hygiene rather than contract.
+//
+// `OrganizationTeam.permissions` (#1832) carries the same strings, so it is
+// pinned here too.
 func TestTeamPermissionsEnumMatchesAuthzConstants(t *testing.T) {
-	documented, err := specconformance.ArrayItemEnum("Team", "permissions")
-	require.NoError(t, err, "read the documented Team.permissions enum from the spec")
-
 	all := authz.All()
 	constants := make([]string, 0, len(all))
 	for _, perm := range all {
 		constants = append(constants, perm.String())
 	}
 
-	assert.ElementsMatch(t, constants, documented,
-		"the Team.permissions enum in schemas/teams.yaml has drifted from the authz "+
-			"constants in internal/authz/permission.go. These strings are published API "+
-			"surface (#224): update both together, and treat a rename as a breaking change.")
+	for _, schema := range []string{"Team", "OrganizationTeam"} {
+		t.Run(schema, func(t *testing.T) {
+			documented, err := specconformance.ArrayItemEnum(schema, "permissions")
+			require.NoError(t, err, "read the documented %s.permissions enum from the spec", schema)
+			assert.ElementsMatch(t, constants, documented,
+				"the "+schema+".permissions enum has drifted from the authz "+
+					"constants in internal/authz/permission.go. These strings are published API "+
+					"surface (#224): update both together, and treat a rename as a breaking change.")
+		})
+	}
 }
 
 // TestOrganizationPermissionsEnumMatchesAuthzConstants is the same pin for the

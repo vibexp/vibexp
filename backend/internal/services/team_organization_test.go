@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -107,7 +108,7 @@ func TestListOrganizationTeams(t *testing.T) {
 		t.Run("role "+string(role), func(t *testing.T) {
 			service, teams := newOrgTeamsService(t, role)
 			if want == nil {
-				teams.EXPECT().ListByOrganization(mock.Anything, testOrganizationID, filter).
+				teams.EXPECT().ListByOrganization(mock.Anything, testOrganizationID, orgTeamsCaller, filter).
 					Return([]models.OrganizationTeam{{Name: "Platform"}}, 1, nil).Once()
 			}
 			got, total, err := service.ListOrganizationTeams(
@@ -119,4 +120,42 @@ func TestListOrganizationTeams(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestListOrganizationTeams_PermissionsFollowTheCallersRole(t *testing.T) {
+	filter := repositories.OrganizationTeamFilter{Limit: 20}
+	service, teams := newOrgTeamsService(t, models.OrganizationRoleAdmin)
+	teams.EXPECT().ListByOrganization(mock.Anything, testOrganizationID, orgTeamsCaller, filter).
+		Return([]models.OrganizationTeam{
+			{Name: "owned", CallerRole: models.TeamMemberRoleOwner},
+			{Name: "admin", CallerRole: models.TeamMemberRoleAdmin},
+			{Name: "member", CallerRole: models.TeamMemberRoleMember},
+			{Name: "not in it"},
+		}, 4, nil).Once()
+
+	got, _, err := service.ListOrganizationTeams(context.Background(), orgTeamsCaller, testOrganizationID, filter)
+	require.NoError(t, err)
+	require.Len(t, got, 4)
+
+	owned, admin, member, outside := got[0].Permissions, got[1].Permissions, got[2].Permissions, got[3].Permissions
+	assert.Equal(t, authz.RolePermissionStrings(models.TeamMemberRoleOwner), owned)
+	assert.Contains(t, owned, authz.TeamUpdate.String())
+	assert.Contains(t, owned, authz.TeamDelete.String())
+	assert.Equal(t, authz.RolePermissionStrings(models.TeamMemberRoleAdmin), admin)
+	assert.Contains(t, admin, authz.TeamUpdate.String())
+	assert.NotContains(t, admin, authz.TeamDelete.String())
+	assert.Equal(t, authz.RolePermissionStrings(models.TeamMemberRoleMember), member)
+	assert.NotContains(t, member, authz.TeamUpdate.String())
+	assert.NotContains(t, member, authz.TeamDelete.String())
+	assert.Equal(t, authz.RolePermissionStrings(authz.RoleManager), outside, "a caller not in the team manages it")
+}
+
+func TestListOrganizationTeams_RepositoryError(t *testing.T) {
+	filter := repositories.OrganizationTeamFilter{Limit: 20}
+	service, teams := newOrgTeamsService(t, models.OrganizationRoleOwner)
+	boom := errors.New("boom")
+	teams.EXPECT().ListByOrganization(mock.Anything, testOrganizationID, orgTeamsCaller, filter).
+		Return(nil, 0, boom).Once()
+	_, _, err := service.ListOrganizationTeams(context.Background(), orgTeamsCaller, testOrganizationID, filter)
+	require.ErrorIs(t, err, boom)
 }

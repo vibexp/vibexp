@@ -994,10 +994,11 @@ type TeamRepository interface {
 	GetByID(ctx context.Context, teamID string) (*models.Team, error)
 	GetByOwnerID(ctx context.Context, ownerID string) (*models.Team, error)
 	// ListByOrganization returns a page of the organization's teams, by name, and
-	// how many match the filter. Private workspaces are left out. Never nil on
-	// success.
+	// how many match the filter. Private workspaces are left out. Each row's
+	// CallerRole is callerID's role in that team, empty when they are not in
+	// it. Never nil on success.
 	ListByOrganization(
-		ctx context.Context, organizationID string, filter OrganizationTeamFilter,
+		ctx context.Context, organizationID, callerID string, filter OrganizationTeamFilter,
 	) ([]models.OrganizationTeam, int, error)
 	// IsSlugTaken reports whether a team that is not personal, other than
 	// exceptTeamID (may be empty), has the slug in the organization.

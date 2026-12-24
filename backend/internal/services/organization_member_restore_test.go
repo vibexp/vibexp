@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services/audit"
@@ -194,6 +195,12 @@ func TestOrganizationMember_TransferMemberWorkspace(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantOwner, team.OwnerID)
 			assert.Equal(t, tt.wantSlug, team.Slug)
+			wantRole := authz.RoleManager
+			if tt.wantOwner == tt.actor {
+				wantRole = models.TeamMemberRoleOwner
+			}
+			assert.Equal(t, authz.RolePermissionStrings(wantRole), team.Permissions,
+				"the caller owns a workspace transferred to them and manages one transferred to someone else")
 			require.Len(t, events, 1, "one audit event per transfer")
 			assert.Equal(t, tt.actor, *events[0].Actor.UserID)
 			assert.Equal(t, team.ID, events[0].TeamID)

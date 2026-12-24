@@ -71,5 +71,15 @@ func toGenOrganizationTeam(t *models.OrganizationTeam) (organizationsgen.Organiz
 		},
 		MemberCount: t.MemberCount,
 		CreatedAt:   t.CreatedAt,
+		Permissions: toGenOrganizationTeamPermissions(t.Permissions),
 	}, nil
+}
+
+// toGenOrganizationTeamPermissions never returns nil: the array is required.
+func toGenOrganizationTeamPermissions(perms []string) []organizationsgen.OrganizationTeamPermissions {
+	out := make([]organizationsgen.OrganizationTeamPermissions, 0, len(perms))
+	for _, perm := range perms {
+		out = append(out, organizationsgen.OrganizationTeamPermissions(perm))
+	}
+	return out
 }
