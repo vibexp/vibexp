@@ -9,6 +9,7 @@ import (
 	"github.com/vibexp/vibexp/internal/contextkeys"
 	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/services"
 )
 
 // An API key reaches one organization (#1768). TeamAccessResolver and the
@@ -52,6 +53,16 @@ func (s *Server) credentialAllowsTeam(ctx context.Context, teamID string) bool {
 	}
 	team, err := s.container.TeamRepository().GetByID(ctx, teamID)
 	return err == nil && contextkeys.CredentialAllowsOrganization(ctx, team.OrganizationID)
+}
+
+// credentialOrganization returns the organization filter for queries that span a
+// user's teams: the one the credential is bound to, or "" for an unbound one.
+func credentialOrganization(ctx context.Context) (string, error) {
+	organizationID, bound := contextkeys.GetCredentialOrganization(ctx)
+	if bound && organizationID == "" {
+		return "", services.ErrOrganizationNotFound
+	}
+	return organizationID, nil
 }
 
 // withReachableDefaultTeam returns user without a default team that the

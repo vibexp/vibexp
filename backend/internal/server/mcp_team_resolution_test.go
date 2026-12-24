@@ -48,8 +48,8 @@ func newServerWithNullLogger(t *testing.T) *Server {
 func stubTeamResolution(t *testing.T, teams []models.Team) *repomocks.MockTeamRepository {
 	t.Helper()
 	repo := repomocks.NewMockTeamRepository(t)
-	repo.On("ResolveByIdentifier", mock.Anything, testMemberUserID, mock.AnythingOfType("string")).
-		Return(func(_ context.Context, _, identifier string) (*models.Team, error) {
+	repo.On("ResolveByIdentifier", mock.Anything, testMemberUserID, mock.Anything, mock.AnythingOfType("string")).
+		Return(func(_ context.Context, _, _, identifier string) (*models.Team, error) {
 			for i := range teams {
 				if teams[i].ID == identifier || teams[i].Slug == identifier {
 					return &teams[i], nil
@@ -180,7 +180,7 @@ func TestResolveTeam_EmptyIdentifier(t *testing.T) {
 func TestResolveTeam_RepositoryError_GenericDenied(t *testing.T) {
 	srv := newServerWithNullLogger(t)
 	teamRepo := repomocks.NewMockTeamRepository(t)
-	teamRepo.On("ResolveByIdentifier", mock.Anything, testMemberUserID, testTeamUUID).
+	teamRepo.On("ResolveByIdentifier", mock.Anything, testMemberUserID, "", testTeamUUID).
 		Return(nil, errors.New("db error"))
 	srv.container = &TestContainer{TeamRepositoryMock: teamRepo}
 
@@ -203,8 +203,8 @@ func TestResolveTeam_FailureModesAreIndistinguishable(t *testing.T) {
 		t.Helper()
 		srv := newServerWithNullLogger(t)
 		teamRepo := repomocks.NewMockTeamRepository(t)
-		teamRepo.On("ResolveByIdentifier", mock.Anything, testMemberUserID, identifier).
-			Return(func(context.Context, string, string) (*models.Team, error) { return ret() })
+		teamRepo.On("ResolveByIdentifier", mock.Anything, testMemberUserID, "", identifier).
+			Return(func(context.Context, string, string, string) (*models.Team, error) { return ret() })
 		srv.container = &TestContainer{TeamRepositoryMock: teamRepo}
 
 		teamID, errResult := srv.resolveTeam(context.Background(), testMemberUserID, identifier)

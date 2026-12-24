@@ -76,7 +76,7 @@ func (f *removalFixture) count(t *testing.T, query string, args ...any) int {
 func (f *removalFixture) opensWorkspace(t *testing.T) (team, content, shareLink bool) {
 	t.Helper()
 	ctx := context.Background()
-	_, err := NewTeamRepository(integrationDB).ResolveByIdentifier(ctx, f.member, f.workspace)
+	_, err := NewTeamRepository(integrationDB).ResolveByIdentifier(ctx, f.member, "", f.workspace)
 	team = err == nil
 	prompts := NewPromptRepository(integrationDB)
 	_, err = prompts.GetByID(ctx, f.member, f.workspace, f.workspacePromptID)

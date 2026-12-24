@@ -285,10 +285,10 @@ func TestExactPredicate_CastsTheParameterNotTheColumn(t *testing.T) {
 	assert.NotContains(t, projects, "::text")
 }
 
-func TestNullableTeamID(t *testing.T) {
-	assert.Nil(t, nullableTeamID(""), "an empty team means every team the caller can read")
-	assert.Nil(t, nullableTeamID("   "))
-	assert.Equal(t, "team-1", nullableTeamID("team-1"))
+func TestNullableID(t *testing.T) {
+	assert.Nil(t, nullableID(""), "an empty team means every team the caller can read")
+	assert.Nil(t, nullableID("   "))
+	assert.Equal(t, "team-1", nullableID("team-1"))
 }
 
 // setupProjectSearchTest builds a ProjectRepository over sqlmock. The existing
@@ -333,9 +333,10 @@ func TestProjectRepository_SearchProjects(t *testing.T) {
 
 		mock.ExpectBegin()
 		mock.ExpectExec(`set_config`).WillReturnResult(sqlmock.NewResult(0, 0))
-		// $3 is the uuid (nil here), $4 the team filter (nil = every team).
+		// $3 is the uuid (nil here), $4 the organization filter and $5 the team
+		// filter (nil = no filter).
 		mock.ExpectQuery(`SELECT p.id`).
-			WithArgs("revenue", "user-1", nil, nil, 10).
+			WithArgs("revenue", "user-1", nil, nil, nil, 10).
 			WillReturnRows(sqlmock.NewRows([]string{
 				"id", "user_id", "team_id", "name", "slug", "description",
 				"git_url", "homepage", "created_at", "updated_at", "version", "score",
@@ -363,7 +364,7 @@ func TestProjectRepository_SearchProjects(t *testing.T) {
 		mock.ExpectBegin()
 		mock.ExpectExec(`set_config`).WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectQuery(`SELECT p.id`).
-			WithArgs("revenue", "user-1", nil, "team-9", 10).
+			WithArgs("revenue", "user-1", nil, nil, "team-9", 10).
 			WillReturnRows(sqlmock.NewRows([]string{"id", "score"}))
 		mock.ExpectQuery(`SELECT p.id`).WillReturnRows(sqlmock.NewRows([]string{"id", "score"}))
 		mock.ExpectQuery(`SELECT p.id`).WillReturnRows(sqlmock.NewRows([]string{"id", "score"}))

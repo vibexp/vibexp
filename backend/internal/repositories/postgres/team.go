@@ -384,7 +384,7 @@ func (r *TeamRepository) ListByOwnerID(
 func (r *TeamRepository) ListByUserID(
 	ctx context.Context, userID, organizationID string, limit, offset int,
 ) ([]models.Team, int, error) {
-	organization := sql.NullString{String: organizationID, Valid: organizationID != ""}
+	organization := nullableID(organizationID)
 	countQuery := `
 		SELECT COUNT(*)
 		FROM teams t
@@ -445,6 +445,7 @@ const resolveTeamByIdentifierQuery = `
 			OR (t.slug = $2 AND NOT t.is_personal)
 			OR (t.is_personal AND t.owner_id = $1 AND $2 IN (t.slug, '` + models.PersonalTeamSlug + `')))
 		AND EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
+		AND ($4::uuid IS NULL OR t.organization_id = $4::uuid)
 	ORDER BY (t.id = $3::uuid) IS TRUE DESC, t.is_personal, t.created_at, t.id
 	LIMIT 1
 `
@@ -473,7 +474,7 @@ func uuidOrNil(identifier string) interface{} {
 // team does not exist or the user simply does not belong to it — callers rely on
 // that indistinguishability for anti-enumeration.
 func (r *TeamRepository) ResolveByIdentifier(
-	ctx context.Context, userID, identifier string,
+	ctx context.Context, userID, organizationID, identifier string,
 ) (*models.Team, error) {
 	// The identifier is bound TWICE, and both bindings are load-bearing:
 	//
@@ -502,7 +503,7 @@ func (r *TeamRepository) ResolveByIdentifier(
 	// copy that would drift from this one.
 	var team models.Team
 	err := r.db.QueryRowContext(
-		ctx, resolveTeamByIdentifierQuery, userID, identifier, uuidOrNil(identifier),
+		ctx, resolveTeamByIdentifierQuery, userID, identifier, uuidOrNil(identifier), nullableID(organizationID),
 	).Scan(
 		&team.ID, &team.OrganizationID, &team.OwnerID, &team.Name, &team.Slug,
 		&team.Description, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt,
@@ -701,8 +702,9 @@ func teamSearchSpec() entitySearchSpec {
 		idExpr:   "t.id",
 		// Tenancy-only, the same membership check as ListByUserID (D3: no role
 		// predicates in repository SQL).
-		accessWhere:   "EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $2)",
-		orderTiebreak: "t.id ASC",
+		accessWhere:      "EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $2)",
+		organizationExpr: "t.organization_id",
+		orderTiebreak:    "t.id ASC",
 	}
 }
 
@@ -714,7 +716,7 @@ func teamSearchSpec() entitySearchSpec {
 // A blank query returns no rows rather than every team: "search for nothing" has
 // no meaningful ranking, and callers that want a listing have ListByUserID.
 func (r *TeamRepository) SearchTeams(
-	ctx context.Context, userID, query string, limit int,
+	ctx context.Context, userID, organizationID, query string, limit int,
 ) ([]models.TeamSearchResult, error) {
 	if strings.TrimSpace(query) == "" {
 		return []models.TeamSearchResult{}, nil
@@ -736,7 +738,10 @@ func (r *TeamRepository) SearchTeams(
 		return len(results), nil
 	}
 
-	in := searchInputs{query: query, userID: userID, uuidArg: uuidOrNil(query), limit: limit}
+	in := searchInputs{
+		query: query, userID: userID, uuidArg: uuidOrNil(query),
+		organizationArg: nullableID(organizationID), limit: limit,
+	}
 	if err := runSearchLadder(ctx, r.db, teamSearchSpec(), in, scan); err != nil {
 		return nil, err
 	}

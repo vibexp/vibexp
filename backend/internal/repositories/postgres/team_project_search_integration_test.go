@@ -145,7 +145,7 @@ func TestIntegrationSearch_SingleTranspositionTypo(t *testing.T) {
 	f := seedSearchFixture(t)
 	repo := NewTeamRepository(integrationDB)
 
-	results, err := repo.SearchTeams(context.Background(), f.userID, "vibxep", 10)
+	results, err := repo.SearchTeams(context.Background(), f.userID, "", "vibxep", 10)
 
 	require.NoError(t, err)
 	require.NotEmpty(t, results, "a single transposition must still match via the trigram pass")
@@ -168,13 +168,13 @@ func TestIntegrationSearch_ExactShortCircuits(t *testing.T) {
 
 	teamRepo := NewTeamRepository(integrationDB)
 
-	bySlug, err := teamRepo.SearchTeams(ctx, f.userID, slug, 10)
+	bySlug, err := teamRepo.SearchTeams(ctx, f.userID, "", slug, 10)
 	require.NoError(t, err)
 	require.Len(t, bySlug, 1, "an exact slug match must short-circuit, not fall through to FTS")
 	assert.Equal(t, f.teamID, bySlug[0].ID)
 	assert.InDelta(t, 1.0, bySlug[0].Score, 0.0001, "exact matches score 1.0")
 
-	byID, err := teamRepo.SearchTeams(ctx, f.userID, f.teamID, 10)
+	byID, err := teamRepo.SearchTeams(ctx, f.userID, "", f.teamID, 10)
 	require.NoError(t, err)
 	require.Len(t, byID, 1, "an exact UUID match must resolve")
 	assert.Equal(t, f.teamID, byID[0].ID)
@@ -208,14 +208,14 @@ func TestIntegrationSearch_FTSPasses(t *testing.T) {
 	repo := NewTeamRepository(integrationDB)
 	ctx := context.Background()
 
-	strict, err := repo.SearchTeams(ctx, f.userID, "dashboards", 10)
+	strict, err := repo.SearchTeams(ctx, f.userID, "", "dashboards", 10)
 	require.NoError(t, err)
 	require.NotEmpty(t, strict, "a description word must match via the strict FTS pass")
 	assert.Equal(t, f.memberTeam, strict[0].ID, "membership, not ownership, is enough to read")
 
 	// "reporting" and "brain" never co-occur, so the strict AND finds nothing and
 	// only the relaxed pass can return rows.
-	relaxed, err := repo.SearchTeams(ctx, f.userID, "reporting brain", 10)
+	relaxed, err := repo.SearchTeams(ctx, f.userID, "", "reporting brain", 10)
 	require.NoError(t, err)
 	require.NotEmpty(t, relaxed, "the relaxed pass must rescue a multi-word query that ANDs to nothing")
 	assert.NotContains(t, teamIDs(relaxed), f.foreignTeam)
@@ -271,7 +271,7 @@ func TestIntegrationSearch_TenancyPerPass(t *testing.T) {
 		{"trigram", "vibxep"},
 	} {
 		t.Run("teams/"+tc.pass, func(t *testing.T) {
-			results, err := teamRepo.SearchTeams(ctx, outsider, tc.query, 10)
+			results, err := teamRepo.SearchTeams(ctx, outsider, "", tc.query, 10)
 			require.NoError(t, err)
 			assert.Empty(t, results, "a non-member must reach no team on the %s pass", tc.pass)
 		})
@@ -304,7 +304,7 @@ func TestIntegrationSearch_BlankQueryReturnsNothing(t *testing.T) {
 	f := seedSearchFixture(t)
 	ctx := context.Background()
 
-	teams, err := NewTeamRepository(integrationDB).SearchTeams(ctx, f.userID, "   ", 10)
+	teams, err := NewTeamRepository(integrationDB).SearchTeams(ctx, f.userID, "", "   ", 10)
 	require.NoError(t, err)
 	assert.Empty(t, teams)
 
@@ -408,4 +408,59 @@ func TestIntegrationSearch_CountsByTeamIDs(t *testing.T) {
 	none, err := repo.CountsByTeamIDs(context.Background(), []string{uuid.New().String()})
 	require.NoError(t, err)
 	assert.Empty(t, none)
+}
+
+// TestIntegrationSearch_StaysInTheOrganization covers what a connection bound to
+// one organization can find when its user is in two.
+func TestIntegrationSearch_StaysInTheOrganization(t *testing.T) {
+	resetIntegrationTables(t)
+	f := seedSearchFixture(t)
+	ctx := context.Background()
+	second := secondOrganization(t, f.userID)
+	var first, slug, twin, twinProject string
+	require.NoError(t, integrationDB.QueryRowContext(ctx,
+		`SELECT organization_id, slug FROM teams WHERE id = $1`, f.teamID).Scan(&first, &slug))
+	require.NoError(t, integrationDB.QueryRowContext(ctx,
+		`WITH team AS (INSERT INTO teams (owner_id, name, slug, organization_id)
+			VALUES ($1, 'VibeXP Platform', $2, $3) RETURNING id, organization_id, owner_id)
+		 INSERT INTO team_members (team_id, organization_id, user_id, role)
+		 SELECT id, organization_id, owner_id, 'owner' FROM team RETURNING team_id`,
+		f.userID, slug, second).Scan(&twin))
+	require.NoError(t, integrationDB.QueryRowContext(ctx,
+		`INSERT INTO projects (user_id, team_id, name, slug, description, git_url)
+		 VALUES ($1, $2, 'shaharia-lab/games-for-agents', 'twin-games', 'Chess', '') RETURNING id`,
+		f.userID, twin).Scan(&twinProject))
+	teams, projects := NewTeamRepository(integrationDB), NewProjectRepository(integrationDB)
+
+	for name, tc := range map[string]struct{ organization, team, project string }{
+		"first":  {first, f.teamID, f.projectID},
+		"second": {second, twin, twinProject},
+	} {
+		t.Run(name, func(t *testing.T) {
+			team, err := teams.ResolveByIdentifier(ctx, f.userID, tc.organization, slug)
+			require.NoError(t, err)
+			assert.Equal(t, tc.team, team.ID, "the same slug means this organization's team")
+			team, err = teams.ResolveByIdentifier(ctx, f.userID, tc.organization, tc.team)
+			require.NoError(t, err)
+			assert.Equal(t, tc.team, team.ID)
+
+			// One query per pass of the ladder: exact, full text, trigram.
+			for _, query := range []string{slug, "vibexp platform", "vibxep"} {
+				hits, err := teams.SearchTeams(ctx, f.userID, tc.organization, query, 10)
+				require.NoError(t, err)
+				assert.Equal(t, []string{tc.team}, teamIDs(hits), query)
+			}
+			found, err := projects.SearchProjects(ctx, f.userID, repositories.ProjectSearchFilters{
+				Query: "games for agents", OrganizationID: tc.organization, Limit: 10,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, []string{tc.project}, projectIDs(found))
+		})
+	}
+
+	_, err := teams.ResolveByIdentifier(ctx, f.userID, second, f.teamID)
+	require.ErrorIs(t, err, repositories.ErrTeamNotFound, "an id from the other organization")
+	hits, err := teams.SearchTeams(ctx, f.userID, "", "vibexp platform", 10)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{f.teamID, twin}, teamIDs(hits), "no organization means all of the user's")
 }

@@ -15,6 +15,15 @@ type UserBasicInfo struct {
 	DefaultTeamID       *string   `json:"default_team_id,omitempty"`
 	OnboardingCompleted bool      `json:"onboarding_completed"`
 	CreatedAt           time.Time `json:"created_at"`
+	// Organization is the one the connection is bound to.
+	Organization *UserBasicOrganization `json:"organization,omitempty"`
+}
+
+// UserBasicOrganization names an organization in UserBasicInfo.
+type UserBasicOrganization struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
 }
 
 // NewUserBasicInfo copies the safe subset of fields from u into a new

@@ -421,7 +421,8 @@ export const mcpTools: MCPTool[] = [
   },
   {
     name: 'vibexp_io_get_user',
-    description: 'Get basic information about the currently authenticated user',
+    description:
+      'Get basic information about the currently authenticated user and the organization this connection is bound to',
     inputSchema: {
       type: 'object',
       properties: {},

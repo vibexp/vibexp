@@ -103,7 +103,7 @@ func TestWorkspace_QueryFindsProjectAcrossTeams(t *testing.T) {
 		Score: 0.82,
 	}}, nil)
 	// The team itself does not match the query...
-	m.teams.On("SearchTeams", mock.Anything, testMemberUserID, "games for agents", 10).
+	m.teams.On("SearchTeams", mock.Anything, testMemberUserID, "", "games for agents", 10).
 		Return([]models.TeamSearchResult{}, nil)
 	// ...so its name has to come from the caller's own teams.
 	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", workspaceTeamLookupLimit, 0).
@@ -251,7 +251,7 @@ func TestWorkspace_UnknownTeamIsGenericallyDenied(t *testing.T) {
 // so a call would fail the test.
 func TestWorkspace_ScopeNarrowsTheResult(t *testing.T) {
 	srv, m := newWorkspaceTestServer(t)
-	m.teams.On("SearchTeams", mock.Anything, testMemberUserID, "acme", 10).
+	m.teams.On("SearchTeams", mock.Anything, testMemberUserID, "", "acme", 10).
 		Return([]models.TeamSearchResult{{Team: memberTeam(), Score: 0.9}}, nil)
 	m.projects.On("CountsByTeamIDs", mock.Anything, []string{testTeamUUID}).
 		Return(map[string]int{testTeamUUID: 1}, nil)
@@ -357,7 +357,7 @@ func TestWorkspace_DropsUnnameableProjectHitsLoudly(t *testing.T) {
 			Project: models.Project{ID: testOtherProjectID, Slug: "orphan", Name: "Orphan", TeamID: "team-beyond-the-bound"},
 			Score:   0.5,
 		}}, nil)
-	m.teams.On("SearchTeams", mock.Anything, testMemberUserID, "orphan", 10).
+	m.teams.On("SearchTeams", mock.Anything, testMemberUserID, "", "orphan", 10).
 		Return([]models.TeamSearchResult{}, nil)
 	// The lookup does not contain the project's team.
 	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", workspaceTeamLookupLimit, 0).
