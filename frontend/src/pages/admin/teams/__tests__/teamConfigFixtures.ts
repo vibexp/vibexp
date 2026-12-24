@@ -107,6 +107,7 @@ export const freshnessConfig = (
   overrides: Partial<AdminTeamFreshnessConfig> = {}
 ): AdminTeamFreshnessConfig => ({
   source: 'team',
+  rules_source: 'team',
   values: { interval_seconds: 86400, reversibility_enabled: true },
   defaults: { interval_seconds: 86400, reversibility_enabled: false },
   rules: [
@@ -220,6 +221,7 @@ export const emailConfig = (
 export const githubConfig = (
   overrides: Partial<AdminTeamGitHubConfig> = {}
 ): AdminTeamGitHubConfig => ({
+  source: 'team',
   app_config: {
     id: 'gh-1',
     app_id: '123456',

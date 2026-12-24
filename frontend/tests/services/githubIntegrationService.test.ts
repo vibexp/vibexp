@@ -46,6 +46,9 @@ describe('GitHubIntegrationService', () => {
         installation_id: 42,
         suspended: false,
         installed_at: '2024-01-01T00:00:00Z',
+        source: 'team',
+        team_override_allowed: true,
+        inherits_organization_app: false,
       }
       mockGeneratedClient.GET.mockReturnValue(success(status))
 
