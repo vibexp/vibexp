@@ -201,3 +201,46 @@ func TestFindExistingForReimport_PathThenSlug(t *testing.T) {
 		assert.Nil(t, svc.findExistingForReimport(context.Background(), "u", "t", "p", "path.md", "slug"))
 	})
 }
+
+// Migration 034 (#1884) renames a moved blueprint whose path is taken in its new
+// project (CLAUDE.md becomes CLAUDE-2.md). Importing its repository there again
+// must neither create a duplicate nor touch the blueprint that holds the path,
+// and once that one is gone the moved blueprint gets its path back.
+func TestImportSingleFile_BlueprintRenamedByMigration034(t *testing.T) {
+	file := &external.GitHubFile{Path: "CLAUDE.md", Content: "# new", BlobSHA: "new-blob"}
+	newJob := func() *blueprintImportJob {
+		return &blueprintImportJob{userID: "u", teamID: "t", projectID: "p", report: &models.BlueprintImportReport{},
+			repo: &models.GitHubRepository{Name: "r", FullName: "o/r", HTMLURL: "https://github.com/o/r"}}
+	}
+
+	t.Run("the path belongs to a blueprint written in VibeXP", func(t *testing.T) {
+		svc, repo := newSanitizeTestService()
+		job := newJob()
+		repo.On("GetByProjectIDAndPath", mock.Anything, "u", "t", "p", "CLAUDE.md").
+			Return(&models.Blueprint{ID: "own", Path: "CLAUDE.md", ContentSHA: "own-sha"}, nil)
+
+		svc.importSingleFile(context.Background(), job, file)
+
+		require.Len(t, job.report.ConflictItems, 1)
+		assert.Equal(t, "own", job.report.ConflictItems[0].BlueprintID)
+		repo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		repo.AssertNotCalled(t, "UpdateOnReimport", mock.Anything, mock.Anything)
+	})
+
+	t.Run("the path is free again", func(t *testing.T) {
+		svc, repo := newSanitizeTestService()
+		job := newJob()
+		moved := &models.Blueprint{ID: "moved", Path: "CLAUDE-2.md", ContentSHA: "old-sha", SourceContentSHA: "old-sha",
+			Source: &models.BlueprintSource{BlobSHA: "old-blob"}}
+		repo.On("GetByProjectIDAndPath", mock.Anything, "u", "t", "p", "CLAUDE.md").Return(nil, errors.New("not found"))
+		repo.On("GetByProjectIDAndSlug", mock.Anything, "u", "t", "p", svc.generateBlueprintSlug("CLAUDE.md", "r")).
+			Return(moved, nil)
+		repo.On("UpdateOnReimport", mock.Anything, mock.Anything).Return(nil)
+
+		svc.importSingleFile(context.Background(), job, file)
+
+		assert.Equal(t, 1, job.report.TotalUpdated)
+		assert.Equal(t, "CLAUDE.md", moved.Path)
+		repo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+	})
+}
