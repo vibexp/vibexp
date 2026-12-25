@@ -367,7 +367,7 @@ func scanUserNameRows(rows interface {
 // DeleteByID removes a user row. See the interface doc: this is the compensating
 // rollback for account creation, not the admin delete. A private workspace that
 // provisioning already made goes first; Postgres refuses to delete a row that
-// anything shared points to (migration 035).
+// anything shared points to (migration 031).
 func (r *UserRepository) DeleteByID(ctx context.Context, userID string) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
