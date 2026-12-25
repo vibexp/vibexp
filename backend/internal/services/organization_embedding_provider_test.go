@@ -198,16 +198,62 @@ func (f orgEmbeddingFixture) decryptedKey(t *testing.T, provider *models.Embeddi
 
 // The stored key goes only where it was stored for: a changed provider type or
 // base URL needs the key again.
+// orgEmbeddingKeyCase is one row of TestOrganizationEmbeddingProvider_SaveAPIKeyRules.
+type orgEmbeddingKeyCase struct {
+	name      string
+	noStored  bool
+	noKey     bool
+	change    func(*models.SaveOrganizationEmbeddingProviderRequest)
+	wantKey   string
+	wantErr   error
+	wantEvent bool
+}
+
+// storedFor is the row the repository holds before tt's save: the usual stored
+// provider, without its key when tt.noKey, and none at all when tt.noStored.
+func (f orgEmbeddingFixture) storedFor(t *testing.T, tt orgEmbeddingKeyCase) *models.EmbeddingProvider {
+	t.Helper()
+	if tt.noStored {
+		return nil
+	}
+	stored := storedOrgEmbeddingProvider(t, f)
+	if tt.noKey {
+		stored.APIKeyEncrypted = nil
+	}
+	return stored
+}
+
+// request is the usual save request with tt's change applied.
+func (tt orgEmbeddingKeyCase) request() models.SaveOrganizationEmbeddingProviderRequest {
+	req := orgEmbeddingRequest()
+	if tt.change != nil {
+		tt.change(&req)
+	}
+	return req
+}
+
+// assertSaved checks the outcome of tt's save against what it wants.
+func (tt orgEmbeddingKeyCase) assertSaved(t *testing.T, f orgEmbeddingFixture,
+	got *models.EmbeddingProviderResponse, written *models.EmbeddingProvider, err error,
+) {
+	t.Helper()
+	if tt.wantErr != nil {
+		require.ErrorIs(t, err, tt.wantErr)
+		assert.Empty(t, f.events.got)
+		return
+	}
+	require.NoError(t, err)
+	assert.Equal(t, tt.wantKey != "", got.HasAPIKey)
+	assert.Equal(t, tt.wantKey, f.decryptedKey(t, written))
+	wantEvents := 0
+	if tt.wantEvent {
+		wantEvents = 1
+	}
+	assert.Len(t, f.events.got, wantEvents, "a save that changes nothing records nothing")
+}
+
 func TestOrganizationEmbeddingProvider_SaveAPIKeyRules(t *testing.T) {
-	tests := []struct {
-		name      string
-		noStored  bool
-		noKey     bool
-		change    func(*models.SaveOrganizationEmbeddingProviderRequest)
-		wantKey   string
-		wantErr   error
-		wantEvent bool
-	}{
+	tests := []orgEmbeddingKeyCase{
 		{name: "omitted with nothing changed keeps it", wantKey: orgEmbeddingKey},
 		{
 			name:    "omitted with another model keeps it",
@@ -251,13 +297,7 @@ func TestOrganizationEmbeddingProvider_SaveAPIKeyRules(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newOrgEmbeddingFixture(t, models.OrganizationRoleAdmin)
 			var written *models.EmbeddingProvider
-			stored := storedOrgEmbeddingProvider(t, f)
-			if tt.noKey {
-				stored.APIKeyEncrypted = nil
-			}
-			if tt.noStored {
-				stored = nil
-			}
+			stored := f.storedFor(t, tt)
 			f.repo.EXPECT().SaveForOrganization(mock.Anything, testAuthzOrgID, mock.Anything).RunAndReturn(
 				func(_ context.Context, _ string, build repositories.OrganizationEmbeddingProviderBuilder,
 				) (*models.EmbeddingProvider, *models.EmbeddingProvider, error) {
@@ -265,26 +305,10 @@ func TestOrganizationEmbeddingProvider_SaveAPIKeyRules(t *testing.T) {
 					written, err = build(stored)
 					return stored, written, err
 				})
-			req := orgEmbeddingRequest()
-			if tt.change != nil {
-				tt.change(&req)
-			}
 
-			got, err := f.svc.Save(context.Background(), testAuthzUserID, testAuthzOrgID, req)
+			got, err := f.svc.Save(context.Background(), testAuthzUserID, testAuthzOrgID, tt.request())
 
-			if tt.wantErr != nil {
-				require.ErrorIs(t, err, tt.wantErr)
-				assert.Empty(t, f.events.got)
-				return
-			}
-			require.NoError(t, err)
-			assert.Equal(t, tt.wantKey != "", got.HasAPIKey)
-			assert.Equal(t, tt.wantKey, f.decryptedKey(t, written))
-			wantEvents := 0
-			if tt.wantEvent {
-				wantEvents = 1
-			}
-			assert.Len(t, f.events.got, wantEvents, "a save that changes nothing records nothing")
+			tt.assertSaved(t, f, got, written, err)
 		})
 	}
 }
