@@ -68,7 +68,7 @@ func setColumn(t *testing.T, table, column, id, value string) {
 func newIntegrationProjectService() *services.ProjectService {
 	logger := slog.New(slog.DiscardHandler)
 	return services.NewProjectService(
-		NewProjectRepository(integrationDB), nil,
+		NewProjectRepository(integrationDB),
 		services.NewAuthorizationService(services.NewTeamAccessResolver(NewTeamMemberRepository(integrationDB)), logger), nil, logger,
 	)
 }

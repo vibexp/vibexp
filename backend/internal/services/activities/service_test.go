@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/repositories/mocks"
@@ -174,14 +175,14 @@ func TestService_GetActivityByID(t *testing.T) {
 					EntityType:   EntityTypeUser,
 					Description:  "User logged in",
 				}
-				mockRepo.On("GetByID", ctx, userID, activityID).Return(expectedActivity, nil).Once()
+				mockRepo.On("GetByID", ctx, userID, activityID, (*string)(nil)).Return(expectedActivity, nil).Once()
 			},
 			wantErr: false,
 		},
 		{
 			name: "repository error",
 			setup: func() {
-				mockRepo.On("GetByID", ctx, userID, activityID).Return(nil, assert.AnError).Once()
+				mockRepo.On("GetByID", ctx, userID, activityID, (*string)(nil)).Return(nil, assert.AnError).Once()
 			},
 			wantErr: true,
 		},
@@ -385,7 +386,7 @@ func TestService_GetActivityStats(t *testing.T) {
 		{
 			name: "successful stats retrieval",
 			setup: func() {
-				mockRepo.On("GetStats", ctx, userID).Return(&models.ActivityStatsResponse{
+				mockRepo.On("GetStats", ctx, userID, (*string)(nil)).Return(&models.ActivityStatsResponse{
 					TotalActivities:    100,
 					ActivitiesToday:    10,
 					ActivitiesThisWeek: 50,
@@ -417,14 +418,14 @@ func TestService_GetActivityStats(t *testing.T) {
 		{
 			name: "repository error",
 			setup: func() {
-				mockRepo.On("GetStats", ctx, userID).Return(nil, assert.AnError).Once()
+				mockRepo.On("GetStats", ctx, userID, (*string)(nil)).Return(nil, assert.AnError).Once()
 			},
 			wantErr: true,
 		},
 		{
 			name: "empty stats",
 			setup: func() {
-				mockRepo.On("GetStats", ctx, userID).Return(&models.ActivityStatsResponse{
+				mockRepo.On("GetStats", ctx, userID, (*string)(nil)).Return(&models.ActivityStatsResponse{
 					TotalActivities:      0,
 					ActivitiesToday:      0,
 					ActivitiesThisWeek:   0,
@@ -654,6 +655,29 @@ func TestService_ActivityTeamAndOrganization(t *testing.T) {
 	assert.NoError(t, err)
 
 	mockRepo.AssertExpectations(t)
+}
+
+// A credential bound to an organization reads the activities of that one, and a
+// credential bound to an empty ID reads none.
+func TestService_CredentialOrganization(t *testing.T) {
+	userID, activityID := uuid.NewString(), uuid.NewString()
+	for bound, want := range map[string]string{"org": "org", "": uuid.Nil.String()} {
+		service, mockRepo := setupTestService(t)
+		ctx := contextkeys.WithCredentialOrganization(context.Background(), bound)
+		mockRepo.On("List", ctx, mock.MatchedBy(func(f repositories.ActivityFilters) bool {
+			return f.OrganizationID != nil && *f.OrganizationID == want
+		})).Return(&models.ActivityListResponse{}, nil).Once()
+		mockRepo.On("GetByID", ctx, userID, activityID, &want).Return(nil, repositories.ErrActivityNotFound).Once()
+		mockRepo.On("GetStats", ctx, userID, &want).Return(&models.ActivityStatsResponse{}, nil).Once()
+
+		_, err := service.GetActivities(ctx, ActivityFilters{UserID: &userID, Limit: 10})
+		assert.NoError(t, err)
+		_, err = service.GetActivityByID(ctx, userID, activityID)
+		assert.ErrorIs(t, err, repositories.ErrActivityNotFound)
+		_, err = service.GetActivityStats(ctx, userID)
+		assert.NoError(t, err)
+		mockRepo.AssertExpectations(t)
+	}
 }
 
 // POST /activities decodes its body into this type. A client must not choose

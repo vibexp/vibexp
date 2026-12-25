@@ -249,7 +249,7 @@ func runActivityGetByIDScenario(t *testing.T, sc activityGetScenario) {
 	registerMockDBClose(t, mockDB)
 	sc.setup(mock)
 
-	got, err := repo.GetByID(context.Background(), "user-1", "act-1")
+	got, err := repo.GetByID(context.Background(), "user-1", "act-1", nil)
 
 	assertWantRepoErr(t, err, sc.wantIs, sc.wantSub)
 	if err == nil {
@@ -267,7 +267,7 @@ func TestActivityRepository_GetByID(t *testing.T) {
 		{
 			name: "found parses the metadata JSON",
 			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(getRE).WithArgs("act-1", "user-1").
+				mock.ExpectQuery(getRE).WithArgs("act-1", "user-1", nil).
 					WillReturnRows(activityRowWithMetadata(`{"source":"api"}`))
 			},
 			wantMetadata: map[string]interface{}{"source": "api"},
@@ -275,28 +275,28 @@ func TestActivityRepository_GetByID(t *testing.T) {
 		{
 			name: "corrupt metadata degrades to nil, best-effort",
 			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(getRE).WithArgs("act-1", "user-1").
+				mock.ExpectQuery(getRE).WithArgs("act-1", "user-1", nil).
 					WillReturnRows(activityRowWithMetadata(`{not-json`))
 			},
 		},
 		{
 			name: "empty metadata string stays nil",
 			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(getRE).WithArgs("act-1", "user-1").
+				mock.ExpectQuery(getRE).WithArgs("act-1", "user-1", nil).
 					WillReturnRows(activityRowWithMetadata(""))
 			},
 		},
 		{
 			name: "no rows maps to the activity not-found sentinel",
 			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(getRE).WithArgs("act-1", "user-1").WillReturnError(sql.ErrNoRows)
+				mock.ExpectQuery(getRE).WithArgs("act-1", "user-1", nil).WillReturnError(sql.ErrNoRows)
 			},
 			wantIs: repositories.ErrActivityNotFound,
 		},
 		{
 			name: "driver error is wrapped, not the sentinel",
 			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(getRE).WithArgs("act-1", "user-1").WillReturnError(sql.ErrConnDone)
+				mock.ExpectQuery(getRE).WithArgs("act-1", "user-1", nil).WillReturnError(sql.ErrConnDone)
 			},
 			wantSub: "failed to get activity",
 		},
@@ -526,7 +526,7 @@ func runActivityStatsScenario(t *testing.T, sc activityStatsScenario) {
 	registerMockDBClose(t, mockDB)
 	sc.setup(mock)
 
-	stats, err := repo.GetStats(context.Background(), "user-1")
+	stats, err := repo.GetStats(context.Background(), "user-1", nil)
 
 	if sc.wantErr {
 		require.Error(t, err)
@@ -564,16 +564,16 @@ func TestActivityRepository_GetStats(t *testing.T) {
 		{
 			name: "assembles totals and breakdowns",
 			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(statsTotalRE).WithArgs("user-1").WillReturnRows(activityCountRows(42))
-				mock.ExpectQuery(statsTodayRE).WithArgs("user-1").WillReturnRows(activityCountRows(5))
-				mock.ExpectQuery(statsWeekRE).WithArgs("user-1").WillReturnRows(activityCountRows(12))
-				mock.ExpectQuery(statsTopActRE).WithArgs("user-1").WillReturnRows(
+				mock.ExpectQuery(statsTotalRE).WithArgs("user-1", nil).WillReturnRows(activityCountRows(42))
+				mock.ExpectQuery(statsTodayRE).WithArgs("user-1", nil).WillReturnRows(activityCountRows(5))
+				mock.ExpectQuery(statsWeekRE).WithArgs("user-1", nil).WillReturnRows(activityCountRows(12))
+				mock.ExpectQuery(statsTopActRE).WithArgs("user-1", nil).WillReturnRows(
 					sqlmock.NewRows([]string{"activity_type", "count"}).AddRow("prompt.created", 9))
-				mock.ExpectQuery(statsTopEntityRE).WithArgs("user-1").WillReturnRows(
+				mock.ExpectQuery(statsTopEntityRE).WithArgs("user-1", nil).WillReturnRows(
 					sqlmock.NewRows([]string{"entity_type", "count"}).AddRow("prompt", 7))
-				mock.ExpectQuery(statsRecentRE).WithArgs("user-1").
+				mock.ExpectQuery(statsRecentRE).WithArgs("user-1", nil).
 					WillReturnRows(activityRowWithMetadata(`{"source":"api"}`))
-				mock.ExpectQuery(statsByDateWeekRE).WithArgs("user-1").WillReturnRows(
+				mock.ExpectQuery(statsByDateWeekRE).WithArgs("user-1", nil).WillReturnRows(
 					sqlmock.NewRows([]string{"date", "count"}).AddRow("2026-01-02", 3))
 			},
 			verify: func(t *testing.T, stats *models.ActivityStatsResponse) {
@@ -595,12 +595,12 @@ func TestActivityRepository_GetStats(t *testing.T) {
 			// query is best-effort and failure degrades to zero / empty non-nil.
 			name: "best-effort queries degrade to zero and empty, never error",
 			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(statsTotalRE).WithArgs("user-1").WillReturnRows(activityCountRows(42))
+				mock.ExpectQuery(statsTotalRE).WithArgs("user-1", nil).WillReturnRows(activityCountRows(42))
 				for _, re := range []string{
 					statsTodayRE, statsWeekRE, statsTopActRE,
 					statsTopEntityRE, statsRecentRE, statsByDateWeekRE,
 				} {
-					mock.ExpectQuery(re).WithArgs("user-1").WillReturnError(sql.ErrConnDone)
+					mock.ExpectQuery(re).WithArgs("user-1", nil).WillReturnError(sql.ErrConnDone)
 				}
 			},
 			verify: func(t *testing.T, stats *models.ActivityStatsResponse) {
@@ -620,7 +620,7 @@ func TestActivityRepository_GetStats(t *testing.T) {
 		{
 			name: "total count failure is the one fatal error",
 			setup: func(mock sqlmock.Sqlmock) {
-				mock.ExpectQuery(statsTotalRE).WithArgs("user-1").WillReturnError(sql.ErrConnDone)
+				mock.ExpectQuery(statsTotalRE).WithArgs("user-1", nil).WillReturnError(sql.ErrConnDone)
 			},
 			wantErr: true,
 		},
@@ -689,13 +689,13 @@ func TestActivityRepository_NilDBGuards(t *testing.T) {
 
 	assert.ErrorContains(t, repo.Create(ctx, &models.Activity{}), "database connection is nil")
 
-	_, err := repo.GetByID(ctx, "user-1", "act-1")
+	_, err := repo.GetByID(ctx, "user-1", "act-1", nil)
 	assert.ErrorContains(t, err, "database connection is nil")
 
 	_, err = repo.List(ctx, repositories.ActivityFilters{})
 	assert.ErrorContains(t, err, "database connection is nil")
 
-	_, err = repo.GetStats(ctx, "user-1")
+	_, err = repo.GetStats(ctx, "user-1", nil)
 	assert.ErrorContains(t, err, "database connection is nil")
 
 	assert.ErrorContains(t, repo.Delete(ctx, "act-1"), "database connection is nil")

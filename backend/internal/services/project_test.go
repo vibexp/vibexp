@@ -21,7 +21,7 @@ import (
 
 func createTestProjectService(repo repositories.ProjectRepository) *ProjectService {
 	return NewProjectService(
-		repo, nil, allowAllAuthz{}, nil,
+		repo, allowAllAuthz{}, nil,
 		func() *slog.Logger { l, _ := logtest.New(); return l }(),
 	)
 }

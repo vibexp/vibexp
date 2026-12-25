@@ -118,7 +118,7 @@ CreateProjectRequest:
     team_id:
       type: string
       format: uuid
-      description: Optional team ID; defaults to the team from the URL path
+      description: Optional; must be the team from the URL path if given
       example: "b1234567-89ab-cdef-0123-456789abcdef"
     description:
       type: string

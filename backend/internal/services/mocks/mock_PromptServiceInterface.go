@@ -243,6 +243,66 @@ func (_c *MockPromptServiceInterface_ExtractAllPlaceholders_Call) RunAndReturn(r
 	return _c
 }
 
+// GetLabels provides a mock function with given fields: ctx, teamID, userID
+func (_m *MockPromptServiceInterface) GetLabels(ctx context.Context, teamID string, userID string) ([]string, error) {
+	ret := _m.Called(ctx, teamID, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetLabels")
+	}
+
+	var r0 []string
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) ([]string, error)); ok {
+		return rf(ctx, teamID, userID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) []string); ok {
+		r0 = rf(ctx, teamID, userID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, teamID, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockPromptServiceInterface_GetLabels_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetLabels'
+type MockPromptServiceInterface_GetLabels_Call struct {
+	*mock.Call
+}
+
+// GetLabels is a helper method to define mock.On call
+//   - ctx context.Context
+//   - teamID string
+//   - userID string
+func (_e *MockPromptServiceInterface_Expecter) GetLabels(ctx interface{}, teamID interface{}, userID interface{}) *MockPromptServiceInterface_GetLabels_Call {
+	return &MockPromptServiceInterface_GetLabels_Call{Call: _e.mock.On("GetLabels", ctx, teamID, userID)}
+}
+
+func (_c *MockPromptServiceInterface_GetLabels_Call) Run(run func(ctx context.Context, teamID string, userID string)) *MockPromptServiceInterface_GetLabels_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockPromptServiceInterface_GetLabels_Call) Return(_a0 []string, _a1 error) *MockPromptServiceInterface_GetLabels_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockPromptServiceInterface_GetLabels_Call) RunAndReturn(run func(context.Context, string, string) ([]string, error)) *MockPromptServiceInterface_GetLabels_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetPrompt provides a mock function with given fields: userID, teamID, promptID
 func (_m *MockPromptServiceInterface) GetPrompt(userID string, teamID string, promptID string) (*models.Prompt, error) {
 	ret := _m.Called(userID, teamID, promptID)
@@ -600,64 +660,6 @@ func (_c *MockPromptServiceInterface_GetPromptVersion_Call) Return(_a0 *models.C
 }
 
 func (_c *MockPromptServiceInterface_GetPromptVersion_Call) RunAndReturn(run func(string, string, string, int) (*models.ContentVersion, error)) *MockPromptServiceInterface_GetPromptVersion_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// GetUserLabels provides a mock function with given fields: userID
-func (_m *MockPromptServiceInterface) GetUserLabels(userID string) ([]string, error) {
-	ret := _m.Called(userID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetUserLabels")
-	}
-
-	var r0 []string
-	var r1 error
-	if rf, ok := ret.Get(0).(func(string) ([]string, error)); ok {
-		return rf(userID)
-	}
-	if rf, ok := ret.Get(0).(func(string) []string); ok {
-		r0 = rf(userID)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]string)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(string) error); ok {
-		r1 = rf(userID)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockPromptServiceInterface_GetUserLabels_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetUserLabels'
-type MockPromptServiceInterface_GetUserLabels_Call struct {
-	*mock.Call
-}
-
-// GetUserLabels is a helper method to define mock.On call
-//   - userID string
-func (_e *MockPromptServiceInterface_Expecter) GetUserLabels(userID interface{}) *MockPromptServiceInterface_GetUserLabels_Call {
-	return &MockPromptServiceInterface_GetUserLabels_Call{Call: _e.mock.On("GetUserLabels", userID)}
-}
-
-func (_c *MockPromptServiceInterface_GetUserLabels_Call) Run(run func(userID string)) *MockPromptServiceInterface_GetUserLabels_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(string))
-	})
-	return _c
-}
-
-func (_c *MockPromptServiceInterface_GetUserLabels_Call) Return(_a0 []string, _a1 error) *MockPromptServiceInterface_GetUserLabels_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockPromptServiceInterface_GetUserLabels_Call) RunAndReturn(run func(string) ([]string, error)) *MockPromptServiceInterface_GetUserLabels_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -66,7 +66,7 @@ func (e LockedResourceRefResourceType) Valid() bool {
 
 // CopyTypesRequest Request body for copying another team's custom types into this one. The destination is the `{team_id}` path parameter; only the source is carried here.
 type CopyTypesRequest struct {
-	// SourceTeamId Team to copy the custom types from. The caller must belong to it, and it must differ from the destination team.
+	// SourceTeamId Team to copy the custom types from. The caller must belong to it, and it must be another team of the destination's organization.
 	SourceTeamId openapi_types.UUID `json:"source_team_id"`
 }
 

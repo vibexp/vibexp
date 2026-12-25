@@ -14,6 +14,7 @@ const makeTeam = (id: string, name: string, permissions: string[] = []): Team =>
   ({
     id,
     owner_id: 'owner-1',
+    organization_id: 'org-1',
     name,
     slug: name.toLowerCase().replace(/\s+/g, '-'),
     description: '',
@@ -26,6 +27,10 @@ const makeTeam = (id: string, name: string, permissions: string[] = []): Team =>
 const destination = makeTeam('team-1', 'Destination Team')
 const alpha = makeTeam('team-2', 'Alpha Team', ['team.update'])
 const beta = makeTeam('team-3', 'Beta Team', [])
+const elsewhere = {
+  ...makeTeam('team-4', 'Elsewhere Team'),
+  organization_id: 'org-2',
+}
 
 // cmdk needs browser APIs jsdom does not provide.
 beforeAll(() => {
@@ -36,7 +41,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mockUseTeam.mockReturnValue({
     currentTeam: destination,
-    teams: [destination, alpha, beta],
+    teams: [destination, alpha, beta, elsewhere],
     isLoading: false,
     setCurrentTeam: vi.fn(),
     refreshTeams: vi.fn(),
@@ -57,13 +62,15 @@ function renderPicker() {
   return { onChange }
 }
 
-it('lists the other teams and excludes the destination', async () => {
+it('lists the other teams of the organization', async () => {
   renderPicker()
 
   expect(await screen.findByText('Alpha Team')).toBeInTheDocument()
   expect(screen.getByText('Beta Team')).toBeInTheDocument()
   // The destination would be a 400 (source must differ), so it is never offered.
   expect(screen.queryByText('Destination Team')).not.toBeInTheDocument()
+  // Settings are not copied between organizations.
+  expect(screen.queryByText('Elsewhere Team')).not.toBeInTheDocument()
   expect(screen.getAllByTestId('source-team-option')).toHaveLength(2)
 })
 

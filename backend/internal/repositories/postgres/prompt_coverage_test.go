@@ -2,7 +2,7 @@ package postgres
 
 // Coverage for the prompt-repository methods no prior sub-issue pinned
 // (coverage epic #358 / issue #393): the cross-team getters, CountByStatus,
-// GetUserLabels, GetNamesByIDsCrossTeam, and the Create/Update/Delete error
+// GetLabels, GetNamesByIDsCrossTeam, and the Create/Update/Delete error
 // arms. sqlmock pins SQL text/shape; the assertions target the branch each row
 // drives (slug-conflict mapping, not-found sentinels, projection).
 
@@ -134,7 +134,7 @@ func TestPromptRepository_CountByStatus(t *testing.T) {
 	})
 }
 
-func TestPromptRepository_GetUserLabels(t *testing.T) {
+func TestPromptRepository_GetLabels(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("returns distinct labels", func(t *testing.T) {
@@ -142,10 +142,10 @@ func TestPromptRepository_GetUserLabels(t *testing.T) {
 		defer closeMockDB(t, mockDB)
 
 		mock.ExpectQuery(`SELECT DISTINCT unnest\(labels\)`).
-			WithArgs("user-1").
+			WithArgs("team-1", "user-1").
 			WillReturnRows(sqlmock.NewRows([]string{"label"}).AddRow("ai").AddRow("ops"))
 
-		got, err := repo.GetUserLabels(ctx, "user-1")
+		got, err := repo.GetLabels(ctx, "team-1", "user-1")
 		require.NoError(t, err)
 		assert.Equal(t, []string{"ai", "ops"}, got)
 		assert.NoError(t, mock.ExpectationsWereMet())
@@ -156,10 +156,10 @@ func TestPromptRepository_GetUserLabels(t *testing.T) {
 		defer closeMockDB(t, mockDB)
 
 		mock.ExpectQuery(`SELECT DISTINCT unnest\(labels\)`).
-			WithArgs("user-1").
+			WithArgs("team-1", "user-1").
 			WillReturnRows(sqlmock.NewRows([]string{"label"}))
 
-		got, err := repo.GetUserLabels(ctx, "user-1")
+		got, err := repo.GetLabels(ctx, "team-1", "user-1")
 		require.NoError(t, err)
 		assert.Equal(t, []string{}, got)
 	})
@@ -169,12 +169,12 @@ func TestPromptRepository_GetUserLabels(t *testing.T) {
 		defer closeMockDB(t, mockDB)
 
 		mock.ExpectQuery(`SELECT DISTINCT unnest\(labels\)`).
-			WithArgs("user-1").
+			WithArgs("team-1", "user-1").
 			WillReturnError(sql.ErrConnDone)
 
-		got, err := repo.GetUserLabels(ctx, "user-1")
+		got, err := repo.GetLabels(ctx, "team-1", "user-1")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "failed to get user labels")
+		assert.Contains(t, err.Error(), "failed to get prompt labels")
 		assert.Nil(t, got)
 	})
 }

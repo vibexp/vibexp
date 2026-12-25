@@ -43,7 +43,7 @@ func TestCreateProjectRoute_RejectsInvalidInputWith400(t *testing.T) {
 			teamAccess := services.NewTeamAccessResolver(members)
 			container.TeamAccessMock = teamAccess
 			container.ProjectServiceMock = services.NewProjectService(
-				repo, nil, services.NewAuthorizationService(teamAccess, logger), nil, logger)
+				repo, services.NewAuthorizationService(teamAccess, logger), nil, logger)
 
 			w := httptest.NewRecorder()
 			f.router.ServeHTTP(w, auditRequest(http.MethodPost, "/api/v1/"+writeTestTeamID+"/projects/", tt.body))

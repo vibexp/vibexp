@@ -63,7 +63,7 @@ func copyableResourceTypes() []string {
 
 // TypeService is the concrete TypeServiceInterface implementation.
 //
-// authorizer and audit exist for CopyFromTeam alone. The single-team
+// teams, authorizer and audit exist for CopyFromTeam alone. The single-team
 // operations deliberately keep no authorization of their own: they authorize on
 // membership, which teamValidationMiddleware already enforces from the URL's
 // {team_id} (tightening that pre-existing gap is its own issue, out of scope
@@ -71,6 +71,7 @@ func copyableResourceTypes() []string {
 // in the request body and no middleware ever sees it.
 type TypeService struct {
 	repo       repositories.TypeRepository
+	teams      repositories.TeamRepository
 	authorizer AuthorizationServiceInterface
 	audit      TeamSettingsAuditServiceInterface
 	logger     *slog.Logger
@@ -89,12 +90,13 @@ func WithTypeAuditRecorder(recorder audit.Recorder) TypeServiceOption {
 // NewTypeService creates a new TypeService.
 func NewTypeService(
 	repo repositories.TypeRepository,
+	teams repositories.TeamRepository,
 	authorizer AuthorizationServiceInterface,
 	audit TeamSettingsAuditServiceInterface,
 	logger *slog.Logger,
 	opts ...TypeServiceOption,
 ) *TypeService {
-	s := &TypeService{repo: repo, authorizer: authorizer, audit: audit, logger: logger}
+	s := &TypeService{repo: repo, teams: teams, authorizer: authorizer, audit: audit, logger: logger}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -203,7 +205,7 @@ func customTypeAuditValues(t *models.Type) map[string]any {
 // CopyFromTeam merges another team's custom types into params.TeamID.
 func (s *TypeService) CopyFromTeam(ctx context.Context, params CopyTypesParams) (*CopyTypesResult, error) {
 	if err := AuthorizeCrossTeamCopy(
-		ctx, s.authorizer, params.UserID, params.TeamID, params.SourceTeamID,
+		ctx, s.authorizer, s.teams, params.UserID, params.TeamID, params.SourceTeamID,
 	); err != nil {
 		return nil, err
 	}

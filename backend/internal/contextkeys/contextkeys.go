@@ -7,6 +7,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // ContextKey is a custom type for context keys to avoid collisions
@@ -147,6 +149,20 @@ func GetCredentialOrganization(ctx context.Context) (string, bool) {
 func CredentialAllowsOrganization(ctx context.Context, organizationID string) bool {
 	bound, ok := GetCredentialOrganization(ctx)
 	return !ok || (bound != "" && bound == organizationID)
+}
+
+// CredentialOrganizationFilter returns the organization that a query about the
+// user's own records has to stay in, and nil when the credential is not bound to
+// one. A credential bound to an empty ID gets the nil UUID, which nothing has.
+func CredentialOrganizationFilter(ctx context.Context) *string {
+	organizationID, bound := GetCredentialOrganization(ctx)
+	if !bound {
+		return nil
+	}
+	if organizationID == "" {
+		organizationID = uuid.Nil.String()
+	}
+	return &organizationID
 }
 
 // GetAuthMethod returns how the caller's cookie session was signed in, or ""

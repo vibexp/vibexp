@@ -23,7 +23,7 @@ const (
 	// typesMsgCopyForbidden is the ONE message a denied copy ever returns,
 	// whichever team the caller was refused on. Naming the team would tell a
 	// caller who belongs to neither whether the source team exists (#829).
-	typesMsgCopyForbidden = "You must be a member of both the source and the destination team"
+	typesMsgCopyForbidden = "You must be a member of both teams, and both must belong to the same organization"
 )
 
 // typesStrictServer implements typesgen.StrictServerInterface (#1846): the

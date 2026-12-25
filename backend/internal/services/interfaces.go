@@ -100,7 +100,8 @@ type PromptServiceInterface interface {
 	ExtractAllPlaceholders(teamID, body string, visitedRefs map[string]bool) ([]string, error)
 	GetPromptDependencies(userID, teamID, promptID string) (*models.PromptDependenciesResponse, error)
 	GetPromptDependenciesBySlug(userID, teamID, slug string) (*models.PromptDependenciesResponse, error)
-	GetUserLabels(userID string) ([]string, error)
+	// GetLabels returns the distinct labels of a team's prompts.
+	GetLabels(ctx context.Context, teamID, userID string) ([]string, error)
 	// ListPromptVersions returns the content-version history (newest-first) for a prompt
 	// identified by slug. The prompt is loaded through the authorization-enforcing
 	// team-scoped lookup before its versions are read.

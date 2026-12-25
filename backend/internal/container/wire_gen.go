@@ -203,7 +203,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	attachmentServiceInterface := providers.ProvideAttachmentService(attachmentRepository, objectStore, logger)
 	typeRepository := providers.ProvideTypeRepository(db)
 	teamSettingsAuditServiceInterface := providers.ProvideTeamSettingsAuditService(teamSettingsAuditRepository, authorizationServiceInterface, userRepository, teamRepository, logger)
-	typeServiceInterface := providers.ProvideTypeService(typeRepository, authorizationServiceInterface, teamSettingsAuditServiceInterface, logger, recorder)
+	typeServiceInterface := providers.ProvideTypeService(typeRepository, teamRepository, authorizationServiceInterface, teamSettingsAuditServiceInterface, logger, recorder)
 	statusManagementServiceInterface := providers.ProvideStatusManagementService(teamStatusRepository, statusCatalogServiceInterface, authorizationServiceInterface, teamSettingsAuditServiceInterface, logger, recorder)
 	resourceLockEventRepository := providers.ProvideResourceLockEventRepository(db)
 	resourceLockServiceDeps := services.ResourceLockServiceDeps{
@@ -430,7 +430,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	organizationStatusServiceInterface := providers.ProvideOrganizationStatusService(organizationStatusRepository, organizationAuthorizationServiceInterface, recorder, logger)
 	organizationTypeRepository := providers.ProvideOrganizationTypeRepository(db)
 	organizationTypeServiceInterface := providers.ProvideOrganizationTypeService(organizationTypeRepository, organizationAuthorizationServiceInterface, recorder)
-	projectServiceInterface := providers.ProvideProjectService(projectRepository, teamServiceInterface, authorizationServiceInterface, eventManager, logger)
+	projectServiceInterface := providers.ProvideProjectService(projectRepository, authorizationServiceInterface, eventManager, logger)
 	projectMigrationServiceInterface := providers.ProvideProjectMigrationService(db, projectRepository, logger)
 	gitHubAppServiceDeps := services.GitHubAppServiceDeps{
 		InstallationRepo: gitHubInstallationRepository,

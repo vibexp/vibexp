@@ -240,6 +240,9 @@ func (s *TeamService) authorizeTeam(
 	// Authorize rather than Can: it hands back the role it already resolved, so
 	// populating team.Role below costs no second lookup.
 	role, err := s.authz.Authorize(ctx, userID, teamID, perm)
+	if errors.Is(err, errNotTeamMember) {
+		return nil, ErrTeamNotFound // the answer for an unknown ID
+	}
 	if err != nil {
 		return nil, err
 	}

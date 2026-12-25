@@ -189,7 +189,8 @@ api-v1-team_id-prompts-labels:
   get:
     summary: Get prompt labels
     description: |
-      Retrieves all unique labels used across prompts for the specified team.
+      Retrieves the distinct labels of all prompts in the specified team, whoever
+      created them.
     operationId: getPromptLabels
     parameters:
       - name: team_id

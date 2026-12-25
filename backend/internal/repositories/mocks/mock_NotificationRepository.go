@@ -143,9 +143,9 @@ func (_c *MockNotificationRepository_GetByIDsForUser_Call) RunAndReturn(run func
 	return _c
 }
 
-// GetUnreadCount provides a mock function with given fields: ctx, userID
-func (_m *MockNotificationRepository) GetUnreadCount(ctx context.Context, userID string) (int, error) {
-	ret := _m.Called(ctx, userID)
+// GetUnreadCount provides a mock function with given fields: ctx, userID, organizationID
+func (_m *MockNotificationRepository) GetUnreadCount(ctx context.Context, userID string, organizationID *string) (int, error) {
+	ret := _m.Called(ctx, userID, organizationID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetUnreadCount")
@@ -153,17 +153,17 @@ func (_m *MockNotificationRepository) GetUnreadCount(ctx context.Context, userID
 
 	var r0 int
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) (int, error)); ok {
-		return rf(ctx, userID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, *string) (int, error)); ok {
+		return rf(ctx, userID, organizationID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) int); ok {
-		r0 = rf(ctx, userID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, *string) int); ok {
+		r0 = rf(ctx, userID, organizationID)
 	} else {
 		r0 = ret.Get(0).(int)
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, userID)
+	if rf, ok := ret.Get(1).(func(context.Context, string, *string) error); ok {
+		r1 = rf(ctx, userID, organizationID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -179,13 +179,14 @@ type MockNotificationRepository_GetUnreadCount_Call struct {
 // GetUnreadCount is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
-func (_e *MockNotificationRepository_Expecter) GetUnreadCount(ctx interface{}, userID interface{}) *MockNotificationRepository_GetUnreadCount_Call {
-	return &MockNotificationRepository_GetUnreadCount_Call{Call: _e.mock.On("GetUnreadCount", ctx, userID)}
+//   - organizationID *string
+func (_e *MockNotificationRepository_Expecter) GetUnreadCount(ctx interface{}, userID interface{}, organizationID interface{}) *MockNotificationRepository_GetUnreadCount_Call {
+	return &MockNotificationRepository_GetUnreadCount_Call{Call: _e.mock.On("GetUnreadCount", ctx, userID, organizationID)}
 }
 
-func (_c *MockNotificationRepository_GetUnreadCount_Call) Run(run func(ctx context.Context, userID string)) *MockNotificationRepository_GetUnreadCount_Call {
+func (_c *MockNotificationRepository_GetUnreadCount_Call) Run(run func(ctx context.Context, userID string, organizationID *string)) *MockNotificationRepository_GetUnreadCount_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(*string))
 	})
 	return _c
 }
@@ -195,7 +196,7 @@ func (_c *MockNotificationRepository_GetUnreadCount_Call) Return(_a0 int, _a1 er
 	return _c
 }
 
-func (_c *MockNotificationRepository_GetUnreadCount_Call) RunAndReturn(run func(context.Context, string) (int, error)) *MockNotificationRepository_GetUnreadCount_Call {
+func (_c *MockNotificationRepository_GetUnreadCount_Call) RunAndReturn(run func(context.Context, string, *string) (int, error)) *MockNotificationRepository_GetUnreadCount_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -307,17 +308,17 @@ func (_c *MockNotificationRepository_ListForUser_Call) RunAndReturn(run func(con
 	return _c
 }
 
-// MarkAllRead provides a mock function with given fields: ctx, userID
-func (_m *MockNotificationRepository) MarkAllRead(ctx context.Context, userID string) error {
-	ret := _m.Called(ctx, userID)
+// MarkAllRead provides a mock function with given fields: ctx, userID, organizationID
+func (_m *MockNotificationRepository) MarkAllRead(ctx context.Context, userID string, organizationID *string) error {
+	ret := _m.Called(ctx, userID, organizationID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for MarkAllRead")
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) error); ok {
-		r0 = rf(ctx, userID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, *string) error); ok {
+		r0 = rf(ctx, userID, organizationID)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -333,13 +334,14 @@ type MockNotificationRepository_MarkAllRead_Call struct {
 // MarkAllRead is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
-func (_e *MockNotificationRepository_Expecter) MarkAllRead(ctx interface{}, userID interface{}) *MockNotificationRepository_MarkAllRead_Call {
-	return &MockNotificationRepository_MarkAllRead_Call{Call: _e.mock.On("MarkAllRead", ctx, userID)}
+//   - organizationID *string
+func (_e *MockNotificationRepository_Expecter) MarkAllRead(ctx interface{}, userID interface{}, organizationID interface{}) *MockNotificationRepository_MarkAllRead_Call {
+	return &MockNotificationRepository_MarkAllRead_Call{Call: _e.mock.On("MarkAllRead", ctx, userID, organizationID)}
 }
 
-func (_c *MockNotificationRepository_MarkAllRead_Call) Run(run func(ctx context.Context, userID string)) *MockNotificationRepository_MarkAllRead_Call {
+func (_c *MockNotificationRepository_MarkAllRead_Call) Run(run func(ctx context.Context, userID string, organizationID *string)) *MockNotificationRepository_MarkAllRead_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(*string))
 	})
 	return _c
 }
@@ -349,22 +351,22 @@ func (_c *MockNotificationRepository_MarkAllRead_Call) Return(_a0 error) *MockNo
 	return _c
 }
 
-func (_c *MockNotificationRepository_MarkAllRead_Call) RunAndReturn(run func(context.Context, string) error) *MockNotificationRepository_MarkAllRead_Call {
+func (_c *MockNotificationRepository_MarkAllRead_Call) RunAndReturn(run func(context.Context, string, *string) error) *MockNotificationRepository_MarkAllRead_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// MarkRead provides a mock function with given fields: ctx, userID, notifID
-func (_m *MockNotificationRepository) MarkRead(ctx context.Context, userID string, notifID string) error {
-	ret := _m.Called(ctx, userID, notifID)
+// MarkRead provides a mock function with given fields: ctx, userID, notifID, organizationID
+func (_m *MockNotificationRepository) MarkRead(ctx context.Context, userID string, notifID string, organizationID *string) error {
+	ret := _m.Called(ctx, userID, notifID, organizationID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for MarkRead")
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
-		r0 = rf(ctx, userID, notifID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, *string) error); ok {
+		r0 = rf(ctx, userID, notifID, organizationID)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -381,13 +383,14 @@ type MockNotificationRepository_MarkRead_Call struct {
 //   - ctx context.Context
 //   - userID string
 //   - notifID string
-func (_e *MockNotificationRepository_Expecter) MarkRead(ctx interface{}, userID interface{}, notifID interface{}) *MockNotificationRepository_MarkRead_Call {
-	return &MockNotificationRepository_MarkRead_Call{Call: _e.mock.On("MarkRead", ctx, userID, notifID)}
+//   - organizationID *string
+func (_e *MockNotificationRepository_Expecter) MarkRead(ctx interface{}, userID interface{}, notifID interface{}, organizationID interface{}) *MockNotificationRepository_MarkRead_Call {
+	return &MockNotificationRepository_MarkRead_Call{Call: _e.mock.On("MarkRead", ctx, userID, notifID, organizationID)}
 }
 
-func (_c *MockNotificationRepository_MarkRead_Call) Run(run func(ctx context.Context, userID string, notifID string)) *MockNotificationRepository_MarkRead_Call {
+func (_c *MockNotificationRepository_MarkRead_Call) Run(run func(ctx context.Context, userID string, notifID string, organizationID *string)) *MockNotificationRepository_MarkRead_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(*string))
 	})
 	return _c
 }
@@ -397,7 +400,7 @@ func (_c *MockNotificationRepository_MarkRead_Call) Return(_a0 error) *MockNotif
 	return _c
 }
 
-func (_c *MockNotificationRepository_MarkRead_Call) RunAndReturn(run func(context.Context, string, string) error) *MockNotificationRepository_MarkRead_Call {
+func (_c *MockNotificationRepository_MarkRead_Call) RunAndReturn(run func(context.Context, string, string, *string) error) *MockNotificationRepository_MarkRead_Call {
 	_c.Call.Return(run)
 	return _c
 }

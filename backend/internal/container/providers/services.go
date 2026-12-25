@@ -217,12 +217,13 @@ func ProvideAttachmentService(
 // that must leave an audit trail.
 func ProvideTypeService(
 	repo repositories.TypeRepository,
+	teams repositories.TeamRepository,
 	authorizer services.AuthorizationServiceInterface,
 	audit services.TeamSettingsAuditServiceInterface,
 	logger *slog.Logger,
 	recorder audit.Recorder,
 ) services.TypeServiceInterface {
-	return services.NewTypeService(repo, authorizer, audit, logger, services.WithTypeAuditRecorder(recorder))
+	return services.NewTypeService(repo, teams, authorizer, audit, logger, services.WithTypeAuditRecorder(recorder))
 }
 
 // ProvideStatusCatalogService creates a new StatusCatalogService.
@@ -1577,12 +1578,11 @@ func ProvideOrganizationInvitationService(
 // ProvideProjectService creates a new ProjectService
 func ProvideProjectService(
 	repo repositories.ProjectRepository,
-	teamService services.TeamServiceInterface,
 	authzService services.AuthorizationServiceInterface,
 	eventManager events.EventPublisher,
 	logger *slog.Logger,
 ) services.ProjectServiceInterface {
-	return services.NewProjectService(repo, teamService, authzService, eventManager, logger)
+	return services.NewProjectService(repo, authzService, eventManager, logger)
 }
 
 // ProvideFeedService creates a new FeedService

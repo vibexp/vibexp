@@ -88,12 +88,20 @@ func (d denyTeamsAuthz) Authorize(
 	panic("denyTeamsAuthz: unexpected Authorize call")
 }
 
+// sameOrganizationTeams is a repository in which every team is in one organization.
+func sameOrganizationTeams(t *testing.T) *repomocks.MockTeamRepository {
+	t.Helper()
+	teams := repomocks.NewMockTeamRepository(t)
+	teams.EXPECT().GetByID(mock.Anything, mock.Anything).Return(&models.Team{OrganizationID: "org"}, nil).Maybe()
+	return teams
+}
+
 func newCopyTypeService(
 	t *testing.T, authorizer AuthorizationServiceInterface, audit *recordingAuditService,
 ) (*TypeService, *repomocks.MockTypeRepository) {
 	t.Helper()
 	repo := repomocks.NewMockTypeRepository(t)
-	return NewTypeService(repo, authorizer, audit, slog.New(slog.DiscardHandler)), repo
+	return NewTypeService(repo, sameOrganizationTeams(t), authorizer, audit, slog.New(slog.DiscardHandler)), repo
 }
 
 func copyParams() CopyTypesParams {

@@ -37,7 +37,8 @@ interface SourceTeamPickerProps {
 }
 
 /**
- * Searchable picker over the teams the user belongs to, minus the destination.
+ * Searchable picker over the user's teams in the destination's organization,
+ * minus the destination. Settings cannot be copied between organizations.
  *
  * Built on `Popover` + `Command` following {@link ProjectPicker} /
  * `TeamSwitcher` rather than a `Select`: a Radix `Select` mounted inside a
@@ -61,8 +62,13 @@ export function SourceTeamPicker({
   const { teams } = useTeam()
 
   const options = useMemo(
-    () => teams.filter(team => team.id !== destinationTeam.id),
-    [teams, destinationTeam.id]
+    () =>
+      teams.filter(
+        team =>
+          team.id !== destinationTeam.id &&
+          team.organization_id === destinationTeam.organization_id
+      ),
+    [teams, destinationTeam.id, destinationTeam.organization_id]
   )
 
   const selected = useMemo(

@@ -73,7 +73,7 @@ func newDenialFixture(t *testing.T) *denialFixture {
 	f.srv = New("8080", nil, "test-api-key", &config.Config{}, logger)
 	f.srv.container = &auditTestContainer{
 		TestContainer: TestContainer{
-			ProjectServiceMock: services.NewProjectService(f.projectRepo, teams, authzSvc, nil, logger),
+			ProjectServiceMock: services.NewProjectService(f.projectRepo, authzSvc, nil, logger),
 			MemoryServiceMock: services.NewMemoryService(services.MemoryServiceDeps{
 				Repo: f.memoryRepo, TeamService: teams, Authz: authzSvc, Logger: logger,
 			}),

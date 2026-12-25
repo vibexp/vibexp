@@ -104,6 +104,10 @@ func (r *NotificationRepository) ListForUser(
 		From("notifications").
 		Where(squirrel.Eq{"recipient_user_id": userID})
 
+	if f.OrganizationID != nil {
+		builder = builder.Where(squirrel.Expr(
+			"team_id IN (SELECT id FROM teams WHERE organization_id = ?)", *f.OrganizationID))
+	}
 	if f.UnreadOnly {
 		builder = builder.Where(squirrel.Expr("read_at IS NULL AND dismissed_at IS NULL"))
 	}
@@ -208,17 +212,20 @@ func (r *NotificationRepository) GetByIDsForUser(
 }
 
 // GetUnreadCount returns the count of unread, non-dismissed notifications for a user
-func (r *NotificationRepository) GetUnreadCount(ctx context.Context, userID string) (int, error) {
+func (r *NotificationRepository) GetUnreadCount(
+	ctx context.Context, userID string, organizationID *string,
+) (int, error) {
 	query := `
 		SELECT COUNT(*)
 		FROM notifications
 		WHERE recipient_user_id = $1
 		  AND read_at IS NULL
+		  AND ($2::uuid IS NULL OR team_id IN (SELECT id FROM teams WHERE organization_id = $2))
 		  AND dismissed_at IS NULL
 	`
 
 	var count int
-	if err := r.db.QueryRowContext(ctx, query, userID).Scan(&count); err != nil {
+	if err := r.db.QueryRowContext(ctx, query, userID, organizationID).Scan(&count); err != nil {
 		return 0, fmt.Errorf("get unread notification count: %w", err)
 	}
 
@@ -226,16 +233,19 @@ func (r *NotificationRepository) GetUnreadCount(ctx context.Context, userID stri
 }
 
 // MarkRead marks a single notification as read for the given user
-func (r *NotificationRepository) MarkRead(ctx context.Context, userID, notifID string) error {
+func (r *NotificationRepository) MarkRead(
+	ctx context.Context, userID, notifID string, organizationID *string,
+) error {
 	query := `
 		UPDATE notifications
 		SET read_at = NOW()
 		WHERE id = $1
 		  AND recipient_user_id = $2
 		  AND read_at IS NULL
+		  AND ($3::uuid IS NULL OR team_id IN (SELECT id FROM teams WHERE organization_id = $3))
 	`
 
-	_, err := r.db.ExecContext(ctx, query, notifID, userID)
+	_, err := r.db.ExecContext(ctx, query, notifID, userID, organizationID)
 	if err != nil {
 		return fmt.Errorf("mark notification read: %w", err)
 	}
@@ -244,15 +254,16 @@ func (r *NotificationRepository) MarkRead(ctx context.Context, userID, notifID s
 }
 
 // MarkAllRead marks all unread notifications as read for the given user
-func (r *NotificationRepository) MarkAllRead(ctx context.Context, userID string) error {
+func (r *NotificationRepository) MarkAllRead(ctx context.Context, userID string, organizationID *string) error {
 	query := `
 		UPDATE notifications
 		SET read_at = NOW()
 		WHERE recipient_user_id = $1
 		  AND read_at IS NULL
+		  AND ($2::uuid IS NULL OR team_id IN (SELECT id FROM teams WHERE organization_id = $2))
 	`
 
-	_, err := r.db.ExecContext(ctx, query, userID)
+	_, err := r.db.ExecContext(ctx, query, userID, organizationID)
 	if err != nil {
 		return fmt.Errorf("mark all notifications read: %w", err)
 	}

@@ -1145,14 +1145,12 @@ func (s *PromptService) GetPromptDependenciesBySlug(
 	return s.GetPromptDependencies(userID, teamID, prompt.ID)
 }
 
-// GetUserLabels retrieves all distinct labels used by a user's prompts
-func (s *PromptService) GetUserLabels(userID string) ([]string, error) {
-	ctx := context.Background()
-
-	labels, err := s.repo.GetUserLabels(ctx, userID)
+// GetLabels implements PromptServiceInterface.
+func (s *PromptService) GetLabels(ctx context.Context, teamID, userID string) ([]string, error) {
+	labels, err := s.repo.GetLabels(ctx, teamID, userID)
 	if err != nil {
-		s.logger.With("error", err).Error("Failed to get user labels")
-		return nil, fmt.Errorf("failed to get user labels: %w", err)
+		s.logger.With("error", err).Error("Failed to get prompt labels")
+		return nil, fmt.Errorf("failed to get prompt labels: %w", err)
 	}
 
 	return labels, nil

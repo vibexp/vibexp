@@ -73,7 +73,9 @@ func (r *activityRepository) Create(ctx context.Context, activity *models.Activi
 }
 
 // GetByID retrieves a specific activity by ID
-func (r *activityRepository) GetByID(ctx context.Context, userID, activityID string) (*models.Activity, error) {
+func (r *activityRepository) GetByID(
+	ctx context.Context, userID, activityID string, organizationID *string,
+) (*models.Activity, error) {
 	if r.db == nil {
 		return nil, fmt.Errorf("database connection is nil")
 	}
@@ -82,11 +84,11 @@ func (r *activityRepository) GetByID(ctx context.Context, userID, activityID str
 		SELECT id, user_id, activity_type, entity_type, entity_id, session_id,
 		       description, metadata, source_ip, user_agent, created_at
 		FROM activities
-		WHERE id = $1 AND user_id = $2`
+		WHERE id = $1 AND user_id = $2 AND ($3::uuid IS NULL OR organization_id = $3)`
 
 	var activity models.Activity
 	var metadataJSON string
-	err := r.db.QueryRowContext(ctx, query, activityID, userID).Scan(
+	err := r.db.QueryRowContext(ctx, query, activityID, userID, organizationID).Scan(
 		&activity.ID,
 		&activity.UserID,
 		&activity.ActivityType,
@@ -264,7 +266,9 @@ func scanActivityListRows(rows *sql.Rows) []models.Activity {
 }
 
 // GetStats retrieves activity statistics
-func (r *activityRepository) GetStats(ctx context.Context, userID string) (*models.ActivityStatsResponse, error) {
+func (r *activityRepository) GetStats(
+	ctx context.Context, userID string, organizationID *string,
+) (*models.ActivityStatsResponse, error) {
 	if r.db == nil {
 		return nil, fmt.Errorf("database connection is nil")
 	}
@@ -273,7 +277,8 @@ func (r *activityRepository) GetStats(ctx context.Context, userID string) (*mode
 
 	// Get total activities
 	err := r.db.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM activities WHERE user_id = $1", userID).Scan(&stats.TotalActivities)
+		"SELECT COUNT(*) FROM activities WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)",
+		userID, organizationID).Scan(&stats.TotalActivities)
 	if err != nil {
 		slog.Error("Failed to get total activities count", "error", err)
 		return nil, fmt.Errorf("failed to get activity stats: %w", err)
@@ -290,8 +295,10 @@ func (r *activityRepository) GetStats(ctx context.Context, userID string) (*mode
 	// 'UTC')::date` names the UTC day explicitly (#773).
 	err = r.db.QueryRowContext(
 		ctx,
-		"SELECT COUNT(*) FROM activities WHERE user_id = $1 AND DATE(created_at) = (now() AT TIME ZONE 'UTC')::date",
-		userID,
+		`SELECT COUNT(*) FROM activities
+		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+		  AND DATE(created_at) = (now() AT TIME ZONE 'UTC')::date`,
+		userID, organizationID,
 	).Scan(&stats.ActivitiesToday)
 	if err != nil {
 		slog.Error("Failed to get today's activities count", "error", err)
@@ -317,8 +324,10 @@ func (r *activityRepository) GetStats(ctx context.Context, userID string) (*mode
 	// the naive-vs-aware comparison this issue removes.
 	err = r.db.QueryRowContext(
 		ctx,
-		"SELECT COUNT(*) FROM activities WHERE user_id = $1 AND created_at >= DATE_TRUNC('week', now() AT TIME ZONE 'UTC')",
-		userID,
+		`SELECT COUNT(*) FROM activities
+		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+		  AND created_at >= DATE_TRUNC('week', now() AT TIME ZONE 'UTC')`,
+		userID, organizationID,
 	).Scan(&stats.ActivitiesThisWeek)
 	if err != nil {
 		slog.Error("Failed to get this week's activities count", "error", err)
@@ -326,16 +335,16 @@ func (r *activityRepository) GetStats(ctx context.Context, userID string) (*mode
 	}
 
 	// Get top activity types (last 30 days)
-	stats.TopActivityTypes = r.queryTopActivityTypes(ctx, userID)
+	stats.TopActivityTypes = r.queryTopActivityTypes(ctx, userID, organizationID)
 
 	// Get top entity types (last 30 days)
-	stats.TopEntityTypes = r.queryTopEntityTypes(ctx, userID)
+	stats.TopEntityTypes = r.queryTopEntityTypes(ctx, userID, organizationID)
 
 	// Get recent activities (last 10)
-	stats.RecentActivities = r.queryRecentActivitiesForStats(ctx, userID)
+	stats.RecentActivities = r.queryRecentActivitiesForStats(ctx, userID, organizationID)
 
 	// Get activities by date (last 7 days)
-	stats.ActivitiesByDateWeek = r.queryActivitiesByDateWeek(ctx, userID)
+	stats.ActivitiesByDateWeek = r.queryActivitiesByDateWeek(ctx, userID, organizationID)
 
 	return stats, nil
 }
@@ -343,16 +352,19 @@ func (r *activityRepository) GetStats(ctx context.Context, userID string) (*mode
 // queryTopActivityTypes returns the top activity types over the last 30 days.
 // Failures (query or per-row scan) are logged and degrade to an empty slice,
 // matching GetStats's best-effort behaviour.
-func (r *activityRepository) queryTopActivityTypes(ctx context.Context, userID string) []models.ActivityTypeCount {
+func (r *activityRepository) queryTopActivityTypes(
+	ctx context.Context, userID string, organizationID *string,
+) []models.ActivityTypeCount {
 	topActivityTypesQuery := `
 		SELECT activity_type, COUNT(*) as count
 		FROM activities
-		WHERE user_id = $1 AND created_at >= (now() AT TIME ZONE 'UTC')::date - INTERVAL '30 days'
+		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+		  AND created_at >= (now() AT TIME ZONE 'UTC')::date - INTERVAL '30 days'
 		GROUP BY activity_type
 		ORDER BY count DESC
 		LIMIT 5`
 
-	rows, err := r.db.QueryContext(ctx, topActivityTypesQuery, userID)
+	rows, err := r.db.QueryContext(ctx, topActivityTypesQuery, userID, organizationID)
 	if err != nil {
 		slog.Error("Failed to query top activity types", "error", err)
 		return []models.ActivityTypeCount{}
@@ -375,16 +387,19 @@ func (r *activityRepository) queryTopActivityTypes(ctx context.Context, userID s
 
 // queryTopEntityTypes returns the top entity types over the last 30 days,
 // degrading to an empty slice on failure.
-func (r *activityRepository) queryTopEntityTypes(ctx context.Context, userID string) []models.EntityTypeCount {
+func (r *activityRepository) queryTopEntityTypes(
+	ctx context.Context, userID string, organizationID *string,
+) []models.EntityTypeCount {
 	topEntityTypesQuery := `
 		SELECT entity_type, COUNT(*) as count
 		FROM activities
-		WHERE user_id = $1 AND created_at >= (now() AT TIME ZONE 'UTC')::date - INTERVAL '30 days'
+		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+		  AND created_at >= (now() AT TIME ZONE 'UTC')::date - INTERVAL '30 days'
 		GROUP BY entity_type
 		ORDER BY count DESC
 		LIMIT 5`
 
-	rows, err := r.db.QueryContext(ctx, topEntityTypesQuery, userID)
+	rows, err := r.db.QueryContext(ctx, topEntityTypesQuery, userID, organizationID)
 	if err != nil {
 		slog.Error("Failed to query top entity types", "error", err)
 		return []models.EntityTypeCount{}
@@ -408,16 +423,18 @@ func (r *activityRepository) queryTopEntityTypes(ctx context.Context, userID str
 // queryRecentActivitiesForStats returns the last 10 activities for the stats
 // payload. A row that fails to scan is silently skipped and metadata that
 // fails to parse leaves Metadata nil, matching the prior behaviour.
-func (r *activityRepository) queryRecentActivitiesForStats(ctx context.Context, userID string) []models.Activity {
+func (r *activityRepository) queryRecentActivitiesForStats(
+	ctx context.Context, userID string, organizationID *string,
+) []models.Activity {
 	recentActivitiesQuery := `
 		SELECT id, user_id, activity_type, entity_type, entity_id, session_id,
 		       description, metadata, source_ip, user_agent, created_at
 		FROM activities
-		WHERE user_id = $1
+		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
 		ORDER BY created_at DESC
 		LIMIT 10`
 
-	rows, err := r.db.QueryContext(ctx, recentActivitiesQuery, userID)
+	rows, err := r.db.QueryContext(ctx, recentActivitiesQuery, userID, organizationID)
 	if err != nil {
 		slog.Error("Failed to query recent activities", "error", err)
 		return []models.Activity{}
@@ -463,7 +480,7 @@ func (r *activityRepository) queryRecentActivitiesForStats(ctx context.Context, 
 // queryActivitiesByDateWeek returns per-day activity counts for the last 7
 // days, degrading to an empty slice on failure.
 func (r *activityRepository) queryActivitiesByDateWeek(
-	ctx context.Context, userID string,
+	ctx context.Context, userID string, organizationID *string,
 ) []models.ActivityCountByDate {
 	// The bucket keeps a bare DATE(created_at) DELIBERATELY: activities.created_at
 	// is a plain TIMESTAMP, so it is already session-independent, and applying
@@ -474,11 +491,12 @@ func (r *activityRepository) queryActivitiesByDateWeek(
 	activitiesByDateQuery := `
 		SELECT TO_CHAR(DATE(created_at), 'YYYY-MM-DD') as date, COUNT(*) as count
 		FROM activities
-		WHERE user_id = $1 AND created_at >= (now() AT TIME ZONE 'UTC')::date - INTERVAL '7 days'
+		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+		  AND created_at >= (now() AT TIME ZONE 'UTC')::date - INTERVAL '7 days'
 		GROUP BY DATE(created_at)
 		ORDER BY DATE(created_at) DESC`
 
-	rows, err := r.db.QueryContext(ctx, activitiesByDateQuery, userID)
+	rows, err := r.db.QueryContext(ctx, activitiesByDateQuery, userID, organizationID)
 	if err != nil {
 		slog.Error("Failed to query activities by date", "error", err)
 		return []models.ActivityCountByDate{}

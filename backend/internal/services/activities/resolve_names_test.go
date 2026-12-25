@@ -381,7 +381,7 @@ func TestService_GetActivityByID_ResolvesNames(t *testing.T) {
 	activityID := uuid.New().String()
 	promptID := uuid.New().String()
 
-	activityRepo.On("GetByID", ctx, userID, activityID).Return(&models.Activity{
+	activityRepo.On("GetByID", ctx, userID, activityID, (*string)(nil)).Return(&models.Activity{
 		ID: activityID, UserID: userID, EntityType: EntityTypePrompt, EntityID: &promptID,
 		Description: "edited",
 	}, nil).Once()
@@ -416,7 +416,7 @@ func TestService_GetActivityStats_ResolvesNamesForRecentActivities(t *testing.T)
 	userID := uuid.New().String()
 	artifactID := uuid.New().String()
 
-	activityRepo.On("GetStats", ctx, userID).Return(&models.ActivityStatsResponse{
+	activityRepo.On("GetStats", ctx, userID, (*string)(nil)).Return(&models.ActivityStatsResponse{
 		TotalActivities:    5,
 		ActivitiesToday:    1,
 		ActivitiesThisWeek: 3,

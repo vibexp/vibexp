@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,7 +23,6 @@ const logServiceProject = "project-service"
 // ProjectService implements the ProjectServiceInterface
 type ProjectService struct {
 	repo         repositories.ProjectRepository
-	teamService  TeamServiceInterface
 	authz        AuthorizationServiceInterface
 	eventManager events.EventPublisher
 	logger       *slog.Logger
@@ -34,57 +34,16 @@ var _ ProjectServiceInterface = (*ProjectService)(nil)
 // NewProjectService creates a new ProjectService
 func NewProjectService(
 	repo repositories.ProjectRepository,
-	teamService TeamServiceInterface,
 	authzService AuthorizationServiceInterface,
 	eventManager events.EventPublisher,
 	logger *slog.Logger,
 ) *ProjectService {
 	return &ProjectService{
 		repo:         repo,
-		teamService:  teamService,
 		authz:        authzService,
 		eventManager: eventManager,
 		logger:       logger,
 	}
-}
-
-// validateAndResolveTeamID validates team membership and returns the final team ID to use
-func (s *ProjectService) validateAndResolveTeamID(
-	ctx context.Context, userID, defaultTeamID string, requestedTeamID *string,
-) (string, error) {
-	// If no team_id provided in request, use default team
-	if requestedTeamID == nil || *requestedTeamID == "" {
-		return defaultTeamID, nil
-	}
-
-	// If teamService not available, accept the requested team
-	if s.teamService == nil {
-		return *requestedTeamID, nil
-	}
-
-	// Validate user is member of the requested team
-	isMember, err := s.teamService.IsUserMemberOfTeam(ctx, userID, *requestedTeamID)
-	if err != nil {
-		s.logger.With(
-			"service", logServiceProject,
-			"user_id", userID,
-			"team_id", *requestedTeamID,
-			"error", fmt.Sprintf("%+v", err),
-		).Error("Failed to validate team membership")
-		return "", fmt.Errorf("failed to validate team membership")
-	}
-
-	if !isMember {
-		s.logger.With(
-			"service", logServiceProject,
-			"user_id", userID,
-			"team_id", *requestedTeamID,
-		).
-			Warn("User attempted to create project in team they are not a member of")
-		return "", fmt.Errorf("user is not a member of the specified team")
-	}
-
-	return *requestedTeamID, nil
 }
 
 // validateTeamReassignment checks if user is trying to move resource to different team
@@ -109,17 +68,13 @@ func (s *ProjectService) CreateProject(
 	// Only authorization takes the caller's ctx; the rest stays as before (#1541).
 	bgCtx := context.Background()
 
-	// Validate and resolve team ID
-	finalTeamID, err := s.validateAndResolveTeamID(bgCtx, userID, teamID, req.TeamID)
-	if err != nil {
-		return nil, err
+	if req.TeamID != nil && *req.TeamID != "" && !strings.EqualFold(*req.TeamID, teamID) {
+		return nil, projectValidationError("team_id must be the team in the URL")
 	}
 
 	// Creating a project is Admin+ (epic #220 decision D2: projects are
-	// read-only containers for members). Authorize against the RESOLVED team —
-	// req.TeamID can redirect the create away from the URL's team, and the
-	// caller's role in that team is what matters.
-	if authzErr := s.authz.Can(ctx, userID, finalTeamID, authz.ProjectCreate); authzErr != nil {
+	// read-only containers for members).
+	if authzErr := s.authz.Can(ctx, userID, teamID, authz.ProjectCreate); authzErr != nil {
 		return nil, authzErr
 	}
 
@@ -129,7 +84,7 @@ func (s *ProjectService) CreateProject(
 
 	project := &models.Project{
 		UserID:      userID,
-		TeamID:      finalTeamID,
+		TeamID:      teamID,
 		Name:        req.Name,
 		Slug:        req.Slug,
 		Description: req.Description,
@@ -139,7 +94,7 @@ func (s *ProjectService) CreateProject(
 		UpdatedAt:   time.Now(),
 	}
 
-	err = s.repo.Create(bgCtx, project)
+	err := s.repo.Create(bgCtx, project)
 	if err != nil {
 		s.logger.With(
 			"service", "project",
@@ -147,7 +102,7 @@ func (s *ProjectService) CreateProject(
 			"error", fmt.Sprintf("%+v", err),
 		).
 			Error("Failed to create project")
-		return nil, s.projectConflict(finalTeamID, userID, req, err)
+		return nil, s.projectConflict(teamID, userID, req, err)
 	}
 
 	// Publish project created event if event manager is available

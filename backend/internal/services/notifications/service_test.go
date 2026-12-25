@@ -11,7 +11,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 	"github.com/vibexp/vibexp/internal/services/notifications"
 )
@@ -201,7 +203,7 @@ func TestNotificationService_GetUnreadCount(t *testing.T) {
 		notifRepo, nil, nil, nil, nil, nil, newTestLogger(),
 	)
 
-	notifRepo.On("GetUnreadCount", ctx, "user-123").Return(5, nil)
+	notifRepo.On("GetUnreadCount", ctx, "user-123", (*string)(nil)).Return(5, nil)
 
 	count, err := svc.GetUnreadCount(ctx, "user-123")
 
@@ -217,7 +219,7 @@ func TestNotificationService_MarkRead(t *testing.T) {
 		notifRepo, nil, nil, nil, nil, nil, newTestLogger(),
 	)
 
-	notifRepo.On("MarkRead", ctx, "user-123", "notif-456").Return(nil)
+	notifRepo.On("MarkRead", ctx, "user-123", "notif-456", (*string)(nil)).Return(nil)
 
 	err := svc.MarkRead(ctx, "user-123", "notif-456")
 	require.NoError(t, err)
@@ -231,7 +233,7 @@ func TestNotificationService_MarkAllRead(t *testing.T) {
 		notifRepo, nil, nil, nil, nil, nil, newTestLogger(),
 	)
 
-	notifRepo.On("MarkAllRead", ctx, "user-123").Return(nil)
+	notifRepo.On("MarkAllRead", ctx, "user-123", (*string)(nil)).Return(nil)
 
 	err := svc.MarkAllRead(ctx, "user-123")
 	require.NoError(t, err)
@@ -276,4 +278,25 @@ func TestNotificationService_ListForUser(t *testing.T) {
 	assert.Len(t, items, 1)
 	assert.Equal(t, "n1", items[0].ID)
 	assert.Equal(t, map[string]any{"entity_type": "team"}, items[0].EntityRef)
+}
+
+// A credential bound to an organization reaches that one's notifications only.
+func TestNotificationService_CredentialOrganization(t *testing.T) {
+	organizationID := "org"
+	ctx := contextkeys.WithCredentialOrganization(context.Background(), organizationID)
+	notifRepo := repomocks.NewMockNotificationRepository(t)
+	notifRepo.EXPECT().ListForUser(ctx, "user", repositories.NotificationListFilters{
+		OrganizationID: &organizationID, Limit: 10,
+	}).Return(nil, nil)
+	notifRepo.EXPECT().GetUnreadCount(ctx, "user", &organizationID).Return(0, nil)
+	notifRepo.EXPECT().MarkRead(ctx, "user", "id", &organizationID).Return(nil)
+	notifRepo.EXPECT().MarkAllRead(ctx, "user", &organizationID).Return(nil)
+	svc := notifications.NewNotificationService(notifRepo, nil, nil, nil, nil, nil, nil)
+
+	_, err := svc.ListForUser(ctx, "user", notifications.ListFilters{Limit: 10})
+	require.NoError(t, err)
+	_, err = svc.GetUnreadCount(ctx, "user")
+	require.NoError(t, err)
+	require.NoError(t, svc.MarkRead(ctx, "user", "id"))
+	require.NoError(t, svc.MarkAllRead(ctx, "user"))
 }

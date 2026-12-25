@@ -27,7 +27,7 @@ func newTypeService(t *testing.T) (*TypeService, *repomocks.MockTypeRepository) 
 	logger := slog.New(slog.DiscardHandler)
 	// The single-team operations reach for neither dependency; the copy tests in
 	// type_copy_test.go build their own service with explicit doubles.
-	return NewTypeService(repo, allowAllAuthz{}, &recordingAuditService{}, logger), repo
+	return NewTypeService(repo, sameOrganizationTeams(t), allowAllAuthz{}, &recordingAuditService{}, logger), repo
 }
 
 func TestTypeService_List_UnsupportedResourceType(t *testing.T) {

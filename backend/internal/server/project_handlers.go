@@ -370,12 +370,6 @@ func (s *Server) handleCreateProjectError(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Handle team validation errors
-	if strings.Contains(err.Error(), "user is not a member of the specified team") {
-		writeErrorResponse(w, nil, "forbidden", err.Error(), http.StatusForbidden)
-		return
-	}
-
 	writeErrorResponse(w, nil, "internal_error", "Failed to create project", http.StatusInternalServerError)
 }
 
@@ -434,11 +428,6 @@ func (s *Server) handleUpdateProjectError(w http.ResponseWriter, r *http.Request
 	}
 
 	// Handle team validation errors
-	if strings.Contains(err.Error(), "user is not a member of the specified team") {
-		writeErrorResponse(w, nil, "forbidden", err.Error(), http.StatusForbidden)
-		return
-	}
-
 	if strings.Contains(err.Error(), "resources cannot be moved between teams") {
 		writeErrorResponse(w, nil, "bad_request", err.Error(), http.StatusBadRequest)
 		return
