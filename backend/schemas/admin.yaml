@@ -427,8 +427,9 @@ AdminTeamConfiguration:
   description: |
     Which settings a team has configured itself. Each flag reflects the team's
     OWN rows only; instance-level fallback configuration (config.yaml) never
-    counts as configured. `freshness_enabled` is the exception: it reports the
-    rules in effect, which can be the organization's.
+    counts as configured. `freshness_enabled` and `ai_summary_enabled` are the
+    exceptions: they report what is in effect for the team, which can be
+    inherited.
   required:
     - embedding_configured
     - llm_configured
@@ -446,7 +447,12 @@ AdminTeamConfiguration:
       description: The team has at least one LLM model provider of its own.
     ai_summary_enabled:
       type: boolean
-      description: The team has its own AI summary settings with summaries enabled.
+      description: >-
+        AI summaries are enabled in the settings in effect for the team. The
+        team's own settings are in effect if its organization lets teams override
+        them and the team has stored some; otherwise the organization's are, or
+        else the instance's. A summary also needs a model provider the team can
+        use, which this flag does not check.
     email_configured:
       type: boolean
       description: The team has its own email provider, regardless of its delivery health.

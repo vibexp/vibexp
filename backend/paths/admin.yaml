@@ -674,11 +674,11 @@ api-v1-admin-teams:
       Returns a paginated, instance-wide listing of teams with each team's owner,
       member/owner/admin/project counts, per-type resource counts and which
       settings the team has configured itself (instance-level fallback never
-      counts as configured). `freshness_enabled` reports the rules in effect
-      instead. Supports case-insensitive search, typed filters, and
-      allowlisted sorting; filters combine with AND and the pagination envelope
-      reflects the filtered set. Instance-admin only; non-admin and
-      unauthenticated requests receive 404.
+      counts as configured). `freshness_enabled` and `ai_summary_enabled`
+      report what is in effect for the team instead. Supports case-insensitive
+      search, typed filters, and allowlisted sorting; filters combine with AND
+      and the pagination envelope reflects the filtered set. Instance-admin
+      only; non-admin and unauthenticated requests receive 404.
     operationId: listAdminTeams
     tags:
       - Admin
@@ -974,7 +974,7 @@ api-v1-admin-teams:
           type: boolean
       - name: ai_summary_enabled
         in: query
-        description: true = the team has its own AI summary settings with summaries enabled; false = it does not; omit = any. Instance-level fallback configuration never counts.
+        description: true = AI summaries are enabled in the settings in effect for the team, its own or those it inherits from its organization or the instance; false = they are disabled; omit = any.
         required: false
         schema:
           type: boolean
@@ -4289,7 +4289,7 @@ api-v1-admin-teams-export:
           type: boolean
       - name: ai_summary_enabled
         in: query
-        description: true = the team has its own AI summary settings with summaries enabled; false = it does not; omit = any. Instance-level fallback configuration never counts.
+        description: true = AI summaries are enabled in the settings in effect for the team, its own or those it inherits from its organization or the instance; false = they are disabled; omit = any.
         required: false
         schema:
           type: boolean

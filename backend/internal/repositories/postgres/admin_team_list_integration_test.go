@@ -5,6 +5,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
+	"github.com/vibexp/vibexp/internal/services"
 )
 
 // The admin team listing (#1138) is instance-wide over a shared database, so
@@ -221,7 +223,8 @@ func TestAdminTeamList_CountsAndConfiguration(t *testing.T) {
 	empty := byID[f.empty]
 	assert.Equal(t, [4]int64{0, 0, 0, 0}, [4]int64{empty.MemberCount, empty.OwnerCount, empty.AdminCount, empty.ProjectCount})
 	assert.Equal(t, models.AdminResourceCounts{}, empty.ResourceCounts)
-	assert.Equal(t, models.AdminTeamConfiguration{}, empty.Configuration)
+	// Nothing is set up, so the built-in AI summary default applies: enabled.
+	assert.Equal(t, models.AdminTeamConfiguration{AISummaryEnabled: true}, empty.Configuration)
 }
 
 // TestAdminTeamList_RangeFilters covers every count range alone and combined
@@ -294,7 +297,7 @@ func TestAdminTeamList_TriStates(t *testing.T) {
 	}{
 		{"embedding_configured", func(fl *repositories.AdminTeamFilters, v *bool) { fl.EmbeddingConfigured = v }, []string{f.heavy}},
 		{"llm_configured", func(fl *repositories.AdminTeamFilters, v *bool) { fl.LLMConfigured = v }, []string{f.heavy}},
-		{"ai_summary_enabled (disabled row is false)", func(fl *repositories.AdminTeamFilters, v *bool) { fl.AISummaryEnabled = v }, []string{f.heavy}},
+		{"ai_summary_enabled (disabled row is false, no row inherits)", func(fl *repositories.AdminTeamFilters, v *bool) { fl.AISummaryEnabled = v }, []string{f.heavy, f.empty}},
 		{"email_configured", func(fl *repositories.AdminTeamFilters, v *bool) { fl.EmailConfigured = v }, []string{f.heavy}},
 		{"github_configured (app or installation)", func(fl *repositories.AdminTeamFilters, v *bool) { fl.GitHubConfigured = v }, []string{f.heavy, f.light}},
 		{"search_settings_customized", func(fl *repositories.AdminTeamFilters, v *bool) { fl.SearchSettingsCustomized = v }, []string{f.heavy}},
@@ -465,5 +468,81 @@ func TestAdminTeamList_FreshnessEnabledAgreesWithTheResolver(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+// The listing works out the AI summary settings in effect itself (#1959). It
+// must agree with the service that everything else uses, for every combination
+// of the policy, the team's row, the organization's and the instance's.
+func TestAdminTeamList_AISummaryEnabledAgreesWithTheService(t *testing.T) {
+	const none, disabled, enabled = "none", "disabled", "enabled"
+	rowStates := []string{none, disabled, enabled}
+	resetInstanceSettingsTable(t, "instance_ai_summary_settings")
+
+	// "no policy" is an organization that never stored one, as new ones are.
+	for _, instanceRow := range rowStates {
+		mustExec(t, `DELETE FROM instance_ai_summary_settings`)
+		if instanceRow != none {
+			mustExec(t, `INSERT INTO instance_ai_summary_settings (enabled, top_n, style, max_output_tokens,
+				per_document_chars, total_context_chars, request_timeout_ms)
+				VALUES ($1, 5, 'balanced', 800, 8000, 32000, 60000)`, instanceRow == enabled)
+		}
+		for _, policy := range []string{"allowed", "refused", "no policy"} {
+			for _, teamRow := range rowStates {
+				for _, organizationRow := range rowStates {
+					name := fmt.Sprintf("%s team=%s organization=%s instance=%s",
+						policy, teamRow, organizationRow, instanceRow)
+					t.Run(name, func(t *testing.T) {
+						organizationID := newTestOrganization(t)
+						teamID := insertOrganizationTeam(t, organizationID, false)
+						if policy != "no policy" {
+							_, err := NewOrganizationRepository(integrationDB).ReplaceTeamOverridePolicy(
+								context.Background(), organizationID, models.TeamOverridePolicy{
+									models.OrganizationSettingGroupAISummary: policy == "allowed",
+								})
+							require.NoError(t, err)
+						}
+						if teamRow != none {
+							mustExec(t, `INSERT INTO team_ai_summary_settings
+								(team_id, enabled, top_n, style, max_output_tokens)
+								VALUES ($1, $2, 3, 'balanced', 500)`, teamID, teamRow == enabled)
+						}
+						if organizationRow != none {
+							mustExec(t, `INSERT INTO organization_ai_summary_settings
+								(organization_id, enabled, top_n, style, max_output_tokens)
+								VALUES ($1, $2, 3, 'balanced', 500)`, organizationID, organizationRow == enabled)
+						}
+						assertAISummaryFlagMatchesService(t, teamID)
+					})
+				}
+			}
+		}
+	}
+}
+
+// assertAISummaryFlagMatchesService compares the listing's flag and filter for
+// one team with the settings the service reports for it.
+func assertAISummaryFlagMatchesService(t *testing.T, teamID string) {
+	t.Helper()
+	logger := slog.New(slog.DiscardHandler)
+	overrides := services.NewTeamOverridePolicyService(NewOrganizationRepository(integrationDB), nil, nil, logger)
+	view, err := services.NewTeamAISummarySettingsService(
+		NewTeamAISummarySettingsRepository(integrationDB), NewOrganizationAISummarySettingsRepository(integrationDB),
+		overrides, services.NewModelProviderResolver(NewModelProviderRepository(integrationDB), overrides), nil,
+		services.NewInstanceAISummarySettingsService(NewInstanceAISummarySettingsRepository(integrationDB), logger),
+	).Get(context.Background(), teamID)
+	require.NoError(t, err)
+	want := view.Values.Enabled
+
+	// The slug holds the team's id, so the search finds this team only.
+	repo := NewAdminRepository(integrationDB)
+	teams, _ := listAdminTeamsByToken(t, repo, teamID, repositories.AdminTeamFilters{})
+	require.Len(t, teams, 1)
+	assert.Equal(t, want, teams[0].Configuration.AISummaryEnabled, "flag")
+
+	for _, filter := range []bool{true, false} {
+		_, total := listAdminTeamsByToken(t, repo, teamID,
+			repositories.AdminTeamFilters{AISummaryEnabled: boolp(filter)})
+		assert.Equal(t, filter == want, total == 1, "filter ai_summary_enabled=%v", filter)
 	}
 }

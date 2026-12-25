@@ -1936,7 +1936,8 @@ type AdminTeamFilters struct {
 	OwnerEmail *string
 	// Configured tri-states (#1138): nil = any, true/false = the team does /
 	// does not have its OWN row; instance-level fallback never counts.
-	// FreshnessEnabled asks about the rules in effect instead (#1850).
+	// FreshnessEnabled (#1850) and AISummaryEnabled (#1959) ask about what is in
+	// effect instead.
 	EmbeddingConfigured      *bool
 	LLMConfigured            *bool
 	AISummaryEnabled         *bool

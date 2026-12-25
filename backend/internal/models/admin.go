@@ -136,9 +136,10 @@ type AdminTeamListItem struct {
 
 // AdminTeamConfiguration reports which settings a team configured itself
 // (#1138). Each flag reflects the team's OWN rows; instance-level fallback
-// configuration never counts (epic #1131 decision 11). FreshnessEnabled is the
-// exception: it reports the rules in effect, which can be the organization's
-// (#1850).
+// configuration never counts (epic #1131 decision 11). FreshnessEnabled and
+// AISummaryEnabled are the exceptions: they report what is in effect, which can
+// be the organization's rules (#1850) or the organization's or instance's
+// settings (#1959).
 type AdminTeamConfiguration struct {
 	EmbeddingConfigured      bool
 	LLMConfigured            bool

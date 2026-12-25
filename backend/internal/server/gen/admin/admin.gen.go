@@ -3585,10 +3585,11 @@ type AdminTeamConfigSource string
 
 // AdminTeamConfiguration Which settings a team has configured itself. Each flag reflects the team's
 // OWN rows only; instance-level fallback configuration (config.yaml) never
-// counts as configured. `freshness_enabled` is the exception: it reports the
-// rules in effect, which can be the organization's.
+// counts as configured. `freshness_enabled` and `ai_summary_enabled` are the
+// exceptions: they report what is in effect for the team, which can be
+// inherited.
 type AdminTeamConfiguration struct {
-	// AiSummaryEnabled The team has its own AI summary settings with summaries enabled.
+	// AiSummaryEnabled AI summaries are enabled in the settings in effect for the team. The team's own settings are in effect if its organization lets teams override them and the team has stored some; otherwise the organization's are, or else the instance's. A summary also needs a model provider the team can use, which this flag does not check.
 	AiSummaryEnabled bool `json:"ai_summary_enabled"`
 
 	// EmailConfigured The team has its own email provider, regardless of its delivery health.
@@ -3728,8 +3729,9 @@ type AdminTeamListItem struct {
 
 	// Configuration Which settings a team has configured itself. Each flag reflects the team's
 	// OWN rows only; instance-level fallback configuration (config.yaml) never
-	// counts as configured. `freshness_enabled` is the exception: it reports the
-	// rules in effect, which can be the organization's.
+	// counts as configured. `freshness_enabled` and `ai_summary_enabled` are the
+	// exceptions: they report what is in effect for the team, which can be
+	// inherited.
 	Configuration AdminTeamConfiguration `json:"configuration"`
 	CreatedAt     time.Time              `json:"created_at"`
 	Id            openapi_types.UUID     `json:"id"`
@@ -5097,7 +5099,7 @@ type ListAdminTeamsParams struct {
 	// LlmConfigured true = the team has at least one LLM model provider of its own; false = it does not; omit = any. Instance-level fallback configuration never counts.
 	LlmConfigured *bool `form:"llm_configured,omitempty" json:"llm_configured,omitempty"`
 
-	// AiSummaryEnabled true = the team has its own AI summary settings with summaries enabled; false = it does not; omit = any. Instance-level fallback configuration never counts.
+	// AiSummaryEnabled true = AI summaries are enabled in the settings in effect for the team, its own or those it inherits from its organization or the instance; false = they are disabled; omit = any.
 	AiSummaryEnabled *bool `form:"ai_summary_enabled,omitempty" json:"ai_summary_enabled,omitempty"`
 
 	// EmailConfigured true = the team has its own email provider (regardless of its delivery health); false = it does not; omit = any. Instance-level fallback configuration never counts.
@@ -5232,7 +5234,7 @@ type ExportAdminTeamsParams struct {
 	// LlmConfigured true = the team has at least one LLM model provider of its own; false = it does not; omit = any. Instance-level fallback configuration never counts.
 	LlmConfigured *bool `form:"llm_configured,omitempty" json:"llm_configured,omitempty"`
 
-	// AiSummaryEnabled true = the team has its own AI summary settings with summaries enabled; false = it does not; omit = any. Instance-level fallback configuration never counts.
+	// AiSummaryEnabled true = AI summaries are enabled in the settings in effect for the team, its own or those it inherits from its organization or the instance; false = they are disabled; omit = any.
 	AiSummaryEnabled *bool `form:"ai_summary_enabled,omitempty" json:"ai_summary_enabled,omitempty"`
 
 	// EmailConfigured true = the team has its own email provider (regardless of its delivery health); false = it does not; omit = any. Instance-level fallback configuration never counts.
