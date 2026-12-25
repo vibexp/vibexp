@@ -29,7 +29,7 @@ func (a *adminStrictServer) CreateAdminUser(
 	ctx context.Context, request admingen.CreateAdminUserRequestObject,
 ) (admingen.CreateAdminUserResponseObject, error) {
 	if request.Body == nil {
-		return nil, apierrors.NewBadRequestError("Request body is required")
+		return nil, apierrors.NewBadRequestError(msgRequestBodyRequired)
 	}
 
 	email, name, err := validateAdminUserCreate(*request.Body)

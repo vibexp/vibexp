@@ -50,7 +50,7 @@ func (a *adminStrictServer) ReplaceAdminSavedFilters(
 		return nil, apierrors.NewBadRequestError(unknownSavedFilterListDetail(request.List))
 	}
 	if request.Body == nil {
-		return nil, apierrors.NewBadRequestError("Request body is required")
+		return nil, apierrors.NewBadRequestError(msgRequestBodyRequired)
 	}
 
 	inputs := make([]models.AdminSavedFilterPreset, 0, len(request.Body.Presets))
