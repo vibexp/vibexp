@@ -246,7 +246,7 @@ func newAISummaryAuditService(
 	events := &auditEvents{}
 	svc := NewTeamAISummarySettingsService(repo, StubOrganizationAISummary{}, stubOverrides(true),
 		NewModelProviderResolver(providers, stubOverrides(true)), authorizer, instanceAISummaryDefaults{},
-		slog.New(slog.DiscardHandler), WithTeamAISummarySettingsAuditRecorder(events))
+		WithTeamAISummarySettingsLogger(slog.New(slog.DiscardHandler)), WithTeamAISummarySettingsAuditRecorder(events))
 	return svc, repo, events
 }
 
@@ -308,7 +308,7 @@ func TestTeamAISummarySettingsAudit_UnreadableDefaultsLeaveTheSideUnknown(t *tes
 		events := &auditEvents{}
 		return NewTeamAISummarySettingsService(repo, StubOrganizationAISummary{}, stubOverrides(true),
 			NewModelProviderResolver(providers, stubOverrides(true)), allowAllAuthz{}, unreadableInstanceAISummary{},
-			slog.New(slog.DiscardHandler), WithTeamAISummarySettingsAuditRecorder(events)), repo, events
+			WithTeamAISummarySettingsLogger(slog.New(slog.DiscardHandler)), WithTeamAISummarySettingsAuditRecorder(events)), repo, events
 	}
 
 	svc, repo, events := newService()

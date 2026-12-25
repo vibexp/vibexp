@@ -990,18 +990,26 @@ func ProvideInstanceAISummarySettingsService(
 // wire.go maps it to both, so the two consumers stay typed against the surface
 // each is allowed to use rather than sharing one that offers both reads.
 func ProvideTeamAISummarySettingsService(
-	repo repositories.TeamAISummarySettingsRepository,
-	organizations repositories.OrganizationAISummarySettingsRepository,
-	overrides services.TeamOverrideChecker,
-	modelProviders *services.ModelProviderResolver,
-	authzService services.AuthorizationServiceInterface,
-	instance services.InstanceAISummarySettingsReader,
-	logger *slog.Logger,
-	recorder audit.Recorder,
+	deps TeamAISummarySettingsProviderDeps,
 ) *services.TeamAISummarySettingsService {
 	return services.NewTeamAISummarySettingsService(
-		repo, organizations, overrides, modelProviders, authzService, instance, logger,
-		services.WithTeamAISummarySettingsAuditRecorder(recorder))
+		deps.Repo, deps.Organizations, deps.Overrides, deps.ModelProviders, deps.Authz, deps.Instance,
+		services.WithTeamAISummarySettingsLogger(deps.Logger),
+		services.WithTeamAISummarySettingsAuditRecorder(deps.Recorder))
+}
+
+// TeamAISummarySettingsProviderDeps groups the dependencies of
+// ProvideTeamAISummarySettingsService. Wire fills it via wire.Struct (see the
+// container ProviderSet).
+type TeamAISummarySettingsProviderDeps struct {
+	Repo           repositories.TeamAISummarySettingsRepository
+	Organizations  repositories.OrganizationAISummarySettingsRepository
+	Overrides      services.TeamOverrideChecker
+	ModelProviders *services.ModelProviderResolver
+	Authz          services.AuthorizationServiceInterface
+	Instance       services.InstanceAISummarySettingsReader
+	Logger         *slog.Logger
+	Recorder       audit.Recorder
 }
 
 // ProvideOrganizationSearchSettingsService creates the service behind the
@@ -1388,20 +1396,24 @@ func ProvideBackofficeService(
 // rather than by two code paths that can drift. The freshness service backs the
 // read-only project configuration (#1145). A nil store means no attachment store
 // is configured.
-func ProvideAdminService(
-	adminRepo repositories.AdminRepository,
-	userRepo repositories.UserRepository,
-	eventManager events.EventPublisher,
-	freshness services.FreshnessServiceInterface,
-	allowlist services.AccessAllowlistResolver,
-	teams repositories.TeamRepository,
-	members repositories.TeamMemberRepository,
-	store storage.ObjectStore,
-) services.AdminServiceInterface {
-	return services.NewAdminService(adminRepo, userRepo, eventManager, freshness,
-		services.WithAdminAccessAllowlist(allowlist),
-		services.WithAdminTeamAssignment(teams, members),
-		services.WithAdminObjectStore(store))
+func ProvideAdminService(deps AdminServiceProviderDeps) services.AdminServiceInterface {
+	return services.NewAdminService(deps.Admin, deps.Users, deps.Events, deps.Freshness,
+		services.WithAdminAccessAllowlist(deps.Allowlist),
+		services.WithAdminTeamAssignment(deps.Teams, deps.Members),
+		services.WithAdminObjectStore(deps.Store))
+}
+
+// AdminServiceProviderDeps groups the dependencies of ProvideAdminService.
+// Wire fills it via wire.Struct (see the container ProviderSet).
+type AdminServiceProviderDeps struct {
+	Admin     repositories.AdminRepository
+	Users     repositories.UserRepository
+	Events    events.EventPublisher
+	Freshness services.FreshnessServiceInterface
+	Allowlist services.AccessAllowlistResolver
+	Teams     repositories.TeamRepository
+	Members   repositories.TeamMemberRepository
+	Store     storage.ObjectStore
 }
 
 // AdminAccountServiceDeps groups the dependencies of ProvideAdminAccountService.
@@ -1548,24 +1560,29 @@ func ProvideTeamOverridePolicyService(
 	return services.NewTeamOverridePolicyService(organizations, authorizer, recorder, logger)
 }
 
+// TeamServiceProviderDeps groups the dependencies of ProvideTeamService. Wire
+// fills it via wire.Struct (see the container ProviderSet).
+type TeamServiceProviderDeps struct {
+	Orgs          repositories.OrganizationRepository
+	Teams         repositories.TeamRepository
+	Members       repositories.TeamMemberRepository
+	Users         repositories.UserRepository
+	Authz         services.AuthorizationServiceInterface
+	OrgAuthorizer services.OrganizationAuthorizationServiceInterface
+	Logger        *slog.Logger
+	Comments      repositories.CommentRepository
+	Recorder      audit.Recorder
+	Notifications notificationsvc.NotificationServiceInterface
+	Cfg           *config.Config
+}
+
 // ProvideTeamService creates a new TeamService
-func ProvideTeamService(
-	orgRepo repositories.OrganizationRepository,
-	teamRepo repositories.TeamRepository,
-	teamMemberRepo repositories.TeamMemberRepository,
-	userRepo repositories.UserRepository,
-	authzService services.AuthorizationServiceInterface,
-	orgAuthorizer services.OrganizationAuthorizationServiceInterface,
-	logger *slog.Logger,
-	commentRepo repositories.CommentRepository,
-	recorder audit.Recorder,
-	notifSvc notificationsvc.NotificationServiceInterface,
-	cfg *config.Config,
-) services.TeamServiceInterface {
-	return services.NewTeamService(orgRepo, teamRepo, teamMemberRepo, userRepo, authzService, logger, commentRepo,
-		services.WithTeamAuditRecorder(recorder),
-		services.WithOrganizationAuthorizer(orgAuthorizer),
-		services.WithTeamNotifications(notifSvc, cfg.Frontend.BaseURL))
+func ProvideTeamService(deps TeamServiceProviderDeps) services.TeamServiceInterface {
+	return services.NewTeamService(deps.Orgs, deps.Teams, deps.Members, deps.Users, deps.Authz, deps.Logger,
+		services.WithTeamCommentRepository(deps.Comments),
+		services.WithTeamAuditRecorder(deps.Recorder),
+		services.WithOrganizationAuthorizer(deps.OrgAuthorizer),
+		services.WithTeamNotifications(deps.Notifications, deps.Cfg.Frontend.BaseURL))
 }
 
 // ProvideOrganizationInvitationService creates the service behind organization

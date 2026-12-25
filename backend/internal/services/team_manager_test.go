@@ -46,7 +46,7 @@ func newManagerFixture(t *testing.T) *managerFixture {
 	logger, _ := logtest.New()
 	f.resolver = NewTeamAccessResolver(f.members, WithTeamManagers(f.teams, f.orgs))
 	f.authz = NewAuthorizationService(f.resolver, logger, WithAuthorizationAuditRecorder(f.events))
-	f.service = NewTeamService(f.orgs, f.teams, f.members, f.users, f.authz, logger, nil,
+	f.service = NewTeamService(f.orgs, f.teams, f.members, f.users, f.authz, logger,
 		WithTeamAuditRecorder(f.events))
 	return f
 }

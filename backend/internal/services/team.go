@@ -48,7 +48,6 @@ func NewTeamService(
 	userRepo repositories.UserRepository,
 	authz AuthorizationServiceInterface,
 	logger *slog.Logger,
-	commentRepo repositories.CommentRepository,
 	opts ...TeamServiceOption,
 ) *TeamService {
 	if logger == nil {
@@ -60,13 +59,18 @@ func NewTeamService(
 		teamMemberRepo: teamMemberRepo,
 		userRepo:       userRepo,
 		authz:          authz,
-		commentRepo:    commentRepo,
 		logger:         logger,
 	}
 	for _, opt := range opts {
 		opt(s)
 	}
 	return s
+}
+
+// WithTeamCommentRepository lets the service delete a removed member's
+// comments in the team; without it removal leaves their comments in place.
+func WithTeamCommentRepository(commentRepo repositories.CommentRepository) TeamServiceOption {
+	return func(s *TeamService) { s.commentRepo = commentRepo }
 }
 
 // organizationForPrivateWorkspace returns the ID of the default organization,

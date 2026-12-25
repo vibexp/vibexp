@@ -230,7 +230,7 @@ func TestAISummarySettings_OrganizationTier(t *testing.T) {
 		providers.EXPECT().CountForOrganization(mock.Anything, testProviderOrgID).Return(1, nil).Maybe()
 		return NewTeamAISummarySettingsService(repo, StubOrganizationAISummary{Row: org}, overrides,
 			NewModelProviderResolver(providers, overrides), allowAllAuthz{}, resolvableAISummaryDefaults{},
-			slog.New(slog.DiscardHandler)), repo
+			WithTeamAISummarySettingsLogger(slog.New(slog.DiscardHandler))), repo
 	}
 
 	svc, _ := newService(true)

@@ -112,7 +112,7 @@ func newAISummarySettingsServiceWithInstance(
 	}
 	return services.NewTeamAISummarySettingsService(
 		repo, services.StubOrganizationAISummary{}, services.StubOverrides(true), services.NewModelProviderResolver(providers, allowTeamProviders{}), authzSvc, instance,
-		slog.New(handler)), repo, providers
+		services.WithTeamAISummarySettingsLogger(slog.New(handler))), repo, providers
 }
 
 // expectProviderOwnedByTeam stubs the tenancy lookup Update runs on a non-nil

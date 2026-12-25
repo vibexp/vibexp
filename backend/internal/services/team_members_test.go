@@ -191,7 +191,7 @@ func TestTeamService_RemoveTeamMember_CommentCascade(t *testing.T) {
 		logger, _ := logtest.New()
 		return NewTeamService(
 			nil, teamRepo, memberRepo, mocks.NewMockUserRepository(t),
-			NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger), logger, commentRepo,
+			NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger), logger, WithTeamCommentRepository(commentRepo),
 		), commentRepo
 	}
 

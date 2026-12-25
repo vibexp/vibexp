@@ -38,7 +38,7 @@ func createTestTeamService(
 	userRepo *mocks.MockUserRepository,
 ) *TeamService {
 	logger, _ := logtest.New()
-	return NewTeamService(defaultOrganizationRepo(), teamRepo, teamMemberRepo, userRepo, NewAuthorizationService(NewTeamAccessResolver(teamMemberRepo), logger), logger, nil,
+	return NewTeamService(defaultOrganizationRepo(), teamRepo, teamMemberRepo, userRepo, NewAuthorizationService(NewTeamAccessResolver(teamMemberRepo), logger), logger,
 		WithOrganizationAuthorizer(NewOrganizationAuthorizationService(defaultOrganizationRepo(), nil)))
 }
 
@@ -202,7 +202,7 @@ func TestNewTeamService_NilLogger(t *testing.T) {
 	mockTeamMemberRepo := mocks.NewMockTeamMemberRepository(t)
 	mockUserRepo := mocks.NewMockUserRepository(t)
 
-	service := NewTeamService(defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo, NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil), nil, nil)
+	service := NewTeamService(defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo, NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), nil), nil)
 
 	assert.NotNil(t, service)
 	assert.NotNil(t, service.logger)
@@ -723,8 +723,7 @@ func TestTeamService_DeleteTeam(t *testing.T) {
 			logger, _ := logtest.New()
 			service := NewTeamService(
 				defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo,
-				NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger,
-				nil)
+				NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger)
 			err := service.DeleteTeam(context.Background(), tt.userID, tt.teamID)
 
 			if tt.expectErr {
@@ -973,7 +972,7 @@ func TestTeamService_DeleteTeam_FailureKeepsTheOwnersMembership(t *testing.T) {
 	logger, _ := logtest.New()
 	service := NewTeamService(
 		defaultOrganizationRepo(), teamRepo, memberRepo, userRepo,
-		NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger), logger, nil)
+		NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger), logger)
 
 	owner := models.TeamMember{TeamID: teamID, UserID: userID, Role: models.TeamMemberRoleOwner}
 	teamRepo.EXPECT().GetByID(ctx, teamID).Return(&models.Team{ID: teamID, OwnerID: userID}, nil)
@@ -996,8 +995,7 @@ func TestTeamService_DeleteTeam_WithMultipleMembers(t *testing.T) {
 
 	service := NewTeamService(
 		defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo,
-		NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger,
-		nil)
+		NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger)
 
 	ctx := context.Background()
 	userID := "user-123"
@@ -1047,8 +1045,7 @@ func TestTeamService_DeleteTeam_PersonalWorkspace(t *testing.T) {
 
 	service := NewTeamService(
 		defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo,
-		NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger,
-		nil)
+		NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger)
 
 	ctx := context.Background()
 	userID := "user-123"
@@ -1086,8 +1083,7 @@ func TestTeamService_DeleteTeam_Success(t *testing.T) {
 
 	service := NewTeamService(
 		defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo,
-		NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger,
-		nil)
+		NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger)
 
 	ctx := context.Background()
 	userID := "user-123"
@@ -1134,7 +1130,7 @@ func TestTeamService_CreateWithoutAnOrganizationFails(t *testing.T) {
 	orgRepo.EXPECT().GetDefault(mock.Anything).Return(nil, repositories.ErrOrganizationNotFound).Once()
 	orgRepo.EXPECT().ListForUser(mock.Anything, "user-123").Return([]models.UserOrganization{}, nil).Once()
 	teamRepo := mocks.NewMockTeamRepository(t)
-	service := NewTeamService(orgRepo, teamRepo, nil, nil, nil, logger, nil)
+	service := NewTeamService(orgRepo, teamRepo, nil, nil, nil, logger)
 
 	_, err := service.CreateDefaultTeam(context.Background(), "user-123")
 	assert.ErrorIs(t, err, repositories.ErrOrganizationNotFound)

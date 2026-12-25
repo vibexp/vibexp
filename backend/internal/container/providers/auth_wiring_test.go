@@ -68,8 +68,12 @@ func TestProvideAdminService_InstallsTheAccessAllowlist(t *testing.T) {
 	allowlist := servicesmocks.NewMockAccessAllowlistResolver(t)
 	allowlist.On("IsEmailAllowed", mock.Anything, "outside@elsewhere.test").Return(false, true, nil)
 
-	admin := ProvideAdminService(repomocks.NewMockAdminRepository(t), repomocks.NewMockUserRepository(t),
-		eventmocks.NewMockEventPublisher(t), nil, allowlist, nil, nil, nil)
+	admin := ProvideAdminService(AdminServiceProviderDeps{
+		Admin:     repomocks.NewMockAdminRepository(t),
+		Users:     repomocks.NewMockUserRepository(t),
+		Events:    eventmocks.NewMockEventPublisher(t),
+		Allowlist: allowlist,
+	})
 
 	_, err := admin.CreateUser(ctx, services.AdminUserCreateRequest{Email: "outside@elsewhere.test", Name: "O"})
 
