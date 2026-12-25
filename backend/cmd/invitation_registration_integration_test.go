@@ -48,6 +48,16 @@ func queryString(t *testing.T, query string, args ...any) string {
 	return got
 }
 
+// seedMemberWithoutWorkspace is an account the worker has not reached yet.
+func seedMemberWithoutWorkspace(t *testing.T) string {
+	t.Helper()
+	user := seedRootAdmin(t)
+	_, err := integrationDB.Exec(`INSERT INTO organization_members (organization_id, user_id, role)
+		SELECT id, $1, 'member' FROM organizations WHERE is_default`, user)
+	require.NoError(t, err)
+	return user
+}
+
 // A person registers through an invitation that assigns no team. The answer
 // must not depend on the worker behind user.created (#1925).
 func TestIntegrationRegisterWithInvitation_WithoutATeam(t *testing.T) {
@@ -103,7 +113,7 @@ func TestIntegrationRegisterWithInvitation_WithoutATeam(t *testing.T) {
 // worker behind user.created.
 func TestIntegrationAcceptInvitation_BeforeTheWorkspaceExists(t *testing.T) {
 	c := newInvitationServer(t).Container()
-	invitee := seedRootAdmin(t)
+	invitee := seedMemberWithoutWorkspace(t)
 	_, err := integrationDB.Exec(`
 		INSERT INTO organization_invitations (organization_id, inviter_id, invitee_email, role, token, status, expires_at)
 		SELECT id, $1, $2, 'member', 'tok', 'pending', now() + interval '1 day' FROM organizations WHERE is_default`,
@@ -120,10 +130,7 @@ func TestIntegrationAcceptInvitation_BeforeTheWorkspaceExists(t *testing.T) {
 // The request and the worker may create the workspace at the same moment.
 func TestIntegrationCreateDefaultTeam_AtTheSameTimeGivesOneWorkspace(t *testing.T) {
 	teams := newInvitationServer(t).Container().TeamService()
-	user := seedRootAdmin(t)
-	_, err := integrationDB.Exec(`INSERT INTO organization_members (organization_id, user_id, role)
-		SELECT id, $1, 'member' FROM organizations WHERE is_default`, user)
-	require.NoError(t, err)
+	user := seedMemberWithoutWorkspace(t)
 
 	const callers = 8
 	ids, errs := make([]string, callers), make([]error, callers)
