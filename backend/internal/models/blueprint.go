@@ -91,7 +91,11 @@ type Blueprint struct {
 // BlueprintSource is the read-only import provenance exposed as the spec's
 // `source` object.
 type BlueprintSource struct {
-	Repo       string     `json:"repo,omitempty"`
+	Repo string `json:"repo,omitempty"`
+	// RepoID is GitHub's id of the repository. Unlike the address in Repo it is
+	// never reused (#1962). Zero when the blueprint was last imported before the
+	// id was stored. Internal, not part of the API.
+	RepoID     int64      `json:"-"`
 	CommitSHA  string     `json:"commit_sha,omitempty"`
 	BlobSHA    string     `json:"blob_sha,omitempty"`
 	ImportedAt *time.Time `json:"imported_at,omitempty"`

@@ -76,16 +76,20 @@ type blueprintSyncScan struct {
 	sourceBlob       sql.NullString
 	sourceContentSHA sql.NullString
 	importedAt       sql.NullTime
+	sourceRepoID     sql.NullInt64
 }
 
 // apply copies the scanned nullable sync columns onto the blueprint, assembling
 // the provenance Source object (nil when no provenance is set). The list read
-// leaves rawContent/sourceContentSHA unscanned; those stay empty.
+// leaves rawContent/sourceContentSHA/sourceRepoID unscanned; those stay empty.
 func (s blueprintSyncScan) apply(bp *models.Blueprint) {
 	bp.RawContent = s.rawContent.String
 	bp.ContentSHA = s.contentSHA.String
 	bp.SourceContentSHA = s.sourceContentSHA.String
 	bp.Source = assembleBlueprintSource(s.sourceRepo, s.sourceCommit, s.sourceBlob, s.importedAt)
+	if bp.Source != nil {
+		bp.Source.RepoID = s.sourceRepoID.Int64
+	}
 }
 
 // assembleBlueprintSource builds the read-only provenance object, or nil when no
@@ -128,6 +132,14 @@ func blueprintSourceInsertValues(src *models.BlueprintSource) (repo, commit, blo
 	return nullableString(src.Repo), nullableString(src.CommitSHA), nullableString(src.BlobSHA), at
 }
 
+// blueprintSourceRepoID extracts the repository id parameter (NULL when unset).
+func blueprintSourceRepoID(src *models.BlueprintSource) any {
+	if src == nil || src.RepoID == 0 {
+		return nil
+	}
+	return src.RepoID
+}
+
 // Create creates a new blueprint entry
 func (r *BlueprintRepository) Create(ctx context.Context, blueprint *models.Blueprint) error {
 	metadataJSON, err := json.Marshal(blueprint.Metadata)
@@ -142,9 +154,9 @@ func (r *BlueprintRepository) Create(ctx context.Context, blueprint *models.Blue
 		(project_id, slug, user_id, team_id, title, description, content,
 		status, type, subtype, metadata, created_at, updated_at,
 		path, path_derived, raw_content, content_sha,
-		source_repo, source_commit_sha, source_blob_sha, source_content_sha, imported_at, labels)
+		source_repo, source_commit_sha, source_blob_sha, source_content_sha, imported_at, labels, source_repo_id)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
-		$14, $15, $16, $17, $18, $19, $20, $21, $22, $23)
+		$14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
 		RETURNING id, created_at, updated_at
 	`
 
@@ -155,7 +167,7 @@ func (r *BlueprintRepository) Create(ctx context.Context, blueprint *models.Blue
 		blueprint.CreatedAt, blueprint.UpdatedAt,
 		blueprint.Path, blueprint.PathDerived, nullableString(blueprint.RawContent), nullableString(blueprint.ContentSHA),
 		srcRepo, srcCommit, srcBlob, nullableString(blueprint.SourceContentSHA), importedAt,
-		blueprint.Labels,
+		blueprint.Labels, blueprintSourceRepoID(blueprint.Source),
 	).Scan(&blueprint.ID, &blueprint.CreatedAt, &blueprint.UpdatedAt)
 
 	if err != nil {
@@ -181,6 +193,7 @@ func (r *BlueprintRepository) GetByID(
 		s.type, s.subtype, s.metadata, s.created_at, s.updated_at, s.version,
 		s.path, s.path_derived, s.raw_content, s.content_sha,
 		s.source_repo, s.source_commit_sha, s.source_blob_sha, s.source_content_sha, s.imported_at,
+		s.source_repo_id,
 		s.labels,
 		s.locked_by::text, s.locked_at, s.lock_comment, lock_u.name, ` + resourceLastWriteProjection + `
 		FROM blueprints s
@@ -205,6 +218,7 @@ func (r *BlueprintRepository) GetByID(
 		&blueprint.Subtype, &metadataJSON, &blueprint.CreatedAt, &blueprint.UpdatedAt, &blueprint.Version,
 		&blueprint.Path, &blueprint.PathDerived, &sync.rawContent, &sync.contentSHA,
 		&sync.sourceRepo, &sync.sourceCommit, &sync.sourceBlob, &sync.sourceContentSHA, &sync.importedAt,
+		&sync.sourceRepoID,
 		&blueprint.Labels,
 		&lock.lockedBy, &lock.lockedAt, &lock.comment, &lock.lockerName, &lastWrite.source, &lastWrite.assistantName,
 	)
@@ -239,6 +253,7 @@ func (r *BlueprintRepository) GetByProjectIDAndPath(
 		s.type, s.subtype, s.metadata, s.created_at, s.updated_at, s.version,
 		s.path, s.path_derived, s.raw_content, s.content_sha,
 		s.source_repo, s.source_commit_sha, s.source_blob_sha, s.source_content_sha, s.imported_at,
+		s.source_repo_id,
 		s.labels,
 		s.locked_by::text, s.locked_at, s.lock_comment, lock_u.name, ` + resourceLastWriteProjection + `
 		FROM blueprints s
@@ -264,6 +279,7 @@ func (r *BlueprintRepository) GetByProjectIDAndPath(
 		&blueprint.Subtype, &metadataJSON, &blueprint.CreatedAt, &blueprint.UpdatedAt, &blueprint.Version,
 		&blueprint.Path, &blueprint.PathDerived, &sync.rawContent, &sync.contentSHA,
 		&sync.sourceRepo, &sync.sourceCommit, &sync.sourceBlob, &sync.sourceContentSHA, &sync.importedAt,
+		&sync.sourceRepoID,
 		&blueprint.Labels,
 		&lock.lockedBy, &lock.lockedAt, &lock.comment, &lock.lockerName, &lastWrite.source, &lastWrite.assistantName,
 	)
@@ -294,6 +310,7 @@ func (r *BlueprintRepository) GetByProjectIDAndSlug(
 		s.type, s.subtype, s.metadata, s.created_at, s.updated_at, s.version,
 		s.path, s.path_derived, s.raw_content, s.content_sha,
 		s.source_repo, s.source_commit_sha, s.source_blob_sha, s.source_content_sha, s.imported_at,
+		s.source_repo_id,
 		s.labels,
 		` + projectSummaryProjection + `,
 		s.locked_by::text, s.locked_at, s.lock_comment, lock_u.name, ` + resourceLastWriteProjection + `
@@ -321,6 +338,7 @@ func (r *BlueprintRepository) GetByProjectIDAndSlug(
 		&blueprint.Subtype, &metadataJSON, &blueprint.CreatedAt, &blueprint.UpdatedAt, &blueprint.Version,
 		&blueprint.Path, &blueprint.PathDerived, &sync.rawContent, &sync.contentSHA,
 		&sync.sourceRepo, &sync.sourceCommit, &sync.sourceBlob, &sync.sourceContentSHA, &sync.importedAt,
+		&sync.sourceRepoID,
 		&blueprint.Labels,
 		&project.id, &project.name, &project.slug,
 		&lock.lockedBy, &lock.lockedAt, &lock.comment, &lock.lockerName, &lastWrite.source, &lastWrite.assistantName,
@@ -358,6 +376,7 @@ func (r *BlueprintRepository) GetByIDCrossTeam(
 		s.type, s.subtype, s.metadata, s.created_at, s.updated_at, s.version,
 		s.path, s.path_derived, s.raw_content, s.content_sha,
 		s.source_repo, s.source_commit_sha, s.source_blob_sha, s.source_content_sha, s.imported_at,
+		s.source_repo_id,
 		s.labels,
 		s.locked_by::text, s.locked_at, s.lock_comment, lock_u.name, ` + resourceLastWriteProjection + `
 		FROM blueprints s
@@ -378,6 +397,7 @@ func (r *BlueprintRepository) GetByIDCrossTeam(
 		&blueprint.Subtype, &metadataJSON, &blueprint.CreatedAt, &blueprint.UpdatedAt, &blueprint.Version,
 		&blueprint.Path, &blueprint.PathDerived, &sync.rawContent, &sync.contentSHA,
 		&sync.sourceRepo, &sync.sourceCommit, &sync.sourceBlob, &sync.sourceContentSHA, &sync.importedAt,
+		&sync.sourceRepoID,
 		&blueprint.Labels,
 		&lock.lockedBy, &lock.lockedAt, &lock.comment, &lock.lockerName, &lastWrite.source, &lastWrite.assistantName,
 	)
@@ -741,7 +761,7 @@ func (r *BlueprintRepository) UpdateOnReimport(ctx context.Context, blueprint *m
 		SET title = $2, description = $3, content = $4, type = $5, subtype = $6, metadata = $7,
 		path = $8, path_derived = $9, raw_content = $10, content_sha = $11,
 		source_repo = $12, source_commit_sha = $13, source_blob_sha = $14, source_content_sha = $15,
-		imported_at = $16, updated_at = $17, version = version + 1
+		imported_at = $16, updated_at = $17, source_repo_id = $19, version = version + 1
 		-- labels is deliberately NOT in this SET list: it is team taxonomy applied
 		-- inside VibeXP, not content derived from the source repo, so a re-import
 		-- must preserve it (issue #910).
@@ -753,7 +773,7 @@ func (r *BlueprintRepository) UpdateOnReimport(ctx context.Context, blueprint *m
 		blueprint.Type, blueprint.Subtype, metadataJSON,
 		blueprint.Path, blueprint.PathDerived, nullableString(blueprint.RawContent), nullableString(blueprint.ContentSHA),
 		srcRepo, srcCommit, srcBlob, nullableString(blueprint.SourceContentSHA), importedAt,
-		blueprint.UpdatedAt, blueprint.TeamID,
+		blueprint.UpdatedAt, blueprint.TeamID, blueprintSourceRepoID(blueprint.Source),
 	).Scan(&blueprint.UpdatedAt, &blueprint.Version)
 	if err != nil {
 		if pqErr := uniqueViolation(err); pqErr != nil {
@@ -763,6 +783,21 @@ func (r *BlueprintRepository) UpdateOnReimport(ctx context.Context, blueprint *m
 			fmt.Errorf("failed to re-import blueprint: %w", err),
 			repositories.ErrBlueprintNotFound,
 		)
+	}
+	return nil
+}
+
+// SetSourceRepositoryID records the repository id of an imported blueprint that
+// has none. See repositories.BlueprintRepository.
+func (r *BlueprintRepository) SetSourceRepositoryID(
+	ctx context.Context, teamID, blueprintID string, repositoryID int64,
+) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE blueprints SET source_repo_id = $3
+		WHERE id = $1 AND team_id = $2 AND source_repo IS NOT NULL AND source_repo_id IS NULL`,
+		blueprintID, teamID, repositoryID)
+	if err != nil {
+		return fmt.Errorf("failed to set the source repository id: %w", err)
 	}
 	return nil
 }

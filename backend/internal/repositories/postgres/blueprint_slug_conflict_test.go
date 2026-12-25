@@ -163,13 +163,13 @@ func TestBlueprintRepository_Create_PersistsProvenance(t *testing.T) {
 	now := time.Now()
 	// Args: 13 base cols, then path, path_derived, raw_content, content_sha,
 	// source_repo, source_commit_sha, source_blob_sha, source_content_sha,
-	// imported_at, labels.
+	// imported_at, labels, source_repo_id.
 	mock.ExpectQuery("INSERT INTO blueprints").
 		WithArgs(
 			"proj-1", "s", "u", "team-1", "T", "D", "raw body",
 			"active", "general", sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			"CLAUDE.md", false, "raw body", "sha-1",
-			"https://github.com/o/r", "commit-1", "blob-1", nil, now, sqlmock.AnyArg(),
+			"https://github.com/o/r", "commit-1", "blob-1", nil, now, sqlmock.AnyArg(), int64(42),
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at", "updated_at"}).AddRow("bp-1", now, now))
 
@@ -178,7 +178,7 @@ func TestBlueprintRepository_Create_PersistsProvenance(t *testing.T) {
 		Title: "T", Description: "D", Content: "raw body", Status: "active", Type: "general",
 		Path: "CLAUDE.md", PathDerived: false, RawContent: "raw body", ContentSHA: "sha-1",
 		Source: &models.BlueprintSource{
-			Repo: "https://github.com/o/r", CommitSHA: "commit-1", BlobSHA: "blob-1", ImportedAt: &now,
+			Repo: "https://github.com/o/r", RepoID: 42, CommitSHA: "commit-1", BlobSHA: "blob-1", ImportedAt: &now,
 		},
 	})
 	require.NoError(t, err)
@@ -203,13 +203,13 @@ func TestBlueprintRepository_GetByID_AssemblesSource(t *testing.T) {
 		"id", "project_id", "slug", "user_id", "team_id", "title", "description",
 		"content", "status", "type", "subtype", "metadata", "created_at", "updated_at", "version",
 		"path", "path_derived", "raw_content", "content_sha",
-		"source_repo", "source_commit_sha", "source_blob_sha", "source_content_sha", "imported_at",
+		"source_repo", "source_commit_sha", "source_blob_sha", "source_content_sha", "imported_at", "source_repo_id",
 		"labels",
 	)).AddRow(unlockedRow(
 		"bp-1", "proj-1", "s", "u", "team-1", "T", "D",
 		"body", "active", "general", nil, nil, now, now, 1,
 		"CLAUDE.md", false, "raw bytes", "sha-1",
-		"https://github.com/o/r", "commit-1", "blob-1", "import-sha", now,
+		"https://github.com/o/r", "commit-1", "blob-1", "import-sha", now, 42,
 		pq.StringArray{"onboarding"},
 	)...)
 	mock.ExpectQuery("SELECT (.+) FROM blueprints s.*").
@@ -222,6 +222,7 @@ func TestBlueprintRepository_GetByID_AssemblesSource(t *testing.T) {
 	assert.Equal(t, "sha-1", bp.ContentSHA)
 	require.NotNil(t, bp.Source)
 	assert.Equal(t, "https://github.com/o/r", bp.Source.Repo)
+	assert.Equal(t, int64(42), bp.Source.RepoID)
 	assert.Equal(t, "commit-1", bp.Source.CommitSHA)
 	assert.Equal(t, "blob-1", bp.Source.BlobSHA)
 	require.NotNil(t, bp.Source.ImportedAt)

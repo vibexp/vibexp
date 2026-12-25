@@ -42,14 +42,14 @@ func TestGetByID_NilMetadata(t *testing.T) {
 		"id", "project_id", "slug", "user_id", "team_id", "title", "description",
 		"content", "status", "type", "subtype", "metadata", "created_at", "updated_at", "version",
 		"path", "path_derived", "raw_content", "content_sha",
-		"source_repo", "source_commit_sha", "source_blob_sha", "source_content_sha", "imported_at",
+		"source_repo", "source_commit_sha", "source_blob_sha", "source_content_sha", "imported_at", "source_repo_id",
 		"labels",
 	)).AddRow(unlockedRow(
 		blueprintID, "550e8400-e29b-41d4-a716-446655440000", "test-slug",
 		userID, "team-123", "Test Title", "Test Description",
 		"Test Content", "active", "general", nil, nil, // NULL subtype and metadata
 		time.Now(), time.Now(), 1,
-		"test.md", true, nil, nil, nil, nil, nil, nil, nil, // path, path_derived, NULL sync+source_content_sha/provenance
+		"test.md", true, nil, nil, nil, nil, nil, nil, nil, nil, // path, path_derived, NULL sync+source_content_sha/provenance
 		pq.StringArray{},
 	)...)
 
@@ -83,7 +83,7 @@ func TestGetByProjectIDAndSlug_NilMetadata(t *testing.T) {
 		"id", "project_id", "slug", "user_id", "team_id", "title", "description",
 		"content", "status", "type", "subtype", "metadata", "created_at", "updated_at", "version",
 		"path", "path_derived", "raw_content", "content_sha",
-		"source_repo", "source_commit_sha", "source_blob_sha", "source_content_sha", "imported_at",
+		"source_repo", "source_commit_sha", "source_blob_sha", "source_content_sha", "imported_at", "source_repo_id",
 		"labels",
 		// The #929 project LEFT JOIN: NULL here stands for a resource whose
 		// project row is gone, which must still return the blueprint.
@@ -92,7 +92,7 @@ func TestGetByProjectIDAndSlug_NilMetadata(t *testing.T) {
 		"spec-lib-456", projectID, slug, userID, "team-123", "Test Title", "Test Description",
 		"Test Content", "active", "general", nil, nil, // NULL subtype and metadata
 		time.Now(), time.Now(), 1,
-		"test.md", true, nil, nil, nil, nil, nil, nil, nil, // path, path_derived, NULL sync+source_content_sha/provenance
+		"test.md", true, nil, nil, nil, nil, nil, nil, nil, nil, // path, path_derived, NULL sync+source_content_sha/provenance
 		pq.StringArray{},
 		nil, nil, nil,
 	)...)
@@ -118,12 +118,12 @@ func blueprintDetailRow() *sqlmock.Rows {
 		"id", "project_id", "slug", "user_id", "team_id", "title", "description",
 		"content", "status", "type", "subtype", "metadata", "created_at", "updated_at", "version",
 		"path", "path_derived", "raw_content", "content_sha",
-		"source_repo", "source_commit_sha", "source_blob_sha", "source_content_sha", "imported_at",
+		"source_repo", "source_commit_sha", "source_blob_sha", "source_content_sha", "imported_at", "source_repo_id",
 		"labels",
 	)).AddRow(unlockedRow(
 		"bp-1", "proj-1", "slug", "user-1", "team-1", "T", "D",
 		"body", "active", "general", nil, nil, time.Now(), time.Now(), 1,
-		"slug.md", true, "raw", "sha", nil, nil, nil, nil, nil, pq.StringArray{},
+		"slug.md", true, "raw", "sha", nil, nil, nil, nil, nil, nil, pq.StringArray{},
 	)...)
 }
 
@@ -182,14 +182,14 @@ func TestUpdateOnReimport_WritesProvenance(t *testing.T) {
 		ID: "bp-1", TeamID: "team-1", Title: "T", Description: "D", Content: "c",
 		Type: "claude-code", Path: ".claude/x.md", RawContent: "raw", ContentSHA: "sha",
 		UpdatedAt: now,
-		Source:    &models.BlueprintSource{Repo: "https://github.com/o/r", CommitSHA: "commit-1", BlobSHA: "blob-1", ImportedAt: &now},
+		Source:    &models.BlueprintSource{Repo: "https://github.com/o/r", RepoID: 42, CommitSHA: "commit-1", BlobSHA: "blob-1", ImportedAt: &now},
 	}
 	mock.ExpectQuery("UPDATE blueprints").
 		WithArgs(
 			"bp-1", "T", "D", "c", "claude-code", sqlmock.AnyArg(), sqlmock.AnyArg(),
 			".claude/x.md", false, "raw", "sha",
 			"https://github.com/o/r", "commit-1", "blob-1", nil, now,
-			now, "team-1",
+			now, "team-1", int64(42),
 		).
 		WillReturnRows(sqlmock.NewRows([]string{"updated_at", "version"}).AddRow(now, 2))
 

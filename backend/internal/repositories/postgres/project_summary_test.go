@@ -153,7 +153,7 @@ func TestBlueprintGetByProjectIDAndSlug_ProjectSummary(t *testing.T) {
 	base := []driverValue{
 		"bp-1", projSumProjectID, "test-slug", projSumUserID, projSumTeamID, "Title", "Description",
 		"content", "active", "claude-code", nil, []byte(`{}`), now, now, int64(1),
-		"CLAUDE.md", true, nil, nil, nil, nil, nil, nil, nil, pq.StringArray{},
+		"CLAUDE.md", true, nil, nil, nil, nil, nil, nil, nil, nil, pq.StringArray{},
 	}
 
 	for _, tc := range []struct {
@@ -173,7 +173,7 @@ func TestBlueprintGetByProjectIDAndSlug_ProjectSummary(t *testing.T) {
 				"id", "project_id", "slug", "user_id", "team_id", "title", "description", "content",
 				"status", "type", "subtype", "metadata", "created_at", "updated_at", "version",
 				"path", "path_derived", "raw_content", "content_sha",
-				"source_repo", "source_commit_sha", "source_blob_sha", "source_content_sha", "imported_at",
+				"source_repo", "source_commit_sha", "source_blob_sha", "source_content_sha", "imported_at", "source_repo_id",
 				"labels",
 			}, projectSummaryColumns()...)...)
 			row := unlockedRow(append(append([]driverValue{}, base...), tc.tail...)...)

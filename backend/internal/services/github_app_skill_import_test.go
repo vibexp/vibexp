@@ -415,6 +415,7 @@ func TestScanBlueprintDirectory_SkillUnit_ConflictLeavesCompanionsUntouched(t *t
 	}
 	f.bpRepo.On("GetByProjectIDAndPath", mock.Anything, mock.Anything, mock.Anything, "proj-1", ".claude/skills/deploy/SKILL.md").
 		Return(existing, nil)
+	f.bpRepo.On("SetSourceRepositoryID", mock.Anything, "team-1", "bp-1", mock.Anything).Return(nil)
 
 	_, err := f.svc.attachmentSvc.Upload(context.Background(), UploadAttachmentParams{
 		TeamID: "team-1", UserID: "user-1", OwnerType: attachmentOwnerTypeBlueprint, OwnerID: "bp-1",
