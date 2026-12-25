@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services/audit"
@@ -34,6 +35,7 @@ type OrganizationInvitationLinks interface {
 	// whoever holds a copied invitation link can register one for its address,
 	// and could then accept an organization role meant for the address's owner.
 	// The link in the invitation email works for such an account.
+	// A credential bound to an organization lists only that one's invitations.
 	ListForInvitee(ctx context.Context, user *models.User) ([]OrganizationInvitationDetails, error)
 	// Accept joins the organization and the assigned teams, or changes nothing.
 	// Returns ErrInvitationForOtherEmail for an account with another address.
@@ -134,6 +136,9 @@ func (s *OrganizationInvitationService) ListForInvitee(
 	}
 	details := make([]OrganizationInvitationDetails, 0, len(invitations))
 	for i := range invitations {
+		if !contextkeys.CredentialAllowsOrganization(ctx, invitations[i].OrganizationID) {
+			continue
+		}
 		described, err := s.describe(ctx, &invitations[i])
 		if err != nil {
 			return nil, err

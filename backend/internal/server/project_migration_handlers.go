@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services/activities"
 	"github.com/vibexp/vibexp/internal/services/projectmigration"
 )
@@ -20,12 +20,13 @@ import (
 func (s *Server) handleGetMigrationInventory(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(contextKeyUserID).(string)
 	teamID := chi.URLParam(r, "team_id")
-	projectID := chi.URLParam(r, "project_id")
-
-	if _, err := uuid.Parse(projectID); err != nil {
+	id, err := uuid.Parse(chi.URLParam(r, "project_id"))
+	if err != nil {
 		writeErrorResponse(w, r, "bad_request", "project_id must be a valid UUID", http.StatusBadRequest)
 		return
 	}
+	// Parse accepts forms that the database does not.
+	projectID := id.String()
 
 	s.logger.With(
 		"service", serverLogServiceName,
@@ -50,12 +51,13 @@ func (s *Server) handleGetMigrationInventory(w http.ResponseWriter, r *http.Requ
 func (s *Server) handleMigrateProject(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(contextKeyUserID).(string)
 	teamID := chi.URLParam(r, "team_id")
-	projectID := chi.URLParam(r, "project_id")
-
-	if _, err := uuid.Parse(projectID); err != nil {
+	id, err := uuid.Parse(chi.URLParam(r, "project_id"))
+	if err != nil {
 		writeErrorResponse(w, r, "bad_request", "project_id must be a valid UUID", http.StatusBadRequest)
 		return
 	}
+	// Parse accepts forms that the database does not.
+	projectID := id.String()
 
 	s.logger.With(
 		"service", serverLogServiceName,
@@ -116,10 +118,12 @@ func decodeMigrationRequest(w http.ResponseWriter, r *http.Request) (*projectmig
 		writeErrorResponse(w, r, "validation_error", err.Error(), http.StatusBadRequest)
 		return nil, false
 	}
-	if _, err := uuid.Parse(req.DestinationProjectID); err != nil {
+	destinationID, err := uuid.Parse(req.DestinationProjectID)
+	if err != nil {
 		writeErrorResponse(w, r, "bad_request", "destination_project_id must be a valid UUID", http.StatusBadRequest)
 		return nil, false
 	}
+	req.DestinationProjectID = destinationID.String()
 	return &req, true
 }
 
@@ -157,12 +161,10 @@ func (s *Server) handleMigrationError(
 		"error", fmt.Sprintf("%+v", err),
 	).Error("Migration operation failed")
 
-	errStr := err.Error()
 	switch {
 	// Another team's project gets the answer of one that does not exist (#1881).
 	case errors.Is(err, projectmigration.ErrTeamMismatch) ||
-		strings.Contains(errStr, "not accessible") ||
-		strings.Contains(errStr, "not found"):
+		errors.Is(err, repositories.ErrProjectNotFoundForRepo):
 		writeErrorResponse(w, nil, "not_found", "Project not found", http.StatusNotFound)
 	default:
 		writeErrorResponse(w, nil, "internal_error", "Migration operation failed", http.StatusInternalServerError)
