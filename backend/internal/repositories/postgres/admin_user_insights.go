@@ -71,7 +71,7 @@ FROM (
 		FROM attachments WHERE user_id = $1 GROUP BY team_id
 ) c
 JOIN teams t ON t.id = c.team_id%[1]s
-LEFT JOIN projects p ON p.id = c.project_id
+LEFT JOIN projects p ON p.id = c.project_id AND p.team_id = c.team_id
 LEFT JOIN team_members tm ON tm.team_id = c.team_id AND tm.user_id = $1
 ORDER BY t.name, c.team_id, p.name NULLS FIRST, c.project_id, c.resource_type
 `
@@ -216,7 +216,7 @@ const adminUserTimelineQueryFmt = `
 SELECT e.resource_type, e.action, e.id, e.team_id, t.name, e.project_id, p.name, e.occurred_at
 FROM (` + adminUserTimelineEventsSQL + `) e
 JOIN teams t ON t.id = e.team_id
-LEFT JOIN projects p ON p.id = e.project_id
+LEFT JOIN projects p ON p.id = e.project_id AND p.team_id = e.team_id
 WHERE e.occurred_at IS NOT NULL%[1]s
 ORDER BY e.occurred_at DESC, e.resource_type DESC, e.action DESC, e.id DESC
 LIMIT $2

@@ -24,13 +24,11 @@ const (
 
 // projectSummaryJoin renders the LEFT JOIN for a source table aliased as alias.
 //
-// The team predicate is not redundant. Only the memories handler validates that
-// an updated `project_id` belongs to the caller's team; artifacts and blueprints
-// check the UUID's FORMAT only, so a resource can end up pointing at another
-// team's project. Echoing back the opaque uuid the caller themselves supplied is
-// one thing — resolving it to that team's project NAME and SLUG is another, and
-// this join would otherwise do exactly that. Matching on team_id as well sends a
-// cross-team reference down the already-tested NULL branch instead.
+// The team predicate is a second line of defense: every write checks the
+// project's team and the foreign keys refuse another team's project (#1884).
+// Should a record point at one anyway, echoing back the opaque uuid is one
+// thing, but resolving it to that team's project NAME and SLUG is another.
+// Matching on team_id sends such a record down the already-tested NULL branch.
 func projectSummaryJoin(alias string) string {
 	return projectSummaryJoinPrefix + alias + ".project_id AND proj.team_id = " + alias + ".team_id"
 }

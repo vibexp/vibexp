@@ -4,6 +4,7 @@ package projectmigration
 
 import (
 	"context"
+	"database/sql"
 	"math"
 	"testing"
 
@@ -559,4 +560,82 @@ func TestIntegrationMigrate_LockedResourceElsewhereDoesNotRefuse(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, result.Migrated.Artifacts)
 	assert.Equal(t, fx.dstID, projectIDOf(t, "artifacts", moving))
+}
+
+// misplace puts records into a project of another team, which the foreign keys
+// refuse, and takes them out again when the test ends.
+func misplace(t *testing.T, projectID string, records map[string]string) {
+	t.Helper()
+	unchecked := func(run func(tx *sql.Tx)) {
+		tx, err := integrationDB.BeginTx(context.Background(), nil)
+		require.NoError(t, err)
+		defer tx.Rollback() //nolint:errcheck
+		_, err = tx.Exec(`SET LOCAL session_replication_role = replica`)
+		require.NoError(t, err)
+		run(tx)
+		require.NoError(t, tx.Commit())
+	}
+	unchecked(func(tx *sql.Tx) {
+		for table, id := range records {
+			_, err := tx.Exec(`UPDATE `+table+` SET project_id = $2 WHERE id = $1`, id, projectID)
+			require.NoError(t, err)
+		}
+	})
+	t.Cleanup(func() {
+		unchecked(func(tx *sql.Tx) {
+			for table, id := range records {
+				_, err := tx.Exec(`DELETE FROM `+table+` WHERE id = $1`, id)
+				require.NoError(t, err)
+			}
+		})
+	})
+}
+
+// Should a project hold records of another team, its own team neither sees nor
+// moves them, by "all" or by ID.
+func TestIntegrationRecordsOfAnotherTeamAreLeftAlone(t *testing.T) {
+	ctx := context.Background()
+	fx := newMigrationFixture(t)
+	svc := newIntegrationService()
+	author := insertTestUser(t)
+	otherTeam := insertTestTeam(t, author)
+	otherProject := insertTestProject(t, author, otherTeam, "other project")
+
+	own := insertTestArtifact(t, fx.userID, fx.teamID, fx.srcID, "own-artifact")
+	theirs := map[string]string{
+		"prompts":    insertTestPrompt(t, author, otherTeam, otherProject, "their-prompt"),
+		"artifacts":  insertTestArtifact(t, author, otherTeam, otherProject, "their-artifact"),
+		"blueprints": insertTestBlueprint(t, author, otherTeam, otherProject, "their-blueprint", 1),
+		"feed_items": insertTestFeedItem(t, otherTeam, insertTestFeed(t, otherTeam, author), otherProject, author, "their item"),
+	}
+	misplace(t, fx.srcID, theirs)
+
+	inv, err := svc.GetInventory(ctx, fx.userID, fx.teamID, fx.srcID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{own}, inventoryIDs(inv.Artifacts))
+	assert.Zero(t, inv.Prompts.Count+inv.Blueprints.Count+inv.FeedItems.Count)
+
+	byID := func(table string) ResourceSelection { return ResourceSelection{IDs: []string{theirs[table]}} }
+	for name, selection := range map[string]ResourceSelections{
+		"by ID": {
+			Prompts: byID("prompts"), Artifacts: byID("artifacts"),
+			Blueprints: byID("blueprints"), FeedItems: byID("feed_items"),
+		},
+		"all": allResources(),
+	} {
+		result, err := svc.Migrate(ctx, fx.userID, fx.teamID, fx.srcID, &MigrationRequest{
+			DestinationProjectID: fx.dstID, Resources: selection, ConflictPolicy: ConflictPolicySkip,
+		})
+		require.NoError(t, err, name)
+		if name == "all" {
+			assert.Equal(t, ResourceMigrationCounts{Artifacts: 1}, result.Migrated)
+		} else {
+			assert.Zero(t, result.Migrated)
+		}
+		assert.Zero(t, result.Failed, name)
+		for table, id := range theirs {
+			assert.Equal(t, fx.srcID, projectIDOf(t, table, id), "%s: %s", name, table)
+		}
+	}
+	assert.Equal(t, fx.dstID, projectIDOf(t, "artifacts", own))
 }

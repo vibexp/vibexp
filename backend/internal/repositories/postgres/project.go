@@ -526,7 +526,7 @@ func (r *ProjectRepository) GetNameByIDForAudit(ctx context.Context, projectID s
 
 // GetProjectStats returns resource counts for the project identified by teamID + slug.
 // A single query first resolves the project ID (authorising via team ownership or membership)
-// then counts rows in all five resource tables with a matching project_id.
+// then counts the team's own rows in all five resource tables with a matching project_id.
 func (r *ProjectRepository) GetProjectStats(
 	ctx context.Context, teamID, userID, projectSlug string,
 ) (*models.ProjectStatsResponse, error) {
@@ -541,11 +541,11 @@ func (r *ProjectRepository) GetProjectStats(
 				)
 		)
 		SELECT
-			(SELECT COUNT(*) FROM prompts    WHERE project_id = (SELECT id FROM proj)),
-			(SELECT COUNT(*) FROM artifacts  WHERE project_id = (SELECT id FROM proj)),
-			(SELECT COUNT(*) FROM blueprints WHERE project_id = (SELECT id FROM proj)),
-			(SELECT COUNT(*) FROM memories   WHERE project_id = (SELECT id FROM proj)),
-			(SELECT COUNT(*) FROM feed_items WHERE project_id = (SELECT id FROM proj))
+			(SELECT COUNT(*) FROM prompts    WHERE project_id = (SELECT id FROM proj) AND team_id = $2),
+			(SELECT COUNT(*) FROM artifacts  WHERE project_id = (SELECT id FROM proj) AND team_id = $2),
+			(SELECT COUNT(*) FROM blueprints WHERE project_id = (SELECT id FROM proj) AND team_id = $2),
+			(SELECT COUNT(*) FROM memories   WHERE project_id = (SELECT id FROM proj) AND team_id = $2),
+			(SELECT COUNT(*) FROM feed_items WHERE project_id = (SELECT id FROM proj) AND team_id = $2)
 		WHERE EXISTS (SELECT 1 FROM proj)
 	`
 
@@ -588,19 +588,20 @@ func (r *ProjectRepository) GetProjectStats(
 const projectResourceCreationQuery = `
 	SELECT TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS date,
 	       'prompts' AS resource_type, COUNT(*) AS count
-	FROM prompts WHERE project_id = $1 AND created_at >= $2
+	FROM prompts WHERE project_id = $1 AND team_id = $4 AND created_at >= $2
 	GROUP BY (created_at AT TIME ZONE 'UTC')::date
 	UNION ALL
 	SELECT TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD'), 'artifacts', COUNT(*)
-	FROM artifacts WHERE project_id = $1 AND created_at >= $2
+	FROM artifacts WHERE project_id = $1 AND team_id = $4 AND created_at >= $2
 	GROUP BY (created_at AT TIME ZONE 'UTC')::date
 	UNION ALL
 	SELECT TO_CHAR((created_at AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD'), 'blueprints', COUNT(*)
-	FROM blueprints WHERE project_id = $1 AND created_at >= $2
+	FROM blueprints WHERE project_id = $1 AND team_id = $4 AND created_at >= $2
 	GROUP BY (created_at AT TIME ZONE 'UTC')::date
 	UNION ALL
 	SELECT TO_CHAR(DATE(created_at), 'YYYY-MM-DD'), 'memories', COUNT(*)
-	FROM memories WHERE project_id = $1 AND created_at >= $3::timestamp GROUP BY DATE(created_at)
+	FROM memories WHERE project_id = $1 AND team_id = $4 AND created_at >= $3::timestamp
+	GROUP BY DATE(created_at)
 	ORDER BY date, resource_type`
 
 // GetProjectResourceCreationMetrics returns sparse per-day creation counts per
@@ -633,7 +634,7 @@ func (r *ProjectRepository) GetProjectResourceCreationMetrics(
 		)
 	}
 
-	rows, err := r.db.QueryContext(ctx, projectResourceCreationQuery, projectID, since, since.UTC())
+	rows, err := r.db.QueryContext(ctx, projectResourceCreationQuery, projectID, since, since.UTC(), teamID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query project resource creation metrics: %w", err)
 	}

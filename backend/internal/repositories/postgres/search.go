@@ -68,8 +68,10 @@ const (
 	searchProjectProjection = "src.project_id::text AS project_id, COALESCE(proj.name, '') AS project_name, "
 	// searchTimestampProjection projects the source row's timestamps.
 	searchTimestampProjection = "src.created_at AS created_at, src.updated_at AS updated_at, "
-	// projectsLeftJoin derives project_name; LEFT so rows survive a missing project row.
-	projectsLeftJoin = "LEFT JOIN projects proj ON src.project_id = proj.id "
+	// projectsLeftJoin derives project_name; LEFT so rows survive a missing project
+	// row. A project of another team counts as missing: its name is not the
+	// caller's to see.
+	projectsLeftJoin = "LEFT JOIN projects proj ON src.project_id = proj.id AND proj.team_id = src.team_id "
 	// whereSrcTeamFilter scopes a keyword/trgm branch to the caller's team ($2).
 	whereSrcTeamFilter = "WHERE src.team_id = $2"
 	// andSrcProjectFilterArg3 applies the optional project filter where the

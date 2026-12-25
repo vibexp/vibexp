@@ -110,28 +110,28 @@ const projectCreationBySourceQuery = `
 	FROM prompts r
 	LEFT JOIN resource_write_events e
 		ON e.resource_type = 'prompt' AND e.resource_id = r.id AND e.action = 'create'
-	WHERE r.project_id = (SELECT id FROM target) AND r.created_at >= $2
+	WHERE r.project_id = (SELECT id FROM target) AND r.team_id = $1 AND r.created_at >= $2
 	GROUP BY COALESCE(e.source, 'unknown')
 	UNION ALL
 	SELECT 'artifacts', COALESCE(e.source, 'unknown'), COUNT(*)
 	FROM artifacts r
 	LEFT JOIN resource_write_events e
 		ON e.resource_type = 'artifact' AND e.resource_id = r.id AND e.action = 'create'
-	WHERE r.project_id = (SELECT id FROM target) AND r.created_at >= $2
+	WHERE r.project_id = (SELECT id FROM target) AND r.team_id = $1 AND r.created_at >= $2
 	GROUP BY COALESCE(e.source, 'unknown')
 	UNION ALL
 	SELECT 'blueprints', COALESCE(e.source, 'unknown'), COUNT(*)
 	FROM blueprints r
 	LEFT JOIN resource_write_events e
 		ON e.resource_type = 'blueprint' AND e.resource_id = r.id AND e.action = 'create'
-	WHERE r.project_id = (SELECT id FROM target) AND r.created_at >= $2
+	WHERE r.project_id = (SELECT id FROM target) AND r.team_id = $1 AND r.created_at >= $2
 	GROUP BY COALESCE(e.source, 'unknown')
 	UNION ALL
 	SELECT 'memories', COALESCE(e.source, 'unknown'), COUNT(*)
 	FROM memories r
 	LEFT JOIN resource_write_events e
 		ON e.resource_type = 'memory' AND e.resource_id = r.id AND e.action = 'create'
-	WHERE r.project_id = (SELECT id FROM target) AND r.created_at >= $3::timestamp
+	WHERE r.project_id = (SELECT id FROM target) AND r.team_id = $1 AND r.created_at >= $3::timestamp
 	GROUP BY COALESCE(e.source, 'unknown')
 	ORDER BY resource_type, source`
 
@@ -281,13 +281,17 @@ const projectUnsourcedUpdateCountQuery = `
 	WHERE v.team_id = $1 AND v.created_at >= $2 AND v.source IS NULL
 		AND (
 			(v.resource_type = 'prompt' AND EXISTS (
-				SELECT 1 FROM prompts r WHERE r.id = v.resource_id AND r.project_id = (SELECT id FROM target)))
+				SELECT 1 FROM prompts r
+				WHERE r.id = v.resource_id AND r.team_id = $1 AND r.project_id = (SELECT id FROM target)))
 			OR (v.resource_type = 'artifact' AND EXISTS (
-				SELECT 1 FROM artifacts r WHERE r.id = v.resource_id AND r.project_id = (SELECT id FROM target)))
+				SELECT 1 FROM artifacts r
+				WHERE r.id = v.resource_id AND r.team_id = $1 AND r.project_id = (SELECT id FROM target)))
 			OR (v.resource_type = 'blueprint' AND EXISTS (
-				SELECT 1 FROM blueprints r WHERE r.id = v.resource_id AND r.project_id = (SELECT id FROM target)))
+				SELECT 1 FROM blueprints r
+				WHERE r.id = v.resource_id AND r.team_id = $1 AND r.project_id = (SELECT id FROM target)))
 			OR (v.resource_type = 'memory' AND EXISTS (
-				SELECT 1 FROM memories r WHERE r.id = v.resource_id AND r.project_id = (SELECT id FROM target)))
+				SELECT 1 FROM memories r
+				WHERE r.id = v.resource_id AND r.team_id = $1 AND r.project_id = (SELECT id FROM target)))
 		)`
 
 // GetTeamUnsourcedUpdateCount returns how many content changes of the team's
