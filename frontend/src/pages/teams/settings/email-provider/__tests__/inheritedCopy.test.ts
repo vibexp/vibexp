@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { EmailProviderView } from '@/services/emailProviderApi'
 
-import { inheritedCopy } from '../inheritedCopy'
+import { inheritedCopy, revertMessage } from '../inheritedCopy'
 
 const texts = { inheriting: 'TEXT_INHERITING', none: 'TEXT_NONE' }
 
@@ -69,5 +69,35 @@ describe('inheritedCopy', () => {
       description:
         "This team's mail is sent by the provider the instance operator configured.",
     })
+  })
+})
+
+describe('revertMessage', () => {
+  it("names the organization's provider when the organization has one", () => {
+    expect(
+      revertMessage(
+        view({
+          organization_defaults: {
+            from_address: 'hello@acme.test',
+            from_name: null,
+            reply_to: null,
+          },
+        })
+      )
+    ).toBe("Reverted to the organization's provider")
+  })
+
+  it('names the instance default when the organization has none', () => {
+    expect(revertMessage(view())).toBe('Reverted to the instance default')
+  })
+
+  it('names the instance default before a provider has loaded', () => {
+    expect(revertMessage(null)).toBe('Reverted to the instance default')
+  })
+
+  it('says the provider was removed when teams may not override', () => {
+    expect(revertMessage(view({ team_override_allowed: false }))).toBe(
+      'Provider removed'
+    )
   })
 })
