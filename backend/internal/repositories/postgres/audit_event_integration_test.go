@@ -87,6 +87,26 @@ func insertAuditTeam(t *testing.T, personal bool) string {
 // Each log holds exactly its own events: the instance's those of no
 // organization, an organization's its own without private workspaces, whether
 // or not the workspace still exists.
+// listAuditPages follows the cursor from filter for at most 10 pages, requiring
+// every page it reaches to be non-empty, and returns the ids in order.
+func listAuditPages(ctx context.Context, t *testing.T, repo *AuditEventRepository, filter models.AuditEventFilter) []string {
+	t.Helper()
+	var got []string
+	for range 10 {
+		events, next, err := repo.List(ctx, filter)
+		require.NoError(t, err)
+		require.NotEmpty(t, events)
+		for _, e := range events {
+			got = append(got, e.ID)
+		}
+		if next == nil {
+			break
+		}
+		filter.After = next
+	}
+	return got
+}
+
 func TestIntegrationAuditEvent_LogScope(t *testing.T) {
 	resetAuditEvents(t)
 	repo := NewAuditEventRepository(integrationDB)
@@ -165,21 +185,8 @@ func TestIntegrationAuditEvent_LogScope(t *testing.T) {
 	}
 
 	t.Run("pages never lead to an empty page", func(t *testing.T) {
-		var got []string
 		filter := models.AuditEventFilter{OrganizationID: &orgA, Limit: 2}
-		for range 10 {
-			events, next, err := repo.List(ctx, filter)
-			require.NoError(t, err)
-			require.NotEmpty(t, events)
-			for _, e := range events {
-				got = append(got, e.ID)
-			}
-			if next == nil {
-				break
-			}
-			filter.After = next
-		}
-		assert.Equal(t, visible, got)
+		assert.Equal(t, visible, listAuditPages(ctx, t, repo, filter))
 	})
 
 	t.Run("a filter cannot bring a private workspace back", func(t *testing.T) {
