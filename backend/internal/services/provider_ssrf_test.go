@@ -50,7 +50,7 @@ func prodModelService(t *testing.T) *ModelProviderService {
 	return NewModelProviderService(
 		mocks.NewMockModelProviderRepository(t), enc,
 		&config.Config{Frontend: config.FrontendConfig{BaseURL: "https://app.example.com"}},
-		permissiveProviderAuthz{}, stubOverrides(true), &recordingAuditService{},
+		permissiveProviderAuthz{}, stubOverrides(true),
 	)
 }
 
@@ -263,7 +263,6 @@ func TestResolveActiveProvider_OperatorAllowlistReachesRuntimeClient(t *testing.
 				OutboundAllowedCIDRs: config.EnvStringSlice{"127.0.0.0/8"},
 			},
 		},
-		permissiveProviderAuthz{}, nil,
 	)
 
 	resolved, err := svc.ResolveActiveProvider(context.Background(), testProviderTeamID)

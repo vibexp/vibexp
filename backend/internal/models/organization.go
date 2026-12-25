@@ -100,7 +100,7 @@ type RemovedOrganizationMember struct {
 	// Role is the role they had.
 	Role             OrganizationRole
 	TransferredTeams []TransferredTeam
-	// RevokedInvitationIDs are organization and team invitations.
+	// RevokedInvitationIDs are the pending invitations it revoked.
 	RevokedInvitationIDs []string
 	// DeletedAPIKeys counts their API keys for this organization.
 	DeletedAPIKeys int64

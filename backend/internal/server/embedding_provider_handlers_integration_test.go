@@ -669,16 +669,10 @@ func TestHandleClearEmbeddings_DBError(t *testing.T) {
 
 // TestHandleClearEmbeddings_SettingsOnly verifies the clear action is exposed on
 // the settings mount only: DELETE .../embedding-providers/embeddings on the bare
-// (non-settings) mount is routed to the per-id provider delete (id "embeddings"),
-// so the team-wide DeleteByTeam truncate is never reached from the bare path.
+// (non-settings) mount matches no operation, so the team-wide DeleteByTeam
+// truncate is never reached from the bare path.
 func TestHandleClearEmbeddings_SettingsOnly(t *testing.T) {
 	mockContainer := newMockEmbeddingProviderContainer(t)
-	// The bare path matches DELETE /{id} -> provider delete with id "embeddings",
-	// which is refused like every team provider write (#1755).
-	mockContainer.embeddingProviderService.
-		On("RefuseTeamWrite", mock.Anything, "user-123", "11111111-2222-4333-8444-555555555555").
-		Return(&services.EmbeddingProviderOrganizationOnlyError{OrganizationID: "org-1"})
-
 	srv := createTestEmbeddingProviderServer(mockContainer)
 	req := makeAuthenticatedEmbeddingProviderRequest(
 		"DELETE", "/api/v1/11111111-2222-4333-8444-555555555555/embedding-providers/embeddings", nil, "user-123",
@@ -687,21 +681,16 @@ func TestHandleClearEmbeddings_SettingsOnly(t *testing.T) {
 
 	srv.ServeHTTP(w, req)
 
-	// Routed to provider-delete, not the truncate.
-	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.Equal(t, http.StatusMethodNotAllowed, w.Code)
 	mockContainer.embeddingRepository.AssertNotCalled(t, "DeleteByTeam", mock.Anything, mock.Anything)
-	mockContainer.embeddingProviderService.AssertExpectations(t)
 }
 
 // =============================================================================
-// Spec-conformance coverage for the twelve strict-server operations (#472)
+// Spec-conformance coverage for reading a team's providers (#472)
 // =============================================================================
 //
-// Each of the six CRUD/validate operations is documented twice — once on the
-// bare mount and once under `settings/` — so the payload-coverage ledger
-// (#122) counts twelve operations. The tables below cover the reads, on both
-// mounts; the writes, which are always refused, are covered by
-// TestTeamEmbeddingProviderWritesAreRefused.
+// Each operation is documented twice, once on the bare mount and once under
+// `settings/`, and the payload-coverage ledger (#122) counts both.
 //
 // The pairs share a handler, so the point of running each case twice is not to
 // re-test the logic but to prove the *documented operation* on each path has a
@@ -899,62 +888,3 @@ func TestToGenEmbeddingProviderResponse_OmitsUnusableTeamID(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
-
-// makeRawEmbeddingProviderRequest is makeAuthenticatedEmbeddingProviderRequest
-// for a body that must reach the server byte-for-byte — malformed JSON in
-// particular, which marshalling a typed struct cannot produce.
-func makeRawEmbeddingProviderRequest(method, path, body, userID string) *http.Request {
-	req := httptest.NewRequest(method, path, bytes.NewReader([]byte(body)))
-	req.Header.Set("Content-Type", "application/json")
-
-	return req.WithContext(context.WithValue(req.Context(), contextKeyUserID, userID))
-}
-
-// TestEmbeddingProvider_MalformedJSONIsRejected replaces the malformed-JSON
-// cases of the three `*_BadRequest` tables deleted from
-// embedding_provider_handlers_test.go, which built a nil-container server and
-// asserted 401 for every case (#665). This domain is spec-first, so the
-// rejection comes from the generated request binder rather than a hand-written
-// decode branch — worth pinning, because that binder is regenerated.
-//
-// The unauthenticated path stays covered by the per-operation
-// Test*EmbeddingProvider_Unauthorized tests.
-func TestEmbeddingProvider_MalformedJSONIsRejected(t *testing.T) {
-	const teamID = "11111111-2222-4333-8444-555555555555"
-
-	tests := []struct {
-		name   string
-		method string
-		path   string
-	}{
-		{
-			name:   "create",
-			method: "POST",
-			path:   "/api/v1/" + teamID + "/embedding-providers",
-		},
-		{
-			name:   "update",
-			method: "PUT",
-			path:   "/api/v1/" + teamID + "/embedding-providers/provider-1",
-		},
-		{
-			name:   "validate",
-			method: "POST",
-			path:   "/api/v1/" + teamID + "/embedding-providers/validate",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			mockContainer := newMockEmbeddingProviderContainer(t)
-			srv := createTestEmbeddingProviderServer(mockContainer)
-
-			req := makeRawEmbeddingProviderRequest(tt.method, tt.path, `{"invalid": json}`, "user-123")
-			w := httptest.NewRecorder()
-
-			srv.ServeHTTP(w, req)
-
-			assert.Equal(t, http.StatusBadRequest, w.Code)
-		})
-	}
-}

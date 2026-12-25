@@ -78,10 +78,10 @@ func sendWith(
 }
 
 func sendInvitation(es *EmailService) error {
-	return es.SendTeamInvitation(context.Background(), "team-1", &models.TeamInvitation{
-		InviteeEmail: "new@example.com", Token: "tok", Role: models.TeamMemberRoleMember,
+	return es.SendOrganizationInvitation(context.Background(), &models.OrganizationInvitation{
+		InviteeEmail: "new@example.com", Token: "tok", Role: models.OrganizationRoleMember,
 		ExpiresAt: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
-	}, "Platform", "Ada")
+	}, "Platform", "Ada", nil)
 }
 
 func sendAcknowledgement(es *EmailService) error {
@@ -189,7 +189,7 @@ func TestEmailBranding_SupportNotification(t *testing.T) {
 // support emails once passed a literal that went stale.
 func TestEmailBranding_FooterCarriesCurrentYear(t *testing.T) {
 	senders := map[string]func(es *EmailService) error{
-		"team invitation":         sendInvitation,
+		"organization invitation": sendInvitation,
 		"support acknowledgement": sendAcknowledgement,
 		"support notification":    sendNotification,
 	}

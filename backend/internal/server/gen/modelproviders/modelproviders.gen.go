@@ -45,34 +45,6 @@ func (e ProviderModelListMessage) Valid() bool {
 	}
 }
 
-// CopyModelProviderRequest Request body for copying one model provider out of another team into this one. The destination is the `{team_id}` path parameter; only the source is carried here.
-//
-// The API key is deliberately absent. Responses expose `has_api_key` and never the key itself, so a client cannot carry the credential across — the server re-reads the source row's stored ciphertext and writes it to the copy untouched, without ever decrypting it.
-//
-// Every property other than the two source identifiers is an OPTIONAL override of the value the source row already holds: omit one to copy the source value verbatim, or send it to change the copy without touching the source. An override that IS sent must be non-empty, the same bar the create path sets.
-type CopyModelProviderRequest struct {
-	// BaseUrl Overrides the source provider's base URL. Send null or an empty string to store no base URL at all.
-	BaseUrl *string `json:"base_url,omitempty"`
-
-	// Configuration Overrides the source provider's configuration wholesale.
-	Configuration *map[string]interface{} `json:"configuration,omitempty"`
-
-	// Model Overrides the source provider's chat/completion model.
-	Model *string `json:"model,omitempty"`
-
-	// Name Name for the copy. Sent, it is used verbatim, and a name the destination already holds fails the copy with 409. Omitted, the source name is used, disambiguated as "<name> (copy)", "<name> (copy 2)", … when the destination already holds it.
-	Name *string `json:"name,omitempty"`
-
-	// ProviderType Overrides the source provider's type.
-	ProviderType *string `json:"provider_type,omitempty"`
-
-	// SourceProviderId Provider to copy, as it exists in the source team.
-	SourceProviderId openapi_types.UUID `json:"source_provider_id"`
-
-	// SourceTeamId Team to copy the provider from. The caller needs permission to manage provider settings in it, and it must differ from the destination team.
-	SourceTeamId openapi_types.UUID `json:"source_team_id"`
-}
-
 // CreateModelProviderRequest defines model for CreateModelProviderRequest.
 type CreateModelProviderRequest struct {
 	ApiKey        *string                 `json:"api_key,omitempty"`
@@ -283,9 +255,6 @@ type UpdateModelProviderJSONRequestBody = UpdateModelProviderRequest
 // CreateModelProviderSettingsJSONRequestBody defines body for CreateModelProviderSettings for application/json ContentType.
 type CreateModelProviderSettingsJSONRequestBody = CreateModelProviderRequest
 
-// CopyModelProviderFromTeamJSONRequestBody defines body for CopyModelProviderFromTeam for application/json ContentType.
-type CopyModelProviderFromTeamJSONRequestBody = CopyModelProviderRequest
-
 // ListProviderModelsSettingsJSONRequestBody defines body for ListProviderModelsSettings for application/json ContentType.
 type ListProviderModelsSettingsJSONRequestBody = ListProviderModelsRequest
 
@@ -324,9 +293,6 @@ type ServerInterface interface {
 	// Create model provider
 	// (POST /api/v1/{team_id}/settings/model-providers)
 	CreateModelProviderSettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID)
-	// Copy a model provider from another team into this team
-	// (POST /api/v1/{team_id}/settings/model-providers/copy)
-	CopyModelProviderFromTeam(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID)
 	// List a model provider's models
 	// (POST /api/v1/{team_id}/settings/model-providers/models)
 	ListProviderModelsSettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID)
@@ -399,12 +365,6 @@ func (_ Unimplemented) ListModelProvidersSettings(w http.ResponseWriter, r *http
 // Create model provider
 // (POST /api/v1/{team_id}/settings/model-providers)
 func (_ Unimplemented) CreateModelProviderSettings(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
-
-// Copy a model provider from another team into this team
-// (POST /api/v1/{team_id}/settings/model-providers/copy)
-func (_ Unimplemented) CopyModelProviderFromTeam(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -780,40 +740,6 @@ func (siw *ServerInterfaceWrapper) CreateModelProviderSettings(w http.ResponseWr
 	handler.ServeHTTP(w, r)
 }
 
-// CopyModelProviderFromTeam operation middleware
-func (siw *ServerInterfaceWrapper) CopyModelProviderFromTeam(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "team_id" -------------
-	var teamId openapi_types.UUID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "team_id", chi.URLParam(r, "team_id"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team_id", Err: err})
-		return
-	}
-
-	ctx := r.Context()
-
-	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
-
-	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
-
-	r = r.WithContext(ctx)
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.CopyModelProviderFromTeam(w, r, teamId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // ListProviderModelsSettings operation middleware
 func (siw *ServerInterfaceWrapper) ListProviderModelsSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -1150,9 +1076,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/{team_id}/settings/model-providers", wrapper.CreateModelProviderSettings)
-	})
-	r.Group(func(r chi.Router) {
-		r.Post(options.BaseURL+"/api/v1/{team_id}/settings/model-providers/copy", wrapper.CopyModelProviderFromTeam)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/{team_id}/settings/model-providers/models", wrapper.ListProviderModelsSettings)
@@ -1877,113 +1800,6 @@ func (response CreateModelProviderSettings500ApplicationProblemPlusJSONResponse)
 	return err
 }
 
-type CopyModelProviderFromTeamRequestObject struct {
-	TeamId openapi_types.UUID `json:"team_id"`
-	Body   *CopyModelProviderFromTeamJSONRequestBody
-}
-
-type CopyModelProviderFromTeamResponseObject interface {
-	VisitCopyModelProviderFromTeamResponse(w http.ResponseWriter) error
-}
-
-type CopyModelProviderFromTeam200JSONResponse ModelProviderResponse
-
-func (response CopyModelProviderFromTeam200JSONResponse) VisitCopyModelProviderFromTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(200)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CopyModelProviderFromTeam400ApplicationProblemPlusJSONResponse ErrorResponse
-
-func (response CopyModelProviderFromTeam400ApplicationProblemPlusJSONResponse) VisitCopyModelProviderFromTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CopyModelProviderFromTeam401ApplicationProblemPlusJSONResponse ErrorResponse
-
-func (response CopyModelProviderFromTeam401ApplicationProblemPlusJSONResponse) VisitCopyModelProviderFromTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(401)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CopyModelProviderFromTeam403ApplicationProblemPlusJSONResponse ErrorResponse
-
-func (response CopyModelProviderFromTeam403ApplicationProblemPlusJSONResponse) VisitCopyModelProviderFromTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(403)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CopyModelProviderFromTeam404ApplicationProblemPlusJSONResponse ErrorResponse
-
-func (response CopyModelProviderFromTeam404ApplicationProblemPlusJSONResponse) VisitCopyModelProviderFromTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(404)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CopyModelProviderFromTeam409ApplicationProblemPlusJSONResponse ErrorResponse
-
-func (response CopyModelProviderFromTeam409ApplicationProblemPlusJSONResponse) VisitCopyModelProviderFromTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(409)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
-type CopyModelProviderFromTeam500ApplicationProblemPlusJSONResponse ErrorResponse
-
-func (response CopyModelProviderFromTeam500ApplicationProblemPlusJSONResponse) VisitCopyModelProviderFromTeamResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(500)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type ListProviderModelsSettingsRequestObject struct {
 	TeamId openapi_types.UUID `json:"team_id"`
 	Body   *ListProviderModelsSettingsJSONRequestBody
@@ -2431,9 +2247,6 @@ type StrictServerInterface interface {
 	// Create model provider
 	// (POST /api/v1/{team_id}/settings/model-providers)
 	CreateModelProviderSettings(ctx context.Context, request CreateModelProviderSettingsRequestObject) (CreateModelProviderSettingsResponseObject, error)
-	// Copy a model provider from another team into this team
-	// (POST /api/v1/{team_id}/settings/model-providers/copy)
-	CopyModelProviderFromTeam(ctx context.Context, request CopyModelProviderFromTeamRequestObject) (CopyModelProviderFromTeamResponseObject, error)
 	// List a model provider's models
 	// (POST /api/v1/{team_id}/settings/model-providers/models)
 	ListProviderModelsSettings(ctx context.Context, request ListProviderModelsSettingsRequestObject) (ListProviderModelsSettingsResponseObject, error)
@@ -2745,39 +2558,6 @@ func (sh *strictHandler) CreateModelProviderSettings(w http.ResponseWriter, r *h
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateModelProviderSettingsResponseObject); ok {
 		if err := validResponse.VisitCreateModelProviderSettingsResponse(w); err != nil {
-			sh.options.ResponseErrorHandlerFunc(w, r, err)
-		}
-	} else if response != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
-	}
-}
-
-// CopyModelProviderFromTeam operation middleware
-func (sh *strictHandler) CopyModelProviderFromTeam(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
-	var request CopyModelProviderFromTeamRequestObject
-
-	request.TeamId = teamId
-
-	var body CopyModelProviderFromTeamJSONRequestBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
-		return
-	}
-	request.Body = &body
-
-	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
-		return sh.ssi.CopyModelProviderFromTeam(ctx, request.(CopyModelProviderFromTeamRequestObject))
-	}
-	for _, middleware := range sh.middlewares {
-		handler = middleware(handler, "CopyModelProviderFromTeam")
-	}
-
-	response, err := handler(r.Context(), w, r, request)
-
-	if err != nil {
-		sh.options.ResponseErrorHandlerFunc(w, r, err)
-	} else if validResponse, ok := response.(CopyModelProviderFromTeamResponseObject); ok {
-		if err := validResponse.VisitCopyModelProviderFromTeamResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

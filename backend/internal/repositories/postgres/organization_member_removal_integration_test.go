@@ -214,77 +214,37 @@ func TestIntegrationOrganizationRemoval_RevokesInvitations(t *testing.T) {
 	f := newRemovalFixture(t)
 	ctx := context.Background()
 	joined := f.team(t, "joined", false)
-	mine := f.create(t, f.invitation("leaver@example.com"))[0]
+	// It assigns a team as well: accepting it would give that back too.
+	toJoined := f.invitation("Leaver@example.com")
+	toJoined.TeamAssignments = []models.OrganizationTeamAssignment{{TeamID: joined, Role: models.TeamMemberRoleMember}}
+	mine := f.create(t, toJoined)[0]
 	other := f.create(t, f.invitation("someone@example.com"))[0]
-	teamInvite := func(teamID, email string) *models.TeamInvitation {
-		t.Helper()
-		now := time.Now()
-		inv := &models.TeamInvitation{
-			TeamID: teamID, InviterID: f.inviter, InviteeEmail: email, Role: models.TeamMemberRoleMember,
-			Token: uuid.NewString(), Status: models.InvitationStatusPending,
-			ExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now,
-		}
-		require.NoError(t, NewTeamInvitationRepository(integrationDB).Create(ctx, inv))
-		return inv
-	}
-	toTeam, toWorkspace := teamInvite(joined, "leaver@example.com"), teamInvite(f.workspace, "guest@example.com")
-	unrelated := teamInvite(joined, "guest@example.com")
 
 	removed := f.remove(t)
 
-	assert.ElementsMatch(t, []string{mine.ID, toTeam.ID, toWorkspace.ID}, removed.RevokedInvitationIDs)
+	assert.Equal(t, []string{mine.ID}, removed.RevokedInvitationIDs)
 	_, err := f.repo.Accept(ctx, mine, f.member, testWorkspace)
 	assert.ErrorIs(t, err, repositories.ErrOrganizationInvitationNotPending)
-	now := time.Now()
-	err = NewTeamInvitationRepository(integrationDB).Accept(ctx, toTeam.ID, &models.TeamMember{
-		TeamID: joined, UserID: f.member, Role: models.TeamMemberRoleMember, CreatedAt: now, UpdatedAt: now,
-	})
-	assert.ErrorIs(t, err, repositories.ErrTeamInvitationNotPending)
 	assert.Equal(t, 1, f.count(t,
 		`SELECT count(*) FROM organization_invitations WHERE id = $1 AND status = 'pending'`, other.ID))
-	assert.Equal(t, 1, f.count(t,
-		`SELECT count(*) FROM team_invitations WHERE id = $1 AND status = 'pending'`, unrelated.ID))
 }
 
-// Inviting someone again gives their private workspace back, whichever kind of
-// invitation they accept.
+// Inviting someone again gives their private workspace back.
 func TestIntegrationOrganizationRemoval_InvitedAgain(t *testing.T) {
-	accept := map[string]func(*testing.T, *removalFixture){
-		"organization invitation": func(t *testing.T, f *removalFixture) {
-			_, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), f.member, testWorkspace)
-			require.NoError(t, err)
-		},
-		"team invitation": func(t *testing.T, f *removalFixture) {
-			team, now := f.team(t, "shared", false), time.Now()
-			repo := NewTeamInvitationRepository(integrationDB)
-			inv := &models.TeamInvitation{
-				TeamID: team, InviterID: f.inviter, InviteeEmail: "leaver@example.com", Role: models.TeamMemberRoleMember,
-				Token: uuid.NewString(), Status: models.InvitationStatusPending,
-				ExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now,
-			}
-			require.NoError(t, repo.Create(context.Background(), inv))
-			require.NoError(t, repo.Accept(context.Background(), inv.ID, &models.TeamMember{
-				TeamID: team, UserID: f.member, Role: models.TeamMemberRoleMember, CreatedAt: now, UpdatedAt: now,
-			}))
-		},
-	}
-	for name, acceptInvitation := range accept {
-		t.Run(name, func(t *testing.T) {
-			f := newRemovalFixture(t)
-			owned := f.teamOf(t, f.member, "owned", false)
-			f.remove(t)
-			f.requireWorkspaceOpen(t, false)
+	f := newRemovalFixture(t)
+	owned := f.teamOf(t, f.member, "owned", false)
+	f.remove(t)
+	f.requireWorkspaceOpen(t, false)
 
-			acceptInvitation(t, f)
+	_, err := f.repo.Accept(context.Background(), f.offer(t, models.OrganizationRoleMember), f.member, testWorkspace)
+	require.NoError(t, err)
 
-			f.requireWorkspaceOpen(t, true)
-			member, err := f.orgs.GetMember(context.Background(), f.orgID, f.member)
-			require.NoError(t, err)
-			assert.Nil(t, member.PurgeAfter)
-			_, err = NewTeamMemberRepository(integrationDB).GetByTeamAndUser(context.Background(), owned, f.member)
-			assert.ErrorIs(t, err, repositories.ErrTeamMemberNotFound, "a team that was passed on is not given back")
-		})
-	}
+	f.requireWorkspaceOpen(t, true)
+	member, err := f.orgs.GetMember(context.Background(), f.orgID, f.member)
+	require.NoError(t, err)
+	assert.Nil(t, member.PurgeAfter)
+	_, err = NewTeamMemberRepository(integrationDB).GetByTeamAndUser(context.Background(), owned, f.member)
+	assert.ErrorIs(t, err, repositories.ErrTeamMemberNotFound, "a team that was passed on is not given back")
 }
 
 // whileRemoving starts a removal, runs meanwhile while it holds its locks, and
@@ -336,24 +296,6 @@ func TestIntegrationOrganizationRemoval_NothingSlipsInMeanwhile(t *testing.T) {
 				}
 			},
 			want: repositories.ErrOrganizationMemberNotFound,
-		},
-		"accepting a team invitation": {
-			meanwhile: func(t *testing.T, f *removalFixture) func() error {
-				team := f.team(t, "shared", false)
-				repo := NewTeamInvitationRepository(integrationDB)
-				inv := &models.TeamInvitation{
-					TeamID: team, InviterID: f.inviter, InviteeEmail: "leaver@example.com", Role: models.TeamMemberRoleMember,
-					Token: uuid.NewString(), Status: models.InvitationStatusPending,
-					ExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now,
-				}
-				require.NoError(t, repo.Create(ctx, inv))
-				return func() error {
-					return repo.Accept(ctx, inv.ID, &models.TeamMember{
-						TeamID: team, UserID: f.member, Role: models.TeamMemberRoleMember, CreatedAt: now, UpdatedAt: now,
-					})
-				}
-			},
-			want: repositories.ErrTeamInvitationNotPending,
 		},
 		"accepting an organization invitation": {
 			meanwhile: func(t *testing.T, f *removalFixture) func() error {

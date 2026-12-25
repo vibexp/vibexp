@@ -140,7 +140,6 @@ var settingsAliases = map[string]string{
 	// is settings-only by design; see settingsAliasExclusions.
 	"/api/v1/{team_id}/settings/embedding-providers":                "/api/v1/{team_id}/embedding-providers",
 	"/api/v1/{team_id}/settings/embedding-providers/coverage":       "/api/v1/{team_id}/embedding-providers/coverage",
-	"/api/v1/{team_id}/settings/embedding-providers/validate":       "/api/v1/{team_id}/embedding-providers/validate",
 	"/api/v1/{team_id}/settings/embedding-providers/{id}":           "/api/v1/{team_id}/embedding-providers/{id}",
 	"/api/v1/{team_id}/settings/embedding-providers/{id}/reprocess": "/api/v1/{team_id}/embedding-providers/{id}/reprocess",
 

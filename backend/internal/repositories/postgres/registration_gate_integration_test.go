@@ -35,7 +35,6 @@ func newInviteOnlyAuthService() *services.AuthService {
 	logger := slog.New(slog.DiscardHandler)
 	gate := services.NewRegistrationGate(services.RegistrationGateDeps{
 		Policy:                  inviteOnlyPolicy{},
-		Invitations:             NewTeamInvitationRepository(integrationDB),
 		OrganizationInvitations: NewOrganizationInvitationRepository(integrationDB),
 		RootAdmins:              services.NewInstanceAdminService([]string{gateTestRootAdmin}, nil, nil, logger),
 		Logger:                  logger,
@@ -52,21 +51,31 @@ func gateTeam(t *testing.T) (teamID, ownerID string) {
 	return insertTestTeam(t, ownerID), ownerID
 }
 
+// inviteToTeam stores an organization invitation that assigns the team.
+func inviteToTeam(t *testing.T, teamID, inviterID, email string, role models.TeamMemberRole) *models.OrganizationInvitation {
+	t.Helper()
+	ctx := context.Background()
+	org, err := NewOrganizationRepository(integrationDB).GetDefault(ctx)
+	require.NoError(t, err)
+	created, _, err := NewOrganizationInvitationRepository(integrationDB).CreateBatch(ctx, org.ID,
+		[]*models.OrganizationInvitation{{
+			InviterID: inviterID, InviteeEmail: email, Role: models.OrganizationRoleMember,
+			TeamAssignments: []models.OrganizationTeamAssignment{{TeamID: teamID, Role: role}},
+			Token:           uuid.NewString(), ExpiresAt: time.Now().Add(time.Hour),
+		}})
+	require.NoError(t, err)
+	require.Len(t, created, 1)
+	return created[0]
+}
+
 // invite stores an invitation the way the service does (through the
 // repository), then forces its status and expiry.
 func invite(t *testing.T, teamID, inviterID, email string, status models.InvitationStatus, expiresIn time.Duration) {
 	t.Helper()
-	ctx := context.Background()
-	now := time.Now()
-	inv := &models.TeamInvitation{
-		TeamID: teamID, InviterID: inviterID, InviteeEmail: email, Role: models.TeamMemberRoleMember,
-		Token: uuid.New().String(), Status: models.InvitationStatusPending,
-		ExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now,
-	}
-	require.NoError(t, NewTeamInvitationRepository(integrationDB).Create(ctx, inv))
-	_, err := integrationDB.ExecContext(ctx,
-		"UPDATE team_invitations SET status = $1, expires_at = $2 WHERE id = $3",
-		status, now.Add(expiresIn), inv.ID)
+	inv := inviteToTeam(t, teamID, inviterID, email, models.TeamMemberRoleMember)
+	_, err := integrationDB.ExecContext(context.Background(),
+		"UPDATE organization_invitations SET status = $1, expires_at = $2 WHERE id = $3",
+		status, time.Now().Add(expiresIn), inv.ID)
 	require.NoError(t, err)
 }
 
@@ -121,7 +130,7 @@ func TestIntegrationRegistrationGate_InviteOnly(t *testing.T) {
 		assert.Equal(t, "invited.person@example.com", user.Email)
 		assert.Equal(t, before+1, userCount(t))
 		assert.Equal(t, 1, countRows(t, integrationDB.DB,
-			"SELECT count(*) FROM team_invitations WHERE invitee_email = 'invited.person@example.com' AND status = $1",
+			"SELECT count(*) FROM organization_invitations WHERE invitee_email = 'invited.person@example.com' AND status = $1",
 			models.InvitationStatusPending), "the invitation is not consumed by registering")
 	})
 
@@ -151,7 +160,7 @@ func TestIntegrationRegistrationGate_InviteOnly(t *testing.T) {
 		// Linked while invited; from now on resolved by identity.
 		first, err := svc.ProvisionFromClaims(ctx, "second-sso", claims)
 		require.NoError(t, err)
-		_, err = integrationDB.ExecContext(ctx, "DELETE FROM team_invitations")
+		_, err = integrationDB.ExecContext(ctx, "DELETE FROM organization_invitations")
 		require.NoError(t, err)
 
 		again, err := svc.ProvisionFromClaims(ctx, "second-sso", claims)
@@ -159,35 +168,4 @@ func TestIntegrationRegistrationGate_InviteOnly(t *testing.T) {
 		require.NoError(t, err, "no invitation is needed once the account exists")
 		assert.Equal(t, first.ID, again.ID)
 	})
-}
-
-// Invitation addresses are stored normalized and found whatever casing is asked
-// for (#1434).
-func TestIntegrationTeamInvitation_InviteeEmailIsNormalized(t *testing.T) {
-	resetSearchTables(t)
-	ctx := context.Background()
-	repo := NewTeamInvitationRepository(integrationDB)
-	teamID, ownerID := gateTeam(t)
-	now := time.Now()
-	inv := &models.TeamInvitation{
-		TeamID: teamID, InviterID: ownerID, InviteeEmail: "  Bob@Example.COM ", Role: models.TeamMemberRoleMember,
-		Token: uuid.New().String(), Status: models.InvitationStatusPending,
-		ExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now,
-	}
-
-	require.NoError(t, repo.Create(ctx, inv))
-
-	assert.Equal(t, "bob@example.com", inv.InviteeEmail, "the model carries what was stored")
-	for _, spelling := range []string{"bob@example.com", "BOB@EXAMPLE.COM", " Bob@Example.com "} {
-		got, err := repo.GetPendingByEmail(ctx, spelling)
-		require.NoError(t, err, spelling)
-		require.Len(t, got, 1, spelling)
-		assert.Equal(t, "bob@example.com", got[0].InviteeEmail)
-	}
-
-	_, err := integrationDB.ExecContext(ctx,
-		`INSERT INTO team_invitations (team_id, inviter_id, invitee_email, role, token, status, expires_at)
-		 VALUES ($1, $2, 'Raw@Example.com', 'member', $3, 'pending', now() + interval '1 day')`,
-		teamID, ownerID, uuid.New().String())
-	requirePQCode(t, err, pqCheckViolation)
 }

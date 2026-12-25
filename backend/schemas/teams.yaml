@@ -62,7 +62,6 @@ Team:
         * `team.transfer` — transfer ownership to another member (owner only).
         * `team.settings.update` — change team-level configuration, such as search ranking.
         * `member.add` — add members of the organization to the team.
-        * `member.invite` — invite new members by email (deprecated in favor of `member.add`).
         * `member.remove` — remove members from the team.
         * `member.role.update` — change a member's role.
         * `project.create` — create a project in the team.
@@ -82,7 +81,6 @@ Team:
           - team.transfer
           - team.settings.update
           - member.add
-          - member.invite
           - member.remove
           - member.role.update
           - project.create
@@ -333,30 +331,9 @@ TeamMembersListResponse:
     - page
     - page_size
 
-SendInvitationsRequest:
-  type: object
-  description: Request body for sending team invitations (1–50 email addresses per request)
-  properties:
-    emails:
-      type: array
-      minItems: 1
-      maxItems: 50
-      items:
-        type: string
-        format: email
-      example: ["invitee1@example.com", "invitee2@example.com"]
-    role:
-      type: string
-      enum: [member, admin]
-      description: Role granted to invitees when they accept
-      example: "member"
-  required:
-    - emails
-    - role
-
 AcceptInvitationResponse:
   type: object
-  description: Response after successfully accepting a team or organization invitation
+  description: Response after successfully accepting an invitation
   properties:
     team_id:
       type: string
@@ -442,42 +419,6 @@ TeamDeleteConflictError:
     - code
     - request_id
     - timestamp
-
-# RFC 9457 problem-details payload for invitation 409s (code DUPLICATE_MEMBERS).
-# Spelled out in full rather than composed from common.yaml's ErrorResponse: it
-# extends the standard error shape with the top-level duplicate_emails array the
-# handler emits (internal/errors/builder.go BuildDuplicateMembersError).
-# (Schema files MAY cross-reference common.yaml -- the resource status subsets
-# do, see #912 -- so the old "self-contained" note here no longer applies.)
-InvitationDuplicateMembersError:
-  type: object
-  properties:
-    type:
-      type: string
-      example: "about:blank"
-    title:
-      type: string
-      example: "Conflict"
-    status:
-      type: integer
-      example: 409
-    detail:
-      type: string
-      example: "Some invitees are already members of this team"
-    code:
-      type: string
-      example: "DUPLICATE_MEMBERS"
-    duplicate_emails:
-      type: array
-      items:
-        type: string
-        format: email
-      description: The submitted emails that already belong to team members
-      example: ["dev@example.com"]
-  required:
-    - title
-    - status
-    - code
 
 # Response model for team-wide resource statistics (team analytics page).
 TeamStatsResponse:

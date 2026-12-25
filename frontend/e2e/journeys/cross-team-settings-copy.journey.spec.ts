@@ -5,8 +5,7 @@ import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
 /**
  * Cross-team settings copy, end to end (issue #838, the ship gate for epic
  * #827). One owner, two teams, custom artifact types only: providers belong to
- * the organization now (#1755, #1762), and the deprecated provider copy is
- * covered by the backend tests.
+ * the organization now (#1755, #1762).
  *
  *   custom artifact types in team A
  *     -> copied into team B through the settings-page dialog (#833)

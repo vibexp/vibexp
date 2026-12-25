@@ -309,10 +309,6 @@ components:
       $ref: "./schemas/embedding-providers.yaml#/EmbeddingProviderArrayResponse"
     EmbeddingProviderResponse:
       $ref: "./schemas/embedding-providers.yaml#/EmbeddingProviderResponse"
-    CreateEmbeddingProviderRequest:
-      $ref: "./schemas/embedding-providers.yaml#/CreateEmbeddingProviderRequest"
-    UpdateEmbeddingProviderRequest:
-      $ref: "./schemas/embedding-providers.yaml#/UpdateEmbeddingProviderRequest"
     ValidateEmbeddingProviderRequest:
       $ref: "./schemas/embedding-providers.yaml#/ValidateEmbeddingProviderRequest"
     ValidateEmbeddingProviderResponse:
@@ -325,12 +321,6 @@ components:
       $ref: "./schemas/embedding-providers.yaml#/EmbeddingCoverageResponse"
     ClearEmbeddingsResponse:
       $ref: "./schemas/embedding-providers.yaml#/ClearEmbeddingsResponse"
-    CopyEmbeddingProviderRequest:
-      $ref: "./schemas/embedding-providers.yaml#/CopyEmbeddingProviderRequest"
-    EmbeddingProviderCopyActivation:
-      $ref: "./schemas/embedding-providers.yaml#/EmbeddingProviderCopyActivation"
-    CopyEmbeddingProviderResponse:
-      $ref: "./schemas/embedding-providers.yaml#/CopyEmbeddingProviderResponse"
 
     # Import model provider schemas
     ModelProvider:
@@ -345,8 +335,6 @@ components:
       $ref: "./schemas/model-providers.yaml#/ModelProviderListResponse"
     ModelProviderResponseList:
       $ref: "./schemas/model-providers.yaml#/ModelProviderResponseList"
-    CopyModelProviderRequest:
-      $ref: "./schemas/model-providers.yaml#/CopyModelProviderRequest"
     ValidateModelProviderRequest:
       $ref: "./schemas/model-providers.yaml#/ValidateModelProviderRequest"
     ValidateModelProviderResponse:
@@ -656,7 +644,7 @@ components:
 
     InviterInfo:
       type: object
-      description: Information about the user who sent a team invitation
+      description: Information about the user who sent an invitation
       properties:
         id:
           type: string
@@ -672,9 +660,8 @@ components:
     InvitationResponse:
       type: object
       description: |
-        An invitation to a team or to an organization, enriched with names and inviter
-        details. `organization_id` is set only for an organization invitation; its
-        `role` is then the role in the organization.
+        An invitation to an organization, enriched with names and inviter details.
+        `role` is the role in the organization.
       properties:
         id:
           type: string
@@ -685,11 +672,11 @@ components:
           example: "abc123def456..."
         team_id:
           type: string
-          description: The team. For an organization invitation, the first assigned team, or empty when it assigns none.
+          description: The first assigned team, or empty when the invitation assigns none.
           example: "team_123"
         team_name:
           type: string
-          description: Name of that team. For an organization invitation without teams, the organization's name.
+          description: Name of that team, or the organization's name when the invitation assigns none.
           example: "Acme Corp"
         invitee_email:
           type: string
@@ -716,20 +703,20 @@ components:
         organization_id:
           type: string
           format: uuid
-          description: The organization joined. Only set for an organization invitation.
+          description: The organization joined.
         organization_name:
           type: string
-          description: Name of the organization. Only set for an organization invitation.
+          description: Name of the organization.
           example: "Acme"
         teams:
           type: array
-          description: The teams an organization invitation assigns, in order. Omitted when there are none.
+          description: The teams the invitation assigns, in order. Omitted when there are none.
           items:
             $ref: '#/components/schemas/InvitationTeam'
 
     InvitationTeam:
       type: object
-      description: A team an organization invitation assigns.
+      description: A team the invitation assigns.
       properties:
         id:
           type: string
@@ -740,12 +727,6 @@ components:
       required:
         - id
         - name
-
-    InvitationResponseList:
-      type: array
-      description: Bare list of team invitations returned by the list endpoint.
-      items:
-        $ref: '#/components/schemas/InvitationResponse'
 
     InvitationDetailsResponse:
       type: object
@@ -883,14 +864,10 @@ components:
       $ref: "./schemas/teams.yaml#/TransferTeamOwnershipResponse"
     TeamMembersListResponse:
       $ref: "./schemas/teams.yaml#/TeamMembersListResponse"
-    SendInvitationsRequest:
-      $ref: "./schemas/teams.yaml#/SendInvitationsRequest"
     AcceptInvitationResponse:
       $ref: "./schemas/teams.yaml#/AcceptInvitationResponse"
     TeamDeleteConflictError:
       $ref: "./schemas/teams.yaml#/TeamDeleteConflictError"
-    InvitationDuplicateMembersError:
-      $ref: "./schemas/teams.yaml#/InvitationDuplicateMembersError"
     TeamStatsResponse:
       $ref: "./schemas/teams.yaml#/TeamStatsResponse"
     TeamResourceCreationMetricsResponse:
@@ -1782,10 +1759,6 @@ paths:
     $ref: "./paths/teams.yaml#/api-v1-teams-id-members-userId-role"
   /api/v1/teams/{id}/transfer-ownership:
     $ref: "./paths/teams.yaml#/api-v1-teams-id-transfer-ownership"
-  /api/v1/teams/{id}/invitations:
-    $ref: "./paths/teams.yaml#/api-v1-teams-id-invitations"
-  /api/v1/teams/{id}/invitations/{invitationId}:
-    $ref: "./paths/teams.yaml#/api-v1-teams-id-invitations-invitationId"
   /api/v1/teams/{id}/stats:
     $ref: "./paths/teams.yaml#/api-v1-teams-id-stats"
   /api/v1/teams/{id}/resource-creation-metrics:
@@ -1966,8 +1939,6 @@ paths:
     $ref: "./paths/embedding-providers.yaml#/api-v1-embedding-providers-id"
   /api/v1/{team_id}/embedding-providers/{id}/reprocess:
     $ref: "./paths/embedding-providers.yaml#/api-v1-embedding-providers-id-reprocess"
-  /api/v1/{team_id}/embedding-providers/validate:
-    $ref: "./paths/embedding-providers.yaml#/api-v1-embedding-providers-validate"
   /api/v1/{team_id}/metadata/keys:
     $ref: "./paths/metadata.yaml#/api-v1-team_id-metadata-keys"
   /api/v1/{team_id}/metadata/values:
@@ -2006,12 +1977,8 @@ paths:
     $ref: "./paths/embedding-providers.yaml#/api-v1-settings-embedding-providers-id"
   /api/v1/{team_id}/settings/embedding-providers/{id}/reprocess:
     $ref: "./paths/embedding-providers.yaml#/api-v1-settings-embedding-providers-id-reprocess"
-  /api/v1/{team_id}/settings/embedding-providers/validate:
-    $ref: "./paths/embedding-providers.yaml#/api-v1-settings-embedding-providers-validate"
   /api/v1/{team_id}/settings/embedding-providers/embeddings:
     $ref: "./paths/embedding-providers.yaml#/api-v1-settings-embedding-providers-embeddings"
-  /api/v1/{team_id}/settings/embedding-providers/copy:
-    $ref: "./paths/embedding-providers.yaml#/api-v1-settings-embedding-providers-copy"
   /api/v1/{team_id}/integrations/github/app:
     $ref: "./paths/github-app-config.yaml#/api-v1-github-app"
   /api/v1/{team_id}/integrations/github/app/validate:
@@ -2048,8 +2015,6 @@ paths:
     $ref: "./paths/model-providers.yaml#/api-v1-settings-model-providers-validate"
   /api/v1/{team_id}/settings/model-providers/models:
     $ref: "./paths/model-providers.yaml#/api-v1-settings-model-providers-models"
-  /api/v1/{team_id}/settings/model-providers/copy:
-    $ref: "./paths/model-providers.yaml#/api-v1-settings-model-providers-copy"
   /api/v1/{team_id}/projects:
     $ref: "./paths/projects.yaml#/api-v1-team_id-projects"
   /api/v1/{team_id}/projects/{slug}:
@@ -2159,7 +2124,7 @@ tags:
   - name: Password Authentication
     description: Email and password sign-in and the public account operations around it. Available only while an instance admin has switched password login on. REST-only, no MCP.
   - name: Invitation Registration
-    description: What the holder of a team invitation link can do without an account — preview the invitation and create an account with a password through it. Public, REST-only, no MCP.
+    description: What the holder of an invitation link can do without an account — preview the invitation and create an account with a password through it. Public, REST-only, no MCP.
   - name: Account
     description: The signed-in user's own account — display name, password and connected sign-in methods. REST-only, no MCP.
   - name: Setup
@@ -2169,4 +2134,4 @@ tags:
   - name: User
     description: User account, onboarding, and device registration endpoints
   - name: Team Invitations
-    description: Endpoints for inspecting and acting on team invitations from invitation email links
+    description: Endpoints for inspecting and acting on organization invitations from invitation email links

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
@@ -32,10 +31,6 @@ type EmbeddingProviderService struct {
 	enc  EncryptionServiceInterface
 	// guard bounds the runtime embedding traffic of a stored provider (#464).
 	guard *ssrfGuard
-	// authz and organizations answer a refused team write: the caller's own
-	// permission first, then the organization that manages the provider.
-	authz         AuthorizationServiceInterface
-	organizations TeamOverrideChecker
 }
 
 // Ensure EmbeddingProviderService implements EmbeddingProviderServiceInterface
@@ -45,48 +40,8 @@ func NewEmbeddingProviderService(
 	repo repositories.EmbeddingProviderRepository,
 	enc EncryptionServiceInterface,
 	cfg *config.Config,
-	authz AuthorizationServiceInterface,
-	organizations TeamOverrideChecker,
 ) *EmbeddingProviderService {
-	return &EmbeddingProviderService{
-		repo: repo, enc: enc, guard: ssrfGuardForConfig(cfg), authz: authz, organizations: organizations,
-	}
-}
-
-// ErrEmbeddingProviderOrganizationOnly is wrapped by the error every team
-// embedding provider write gets.
-var ErrEmbeddingProviderOrganizationOnly = errors.New("embedding providers are managed by the organization")
-
-// EmbeddingProviderOrganizationOnlyError is that error. It names the
-// organization, so the API can say where the provider is set.
-type EmbeddingProviderOrganizationOnlyError struct {
-	OrganizationID string
-}
-
-// Error implements error.
-func (e *EmbeddingProviderOrganizationOnlyError) Error() string {
-	return fmt.Sprintf("the embedding provider is managed by organization %s", e.OrganizationID)
-}
-
-// Unwrap makes errors.Is(err, ErrEmbeddingProviderOrganizationOnly) hold.
-func (e *EmbeddingProviderOrganizationOnlyError) Unwrap() error {
-	return ErrEmbeddingProviderOrganizationOnly
-}
-
-// RefuseTeamWrite implements EmbeddingProviderServiceInterface. A nil authz or
-// organizations is a wiring bug; it still refuses.
-func (eps *EmbeddingProviderService) RefuseTeamWrite(ctx context.Context, userID, teamID string) error {
-	if eps.authz == nil || eps.organizations == nil {
-		return fmt.Errorf("%w: authorization service is not configured", ErrPermissionDenied)
-	}
-	if err := eps.authz.Can(ctx, userID, teamID, authz.TeamUpdate); err != nil {
-		return err
-	}
-	scope, err := eps.organizations.ForTeam(ctx, teamID)
-	if err != nil {
-		return fmt.Errorf("resolve the team's organization: %w", err)
-	}
-	return &EmbeddingProviderOrganizationOnlyError{OrganizationID: scope.OrganizationID}
+	return &EmbeddingProviderService{repo: repo, enc: enc, guard: ssrfGuardForConfig(cfg)}
 }
 
 func (eps *EmbeddingProviderService) decrypt(ciphertext string) (string, error) {

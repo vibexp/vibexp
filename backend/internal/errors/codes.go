@@ -165,9 +165,6 @@ const (
 	// the team's organization does not let teams override that setting group
 	// (#1753).
 	CodeTeamOverrideNotAllowed = "TEAM_OVERRIDE_NOT_ALLOWED"
-	// CodeEmbeddingProviderOrganizationOnly signals a refused team embedding
-	// provider write: the organization owns the provider (#1755).
-	CodeEmbeddingProviderOrganizationOnly = "EMBEDDING_PROVIDER_ORGANIZATION_ONLY"
 
 	// Model provider errors
 	CodeModelProviderNotFound          = "MODEL_PROVIDER_NOT_FOUND"
@@ -280,8 +277,6 @@ var errorTitles = map[string]string{
 	CodeLastOrganizationOwner:        "Last Organization Owner",
 	CodeInvitationNotPending:         "Invitation Not Pending",
 	CodeTeamOverrideNotAllowed:       "Team Override Not Allowed",
-
-	CodeEmbeddingProviderOrganizationOnly: "Embedding Provider Managed By The Organization",
 
 	// Resource lock errors (#1288)
 	CodeResourceLocked:    "Resource Locked",

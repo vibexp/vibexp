@@ -3,7 +3,6 @@ import { Calendar, Mail, Shield, Trash2, User } from 'lucide-react'
 import { useState } from 'react'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { CopyButton } from '@/components/CopyButton'
 import { DataTable } from '@/components/DataTable'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -17,22 +16,13 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import type { ChangeableTeamRole, TeamMember } from '@/services/teamService'
-import { invitationAcceptUrl } from '@/utils/invitationDisplay'
-
-import type { RosterMember } from './teamMemberMerge'
 
 interface TeamMembersListProps {
-  members: RosterMember[] | undefined
+  members: TeamMember[] | undefined
   /** Grants the member↔admin role dropdown (`member.role.update`). */
   canManageRoles?: boolean
   /** Grants the remove action (`member.remove`). */
   canRemoveMember?: boolean
-  /**
-   * Grants the per-row "Copy invite link" action on pending invitations
-   * (`member.invite` — the same permission that lets the server return the
-   * token). Convenience only: the token is server-gated regardless.
-   */
-  canCopyInviteLink?: boolean
   /**
    * Panel title, rendered on the table's toolbar row beside the Columns menu
    * so the roster reads as one titled panel (#666). Omit for a bare table.
@@ -106,19 +96,15 @@ function RoleSelect({
 }
 
 function buildColumns({
-  managesMembers,
   canManageRoles,
-  canCopyInviteLink,
   onRemoveClick,
   onChangeRole,
 }: {
-  managesMembers: boolean
   canManageRoles: boolean
-  canCopyInviteLink: boolean
   onRemoveClick?: (userId: string) => void
   onChangeRole?: (userId: string, role: ChangeableTeamRole) => void
-}): ColumnDef<RosterMember>[] {
-  const columns: ColumnDef<RosterMember>[] = [
+}): ColumnDef<TeamMember>[] {
+  const columns: ColumnDef<TeamMember>[] = [
     {
       accessorKey: 'name',
       header: 'Member',
@@ -150,13 +136,9 @@ function buildColumns({
       header: 'Role',
       cell: ({ row }) => {
         const member = row.original
-        // The owner's role is immutable here (transfer ownership instead), and
-        // a pending invitee has no membership to update yet — both stay badges.
+        // The owner's role is immutable here: ownership moves by transfer.
         const editable =
-          canManageRoles &&
-          onChangeRole &&
-          member.role !== 'owner' &&
-          member.invitation_status !== 'pending'
+          canManageRoles && onChangeRole && member.role !== 'owner'
 
         if (editable) {
           return <RoleSelect member={member} onChangeRole={onChangeRole} />
@@ -174,64 +156,26 @@ function buildColumns({
     },
   ]
 
-  if (managesMembers) {
-    columns.push({
-      accessorKey: 'invitation_status',
-      header: 'Status',
-      cell: ({ row }) => {
-        const status = row.original.invitation_status
-        const accepted = !status || status === 'accepted'
-        return (
-          <Badge variant={accepted ? 'secondary' : 'outline'}>
-            {accepted ? 'Accepted' : 'Pending'}
-          </Badge>
-        )
-      },
-    })
-  }
-
   columns.push({
     accessorKey: 'joined_at',
     header: 'Joined',
     cell: ({ row }) => {
-      const isPending = row.original.invitation_status === 'pending'
-      const date = formatDate(row.original.joined_at)
       return (
         <div className="text-muted-foreground flex items-center gap-2 text-sm">
           <Calendar className="size-4" />
-          <span>{isPending ? `Invited ${date}` : date}</span>
+          <span>{formatDate(row.original.joined_at)}</span>
         </div>
       )
     },
   })
 
-  if (onRemoveClick || canCopyInviteLink) {
+  if (onRemoveClick) {
     columns.push({
       id: 'actions',
       enableHiding: false,
       cell: ({ row }) => {
         const member = row.original
 
-        // Pending invitation rows have a synthetic user_id and no backend
-        // membership to remove — so instead of the Remove action (which would
-        // 404 against /teams/{id}/members/{userId}) they offer a copyable accept
-        // link, letting an admin hand the invite over when email never arrived.
-        if (member.invitation_status === 'pending') {
-          if (!canCopyInviteLink || !member.invitationToken) return null
-          return (
-            <div className="flex justify-end">
-              <CopyButton
-                value={invitationAcceptUrl(member.invitationToken)}
-                size="sm"
-                variant="outline"
-                label="Copy invite link"
-                testId={`copy-invite-link-${member.user_id}`}
-              />
-            </div>
-          )
-        }
-
-        if (!onRemoveClick) return null
         if (member.role === 'owner') return null
         return (
           <div className="flex justify-end">
@@ -259,15 +203,12 @@ export function TeamMembersList({
   members,
   canManageRoles = false,
   canRemoveMember = false,
-  canCopyInviteLink = false,
   title,
   onRemoveMember,
   onChangeRole,
 }: Readonly<TeamMembersListProps>) {
   const [isRemoveDialogOpen, setIsRemoveDialogOpen] = useState(false)
-  const [selectedMember, setSelectedMember] = useState<RosterMember | null>(
-    null
-  )
+  const [selectedMember, setSelectedMember] = useState<TeamMember | null>(null)
   const [isRemoving, setIsRemoving] = useState(false)
 
   const handleRemoveClick = (userId: string) => {
@@ -299,15 +240,8 @@ export function TeamMembersList({
     void onChangeRole?.(userId, role)
   }
 
-  // Invitation status is member-management detail: show it to whoever manages
-  // members. Previously owner-only, which left admins unable to see who had
-  // actually accepted despite being able to invite and remove.
-  const managesMembers = canManageRoles || canRemoveMember
-
   const columns = buildColumns({
-    managesMembers,
     canManageRoles,
-    canCopyInviteLink,
     onRemoveClick:
       canRemoveMember && onRemoveMember ? handleRemoveClick : undefined,
     onChangeRole: canManageRoles && onChangeRole ? handleChangeRole : undefined,

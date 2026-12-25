@@ -5,7 +5,7 @@
 # independently of the other spec-first domains.
 #
 # DEPARTURE FROM THE include-tags CONVENTION: this domain is mounted twice
-# (bare + `settings/`), and the package must contain the six CRUD/validate
+# (bare + `settings/`), and the package must contain the two read
 # operations from BOTH mounts and nothing else. No tag expresses that set.
 # `include-tags: [Embedding Providers]` would also pull in coverage, reprocess
 # and clear-embeddings, which are deliberately left on their chi handlers (they
@@ -28,18 +28,7 @@ generate:
   models: true
 output-options:
   include-operation-ids:
-    - createEmbeddingProvider
     - listEmbeddingProviders
     - getEmbeddingProvider
-    - updateEmbeddingProvider
-    - deleteEmbeddingProvider
-    - validateEmbeddingProvider
-    - createEmbeddingProviderSettings
     - listEmbeddingProvidersSettings
     - getEmbeddingProviderSettings
-    - updateEmbeddingProviderSettings
-    - deleteEmbeddingProviderSettings
-    - validateEmbeddingProviderSettings
-    # The cross-team copy (#831, epic #827) is a settings-only operation with no
-    # bare-mount twin, so it appears once.
-    - copyEmbeddingProviderFromTeam

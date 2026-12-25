@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -242,3 +244,36 @@ func toGenOrganizationInvitation(inv *models.OrganizationInvitation) (organizati
 		ExpiresAt: inv.ExpiresAt, CreatedAt: inv.CreatedAt,
 	}, nil
 }
+
+// parseTeamMemberRole converts string role to TeamMemberRole type
+func parseTeamMemberRole(roleStr string) (models.TeamMemberRole, error) {
+	switch role := models.TeamMemberRole(roleStr); role {
+	case models.TeamMemberRoleMember, models.TeamMemberRoleAdmin:
+		return role, nil
+	default:
+		return "", fmt.Errorf("invalid role: %s", roleStr)
+	}
+}
+
+// inviteesNotAllowedAPIError is the validation error for invited addresses the
+// access allowlist does not admit: one field-level entry per address, so the
+// form can say which ones to remove. Nothing was created.
+func inviteesNotAllowedAPIError(emails []string) *apierrors.APIError {
+	fields := make([]apierrors.ValidationError, 0, len(emails))
+	for _, email := range emails {
+		fields = append(fields, apierrors.ValidationError{
+			Field:   invitationFieldEmails,
+			Message: email + " is not permitted by this instance's access allowlist",
+			Code:    codeEmailNotAllowed,
+		})
+	}
+	detail := "No invitations were sent. Not permitted by the access allowlist: " + strings.Join(emails, ", ")
+	return apierrors.NewValidationError(detail, fields)
+}
+
+// invitationFieldEmails is the request field that lists the invited addresses.
+const invitationFieldEmails = "emails"
+
+// codeEmailNotAllowed is the field-level code of an address the access
+// allowlist does not admit, on invitations and on admin user creation.
+const codeEmailNotAllowed = "email_not_allowed"

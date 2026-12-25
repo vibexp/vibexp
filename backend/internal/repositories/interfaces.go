@@ -165,23 +165,15 @@ var (
 	// item does not exist in the specified team. Callers detect it with errors.Is.
 	ErrFeedItemNotFound = errors.New("feed item not found")
 
-	// ErrTeamInvitationNotFound is returned by TeamInvitationRepository.GetByToken
-	// (and future similar lookups) when no row matches the requested token/id.
-	// Callers detect it with errors.Is and map to 404 / a typed service error.
-	ErrTeamInvitationNotFound = errors.New("team invitation not found")
-	// ErrTeamInvitationNotPending is returned by TeamInvitationRepository.Accept
-	// when the invitation is no longer pending or has expired (including when
-	// another request accepted it first). Nothing is written.
-	ErrTeamInvitationNotPending = errors.New("team invitation is not pending")
 	// ErrOrganizationInvitationNotFound is returned when the organization has no
 	// invitation with the id.
 	ErrOrganizationInvitationNotFound = errors.New("organization invitation not found")
 	// ErrOrganizationInvitationNotPending is returned when the invitation was
 	// already accepted, rejected or revoked.
 	ErrOrganizationInvitationNotPending = errors.New("organization invitation is not pending")
-	// ErrTeamMemberExists is returned by TeamInvitationRepository.Accept and
-	// TeamMemberRepository.CreateAll when a user is already a member of the team.
-	// Nothing is written: an invitation stays pending.
+	// ErrTeamMemberExists is returned by TeamMemberRepository.CreateAll
+	// when a user is already a member of the team.
+	// Nothing is written.
 	ErrTeamMemberExists = errors.New("user is already a member of the team")
 
 	// ErrActivityNotFound is returned by ActivityRepository lookups/deletes when no
@@ -1010,17 +1002,6 @@ type OrganizationInvitationRepository interface {
 	CreateBatch(
 		ctx context.Context, organizationID string, invitations []*models.OrganizationInvitation,
 	) (created, replaced []*models.OrganizationInvitation, err error)
-	// CreateForTeam stores invitations that assign teamID, in one transaction,
-	// and returns those it created. An address that already has a pending,
-	// unexpired invitation assigning that team is left out; one invited to the
-	// organization in some other way is not. It backs the deprecated team
-	// invitation endpoints (#1742). Returns ErrOrganizationNotFound.
-	CreateForTeam(
-		ctx context.Context, organizationID, teamID string, invitations []*models.OrganizationInvitation,
-	) ([]*models.OrganizationInvitation, error)
-	// ListPendingForTeam returns the pending invitations that assign teamID,
-	// newest first, expired ones included. Never nil on success.
-	ListPendingForTeam(ctx context.Context, organizationID, teamID string) ([]models.OrganizationInvitation, error)
 	// ListPending returns a page of the pending invitations, newest first,
 	// expired ones included, and how many there are. Never nil on success.
 	ListPending(
@@ -1150,27 +1131,6 @@ type TeamMemberRepository interface {
 	GetByUserID(ctx context.Context, userID string) ([]models.TeamMember, error)
 	UpdateRole(ctx context.Context, teamID, userID string, role models.TeamMemberRole) error
 	Delete(ctx context.Context, teamID, userID string) error
-}
-
-// TeamInvitationRepository defines the interface for team invitation data access operations
-type TeamInvitationRepository interface {
-	Create(ctx context.Context, invitation *models.TeamInvitation) error
-	GetByID(ctx context.Context, invitationID string) (*models.TeamInvitation, error)
-	GetByToken(ctx context.Context, token string) (*models.TeamInvitation, error)
-	GetByTeamID(ctx context.Context, teamID string) ([]models.TeamInvitation, error)
-	GetPendingByEmail(ctx context.Context, email string) ([]models.TeamInvitation, error)
-	UpdateStatus(ctx context.Context, invitationID string, status models.InvitationStatus) error
-	// Accept marks the invitation accepted and creates member in ONE
-	// transaction (#1435), so a failure never leaves a member whose invitation
-	// is still pending, or an accepted invitation with no member. The
-	// invitation is flipped only while it is pending and unexpired, which also
-	// decides between two simultaneous accepts: the loser gets
-	// ErrTeamInvitationNotPending. A user who is already a member gets
-	// ErrTeamMemberExists. A user who is not yet in the team's organization
-	// becomes a member of it in the same transaction. member's ID, organization
-	// and timestamps are filled on success.
-	Accept(ctx context.Context, invitationID string, member *models.TeamMember) error
-	Delete(ctx context.Context, invitationID string) error
 }
 
 // APIKeyRepository defines the interface for API key data access operations
@@ -1421,16 +1381,6 @@ type ModelProviderRepository interface {
 	GetDefault(ctx context.Context, teamID string) (*models.ModelProvider, error)
 	UnsetAllDefaults(ctx context.Context, teamID string) error
 	Count(ctx context.Context, teamID string) (int, error)
-	// ListNames returns every provider name held by the team.
-	//
-	// Deliberately unpaginated, unlike List: its caller is the cross-team copy
-	// (#830), which resolves a name collision by picking the first free
-	// "<name> (copy N)" and therefore needs the WHOLE set. Going through List
-	// would mean either a magic large Limit or a Count-then-List pair, and
-	// List's contract is that a non-positive Limit emits LIMIT 0 — an empty
-	// page reads as "no collisions" and would silently hand back a name the
-	// destination already holds.
-	ListNames(ctx context.Context, teamID string) ([]string, error)
 
 	GetByIDForOrganization(ctx context.Context, organizationID, providerID string) (*models.ModelProvider, error)
 	// ListForOrganization returns every provider of the organization, the

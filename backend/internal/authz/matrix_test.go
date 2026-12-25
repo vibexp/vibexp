@@ -48,7 +48,6 @@ var matrixSpec = []struct {
 	{OwnershipTransfer, true, false, false, false},
 	{TeamSettingsUpdate, true, true, false, true},
 	{MemberAdd, true, true, false, true},
-	{MemberInvite, true, true, false, true},
 	{MemberRemove, true, true, false, true},
 	{MemberRoleUpdate, true, true, false, true},
 	{ProjectCreate, true, true, false, false},
@@ -112,7 +111,7 @@ func TestRolePermissions_MatchesMatrixAndIsOrdered(t *testing.T) {
 			role: models.TeamMemberRoleOwner,
 			want: []Permission{
 				TeamUpdate, TeamDelete, OwnershipTransfer, TeamSettingsUpdate,
-				MemberAdd, MemberInvite, MemberRemove, MemberRoleUpdate,
+				MemberAdd, MemberRemove, MemberRoleUpdate,
 				ProjectCreate, ProjectUpdate, ProjectDelete,
 				ResourceCreate, ResourceUpdateAny, ResourceDeleteOwn, ResourceDeleteAny,
 				ResourceUnlockAny, FeedItemDeleteAny,
@@ -122,7 +121,7 @@ func TestRolePermissions_MatchesMatrixAndIsOrdered(t *testing.T) {
 			role: models.TeamMemberRoleAdmin,
 			want: []Permission{
 				TeamUpdate, TeamSettingsUpdate,
-				MemberAdd, MemberInvite, MemberRemove, MemberRoleUpdate,
+				MemberAdd, MemberRemove, MemberRoleUpdate,
 				ProjectCreate, ProjectUpdate, ProjectDelete,
 				ResourceCreate, ResourceUpdateAny, ResourceDeleteOwn, ResourceDeleteAny,
 				ResourceUnlockAny, FeedItemDeleteAny,
@@ -138,7 +137,7 @@ func TestRolePermissions_MatchesMatrixAndIsOrdered(t *testing.T) {
 			role: RoleManager,
 			want: []Permission{
 				TeamUpdate, TeamDelete, TeamSettingsUpdate,
-				MemberAdd, MemberInvite, MemberRemove, MemberRoleUpdate,
+				MemberAdd, MemberRemove, MemberRoleUpdate,
 			},
 		},
 	}

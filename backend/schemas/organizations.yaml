@@ -443,7 +443,6 @@ OrganizationTeam:
           - team.transfer
           - team.settings.update
           - member.add
-          - member.invite
           - member.remove
           - member.role.update
           - project.create

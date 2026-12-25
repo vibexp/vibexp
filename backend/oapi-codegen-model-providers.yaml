@@ -3,11 +3,8 @@
 #
 # DEPARTURE FROM THE include-tags CONVENTION, for the same reason as
 # oapi-codegen-embedding-providers.yaml: the selector stays a list of operation
-# ids so a conversion can proceed a slice at a time. #830 seeded it with the
-# cross-team copy alone (a NEW endpoint has to ship strict-server-typed,
-# CLAUDE.md / epic #122) while the twelve CRUD/validate operations stayed on
-# hand-written chi handlers; #837 appended those twelve, so the set is now the
-# whole `Model Providers` tag.
+# ids so a conversion can proceed a slice at a time. #837 completed it, so the set is
+# the whole `Model Providers` tag.
 #
 # It is still spelled as ids rather than `include-tags: [Model Providers]`,
 # because the list is the explicit record of what this package serves: a new
@@ -28,7 +25,6 @@ generate:
   models: true
 output-options:
   include-operation-ids:
-    - copyModelProviderFromTeam
     # Bare mount: /api/v1/{team_id}/model-providers
     - createModelProvider
     - listModelProviders

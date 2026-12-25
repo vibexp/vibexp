@@ -15,7 +15,7 @@ import (
 )
 
 // organizationInvitationLifetime is how long an invitation can be accepted, from
-// when it was sent or last resent. The same as for team invitations.
+// when it was sent or last resent.
 const organizationInvitationLifetime = 7 * 24 * time.Hour
 
 // organizationInviteTriggerResend marks an organization.invite.sent event that

@@ -40,41 +40,7 @@ describe('mapInvitationError', () => {
   it('returns not-found for 404', () => {
     const view = mapInvitationError(buildApiError(404))
     expect(view.title).toBe('Invitation not found')
-    expect(view.description).toBe('Invitation not found.')
-  })
-
-  it('returns expired for 410', () => {
-    const view = mapInvitationError(buildApiError(410))
-    expect(view.title).toBe('Invitation expired')
-    expect(view.description).toBe('This invitation has expired.')
-  })
-
-  it('returns revoked for 409 + metadata.status=revoked', () => {
-    const view = mapInvitationError(
-      buildApiError(409, { metadata: { status: 'revoked' } })
-    )
-    expect(view.title).toBe('Invitation revoked')
-    expect(view.description).toBe('This invitation has been revoked.')
-  })
-
-  it('returns already-accepted for 409 + metadata.status=accepted', () => {
-    const view = mapInvitationError(
-      buildApiError(409, { metadata: { status: 'accepted' } })
-    )
-    expect(view.title).toBe('Invitation no longer available')
-    expect(view.description).toBe('This invitation has already been accepted.')
-  })
-
-  it('returns already-rejected for 409 + metadata.status=rejected', () => {
-    const view = mapInvitationError(
-      buildApiError(409, { metadata: { status: 'rejected' } })
-    )
-    expect(view.description).toBe('This invitation has already been rejected.')
-  })
-
-  it('returns generic "no longer valid" for 409 with no recognized metadata', () => {
-    const view = mapInvitationError(buildApiError(409))
-    expect(view.description).toBe('This invitation is no longer valid.')
+    expect(view.description).toContain('does not work any more')
   })
 
   it('returns generic load error for 5xx and unknown status', () => {
@@ -98,9 +64,9 @@ describe('mapInvitationError', () => {
     expect(view.description).toContain('actor@example.com')
   })
 
-  it('detects email mismatch on 409 by detail heuristic', () => {
+  it('detects email mismatch on 403 by detail heuristic', () => {
     const view = mapInvitationError(
-      buildApiError(409, {
+      buildApiError(403, {
         detail: 'Invitee email does not match authenticated user',
       })
     )

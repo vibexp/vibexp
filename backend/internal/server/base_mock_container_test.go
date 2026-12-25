@@ -685,10 +685,6 @@ func (b *BaseMockContainer) TeamService() services.TeamServiceInterface {
 	return nil
 }
 
-func (b *BaseMockContainer) TeamInvitationService() *services.TeamInvitationService {
-	return nil
-}
-
 func (b *BaseMockContainer) ProjectService() services.ProjectServiceInterface {
 	return nil
 }

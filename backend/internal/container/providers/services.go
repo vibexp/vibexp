@@ -71,13 +71,12 @@ func ProvideAuthService(deps AuthServiceDeps) services.AuthServiceInterface {
 // registration mode when a sign-in would create a new account (#1434).
 func ProvideRegistrationGate(
 	policy services.AuthPolicyResolver,
-	invitations repositories.TeamInvitationRepository,
 	organizationInvitations repositories.OrganizationInvitationRepository,
 	rootAdmins services.InstanceAdminResolver,
 	logger *slog.Logger,
 ) services.RegistrationGate {
 	return services.NewRegistrationGate(services.RegistrationGateDeps{
-		Policy: policy, Invitations: invitations, OrganizationInvitations: organizationInvitations,
+		Policy: policy, OrganizationInvitations: organizationInvitations,
 		RootAdmins: rootAdmins, Logger: logger,
 	})
 }
@@ -265,10 +264,8 @@ func ProvideEmbeddingProviderService(
 	repo repositories.EmbeddingProviderRepository,
 	enc services.EncryptionServiceInterface,
 	cfg *config.Config,
-	authzSvc services.AuthorizationServiceInterface,
-	organizations services.TeamOverridePolicyServiceInterface,
 ) services.EmbeddingProviderServiceInterface {
-	return services.NewEmbeddingProviderService(repo, enc, cfg, authzSvc, organizations)
+	return services.NewEmbeddingProviderService(repo, enc, cfg)
 }
 
 // ProvideOrganizationEmbeddingProviderService creates the service behind an
@@ -325,10 +322,9 @@ func ProvideModelProviderService(
 	cfg *config.Config,
 	authzSvc services.AuthorizationServiceInterface,
 	overrides services.TeamOverrideChecker,
-	audit services.TeamSettingsAuditServiceInterface,
 	recorder audit.Recorder,
 ) services.ModelProviderServiceInterface {
-	return services.NewModelProviderService(repo, enc, cfg, authzSvc, overrides, audit,
+	return services.NewModelProviderService(repo, enc, cfg, authzSvc, overrides,
 		services.WithModelProviderAuditRecorder(recorder))
 }
 
@@ -1283,18 +1279,17 @@ func ProvideAccountTokenService(deps AccountTokenServiceDeps) services.AccountTo
 // ProvideInvitationRegistrationService. Wire fills it via wire.Struct (see the
 // container ProviderSet).
 type InvitationRegistrationDeps struct {
-	Invitations repositories.TeamInvitationRepository
-	OrgInvites  repositories.OrganizationInvitationRepository
-	Orgs        repositories.OrganizationRepository
-	Teams       repositories.TeamRepository
-	Users       repositories.UserRepository
-	Passwords   services.PasswordAuthServiceInterface
-	Policy      services.AuthPolicyResolver
-	Allowlist   services.AccessAllowlistResolver
-	Admins      services.InstanceAdminResolver
-	Events      events.EventPublisher
-	Logger      *slog.Logger
-	Audit       audit.Recorder
+	OrgInvites repositories.OrganizationInvitationRepository
+	Orgs       repositories.OrganizationRepository
+	Teams      repositories.TeamRepository
+	Users      repositories.UserRepository
+	Passwords  services.PasswordAuthServiceInterface
+	Policy     services.AuthPolicyResolver
+	Allowlist  services.AccessAllowlistResolver
+	Admins     services.InstanceAdminResolver
+	Events     events.EventPublisher
+	Logger     *slog.Logger
+	Audit      audit.Recorder
 }
 
 // ProvideInvitationRegistrationService creates the public side of invitations
@@ -1306,7 +1301,7 @@ func ProvideInvitationRegistrationService(
 	deps InvitationRegistrationDeps,
 ) services.InvitationRegistrationServiceInterface {
 	return services.NewInvitationRegistrationService(services.InvitationRegistrationDeps{
-		Invitations: deps.Invitations, OrganizationInvitations: deps.OrgInvites, Organizations: deps.Orgs,
+		OrganizationInvitations: deps.OrgInvites, Organizations: deps.Orgs,
 		Teams:       deps.Teams,
 		Users:       deps.Users,
 		Passwords:   deps.Passwords,
@@ -1577,12 +1572,6 @@ func ProvideOrganizationInvitationService(
 	deps services.OrganizationInvitationServiceDeps,
 ) services.OrganizationInvitationServiceInterface {
 	return services.NewOrganizationInvitationService(deps)
-}
-
-// ProvideTeamInvitationService creates a new TeamInvitationService. Wire fills
-// the deps struct via wire.Struct (see the container ProviderSet).
-func ProvideTeamInvitationService(deps services.TeamInvitationServiceDeps) *services.TeamInvitationService {
-	return services.NewTeamInvitationService(deps)
 }
 
 // ProvideProjectService creates a new ProjectService

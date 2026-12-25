@@ -309,54 +309,6 @@ func (es *EmailService) SendNotificationEmail(ctx context.Context, teamID, to, s
 	return es.sendEmail(ctx, teamID, to, subject, htmlBody, "")
 }
 
-// SendTeamInvitation sends a team invitation email from the inviting team, so the
-// recipient sees the team they are being invited to rather than the operator.
-func (es *EmailService) SendTeamInvitation(
-	ctx context.Context, teamID string, invitation *models.TeamInvitation, teamName, inviterName string,
-) error {
-	// Build accept URL
-	acceptURL := fmt.Sprintf("%s/invitations/accept/%s", es.cfg.Frontend.BaseURL, invitation.Token)
-
-	// Prepare template data
-	data := struct {
-		emailLayoutData
-		TeamName    string
-		InviterName string
-		Role        string
-		AcceptURL   string
-		ExpiryDate  string
-	}{
-		emailLayoutData: es.layoutData(ctx),
-		TeamName:        teamName,
-		InviterName:     inviterName,
-		Role:            string(invitation.Role),
-		AcceptURL:       acceptURL,
-		ExpiryDate:      invitation.ExpiresAt.Format("January 2, 2006"),
-	}
-	subject := fmt.Sprintf("You have been invited to join %s on %s", teamName, data.Brand.DisplayName)
-
-	// Render HTML template
-	htmlBody, err := es.renderTemplateFromFS(
-		emailBaseTemplate,
-		"templates/email/team-invitation.html",
-		data,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to render HTML template: %w", err)
-	}
-
-	// Render text template
-	textBody, err := es.renderTextTemplateFromFS(
-		"templates/email/team-invitation.txt",
-		data,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to render text template: %w", err)
-	}
-
-	return es.sendEmail(ctx, teamID, invitation.InviteeEmail, subject, htmlBody, textBody)
-}
-
 // SendOrganizationInvitation implements EmailServiceInterface.
 func (es *EmailService) SendOrganizationInvitation(
 	ctx context.Context, invitation *models.OrganizationInvitation,

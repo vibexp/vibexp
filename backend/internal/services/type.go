@@ -204,7 +204,6 @@ func customTypeAuditValues(t *models.Type) map[string]any {
 func (s *TypeService) CopyFromTeam(ctx context.Context, params CopyTypesParams) (*CopyTypesResult, error) {
 	if err := AuthorizeCrossTeamCopy(
 		ctx, s.authorizer, params.UserID, params.TeamID, params.SourceTeamID,
-		CrossTeamCopyMembershipOnly,
 	); err != nil {
 		return nil, err
 	}

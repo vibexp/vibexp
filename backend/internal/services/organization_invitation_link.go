@@ -30,10 +30,10 @@ type OrganizationInvitationLinks interface {
 	// View describes the invitation behind a link.
 	View(ctx context.Context, token string) (*OrganizationInvitationDetails, error)
 	// ListForInvitee describes the usable invitations of the account's address,
-	// tokens included. An account whose email is unverified gets none: a team
-	// admin can register one for any address through a copied team invitation
-	// link, and could then accept an organization role meant for its owner. The
-	// link in the invitation email works for such an account.
+	// tokens included. An account whose email is unverified gets none:
+	// whoever holds a copied invitation link can register one for its address,
+	// and could then accept an organization role meant for the address's owner.
+	// The link in the invitation email works for such an account.
 	ListForInvitee(ctx context.Context, user *models.User) ([]OrganizationInvitationDetails, error)
 	// Accept joins the organization and the assigned teams, or changes nothing.
 	// Returns ErrInvitationForOtherEmail for an account with another address.

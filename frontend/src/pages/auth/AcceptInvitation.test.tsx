@@ -269,93 +269,6 @@ describe('AcceptInvitation', () => {
     )
   })
 
-  it('renders "expired" alert on 410', async () => {
-    mockGetInvitationByToken.mockRejectedValueOnce(
-      buildApiError(410, {
-        title: 'Invitation Expired',
-        code: 'RESOURCE_CONFLICT',
-        detail: 'Invitation has expired',
-      })
-    )
-
-    renderPage()
-
-    expect(await screen.findByText(/invitation expired/i)).toBeInTheDocument()
-    expect(screen.getByText('This invitation has expired.')).toBeInTheDocument()
-  })
-
-  it('renders "revoked" alert on 409 with metadata.status=revoked', async () => {
-    mockGetInvitationByToken.mockRejectedValueOnce(
-      buildApiError(409, {
-        title: 'Resource Conflict',
-        code: 'RESOURCE_CONFLICT',
-        detail: 'Invitation has been revoked',
-        metadata: { status: 'revoked' },
-      })
-    )
-
-    renderPage()
-
-    expect(await screen.findByText('Invitation revoked')).toBeInTheDocument()
-    expect(
-      screen.getByText('This invitation has been revoked.')
-    ).toBeInTheDocument()
-  })
-
-  it('renders "already accepted" alert on 409 with metadata.status=accepted', async () => {
-    mockGetInvitationByToken.mockRejectedValueOnce(
-      buildApiError(409, {
-        code: 'RESOURCE_CONFLICT',
-        detail: 'Invitation has already been accepted',
-        metadata: { status: 'accepted' },
-      })
-    )
-
-    renderPage()
-
-    expect(
-      await screen.findByText('This invitation has already been accepted.')
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText('Invitation no longer available')
-    ).toBeInTheDocument()
-  })
-
-  it('renders "already rejected" alert on 409 with metadata.status=rejected', async () => {
-    mockGetInvitationByToken.mockRejectedValueOnce(
-      buildApiError(409, {
-        code: 'RESOURCE_CONFLICT',
-        detail: 'Invitation has been rejected',
-        metadata: { status: 'rejected' },
-      })
-    )
-
-    renderPage()
-
-    expect(
-      await screen.findByText('This invitation has already been rejected.')
-    ).toBeInTheDocument()
-  })
-
-  it('renders fallback "no longer valid" alert on 409 with unknown metadata.status', async () => {
-    mockGetInvitationByToken.mockRejectedValueOnce(
-      buildApiError(409, {
-        code: 'RESOURCE_CONFLICT',
-        detail: 'Invitation is no longer pending',
-        // No metadata at all — exercises the disambiguation fallback.
-      })
-    )
-
-    renderPage()
-
-    expect(
-      await screen.findByText('This invitation is no longer valid.')
-    ).toBeInTheDocument()
-    expect(
-      screen.getByText('Invitation no longer available')
-    ).toBeInTheDocument()
-  })
-
   it('renders "not found" alert on 404', async () => {
     mockGetInvitationByToken.mockRejectedValueOnce(
       buildApiError(404, {
@@ -367,7 +280,7 @@ describe('AcceptInvitation', () => {
     renderPage()
 
     expect(await screen.findByText('Invitation not found')).toBeInTheDocument()
-    expect(screen.getByText('Invitation not found.')).toBeInTheDocument()
+    expect(screen.getByText(/does not work any more/)).toBeInTheDocument()
   })
 
   it('renders generic retry alert on 500 / unknown failure', async () => {
@@ -693,12 +606,12 @@ describe('AcceptInvitation — site info branding', () => {
 
   it('keeps the branding on the error state', async () => {
     mockGetInvitationByToken.mockRejectedValueOnce(
-      buildApiError(410, { title: 'Invitation Expired' })
+      buildApiError(404, { title: 'Not Found' })
     )
 
     renderBranded({ company_name: 'Acme Inc.' })
 
-    expect(await screen.findByText(/invitation expired/i)).toBeInTheDocument()
+    expect(await screen.findByText('Invitation not found')).toBeInTheDocument()
     expect(screen.getByTestId('public-page-brand')).toHaveTextContent(
       'Acme Inc.'
     )

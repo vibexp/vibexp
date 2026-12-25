@@ -22,7 +22,7 @@ func createTestEmbeddingProviderService(repo repositories.EmbeddingProviderRepos
 	if err != nil {
 		panic(err)
 	}
-	return NewEmbeddingProviderService(repo, enc, localDevProviderConfig(), permissiveProviderAuthz{}, nil)
+	return NewEmbeddingProviderService(repo, enc, localDevProviderConfig())
 }
 
 func stringPtr(s string) *string {

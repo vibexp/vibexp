@@ -1,10 +1,9 @@
 /**
  * What an invitation surface shows about the thing being joined (#1750).
  *
- * The invitation payloads carry both shapes: a team invitation names one team,
- * an organization invitation (including a team invitation converted by #1742)
- * names the organization, a role in it and the teams it assigns. Every surface
- * reads this instead of branching on `organization_name` itself.
+ * An invitation names the organization, a role in it and the teams it assigns.
+ * The payload types leave `organization_name` optional; without one, the team is
+ * what is shown. Every surface reads this instead of branching on it itself.
  */
 
 interface NamedTeam {

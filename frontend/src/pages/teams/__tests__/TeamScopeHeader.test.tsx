@@ -72,7 +72,6 @@ const ownerPermissions: Team['permissions'] = [
   'team.update',
   'team.delete',
   'team.transfer',
-  'member.invite',
   'member.add',
   'resource.create',
 ]
@@ -217,10 +216,10 @@ describe('TeamScopeHeader — action gating (#666)', () => {
 })
 
 describe('TeamScopeHeader — actions (#666)', () => {
-  it('gates Add members on member.add, not member.invite or role (#1816)', () => {
+  it('gates Add members on member.add, not role (#1816)', () => {
     // An admin-role team whose permissions lack member.add: role is never
-    // what decides, and the deprecated member.invite no longer opens anything.
-    renderHeader(makeTeam({ role: 'admin', permissions: ['member.invite'] }))
+    // what decides.
+    renderHeader(makeTeam({ role: 'admin', permissions: ['member.remove'] }))
     expect(
       screen.queryByRole('button', { name: /add members/i })
     ).not.toBeInTheDocument()

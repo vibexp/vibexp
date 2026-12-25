@@ -211,7 +211,6 @@ func TestTeamModelProviderWrites_OverrideRefused(t *testing.T) {
 	svc.EXPECT().CreateModelProvider(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, refused)
 	svc.EXPECT().UpdateModelProvider(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 		Return(nil, refused)
-	svc.EXPECT().CopyFromTeam(mock.Anything, mock.Anything).Return(nil, refused)
 	srv := createTestModelProviderServer(container)
 	for _, tt := range []struct {
 		method, path string
@@ -219,9 +218,6 @@ func TestTeamModelProviderWrites_OverrideRefused(t *testing.T) {
 	}{
 		{http.MethodPost, base, map[string]any{"name": "n", "provider_type": "openai_compatible", "model": "m"}},
 		{http.MethodPut, base + "/" + orgTestProviderID, map[string]any{"name": "n"}},
-		{http.MethodPost, base + "/copy", map[string]any{
-			"source_team_id": orgTestID, "source_provider_id": orgTestProviderID,
-		}},
 	} {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
 			req := makeAuthenticatedModelProviderRequest(tt.method, tt.path, tt.body, orgTestUserID)

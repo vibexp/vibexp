@@ -34,7 +34,7 @@ const MEMBER_PERMISSIONS: Team['permissions'] = [
 ]
 const ADMIN_PERMISSIONS: Team['permissions'] = [
   'team.update',
-  'member.invite',
+  'member.add',
   'member.remove',
   'member.role.update',
   'project.create',
@@ -63,7 +63,7 @@ describe('usePermissions', () => {
       const { result } = renderHook(() => usePermissions())
 
       expect(result.current.can('project.create')).toBe(true)
-      expect(result.current.can('member.invite')).toBe(true)
+      expect(result.current.can('member.add')).toBe(true)
     })
 
     it('denies what the team does not publish', () => {

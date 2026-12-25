@@ -38,9 +38,6 @@ const (
 	// MemberAdd covers adding members of the team's organization to the team (as
 	// member or admin).
 	MemberAdd Permission = "member.add"
-	// MemberInvite covers inviting new members by email (as member or admin). It
-	// is deprecated in favor of MemberAdd (#1745).
-	MemberInvite Permission = "member.invite"
 	// MemberRemove covers removing members and admins from the team.
 	MemberRemove Permission = "member.remove"
 	// MemberRoleUpdate covers changing a member's role between member and admin.
@@ -82,7 +79,6 @@ var all = []Permission{
 	OwnershipTransfer,
 	TeamSettingsUpdate,
 	MemberAdd,
-	MemberInvite,
 	MemberRemove,
 	MemberRoleUpdate,
 	ProjectCreate,

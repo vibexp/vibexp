@@ -332,7 +332,8 @@ func (a *adminStrictServer) teamArtifactTypes(
 }
 
 // settingsAuditDetailAllowlist is the closed set of `detail` keys each surface
-// writes today (model_provider_copy.go, type.go, status_management.go). Anything
+// writes (type.go, status_management.go) or once wrote: provider copies are gone
+// (#1775), their entries stay. Anything
 // else stored on a row is dropped on this surface — fail-closed, so a future
 // writer that puts something sensitive in `detail` cannot leak it to the admin
 // view by accident. An unknown surface keeps no keys at all.

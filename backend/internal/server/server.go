@@ -1584,13 +1584,6 @@ func (s *Server) setupTeamsRoutes(r chi.Router) {
 			r.Delete("/{userId}", s.handleRemoveTeamMember)
 		})
 
-		// Team invitation endpoints
-		r.Route("/{id}/invitations", func(r chi.Router) {
-			r.Post("/", s.handleSendTeamInvitations)
-			r.Get("/", s.handleListTeamInvitations)
-			r.Delete("/{invitationId}", s.handleRevokeInvitation)
-		})
-
 	})
 
 	// Global invitation endpoints (no team ID required)

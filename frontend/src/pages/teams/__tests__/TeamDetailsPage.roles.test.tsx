@@ -9,7 +9,6 @@ vi.mock('@/services/teamService', () => ({
   teamService: {
     getTeamDetails: vi.fn(),
     getTeamMembers: vi.fn(),
-    getTeamInvitations: vi.fn(),
     updateMemberRole: vi.fn(),
     removeMember: vi.fn(),
   },
@@ -52,7 +51,7 @@ const adminTeam: Team = {
   slug: 'engineering',
   description: '',
   is_personal: false,
-  permissions: ['member.role.update', 'member.remove', 'member.invite'],
+  permissions: ['member.role.update', 'member.remove'],
   created_at: '2024-01-01T00:00:00Z',
   updated_at: '2024-01-01T00:00:00Z',
 }
@@ -80,7 +79,6 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocked.getTeamDetails.mockResolvedValue(adminTeam)
   mocked.getTeamMembers.mockResolvedValue(members)
-  mocked.getTeamInvitations.mockResolvedValue([])
   mocked.updateMemberRole.mockResolvedValue(undefined)
 })
 

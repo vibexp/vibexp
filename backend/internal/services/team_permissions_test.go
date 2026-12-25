@@ -102,7 +102,7 @@ func TestTeamService_GetTeam_MemberDoesNotReceiveAdminPermissions(t *testing.T) 
 	require.NoError(t, err)
 	for _, denied := range []authz.Permission{
 		authz.TeamUpdate, authz.TeamDelete, authz.OwnershipTransfer,
-		authz.MemberInvite, authz.MemberRemove, authz.MemberRoleUpdate,
+		authz.MemberRemove, authz.MemberRoleUpdate,
 		authz.ProjectCreate, authz.ProjectUpdate, authz.ProjectDelete,
 		authz.ResourceDeleteAny, authz.ResourceUnlockAny, authz.FeedItemDeleteAny,
 	} {

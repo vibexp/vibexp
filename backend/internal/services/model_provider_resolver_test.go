@@ -209,7 +209,7 @@ func newTeamProviderService(
 	require.NoError(t, err)
 	repo, events := mocks.NewMockModelProviderRepository(t), &auditEvents{}
 	return NewModelProviderService(repo, enc, localDevProviderConfig(), permissiveProviderAuthz{}, overrides,
-		&recordingAuditService{}, WithModelProviderAuditRecorder(events)), repo, events
+		WithModelProviderAuditRecorder(events)), repo, events
 }
 
 // With overrides off a team cannot give itself a provider. The mocks fail the
@@ -225,10 +225,6 @@ func TestModelProviderService_OverridesOffRefusesTeamWrites(t *testing.T) {
 		"update": func(s *ModelProviderService) error {
 			_, err := s.UpdateModelProvider(ctx, testProviderTeamID, testProviderUserID, "p",
 				models.UpdateModelProviderRequest{})
-			return err
-		},
-		"copy": func(s *ModelProviderService) error {
-			_, err := s.CopyFromTeam(ctx, copyProviderParams())
 			return err
 		},
 	} {

@@ -4,6 +4,7 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
+	"net/http"
 
 	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
@@ -16,10 +17,6 @@ import (
 // modelprovidersgen.StrictServerInterface. Each is mounted twice — bare and
 // under `settings/` — so the twelve generated methods below are thin adapters
 // over one shared implementation per operation and the pair cannot drift.
-//
-// The strict server itself (modelProvidersStrictServer) and its two transport
-// error handlers already existed for the cross-team copy (#830) and are reused
-// unchanged; see model_provider_copy_handlers.go.
 //
 // This is a refactor, not a contract change: every status code, error code and
 // response body is the one the deleted handlers produced. Errors are returned
@@ -744,4 +741,49 @@ func toGenProviderModelList(result *models.ProviderModelList) modelprovidersgen.
 		out.Message = &message
 	}
 	return out
+}
+
+// modelProvidersStrictServer implements modelprovidersgen.StrictServerInterface.
+type modelProvidersStrictServer struct {
+	s *Server
+}
+
+var _ modelprovidersgen.StrictServerInterface = (*modelProvidersStrictServer)(nil)
+
+// teamIDParam is the path parameter that names the team.
+const teamIDParam = "team_id"
+
+// modelProvidersBindErrorHandler translates parameter- and body-binding
+// failures from the generated wrapper into RFC 9457 problem details.
+//
+// A body that fails to decode keeps the exact message the hand-written decoders
+// used (#837), so clients that matched on it are unaffected by the conversion —
+// and the generated decoder's own wording ("can't decode JSON body: unexpected
+// EOF", "invalid UUID length: 10") stays out of the API.
+func (s *Server) modelProvidersBindErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
+	var invalidParam *modelprovidersgen.InvalidParamFormatError
+	if stderrors.As(err, &invalidParam) {
+		if invalidParam.ParamName == teamIDParam {
+			apierrors.WriteJSONError(w, r, apierrors.NewBadRequestError(teamIDParam+" must be a valid UUID"))
+			return
+		}
+		apierrors.WriteJSONError(w, r, apierrors.NewBadRequestError(err.Error()))
+		return
+	}
+
+	apierrors.WriteJSONError(w, r, apierrors.NewBadRequestError(msgInvalidBodyWellFormedJSON))
+}
+
+// modelProvidersResponseErrorHandler writes errors returned by the strict
+// handler as RFC 9457 problem details. The generated typed error responses
+// would write application/json, so they are deliberately bypassed.
+func (s *Server) modelProvidersResponseErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
+	var apiErr *apierrors.APIError
+	if stderrors.As(err, &apiErr) {
+		apierrors.WriteJSONError(w, r, apiErr)
+		return
+	}
+
+	s.logger.With("error", err).Error("Model providers strict handler failed")
+	apierrors.WriteJSONError(w, r, apierrors.NewInternalError("Internal server error"))
 }

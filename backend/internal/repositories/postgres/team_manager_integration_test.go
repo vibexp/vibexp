@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services"
@@ -34,18 +33,8 @@ func (a *managerAudit) Record(_ context.Context, e audit.Event) {
 	a.operations = append(a.operations, e.Operation)
 }
 
-// invitationMail stands in for sending an invitation email.
-type invitationMail struct{ services.EmailServiceInterface }
-
-func (invitationMail) SendTeamInvitation(
-	context.Context, string, *models.TeamInvitation, string, string,
-) error {
-	return nil
-}
-
 type managedTeamFixture struct {
 	audit                  *managerAudit
-	invitations            *services.TeamInvitationService
 	orgInvitations         *services.OrganizationInvitationService
 	orgs                   repositories.OrganizationRepository
 	teams                  repositories.TeamRepository
@@ -76,16 +65,8 @@ func newManagedTeamFixture(t *testing.T) *managedTeamFixture {
 	f.audit = &managerAudit{}
 	f.service = services.NewTeamService(f.orgs, f.teams, f.members, users, authorizer, logger, nil,
 		services.WithTeamAuditRecorder(f.audit))
-	orgInvitationRepo := NewOrganizationInvitationRepository(integrationDB)
-	f.invitations = services.NewTeamInvitationService(services.TeamInvitationServiceDeps{
-		InvitationRepo: NewTeamInvitationRepository(integrationDB), OrganizationInvitationRepo: orgInvitationRepo,
-		TeamRepo: f.teams, TeamMemberRepo: f.members, UserRepo: users, EmailService: invitationMail{},
-		Authz: authorizer, Cfg: &config.Config{}, Logger: logger, Audit: f.audit,
-	})
-	// What the invitation link endpoints use to accept what the team endpoint
-	// sent (#1742).
 	f.orgInvitations = services.NewOrganizationInvitationService(services.OrganizationInvitationServiceDeps{
-		Invitations: orgInvitationRepo, Organizations: f.orgs, Teams: f.teams, Users: users,
+		Invitations: NewOrganizationInvitationRepository(integrationDB), Organizations: f.orgs, Teams: f.teams, Users: users,
 		Audit: f.audit, Logger: logger,
 	})
 
@@ -178,17 +159,10 @@ func TestIntegrationTeamManager_StaffsTheTeam(t *testing.T) {
 	require.NoError(t, f.service.RemoveTeamMember(ctx, f.admin.ID, f.team.ID, f.teammate.ID))
 	assert.Equal(t, services.TeamAccessNone, f.level(t, f.teammate.ID, f.team.ID).Level)
 
-	sent, err := f.invitations.InviteMembers(
-		ctx, f.admin.ID, f.team.ID, []string{f.teammate.Email}, models.TeamMemberRoleMember)
-	require.NoError(t, err)
-	require.Len(t, sent, 1)
-	require.NoError(t, f.invitations.RevokeInvitation(ctx, f.admin.ID, f.team.ID, sent[0].ID))
-
 	require.ErrorIs(t, f.service.RemoveTeamMember(ctx, f.admin.ID, f.team.ID, f.owner.ID),
 		services.ErrCannotRemoveTeamOwner)
 	assert.Equal(t, []models.AuditOperation{
 		models.AuditOpTeamMemberRoleChanged, models.AuditOpTeamMemberRemoved,
-		models.AuditOpOrganizationInviteSent, models.AuditOpOrganizationInviteRevoked,
 	}, f.audit.operations)
 }
 
@@ -198,12 +172,7 @@ func TestIntegrationTeamManager_JoiningMakesAnOrdinaryMember(t *testing.T) {
 	f := newManagedTeamFixture(t)
 	ctx := context.Background()
 
-	sent, err := f.invitations.InviteMembers(
-		ctx, f.admin.ID, f.team.ID, []string{f.admin.Email}, models.TeamMemberRoleMember)
-	require.NoError(t, err)
-	require.Len(t, sent, 1)
-	assert.True(t, f.level(t, f.admin.ID, f.team.ID).IsManager(), "inviting is not joining")
-	_, err = f.orgInvitations.Accept(ctx, f.admin.ID, sent[0].Token)
+	_, err := f.service.AddTeamMembers(ctx, f.admin.ID, f.team.ID, []string{f.admin.ID}, models.TeamMemberRoleMember)
 	require.NoError(t, err)
 
 	access := f.level(t, f.admin.ID, f.team.ID)
@@ -211,7 +180,7 @@ func TestIntegrationTeamManager_JoiningMakesAnOrdinaryMember(t *testing.T) {
 	assert.Equal(t, models.TeamMemberRoleMember, access.Role)
 	require.ErrorIs(t, f.service.DeleteTeam(ctx, f.admin.ID, f.team.ID), services.ErrPermissionDenied)
 	assert.Equal(t, []models.AuditOperation{
-		models.AuditOpOrganizationInviteSent, models.AuditOpOrganizationInviteAccepted,
+		models.AuditOpTeamMemberAdded,
 	}, f.audit.operations)
 }
 

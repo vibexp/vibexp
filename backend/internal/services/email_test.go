@@ -209,11 +209,12 @@ func TestEmailService_EmailTemplateFooter(t *testing.T) {
 
 	testData := struct {
 		emailLayoutData
-		TeamName    string
-		InviterName string
-		Role        string
-		AcceptURL   string
-		ExpiryDate  string
+		OrganizationName string
+		TeamNames        []string
+		InviterName      string
+		Role             string
+		AcceptURL        string
+		ExpiryDate       string
 	}{
 		emailLayoutData: emailLayoutData{
 			Year:        2025,
@@ -222,17 +223,18 @@ func TestEmailService_EmailTemplateFooter(t *testing.T) {
 			ProductName: models.ProductName,
 			ProductURL:  models.ProductURL,
 		},
-		TeamName:    "Test Team",
-		InviterName: "John Doe",
-		Role:        "member",
-		AcceptURL:   "https://app.example.com/invitations/accept/token123",
-		ExpiryDate:  "January 1, 2026",
+		OrganizationName: "Test Organization",
+		TeamNames:        []string{"Test Team"},
+		InviterName:      "John Doe",
+		Role:             "member",
+		AcceptURL:        "https://app.example.com/invitations/accept/token123",
+		ExpiryDate:       "January 1, 2026",
 	}
 
 	// Render the template
 	htmlBody, err := service.renderTemplateFromFS(
 		"templates/email/base.html",
-		"templates/email/team-invitation.html",
+		"templates/email/organization-invitation.html",
 		testData,
 	)
 	assert.NoError(t, err)
@@ -393,30 +395,30 @@ func TestEmailService_SendSupportRequest(t *testing.T) {
 	}
 }
 
-// Test SendTeamInvitation method
+// Test SendOrganizationInvitation method
 //
 //nolint:funlen // Test function requires comprehensive setup and assertions
-func TestEmailService_SendTeamInvitation(t *testing.T) {
+func TestEmailService_SendOrganizationInvitation(t *testing.T) {
 	tests := []struct {
-		name        string
-		invitation  *models.TeamInvitation
-		teamName    string
-		inviterName string
-		setupMock   func() *MockEmailProvider
-		expectError bool
+		name             string
+		invitation       *models.OrganizationInvitation
+		organizationName string
+		inviterName      string
+		setupMock        func() *MockEmailProvider
+		expectError      bool
 	}{
 		{
-			name: "successful team invitation",
-			invitation: &models.TeamInvitation{
-				ID:           "invite-123",
-				TeamID:       "team-456",
-				InviteeEmail: "newmember@example.com",
-				Token:        "token123abc",
-				Role:         "member",
-				ExpiresAt:    time.Now().Add(7 * 24 * time.Hour),
+			name: "successful invitation",
+			invitation: &models.OrganizationInvitation{
+				ID:             "invite-123",
+				OrganizationID: "org-1",
+				InviteeEmail:   "newmember@example.com",
+				Token:          "token123abc",
+				Role:           "member",
+				ExpiresAt:      time.Now().Add(7 * 24 * time.Hour),
 			},
-			teamName:    "Awesome Team",
-			inviterName: "Team Lead",
+			organizationName: "Awesome Team",
+			inviterName:      "Team Lead",
 			setupMock: func() *MockEmailProvider {
 				mockProvider := new(MockEmailProvider)
 				mockProvider.On("SendEmail", mock.Anything, mock.MatchedBy(func(out *external.OutgoingMessage) bool {
@@ -429,17 +431,17 @@ func TestEmailService_SendTeamInvitation(t *testing.T) {
 			expectError: false,
 		},
 		{
-			name: "team invitation with admin role",
-			invitation: &models.TeamInvitation{
-				ID:           "invite-456",
-				TeamID:       "team-789",
-				InviteeEmail: "admin@example.com",
-				Token:        "admintoken",
-				Role:         "admin",
-				ExpiresAt:    time.Now().Add(24 * time.Hour),
+			name: "invitation with admin role",
+			invitation: &models.OrganizationInvitation{
+				ID:             "invite-456",
+				OrganizationID: "org-1",
+				InviteeEmail:   "admin@example.com",
+				Token:          "admintoken",
+				Role:           "admin",
+				ExpiresAt:      time.Now().Add(24 * time.Hour),
 			},
-			teamName:    "Enterprise Team",
-			inviterName: "CEO",
+			organizationName: "Enterprise Team",
+			inviterName:      "CEO",
 			setupMock: func() *MockEmailProvider {
 				mockProvider := new(MockEmailProvider)
 				mockProvider.On("SendEmail", mock.Anything, mock.Anything).Return(nil).Once()
@@ -448,17 +450,17 @@ func TestEmailService_SendTeamInvitation(t *testing.T) {
 			expectError: false,
 		},
 		{
-			name: "team invitation email send fails",
-			invitation: &models.TeamInvitation{
-				ID:           "invite-789",
-				TeamID:       "team-000",
-				InviteeEmail: "fail@example.com",
-				Token:        "failtoken",
-				Role:         "member",
-				ExpiresAt:    time.Now().Add(48 * time.Hour),
+			name: "invitation email send fails",
+			invitation: &models.OrganizationInvitation{
+				ID:             "invite-789",
+				OrganizationID: "org-1",
+				InviteeEmail:   "fail@example.com",
+				Token:          "failtoken",
+				Role:           "member",
+				ExpiresAt:      time.Now().Add(48 * time.Hour),
 			},
-			teamName:    "Failing Team",
-			inviterName: "Unlucky Manager",
+			organizationName: "Failing Team",
+			inviterName:      "Unlucky Manager",
 			setupMock: func() *MockEmailProvider {
 				mockProvider := new(MockEmailProvider)
 				mockProvider.On("SendEmail", mock.Anything, mock.Anything).Return(fmt.Errorf("SMTP connection refused")).Once()
@@ -486,7 +488,7 @@ func TestEmailService_SendTeamInvitation(t *testing.T) {
 			mockProvider := tt.setupMock()
 			service := NewEmailService(instanceResolver(mockProvider), noSiteInfo{}, cfg)
 
-			err := service.SendTeamInvitation(context.Background(), "team-1", tt.invitation, tt.teamName, tt.inviterName)
+			err := service.SendOrganizationInvitation(context.Background(), tt.invitation, tt.organizationName, tt.inviterName, nil)
 
 			if tt.expectError {
 				assert.Error(t, err)
@@ -683,10 +685,10 @@ func TestEmailService_InvitationDoesNotReadTheInstanceIdentity(t *testing.T) {
 	resolver.identityErr = errors.New("db down")
 	service := NewEmailService(resolver, noSiteInfo{}, &config.Config{})
 
-	err := service.SendTeamInvitation(context.Background(), "team-1", &models.TeamInvitation{
-		InviteeEmail: "invitee@example.com", Token: "tok", Role: models.TeamMemberRoleMember,
+	err := service.SendOrganizationInvitation(context.Background(), &models.OrganizationInvitation{
+		InviteeEmail: "invitee@example.com", Token: "tok", Role: models.OrganizationRoleMember,
 		ExpiresAt: time.Now().Add(time.Hour),
-	}, "Acme", "Boss")
+	}, "Acme", "Boss", nil)
 
 	require.NoError(t, err)
 	mockProvider.AssertNumberOfCalls(t, "SendEmail", 1)
@@ -921,59 +923,6 @@ func (r *recordingResolver) RecordSendOutcome(context.Context, *ResolvedEmailSen
 	return nil
 }
 
-// The invitation email is attributed to the inviting team.
-func TestEmailService_SendTeamInvitation_ResolvesWithTheTeam(t *testing.T) {
-	mockProvider := new(MockEmailProvider)
-	mockProvider.On("SendEmail", mock.Anything, mock.Anything).Return(nil)
-	resolver := &recordingResolver{sender: &ResolvedEmailSender{
-		Provider:    mockProvider,
-		FromAddress: "hello@acme.test",
-		Source:      EmailSenderSourceTeam,
-		TeamID:      "team-42",
-	}}
-
-	service := NewEmailService(resolver, noSiteInfo{}, &config.Config{
-		Frontend: config.FrontendConfig{BaseURL: "https://app.example.com"},
-	})
-
-	err := service.SendTeamInvitation(context.Background(), "team-42", &models.TeamInvitation{
-		InviteeEmail: "invitee@example.com",
-		Token:        "tok",
-		Role:         models.TeamMemberRoleMember,
-		ExpiresAt:    time.Now().Add(time.Hour),
-	}, "Acme", "Boss")
-
-	require.NoError(t, err)
-	assert.Equal(t, []string{"team-42"}, resolver.teamIDs)
-}
-
-// A team that has NOT configured a provider still gets its invitation sent — via
-// the instance provider, from the instance address. This is the fallback half of
-// the invitation path; the team half is covered above.
-func TestEmailService_SendTeamInvitation_UnconfiguredTeamUsesInstance(t *testing.T) {
-	mockProvider := new(MockEmailProvider)
-	captured := captureSentMessage(mockProvider, nil)
-	resolver := instanceResolver(mockProvider)
-
-	service := NewEmailService(resolver, noSiteInfo{}, &config.Config{
-		Frontend: config.FrontendConfig{BaseURL: "https://app.example.com"},
-	})
-
-	err := service.SendTeamInvitation(context.Background(), "team-without-provider",
-		&models.TeamInvitation{
-			InviteeEmail: "invitee@example.com",
-			Token:        "tok",
-			Role:         models.TeamMemberRoleMember,
-			ExpiresAt:    time.Now().Add(time.Hour),
-		}, "Acme", "Boss")
-
-	require.NoError(t, err)
-	assert.Equal(t, "test@example.com", (*captured).GetFrom(),
-		"an unconfigured team sends from the instance address")
-	// Nothing to stamp: there is no team row behind an instance send.
-	assert.Empty(t, resolver.recordedTeam)
-}
-
 // The resolved display name reaches the provider, which is the whole point of
 // #549 — the From address stays bare, and the name rides alongside it.
 func TestEmailService_sendEmail_ForwardsTheResolvedFromName(t *testing.T) {
@@ -1025,10 +974,10 @@ func TestEmailService_EmptyPrivacyURLOmitsTheFooterLink(t *testing.T) {
 		Frontend: config.FrontendConfig{BaseURL: "https://app.example.com"},
 	})
 
-	err := service.SendTeamInvitation(context.Background(), "", &models.TeamInvitation{
-		InviteeEmail: "invitee@example.com", Token: "tok", Role: models.TeamMemberRoleMember,
+	err := service.SendOrganizationInvitation(context.Background(), &models.OrganizationInvitation{
+		InviteeEmail: "invitee@example.com", Token: "tok", Role: models.OrganizationRoleMember,
 		ExpiresAt: time.Now().Add(time.Hour),
-	}, "Acme", "Boss")
+	}, "Acme", "Boss", nil)
 
 	require.NoError(t, err)
 	assert.Contains(t, html, "Manage Email Preferences")

@@ -154,67 +154,6 @@ func (_c *MockOrganizationInvitationRepository_CreateBatch_Call) RunAndReturn(ru
 	return _c
 }
 
-// CreateForTeam provides a mock function with given fields: ctx, organizationID, teamID, invitations
-func (_m *MockOrganizationInvitationRepository) CreateForTeam(ctx context.Context, organizationID string, teamID string, invitations []*models.OrganizationInvitation) ([]*models.OrganizationInvitation, error) {
-	ret := _m.Called(ctx, organizationID, teamID, invitations)
-
-	if len(ret) == 0 {
-		panic("no return value specified for CreateForTeam")
-	}
-
-	var r0 []*models.OrganizationInvitation
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, []*models.OrganizationInvitation) ([]*models.OrganizationInvitation, error)); ok {
-		return rf(ctx, organizationID, teamID, invitations)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, []*models.OrganizationInvitation) []*models.OrganizationInvitation); ok {
-		r0 = rf(ctx, organizationID, teamID, invitations)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]*models.OrganizationInvitation)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, []*models.OrganizationInvitation) error); ok {
-		r1 = rf(ctx, organizationID, teamID, invitations)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockOrganizationInvitationRepository_CreateForTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateForTeam'
-type MockOrganizationInvitationRepository_CreateForTeam_Call struct {
-	*mock.Call
-}
-
-// CreateForTeam is a helper method to define mock.On call
-//   - ctx context.Context
-//   - organizationID string
-//   - teamID string
-//   - invitations []*models.OrganizationInvitation
-func (_e *MockOrganizationInvitationRepository_Expecter) CreateForTeam(ctx interface{}, organizationID interface{}, teamID interface{}, invitations interface{}) *MockOrganizationInvitationRepository_CreateForTeam_Call {
-	return &MockOrganizationInvitationRepository_CreateForTeam_Call{Call: _e.mock.On("CreateForTeam", ctx, organizationID, teamID, invitations)}
-}
-
-func (_c *MockOrganizationInvitationRepository_CreateForTeam_Call) Run(run func(ctx context.Context, organizationID string, teamID string, invitations []*models.OrganizationInvitation)) *MockOrganizationInvitationRepository_CreateForTeam_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].([]*models.OrganizationInvitation))
-	})
-	return _c
-}
-
-func (_c *MockOrganizationInvitationRepository_CreateForTeam_Call) Return(_a0 []*models.OrganizationInvitation, _a1 error) *MockOrganizationInvitationRepository_CreateForTeam_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockOrganizationInvitationRepository_CreateForTeam_Call) RunAndReturn(run func(context.Context, string, string, []*models.OrganizationInvitation) ([]*models.OrganizationInvitation, error)) *MockOrganizationInvitationRepository_CreateForTeam_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // Extend provides a mock function with given fields: ctx, organizationID, invitationID, expiresAt
 func (_m *MockOrganizationInvitationRepository) Extend(ctx context.Context, organizationID string, invitationID string, expiresAt time.Time) (*models.OrganizationInvitation, error) {
 	ret := _m.Called(ctx, organizationID, invitationID, expiresAt)
@@ -459,66 +398,6 @@ func (_c *MockOrganizationInvitationRepository_ListPending_Call) Return(_a0 []mo
 }
 
 func (_c *MockOrganizationInvitationRepository_ListPending_Call) RunAndReturn(run func(context.Context, string, int, int) ([]models.OrganizationInvitation, int, error)) *MockOrganizationInvitationRepository_ListPending_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// ListPendingForTeam provides a mock function with given fields: ctx, organizationID, teamID
-func (_m *MockOrganizationInvitationRepository) ListPendingForTeam(ctx context.Context, organizationID string, teamID string) ([]models.OrganizationInvitation, error) {
-	ret := _m.Called(ctx, organizationID, teamID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ListPendingForTeam")
-	}
-
-	var r0 []models.OrganizationInvitation
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) ([]models.OrganizationInvitation, error)); ok {
-		return rf(ctx, organizationID, teamID)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) []models.OrganizationInvitation); ok {
-		r0 = rf(ctx, organizationID, teamID)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]models.OrganizationInvitation)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = rf(ctx, organizationID, teamID)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockOrganizationInvitationRepository_ListPendingForTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListPendingForTeam'
-type MockOrganizationInvitationRepository_ListPendingForTeam_Call struct {
-	*mock.Call
-}
-
-// ListPendingForTeam is a helper method to define mock.On call
-//   - ctx context.Context
-//   - organizationID string
-//   - teamID string
-func (_e *MockOrganizationInvitationRepository_Expecter) ListPendingForTeam(ctx interface{}, organizationID interface{}, teamID interface{}) *MockOrganizationInvitationRepository_ListPendingForTeam_Call {
-	return &MockOrganizationInvitationRepository_ListPendingForTeam_Call{Call: _e.mock.On("ListPendingForTeam", ctx, organizationID, teamID)}
-}
-
-func (_c *MockOrganizationInvitationRepository_ListPendingForTeam_Call) Run(run func(ctx context.Context, organizationID string, teamID string)) *MockOrganizationInvitationRepository_ListPendingForTeam_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
-	})
-	return _c
-}
-
-func (_c *MockOrganizationInvitationRepository_ListPendingForTeam_Call) Return(_a0 []models.OrganizationInvitation, _a1 error) *MockOrganizationInvitationRepository_ListPendingForTeam_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockOrganizationInvitationRepository_ListPendingForTeam_Call) RunAndReturn(run func(context.Context, string, string) ([]models.OrganizationInvitation, error)) *MockOrganizationInvitationRepository_ListPendingForTeam_Call {
 	_c.Call.Return(run)
 	return _c
 }

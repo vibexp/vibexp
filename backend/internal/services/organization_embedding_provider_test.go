@@ -3,7 +3,6 @@ package services
 import (
 	"context"
 	"encoding/json"
-	stderrors "errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -397,39 +396,6 @@ func TestOrganizationEmbeddingProvider_ValidateReportsALookupFailure(t *testing.
 		models.ValidateEmbeddingProviderRequest{ProviderType: ProviderTypeOpenAICompatible})
 
 	assert.ErrorIs(t, err, errSettingsStore)
-}
-
-// fixedTeamScope answers ForTeam for every team.
-type fixedTeamScope struct {
-	TeamOverrideChecker
-	scope *models.OrganizationTeamOverridePolicy
-	err   error
-}
-
-func (f fixedTeamScope) ForTeam(context.Context, string) (*models.OrganizationTeamOverridePolicy, error) {
-	return f.scope, f.err
-}
-
-func TestEmbeddingProvider_RefuseTeamWrite(t *testing.T) {
-	refuse := func(authorizer AuthorizationServiceInterface, organizations TeamOverrideChecker) error {
-		return NewEmbeddingProviderService(nil, nil, localDevProviderConfig(), authorizer, organizations).
-			RefuseTeamWrite(context.Background(), testProviderUserID, testProviderTeamID)
-	}
-	scope := fixedTeamScope{scope: &models.OrganizationTeamOverridePolicy{OrganizationID: "org-7"}}
-
-	err := refuse(permissiveProviderAuthz{}, scope)
-	var organizationOnly *EmbeddingProviderOrganizationOnlyError
-	require.ErrorAs(t, err, &organizationOnly)
-	assert.Equal(t, "org-7", organizationOnly.OrganizationID)
-	require.ErrorIs(t, err, ErrEmbeddingProviderOrganizationOnly)
-	require.NotErrorIs(t, err, ErrPermissionDenied)
-
-	require.ErrorIs(t, refuse(denyingProviderAuthz{}, scope), ErrPermissionDenied,
-		"a caller without the team permission learns nothing about the organization")
-	require.ErrorIs(t, refuse(permissiveProviderAuthz{}, nil), ErrPermissionDenied)
-
-	lookup := stderrors.New("db down")
-	require.ErrorIs(t, refuse(permissiveProviderAuthz{}, fixedTeamScope{err: lookup}), lookup)
 }
 
 func TestValidateProviderBaseURL(t *testing.T) {

@@ -111,7 +111,6 @@ type InvitationPasswordHasher interface {
 
 // InvitationRegistrationDeps are the collaborators of the service.
 type InvitationRegistrationDeps struct {
-	Invitations             repositories.TeamInvitationRepository
 	OrganizationInvitations repositories.OrganizationInvitationRepository
 	Organizations           repositories.OrganizationRepository
 	Teams                   repositories.TeamRepository
@@ -142,25 +141,6 @@ var _ InvitationRegistrationServiceInterface = (*InvitationRegistrationService)(
 // NewInvitationRegistrationService creates the service.
 func NewInvitationRegistrationService(deps InvitationRegistrationDeps) *InvitationRegistrationService {
 	return &InvitationRegistrationService{deps: deps, now: time.Now}
-}
-
-// usable loads the invitation behind token when it is pending and unexpired.
-// Every other state, and an unknown token, is ErrInvitationUnusable.
-func (s *InvitationRegistrationService) usable(ctx context.Context, token string) (*models.TeamInvitation, error) {
-	if !isLookupToken(token) {
-		return nil, ErrInvitationUnusable
-	}
-	invitation, err := s.deps.Invitations.GetByToken(ctx, token)
-	if errors.Is(err, repositories.ErrTeamInvitationNotFound) {
-		return nil, ErrInvitationUnusable
-	}
-	if err != nil {
-		return nil, fmt.Errorf("failed to load the invitation: %w", err)
-	}
-	if invitation.Status != models.InvitationStatusPending || !s.now().Before(invitation.ExpiresAt) {
-		return nil, ErrInvitationUnusable
-	}
-	return invitation, nil
 }
 
 // accountExists reports whether an account has email.

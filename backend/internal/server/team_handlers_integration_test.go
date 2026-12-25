@@ -52,14 +52,6 @@ func (m *MockTeamContainer) TeamService() services.TeamServiceInterface {
 	return m.teamService
 }
 
-func (m *MockTeamContainer) TeamInvitationService() *services.TeamInvitationService {
-	// Note: TeamInvitationService is a concrete type, not an interface.
-	// Team handlers (handleCreateTeam, handleListTeams, etc.) do not use this service,
-	// only invitation-specific handlers use it. Returning nil is safe for these tests.
-	// If future tests require invitation functionality, initialize in newMockTeamContainer.
-	return nil
-}
-
 func (m *MockTeamContainer) ActivityService() activities.ActivityService {
 	return m.activityService
 }

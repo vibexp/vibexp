@@ -143,54 +143,6 @@ func (_c *MockEmbeddingProviderServiceInterface_GetEmbeddingProvidersByTeamID_Ca
 	return _c
 }
 
-// RefuseTeamWrite provides a mock function with given fields: ctx, userID, teamID
-func (_m *MockEmbeddingProviderServiceInterface) RefuseTeamWrite(ctx context.Context, userID string, teamID string) error {
-	ret := _m.Called(ctx, userID, teamID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for RefuseTeamWrite")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
-		r0 = rf(ctx, userID, teamID)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RefuseTeamWrite'
-type MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call struct {
-	*mock.Call
-}
-
-// RefuseTeamWrite is a helper method to define mock.On call
-//   - ctx context.Context
-//   - userID string
-//   - teamID string
-func (_e *MockEmbeddingProviderServiceInterface_Expecter) RefuseTeamWrite(ctx interface{}, userID interface{}, teamID interface{}) *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call {
-	return &MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call{Call: _e.mock.On("RefuseTeamWrite", ctx, userID, teamID)}
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call) Run(run func(ctx context.Context, userID string, teamID string)) *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
-	})
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call) Return(_a0 error) *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call) RunAndReturn(run func(context.Context, string, string) error) *MockEmbeddingProviderServiceInterface_RefuseTeamWrite_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // ResolveActiveProvider provides a mock function with given fields: ctx, teamID
 func (_m *MockEmbeddingProviderServiceInterface) ResolveActiveProvider(ctx context.Context, teamID string) (*services.ResolvedEmbeddingProvider, error) {
 	ret := _m.Called(ctx, teamID)

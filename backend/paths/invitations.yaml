@@ -6,17 +6,12 @@ api-v1-invitations-token:
   get:
     summary: Get invitation details by token
     description: |
-      Returns enriched invitation details (team name, inviter info, role, status, expiry)
-      for the email-link landing page so the user can review the invitation before
+      Returns the invitation behind an emailed link (organization, assigned
+      teams, inviter, role, expiry), so that the user can review it before
       accepting or rejecting it.
 
-      The token may belong to a team or an organization invitation. An
-      organization invitation that cannot be used is a `404` like an unknown
-      token, whatever the reason. A team invitation has distinct statuses:
-      - `200` — valid pending invitation
-      - `404` — unknown / not found token
-      - `410 Gone` — invitation pending but past `expires_at`
-      - `409 Conflict` — invitation already accepted, rejected, or revoked
+      A link that cannot be used is a `404`, whether the token is unknown or the
+      invitation has expired or was accepted, rejected or revoked.
     operationId: getInvitationByToken
     security:
       - BearerAuth: []
@@ -34,6 +29,12 @@ api-v1-invitations-token:
           application/json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/InvitationDetailsResponse'
+      '400':
+        description: The token in the path is not validly percent-encoded
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '401':
         description: Authentication required
         content:
@@ -42,18 +43,6 @@ api-v1-invitations-token:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '404':
         description: Invitation not found for the given token
-        content:
-          application/problem+json:
-            schema:
-              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
-      '409':
-        description: Invitation has already been accepted, rejected, or revoked
-        content:
-          application/problem+json:
-            schema:
-              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
-      '410':
-        description: Invitation has expired
         content:
           application/problem+json:
             schema:
@@ -71,12 +60,12 @@ api-v1-invitations-pending:
   get:
     summary: Get pending invitations for the current user
     description: |
-      Returns the current user's pending team and organization invitations (matched by the user's
+      Returns the current user's pending invitations (matched by the user's
       email), enriched with team name and inviter details where available. The
       response is not actually paginated: all pending invitations are returned and
       `page`/`page_size` are fixed at `1`/`20`.
 
-      Team and organization invitations are listed only for an account whose
+      Invitations are listed only for an account whose
       email is verified; any other account gets an empty list, and no
       invitation tokens. It accepts an invitation through the link in its
       email, which proves the mailbox.
@@ -110,12 +99,12 @@ api-v1-invitations-token-accept:
   post:
     summary: Accept an invitation
     description: |
-      Accepts a pending invitation by token. A team invitation adds the current
-      user to the team. An organization invitation adds them to the organization
-      and every assigned team that still exists, all or nothing; someone who is
-      already a member keeps a higher organization role and the roles they have in
-      teams. An organization invitation that cannot be used is a `404`. The invitation must have been sent to the authenticated user's email
-      address. An API key reaches one organization and cannot accept an
+      Accepts a pending invitation by token. It adds the current user to the
+      organization and every assigned team that still exists, all or nothing;
+      someone who is already a member keeps a higher organization role and the
+      roles they have in teams. An invitation that cannot be used is a `404`. The
+      invitation must have been sent to the authenticated user's email address.
+      An API key reaches one organization and cannot accept an
       invitation: that is a `403` `cookie_session_required`.
     operationId: acceptInvitation
     security:
@@ -135,7 +124,7 @@ api-v1-invitations-token-accept:
             schema:
               $ref: '../openapi.yaml#/components/schemas/AcceptInvitationResponse'
       '400':
-        description: Invitation is not pending
+        description: The token in the path is not validly percent-encoded
         content:
           application/problem+json:
             schema:
@@ -158,18 +147,6 @@ api-v1-invitations-token-accept:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
-      '409':
-        description: Already a member of this team
-        content:
-          application/problem+json:
-            schema:
-              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
-      '410':
-        description: Invitation has expired
-        content:
-          application/problem+json:
-            schema:
-              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '500':
         description: Internal server error (including invitation accepted but team details could not be fetched)
         content:
@@ -183,7 +160,7 @@ api-v1-invitations-token-reject:
   post:
     summary: Reject an invitation
     description: |
-      Rejects a pending team or organization invitation by token. Only the
+      Rejects a pending invitation by token. Only the
       invited user can reject it. An API key cannot: that is a `403`
       `cookie_session_required`.
     operationId: rejectInvitation
@@ -200,7 +177,7 @@ api-v1-invitations-token-reject:
       '204':
         description: Invitation rejected successfully
       '400':
-        description: Invitation is not pending
+        description: The token in the path is not validly percent-encoded
         content:
           application/problem+json:
             schema:
@@ -237,7 +214,7 @@ api-v1-invitations-token-preview:
     summary: Preview an invitation without signing in
     description: |
       Tells the holder of an invitation link what the invitation is, before
-      they have signed in or have an account at all: the team or organization, who sent it,
+      they have signed in or have an account at all: the organization and its teams, who sent it,
       the invited email, the role, when it expires, whether an account already
       has that email, and whether an account can be created with a password
       through the link.
@@ -297,8 +274,8 @@ api-v1-invitations-token-register:
     description: |
       For a person who has an invitation link and no account. Creates the
       account for the invited email with the given password, provisions its
-      private workspace, joins the team, or the organization and its assigned
-      teams, with the invited role and signs the
+      private workspace, joins the organization and its assigned teams with
+      the invited role and signs the
       person in by setting the session cookie (`vx_session`), in one request.
 
       Available only while an instance admin has switched password login on;

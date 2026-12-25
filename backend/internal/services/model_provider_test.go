@@ -22,7 +22,7 @@ func createTestModelProviderService(repo repositories.ModelProviderRepository) *
 		panic(err)
 	}
 	return NewModelProviderService(
-		repo, enc, localDevProviderConfig(), permissiveProviderAuthz{}, stubOverrides(true), &recordingAuditService{},
+		repo, enc, localDevProviderConfig(), permissiveProviderAuthz{}, stubOverrides(true),
 	)
 }
 

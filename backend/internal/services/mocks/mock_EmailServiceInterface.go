@@ -171,56 +171,6 @@ func (_c *MockEmailServiceInterface_SendSupportRequest_Call) RunAndReturn(run fu
 	return _c
 }
 
-// SendTeamInvitation provides a mock function with given fields: ctx, teamID, invitation, teamName, inviterName
-func (_m *MockEmailServiceInterface) SendTeamInvitation(ctx context.Context, teamID string, invitation *models.TeamInvitation, teamName string, inviterName string) error {
-	ret := _m.Called(ctx, teamID, invitation, teamName, inviterName)
-
-	if len(ret) == 0 {
-		panic("no return value specified for SendTeamInvitation")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, *models.TeamInvitation, string, string) error); ok {
-		r0 = rf(ctx, teamID, invitation, teamName, inviterName)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockEmailServiceInterface_SendTeamInvitation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SendTeamInvitation'
-type MockEmailServiceInterface_SendTeamInvitation_Call struct {
-	*mock.Call
-}
-
-// SendTeamInvitation is a helper method to define mock.On call
-//   - ctx context.Context
-//   - teamID string
-//   - invitation *models.TeamInvitation
-//   - teamName string
-//   - inviterName string
-func (_e *MockEmailServiceInterface_Expecter) SendTeamInvitation(ctx interface{}, teamID interface{}, invitation interface{}, teamName interface{}, inviterName interface{}) *MockEmailServiceInterface_SendTeamInvitation_Call {
-	return &MockEmailServiceInterface_SendTeamInvitation_Call{Call: _e.mock.On("SendTeamInvitation", ctx, teamID, invitation, teamName, inviterName)}
-}
-
-func (_c *MockEmailServiceInterface_SendTeamInvitation_Call) Run(run func(ctx context.Context, teamID string, invitation *models.TeamInvitation, teamName string, inviterName string)) *MockEmailServiceInterface_SendTeamInvitation_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(*models.TeamInvitation), args[3].(string), args[4].(string))
-	})
-	return _c
-}
-
-func (_c *MockEmailServiceInterface_SendTeamInvitation_Call) Return(_a0 error) *MockEmailServiceInterface_SendTeamInvitation_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockEmailServiceInterface_SendTeamInvitation_Call) RunAndReturn(run func(context.Context, string, *models.TeamInvitation, string, string) error) *MockEmailServiceInterface_SendTeamInvitation_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // NewMockEmailServiceInterface creates a new instance of MockEmailServiceInterface. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockEmailServiceInterface(t interface {
