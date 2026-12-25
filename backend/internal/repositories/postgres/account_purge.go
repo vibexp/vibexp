@@ -56,13 +56,14 @@ type accountStatement struct{ what, query string }
 // author. They run before the account's email is replaced, because some find
 // their rows by it.
 var accountRetirementSteps = []accountStatement{
-	// recordUnlocksForDeletedUser has recorded these releases before.
+	// recordUnlocksForDeletedUser has recorded these releases before. The order
+	// is the one in which deleting a project locks these tables.
 	{"release the locks on prompts",
 		`UPDATE prompts SET locked_by = NULL, locked_at = NULL, lock_comment = NULL WHERE locked_by = $1`},
-	{"release the locks on blueprints",
-		`UPDATE blueprints SET locked_by = NULL, locked_at = NULL, lock_comment = NULL WHERE locked_by = $1`},
 	{"release the locks on artifacts",
 		`UPDATE artifacts SET locked_by = NULL, locked_at = NULL, lock_comment = NULL WHERE locked_by = $1`},
+	{"release the locks on blueprints",
+		`UPDATE blueprints SET locked_by = NULL, locked_at = NULL, lock_comment = NULL WHERE locked_by = $1`},
 	{"delete the identities", `DELETE FROM user_identities WHERE user_id = $1`},
 	{"delete the disconnected identities", `DELETE FROM user_disconnected_identities WHERE user_id = $1`},
 	{"delete the local credential", `DELETE FROM user_credentials WHERE user_id = $1`},
@@ -75,8 +76,15 @@ var accountRetirementSteps = []accountStatement{
 	{"delete the provider admin rows", `DELETE FROM instance_provider_admins WHERE user_id = $1`},
 	// Only a prompt's author can manage its share link, and only an agent's
 	// creator can run it: nobody could end the one or use the other (#1912).
+	// The new version keeps an edit based on an older copy from storing the
+	// credentials again.
 	{"end the prompt share links", `DELETE FROM prompt_shares WHERE created_by = $1`},
-	{"clear the agent credentials", `UPDATE agents SET credentials = NULL WHERE user_id = $1 AND credentials IS NOT NULL`},
+	{"clear the agent credentials", `
+		UPDATE agents SET credentials = NULL, version = version + 1
+		WHERE user_id = $1 AND credentials IS NOT NULL`},
+	{"clear the addresses and browsers of the reads", `
+		UPDATE resource_access_events SET source_ip = NULL, user_agent = NULL
+		WHERE user_id = $1 AND (source_ip IS NOT NULL OR user_agent IS NOT NULL)`},
 	// Copies of the email. A new account with the same address must not inherit
 	// this one's access either. A pending invitation is somebody else's open
 	// offer to that address, so it stays.
@@ -233,6 +241,9 @@ func (r *AccountPurgeRepository) RetireAccount(ctx context.Context, userID strin
 		}
 	}()
 
+	if err = lockAccountSurroundings(ctx, tx, userID); err != nil {
+		return false, err
+	}
 	due, err := lockAccountDueForPurge(ctx, tx, userID)
 	if err != nil || !due {
 		return false, err
@@ -272,6 +283,36 @@ func lockAccountDueForPurge(ctx context.Context, tx *sql.Tx, userID string) (boo
 		return false, err
 	}
 	return len(due) == 1, nil
+}
+
+// accountSurroundings are the locks to take before the user row of an account
+// that is about to end. Accepting an invitation, restoring a member, deleting a
+// team, writing in a workspace and granting instance admin all reach the user
+// row last, so with these taken first neither side can deadlock.
+var accountSurroundings = []accountStatement{
+	{"organizations", `
+		SELECT 1 FROM organizations
+		WHERE id IN (SELECT organization_id FROM organization_members WHERE user_id = $1)
+		ORDER BY id FOR NO KEY UPDATE`},
+	{"private workspaces", `SELECT 1 FROM teams WHERE owner_id = $1 AND is_personal ORDER BY id FOR UPDATE`},
+	{"joined teams", `
+		SELECT 1 FROM teams
+		WHERE id IN (SELECT team_id FROM team_members WHERE user_id = $1
+			UNION SELECT default_team_id FROM users WHERE id = $1)
+		ORDER BY id FOR KEY SHARE`},
+}
+
+// lockAccountSurroundings takes the accountSurroundings locks on tx.
+func lockAccountSurroundings(ctx context.Context, tx *sql.Tx, userID string) error {
+	for _, lock := range accountSurroundings {
+		if _, err := tx.ExecContext(ctx, lock.query, userID); err != nil {
+			return fmt.Errorf("failed to lock the %s of an account that ends: %w", lock.what, err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `LOCK TABLE instance_admins IN ROW EXCLUSIVE MODE`); err != nil {
+		return fmt.Errorf("failed to lock the instance admins: %w", err)
+	}
+	return nil
 }
 
 // steps are the statements that end the account, in order.

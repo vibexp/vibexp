@@ -5,6 +5,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -170,6 +171,8 @@ func TestIntegrationAdminDeleteUser_RemovesPersonalData(t *testing.T) {
 		theirs, f.inviter)
 	f.exec(t, `INSERT INTO prompt_share_access (share_id, email)
 		SELECT id, unnest(ARRAY['Leaver@Example.com', 'other@example.com']) FROM prompt_shares WHERE share_token = 'theirs'`)
+	f.exec(t, `INSERT INTO resource_access_events (team_id, user_id, resource_type, resource_id, source, user_agent, source_ip)
+		VALUES ($1, $2, 'prompt', $3, 'web', 'Firefox', '203.0.113.7')`, shared, f.member, theirs)
 	for i, status := range []string{"pending", "accepted"} {
 		f.exec(t, `INSERT INTO team_invitations (team_id, inviter_id, invitee_email, token, status, expires_at)
 			VALUES ($1, $2, $3, $4, $5, now())`, shared, f.inviter, leaverEmail, "to-"+status, status)
@@ -194,6 +197,8 @@ func TestIntegrationAdminDeleteUser_RemovesPersonalData(t *testing.T) {
 	} {
 		assert.Zero(t, f.count(t, `SELECT count(*) FROM `+table+` WHERE `+column+` = $1`, f.member), table)
 	}
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM resource_access_events
+		WHERE user_id = $1 AND source_ip IS NULL AND user_agent IS NULL`, f.member), "the read stays, without its origin")
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM prompt_shares WHERE share_token = 'theirs'`))
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM prompt_share_access`), "the other reader keeps access")
 
@@ -349,4 +354,183 @@ func TestIntegrationUserRow_IsProtectedByItsContent(t *testing.T) {
 	f.teamOf(t, owner, "owned", false)
 	require.Error(t, users.DeleteByID(ctx, owner))
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE owner_id = $1`, owner))
+}
+
+// during runs op while the delete holds all its locks, just before it commits.
+func (f *removalFixture) during(t *testing.T, op func(ctx context.Context) error) error {
+	t.Helper()
+	ctx := context.Background()
+	f.exec(t, `INSERT INTO attachments (owner_type, owner_id, team_id, user_id, file_name, content_type, size_bytes, gcs_object_key)
+		VALUES ('prompt', $1, $2, $3, 'f', 'text/plain', 1, 'key')`, f.workspacePromptID, f.workspace, f.member)
+	done := make(chan error, 1)
+	_, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member, func([]string) error {
+		go func() { done <- op(ctx) }()
+		require.Eventually(t, func() bool {
+			return f.count(t, `SELECT count(*) FROM pg_stat_activity
+				WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
+		}, 10*time.Second, 5*time.Millisecond, "the write waits for the delete")
+		return nil
+	})
+	require.NoError(t, err)
+	require.True(t, found)
+	return <-done
+}
+
+// A request that was still running when the account was deleted cannot give it
+// personal data or a way in again.
+func TestIntegrationAdminDeleteUser_RefusesLateWrites(t *testing.T) {
+	updates := map[string]func(ctx context.Context, id string) error{
+		"own name": func(ctx context.Context, id string) error {
+			return NewUserRepository(integrationDB).UpdateName(ctx, id, "Jane Leaver")
+		},
+		"reactivation": func(ctx context.Context, id string) error {
+			updated, err := NewAdminRepository(integrationDB).UpdateUserStatus(ctx, id, models.UserStatusActive)
+			if err == nil && !updated {
+				return repositories.ErrUserNotFound
+			}
+			return err
+		},
+	}
+	for name, write := range updates {
+		t.Run(name, func(t *testing.T) {
+			f := newRemovalFixture(t)
+			err := f.during(t, func(ctx context.Context) error { return write(ctx, f.member) })
+			require.ErrorIs(t, err, repositories.ErrUserNotFound)
+			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users
+				WHERE id = $1 AND status = 'deleted' AND name = 'Deleted user'`, f.member))
+		})
+	}
+
+	inserts := map[string]func(ctx context.Context, id string) error{
+		"user_identities": func(ctx context.Context, id string) error {
+			return NewUserIdentityRepository(integrationDB).Upsert(ctx, id, "oidc", "sub-1")
+		},
+		"instance_admins": func(ctx context.Context, id string) error {
+			_, err := NewInstanceAdminRepository(integrationDB).Grant(ctx, id, nil)
+			return err
+		},
+		"user_credentials": func(ctx context.Context, id string) error {
+			return NewUserCredentialRepository(integrationDB).Upsert(ctx, id, "hash")
+		},
+		"sessions": func(ctx context.Context, id string) error {
+			return NewUserSessionRepository(integrationDB).Create(ctx, &models.UserSession{
+				IDHash: []byte("0123456789abcdef0123456789abcdef"), UserID: id, AuthMethod: "oauth",
+				RefreshTokenEnc: "t", AccessExpiresAt: time.Now().Add(time.Hour), ExpiresAt: time.Now().Add(time.Hour),
+			})
+		},
+	}
+	for table, write := range inserts {
+		t.Run(table, func(t *testing.T) {
+			f := newRemovalFixture(t)
+			require.Error(t, f.during(t, func(ctx context.Context) error { return write(ctx, f.member) }))
+			assert.Zero(t, f.count(t, `SELECT count(*) FROM `+table+` WHERE user_id = $1`, f.member))
+		})
+	}
+}
+
+// Every table whose rows belong to an account refuses rows for a deleted one.
+// A new table with a cascading key to users needs the trigger refuse_deleted_user
+// (migration 035) as well.
+func TestIntegrationDeletedUser_EveryPersonalTableIsGuarded(t *testing.T) {
+	var unguarded []string
+	require.NoError(t, integrationDB.QueryRow(`
+		SELECT COALESCE(array_agg(c.conrelid::regclass::text || '.' || a.attname), '{}')
+		FROM pg_constraint c
+		JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+		WHERE c.contype = 'f' AND c.confrelid = 'users'::regclass AND c.confdeltype = 'c'
+		  AND NOT EXISTS (SELECT 1 FROM pg_trigger g JOIN pg_proc p ON p.oid = g.tgfoid
+			WHERE g.tgrelid = c.conrelid AND p.proname = 'refuse_deleted_user'
+			  AND encode(g.tgargs, 'escape') = a.attname || '\000')`).Scan(pq.Array(&unguarded)))
+	assert.Empty(t, unguarded)
+}
+
+// An edit of an agent that was loaded before its creator's account ended must
+// not store the credentials again.
+func TestIntegrationAdminDeleteUser_CredentialsStayCleared(t *testing.T) {
+	f := newRemovalFixture(t)
+	ctx := context.Background()
+	shared := f.team(t, "shared", false)
+	f.join(t, shared, f.member)
+	f.writeEverywhere(t, f.member, shared)
+	var id string
+	require.NoError(t, integrationDB.QueryRow(`
+		UPDATE agents SET credentials = '{"token": {"value": "secret"}}' WHERE user_id = $1 RETURNING id`, f.member).Scan(&id))
+	repo := NewAgentRepository(integrationDB)
+	agent, err := repo.GetByID(ctx, f.member, shared, id)
+	require.NoError(t, err)
+
+	f.requireDeleted(t)
+
+	require.Error(t, repo.Update(ctx, agent))
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM agents WHERE id = $1 AND credentials IS NULL`, id))
+}
+
+// Requests that reach the user row last must neither deadlock with the end of
+// the account nor bring it back, whichever side comes first.
+func TestIntegrationAdminDeleteUser_NoDeadlock(t *testing.T) {
+	ctx := context.Background()
+	races := map[string]func(t *testing.T, f *removalFixture) func() error{
+		"accept as a removed member": func(t *testing.T, f *removalFixture) func() error {
+			f.remove(t)
+			invitation := f.offer(t, models.OrganizationRoleMember)
+			f.exec(t, `UPDATE organization_invitations SET invitee_email = $1`, leaverEmail)
+			return func() error {
+				_, err := f.repo.Accept(ctx, invitation, f.member, testWorkspace)
+				return err
+			}
+		},
+		"restore": func(t *testing.T, f *removalFixture) func() error {
+			f.remove(t)
+			return func() error {
+				_, err := f.orgs.RestoreMember(ctx, repositories.OrganizationMemberRestore{
+					OrganizationID: f.orgID, ActorID: f.inviter, UserID: f.member, Workspace: testWorkspace,
+				}, func(map[string]models.OrganizationRole, models.OrganizationRole) error { return nil })
+				return err
+			}
+		},
+		"delete the default team": func(t *testing.T, f *removalFixture) func() error {
+			shared := f.team(t, "shared", false)
+			f.join(t, shared, f.member)
+			f.writeEverywhere(t, f.member, shared)
+			require.NoError(t, NewUserRepository(integrationDB).UpdateDefaultTeamID(ctx, f.member, shared))
+			return func() error { return NewTeamRepository(integrationDB).Delete(ctx, f.inviter, shared) }
+		},
+		"write in the workspace": func(t *testing.T, f *removalFixture) func() error {
+			return func() error {
+				_, err := integrationDB.Exec(`INSERT INTO feeds (team_id, name, created_by_user_id) VALUES ($1, 'late', $2)`,
+					f.workspace, f.member)
+				return err
+			}
+		},
+		"grant instance admin": func(_ *testing.T, f *removalFixture) func() error {
+			return func() error {
+				_, err := NewInstanceAdminRepository(integrationDB).Grant(ctx, f.member, &f.inviter)
+				return err
+			}
+		},
+	}
+	for name, prepare := range races {
+		t.Run(name, func(t *testing.T) {
+			for i := range 16 {
+				f := newRemovalFixture(t)
+				run := prepare(t, f)
+				var raceErr, deleteErr error
+				var wg sync.WaitGroup
+				wg.Go(func() { time.Sleep(time.Duration(i%8) * time.Millisecond); raceErr = run() })
+				wg.Go(func() { _, _, deleteErr = NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member, nil) })
+				wg.Wait()
+
+				require.NoError(t, deleteErr)
+				if raceErr != nil {
+					require.NotContains(t, raceErr.Error(), "deadlock")
+				}
+				require.Equal(t, 1, f.count(t, `SELECT count(*) FROM users u WHERE id = $1 AND status = 'deleted'
+					AND default_team_id IS NULL
+					AND NOT EXISTS (SELECT 1 FROM teams WHERE owner_id = u.id)
+					AND NOT EXISTS (SELECT 1 FROM instance_admins WHERE user_id = u.id)
+					AND NOT EXISTS (SELECT 1 FROM organization_members WHERE user_id = u.id)
+					AND NOT EXISTS (SELECT 1 FROM team_members WHERE user_id = u.id)`, f.member))
+			}
+		})
+	}
 }

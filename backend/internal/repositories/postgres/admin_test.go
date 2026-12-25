@@ -970,8 +970,14 @@ func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
 	boom := errors.New("boom")
 	tests := map[string]func(sqlmock.Sqlmock){
 		"begin fails": func(m sqlmock.Sqlmock) { m.ExpectBegin().WillReturnError(boom) },
+		"locking the organizations fails": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			m.ExpectExec(`SELECT 1 FROM organizations`).WillReturnError(boom)
+			m.ExpectRollback()
+		},
 		"organization owner check fails": func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
+			expectAccountSurroundings(m)
 			m.ExpectQuery(`FROM organizations o`).WillReturnError(boom)
 			m.ExpectRollback()
 		},
@@ -1033,7 +1039,7 @@ func TestAdminRepository_UpdateUserName(t *testing.T) {
 				}
 			}()
 
-			exp := mock.ExpectExec(`UPDATE users SET name = \$1, updated_at = NOW\(\) WHERE id = \$2 AND status <> 'deleted'`).
+			exp := mock.ExpectExec(`UPDATE users SET name = \$1, updated_at = NOW\(\) WHERE id = \$2`).
 				WithArgs("Renamed", "u1")
 			if tc.execErr != nil {
 				exp.WillReturnError(tc.execErr)
@@ -1052,8 +1058,18 @@ func TestAdminRepository_UpdateUserName(t *testing.T) {
 	}
 }
 
+// expectAccountSurroundings expects the locks taken before the user row.
+func expectAccountSurroundings(mock sqlmock.Sqlmock) {
+	for _, lock := range []string{
+		`SELECT 1 FROM organizations`, `SELECT 1 FROM teams`, `SELECT 1 FROM teams`, `LOCK TABLE instance_admins`,
+	} {
+		mock.ExpectExec(lock).WillReturnResult(sqlmock.NewResult(0, 0))
+	}
+}
+
 // expectNoOwnedOrganization expects the only-owner check of a plain member.
 func expectNoOwnedOrganization(mock sqlmock.Sqlmock) {
+	expectAccountSurroundings(mock)
 	mock.ExpectQuery(`FROM organizations o JOIN organization_members om .* FOR NO KEY UPDATE OF o, om`).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "role"}).AddRow("org", "member"))
 }

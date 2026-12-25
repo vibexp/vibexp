@@ -721,7 +721,7 @@ ORDER BY t.name, t.id
 // The checks and the retirement share one transaction, and its locks make them
 // hold: with the user row locked, no team can be given to the user until this
 // commits, and afterwards a transfer or a new team finds no membership. The
-// organizations are locked before the user row, as removing a member does. It
+// organizations and teams are locked before the user row, as other paths do. It
 // runs at READ COMMITTED on purpose, so that each check reads what was committed
 // while it waited for a lock.
 func (r *AdminRepository) DeleteUserIfUnblocked(
@@ -737,6 +737,9 @@ func (r *AdminRepository) DeleteUserIfUnblocked(
 		}
 	}()
 
+	if err = lockAccountSurroundings(ctx, tx, id); err != nil {
+		return nil, false, err
+	}
 	// Reported only when no team blocks the delete: the teams come with a list.
 	ownerErr := guardOnlyOrganizationOwner(ctx, tx, id)
 	if ownerErr != nil && !errors.Is(ownerErr, repositories.ErrOnlyOrganizationOwner) {
@@ -843,10 +846,11 @@ func scanDeleteBlockers(
 // UpdateUserName updates the only user field an instance admin may edit. The
 // signature is deliberately narrow: email and the IdP identity fields are owned
 // by the identity provider, so making them unrepresentable here is stronger than
-// rejecting them at the edge. Reports false when no user with that id exists.
+// rejecting them at the edge. Reports false when no user with that id exists or
+// the account was deleted (a trigger of migration 035 skips that update).
 func (r *AdminRepository) UpdateUserName(ctx context.Context, id, name string) (bool, error) {
 	result, err := r.db.ExecContext(ctx,
-		"UPDATE users SET name = $1, updated_at = NOW() WHERE id = $2 AND status <> 'deleted'", name, id)
+		"UPDATE users SET name = $1, updated_at = NOW() WHERE id = $2", name, id)
 	if err != nil {
 		return false, fmt.Errorf("failed to update user name: %w", err)
 	}

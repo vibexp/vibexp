@@ -48,6 +48,7 @@ func TestMigration035_UpDownUp(t *testing.T) {
 		require.NoError(t, m.Migrate(migrationAuthorBefore))
 		assert.Equal(t, cascading, countRows(t, db, authorKeysSQL, "c"))
 		assert.Zero(t, countRows(t, db, authorKeysSQL, "a"))
+		assert.Zero(t, countRows(t, db, `SELECT count(*) FROM pg_proc WHERE proname LIKE '%deleted_user'`))
 	}
 	assert.Equal(t, 1, countRows(t, db, `SELECT count(*) FROM agents WHERE credentials IS NOT NULL`))
 	assert.Equal(t, 1, countRows(t, db, `SELECT count(*) FROM prompt_shares`))
@@ -64,6 +65,10 @@ func TestMigration035_GivesWayToARunningTransaction(t *testing.T) {
 		},
 		"an account being retired": {
 			"SELECT 1 FROM users FOR UPDATE", "UPDATE prompts SET locked_by = NULL WHERE false",
+			"UPDATE users SET name = name",
+		},
+		"a sign-in": {
+			"DELETE FROM sessions WHERE false", "UPDATE user_identities SET subject = subject WHERE false",
 			"UPDATE users SET name = name",
 		},
 	}
