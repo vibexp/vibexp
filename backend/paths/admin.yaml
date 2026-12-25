@@ -600,15 +600,15 @@ api-v1-admin-users-id:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
   get:
     summary: Get an instance user
-    deprecated: true
     description: |
-      **Deprecated**: use `getOrganizationMember`
+      Returns one user's account, with its status and sign-in methods, and their
+      team memberships (team name + the user's role in each team). It is what
+      the account operations (rename, suspend, reactivate, delete, setup and
+      reset links) work on; organization administrators see a member through
+      `getOrganizationMember`
       (`GET /api/v1/organizations/{organization_id}/members/{user_id}`).
-      This operation will be removed in a later release.
-
-      Returns one user with their team memberships (team name + the user's role
-      in each team). Instance-admin only; non-admin and unauthenticated requests
-      receive 404, as does an unknown user id.
+      Instance-admin only; non-admin and unauthenticated requests receive 404,
+      as does an unknown user id.
     operationId: getAdminUser
     tags:
       - Admin
