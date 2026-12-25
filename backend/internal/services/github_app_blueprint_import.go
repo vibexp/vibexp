@@ -978,6 +978,13 @@ func (s *GitHubAppService) recordCompanion(
 	})
 }
 
+// The frontmatter keys an import moves into the blueprint's own fields.
+const (
+	frontMatterNameKey        = "name"
+	frontMatterTitleKey       = "title"
+	frontMatterDescriptionKey = "description"
+)
+
 // frontMatterString returns the frontmatter value for key when it is a string,
 // otherwise "". Frontmatter values are now typed (map[string]any), so the
 // name/title/description lifting only applies when the author wrote a scalar
@@ -989,15 +996,21 @@ func frontMatterString(fm utils.FrontMatterResult, key string) string {
 	return ""
 }
 
+// frontMatterTitle returns the frontmatter "name", else its "title", else "".
+func frontMatterTitle(fm utils.FrontMatterResult) string {
+	if v := frontMatterString(fm, frontMatterNameKey); v != "" {
+		return v
+	}
+	return frontMatterString(fm, frontMatterTitleKey)
+}
+
 // blueprintTitleFromFrontMatter derives the blueprint title, preferring the
 // frontmatter "name" then "title" over the default, truncated to maxTitleLen runes.
 func (s *GitHubAppService) blueprintTitleFromFrontMatter(
 	fm utils.FrontMatterResult, filePath, filename, repoName string,
 ) string {
 	title := fmt.Sprintf("%s from %s", filename, repoName)
-	if v := frontMatterString(fm, "name"); v != "" {
-		title = v
-	} else if v := frontMatterString(fm, "title"); v != "" {
+	if v := frontMatterTitle(fm); v != "" {
 		title = v
 	}
 	if titleRunes := []rune(title); len(titleRunes) > maxTitleLen {
@@ -1018,7 +1031,7 @@ func (s *GitHubAppService) blueprintDescriptionFromFrontMatter(
 	fm utils.FrontMatterResult, filePath, repoFullName string,
 ) string {
 	description := fmt.Sprintf("Imported from %s", repoFullName)
-	if v := frontMatterString(fm, "description"); v != "" {
+	if v := frontMatterString(fm, frontMatterDescriptionKey); v != "" {
 		if descRunes := []rune(v); len(descRunes) > maxDescriptionLen {
 			s.logger.With(
 				"file_path", filePath,
@@ -1037,7 +1050,7 @@ func (s *GitHubAppService) blueprintDescriptionFromFrontMatter(
 func blueprintMetadataFromFrontMatter(fm utils.FrontMatterResult) map[string]interface{} {
 	metadata := make(map[string]interface{})
 	for k, v := range fm.Metadata {
-		if k != "name" && k != "title" && k != "description" {
+		if k != frontMatterNameKey && k != frontMatterTitleKey && k != frontMatterDescriptionKey {
 			metadata[k] = v
 		}
 	}

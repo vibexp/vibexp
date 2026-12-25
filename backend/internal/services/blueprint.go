@@ -535,12 +535,20 @@ type blueprintSnapshot struct {
 }
 
 // snapshotBlueprintContent records a best-effort content-version snapshot of the
-// pre-update content when it changed. A snapshot failure must not fail the
-// update (mirrors event publishing).
+// pre-update content when it changed. A restore also counts a change of the raw
+// content alone, so it never drops a frontmatter unseen (#1956). A snapshot
+// failure must not fail the update (mirrors event publishing).
 func (s *BlueprintService) snapshotBlueprintContent(
 	ctx context.Context, userID string, blueprint *models.Blueprint, snap blueprintSnapshot,
 ) {
-	if s.contentVersionSvc == nil || snap.oldContent == blueprint.Content {
+	if s.contentVersionSvc == nil {
+		return
+	}
+	newRawContent := ""
+	if snap.actorType == models.ActorTypeSystem {
+		newRawContent = blueprint.RawContent
+	}
+	if snap.oldContent == blueprint.Content && (newRawContent == "" || snap.oldRawContent == newRawContent) {
 		return
 	}
 	if err := s.contentVersionSvc.SnapshotIfChanged(ctx, SnapshotRequest{
@@ -551,6 +559,7 @@ func (s *BlueprintService) snapshotBlueprintContent(
 		OldContent:    snap.oldContent,
 		NewContent:    blueprint.Content,
 		OldRawContent: snap.oldRawContent,
+		NewRawContent: newRawContent,
 		ChangeSummary: snap.changeSummary,
 		ActorType:     snap.actorType,
 		Origin:        snap.origin,
@@ -616,6 +625,10 @@ func (s *BlueprintService) applyAndPersistBlueprintUpdate(
 	snap := blueprintSnapshot{
 		oldContent: blueprint.Content, oldRawContent: blueprint.RawContent,
 		actorType: actorType, changeSummary: changeSummary, origin: req.WriteOrigin,
+	}
+
+	if actorType == models.ActorTypeSystem {
+		snap.oldRawContent = rawContentBeforeRestore(blueprint, req)
 	}
 
 	// Apply updates
@@ -709,9 +722,10 @@ func (s *BlueprintService) GetBlueprintVersionInTeam(
 	)
 }
 
-// RestoreBlueprintVersionInTeam restores a team-scoped blueprint's content to the given version
-// by applying it through the shared update path, which snapshots the pre-restore content as a
-// new version. Resolves by team membership so a non-creator member can restore (#258).
+// RestoreBlueprintVersionInTeam restores a team-scoped blueprint's content, and the fields its
+// frontmatter holds (see blueprintRestoreRequest), to the given version. It goes through the
+// shared update path, which snapshots the pre-restore state as a new version. Resolves by team
+// membership so a non-creator member can restore (#258).
 func (s *BlueprintService) RestoreBlueprintVersionInTeam(
 	ctx context.Context,
 	userID, teamID, projectID, slug string, versionNumber int, origin *models.WriteOrigin,
@@ -734,10 +748,9 @@ func (s *BlueprintService) RestoreBlueprintVersionInTeam(
 	// A restore is a system-authored edit: the pre-restore content is snapshotted with a
 	// default "Restored Version N" summary so the timeline reads clearly.
 	restoreSummary := fmt.Sprintf("Restored Version %d", versionNumber)
-	rawOverride := target.RawContent
+	req, rawOverride := blueprintRestoreRequest(blueprint, target, origin)
 	return s.applyAndPersistBlueprintUpdate(
-		ctx, userID, blueprint, &models.UpdateBlueprintRequest{Content: &target.Content, WriteOrigin: origin},
-		models.ActorTypeSystem, &restoreSummary, &rawOverride,
+		ctx, userID, blueprint, req, models.ActorTypeSystem, &restoreSummary, rawOverride,
 	)
 }
 
