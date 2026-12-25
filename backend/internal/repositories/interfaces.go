@@ -1166,7 +1166,8 @@ type PromptRepository interface {
 	Update(ctx context.Context, prompt *models.Prompt) error
 	Delete(ctx context.Context, userID, teamID, promptID string) error
 	CountByStatus(ctx context.Context, userID, status string) (int, error)
-	GetUserLabels(ctx context.Context, userID string) ([]string, error)
+	// GetLabels returns the distinct labels of a team's prompts, for a member.
+	GetLabels(ctx context.Context, teamID, userID string) ([]string, error)
 	// GetNamesByIDsCrossTeam returns a map of promptID → name for the given IDs owned by userID,
 	// searching across all the user's teams. Unknown or inaccessible IDs are omitted.
 	GetNamesByIDsCrossTeam(ctx context.Context, userID string, ids []string) (map[string]string, error)
@@ -1404,9 +1405,11 @@ type ModelProviderFilters struct {
 // ActivityRepository defines the interface for activity data access operations
 type ActivityRepository interface {
 	Create(ctx context.Context, activity *models.Activity) error
-	GetByID(ctx context.Context, userID, activityID string) (*models.Activity, error)
+	// GetByID and GetStats cover one organization, or everything the user did
+	// when organizationID is nil.
+	GetByID(ctx context.Context, userID, activityID string, organizationID *string) (*models.Activity, error)
 	List(ctx context.Context, filters ActivityFilters) (*models.ActivityListResponse, error)
-	GetStats(ctx context.Context, userID string) (*models.ActivityStatsResponse, error)
+	GetStats(ctx context.Context, userID string, organizationID *string) (*models.ActivityStatsResponse, error)
 	Delete(ctx context.Context, activityID string) error
 	// DeleteOlderThan deletes activity rows with created_at before the given cutoff time.
 	// Returns the number of rows deleted.
@@ -3206,8 +3209,11 @@ type FeedItemReplyRepository interface {
 // NotificationListFilters controls pagination and filtering for notification queries
 type NotificationListFilters struct {
 	UnreadOnly bool
-	Limit      int
-	Offset     int
+	// OrganizationID limits the list to notifications of that organization's
+	// teams; nil is no limit.
+	OrganizationID *string
+	Limit          int
+	Offset         int
 }
 
 // NotificationRepository defines the interface for notification data access operations
@@ -3221,9 +3227,11 @@ type NotificationRepository interface {
 	// The recipient_user_id filter is defence-in-depth: it ensures a future bug that
 	// enqueues user B's notification ID for user A cannot leak B's content to A's digest.
 	GetByIDsForUser(ctx context.Context, userID string, ids []string) ([]*models.Notification, error)
-	GetUnreadCount(ctx context.Context, userID string) (int, error)
-	MarkRead(ctx context.Context, userID, notifID string) error
-	MarkAllRead(ctx context.Context, userID string) error
+	// GetUnreadCount, MarkRead and MarkAllRead cover the notifications of one
+	// organization's teams, or all of the user's when organizationID is nil.
+	GetUnreadCount(ctx context.Context, userID string, organizationID *string) (int, error)
+	MarkRead(ctx context.Context, userID, notifID string, organizationID *string) error
+	MarkAllRead(ctx context.Context, userID string, organizationID *string) error
 	DeleteOlderThan(ctx context.Context, before time.Time) (int64, error)
 }
 

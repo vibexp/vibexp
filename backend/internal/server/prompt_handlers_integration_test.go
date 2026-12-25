@@ -264,7 +264,7 @@ func TestHandleGetPromptLabels_Success(t *testing.T) {
 	mockContainer.teamService.On("IsUserMemberOfTeam", mock.Anything, "user-123", teamID).
 		Return(true, nil)
 
-	mockContainer.promptService.On("GetUserLabels", "user-123").
+	mockContainer.promptService.On("GetLabels", mock.Anything, teamID, "user-123").
 		Return([]string{"code-review", "documentation"}, nil)
 
 	srv := createTestServer(mockContainer)

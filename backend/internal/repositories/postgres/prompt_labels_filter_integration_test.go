@@ -104,3 +104,29 @@ func TestIntegrationPromptLabelsFilter_MatchesAnyLabelNotEveryLabel(t *testing.T
 		assert.Equal(t, 0, total)
 	})
 }
+
+// The labels are those of the team in the request, whoever wrote the prompt.
+func TestIntegrationPromptGetLabels(t *testing.T) {
+	resetIntegrationTables(t)
+	ctx := context.Background()
+	repo := NewPromptRepository(integrationDB)
+	userID, colleagueID := insertTestUser(t), insertTestUser(t)
+	teamID, otherTeamID := insertTestTeam(t, userID), insertTestTeam(t, userID)
+	label := func(authorID, teamID, labels string) {
+		t.Helper()
+		id := insertTestPrompt(t, authorID, teamID, insertTestProject(t, authorID, teamID), "Prompt", "body", "published")
+		_, err := integrationDB.Exec(`UPDATE prompts SET labels = $1 WHERE id = $2`, labels, id)
+		require.NoError(t, err)
+	}
+	label(userID, teamID, "{ops,ai}")
+	label(colleagueID, teamID, "{ops,web}")
+	label(userID, otherTeamID, "{elsewhere}")
+
+	got, err := repo.GetLabels(ctx, teamID, userID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ai", "ops", "web"}, got)
+
+	got, err = repo.GetLabels(ctx, teamID, insertTestUser(t))
+	require.NoError(t, err)
+	assert.Empty(t, got, "not a member")
+}

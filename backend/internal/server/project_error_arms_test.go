@@ -38,7 +38,6 @@ func TestHandleCreateProjectError_Arms(t *testing.T) {
 			http.StatusConflict},
 		{"git_url taken → 409", fmt.Errorf("wrapped: %w", repositories.ErrProjectGitURLExists), http.StatusConflict},
 		{"invalid field → 400", fmt.Errorf("%w: slug is required", services.ErrProjectValidation), http.StatusBadRequest},
-		{"not a team member → 403", stderrors.New("user is not a member of the specified team"), http.StatusForbidden},
 		{"unknown → 500", stderrors.New("boom"), http.StatusInternalServerError},
 	}
 	for _, tt := range tests {
@@ -81,7 +80,6 @@ func TestHandleUpdateProjectError_Arms(t *testing.T) {
 		{"not found → 404", stderrors.New("project not found"), http.StatusNotFound},
 		{"already exists → 409", stderrors.New("slug already exists"), http.StatusConflict},
 		{"version mismatch → 409", stderrors.New("version mismatch detected"), http.StatusConflict},
-		{"not a team member → 403", stderrors.New("user is not a member of the specified team"), http.StatusForbidden},
 		{"cross-team move → 400", stderrors.New("resources cannot be moved between teams"), http.StatusBadRequest},
 		{"unknown → 500", stderrors.New("boom"), http.StatusInternalServerError},
 	}

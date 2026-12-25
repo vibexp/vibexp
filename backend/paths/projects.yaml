@@ -147,7 +147,7 @@ api-v1-team_id-projects:
             schema:
               $ref: '../openapi.yaml#/components/schemas/Project'
       '400':
-        description: Invalid request body, validation failure, or team_id is not a valid UUID
+        description: Invalid request body, validation failure, team_id is not a valid UUID, or the team_id of the body is not the one in the path
         content:
           application/problem+json:
             schema:

@@ -9,6 +9,9 @@ api-v1-notifications:
       Returns the authenticated user's in-app notifications, newest first, with
       offset-based pagination. `count` is the number of items in this page (≤ `limit`),
       not the global total — use the unread-count endpoint for unread totals.
+      An API key or OAuth token reaches the notifications about teams of its
+      organization, here and in the other notification operations; those about
+      no team are left out.
     operationId: listNotifications
     security:
       - ApiKeyAuth: []
@@ -69,7 +72,7 @@ api-v1-notifications:
 api-v1-notifications-unread-count:
   get:
     summary: Get unread notification count
-    description: Returns the total number of unread notifications for the authenticated user.
+    description: Returns the total number of unread notifications for the authenticated user. An API key or OAuth token counts those about teams of its organization.
     operationId: getUnreadNotificationCount
     security:
       - ApiKeyAuth: []
@@ -142,7 +145,7 @@ api-v1-notifications-id-read:
 api-v1-notifications-read-all:
   patch:
     summary: Mark all notifications as read
-    description: Marks all of the authenticated user's notifications as read. No request body is required.
+    description: Marks all of the authenticated user's notifications as read; with an API key or OAuth token, those about teams of its organization. No request body is required.
     operationId: markAllNotificationsRead
     security:
       - ApiKeyAuth: []

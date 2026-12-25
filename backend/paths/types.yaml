@@ -134,7 +134,8 @@ api-v1-team_id-settings-types-copy:
       Merges the custom types of `source_team_id` into the team named by
       `{team_id}`. The caller must be a member of BOTH teams — the same bar the
       destination's own create path sets — and the destination is checked first,
-      so a caller who belongs to neither learns nothing about either.
+      so a caller who belongs to neither learns nothing about either. Both teams
+      must belong to the same organization.
 
       The copy is a snapshot: the destination fully owns the resulting rows and
       may edit or delete them with no effect on the source. Global system
@@ -180,8 +181,9 @@ api-v1-team_id-settings-types-copy:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >
-          Caller is not a member of the destination team or of the source team.
-          The two are deliberately indistinguishable, so the response never
+          Caller is not a member of the destination team or of the source team,
+          or the source team belongs to another organization.
+          These are deliberately indistinguishable, so the response never
           reveals whether the source team exists.
         content:
           application/problem+json:

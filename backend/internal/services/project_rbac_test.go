@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,7 +47,7 @@ func projectServiceForRole(
 			Return(&models.TeamMember{TeamID: projRBACTeamID, UserID: projRBACUserID, Role: role}, nil).Maybe()
 	}
 
-	return NewProjectService(repo, nil, NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger), nil, logger)
+	return NewProjectService(repo, NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger), nil, logger)
 }
 
 // projectRoleCases is the matrix: owner/admin allowed, member and non-member denied.
@@ -216,38 +217,25 @@ func TestProjectService_DeleteProject_MemberCannotDeleteOwnProject(t *testing.T)
 	repo.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
-// TestProjectService_CreateProject_AuthorizesResolvedTeam pins that the create is
-// authorized against the team the project actually lands in. req.TeamID can
-// redirect the create away from the URL's team, so authorizing the URL team would
-// let a caller create in a team where they are only a member (or not a member).
-func TestProjectService_CreateProject_AuthorizesResolvedTeam(t *testing.T) {
-	const urlTeamID = "team-url"
-	const targetTeamID = projRBACTeamID
+// TestProjectService_CreateProject_TeamInBody pins that a project is created in
+// the team of the URL and nowhere else, whatever the caller is in the other one.
+func TestProjectService_CreateProject_TeamInBody(t *testing.T) {
+	const teamID = "b1234567-89ab-4def-8123-456789abcdef"
+	create := func(repo *mocks.MockProjectRepository, bodyTeamID string) (*models.Project, error) {
+		logger, _ := logtest.New()
+		return NewProjectService(repo, allowAllAuthz{}, nil, logger).CreateProject(
+			context.Background(), projRBACUserID, teamID,
+			&models.CreateProjectRequest{Name: "Project", Slug: "project", TeamID: &bodyTeamID})
+	}
 
-	repo := mocks.NewMockProjectRepository(t)
-	logger, _ := logtest.New()
+	_, err := create(mocks.NewMockProjectRepository(t), "c1234567-89ab-4def-8123-456789abcdef")
+	require.ErrorIs(t, err, ErrProjectValidation)
 
-	// The caller is a plain member of the team they are redirecting INTO.
-	memberRepo := mocks.NewMockTeamMemberRepository(t)
-	memberRepo.EXPECT().GetByTeamAndUser(mock.Anything, targetTeamID, projRBACUserID).
-		Return(&models.TeamMember{
-			TeamID: targetTeamID, UserID: projRBACUserID, Role: models.TeamMemberRoleMember,
-		}, nil).Once()
-
-	// teamService validates membership in the requested team.
-	teamSvc := &MockTeamService{}
-	teamSvc.On("IsUserMemberOfTeam", mock.Anything, projRBACUserID, targetTeamID).Return(true, nil)
-
-	svc := NewProjectService(repo, teamSvc, NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger), nil, logger)
-
-	requested := targetTeamID
-	project, err := svc.CreateProject(context.Background(), projRBACUserID, urlTeamID, &models.CreateProjectRequest{
-		Name:   "Redirected",
-		Slug:   "redirected",
-		TeamID: &requested,
-	})
-
-	assert.ErrorIs(t, err, ErrPermissionDenied, "must authorize the resolved team, not the URL team")
-	assert.Nil(t, project)
-	repo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+	for _, same := range []string{teamID, strings.ToUpper(teamID), ""} {
+		repo := mocks.NewMockProjectRepository(t)
+		repo.EXPECT().Create(mock.Anything, mock.Anything).Return(nil)
+		project, err := create(repo, same)
+		require.NoError(t, err)
+		assert.Equal(t, teamID, project.TeamID)
+	}
 }

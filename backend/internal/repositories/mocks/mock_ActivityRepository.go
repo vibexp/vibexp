@@ -177,9 +177,9 @@ func (_c *MockActivityRepository_DeleteOlderThan_Call) RunAndReturn(run func(con
 	return _c
 }
 
-// GetByID provides a mock function with given fields: ctx, userID, activityID
-func (_m *MockActivityRepository) GetByID(ctx context.Context, userID string, activityID string) (*models.Activity, error) {
-	ret := _m.Called(ctx, userID, activityID)
+// GetByID provides a mock function with given fields: ctx, userID, activityID, organizationID
+func (_m *MockActivityRepository) GetByID(ctx context.Context, userID string, activityID string, organizationID *string) (*models.Activity, error) {
+	ret := _m.Called(ctx, userID, activityID, organizationID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetByID")
@@ -187,19 +187,19 @@ func (_m *MockActivityRepository) GetByID(ctx context.Context, userID string, ac
 
 	var r0 *models.Activity
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.Activity, error)); ok {
-		return rf(ctx, userID, activityID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, *string) (*models.Activity, error)); ok {
+		return rf(ctx, userID, activityID, organizationID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.Activity); ok {
-		r0 = rf(ctx, userID, activityID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, *string) *models.Activity); ok {
+		r0 = rf(ctx, userID, activityID, organizationID)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.Activity)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = rf(ctx, userID, activityID)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, *string) error); ok {
+		r1 = rf(ctx, userID, activityID, organizationID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -216,13 +216,14 @@ type MockActivityRepository_GetByID_Call struct {
 //   - ctx context.Context
 //   - userID string
 //   - activityID string
-func (_e *MockActivityRepository_Expecter) GetByID(ctx interface{}, userID interface{}, activityID interface{}) *MockActivityRepository_GetByID_Call {
-	return &MockActivityRepository_GetByID_Call{Call: _e.mock.On("GetByID", ctx, userID, activityID)}
+//   - organizationID *string
+func (_e *MockActivityRepository_Expecter) GetByID(ctx interface{}, userID interface{}, activityID interface{}, organizationID interface{}) *MockActivityRepository_GetByID_Call {
+	return &MockActivityRepository_GetByID_Call{Call: _e.mock.On("GetByID", ctx, userID, activityID, organizationID)}
 }
 
-func (_c *MockActivityRepository_GetByID_Call) Run(run func(ctx context.Context, userID string, activityID string)) *MockActivityRepository_GetByID_Call {
+func (_c *MockActivityRepository_GetByID_Call) Run(run func(ctx context.Context, userID string, activityID string, organizationID *string)) *MockActivityRepository_GetByID_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(*string))
 	})
 	return _c
 }
@@ -232,14 +233,14 @@ func (_c *MockActivityRepository_GetByID_Call) Return(_a0 *models.Activity, _a1 
 	return _c
 }
 
-func (_c *MockActivityRepository_GetByID_Call) RunAndReturn(run func(context.Context, string, string) (*models.Activity, error)) *MockActivityRepository_GetByID_Call {
+func (_c *MockActivityRepository_GetByID_Call) RunAndReturn(run func(context.Context, string, string, *string) (*models.Activity, error)) *MockActivityRepository_GetByID_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// GetStats provides a mock function with given fields: ctx, userID
-func (_m *MockActivityRepository) GetStats(ctx context.Context, userID string) (*models.ActivityStatsResponse, error) {
-	ret := _m.Called(ctx, userID)
+// GetStats provides a mock function with given fields: ctx, userID, organizationID
+func (_m *MockActivityRepository) GetStats(ctx context.Context, userID string, organizationID *string) (*models.ActivityStatsResponse, error) {
+	ret := _m.Called(ctx, userID, organizationID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetStats")
@@ -247,19 +248,19 @@ func (_m *MockActivityRepository) GetStats(ctx context.Context, userID string) (
 
 	var r0 *models.ActivityStatsResponse
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.ActivityStatsResponse, error)); ok {
-		return rf(ctx, userID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, *string) (*models.ActivityStatsResponse, error)); ok {
+		return rf(ctx, userID, organizationID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) *models.ActivityStatsResponse); ok {
-		r0 = rf(ctx, userID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, *string) *models.ActivityStatsResponse); ok {
+		r0 = rf(ctx, userID, organizationID)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.ActivityStatsResponse)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, userID)
+	if rf, ok := ret.Get(1).(func(context.Context, string, *string) error); ok {
+		r1 = rf(ctx, userID, organizationID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -275,13 +276,14 @@ type MockActivityRepository_GetStats_Call struct {
 // GetStats is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
-func (_e *MockActivityRepository_Expecter) GetStats(ctx interface{}, userID interface{}) *MockActivityRepository_GetStats_Call {
-	return &MockActivityRepository_GetStats_Call{Call: _e.mock.On("GetStats", ctx, userID)}
+//   - organizationID *string
+func (_e *MockActivityRepository_Expecter) GetStats(ctx interface{}, userID interface{}, organizationID interface{}) *MockActivityRepository_GetStats_Call {
+	return &MockActivityRepository_GetStats_Call{Call: _e.mock.On("GetStats", ctx, userID, organizationID)}
 }
 
-func (_c *MockActivityRepository_GetStats_Call) Run(run func(ctx context.Context, userID string)) *MockActivityRepository_GetStats_Call {
+func (_c *MockActivityRepository_GetStats_Call) Run(run func(ctx context.Context, userID string, organizationID *string)) *MockActivityRepository_GetStats_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(*string))
 	})
 	return _c
 }
@@ -291,7 +293,7 @@ func (_c *MockActivityRepository_GetStats_Call) Return(_a0 *models.ActivityStats
 	return _c
 }
 
-func (_c *MockActivityRepository_GetStats_Call) RunAndReturn(run func(context.Context, string) (*models.ActivityStatsResponse, error)) *MockActivityRepository_GetStats_Call {
+func (_c *MockActivityRepository_GetStats_Call) RunAndReturn(run func(context.Context, string, *string) (*models.ActivityStatsResponse, error)) *MockActivityRepository_GetStats_Call {
 	_c.Call.Return(run)
 	return _c
 }

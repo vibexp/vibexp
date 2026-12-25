@@ -1,6 +1,7 @@
 package services
 
 import (
+	"cmp"
 	"context"
 	stderrors "errors"
 	"testing"
@@ -257,7 +258,7 @@ func TestTeamService_ManagerCannotTransferOrTouchAPrivateWorkspace(t *testing.T)
 		f.team(true)
 		f.organizationRole(models.OrganizationRoleOwner)
 		require.ErrorIs(t, f.service.DeleteTeam(context.Background(), testAuthzUserID, testAuthzTeamID),
-			ErrPermissionDenied)
+			ErrTeamNotFound, "nobody manages a private workspace, so they have no access to it")
 	})
 }
 
@@ -279,18 +280,26 @@ func (a membershipAuthz) Allows(context.Context, string, string, authz.Permissio
 func TestAuthorizeCrossTeamCopy(t *testing.T) {
 	errDB := stderrors.New("db down")
 	for name, tt := range map[string]struct {
-		authz membershipAuthz
-		want  error
+		authz     membershipAuthz
+		sourceOrg string
+		want      error
 	}{
-		"member":                  {membershipAuthz{}, nil},
-		"manager":                 {membershipAuthz{isMember: ErrPermissionDenied, allows: true}, nil},
-		"neither":                 {membershipAuthz{isMember: ErrPermissionDenied}, ErrPermissionDenied},
-		"membership lookup fails": {membershipAuthz{isMember: errDB, allows: true}, errDB},
-		"manager lookup fails":    {membershipAuthz{isMember: ErrPermissionDenied, allowsErr: errDB}, errDB},
+		"member":                         {authz: membershipAuthz{}, want: nil},
+		"manager":                        {authz: membershipAuthz{isMember: ErrPermissionDenied, allows: true}, want: nil},
+		"source in another organization": {sourceOrg: "org-b", want: ErrPermissionDenied},
+		"neither":                        {authz: membershipAuthz{isMember: ErrPermissionDenied}, want: ErrPermissionDenied},
+		"membership lookup fails":        {authz: membershipAuthz{isMember: errDB, allows: true}, want: errDB},
+		"manager lookup fails":           {authz: membershipAuthz{isMember: ErrPermissionDenied, allowsErr: errDB}, want: errDB},
 	} {
 		t.Run(name, func(t *testing.T) {
+			teams := mocks.NewMockTeamRepository(t)
+			teams.EXPECT().GetByID(mock.Anything, "team-a").
+				Return(&models.Team{OrganizationID: "org-a"}, nil).Maybe()
+			teams.EXPECT().GetByID(mock.Anything, "team-b").
+				Return(&models.Team{OrganizationID: cmp.Or(tt.sourceOrg, "org-a")}, nil).Maybe()
+
 			err := AuthorizeCrossTeamCopy(
-				context.Background(), tt.authz, testAuthzUserID, "team-a", "team-b")
+				context.Background(), tt.authz, teams, testAuthzUserID, "team-a", "team-b")
 			if tt.want == nil {
 				require.NoError(t, err)
 				return

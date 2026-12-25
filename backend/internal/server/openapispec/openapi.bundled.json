@@ -7393,7 +7393,7 @@
     "/api/v1/{team_id}/prompts/labels": {
       "get": {
         "summary": "Get prompt labels",
-        "description": "Retrieves all unique labels used across prompts for the specified team.\n",
+        "description": "Retrieves the distinct labels of all prompts in the specified team, whoever\ncreated them.\n",
         "operationId": "getPromptLabels",
         "parameters": [
           {
@@ -13474,7 +13474,7 @@
             }
           },
           "404": {
-            "description": "Team not found",
+            "description": "Team not found, or the caller has no access to it",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13547,7 +13547,7 @@
             }
           },
           "404": {
-            "description": "Team not found",
+            "description": "Team not found, or the caller has no access to it",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13752,7 +13752,7 @@
             }
           },
           "404": {
-            "description": "Team not found",
+            "description": "Team not found, or the caller has no access to it",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13846,7 +13846,7 @@
             }
           },
           "404": {
-            "description": "Team or member not found",
+            "description": "Team or member not found, or the caller has no access to the team",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22770,7 +22770,7 @@
             }
           },
           "404": {
-            "description": "Team not found, or the target user is not a member of the team",
+            "description": "Team not found, or the caller has no access to it, or the target user is not a member of the team",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -22872,7 +22872,7 @@
             }
           },
           "404": {
-            "description": "Team not found, or the target user is not a member of the team",
+            "description": "Team not found, or the caller has no access to it, or the target user is not a member of the team",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -23776,7 +23776,7 @@
     "/api/v1/notifications": {
       "get": {
         "summary": "List notifications",
-        "description": "Returns the authenticated user's in-app notifications, newest first, with\noffset-based pagination. `count` is the number of items in this page (≤ `limit`),\nnot the global total — use the unread-count endpoint for unread totals.\n",
+        "description": "Returns the authenticated user's in-app notifications, newest first, with\noffset-based pagination. `count` is the number of items in this page (≤ `limit`),\nnot the global total — use the unread-count endpoint for unread totals.\nAn API key or OAuth token reaches the notifications about teams of its\norganization, here and in the other notification operations; those about\nno team are left out.\n",
         "operationId": "listNotifications",
         "security": [
           {
@@ -23871,7 +23871,7 @@
     "/api/v1/notifications/unread-count": {
       "get": {
         "summary": "Get unread notification count",
-        "description": "Returns the total number of unread notifications for the authenticated user.",
+        "description": "Returns the total number of unread notifications for the authenticated user. An API key or OAuth token counts those about teams of its organization.",
         "operationId": "getUnreadNotificationCount",
         "security": [
           {
@@ -23986,7 +23986,7 @@
     "/api/v1/notifications/read-all": {
       "patch": {
         "summary": "Mark all notifications as read",
-        "description": "Marks all of the authenticated user's notifications as read. No request body is required.",
+        "description": "Marks all of the authenticated user's notifications as read; with an API key or OAuth token, those about teams of its organization. No request body is required.",
         "operationId": "markAllNotificationsRead",
         "security": [
           {
@@ -24325,7 +24325,7 @@
     "/api/v1/{team_id}/settings/types/copy": {
       "post": {
         "summary": "Copy another team's custom types into this team",
-        "description": "Merges the custom types of `source_team_id` into the team named by `{team_id}`. The caller must be a member of BOTH teams — the same bar the destination's own create path sets — and the destination is checked first, so a caller who belongs to neither learns nothing about either.\nThe copy is a snapshot: the destination fully owns the resulting rows and may edit or delete them with no effect on the source. Global system defaults are excluded (every team already has them), and a slug the destination already uses is reported as skipped rather than failing the whole copy.\n",
+        "description": "Merges the custom types of `source_team_id` into the team named by `{team_id}`. The caller must be a member of BOTH teams — the same bar the destination's own create path sets — and the destination is checked first, so a caller who belongs to neither learns nothing about either. Both teams must belong to the same organization.\nThe copy is a snapshot: the destination fully owns the resulting rows and may edit or delete them with no effect on the source. Global system defaults are excluded (every team already has them), and a slug the destination already uses is reported as skipped rather than failing the whole copy.\n",
         "operationId": "copyTypesFromTeam",
         "security": [
           {
@@ -24389,7 +24389,7 @@
             }
           },
           "403": {
-            "description": "Caller is not a member of the destination team or of the source team. The two are deliberately indistinguishable, so the response never reveals whether the source team exists.\n",
+            "description": "Caller is not a member of the destination team or of the source team, or the source team belongs to another organization. These are deliberately indistinguishable, so the response never reveals whether the source team exists.\n",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -39539,7 +39539,7 @@
             }
           },
           "400": {
-            "description": "Invalid request body, validation failure, or team_id is not a valid UUID",
+            "description": "Invalid request body, validation failure, team_id is not a valid UUID, or the team_id of the body is not the one in the path",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -40273,7 +40273,7 @@
     "/api/v1/activities": {
       "get": {
         "summary": "List activities",
-        "description": "Returns a paginated list of the authenticated user's activities, with\noptional filtering by type, entity, session, free-text search, and date\nrange. Activities are user-scoped (not team-scoped). Invalid filter or\npagination values are silently ignored and defaults applied.\n",
+        "description": "Returns a paginated list of the authenticated user's activities, with\noptional filtering by type, entity, session, free-text search, and date\nrange. Activities are user-scoped (not team-scoped). An API key or OAuth\ntoken gets the activities of its organization; those that belong to no\norganization are left out. Invalid filter or\npagination values are silently ignored and defaults applied.\n",
         "operationId": "listActivities",
         "security": [
           {
@@ -40490,7 +40490,7 @@
     "/api/v1/activities/stats": {
       "get": {
         "summary": "Get activity statistics",
-        "description": "Returns aggregated activity statistics for the authenticated user,\nincluding totals, top activity/entity types, recent activities, and a\nper-day count for the current week.\n",
+        "description": "Returns aggregated activity statistics for the authenticated user,\nincluding totals, top activity/entity types, recent activities, and a\nper-day count for the current week. An API key or OAuth token gets the\nstatistics of its organization's activities.\n",
         "operationId": "getActivityStats",
         "security": [
           {
@@ -40620,7 +40620,7 @@
     "/api/v1/activities/{id}": {
       "get": {
         "summary": "Get activity by ID",
-        "description": "Returns a single activity owned by the authenticated user.",
+        "description": "Returns a single activity owned by the authenticated user. To an API key or OAuth token, an activity outside its organization is not found.",
         "operationId": "getActivity",
         "security": [
           {
@@ -46795,7 +46795,7 @@
           "team_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Optional team ID; defaults to the team from the URL path",
+            "description": "Optional; must be the team from the URL path if given",
             "example": "b1234567-89ab-cdef-0123-456789abcdef"
           },
           "description": {
@@ -51700,7 +51700,7 @@
           "source_team_id": {
             "type": "string",
             "format": "uuid",
-            "description": "Team to copy the custom types from. The caller must belong to it, and it must differ from the destination team.\n",
+            "description": "Team to copy the custom types from. The caller must belong to it, and it must be another team of the destination's organization.\n",
             "example": "770e8400-e29b-41d4-a716-446655440002"
           }
         },

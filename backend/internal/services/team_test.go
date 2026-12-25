@@ -586,7 +586,7 @@ func TestTeamService_UpdateTeam(t *testing.T) {
 					Return(nil, repositories.ErrTeamMemberNotFound).Once()
 			},
 			expectErr:  true,
-			errMessage: "permission denied",
+			errMessage: "team not found",
 		},
 	}
 

@@ -29,6 +29,9 @@ type ActivityTracker interface {
 type ActivityService interface {
 	ActivityTracker
 
+	// The readers below return a user's own activities. A credential bound to an
+	// organization gets those of that organization only.
+
 	// GetActivities retrieves activities with filtering and pagination
 	GetActivities(ctx context.Context, filters ActivityFilters) (*ActivityListResponse, error)
 

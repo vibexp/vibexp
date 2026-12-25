@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/observability/metrics"
 	"github.com/vibexp/vibexp/internal/repositories"
@@ -24,6 +25,8 @@ const (
 // NotificationServiceInterface defines the public contract for the notification service
 type NotificationServiceInterface interface {
 	Send(ctx context.Context, req *SendRequest) error
+	// The user's own notifications, below, are those of the credential's
+	// organization when it is bound to one.
 	ListForUser(ctx context.Context, userID string, f ListFilters) ([]*Notification, error)
 	GetUnreadCount(ctx context.Context, userID string) (int, error)
 	MarkRead(ctx context.Context, userID, notifID string) error
@@ -290,9 +293,10 @@ func (s *NotificationService) ListForUser(
 	}
 
 	repoFilters := repositories.NotificationListFilters{
-		UnreadOnly: f.UnreadOnly,
-		Limit:      limit,
-		Offset:     f.Offset,
+		UnreadOnly:     f.UnreadOnly,
+		OrganizationID: contextkeys.CredentialOrganizationFilter(ctx),
+		Limit:          limit,
+		Offset:         f.Offset,
 	}
 
 	rows, err := s.notifRepo.ListForUser(ctx, userID, repoFilters)
@@ -310,7 +314,7 @@ func (s *NotificationService) ListForUser(
 
 // GetUnreadCount returns the count of unread notifications for the user
 func (s *NotificationService) GetUnreadCount(ctx context.Context, userID string) (int, error) {
-	count, err := s.notifRepo.GetUnreadCount(ctx, userID)
+	count, err := s.notifRepo.GetUnreadCount(ctx, userID, contextkeys.CredentialOrganizationFilter(ctx))
 	if err != nil {
 		return 0, fmt.Errorf("get unread count: %w", err)
 	}
@@ -320,7 +324,7 @@ func (s *NotificationService) GetUnreadCount(ctx context.Context, userID string)
 
 // MarkRead marks a single notification as read for the user
 func (s *NotificationService) MarkRead(ctx context.Context, userID, notifID string) error {
-	if err := s.notifRepo.MarkRead(ctx, userID, notifID); err != nil {
+	if err := s.notifRepo.MarkRead(ctx, userID, notifID, contextkeys.CredentialOrganizationFilter(ctx)); err != nil {
 		return fmt.Errorf("mark notification read: %w", err)
 	}
 
@@ -329,7 +333,7 @@ func (s *NotificationService) MarkRead(ctx context.Context, userID, notifID stri
 
 // MarkAllRead marks all notifications as read for the user
 func (s *NotificationService) MarkAllRead(ctx context.Context, userID string) error {
-	if err := s.notifRepo.MarkAllRead(ctx, userID); err != nil {
+	if err := s.notifRepo.MarkAllRead(ctx, userID, contextkeys.CredentialOrganizationFilter(ctx)); err != nil {
 		return fmt.Errorf("mark all notifications read: %w", err)
 	}
 

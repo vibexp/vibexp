@@ -468,6 +468,66 @@ func (_c *MockPromptRepository_GetBySlugInTeam_Call) RunAndReturn(run func(conte
 	return _c
 }
 
+// GetLabels provides a mock function with given fields: ctx, teamID, userID
+func (_m *MockPromptRepository) GetLabels(ctx context.Context, teamID string, userID string) ([]string, error) {
+	ret := _m.Called(ctx, teamID, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetLabels")
+	}
+
+	var r0 []string
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) ([]string, error)); ok {
+		return rf(ctx, teamID, userID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) []string); ok {
+		r0 = rf(ctx, teamID, userID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, teamID, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockPromptRepository_GetLabels_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetLabels'
+type MockPromptRepository_GetLabels_Call struct {
+	*mock.Call
+}
+
+// GetLabels is a helper method to define mock.On call
+//   - ctx context.Context
+//   - teamID string
+//   - userID string
+func (_e *MockPromptRepository_Expecter) GetLabels(ctx interface{}, teamID interface{}, userID interface{}) *MockPromptRepository_GetLabels_Call {
+	return &MockPromptRepository_GetLabels_Call{Call: _e.mock.On("GetLabels", ctx, teamID, userID)}
+}
+
+func (_c *MockPromptRepository_GetLabels_Call) Run(run func(ctx context.Context, teamID string, userID string)) *MockPromptRepository_GetLabels_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockPromptRepository_GetLabels_Call) Return(_a0 []string, _a1 error) *MockPromptRepository_GetLabels_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockPromptRepository_GetLabels_Call) RunAndReturn(run func(context.Context, string, string) ([]string, error)) *MockPromptRepository_GetLabels_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetNamesByIDsCrossTeam provides a mock function with given fields: ctx, userID, ids
 func (_m *MockPromptRepository) GetNamesByIDsCrossTeam(ctx context.Context, userID string, ids []string) (map[string]string, error) {
 	ret := _m.Called(ctx, userID, ids)
@@ -524,65 +584,6 @@ func (_c *MockPromptRepository_GetNamesByIDsCrossTeam_Call) Return(_a0 map[strin
 }
 
 func (_c *MockPromptRepository_GetNamesByIDsCrossTeam_Call) RunAndReturn(run func(context.Context, string, []string) (map[string]string, error)) *MockPromptRepository_GetNamesByIDsCrossTeam_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// GetUserLabels provides a mock function with given fields: ctx, userID
-func (_m *MockPromptRepository) GetUserLabels(ctx context.Context, userID string) ([]string, error) {
-	ret := _m.Called(ctx, userID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetUserLabels")
-	}
-
-	var r0 []string
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) ([]string, error)); ok {
-		return rf(ctx, userID)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) []string); ok {
-		r0 = rf(ctx, userID)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]string)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, userID)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockPromptRepository_GetUserLabels_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetUserLabels'
-type MockPromptRepository_GetUserLabels_Call struct {
-	*mock.Call
-}
-
-// GetUserLabels is a helper method to define mock.On call
-//   - ctx context.Context
-//   - userID string
-func (_e *MockPromptRepository_Expecter) GetUserLabels(ctx interface{}, userID interface{}) *MockPromptRepository_GetUserLabels_Call {
-	return &MockPromptRepository_GetUserLabels_Call{Call: _e.mock.On("GetUserLabels", ctx, userID)}
-}
-
-func (_c *MockPromptRepository_GetUserLabels_Call) Run(run func(ctx context.Context, userID string)) *MockPromptRepository_GetUserLabels_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
-	})
-	return _c
-}
-
-func (_c *MockPromptRepository_GetUserLabels_Call) Return(_a0 []string, _a1 error) *MockPromptRepository_GetUserLabels_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockPromptRepository_GetUserLabels_Call) RunAndReturn(run func(context.Context, string) ([]string, error)) *MockPromptRepository_GetUserLabels_Call {
 	_c.Call.Return(run)
 	return _c
 }

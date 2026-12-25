@@ -607,10 +607,10 @@ func TestIntegrationAnalyticsTimezone_ActivityStatsAgreeAcrossSessions(t *testin
 		require.NoError(t, err)
 	}
 
-	utcStats, err := NewActivityRepository(integrationDB).GetStats(context.Background(), userID)
+	utcStats, err := NewActivityRepository(integrationDB).GetStats(context.Background(), userID, nil)
 	require.NoError(t, err)
 	shiftedStats, err := NewActivityRepository(openSessionTZDB(t, tzTestZone)).
-		GetStats(context.Background(), userID)
+		GetStats(context.Background(), userID, nil)
 	require.NoError(t, err)
 
 	for label, stats := range map[string]*models.ActivityStatsResponse{

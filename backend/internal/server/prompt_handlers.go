@@ -240,8 +240,7 @@ func (s *Server) handleGetPromptLabels(w http.ResponseWriter, r *http.Request) {
 		"team_id", teamID,
 	).Info("Get prompt labels request received")
 
-	// Note: GetUserLabels doesn't require teamID - it queries across user's prompts
-	labels, err := s.container.PromptService().GetUserLabels(userID)
+	labels, err := s.container.PromptService().GetLabels(r.Context(), teamID, userID)
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,

@@ -161,6 +161,10 @@ func (s *Service) GetActivities(ctx context.Context, filters ActivityFilters) (*
 		Offset:         filters.Offset,
 	}
 
+	if organizationID := contextkeys.CredentialOrganizationFilter(ctx); organizationID != nil {
+		repoFilters.OrganizationID = organizationID
+	}
+
 	response, err := s.repo.List(ctx, repoFilters)
 	if err != nil {
 		return nil, err
@@ -200,7 +204,7 @@ func (s *Service) GetActivities(ctx context.Context, filters ActivityFilters) (*
 
 // GetActivityByID retrieves a specific activity by ID
 func (s *Service) GetActivityByID(ctx context.Context, userID, activityID string) (*Activity, error) {
-	modelActivity, err := s.repo.GetByID(ctx, userID, activityID)
+	modelActivity, err := s.repo.GetByID(ctx, userID, activityID, contextkeys.CredentialOrganizationFilter(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +220,7 @@ func (s *Service) GetActivityByID(ctx context.Context, userID, activityID string
 
 // GetActivityStats retrieves activity statistics
 func (s *Service) GetActivityStats(ctx context.Context, userID string) (*ActivityStatsResponse, error) {
-	modelStats, err := s.repo.GetStats(ctx, userID)
+	modelStats, err := s.repo.GetStats(ctx, userID, contextkeys.CredentialOrganizationFilter(ctx))
 	if err != nil {
 		return nil, err
 	}

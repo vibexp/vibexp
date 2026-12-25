@@ -176,3 +176,50 @@ func TestCredentialOrganization_MemberList(t *testing.T) {
 	_, _, err := service.ListMembers(boundContext(), "user", otherOrgID, repositories.OrganizationMemberFilter{})
 	require.ErrorIs(t, err, ErrOrganizationNotFound)
 }
+
+// Someone without access to a team cannot tell it from one that does not exist.
+// A member without the needed role is told that the role is the reason.
+func TestTeamWrites_WithoutAccess(t *testing.T) {
+	name := "New name"
+	for operation, call := range map[string]func(*TeamService, context.Context, string) error{
+		"update": func(s *TeamService, ctx context.Context, team string) error {
+			_, err := s.UpdateTeam(ctx, "user", team, &models.UpdateTeamRequest{Name: &name})
+			return err
+		},
+		"delete": func(s *TeamService, ctx context.Context, team string) error { return s.DeleteTeam(ctx, "user", team) },
+		"add members": func(s *TeamService, ctx context.Context, team string) error {
+			_, err := s.AddTeamMembers(ctx, "user", team, []string{"other"}, models.TeamMemberRoleMember)
+			return err
+		},
+		"remove member": func(s *TeamService, ctx context.Context, team string) error {
+			return s.RemoveTeamMember(ctx, "user", team, "other")
+		},
+		"change role": func(s *TeamService, ctx context.Context, team string) error {
+			_, err := s.UpdateMemberRole(ctx, "user", team, "other", models.TeamMemberRoleAdmin)
+			return err
+		},
+		"transfer": func(s *TeamService, ctx context.Context, team string) error {
+			_, err := s.TransferOwnership(ctx, "user", team, "other")
+			return err
+		},
+	} {
+		t.Run(operation, func(t *testing.T) {
+			teams, members := mocks.NewMockTeamRepository(t), mocks.NewMockTeamMemberRepository(t)
+			teams.EXPECT().GetByID(mock.Anything, "unknown").Return(nil, repositories.ErrTeamNotFound)
+			teams.EXPECT().GetByID(mock.Anything, "team").Return(&models.Team{ID: "team", OrganizationID: otherOrgID}, nil)
+			members.EXPECT().GetByTeamAndUser(mock.Anything, "team", "user").Return(&models.TeamMember{
+				OrganizationID: otherOrgID, OrganizationStatus: models.OrganizationStatusActive,
+				Role: models.TeamMemberRoleMember,
+			}, nil)
+			service := &TeamService{
+				teamRepo: teams, teamMemberRepo: members,
+				authz: NewAuthorizationService(NewTeamAccessResolver(members), nil),
+			}
+
+			unknown := call(service, boundContext(), "unknown")
+			require.ErrorIs(t, unknown, ErrTeamNotFound)
+			assert.Equal(t, unknown, call(service, boundContext(), "team"))
+			assert.ErrorIs(t, call(service, context.Background(), "team"), ErrPermissionDenied)
+		})
+	}
+}

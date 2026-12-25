@@ -8,7 +8,9 @@ api-v1-activities:
     description: |
       Returns a paginated list of the authenticated user's activities, with
       optional filtering by type, entity, session, free-text search, and date
-      range. Activities are user-scoped (not team-scoped). Invalid filter or
+      range. Activities are user-scoped (not team-scoped). An API key or OAuth
+      token gets the activities of its organization; those that belong to no
+      organization are left out. Invalid filter or
       pagination values are silently ignored and defaults applied.
     operationId: listActivities
     security:
@@ -153,7 +155,8 @@ api-v1-activities-stats:
     description: |
       Returns aggregated activity statistics for the authenticated user,
       including totals, top activity/entity types, recent activities, and a
-      per-day count for the current week.
+      per-day count for the current week. An API key or OAuth token gets the
+      statistics of its organization's activities.
     operationId: getActivityStats
     security:
       - ApiKeyAuth: []
@@ -231,7 +234,7 @@ api-v1-activities-entity-types:
 api-v1-activities-id:
   get:
     summary: Get activity by ID
-    description: Returns a single activity owned by the authenticated user.
+    description: Returns a single activity owned by the authenticated user. To an API key or OAuth token, an activity outside its organization is not found.
     operationId: getActivity
     security:
       - ApiKeyAuth: []

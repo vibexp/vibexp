@@ -611,18 +611,20 @@ func (r *PromptRepository) CountByStatus(ctx context.Context, userID, status str
 	return count, nil
 }
 
-// GetUserLabels retrieves all distinct labels used by a user's prompts
-func (r *PromptRepository) GetUserLabels(ctx context.Context, userID string) ([]string, error) {
+// GetLabels retrieves the distinct labels of a team's prompts. Like List, it
+// returns nothing to someone who is not in the team.
+func (r *PromptRepository) GetLabels(ctx context.Context, teamID, userID string) ([]string, error) {
 	query := `
 		SELECT DISTINCT unnest(labels) as label
 		FROM prompts
-		WHERE user_id = $1 AND labels IS NOT NULL AND array_length(labels, 1) > 0
+		WHERE team_id = $1 AND labels IS NOT NULL AND array_length(labels, 1) > 0
+		  AND EXISTS (SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2)
 		ORDER BY label
 	`
 
-	rows, err := r.db.QueryContext(ctx, query, userID)
+	rows, err := r.db.QueryContext(ctx, query, teamID, userID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get user labels: %w", err)
+		return nil, fmt.Errorf("failed to get prompt labels: %w", err)
 	}
 	defer func() {
 		if closeErr := rows.Close(); closeErr != nil {

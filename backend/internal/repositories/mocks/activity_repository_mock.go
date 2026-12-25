@@ -22,8 +22,10 @@ func (m *ActivityRepositoryMock) Create(ctx context.Context, activity *models.Ac
 }
 
 // GetByID mocks the GetByID method
-func (m *ActivityRepositoryMock) GetByID(ctx context.Context, userID, activityID string) (*models.Activity, error) {
-	args := m.Called(ctx, userID, activityID)
+func (m *ActivityRepositoryMock) GetByID(
+	ctx context.Context, userID, activityID string, organizationID *string,
+) (*models.Activity, error) {
+	args := m.Called(ctx, userID, activityID, organizationID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -40,8 +42,10 @@ func (m *ActivityRepositoryMock) List(ctx context.Context, filters repositories.
 }
 
 // GetStats mocks the GetStats method
-func (m *ActivityRepositoryMock) GetStats(ctx context.Context, userID string) (*models.ActivityStatsResponse, error) {
-	args := m.Called(ctx, userID)
+func (m *ActivityRepositoryMock) GetStats(
+	ctx context.Context, userID string, organizationID *string,
+) (*models.ActivityStatsResponse, error) {
+	args := m.Called(ctx, userID, organizationID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}

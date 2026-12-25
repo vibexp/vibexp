@@ -273,6 +273,11 @@ func (s *Server) handleDeleteTeam(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		if stderrors.Is(err, services.ErrTeamNotFound) {
+			writeDeleteTeamError(w, r, err)
+			return
+		}
+
 		s.logger.With(
 			"service", serverLogServiceName,
 			"handler", "handleDeleteTeam",
@@ -494,6 +499,11 @@ func (s *Server) handleRemoveTeamMember(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 
+		if stderrors.Is(err, services.ErrTeamNotFound) {
+			writeErrorResponse(w, nil, "not_found", "Team or member not found", http.StatusNotFound)
+			return
+		}
+
 		s.logger.With(
 			"service", serverLogServiceName,
 			"handler", "handleRemoveTeamMember",
@@ -503,7 +513,7 @@ func (s *Server) handleRemoveTeamMember(w http.ResponseWriter, r *http.Request) 
 			"error", fmt.Sprintf("%+v", err),
 		).Error("Failed to remove team member")
 
-		if stderrors.Is(err, services.ErrTeamNotFound) || strings.Contains(err.Error(), errNotFoundFragment) {
+		if strings.Contains(err.Error(), errNotFoundFragment) {
 			writeErrorResponse(w, nil, "not_found", "Team or member not found", http.StatusNotFound)
 			return
 		}

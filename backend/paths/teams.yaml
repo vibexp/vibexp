@@ -210,7 +210,7 @@ api-v1-teams-id:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '404':
-        description: Team not found
+        description: Team not found, or the caller has no access to it
         content:
           application/problem+json:
             schema:
@@ -266,7 +266,7 @@ api-v1-teams-id:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '404':
-        description: Team not found
+        description: Team not found, or the caller has no access to it
         content:
           application/problem+json:
             schema:
@@ -403,7 +403,7 @@ api-v1-teams-id-members:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '404':
-        description: Team not found
+        description: Team not found, or the caller has no access to it
         content:
           application/problem+json:
             schema:
@@ -464,7 +464,7 @@ api-v1-teams-id-members-userId:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '404':
-        description: Team or member not found
+        description: Team or member not found, or the caller has no access to the team
         content:
           application/problem+json:
             schema:
@@ -539,7 +539,7 @@ api-v1-teams-id-members-userId-role:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '404':
-        description: Team not found, or the target user is not a member of the team
+        description: Team not found, or the caller has no access to it, or the target user is not a member of the team
         content:
           application/problem+json:
             schema:
@@ -608,7 +608,7 @@ api-v1-teams-id-transfer-ownership:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '404':
-        description: Team not found, or the target user is not a member of the team
+        description: Team not found, or the caller has no access to it, or the target user is not a member of the team
         content:
           application/problem+json:
             schema:
