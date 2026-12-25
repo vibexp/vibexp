@@ -23491,7 +23491,7 @@
             }
           },
           "403": {
-            "description": "Invitation was sent to a different email address, or the caller used an API key",
+            "description": "Invitation was sent to a different email address, or the caller used an API key or an OAuth token",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -23572,7 +23572,7 @@
             }
           },
           "403": {
-            "description": "Not authorized to reject this invitation, or the caller used an API key",
+            "description": "Not authorized to reject this invitation, or the caller used an API key or an OAuth token",
             "content": {
               "application/problem+json": {
                 "schema": {
