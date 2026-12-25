@@ -19,6 +19,8 @@ import { providerTypeMeta } from '@/features/email-provider/emailProviderForm'
 import { canOverride, type SettingSource } from '@/lib/settingInheritance'
 import type { EmailProviderView } from '@/services/emailProviderApi'
 
+import { inheritedCopy } from './inheritedCopy'
+
 /**
  * The read-only halves of the email-provider page: the status card every role
  * sees, and the configuration summary shown instead of the form to members.
@@ -57,11 +59,20 @@ function formatTimestamp(value: string | null | undefined): string {
     : parsed.toLocaleString()
 }
 
-/**
- * Renders the three states the single GET response can describe: inheriting the
- * instance provider, a healthy own provider, and one whose delivery is failing.
- */
-export function StatusCard({
+/** The badge beside an inherited provider's title: whose provider sends. */
+function InheritedSourceBadge({
+  provider,
+  ownSource,
+}: Readonly<{ provider: EmailProviderView; ownSource: SettingSource }>) {
+  if (provider.source === 'organization') {
+    return <SettingSourceBadge source={provider.source} ownSource={ownSource} />
+  }
+  if (!provider.effective_from_address) return null
+  return <Badge variant="secondary">Instance provider</Badge>
+}
+
+/** The status card while the team has no provider of its own. */
+function InheritedStatusCard({
   provider,
   ownSource,
   canEdit,
@@ -72,62 +83,43 @@ export function StatusCard({
   canEdit: boolean
   texts: EmailProviderTexts
 }>) {
-  if (provider.source !== ownSource) {
-    const fromOrganization = provider.source === 'organization'
-    const nobodySends = !provider.effective_from_address
-    let title = 'Using the instance default'
-    let description = canOverride(provider)
-      ? texts.inheriting
-      : "This team's mail is sent by the provider the instance operator configured."
-    if (fromOrganization) {
-      title = "Using the organization's provider"
-      description =
-        "This team's mail is sent by the email provider of its organization."
-    } else if (nobodySends) {
-      title = 'No email provider'
-      description = canOverride(provider)
-        ? texts.none
-        : 'Your organization has no email provider.'
-    }
-    return (
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>{title}</CardTitle>
-            {fromOrganization ? (
-              <SettingSourceBadge
-                source={provider.source}
-                ownSource={ownSource}
-              />
-            ) : (
-              !nobodySends && (
-                <Badge variant="secondary">Instance provider</Badge>
-              )
-            )}
-          </div>
-          <CardDescription>{description}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          <p className="text-muted-foreground text-sm">
-            {provider.effective_from_address ? (
-              <>
-                Mail is currently sent from{' '}
-                <span className="text-foreground font-medium">
-                  {provider.effective_from_address}
-                </span>
-                {'. '}
-              </>
-            ) : (
-              'The instance has no email provider either, so no mail is sent. '
-            )}
-            {canEdit && canOverride(provider) && texts.configureHint}
-          </p>
-          <ReadOnlyReason canEdit overrideAllowed={canOverride(provider)} />
-        </CardContent>
-      </Card>
-    )
-  }
+  const { title, description } = inheritedCopy(provider, texts)
+  const overridable = canOverride(provider)
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle>{title}</CardTitle>
+          <InheritedSourceBadge provider={provider} ownSource={ownSource} />
+        </div>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        <p className="text-muted-foreground text-sm">
+          {provider.effective_from_address ? (
+            <>
+              Mail is currently sent from{' '}
+              <span className="text-foreground font-medium">
+                {provider.effective_from_address}
+              </span>
+              {'. '}
+            </>
+          ) : (
+            'The instance has no email provider either, so no mail is sent. '
+          )}
+          {canEdit && overridable && texts.configureHint}
+        </p>
+        <ReadOnlyReason canEdit overrideAllowed={overridable} />
+      </CardContent>
+    </Card>
+  )
+}
 
+/** The status card for the team's own provider, healthy or failing. */
+function OwnStatusCard({
+  provider,
+  texts,
+}: Readonly<{ provider: EmailProviderView; texts: EmailProviderTexts }>) {
   // `is_healthy` is the verdict, NOT `last_error != null`: the backend keeps the
   // last error after a recovery so it stays readable for diagnosis, so treating
   // its presence as "currently broken" would pin a stale failure to a working
@@ -181,6 +173,34 @@ export function StatusCard({
       </CardContent>
     </Card>
   )
+}
+
+/**
+ * Renders the three states the single GET response can describe: inheriting the
+ * instance provider, a healthy own provider, and one whose delivery is failing.
+ */
+export function StatusCard({
+  provider,
+  ownSource,
+  canEdit,
+  texts,
+}: Readonly<{
+  provider: EmailProviderView
+  ownSource: SettingSource
+  canEdit: boolean
+  texts: EmailProviderTexts
+}>) {
+  if (provider.source !== ownSource) {
+    return (
+      <InheritedStatusCard
+        provider={provider}
+        ownSource={ownSource}
+        canEdit={canEdit}
+        texts={texts}
+      />
+    )
+  }
+  return <OwnStatusCard provider={provider} texts={texts} />
 }
 
 /**
