@@ -1,0 +1,235 @@
+//go:build integration
+
+package isolation
+
+import (
+	"encoding/json"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/stretchr/testify/require"
+)
+
+// toolCall is one way to call a tool: the arguments that need a certain value.
+// A kind stands for an identifier.
+type toolCall struct {
+	name string
+	args object
+	// ownOnly calls are made about A alone.
+	ownOnly bool
+}
+
+// readingTools are parts of the names of the tools that change nothing.
+var readingTools = []string{"_get_", "_list_", "_search", "_render_"}
+
+// connect opens an MCP session with cred.
+func (w *world) connect(t *testing.T, cred credential) *mcp.ClientSession {
+	t.Helper()
+	client := mcp.NewClient(&mcp.Implementation{Name: "isolation", Version: "1.0.0"}, nil)
+	session, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{
+		Endpoint:             w.baseURL + mcpPath,
+		HTTPClient:           &http.Client{Transport: bearer(cred.bearer)},
+		DisableStandaloneSSE: true,
+	}, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if err := session.Close(); err != nil {
+			t.Logf("closing the MCP session: %v", err) // the server may be gone already
+		}
+	})
+	return session
+}
+
+type bearer string
+
+func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+string(b))
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func listTools(t *testing.T, session *mcp.ClientSession) []*mcp.Tool {
+	t.Helper()
+	list, err := session.ListTools(t.Context(), nil)
+	require.NoError(t, err)
+	require.Empty(t, list.NextCursor, "the tools come in pages; teach the suite to read them all")
+	require.NotEmpty(t, list.Tools)
+	return list.Tools
+}
+
+// noTeam stands for a call that names no team, although the tool may take one.
+const noTeam kind = ""
+
+// teamNames say in the name of a call how it names the team.
+var teamNames = map[kind]string{teamSlug: " (team by slug)", noTeam: " (no team)"}
+
+// buildTool returns the calls to make for a tool. Where it takes a team, each
+// call is made with the team's ID, with its slug, and, if the tool allows it,
+// without a team.
+func buildTool(t *testing.T, sessions map[string]*mcp.ClientSession, tool *mcp.Tool) []operation {
+	t.Helper()
+	raw, err := json.Marshal(tool.InputSchema)
+	require.NoError(t, err)
+	var schema object
+	require.NoError(t, json.Unmarshal(raw, &schema))
+	properties, _ := schema["properties"].(object)
+	_, takesTeam := properties["team_id"]
+	mandatory, _ := schema["required"].([]any)
+	teams := []kind{teamID, teamSlug}
+	if !takesTeam {
+		teams = []kind{noTeam}
+	} else if !slices.Contains(mandatory, any("team_id")) {
+		teams = append(teams, noTeam)
+	}
+
+	calls := toolCalls[tool.Name]
+	reads := slices.ContainsFunc(readingTools, func(part string) bool { return strings.Contains(tool.Name, part) })
+	if calls == nil {
+		calls = []toolCall{{}}
+	} else {
+		for name, property := range properties {
+			known := name == "team_id" || notFilters[name] != "" ||
+				slices.ContainsFunc(calls, func(call toolCall) bool { return call.args[name] != nil })
+			require.Truef(t, known || !(&builder{}).isIdentifier(name, property.(object)),
+				"%s: no entry of toolCalls sends %q", tool.Name, name)
+		}
+	}
+	var filters []toolCall
+	if reads {
+		// One more call for each filter.
+		for _, name := range slices.Sorted(maps.Keys(properties)) {
+			property := properties[name].(object)
+			sampler := &builder{t: t, op: restOperation{id: tool.Name}, filter: name}
+			sent := slices.ContainsFunc(calls, func(call toolCall) bool { return call.args[name] != nil })
+			if sent || slices.Contains(mandatory, any(name)) || notFilters[name] != "" || sampler.isIdentifier(name, property) {
+				continue
+			}
+			args := object{name: sampler.sample(name, property)}
+			maps.Copy(args, calls[0].args)
+			filters = append(filters, toolCall{name: "with " + name, args: args, ownOnly: true})
+		}
+	}
+	var operations []operation
+	for _, call := range slices.Concat(calls, filters) {
+		for _, team := range teams {
+			b := &builder{t: t, op: restOperation{id: tool.Name, method: "MCP", path: tool.Name}, values: map[string]object{}}
+			values := object{}
+			for name, value := range call.args {
+				values[name] = value
+			}
+			if takesTeam {
+				values["team_id"] = team
+				if team == noTeam {
+					values["team_id"] = nil
+				}
+			}
+			for _, name := range []string{"id", "slug"} {
+				_, takes := properties[name]
+				_, given := values[name]
+				require.Falsef(t, takes && !given && len(toolCalls[tool.Name]) == 0 && !strings.Contains(tool.Name, "_create_"),
+					"%s: say in toolCalls what %q refers to", tool.Name, name)
+			}
+			b.values[tool.Name] = values
+			arguments := b.toolArguments(schema)
+			operations = append(operations, operation{
+				id:       tool.Name,
+				ownOnly:  call.ownOnly,
+				name:     strings.TrimSpace(tool.Name + " " + call.name + teamNames[team]),
+				slots:    b.slots,
+				scoped:   team != noTeam && len(b.slots) > 0 && arguments["team_id"] == hole(0),
+				readOnly: reads,
+				send: func(t *testing.T, cred credential, ids []string) response {
+					t.Helper()
+					return callTool(t, sessions[cred.name], tool.Name, fill(arguments, ids))
+				},
+			})
+		}
+	}
+	return operations
+}
+
+// toolArguments makes up the arguments of a call. The team comes first.
+func (b *builder) toolArguments(schema object) object {
+	properties, _ := schema["properties"].(object)
+	required, _ := schema["required"].([]any)
+	names := make([]string, 0, len(properties))
+	for name := range properties {
+		names = append(names, name)
+	}
+	slices.SortFunc(names, func(x, y string) int {
+		if (x == "team_id") != (y == "team_id") {
+			if x == "team_id" {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(x, y)
+	})
+	arguments := object{}
+	_, chosen := toolCalls[b.op.id]
+	for _, name := range names {
+		property := properties[name].(object)
+		value, given := b.values[b.op.id][name]
+		if given && value == nil {
+			continue
+		}
+		identifier := b.isIdentifier(name, property) && !chosen
+		if given || slices.Contains(required, any(name)) || identifier {
+			arguments[name] = b.sample(name, property)
+		}
+	}
+	return arguments
+}
+
+func callTool(t *testing.T, session *mcp.ClientSession, name string, arguments any) response {
+	t.Helper()
+	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: arguments})
+	if err != nil {
+		return response{status: http.StatusBadRequest, body: err.Error()}
+	}
+	body, err := json.Marshal(result)
+	require.NoError(t, err)
+	if result.IsError {
+		return response{status: http.StatusForbidden, body: string(body)}
+	}
+	return response{status: http.StatusOK, body: string(body)}
+}
+
+// promptOperations are the prompts of the MCP protocol: every session gets the
+// exposed prompts of its user when it connects.
+func (w *world) promptOperations() []operation {
+	return []operation{
+		{
+			id: "prompts/list", name: "prompts/list", readOnly: true,
+			send: func(t *testing.T, cred credential, _ []string) response {
+				t.Helper()
+				list, err := w.connect(t, cred).ListPrompts(t.Context(), nil)
+				return protocolAnswer(t, list, err)
+			},
+		},
+		{
+			id: "prompts/get", name: "prompts/get", readOnly: true, slots: []slot{{name: "name", kind: promptSlug}},
+			send: func(t *testing.T, cred credential, ids []string) response {
+				t.Helper()
+				prompt, err := w.connect(t, cred).GetPrompt(t.Context(), &mcp.GetPromptParams{
+					Name: ids[0], Arguments: map[string]string{w.a.marker: "isolation", w.b.marker: "isolation"},
+				})
+				return protocolAnswer(t, prompt, err)
+			},
+		},
+	}
+}
+
+func protocolAnswer(t *testing.T, answer any, err error) response {
+	t.Helper()
+	if err != nil {
+		return response{status: http.StatusBadRequest, body: err.Error()}
+	}
+	body, err := json.Marshal(answer)
+	require.NoError(t, err)
+	return response{status: http.StatusOK, body: string(body)}
+}
