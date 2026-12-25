@@ -1,5 +1,11 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  Route,
+  RouterProvider,
+  Routes,
+} from 'react-router'
 import type { Mock } from 'vitest'
 
 import type { Blueprint } from '@/services/blueprintService'
@@ -251,6 +257,52 @@ describe('BlueprintEdit', () => {
       'team-1',
       'my-project',
       'my-blueprint'
+    )
+  })
+
+  // #1916: the address holds the project, so a save that moves the blueprint
+  // must open the one the server returned, not the one the page loaded.
+  it('opens the blueprint at its new address after its project changed', async () => {
+    mockUseTeam.mockReturnValue({
+      currentTeam: { id: 'team-1', name: 'Test Team' },
+      teams: [{ id: 'team-1', name: 'Test Team' }],
+      isLoading: false,
+      setCurrentTeam: vi.fn(),
+      refreshTeams: vi.fn() as () => Promise<void>,
+    })
+    ;(blueprintService.getBlueprint as Mock).mockResolvedValue(mockBlueprint)
+    ;(blueprintService.getBlueprintVersions as Mock).mockResolvedValue({
+      versions: [],
+    })
+    ;(blueprintService.updateBlueprint as Mock).mockResolvedValue({
+      ...mockBlueprint,
+      project_id: 'other-project',
+    })
+    const router = createMemoryRouter(
+      [
+        { path: '/blueprints/:project/:slug/edit', element: <BlueprintEdit /> },
+        { path: '/blueprints/:project/:slug', element: <div>detail</div> },
+      ],
+      { initialEntries: ['/blueprints/my-project/my-blueprint/edit'] }
+    )
+    render(<RouterProvider router={router} />)
+    await screen.findByTestId('blueprint-form')
+    const [props] = (ResourceFormReadingPage as Mock).mock.lastCall as [
+      ResourceFormReadingPageProps,
+    ]
+
+    await act(async () => {
+      await props.onSubmit({ project_id: 'other-project' })
+    })
+
+    expect(blueprintService.updateBlueprint).toHaveBeenCalledWith(
+      'team-1',
+      'my-project',
+      'my-blueprint',
+      expect.objectContaining({ project_id: 'other-project' })
+    )
+    expect(router.state.location.pathname).toBe(
+      '/blueprints/other-project/my-blueprint'
     )
   })
 

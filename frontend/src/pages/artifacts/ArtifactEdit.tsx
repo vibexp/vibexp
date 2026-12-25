@@ -101,7 +101,7 @@ export function ArtifactEdit() {
     if (!artifact || !currentTeam) return
     try {
       setUpdating(true)
-      await artifactService.updateArtifact(
+      const updated = await artifactService.updateArtifact(
         currentTeam.id,
         artifact.project_id,
         artifact.slug,
@@ -117,8 +117,10 @@ export function ArtifactEdit() {
         },
       })
       showSuccess('Artifact updated successfully', 'Success')
+      // The address holds the project, which this save may have changed, so it
+      // comes from the saved artifact and not from the loaded one (#1916).
       void navigate(
-        `/artifacts/${encodeURIComponent(artifact.project_id)}/${encodeURIComponent(artifact.slug)}`
+        `/artifacts/${encodeURIComponent(updated.project_id)}/${encodeURIComponent(updated.slug)}`
       )
     } catch (err) {
       handleError(err, 'Failed to update artifact')
