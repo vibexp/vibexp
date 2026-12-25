@@ -3585,7 +3585,8 @@ type AdminTeamConfigSource string
 
 // AdminTeamConfiguration Which settings a team has configured itself. Each flag reflects the team's
 // OWN rows only; instance-level fallback configuration (config.yaml) never
-// counts as configured.
+// counts as configured. `freshness_enabled` is the exception: it reports the
+// rules in effect, which can be the organization's.
 type AdminTeamConfiguration struct {
 	// AiSummaryEnabled The team has its own AI summary settings with summaries enabled.
 	AiSummaryEnabled bool `json:"ai_summary_enabled"`
@@ -3596,7 +3597,7 @@ type AdminTeamConfiguration struct {
 	// EmbeddingConfigured The team has at least one embedding provider of its own.
 	EmbeddingConfigured bool `json:"embedding_configured"`
 
-	// FreshnessEnabled The team has at least one enabled freshness rule.
+	// FreshnessEnabled At least one enabled freshness rule is in effect for the team. The team's own rules are in effect if its organization lets teams override freshness and the team has any, enabled or not; otherwise the organization's are.
 	FreshnessEnabled bool `json:"freshness_enabled"`
 
 	// GithubConfigured The team has its own GitHub App configuration or at least one GitHub App installation (suspended installations included).
@@ -3727,7 +3728,8 @@ type AdminTeamListItem struct {
 
 	// Configuration Which settings a team has configured itself. Each flag reflects the team's
 	// OWN rows only; instance-level fallback configuration (config.yaml) never
-	// counts as configured.
+	// counts as configured. `freshness_enabled` is the exception: it reports the
+	// rules in effect, which can be the organization's.
 	Configuration AdminTeamConfiguration `json:"configuration"`
 	CreatedAt     time.Time              `json:"created_at"`
 	Id            openapi_types.UUID     `json:"id"`
@@ -5107,7 +5109,7 @@ type ListAdminTeamsParams struct {
 	// SearchSettingsCustomized true = the team has its own search settings; false = it does not; omit = any. Instance-level fallback configuration never counts.
 	SearchSettingsCustomized *bool `form:"search_settings_customized,omitempty" json:"search_settings_customized,omitempty"`
 
-	// FreshnessEnabled true = the team has at least one enabled freshness rule; false = it does not; omit = any. Instance-level fallback configuration never counts.
+	// FreshnessEnabled true = at least one enabled freshness rule is in effect for the team, its own or its organization's; false = none is; omit = any.
 	FreshnessEnabled *bool `form:"freshness_enabled,omitempty" json:"freshness_enabled,omitempty"`
 
 	// SortBy Column to sort by. Ties are always broken by team id so paging is stable.
@@ -5242,7 +5244,7 @@ type ExportAdminTeamsParams struct {
 	// SearchSettingsCustomized true = the team has its own search settings; false = it does not; omit = any. Instance-level fallback configuration never counts.
 	SearchSettingsCustomized *bool `form:"search_settings_customized,omitempty" json:"search_settings_customized,omitempty"`
 
-	// FreshnessEnabled true = the team has at least one enabled freshness rule; false = it does not; omit = any. Instance-level fallback configuration never counts.
+	// FreshnessEnabled true = at least one enabled freshness rule is in effect for the team, its own or its organization's; false = none is; omit = any.
 	FreshnessEnabled *bool `form:"freshness_enabled,omitempty" json:"freshness_enabled,omitempty"`
 
 	// SortBy Column to sort by. Ties are always broken by team id so paging is stable.

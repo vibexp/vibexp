@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"regexp"
 	"testing"
 	"time"
 
@@ -143,7 +144,9 @@ func adminUserRows() *sqlmock.Rows {
 // and the four settings singletons.
 const adminTeamListFromRE = `FROM teams t JOIN users u ON u.id = t.owner_id LEFT JOIN mc ON mc.team_id = t.id ` +
 	`.*LEFT JOIN fr ON fr.team_id = t.id LEFT JOIN team_ai_summary_settings ais ON ais.team_id = t.id ` +
-	`.*LEFT JOIN team_search_settings tss ON tss.team_id = t.id`
+	`.*LEFT JOIN team_search_settings tss ON tss.team_id = t.id ` +
+	`LEFT JOIN organizations o ON o.id = t.organization_id ` +
+	`LEFT JOIN \(SELECT .* FROM organization_freshness_rules .*\) ofr ON ofr.organization_id = t.organization_id`
 
 func adminTeamRows() *sqlmock.Rows {
 	return sqlmock.NewRows([]string{
@@ -648,7 +651,7 @@ func TestAdminRepository_ListTeams_Filters(t *testing.T) {
 		{"email_configured", repositories.AdminTeamFilters{EmailConfigured: &personal}, `\(tep.team_id IS NOT NULL\) = \$1`, []driver.Value{true}},
 		{"github_configured", repositories.AdminTeamFilters{GitHubConfigured: &shared}, `\(gac.team_id IS NOT NULL OR gi.team_id IS NOT NULL\) = \$1`, []driver.Value{false}},
 		{"search_settings_customized", repositories.AdminTeamFilters{SearchSettingsCustomized: &personal}, `\(tss.team_id IS NOT NULL\) = \$1`, []driver.Value{true}},
-		{"freshness_enabled", repositories.AdminTeamFilters{FreshnessEnabled: &shared}, `\(fr.team_id IS NOT NULL\) = \$1`, []driver.Value{false}},
+		{"freshness_enabled", repositories.AdminTeamFilters{FreshnessEnabled: &shared}, regexp.QuoteMeta(colTeamFreshnessEnabled) + ` = \$1`, []driver.Value{false}},
 		{
 			name: "all filters combine with AND",
 			filters: repositories.AdminTeamFilters{

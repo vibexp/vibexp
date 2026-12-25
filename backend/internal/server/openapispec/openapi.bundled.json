@@ -25698,7 +25698,7 @@
       "get": {
         "summary": "List instance teams",
         "deprecated": true,
-        "description": "**Deprecated**: use `listOrganizationTeams`\n(`GET /api/v1/organizations/{organization_id}/teams`), which\nhas no resource counts and no `configuration` flags.\nThis operation will be removed in a later release.\n\nReturns a paginated, instance-wide listing of teams with each team's owner,\nmember/owner/admin/project counts, per-type resource counts and which\nsettings the team has configured itself (instance-level fallback never\ncounts as configured). Supports case-insensitive search, typed filters, and\nallowlisted sorting; filters combine with AND and the pagination envelope\nreflects the filtered set. Instance-admin only; non-admin and\nunauthenticated requests receive 404.\n",
+        "description": "**Deprecated**: use `listOrganizationTeams`\n(`GET /api/v1/organizations/{organization_id}/teams`), which\nhas no resource counts and no `configuration` flags.\nThis operation will be removed in a later release.\n\nReturns a paginated, instance-wide listing of teams with each team's owner,\nmember/owner/admin/project counts, per-type resource counts and which\nsettings the team has configured itself (instance-level fallback never\ncounts as configured). `freshness_enabled` reports the rules in effect\ninstead. Supports case-insensitive search, typed filters, and\nallowlisted sorting; filters combine with AND and the pagination envelope\nreflects the filtered set. Instance-admin only; non-admin and\nunauthenticated requests receive 404.\n",
         "operationId": "listAdminTeams",
         "tags": [
           "Admin"
@@ -26148,7 +26148,7 @@
           {
             "name": "freshness_enabled",
             "in": "query",
-            "description": "true = the team has at least one enabled freshness rule; false = it does not; omit = any. Instance-level fallback configuration never counts.",
+            "description": "true = at least one enabled freshness rule is in effect for the team, its own or its organization's; false = none is; omit = any.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -30370,7 +30370,7 @@
           {
             "name": "freshness_enabled",
             "in": "query",
-            "description": "true = the team has at least one enabled freshness rule; false = it does not; omit = any. Instance-level fallback configuration never counts.",
+            "description": "true = at least one enabled freshness rule is in effect for the team, its own or its organization's; false = none is; omit = any.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -54641,7 +54641,7 @@
       },
       "AdminTeamConfiguration": {
         "type": "object",
-        "description": "Which settings a team has configured itself. Each flag reflects the team's\nOWN rows only; instance-level fallback configuration (config.yaml) never\ncounts as configured.\n",
+        "description": "Which settings a team has configured itself. Each flag reflects the team's\nOWN rows only; instance-level fallback configuration (config.yaml) never\ncounts as configured. `freshness_enabled` is the exception: it reports the\nrules in effect, which can be the organization's.\n",
         "required": [
           "embedding_configured",
           "llm_configured",
@@ -54678,7 +54678,7 @@
           },
           "freshness_enabled": {
             "type": "boolean",
-            "description": "The team has at least one enabled freshness rule."
+            "description": "At least one enabled freshness rule is in effect for the team. The team's own rules are in effect if its organization lets teams override freshness and the team has any, enabled or not; otherwise the organization's are."
           }
         }
       },
