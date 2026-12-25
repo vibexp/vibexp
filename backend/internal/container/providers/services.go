@@ -1401,21 +1401,22 @@ func ProvideBackofficeService(
 func ProvideAdminService(deps AdminServiceProviderDeps) services.AdminServiceInterface {
 	return services.NewAdminService(deps.Admin, deps.Users, deps.Events, deps.Freshness,
 		services.WithAdminAccessAllowlist(deps.Allowlist),
-		services.WithAdminTeamAssignment(deps.Teams, deps.Members),
+		services.WithAdminTeamAssignment(deps.Teams, deps.Members, deps.Organizations),
 		services.WithAdminObjectStore(deps.Store))
 }
 
 // AdminServiceProviderDeps groups the dependencies of ProvideAdminService.
 // Wire fills it via wire.Struct (see the container ProviderSet).
 type AdminServiceProviderDeps struct {
-	Admin     repositories.AdminRepository
-	Users     repositories.UserRepository
-	Events    events.EventPublisher
-	Freshness services.FreshnessServiceInterface
-	Allowlist services.AccessAllowlistResolver
-	Teams     repositories.TeamRepository
-	Members   repositories.TeamMemberRepository
-	Store     storage.ObjectStore
+	Admin         repositories.AdminRepository
+	Users         repositories.UserRepository
+	Events        events.EventPublisher
+	Freshness     services.FreshnessServiceInterface
+	Allowlist     services.AccessAllowlistResolver
+	Teams         repositories.TeamRepository
+	Members       repositories.TeamMemberRepository
+	Organizations repositories.OrganizationRepository
+	Store         storage.ObjectStore
 }
 
 // AdminAccountServiceDeps groups the dependencies of ProvideAdminAccountService.

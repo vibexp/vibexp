@@ -24956,7 +24956,7 @@
             }
           },
           "400": {
-            "description": "Bad request — a missing or malformed email, an oversized name, an\nunknown field, a team that does not exist or is a personal workspace\n(`validation_errors` entry on `teams`; nothing is created), or an\nemail the access allowlist does not admit (`validation_errors` entry\non `email` with code `email_not_allowed`; nothing is created)\n",
+            "description": "Bad request — a missing or malformed email, an oversized name, an\nunknown field, a team that does not exist, is a personal workspace\nor belongs to another organization than the default one\n(`validation_errors` entry on `teams`; nothing is created), or an\nemail the access allowlist does not admit (`validation_errors` entry\non `email` with code `email_not_allowed`; nothing is created)\n",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -359,14 +359,15 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	usageAndGrowthGetter := providers.ProvideBackofficeService(backofficeRepository)
 	adminRepository := providers.ProvideAdminRepository(db)
 	adminServiceProviderDeps := providers.AdminServiceProviderDeps{
-		Admin:     adminRepository,
-		Users:     userRepository,
-		Events:    eventManager,
-		Freshness: freshnessServiceInterface,
-		Allowlist: accessAllowlistResolver,
-		Teams:     teamRepository,
-		Members:   teamMemberRepository,
-		Store:     objectStore,
+		Admin:         adminRepository,
+		Users:         userRepository,
+		Events:        eventManager,
+		Freshness:     freshnessServiceInterface,
+		Allowlist:     accessAllowlistResolver,
+		Teams:         teamRepository,
+		Members:       teamMemberRepository,
+		Organizations: organizationRepository,
+		Store:         objectStore,
 	}
 	adminServiceInterface := providers.ProvideAdminService(adminServiceProviderDeps)
 	embeddingBackfillRepository := providers.ProvideEmbeddingBackfillRepository(db)

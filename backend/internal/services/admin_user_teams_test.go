@@ -20,6 +20,10 @@ const (
 	teamAlpha    = "11111111-1111-4111-8111-111111111111"
 	teamBeta     = "22222222-2222-4222-8222-222222222222"
 	teamPersonal = "33333333-3333-4333-8333-333333333333"
+	// teamElsewhere is in another organization than organizationHome, the
+	// default one.
+	teamElsewhere    = "55555555-5555-4555-8555-555555555555"
+	organizationHome = "organization-home"
 )
 
 type teamFixture struct {
@@ -40,11 +44,15 @@ func newTeamFixture(t *testing.T) *teamFixture {
 		members:   repomocks.NewMockTeamMemberRepository(t),
 		pub:       &stubPublisher{},
 	}
-	f.svc = NewAdminService(f.adminRepo, f.users, f.pub, nil, WithAdminTeamAssignment(f.teams, f.members))
-	f.teams.On("GetByID", mock.Anything, teamAlpha).Return(&models.Team{ID: teamAlpha, Name: "Alpha"}, nil).Maybe()
-	f.teams.On("GetByID", mock.Anything, teamBeta).Return(&models.Team{ID: teamBeta, Name: "Beta"}, nil).Maybe()
+	organizations := repomocks.NewMockOrganizationRepository(t)
+	organizations.On("GetDefault", mock.Anything).Return(&models.Organization{ID: organizationHome}, nil).Maybe()
+	f.svc = NewAdminService(f.adminRepo, f.users, f.pub, nil, WithAdminTeamAssignment(f.teams, f.members, organizations))
+	f.teams.On("GetByID", mock.Anything, teamAlpha).Return(&models.Team{ID: teamAlpha, Name: "Alpha", OrganizationID: organizationHome}, nil).Maybe()
+	f.teams.On("GetByID", mock.Anything, teamBeta).Return(&models.Team{ID: teamBeta, Name: "Beta", OrganizationID: organizationHome}, nil).Maybe()
 	f.teams.On("GetByID", mock.Anything, teamPersonal).
-		Return(&models.Team{ID: teamPersonal, Name: "Private Workspace", IsPersonal: true}, nil).Maybe()
+		Return(&models.Team{ID: teamPersonal, Name: "Private Workspace", IsPersonal: true, OrganizationID: organizationHome}, nil).Maybe()
+	f.teams.On("GetByID", mock.Anything, teamElsewhere).
+		Return(&models.Team{ID: teamElsewhere, Name: "Elsewhere", OrganizationID: "organization-other"}, nil).Maybe()
 	f.teams.On("GetByID", mock.Anything, mock.Anything).Return(nil, repositories.ErrTeamNotFound).Maybe()
 	return f
 }
@@ -90,6 +98,8 @@ func TestCreateUser_RefusesABadTeamBeforeWritingAnything(t *testing.T) {
 			Role: models.TeamMemberRoleMember}}, 0},
 		"personal workspace": {[]AdminTeamAssignment{{TeamID: teamAlpha, Role: models.TeamMemberRoleMember},
 			{TeamID: teamPersonal, Role: models.TeamMemberRoleMember}}, 1},
+		"team of another organization": {[]AdminTeamAssignment{{TeamID: teamAlpha, Role: models.TeamMemberRoleMember},
+			{TeamID: teamElsewhere, Role: models.TeamMemberRoleMember}}, 1},
 		"team named twice": {[]AdminTeamAssignment{{TeamID: teamAlpha, Role: models.TeamMemberRoleMember},
 			{TeamID: teamAlpha, Role: models.TeamMemberRoleAdmin}}, 1},
 		"owner role": {[]AdminTeamAssignment{{TeamID: teamAlpha, Role: models.TeamMemberRoleOwner}}, 0},
