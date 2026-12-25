@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	migrationAuthorBefore = 34
-	migrationAuthorAfter  = 35
+	migrationAuthorBefore = 30
+	migrationAuthorAfter  = 31
 )
 
 const authorKeysSQL = `
@@ -22,14 +22,13 @@ const authorKeysSQL = `
 // Only the keys from shared content and from team ownership change, down
 // restores them, and an account that is already retired keeps its share links
 // and its agents' credentials: ending those is not the upgrade's decision.
-func TestMigration035_UpDownUp(t *testing.T) {
+func TestMigration031_Authors_UpDownUp(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
 	require.NoError(t, m.Migrate(migrationOwnTeamRelease))
 	f := newOwnTeamFixture(t, db)
 	f.seedMisplaced()
-	require.NoError(t, m.Migrate(migrationAuthorBefore))
 	f.exec(`UPDATE users SET status = 'deleted' WHERE id = $1`, f.user)
 	f.exec(`INSERT INTO agents (user_id, team_id, name, description, credentials) VALUES ($1, $2, 'a', 'd', '{"t": 1}')`,
 		f.user, f.alpha)
@@ -56,7 +55,7 @@ func TestMigration035_UpDownUp(t *testing.T) {
 
 // A server that is still running reads and writes these tables in another order
 // than the migration locks them. The migration must give way, not deadlock.
-func TestMigration035_GivesWayToARunningTransaction(t *testing.T) {
+func TestMigration031_Authors_GivesWayToARunningTransaction(t *testing.T) {
 	cases := map[string][]string{
 		"a reader": {"SELECT 1 FROM embeddings", "SELECT 1 FROM agents", "SELECT 1 FROM projects", "SELECT 1 FROM users"},
 		"a team delete": {

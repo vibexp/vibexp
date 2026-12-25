@@ -12,12 +12,12 @@ import (
 
 const (
 	migrationAPIKeysOrganizationBefore = 30
-	migrationAPIKeysOrganizationAfter  = 32
+	migrationAPIKeysOrganizationAfter  = 31
 )
 
 // A key made before the upgrade belongs to the default organization, and a key
 // can no longer be stored without one.
-func TestMigration032_BindsExistingKeysToTheDefaultOrganization(t *testing.T) {
+func TestMigration031_BindsExistingKeysToTheDefaultOrganization(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)

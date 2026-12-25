@@ -16,8 +16,8 @@ import (
 const (
 	// The last migration of v0.23.1, the release this upgrade starts from.
 	migrationOwnTeamRelease = 30
-	migrationOwnTeamBefore  = 33
-	migrationOwnTeamAfter   = 34
+	migrationOwnTeamBefore  = 30
+	migrationOwnTeamAfter   = 31
 )
 
 // ownTeamFixture is a v0.23.1 database with every kind of misplaced record.
@@ -214,14 +214,13 @@ func (f *ownTeamFixture) assertMoved() {
 		"one audit event per prompt, artifact, blueprint and memory")
 }
 
-func TestMigration034_MovesMisplacedRecordsAndBack(t *testing.T) {
+func TestMigration031_OwnTeam_MovesMisplacedRecordsAndBack(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
 	require.NoError(t, m.Migrate(migrationOwnTeamRelease))
 	f := newOwnTeamFixture(t, db)
 	f.seedMisplaced()
-	require.NoError(t, m.Migrate(migrationOwnTeamBefore))
 	before := f.snapshot()
 
 	require.NoError(t, m.Migrate(migrationOwnTeamAfter))
@@ -241,7 +240,7 @@ func TestMigration034_MovesMisplacedRecordsAndBack(t *testing.T) {
 
 // What was changed after the move is not overwritten by the down migration,
 // and what no longer fits in the old project stays.
-func TestMigration034_DownKeepsLaterChanges(t *testing.T) {
+func TestMigration031_OwnTeam_DownKeepsLaterChanges(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
@@ -264,14 +263,13 @@ func TestMigration034_DownKeepsLaterChanges(t *testing.T) {
 	assert.Equal(t, f.alphaOld, f.projectOf("artifacts", "beta artifact"))
 }
 
-func TestMigration034_FailureLeavesEverythingAsItWas(t *testing.T) {
+func TestMigration031_OwnTeam_FailureLeavesEverythingAsItWas(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
 	require.NoError(t, m.Migrate(migrationOwnTeamRelease))
 	f := newOwnTeamFixture(t, db)
 	f.seedMisplaced()
-	require.NoError(t, m.Migrate(migrationOwnTeamBefore))
 	before := f.snapshot()
 
 	// Makes a statement fail after the records were moved.
@@ -287,7 +285,7 @@ func TestMigration034_FailureLeavesEverythingAsItWas(t *testing.T) {
 	f.assertMoved()
 }
 
-func TestMigration034_WellPlacedRecordsAndConstraints(t *testing.T) {
+func TestMigration031_OwnTeam_WellPlacedRecordsAndConstraints(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
@@ -298,7 +296,6 @@ func TestMigration034_WellPlacedRecordsAndConstraints(t *testing.T) {
 	f.memory("memory", f.alpha, f.alphaNew)
 	f.feedItem("item", f.alpha, f.alphaFeed, f.alphaNew)
 	f.feedItem("no project", f.alpha, f.alphaFeed, nil)
-	require.NoError(t, m.Migrate(migrationOwnTeamBefore))
 	before := f.snapshot()
 
 	require.NoError(t, m.Migrate(migrationOwnTeamAfter))
@@ -324,7 +321,7 @@ func TestMigration034_WellPlacedRecordsAndConstraints(t *testing.T) {
 // another order than the migration. The migration must give way instead of ending
 // in a deadlock, which would leave the schema version dirty and the new server
 // unable to start.
-func TestMigration034_GivesWayToARunningTransaction(t *testing.T) {
+func TestMigration031_OwnTeam_GivesWayToARunningTransaction(t *testing.T) {
 	cases := map[string]struct {
 		first string
 		then  []string
@@ -350,7 +347,6 @@ func TestMigration034_GivesWayToARunningTransaction(t *testing.T) {
 			require.NoError(t, m.Migrate(migrationOwnTeamRelease))
 			f := newOwnTeamFixture(t, db)
 			f.seedMisplaced()
-			require.NoError(t, m.Migrate(migrationOwnTeamBefore))
 
 			tx, err := db.Begin()
 			require.NoError(t, err)

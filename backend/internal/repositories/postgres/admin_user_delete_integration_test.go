@@ -436,7 +436,7 @@ func TestIntegrationAdminDeleteUser_RefusesLateWrites(t *testing.T) {
 
 // Every table whose rows belong to an account refuses rows for a deleted one.
 // A new table with a cascading key to users needs the trigger refuse_deleted_user
-// (migration 035) as well.
+// (migration 031) as well.
 func TestIntegrationDeletedUser_EveryPersonalTableIsGuarded(t *testing.T) {
 	var unguarded []string
 	require.NoError(t, integrationDB.QueryRow(`

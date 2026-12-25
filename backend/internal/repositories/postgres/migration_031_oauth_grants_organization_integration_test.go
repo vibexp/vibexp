@@ -10,13 +10,13 @@ import (
 )
 
 const (
-	migrationOAuthOrganizationBefore = 32
-	migrationOAuthOrganizationAfter  = 33
+	migrationOAuthOrganizationBefore = 30
+	migrationOAuthOrganizationAfter  = 31
 )
 
 // A connection made before the upgrade belongs to the default organization, and
 // a grant can no longer be stored without one.
-func TestMigration033_BindsExistingGrantsToTheDefaultOrganization(t *testing.T) {
+func TestMigration031_BindsExistingGrantsToTheDefaultOrganization(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
