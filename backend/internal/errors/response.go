@@ -106,6 +106,8 @@ func WriteJSONError(w http.ResponseWriter, r *http.Request, apiErr *APIError) {
 	)
 
 	switch {
+	case apiErr.Status >= 500 && clientClosed(w):
+		logEvent.Info("Client closed the request before it was answered")
 	case apiErr.Status >= 500:
 		logEvent.Error(apiErr.Title)
 	case apiErr.Status == http.StatusUnauthorized,
