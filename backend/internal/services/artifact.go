@@ -15,6 +15,7 @@ import (
 
 type ArtifactService struct {
 	repo              repositories.ArtifactRepository
+	projectRepo       repositories.ProjectRepository
 	teamService       TeamServiceInterface
 	authz             AuthorizationServiceInterface
 	eventManager      events.EventPublisher
@@ -33,6 +34,7 @@ var _ ArtifactServiceInterface = (*ArtifactService)(nil)
 // ArtifactServiceDeps groups the dependencies injected into ArtifactService.
 type ArtifactServiceDeps struct {
 	Repo              repositories.ArtifactRepository
+	ProjectRepo       repositories.ProjectRepository
 	TeamService       TeamServiceInterface
 	Authz             AuthorizationServiceInterface
 	EventManager      events.EventPublisher
@@ -50,6 +52,7 @@ type ArtifactServiceDeps struct {
 func NewArtifactService(deps ArtifactServiceDeps) *ArtifactService {
 	return &ArtifactService{
 		repo:              deps.Repo,
+		projectRepo:       deps.ProjectRepo,
 		teamService:       deps.TeamService,
 		authz:             deps.Authz,
 		eventManager:      deps.EventManager,
@@ -192,6 +195,12 @@ func (s *ArtifactService) CreateArtifact(
 		bgCtx, finalTeamID, models.StatusResourceTypeArtifact, req.Status,
 	); statusErr != nil {
 		return nil, statusErr
+	}
+
+	if projErr := checkProjectInTeam(
+		bgCtx, s.projectRepo, s.logger, userID, finalTeamID, req.ProjectID,
+	); projErr != nil {
+		return nil, projErr
 	}
 
 	artifact := buildArtifactFromRequest(userID, finalTeamID, req)
@@ -519,6 +528,12 @@ func (s *ArtifactService) applyAndPersistArtifactUpdate(
 	// against the catalog of the artifact's own team (#1266).
 	if err := s.statuses.ValidateOptional(
 		bgCtx, artifact.TeamID, models.StatusResourceTypeArtifact, req.Status,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := checkProjectMove(
+		bgCtx, s.projectRepo, s.logger, userID, artifact.TeamID, artifact.ProjectID, req.ProjectID,
 	); err != nil {
 		return nil, err
 	}

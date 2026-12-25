@@ -80,6 +80,8 @@ func TestArtifactService_RejectsStatusOutsideCatalog(t *testing.T) {
 
 	t.Run("create", func(t *testing.T) {
 		svc := NewArtifactService(ArtifactServiceDeps{
+			ProjectRepo: ProjectsOfTeam(statusTestTeam),
+
 			Repo:   mocks.NewMockArtifactRepository(t),
 			Authz:  allowAllAuthz{},
 			Logger: statusTestLogger(),
@@ -99,6 +101,8 @@ func TestArtifactService_RejectsStatusOutsideCatalog(t *testing.T) {
 			Return(&models.Artifact{ID: "artifact-1", UserID: userID, TeamID: teamID}, nil).Once()
 
 		svc := NewArtifactService(ArtifactServiceDeps{
+			ProjectRepo: ProjectsOfTeam(statusTestTeam),
+
 			Repo:   repo,
 			Authz:  allowAllAuthz{},
 			Logger: statusTestLogger(),
@@ -122,6 +126,8 @@ func TestBlueprintService_RejectsStatusOutsideCatalog(t *testing.T) {
 
 	t.Run("create", func(t *testing.T) {
 		svc := NewBlueprintService(BlueprintServiceDeps{
+			ProjectRepo: ProjectsOfTeam(statusTestTeam),
+
 			Repo:   mocks.NewMockBlueprintRepository(t),
 			Authz:  allowAllAuthz{},
 			Logger: statusTestLogger(),
@@ -141,6 +147,8 @@ func TestBlueprintService_RejectsStatusOutsideCatalog(t *testing.T) {
 			Return(&models.Blueprint{ID: "blueprint-1", UserID: userID, TeamID: teamID}, nil).Once()
 
 		svc := NewBlueprintService(BlueprintServiceDeps{
+			ProjectRepo: ProjectsOfTeam(statusTestTeam),
+
 			Repo:   repo,
 			Authz:  allowAllAuthz{},
 			Logger: statusTestLogger(),
@@ -319,6 +327,8 @@ func TestArtifactService_CustomStatus(t *testing.T) {
 	)
 	newSvc := func(repo *mocks.MockArtifactRepository) *ArtifactService {
 		return NewArtifactService(ArtifactServiceDeps{
+			ProjectRepo: ProjectsOfTeam(statusTestTeam),
+
 			Repo: repo, Authz: allowAllAuthz{},
 			Logger: statusTestLogger(), StatusCatalog: newFakeStatusCatalog(),
 		})
@@ -386,6 +396,8 @@ func TestBlueprintService_CustomStatus(t *testing.T) {
 	)
 	newSvc := func(repo *mocks.MockBlueprintRepository) *BlueprintService {
 		return NewBlueprintService(BlueprintServiceDeps{
+			ProjectRepo: ProjectsOfTeam(statusTestTeam),
+
 			Repo: repo, Authz: allowAllAuthz{},
 			Logger: statusTestLogger(), StatusCatalog: newFakeStatusCatalog(),
 		})
@@ -451,7 +463,8 @@ func TestMemoryService_CustomStatus(t *testing.T) {
 	)
 	newSvc := func(repo *mocks.MockMemoryRepository) *MemoryService {
 		return NewMemoryService(MemoryServiceDeps{
-			Repo: repo, Authz: allowAllAuthz{},
+			ProjectRepo: ProjectsOfTeam(statusTestTeam),
+			Repo:        repo, Authz: allowAllAuthz{},
 			Logger: statusTestLogger(), StatusCatalog: newFakeStatusCatalog(),
 		})
 	}
@@ -580,7 +593,8 @@ func TestListFiltersValidateStatusAgainstTheCatalog(t *testing.T) {
 	t.Run("memories", func(t *testing.T) {
 		repo := mocks.NewMockMemoryRepository(t)
 		svc := NewMemoryService(MemoryServiceDeps{
-			Repo: repo, Authz: allowAllAuthz{},
+			ProjectRepo: ProjectsOfTeam(statusTestTeam),
+			Repo:        repo, Authz: allowAllAuthz{},
 			Logger: statusTestLogger(), StatusCatalog: newFakeStatusCatalog(),
 		})
 

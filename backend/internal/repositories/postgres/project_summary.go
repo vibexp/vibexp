@@ -24,10 +24,8 @@ const (
 
 // projectSummaryJoin renders the LEFT JOIN for a source table aliased as alias.
 //
-// The team predicate is not redundant. Only the memories handler validates that
-// an updated `project_id` belongs to the caller's team; artifacts and blueprints
-// check the UUID's FORMAT only, so a resource can end up pointing at another
-// team's project. Echoing back the opaque uuid the caller themselves supplied is
+// The team predicate is not redundant. A record stored by an older version can
+// point at another team's project. Echoing back the opaque uuid the caller themselves supplied is
 // one thing — resolving it to that team's project NAME and SLUG is another, and
 // this join would otherwise do exactly that. Matching on team_id as well sends a
 // cross-team reference down the already-tested NULL branch instead.

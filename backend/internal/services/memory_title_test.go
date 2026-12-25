@@ -67,9 +67,10 @@ func TestMemoryService_CreateMemory_Title(t *testing.T) {
 
 			logger, _ := logtest.New()
 			service := services.NewMemoryService(services.MemoryServiceDeps{
-				Repo:   mockRepo,
-				Authz:  permissiveAuthz(t),
-				Logger: logger,
+				ProjectRepo: services.ProjectsOfTeam("team-123"),
+				Repo:        mockRepo,
+				Authz:       permissiveAuthz(t),
+				Logger:      logger,
 			})
 			memory, err := service.CreateMemory(context.Background(), "user-123", "team-123", &models.CreateMemoryRequest{
 				ProjectID: memoryTitleTestProjectID,
@@ -149,9 +150,10 @@ func TestMemoryService_UpdateMemory_TitleThreeStates(t *testing.T) {
 
 			logger, _ := logtest.New()
 			service := services.NewMemoryService(services.MemoryServiceDeps{
-				Repo:   mockRepo,
-				Authz:  permissiveAuthz(t),
-				Logger: logger,
+				ProjectRepo: services.ProjectsOfTeam("team-123"),
+				Repo:        mockRepo,
+				Authz:       permissiveAuthz(t),
+				Logger:      logger,
 			})
 			memory, err := service.UpdateMemory(context.Background(), "user-123", "team-123", "memory-123",
 				&models.UpdateMemoryRequest{Title: tt.title})
@@ -188,6 +190,7 @@ func TestMemoryService_TitleOnlyEditCreatesNoContentVersion(t *testing.T) {
 	versionSvc := servicemocks.NewMockContentVersionServiceInterface(t)
 	logger, _ := logtest.New()
 	service := services.NewMemoryService(services.MemoryServiceDeps{
+		ProjectRepo:       services.ProjectsOfTeam("team-123"),
 		Repo:              mockRepo,
 		Authz:             permissiveAuthz(t),
 		Logger:            logger,

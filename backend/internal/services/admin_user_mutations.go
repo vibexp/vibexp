@@ -50,6 +50,17 @@ func (e *ErrAdminDeleteOrganizationOwner) Error() string {
 	return "user is the only owner of the organization; make someone else an owner before deleting"
 }
 
+// ErrAdminDeleteForeignRecords is returned when a project that goes with the
+// user holds records of another team. Nothing was deleted.
+// Cause names the records and is for the log only.
+type ErrAdminDeleteForeignRecords struct {
+	Cause *repositories.ForeignRecordsError
+}
+
+func (e *ErrAdminDeleteForeignRecords) Error() string {
+	return "a project of this user contains records that can't be deleted with it; move them to another project first"
+}
+
 func (e *ErrAdminDeleteBlocked) Error() string {
 	names := make([]string, 0, len(e.Blockers))
 	for _, b := range e.Blockers {
@@ -114,6 +125,10 @@ func (s *AdminService) DeleteUser(
 	blockers, found, err := s.adminRepo.DeleteUserIfUnblocked(ctx, targetID)
 	if errors.Is(err, repositories.ErrOnlyOrganizationOwner) {
 		return "", false, &ErrAdminDeleteOrganizationOwner{}
+	}
+	var foreign *repositories.ForeignRecordsError
+	if errors.As(err, &foreign) {
+		return "", false, &ErrAdminDeleteForeignRecords{Cause: foreign}
 	}
 	if err != nil {
 		return "", false, err

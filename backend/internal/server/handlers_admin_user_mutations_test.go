@@ -17,6 +17,7 @@ import (
 
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 	admingen "github.com/vibexp/vibexp/internal/server/gen/admin"
 	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/services/activities"
@@ -177,6 +178,7 @@ func TestDeleteAdminUser_LockoutGuardsReturn409(t *testing.T) {
 			"configured instance admin",
 		},
 		{"only organization owner", &services.ErrAdminDeleteOrganizationOwner{}, "only owner of the organization"},
+		{"records of another team", &services.ErrAdminDeleteForeignRecords{Cause: &repositories.ForeignRecordsError{Count: 3}}, "records that can't be deleted with it"},
 	}
 
 	for _, tc := range tests {

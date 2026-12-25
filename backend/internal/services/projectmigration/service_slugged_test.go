@@ -11,6 +11,8 @@ import (
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/vibexp/vibexp/internal/models"
 )
 
 // sluggedTestService builds a Service that only needs a logger — migrateSluggedResources
@@ -33,8 +35,9 @@ func beginMockTx(t *testing.T) (*sql.Tx, sqlmock.Sqlmock, func()) {
 }
 
 const (
-	selectArtifactIDs = `SELECT id FROM artifacts WHERE project_id = $1`
-	updateArtifacts   = `UPDATE artifacts SET project_id = $1, version = version + 1, updated_at = NOW() WHERE id = $2 AND project_id = $3`
+	selectArtifactIDs = `SELECT id FROM artifacts WHERE project_id = $1 AND team_id = $2`
+	updateArtifacts   = `UPDATE artifacts SET project_id = $1, version = version + 1, updated_at = NOW()
+		  WHERE id = $2 AND project_id = $3 AND team_id = $4`
 )
 
 // TestMigrateSluggedResources_MovesAllRows covers the happy path: every resolved
@@ -44,17 +47,17 @@ func TestMigrateSluggedResources_MovesAllRows(t *testing.T) {
 	tx, mock, cleanup := beginMockTx(t)
 	defer cleanup()
 
-	mock.ExpectQuery(selectArtifactIDs).WithArgs("src").
+	mock.ExpectQuery(selectArtifactIDs).WithArgs("src", "team").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("a1").AddRow("a2"))
-	mock.ExpectExec(updateArtifacts).WithArgs("dst", "a1", "src").
+	mock.ExpectExec(updateArtifacts).WithArgs("dst", "a1", "src", "team").
 		WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectExec(updateArtifacts).WithArgs("dst", "a2", "src").
+	mock.ExpectExec(updateArtifacts).WithArgs("dst", "a2", "src", "team").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	var failed []ResourceOutcome
 	var count int
 	m := &sluggedMigration{
-		srcProjectID:  "src",
+		src:           &models.Project{ID: "src", TeamID: "team"},
 		destProjectID: "dst",
 		table:         "artifacts",
 		sel:           ResourceSelection{All: true},
@@ -76,13 +79,13 @@ func TestMigrateSluggedResources_NoRows(t *testing.T) {
 	tx, mock, cleanup := beginMockTx(t)
 	defer cleanup()
 
-	mock.ExpectQuery(selectArtifactIDs).WithArgs("src").
+	mock.ExpectQuery(selectArtifactIDs).WithArgs("src", "team").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}))
 
 	var failed []ResourceOutcome
 	var count int
 	m := &sluggedMigration{
-		srcProjectID:  "src",
+		src:           &models.Project{ID: "src", TeamID: "team"},
 		destProjectID: "dst",
 		table:         "artifacts",
 		sel:           ResourceSelection{All: true},
@@ -104,19 +107,19 @@ func TestMigrateSluggedResources_RecordsFailures(t *testing.T) {
 	tx, mock, cleanup := beginMockTx(t)
 	defer cleanup()
 
-	mock.ExpectQuery(selectArtifactIDs).WithArgs("src").
+	mock.ExpectQuery(selectArtifactIDs).WithArgs("src", "team").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("boom").AddRow("stale").AddRow("ok"))
-	mock.ExpectExec(updateArtifacts).WithArgs("dst", "boom", "src").
+	mock.ExpectExec(updateArtifacts).WithArgs("dst", "boom", "src", "team").
 		WillReturnError(errors.New("exec failed"))
-	mock.ExpectExec(updateArtifacts).WithArgs("dst", "stale", "src").
+	mock.ExpectExec(updateArtifacts).WithArgs("dst", "stale", "src", "team").
 		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectExec(updateArtifacts).WithArgs("dst", "ok", "src").
+	mock.ExpectExec(updateArtifacts).WithArgs("dst", "ok", "src", "team").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	var failed []ResourceOutcome
 	var count int
 	m := &sluggedMigration{
-		srcProjectID:  "src",
+		src:           &models.Project{ID: "src", TeamID: "team"},
 		destProjectID: "dst",
 		table:         "artifacts",
 		sel:           ResourceSelection{All: true},
@@ -142,16 +145,16 @@ func TestMigrateSluggedResources_ExplicitIDs(t *testing.T) {
 	tx, mock, cleanup := beginMockTx(t)
 	defer cleanup()
 
-	mock.ExpectQuery(`SELECT id FROM artifacts WHERE project_id = $1 AND id IN ($2)`).
-		WithArgs("src", "a1").
+	mock.ExpectQuery(`SELECT id FROM artifacts WHERE project_id = $1 AND team_id = $2 AND id IN ($3)`).
+		WithArgs("src", "team", "a1").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("a1"))
-	mock.ExpectExec(updateArtifacts).WithArgs("dst", "a1", "src").
+	mock.ExpectExec(updateArtifacts).WithArgs("dst", "a1", "src", "team").
 		WillReturnResult(sqlmock.NewResult(0, 1))
 
 	var failed []ResourceOutcome
 	var count int
 	m := &sluggedMigration{
-		srcProjectID:  "src",
+		src:           &models.Project{ID: "src", TeamID: "team"},
 		destProjectID: "dst",
 		table:         "artifacts",
 		sel:           ResourceSelection{IDs: []string{"a1"}},
@@ -183,16 +186,17 @@ func TestMigrateArtifactsAndBlueprints(t *testing.T) {
 			selectQuery: selectArtifactIDs,
 			updateQuery: updateArtifacts,
 			migrate: func(s *Service, ctx context.Context, tx *sql.Tx, req *MigrationRequest, res *MigrationResult) error {
-				return s.migrateArtifacts(ctx, tx, "src", req, res)
+				return s.migrateArtifacts(ctx, tx, &models.Project{ID: "src", TeamID: "team"}, req, res)
 			},
 			count: func(res *MigrationResult) int { return res.Migrated.Artifacts },
 		},
 		{
 			name:        "blueprints",
-			selectQuery: `SELECT id FROM blueprints WHERE project_id = $1`,
-			updateQuery: `UPDATE blueprints SET project_id = $1, version = version + 1, updated_at = NOW() WHERE id = $2 AND project_id = $3`,
+			selectQuery: `SELECT id FROM blueprints WHERE project_id = $1 AND team_id = $2`,
+			updateQuery: `UPDATE blueprints SET project_id = $1, version = version + 1, updated_at = NOW()
+		  WHERE id = $2 AND project_id = $3 AND team_id = $4`,
 			migrate: func(s *Service, ctx context.Context, tx *sql.Tx, req *MigrationRequest, res *MigrationResult) error {
-				return s.migrateBlueprints(ctx, tx, "src", req, res)
+				return s.migrateBlueprints(ctx, tx, &models.Project{ID: "src", TeamID: "team"}, req, res)
 			},
 			count: func(res *MigrationResult) int { return res.Migrated.Blueprints },
 		},
@@ -205,9 +209,9 @@ func TestMigrateArtifactsAndBlueprints(t *testing.T) {
 			tx, mock, cleanup := beginMockTx(t)
 			defer cleanup()
 
-			mock.ExpectQuery(tc.selectQuery).WithArgs("src").
+			mock.ExpectQuery(tc.selectQuery).WithArgs("src", "team").
 				WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("r1"))
-			mock.ExpectExec(tc.updateQuery).WithArgs("dst", "r1", "src").
+			mock.ExpectExec(tc.updateQuery).WithArgs("dst", "r1", "src", "team").
 				WillReturnResult(sqlmock.NewResult(0, 1))
 
 			req := &MigrationRequest{

@@ -65,8 +65,8 @@ func (s *Service) GetInventory(
 	inv := &MigrationInventory{}
 
 	// Prompts
-	prompts, err := s.queryInventoryItems(ctx, projectID,
-		`SELECT id, slug FROM prompts WHERE project_id = $1 ORDER BY created_at`,
+	prompts, err := s.queryInventoryItems(ctx, srcProject,
+		`SELECT id, slug FROM prompts WHERE project_id = $1 AND team_id = $2 ORDER BY created_at`,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("GetInventory: query prompts: %w", err)
@@ -74,8 +74,8 @@ func (s *Service) GetInventory(
 	inv.Prompts = prompts
 
 	// Artifacts
-	artifacts, err := s.queryInventoryItems(ctx, projectID,
-		`SELECT id, slug FROM artifacts WHERE project_id = $1 ORDER BY created_at`,
+	artifacts, err := s.queryInventoryItems(ctx, srcProject,
+		`SELECT id, slug FROM artifacts WHERE project_id = $1 AND team_id = $2 ORDER BY created_at`,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("GetInventory: query artifacts: %w", err)
@@ -83,8 +83,8 @@ func (s *Service) GetInventory(
 	inv.Artifacts = artifacts
 
 	// Blueprints
-	blueprints, err := s.queryInventoryItems(ctx, projectID,
-		`SELECT id, slug FROM blueprints WHERE project_id = $1 ORDER BY created_at`,
+	blueprints, err := s.queryInventoryItems(ctx, srcProject,
+		`SELECT id, slug FROM blueprints WHERE project_id = $1 AND team_id = $2 ORDER BY created_at`,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("GetInventory: query blueprints: %w", err)
@@ -92,8 +92,8 @@ func (s *Service) GetInventory(
 	inv.Blueprints = blueprints
 
 	// Feed items — project_id is NULLABLE; only count rows with an explicit assignment.
-	feedItems, err := s.queryInventoryItems(ctx, projectID,
-		`SELECT id, title FROM feed_items WHERE project_id = $1 ORDER BY posted_at`,
+	feedItems, err := s.queryInventoryItems(ctx, srcProject,
+		`SELECT id, title FROM feed_items WHERE project_id = $1 AND team_id = $2 ORDER BY posted_at`,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("GetInventory: query feed_items: %w", err)
@@ -104,11 +104,12 @@ func (s *Service) GetInventory(
 }
 
 // queryInventoryItems runs a single-column query (id, name) and builds a ResourceInventory.
-// The query must accept exactly one $1 parameter (projectID).
+// The query takes the project as $1 and its team as $2: a project may still hold
+// records of another team, which are not shown.
 func (s *Service) queryInventoryItems(
-	ctx context.Context, projectID, query string,
+	ctx context.Context, project *models.Project, query string,
 ) (ResourceInventory, error) {
-	rows, err := s.db.QueryContext(ctx, query, projectID)
+	rows, err := s.db.QueryContext(ctx, query, project.ID, project.TeamID)
 	if err != nil {
 		return ResourceInventory{}, fmt.Errorf("query failed: %w", err)
 	}
@@ -169,16 +170,16 @@ func (s *Service) Migrate(
 		return nil, err
 	}
 
-	if err := s.migratePrompts(ctx, tx, sourceProjectID, req, result); err != nil {
+	if err := s.migratePrompts(ctx, tx, srcProject, req, result); err != nil {
 		return nil, fmt.Errorf("Migrate: prompts: %w", err)
 	}
-	if err := s.migrateArtifacts(ctx, tx, sourceProjectID, req, result); err != nil {
+	if err := s.migrateArtifacts(ctx, tx, srcProject, req, result); err != nil {
 		return nil, fmt.Errorf("Migrate: artifacts: %w", err)
 	}
-	if err := s.migrateBlueprints(ctx, tx, sourceProjectID, req, result); err != nil {
+	if err := s.migrateBlueprints(ctx, tx, srcProject, req, result); err != nil {
 		return nil, fmt.Errorf("Migrate: blueprints: %w", err)
 	}
-	if err := s.migrateFeedItems(ctx, tx, sourceProjectID, req, result); err != nil {
+	if err := s.migrateFeedItems(ctx, tx, srcProject, req, result); err != nil {
 		return nil, fmt.Errorf("Migrate: feed_items: %w", err)
 	}
 
@@ -244,12 +245,12 @@ func (s *Service) validateMigrationProjects(
 func (s *Service) migratePrompts(
 	ctx context.Context,
 	tx *sql.Tx,
-	sourceProjectID string,
+	src *models.Project,
 	req *MigrationRequest,
 	result *MigrationResult,
 ) error {
-	ids, err := s.resolveIDs(ctx, tx, sourceProjectID, req.Resources.Prompts,
-		`SELECT id FROM prompts WHERE project_id = $1`,
+	ids, err := s.resolveIDs(ctx, tx, src, req.Resources.Prompts,
+		`SELECT id FROM prompts WHERE project_id = $1 AND team_id = $2`,
 	)
 	if err != nil {
 		return err
@@ -260,8 +261,9 @@ func (s *Service) migratePrompts(
 
 	for _, id := range ids {
 		res, err := tx.ExecContext(ctx,
-			`UPDATE prompts SET project_id = $1, version = version + 1, updated_at = NOW() WHERE id = $2 AND project_id = $3`,
-			req.DestinationProjectID, id, sourceProjectID,
+			`UPDATE prompts SET project_id = $1, version = version + 1, updated_at = NOW()
+			  WHERE id = $2 AND project_id = $3 AND team_id = $4`,
+			req.DestinationProjectID, id, src.ID, src.TeamID,
 		)
 		if err != nil {
 			result.Failed.Prompts = append(result.Failed.Prompts, ResourceOutcome{ID: id, Reason: err.Error()})
@@ -280,7 +282,7 @@ func (s *Service) migratePrompts(
 // the source/destination projects, the table with its selection/queries, and the
 // result sinks to record outcomes into.
 type sluggedMigration struct {
-	srcProjectID  string
+	src           *models.Project
 	destProjectID string
 	table         string
 	sel           ResourceSelection
@@ -302,7 +304,7 @@ func (s *Service) migrateSluggedResources(
 	tx *sql.Tx,
 	m *sluggedMigration,
 ) error {
-	ids, err := s.resolveIDs(ctx, tx, m.srcProjectID, m.sel, m.allQuery)
+	ids, err := s.resolveIDs(ctx, tx, m.src, m.sel, m.allQuery)
 	if err != nil {
 		return err
 	}
@@ -312,11 +314,12 @@ func (s *Service) migrateSluggedResources(
 
 	// #nosec G201 - table is a hardcoded string literal from callers, never user input
 	updateQ := fmt.Sprintf(
-		`UPDATE %s SET project_id = $1, version = version + 1, updated_at = NOW() WHERE id = $2 AND project_id = $3`,
+		`UPDATE %s SET project_id = $1, version = version + 1, updated_at = NOW()
+		  WHERE id = $2 AND project_id = $3 AND team_id = $4`,
 		m.table,
 	)
 	for _, id := range ids {
-		execRes, execErr := tx.ExecContext(ctx, updateQ, m.destProjectID, id, m.srcProjectID)
+		execRes, execErr := tx.ExecContext(ctx, updateQ, m.destProjectID, id, m.src.ID, m.src.TeamID)
 		if execErr != nil {
 			*m.failed = append(*m.failed, ResourceOutcome{ID: id, Reason: execErr.Error()})
 			continue
@@ -334,16 +337,16 @@ func (s *Service) migrateSluggedResources(
 func (s *Service) migrateArtifacts(
 	ctx context.Context,
 	tx *sql.Tx,
-	sourceProjectID string,
+	src *models.Project,
 	req *MigrationRequest,
 	result *MigrationResult,
 ) error {
 	return s.migrateSluggedResources(ctx, tx, &sluggedMigration{
-		srcProjectID:  sourceProjectID,
+		src:           src,
 		destProjectID: req.DestinationProjectID,
 		table:         "artifacts",
 		sel:           req.Resources.Artifacts,
-		allQuery:      `SELECT id FROM artifacts WHERE project_id = $1`,
+		allQuery:      `SELECT id FROM artifacts WHERE project_id = $1 AND team_id = $2`,
 		failed:        &result.Failed.Artifacts,
 		count:         &result.Migrated.Artifacts,
 	})
@@ -353,16 +356,16 @@ func (s *Service) migrateArtifacts(
 func (s *Service) migrateBlueprints(
 	ctx context.Context,
 	tx *sql.Tx,
-	sourceProjectID string,
+	src *models.Project,
 	req *MigrationRequest,
 	result *MigrationResult,
 ) error {
 	return s.migrateSluggedResources(ctx, tx, &sluggedMigration{
-		srcProjectID:  sourceProjectID,
+		src:           src,
 		destProjectID: req.DestinationProjectID,
 		table:         "blueprints",
 		sel:           req.Resources.Blueprints,
-		allQuery:      `SELECT id FROM blueprints WHERE project_id = $1`,
+		allQuery:      `SELECT id FROM blueprints WHERE project_id = $1 AND team_id = $2`,
 		failed:        &result.Failed.Blueprints,
 		count:         &result.Migrated.Blueprints,
 	})
@@ -374,12 +377,12 @@ func (s *Service) migrateBlueprints(
 func (s *Service) migrateFeedItems(
 	ctx context.Context,
 	tx *sql.Tx,
-	sourceProjectID string,
+	src *models.Project,
 	req *MigrationRequest,
 	result *MigrationResult,
 ) error {
-	ids, err := s.resolveIDs(ctx, tx, sourceProjectID, req.Resources.FeedItems,
-		`SELECT id FROM feed_items WHERE project_id = $1`,
+	ids, err := s.resolveIDs(ctx, tx, src, req.Resources.FeedItems,
+		`SELECT id FROM feed_items WHERE project_id = $1 AND team_id = $2`,
 	)
 	if err != nil {
 		return err
@@ -390,8 +393,8 @@ func (s *Service) migrateFeedItems(
 
 	for _, id := range ids {
 		res, execErr := tx.ExecContext(ctx,
-			`UPDATE feed_items SET project_id = $1 WHERE id = $2 AND project_id = $3`,
-			req.DestinationProjectID, id, sourceProjectID,
+			`UPDATE feed_items SET project_id = $1 WHERE id = $2 AND project_id = $3 AND team_id = $4`,
+			req.DestinationProjectID, id, src.ID, src.TeamID,
 		)
 		if execErr != nil {
 			result.Failed.FeedItems = append(result.Failed.FeedItems,
@@ -409,17 +412,17 @@ func (s *Service) migrateFeedItems(
 }
 
 // resolveIDs returns the IDs to migrate for a given resource type.
-// When sel.All is true every ID in the source project is returned.
-// When sel.All is false sel.IDs is filtered to those that actually belong to the source project.
+// When sel.All is true every ID of the project's own team in it is returned.
+// When sel.All is false sel.IDs is filtered the same way.
 func (s *Service) resolveIDs(
 	ctx context.Context,
 	tx *sql.Tx,
-	sourceProjectID string,
+	src *models.Project,
 	sel ResourceSelection,
 	allQuery string,
 ) ([]string, error) {
 	if sel.All {
-		return s.queryIDsFromTx(ctx, tx, allQuery, sourceProjectID)
+		return s.queryIDsFromTxArgs(ctx, tx, allQuery, src.ID, src.TeamID)
 	}
 
 	if len(sel.IDs) == 0 {
@@ -434,23 +437,18 @@ func (s *Service) resolveIDs(
 	}
 
 	placeholders := make([]string, len(sel.IDs))
-	args := make([]interface{}, len(sel.IDs)+1)
-	args[0] = sourceProjectID
+	args := make([]interface{}, len(sel.IDs)+2)
+	args[0], args[1] = src.ID, src.TeamID
 	for i, id := range sel.IDs {
-		placeholders[i] = fmt.Sprintf("$%d", i+2)
-		args[i+1] = id
+		placeholders[i] = fmt.Sprintf("$%d", i+3)
+		args[i+2] = id
 	}
 
 	query := fmt.Sprintf(
-		`SELECT id FROM %s WHERE project_id = $1 AND id IN (%s)`,
+		`SELECT id FROM %s WHERE project_id = $1 AND team_id = $2 AND id IN (%s)`,
 		table, strings.Join(placeholders, ","),
 	)
 	return s.queryIDsFromTxArgs(ctx, tx, query, args...)
-}
-
-// queryIDsFromTx runs a single-$1 query inside a transaction and collects ids.
-func (s *Service) queryIDsFromTx(ctx context.Context, tx *sql.Tx, query, arg string) ([]string, error) {
-	return s.queryIDsFromTxArgs(ctx, tx, query, arg)
 }
 
 func (s *Service) queryIDsFromTxArgs(

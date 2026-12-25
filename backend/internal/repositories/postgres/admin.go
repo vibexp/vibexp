@@ -778,6 +778,10 @@ func (r *AdminRepository) DeleteUserIfUnblocked(
 		return nil, false, err
 	}
 
+	if err = guardUserDelete(ctx, tx, id); err != nil {
+		return nil, false, err
+	}
+
 	if err = recordUnlocksForDeletedUser(ctx, tx, id); err != nil {
 		return nil, false, err
 	}

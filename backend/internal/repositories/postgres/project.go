@@ -385,31 +385,46 @@ func (r *ProjectRepository) Update(ctx context.Context, project *models.Project)
 // former creator branch and the owner/admin role branch are both gone, so
 // authorization lives in exactly one place instead of two that drift.
 // Uses EXISTS subqueries to avoid Cartesian product with multi-member teams
+//
+// The delete cascades to the records in the project, so it is refused, on the
+// same transaction and with the project locked, while the project holds a
+// record of another team (repositories.ForeignRecordsError) or a locked one
+// (repositories.LockedResourcesError).
 func (r *ProjectRepository) Delete(ctx context.Context, teamID, userID, slug string) error {
-	query := `
-		DELETE FROM projects
-		WHERE slug = $1
-			AND team_id = $2
-			AND (
-				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
-			)
-	`
+	return runInTx(ctx, r.db, "deleting a project", func(tx *sql.Tx) error {
+		var projectID string
+		err := tx.QueryRowContext(ctx, `
+			SELECT id FROM projects
+			WHERE slug = $1
+				AND team_id = $2
+				AND EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+			FOR UPDATE`, slug, teamID, userID).Scan(&projectID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: slug=%s team=%s", repositories.ErrProjectNotFoundForRepo, slug, teamID)
+		}
+		if err != nil {
+			return fmt.Errorf("failed to lock project: %w", err)
+		}
 
-	result, err := r.db.ExecContext(ctx, query, slug, teamID, userID)
-	if err != nil {
-		return fmt.Errorf("failed to delete project: %w", err)
-	}
+		if err = refuseForeignRecords(ctx, tx, []string{projectID}, nil); err != nil {
+			return err
+		}
+		locked, err := r.ListLockedResourcesTx(ctx, tx, teamID, projectID)
+		if err != nil {
+			return err
+		}
+		if len(locked) > 0 {
+			return &repositories.LockedResourcesError{
+				Reason:    repositories.ErrProjectHasLockedResources,
+				Resources: locked,
+			}
+		}
 
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return fmt.Errorf("%w: slug=%s team=%s", repositories.ErrProjectNotFoundForRepo, slug, teamID)
-	}
-
-	return nil
+		if _, err := tx.ExecContext(ctx, `DELETE FROM projects WHERE id = $1`, projectID); err != nil {
+			return fmt.Errorf("failed to delete project: %w", err)
+		}
+		return nil
+	})
 }
 
 // CountByTeamID counts the total number of projects for a team

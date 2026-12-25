@@ -311,25 +311,28 @@ func (r *TeamRepository) Update(ctx context.Context, team *models.Team) error {
 	return nil
 }
 
-// Delete deletes a team by owner ID and team ID
+// Delete deletes a team by owner ID and team ID. It is refused with a
+// repositories.ForeignRecordsError while a project of the team holds a record
+// of another team, which the cascade would delete.
 func (r *TeamRepository) Delete(ctx context.Context, ownerID, teamID string) error {
-	query := `DELETE FROM teams WHERE id = $1 AND owner_id = $2`
+	return runInTx(ctx, r.db, "deleting a team", func(tx *sql.Tx) error {
+		if err := guardTeamDelete(ctx, tx, teamID); err != nil {
+			return err
+		}
 
-	result, err := r.db.ExecContext(ctx, query, teamID, ownerID)
-	if err != nil {
-		return fmt.Errorf("failed to delete team: %w", err)
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return repositories.ErrTeamNotFound
-	}
-
-	return nil
+		result, err := tx.ExecContext(ctx, `DELETE FROM teams WHERE id = $1 AND owner_id = $2`, teamID, ownerID)
+		if err != nil {
+			return fmt.Errorf("failed to delete team: %w", err)
+		}
+		rowsAffected, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("failed to get rows affected: %w", err)
+		}
+		if rowsAffected == 0 {
+			return repositories.ErrTeamNotFound
+		}
+		return nil
+	})
 }
 
 // ListByOwnerID retrieves all teams owned by a user with pagination

@@ -84,9 +84,10 @@ func TestMemoryService_DeleteMemory_OwnVsAny(t *testing.T) {
 			}
 
 			svc := NewMemoryService(MemoryServiceDeps{
-				Repo:   repo,
-				Authz:  authzForRole(t, tc.role),
-				Logger: logger,
+				ProjectRepo: ProjectsOfTeam(resRBACTeamID),
+				Repo:        repo,
+				Authz:       authzForRole(t, tc.role),
+				Logger:      logger,
 			})
 			err := svc.DeleteMemory(context.Background(), resRBACCaller, resRBACTeamID, memoryID)
 
@@ -105,9 +106,10 @@ func TestMemoryService_CreateMemory_NonMemberDenied(t *testing.T) {
 	logger, _ := logtest.New()
 
 	svc := NewMemoryService(MemoryServiceDeps{
-		Repo:   repo,
-		Authz:  authzForRole(t, ""),
-		Logger: logger,
+		ProjectRepo: ProjectsOfTeam(resRBACTeamID),
+		Repo:        repo,
+		Authz:       authzForRole(t, ""),
+		Logger:      logger,
 	})
 	_, err := svc.CreateMemory(context.Background(), resRBACCaller, resRBACTeamID, &models.CreateMemoryRequest{Text: "t"})
 
@@ -128,9 +130,10 @@ func TestMemoryService_UpdateMemory_AnyMemberMayUpdateAnothers(t *testing.T) {
 
 	text := "edited by a plain member"
 	svc := NewMemoryService(MemoryServiceDeps{
-		Repo:   repo,
-		Authz:  authzForRole(t, models.TeamMemberRoleMember),
-		Logger: logger,
+		ProjectRepo: ProjectsOfTeam(resRBACTeamID),
+		Repo:        repo,
+		Authz:       authzForRole(t, models.TeamMemberRoleMember),
+		Logger:      logger,
 	})
 	_, err := svc.UpdateMemory(context.Background(), resRBACCaller, resRBACTeamID, memoryID, &models.UpdateMemoryRequest{Text: &text})
 

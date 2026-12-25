@@ -498,6 +498,27 @@ func TestTeamRepository_Update(t *testing.T) {
 	}
 }
 
+// expectTeamDeleteGuard expects the start of a team's delete: the team is
+// locked and it has no projects.
+func expectTeamDeleteGuard(mock sqlmock.Sqlmock) {
+	mock.ExpectBegin()
+	mock.ExpectExec(`SELECT 1 FROM teams WHERE id = .* FOR UPDATE`).WillReturnResult(sqlmock.NewResult(0, 1))
+	expectNoProjectsLocked(mock)
+}
+
+// expectUserDeleteGuard expects the same for an account: its teams are locked
+// and no projects go with it.
+func expectUserDeleteGuard(mock sqlmock.Sqlmock) {
+	mock.ExpectExec(`SELECT 1 FROM teams WHERE owner_id = .* FOR UPDATE`).WillReturnResult(sqlmock.NewResult(0, 0))
+	expectNoProjectsLocked(mock)
+}
+
+// expectNoProjectsLocked expects the lock on the projects a delete takes along
+// and finds none.
+func expectNoProjectsLocked(mock sqlmock.Sqlmock) {
+	mock.ExpectQuery(`SELECT id FROM projects .* FOR UPDATE`).WillReturnRows(sqlmock.NewRows([]string{"id"}))
+}
+
 //nolint:funlen // table-driven test with multiple test cases
 func TestTeamRepository_Delete(t *testing.T) {
 	repo, mock, mockDB := setupTeamTest(t)
@@ -521,9 +542,11 @@ func TestTeamRepository_Delete(t *testing.T) {
 			ownerID: "user-123",
 			teamID:  "team-123",
 			setupMock: func() {
+				expectTeamDeleteGuard(mock)
 				mock.ExpectExec(`DELETE FROM teams WHERE id`).
 					WithArgs("team-123", "user-123").
 					WillReturnResult(sqlmock.NewResult(0, 1))
+				mock.ExpectCommit()
 			},
 			expectErr: false,
 		},
@@ -532,9 +555,11 @@ func TestTeamRepository_Delete(t *testing.T) {
 			ownerID: "user-123",
 			teamID:  "team-notfound",
 			setupMock: func() {
+				expectTeamDeleteGuard(mock)
 				mock.ExpectExec(`DELETE FROM teams WHERE id`).
 					WithArgs("team-notfound", "user-123").
 					WillReturnResult(sqlmock.NewResult(0, 0))
+				mock.ExpectRollback()
 			},
 			expectErr: true,
 		},
@@ -543,9 +568,11 @@ func TestTeamRepository_Delete(t *testing.T) {
 			ownerID: "user-123",
 			teamID:  "team-error",
 			setupMock: func() {
+				expectTeamDeleteGuard(mock)
 				mock.ExpectExec(`DELETE FROM teams WHERE id`).
 					WithArgs("team-error", "user-123").
 					WillReturnError(sql.ErrConnDone)
+				mock.ExpectRollback()
 			},
 			expectErr: true,
 		},
@@ -554,9 +581,11 @@ func TestTeamRepository_Delete(t *testing.T) {
 			ownerID: "user-123",
 			teamID:  "team-rowserr",
 			setupMock: func() {
+				expectTeamDeleteGuard(mock)
 				mock.ExpectExec(`DELETE FROM teams WHERE id`).
 					WithArgs("team-rowserr", "user-123").
 					WillReturnResult(sqlmock.NewErrorResult(sql.ErrConnDone))
+				mock.ExpectRollback()
 			},
 			expectErr: true,
 		},

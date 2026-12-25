@@ -42,6 +42,10 @@ func (s *Server) handleCreateMemoryError(w http.ResponseWriter, userID string, e
 		return
 	}
 
+	if writeProjectNotInTeam(w, err) {
+		return
+	}
+
 	if errors.Is(err, services.ErrInvalidLabels) || errors.Is(err, services.ErrInvalidMemoryTitle) ||
 		errors.Is(err, services.ErrInvalidStatus) {
 		writeErrorResponse(w, nil, "validation_error", err.Error(), http.StatusBadRequest)
@@ -221,6 +225,10 @@ func (s *Server) handleUpdateMemoryError(w http.ResponseWriter, userID, memoryID
 		s.logger.With("service", serverLogServiceName, "handler", "handleUpdateMemory", "user_id", userID).
 			Warn("Forbidden memory write attempt")
 		writeErrorResponse(w, nil, "forbidden", "You do not have permission to update this memory", http.StatusForbidden)
+		return
+	}
+
+	if writeProjectNotInTeam(w, err) {
 		return
 	}
 

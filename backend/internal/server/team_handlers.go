@@ -304,6 +304,10 @@ func writeDeleteTeamError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 
+	if writeForeignRecords(w, r, err, http.StatusForbidden) {
+		return
+	}
+
 	if _, ok := err.(*services.CannotDeletePersonalWorkspaceError); ok {
 		writeErrorResponse(w, nil, "CANNOT_DELETE_PERSONAL_WORKSPACE",
 			"Cannot delete personal workspace", http.StatusForbidden)

@@ -339,6 +339,10 @@ func (r *OrganizationRepository) PurgeWorkspace(
 		if err != nil || !due {
 			return err
 		}
+		// Before the stored objects go: a refused purge must delete nothing.
+		if err = guardTeamDelete(ctx, tx, workspace.TeamID); err != nil {
+			return err
+		}
 		keys, err := attachmentObjectKeys(ctx, tx, workspace.TeamID)
 		if err != nil {
 			return err

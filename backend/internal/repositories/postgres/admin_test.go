@@ -1011,6 +1011,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_DeletesWhenClear(t *testing.T) {
 		WithArgs("u1").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
 	expectNoOwnedOrganization(mock)
+	expectUserDeleteGuard(mock)
 	// One unlock event per lock the user holds, per lockable table, written
 	// before the delete on the same transaction (issue #1290): no actor, and
 	// scoped to the rows this user locked.
@@ -1046,6 +1047,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_UnknownUser(t *testing.T) {
 	mock.ExpectQuery(`FROM teams t`).WithArgs("gone").
 		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
 	expectNoOwnedOrganization(mock)
+	expectUserDeleteGuard(mock)
 	expectAdminUserUnlockEvents(mock)
 	mock.ExpectExec(`DELETE FROM users`).WithArgs("gone").
 		WillReturnResult(sqlmock.NewResult(0, 0))
@@ -1095,6 +1097,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
 				m.ExpectQuery(`FROM teams t`).
 					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
 				expectNoOwnedOrganization(m)
+				expectNoProjectsLocked(m)
 				expectAdminUserUnlockEvents(m)
 				m.ExpectExec(`DELETE FROM users`).WillReturnError(errors.New("boom"))
 				m.ExpectRollback()
@@ -1120,6 +1123,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
 				m.ExpectQuery(`FROM teams t`).
 					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
 				expectNoOwnedOrganization(m)
+				expectNoProjectsLocked(m)
 				expectAdminUserUnlockEvents(m)
 				m.ExpectExec(`DELETE FROM users`).WillReturnResult(sqlmock.NewResult(0, 1))
 				m.ExpectCommit().WillReturnError(errors.New("serialization failure"))

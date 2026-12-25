@@ -559,3 +559,50 @@ func TestIntegrationMigrate_LockedResourceElsewhereDoesNotRefuse(t *testing.T) {
 	assert.Equal(t, 1, result.Migrated.Artifacts)
 	assert.Equal(t, fx.dstID, projectIDOf(t, "artifacts", moving))
 }
+
+// A project can still hold records of another team, stored before a record's
+// project had to belong to its team. The project's own team neither sees nor
+// moves them, by "all" or by ID.
+func TestIntegrationRecordsOfAnotherTeamAreLeftAlone(t *testing.T) {
+	ctx := context.Background()
+	fx := newMigrationFixture(t)
+	svc := newIntegrationService()
+	author := insertTestUser(t)
+	otherTeam := insertTestTeam(t, author)
+
+	own := insertTestArtifact(t, fx.userID, fx.teamID, fx.srcID, "own-artifact")
+	theirs := map[string]string{
+		"prompts":    insertTestPrompt(t, author, otherTeam, fx.srcID, "their-prompt"),
+		"artifacts":  insertTestArtifact(t, author, otherTeam, fx.srcID, "their-artifact"),
+		"blueprints": insertTestBlueprint(t, author, otherTeam, fx.srcID, "their-blueprint", 1),
+		"feed_items": insertTestFeedItem(t, otherTeam, insertTestFeed(t, otherTeam, author), fx.srcID, author, "their item"),
+	}
+
+	inv, err := svc.GetInventory(ctx, fx.userID, fx.teamID, fx.srcID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{own}, inventoryIDs(inv.Artifacts))
+	assert.Zero(t, inv.Prompts.Count+inv.Blueprints.Count+inv.FeedItems.Count)
+
+	byID := func(table string) ResourceSelection { return ResourceSelection{IDs: []string{theirs[table]}} }
+	for name, selection := range map[string]ResourceSelections{
+		"by ID": {
+			Prompts: byID("prompts"), Artifacts: byID("artifacts"),
+			Blueprints: byID("blueprints"), FeedItems: byID("feed_items"),
+		},
+		"all": allResources(),
+	} {
+		result, err := svc.Migrate(ctx, fx.userID, fx.teamID, fx.srcID, &MigrationRequest{
+			DestinationProjectID: fx.dstID, Resources: selection, ConflictPolicy: ConflictPolicySkip,
+		})
+		require.NoError(t, err, name)
+		if name == "all" {
+			assert.Equal(t, ResourceMigrationCounts{Artifacts: 1}, result.Migrated)
+		} else {
+			assert.Zero(t, result.Migrated)
+		}
+		for table, id := range theirs {
+			assert.Equal(t, fx.srcID, projectIDOf(t, table, id), "%s: %s", name, table)
+		}
+	}
+	assert.Equal(t, fx.dstID, projectIDOf(t, "artifacts", own))
+}

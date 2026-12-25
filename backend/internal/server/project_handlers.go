@@ -255,6 +255,9 @@ func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 		if writeLockedResources(w, r, err) {
 			return
 		}
+		if writeForeignRecords(w, r, err, http.StatusBadRequest) {
+			return
+		}
 		s.handleDeleteProjectError(w, r, userID, decodedSlug, err)
 		return
 	}

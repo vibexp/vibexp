@@ -43,6 +43,37 @@ func (e *LockedResourcesError) Unwrap() error {
 	return e.Reason
 }
 
+// ForeignRecordsError refuses a delete that would take along records of another
+// team, because they sit in a project the delete removes. Such records predate
+// the check that a record's project belongs to its team. Count and Records are
+// for the log; callers do not learn whose records they are.
+type ForeignRecordsError struct {
+	Count int
+	// Records are the first of them (MaxForeignRecordsListed at most).
+	Records []ForeignRecord
+}
+
+// ForeignRecord names a record of another team by its IDs only.
+type ForeignRecord struct {
+	Type, ID, TeamID, ProjectID string
+}
+
+// MaxForeignRecordsListed caps ForeignRecordsError.Records.
+const MaxForeignRecordsListed = 50
+
+// Error implements the error interface.
+func (e *ForeignRecordsError) Error() string {
+	msg := fmt.Sprintf("the delete would remove %d records of another team", e.Count)
+	for i, r := range e.Records {
+		sep := ", "
+		if i == 0 {
+			sep = ": "
+		}
+		msg += fmt.Sprintf("%s%s %s (team %s, project %s)", sep, r.Type, r.ID, r.TeamID, r.ProjectID)
+	}
+	return msg
+}
+
 // SlugUsedByTeamsError refuses an organization status or type because teams of
 // the organization already have one with its slug (#1760). It names only teams an
 // organization admin can see: private workspaces are never mentioned.

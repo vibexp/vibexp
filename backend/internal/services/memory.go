@@ -71,6 +71,7 @@ type MemoryService struct {
 	freshnessClearer  FreshnessClearer
 	freshnessRepo     repositories.ResourceFreshnessRepository
 	statuses          statusValidator
+	projectRepo       repositories.ProjectRepository
 	logger            *slog.Logger
 }
 
@@ -89,6 +90,7 @@ type MemoryServiceDeps struct {
 	RelationRepo      repositories.RelationRepository
 	FreshnessClearer  FreshnessClearer
 	FreshnessRepo     repositories.ResourceFreshnessRepository
+	ProjectRepo       repositories.ProjectRepository
 	Logger            *slog.Logger
 	// StatusCatalog resolves the team's custom statuses (#1266). Without one
 	// the service accepts the system statuses only.
@@ -107,6 +109,7 @@ func NewMemoryService(deps MemoryServiceDeps) *MemoryService {
 		relationRepo:      deps.RelationRepo,
 		freshnessClearer:  deps.FreshnessClearer,
 		freshnessRepo:     deps.FreshnessRepo,
+		projectRepo:       deps.ProjectRepo,
 		logger:            deps.Logger,
 		statuses:          statusValidator{catalog: deps.StatusCatalog},
 	}
@@ -156,6 +159,13 @@ func (s *MemoryService) CreateMemory(
 	// against the team's own catalog (#1266).
 	if err := s.statuses.ValidateOptional(
 		bgCtx, teamID, models.StatusResourceTypeMemory, req.Status,
+	); err != nil {
+		return nil, err
+	}
+
+	// Checked here so that the MCP tool is covered too, not only the REST handler.
+	if err := checkProjectInTeam(
+		bgCtx, s.projectRepo, s.logger, userID, teamID, req.ProjectID,
 	); err != nil {
 		return nil, err
 	}
@@ -350,6 +360,12 @@ func (s *MemoryService) applyAndPersistMemoryUpdate(
 	// against the catalog of the memory's own team (#1266).
 	if err := s.statuses.ValidateOptional(
 		bgCtx, memory.TeamID, models.StatusResourceTypeMemory, req.Status,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := checkProjectMove(
+		bgCtx, s.projectRepo, s.logger, userID, memory.TeamID, memory.ProjectID, req.ProjectID,
 	); err != nil {
 		return nil, err
 	}

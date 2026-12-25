@@ -129,6 +129,24 @@ func TestHandleDeleteProject_LockedResources_Returns423(t *testing.T) {
 	specconformance.AssertConformsToSpec(t, req, w)
 }
 
+// A project holding records of another team is not deleted, and the answer does
+// not say whose records they are.
+func TestHandleDeleteProject_RecordsOfAnotherTeam_Returns400(t *testing.T) {
+	container := newProjectGitHubTestContainer(t)
+	container.projectSvc.EXPECT().
+		DeleteProject(mock.Anything, lockedProjTeamID, lockedProjUserID, lockedProjSlug).
+		Return(&repositories.ForeignRecordsError{Count: 3}).Once()
+
+	req := makeDeleteProjectRequest()
+	w := httptest.NewRecorder()
+	createProjectGitHubServer(container).handleDeleteProject(w, req)
+
+	require.Equal(t, http.StatusBadRequest, w.Code, w.Body.String())
+	assert.Contains(t, w.Body.String(), "HAS_UNDELETABLE_RECORDS")
+	assert.NotContains(t, w.Body.String(), "team")
+	specconformance.AssertConformsToSpec(t, req, w)
+}
+
 // The same request succeeds once nothing in the project is locked.
 func TestHandleDeleteProject_Unlocked_Returns204(t *testing.T) {
 	container := newProjectGitHubTestContainer(t)

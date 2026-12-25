@@ -101,6 +101,13 @@ func (a *adminStrictServer) mapDeleteError(err error) error {
 	if errors.As(err, &ownerErr) {
 		return &adminDeleteBlockedError{detail: ownerErr.Error()}
 	}
+	var foreignErr *services.ErrAdminDeleteForeignRecords
+	if errors.As(err, &foreignErr) {
+		a.s.logger.With(
+			"service", serverLogServiceName, "handler", "DeleteAdminUser", "error", foreignErr.Cause,
+		).Warn("Refused to delete a user whose projects hold records of other teams")
+		return &adminDeleteBlockedError{detail: foreignErr.Error()}
+	}
 
 	a.s.logger.With(
 		"service", serverLogServiceName, "handler", "DeleteAdminUser", "error", err,

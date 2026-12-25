@@ -35,6 +35,7 @@ func TestHandleCreateArtifactError_Arms(t *testing.T) {
 		{"permission denied → 403", services.ErrPermissionDenied, http.StatusForbidden},
 		{"already exists → 409", stderrors.New("slug already exists"), http.StatusConflict},
 		{"project not found → 400", stderrors.New("project not found"), http.StatusBadRequest},
+		{"project not in team → 400", services.ErrProjectNotInTeam, http.StatusBadRequest},
 		{"not a team member → 403", stderrors.New("user is not a member of the specified team"), http.StatusForbidden},
 		{"cross-team move → 400", stderrors.New("resources cannot be moved between teams"), http.StatusBadRequest},
 		{"unknown → 500", stderrors.New("boom"), http.StatusInternalServerError},
@@ -77,6 +78,7 @@ func TestHandleUpdateArtifactError_Arms(t *testing.T) {
 		{"permission denied → 403", services.ErrPermissionDenied, http.StatusForbidden},
 		{"not found → 404", stderrors.New("artifact not found"), http.StatusNotFound},
 		{"already exists → 409", stderrors.New("slug already exists"), http.StatusConflict},
+		{"project not in team → 400", services.ErrProjectNotInTeam, http.StatusBadRequest},
 		// Note: a literal "project not found" hits the errNotFoundFragment ("not
 		// found") branch first (→ 404), so the dedicated 400 arm below it is
 		// unreachable and intentionally not asserted.

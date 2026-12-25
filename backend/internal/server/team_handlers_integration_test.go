@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,7 @@ import (
 	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/services/activities"
 	svcmocks "github.com/vibexp/vibexp/internal/services/mocks"
@@ -879,6 +881,24 @@ func TestHandleDeleteTeam_Unauthorized(t *testing.T) {
 	assert.Contains(t, w.Body.String(), "Team not found")
 
 	mockContainer.teamService.AssertExpectations(t)
+}
+
+// TestHandleDeleteTeam_RecordsOfAnotherTeam: the refusal reaches the handler
+// wrapped by the service and does not say whose records they are.
+func TestHandleDeleteTeam_RecordsOfAnotherTeam(t *testing.T) {
+	mockContainer := newMockTeamContainer(t)
+	mockContainer.teamService.On("DeleteTeam", mock.Anything, "user-owner", "team-1").
+		Return(fmt.Errorf("failed to delete team: %w", &repositories.ForeignRecordsError{Count: 3}))
+
+	req := httptest.NewRequest("DELETE", "/api/v1/teams/team-1", nil)
+	req = req.WithContext(context.WithValue(req.Context(), contextKeyUserID, "user-owner"))
+	w := httptest.NewRecorder()
+	createTestTeamServer(mockContainer).ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusForbidden, w.Code)
+	assert.Contains(t, w.Body.String(), "HAS_UNDELETABLE_RECORDS")
+	assert.NotContains(t, w.Body.String(), "another team")
+	specconformance.AssertConformsToSpec(t, req, w)
 }
 
 // TestHandleDeleteTeam_HasMembers tests delete when the team still has members —

@@ -186,6 +186,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	promptShareService := providers.ProvidePromptShareService(promptShareRepository, promptRepository, promptServiceInterface, logger)
 	artifactServiceDeps := services.ArtifactServiceDeps{
 		Repo:              artifactRepository,
+		ProjectRepo:       projectRepository,
 		TeamService:       teamServiceInterface,
 		Authz:             authorizationServiceInterface,
 		EventManager:      eventManager,
@@ -217,6 +218,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	resourceLockServiceInterface := providers.ProvideResourceLockService(resourceLockServiceDeps)
 	blueprintServiceDeps := services.BlueprintServiceDeps{
 		Repo:              blueprintRepository,
+		ProjectRepo:       projectRepository,
 		TeamService:       teamServiceInterface,
 		Authz:             authorizationServiceInterface,
 		EventManager:      eventManager,
@@ -267,6 +269,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 		RelationRepo:      relationRepository,
 		FreshnessClearer:  clearer,
 		FreshnessRepo:     resourceFreshnessRepository,
+		ProjectRepo:       projectRepository,
 		Logger:            logger,
 		StatusCatalog:     statusCatalogServiceInterface,
 	}

@@ -215,6 +215,8 @@ func artifactStatusConfirmCase() statusConfirmCase {
 	const slug = "s"
 	newSvc := func(repo *mocks.MockArtifactRepository, catalog *fakeStatusCatalog) *ArtifactService {
 		return NewArtifactService(ArtifactServiceDeps{
+			ProjectRepo: ProjectsOfTeam(statusTestTeam),
+
 			Repo: repo, Authz: allowAllAuthz{}, Logger: statusTestLogger(), StatusCatalog: catalog,
 		})
 	}
@@ -258,6 +260,8 @@ func blueprintStatusConfirmCase() statusConfirmCase {
 	const slug = "s"
 	newSvc := func(repo *mocks.MockBlueprintRepository, catalog *fakeStatusCatalog) *BlueprintService {
 		return NewBlueprintService(BlueprintServiceDeps{
+			ProjectRepo: ProjectsOfTeam(statusTestTeam),
+
 			Repo: repo, Authz: allowAllAuthz{}, Logger: statusTestLogger(), StatusCatalog: catalog,
 		})
 	}
@@ -300,7 +304,8 @@ func blueprintStatusConfirmCase() statusConfirmCase {
 func memoryStatusConfirmCase() statusConfirmCase {
 	newSvc := func(repo *mocks.MockMemoryRepository, catalog *fakeStatusCatalog) *MemoryService {
 		return NewMemoryService(MemoryServiceDeps{
-			Repo: repo, Authz: allowAllAuthz{}, Logger: statusTestLogger(), StatusCatalog: catalog,
+			ProjectRepo: ProjectsOfTeam(statusTestTeam),
+			Repo:        repo, Authz: allowAllAuthz{}, Logger: statusTestLogger(), StatusCatalog: catalog,
 		})
 	}
 	return statusConfirmCase{
