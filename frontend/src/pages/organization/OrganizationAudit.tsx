@@ -5,6 +5,7 @@ import { useOrganizationPermissions } from '@/hooks/useOrganizationPermissions'
 import { PICKER_WIDTH } from '@/pages/admin/audit/AuditFilters'
 import type { AuditPickerProps } from '@/pages/admin/audit/AuditLog'
 import { AuditLog } from '@/pages/admin/audit/AuditLog'
+import { ORGANIZATION_AUDIT_OPERATIONS } from '@/pages/admin/audit/operationLabels'
 import { AdminSearchPicker } from '@/pages/admin/filters/AdminSearchPicker'
 import { useAdminPagedSearch } from '@/pages/admin/filters/useAdminPagedSearch'
 
@@ -32,6 +33,7 @@ export function OrganizationAudit({
   return (
     <AuditLog
       source={source}
+      offeredOperations={ORGANIZATION_AUDIT_OPERATIONS}
       renderPickers={props => (
         <>
           <MemberPicker organizationId={organization.id} {...props} />

@@ -9,9 +9,15 @@ import type {
  * logic is testable without rendering.
  */
 
+const SOURCE_LABELS: Record<AdminTeamConfigSource, string> = {
+  instance: 'Inherited from instance',
+  organization: 'Inherited from organization',
+  team: 'Team',
+}
+
 /** The badge text for where a section's values came from. */
 export function sourceLabel(source: AdminTeamConfigSource): string {
-  return source === 'instance' ? 'Inherited from instance' : 'Team'
+  return SOURCE_LABELS[source]
 }
 
 type EmailStatus = AdminTeamEmailProviderConfig['status']

@@ -124,6 +124,26 @@ describe('OrganizationAudit', () => {
     expect(get.mock.calls.some(([path]) => path === TEAMS)).toBe(false)
   })
 
+  it('offers only operations an organization\u2019s log can contain', async () => {
+    const user = userEvent.setup()
+    renderPage({ permissions: ['org.audit.read'] })
+    await screen.findAllByText('Release notes')
+
+    await user.click(
+      screen.getByRole('combobox', { name: 'Filter by operation' })
+    )
+
+    for (const offered of ['Prompt created', 'API key created']) {
+      expect(screen.getByRole('option', { name: offered })).toBeInTheDocument()
+    }
+    for (const instanceOnly of ['Signed in', 'User deleted']) {
+      expect(
+        screen.queryByRole('option', { name: instanceOnly })
+      ).not.toBeInTheDocument()
+    }
+    expect(screen.queryByText('Instance')).not.toBeInTheDocument()
+  })
+
   it('exports the organization\u2019s events', async () => {
     const user = userEvent.setup()
     ;(unwrapWithResponse as Mock).mockResolvedValue({

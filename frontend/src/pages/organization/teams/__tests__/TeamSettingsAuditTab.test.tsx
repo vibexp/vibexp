@@ -156,3 +156,16 @@ it('describes a custom status entry and shows no source team for it', async () =
   expect(row).not.toHaveTextContent('Unknown team')
   expect(row).not.toHaveTextContent('Unnamed')
 })
+
+it('uses the singular for one entry', async () => {
+  const page = auditPage()
+  mockList.mockResolvedValue({
+    ...page,
+    entries: page.entries.slice(0, 1),
+    total_count: 1,
+    total_pages: 1,
+  })
+  render(<TeamSettingsAuditTab organizationId="org-1" teamId="t1" />)
+
+  expect(await screen.findByText('Page 1 of 1 · 1 entry')).toBeInTheDocument()
+})

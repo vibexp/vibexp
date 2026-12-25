@@ -8,6 +8,7 @@ import {
 
 it('labels the config source', () => {
   expect(sourceLabel('instance')).toBe('Inherited from instance')
+  expect(sourceLabel('organization')).toBe('Inherited from organization')
   expect(sourceLabel('team')).toBe('Team')
 })
 

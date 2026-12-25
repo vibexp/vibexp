@@ -58,3 +58,12 @@ it('marks inherited values and does not repeat the defaults', async () => {
   )
   expect(screen.queryByText('Instance defaults')).not.toBeInTheDocument()
 })
+
+it('labels settings inherited from the organization', async () => {
+  mockGet.mockResolvedValue(searchConfig({ source: 'organization' }))
+  render(<TeamSearchConfigTab organizationId="org-1" teamId="t1" />)
+
+  expect(await screen.findByTestId('config-source')).toHaveTextContent(
+    'Inherited from organization'
+  )
+})

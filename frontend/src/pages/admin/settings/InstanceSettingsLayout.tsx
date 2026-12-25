@@ -89,8 +89,8 @@ export function InstanceSettingsStatus({
           >
             <Users className="mt-0.5 size-4 shrink-0" />
             {overrides === 0
-              ? 'No team overrides these settings, so a change here reaches every team.'
-              : `${String(overrides)} ${overridingTeams} these settings. ${overrideNote}`}
+              ? 'No team overrides these settings. A change here reaches every team, except where the organization has settings of its own.'
+              : `${String(overrides)} ${overridingTeams} these settings. ${overrideNote} The same goes for the teams of an organization with settings of its own.`}
           </p>
         )}
       </CardContent>

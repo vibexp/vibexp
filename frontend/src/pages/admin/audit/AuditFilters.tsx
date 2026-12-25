@@ -17,13 +17,6 @@ import {
   type AuditOperation,
 } from './operationLabels'
 
-const OPERATION_CHOICES = (
-  Object.keys(AUDIT_OPERATIONS) as AuditOperation[]
-).map(value => ({
-  value,
-  label: AUDIT_OPERATIONS[value].label,
-  group: AUDIT_OPERATIONS[value].group,
-}))
 const SOURCE_CHOICES = AUDIT_SOURCES.map(value => ({
   value,
   label: sourceLabel(value),
@@ -53,6 +46,8 @@ export interface AuditFiltersProps {
   onRangeChange: (value: DateRangeValue) => void
   /** The user, team and project pickers. */
   pickers: ReactNode
+  /** The operations this log can contain, and so offers as a filter. */
+  offeredOperations: readonly AuditOperation[]
   operations: readonly string[]
   onOperationsChange: (value: string[]) => void
   resourceType: string
@@ -147,7 +142,10 @@ export function AuditFilters(props: Readonly<AuditFiltersProps>) {
       <AuditChoiceFilter
         value={props.operations}
         onChange={props.onOperationsChange}
-        options={OPERATION_CHOICES}
+        options={props.offeredOperations.map(value => ({
+          value,
+          ...AUDIT_OPERATIONS[value],
+        }))}
         groups={AUDIT_OPERATION_GROUPS}
         label="Filter by operation"
         allLabel="All operations"

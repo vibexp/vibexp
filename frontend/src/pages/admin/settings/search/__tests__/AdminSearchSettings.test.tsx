@@ -101,7 +101,7 @@ describe('AdminSearchSettings — status', () => {
       await screen.findByTestId('instance-settings-source')
     ).toHaveTextContent('Using built-in defaults')
     expect(screen.getByTestId('instance-settings-overrides')).toHaveTextContent(
-      'No team overrides these settings'
+      /^No team overrides these settings\. .*except where the organization has settings of its own/
     )
     expect(screen.queryByText(/last changed/i)).not.toBeInTheDocument()
     expect(
@@ -119,7 +119,7 @@ describe('AdminSearchSettings — status', () => {
     expect(within(status).getByText('Customized')).toBeInTheDocument()
     expect(status).toHaveTextContent(/last changed by ada admin at/i)
     expect(screen.getByTestId('instance-settings-overrides')).toHaveTextContent(
-      /2 teams override these settings/
+      /^2 teams override these settings\. .*The same goes for the teams of an organization/
     )
     expect(screen.getByLabelText('Recency ranking')).toBeChecked()
     expect(screen.getByLabelText('Created-recency weight')).toHaveValue(0.3)

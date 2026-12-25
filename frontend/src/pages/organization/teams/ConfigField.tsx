@@ -34,13 +34,13 @@ export function ConfigField({
   )
 }
 
-/** "Inherited from instance" or "Team", so the two read differently. */
+/** Where the settings come from; inherited ones look different from the team's. */
 export function SourceBadge({
   source,
 }: Readonly<{ source: AdminTeamConfigSource }>) {
   return (
     <Badge
-      variant={source === 'instance' ? 'outline' : 'secondary'}
+      variant={source === 'team' ? 'secondary' : 'outline'}
       className="font-normal"
       data-testid="config-source"
     >
