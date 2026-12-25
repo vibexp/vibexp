@@ -78,8 +78,9 @@ type AdminTeamAssignment struct {
 }
 
 // ErrAdminUserTeamInvalid is returned when a team named in a create request
-// does not exist, is a personal workspace, or is named twice, or the role is
-// not one a member can be given. Nothing was created. Index is the position of
+// does not exist, is a personal workspace, belongs to another organization than
+// the default one, or is named twice, or the role is not one a member can be
+// given. Nothing was created. Index is the position of
 // the offending entry.
 type ErrAdminUserTeamInvalid struct {
 	Index  int
@@ -161,13 +162,18 @@ func (s *AdminService) CreateUser(
 }
 
 // checkTeamAssignments refuses, before anything is written, a team that does
-// not exist, a personal workspace, a team named twice, or an unknown role.
+// not exist, a personal workspace, a team outside the default organization, a
+// team named twice, or an unknown role.
 func (s *AdminService) checkTeamAssignments(ctx context.Context, assignments []AdminTeamAssignment) error {
 	if len(assignments) == 0 {
 		return nil
 	}
-	if s.teams == nil || s.members == nil {
+	if s.teams == nil || s.members == nil || s.organizations == nil {
 		return errors.New("admin user creation cannot assign teams: team repositories are not wired")
+	}
+	home, err := s.organizations.GetDefault(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to read the default organization: %w", err)
 	}
 	seen := make(map[string]bool, len(assignments))
 	for i, a := range assignments {
@@ -178,16 +184,17 @@ func (s *AdminService) checkTeamAssignments(ctx context.Context, assignments []A
 			return &ErrAdminUserTeamInvalid{Index: i, Reason: "the team is listed more than once"}
 		}
 		seen[a.TeamID] = true
-		if err := s.checkTeamJoinable(ctx, i, a.TeamID); err != nil {
+		if err := s.checkTeamJoinable(ctx, i, a.TeamID, home.ID); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// checkTeamJoinable refuses a team that does not exist or is a personal
-// workspace; i is the entry's position, for the error.
-func (s *AdminService) checkTeamJoinable(ctx context.Context, i int, teamID string) error {
+// checkTeamJoinable refuses a team that does not exist, is a personal workspace
+// or is outside organizationID, the organization the new user joins; i is the
+// entry's position, for the error.
+func (s *AdminService) checkTeamJoinable(ctx context.Context, i int, teamID, organizationID string) error {
 	team, err := s.teams.GetByID(ctx, teamID)
 	if errors.Is(err, repositories.ErrTeamNotFound) || (err == nil && team == nil) {
 		return &ErrAdminUserTeamInvalid{Index: i, Reason: "no such team"}
@@ -197,6 +204,11 @@ func (s *AdminService) checkTeamJoinable(ctx context.Context, i int, teamID stri
 	}
 	if team.IsPersonal {
 		return &ErrAdminUserTeamInvalid{Index: i, Reason: "a personal workspace cannot be joined"}
+	}
+	if team.OrganizationID != organizationID {
+		return &ErrAdminUserTeamInvalid{
+			Index: i, Reason: "the team belongs to another organization; a new user joins only the default one",
+		}
 	}
 	return nil
 }

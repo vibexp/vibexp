@@ -168,6 +168,9 @@ type AdminService struct {
 	// refuses a request that names teams.
 	teams   repositories.TeamRepository
 	members repositories.TeamMemberRepository
+	// organizations names the default organization, the one a created user
+	// joins and whose teams they can therefore be added to (#1942).
+	organizations repositories.OrganizationRepository
 	// store holds the attachments of a deleted user's private workspace. Nil
 	// means no attachment store is configured: then there is nothing to delete.
 	store storage.ObjectStore
@@ -213,9 +216,10 @@ func WithAdminAccessAllowlist(allowlist AccessAllowlistResolver) AdminServiceOpt
 // teams (#1436).
 func WithAdminTeamAssignment(
 	teams repositories.TeamRepository, members repositories.TeamMemberRepository,
+	organizations repositories.OrganizationRepository,
 ) AdminServiceOption {
 	return func(s *AdminService) {
-		s.teams, s.members = teams, members
+		s.teams, s.members, s.organizations = teams, members, organizations
 	}
 }
 
