@@ -8282,14 +8282,16 @@ paths:
             type: string
         - name: date_from
           in: query
-          description: Filter executions started on or after this date
+          description: Filter executions started on or after this date. A date (YYYY-MM-DD, taken as the start of that day) or an RFC 3339 time. Anything else answers 400.
           schema:
             type: string
+          example: '2026-01-31'
         - name: date_to
           in: query
-          description: Filter executions started on or before this date
+          description: Filter executions started on or before this date. A date (YYYY-MM-DD, taken as the start of that day) or an RFC 3339 time. Anything else answers 400.
           schema:
             type: string
+          example: '2026-01-31'
         - name: page
           in: query
           description: Page number
@@ -8313,7 +8315,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AgentExecutionListResponse'
         '400':
-          description: Invalid team_id
+          description: Invalid team_id, date_from or date_to
           content:
             application/problem+json:
               schema:
