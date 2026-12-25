@@ -13,7 +13,8 @@
 //     suite would see something of B if it were there.
 //
 // No call of the first two kinds may return anything of B, change a row of B or
-// send anything of B to a provider or an agent.
+// send anything of B to a provider or an agent. One thing is written on purpose:
+// a refusal, in the audit log of the organization it was aimed at.
 //
 // Where an address, a link or a signature lets the caller in, comparing with an
 // unknown identifier says nothing. checkGrants covers those operations one by one.

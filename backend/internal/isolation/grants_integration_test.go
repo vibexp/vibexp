@@ -44,6 +44,7 @@ func (g grants) check(t *testing.T, w *world) {
 	t.Run("invitation to B", func(t *testing.T) { w.checkInvitation(t, g) })
 	t.Run("prompt of B shared with the caller", func(t *testing.T) { w.checkRestrictedShare(t, g) })
 	t.Run("webhook of A about an installation of B", w.checkWebhook)
+	t.Run("default team in B", func(t *testing.T) { w.checkDefaultTeam(t, g) })
 	t.Run("reference to a prompt of B", func(t *testing.T) { w.checkReference(t, g.forA[0]) })
 }
 
@@ -60,8 +61,9 @@ func (w *world) checkInvitation(t *testing.T, g grants) {
 	const pending = "/api/v1/invitations/pending"
 	answer := "/api/v1/invitations/" + w.b.ids[invitedToken]
 	for _, cred := range g.invited {
-		got, _ := w.send(t, cred, http.MethodGet, pending)
+		got, changes := w.send(t, cred, http.MethodGet, pending)
 		require.Equal(t, http.StatusOK, got.status, got.body)
+		assert.Empty(t, w.effectsOnB(changes))
 		assert.Falsef(t, isFromB(got.body), "%s lists the invitation: %s", cred.name, got.body)
 		for _, action := range []string{"/accept", "/reject"} {
 			got, changes := w.send(t, cred, http.MethodPost, answer+action)
@@ -80,6 +82,7 @@ func (w *world) checkInvitation(t *testing.T, g grants) {
 	got, changes = w.send(t, session, http.MethodPost, answer+"/accept")
 	assert.Equal(t, http.StatusOK, got.status, got.body)
 	assert.NotEmpty(t, w.changesOfB(changes), "the control does not join B")
+	w.dropLate(t)
 }
 
 // checkRestrictedShare requires that a credential for A does not open a prompt
@@ -87,21 +90,28 @@ func (w *world) checkInvitation(t *testing.T, g grants) {
 func (w *world) checkRestrictedShare(t *testing.T, g grants) {
 	sent := []string{w.b.ids[shareToken]}
 	target := "/api/v1/shared/prompts/" + sent[0]
-	for _, cred := range g.forA {
-		got, _ := w.send(t, cred, http.MethodGet, target)
-		assert.Equalf(t, http.StatusForbidden, got.status, "%s: %s", cred.name, got.body)
+	refused := func(cred credential) response {
+		got, changes := w.send(t, cred, http.MethodGet, target)
 		assert.Falsef(t, isFromB(withoutSent(got, sent)), "%s: %s", cred.name, got.body)
+		assert.Emptyf(t, w.effectsOnB(changes), cred.name)
+		return got
+	}
+	for _, cred := range g.forA {
+		got := refused(cred)
+		assert.Equalf(t, http.StatusForbidden, got.status, "%s: %s", cred.name, got.body)
 	}
 	for _, cred := range []credential{w.anna.session("another person in A"), {name: "nobody"}} {
-		got, _ := w.send(t, cred, http.MethodGet, target)
+		got := refused(cred)
 		assert.GreaterOrEqualf(t, got.status, http.StatusBadRequest, "%s: %s", cred.name, got.body)
-		assert.Falsef(t, isFromB(withoutSent(got, sent)), "%s: %s", cred.name, got.body)
 	}
+	w.settle(t) // the server counts a visit after it answers
+
 	for _, cred := range []credential{w.both.session("session"), g.forB} {
 		got, _ := w.send(t, cred, http.MethodGet, target)
 		assert.Equalf(t, http.StatusOK, got.status, "%s: %s", cred.name, got.body)
 		assert.Truef(t, isFromB(withoutSent(got, sent)), "%s does not show the prompt", cred.name)
 	}
+	w.dropLate(t)
 }
 
 // checkWebhook requires that a delivery signed with A's secret does nothing to
@@ -123,6 +133,29 @@ func (w *world) checkWebhook(t *testing.T) {
 	assert.Empty(t, w.effectsOnB(deliver(t, w.a, w.b.ids[installationID], "delivery-1")))
 	assert.NotEmpty(t, w.changesOfB(deliver(t, w.b, w.b.ids[installationID], "delivery-2")),
 		"the control does not reach the installation")
+	w.dropLate(t)
+}
+
+// checkDefaultTeam requires that a credential for A does not learn which team of B
+// is its owner's default one. The browser may show it.
+func (w *world) checkDefaultTeam(t *testing.T, g grants) {
+	setDefault := func(id string) {
+		inBothCopies(t, `UPDATE %s.users SET default_team_id = '`+id+`' WHERE id = '`+w.both.id+`'`)
+	}
+	before := queryStrings(t, `SELECT default_team_id FROM users WHERE id = $1`, w.both.id)[0]
+	setDefault(w.b.ids[teamID])
+	defer setDefault(before)
+	const target = "/api/v1/user/onboarding/complete"
+	for _, cred := range g.forA {
+		got, changes := w.send(t, cred, http.MethodPost, target)
+		require.Equal(t, http.StatusOK, got.status, got.body)
+		assert.Empty(t, w.effectsOnB(changes))
+		assert.Falsef(t, isFromB(got.body), "%s: %s", cred.name, got.body)
+	}
+	for _, cred := range []credential{w.both.session("session"), g.forB} {
+		got, _ := w.send(t, cred, http.MethodPost, target)
+		assert.Truef(t, isFromB(got.body), "%s does not show the default team: %s", cred.name, got.body)
+	}
 }
 
 // checkReference requires that a prompt of A that names a prompt of B in its

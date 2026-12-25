@@ -180,6 +180,7 @@ func removeSent(text string, sent []string) string {
 var volatile = regexp.MustCompile(strings.Join([]string{
 	`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`,
 	`\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}[^"\s]*`,
+	`"date":"\d{4}-\d{2}-\d{2}"`, // a day of a chart, which ends today
 	`"(token|full_key|key_prefix)":"[^"]*"`,
 	`/webhooks/github/[\w-]+`,
 	`%3A\d{10}%3A[\w-]+(%3D)*`, // the time and signature in the state of a GitHub installation link

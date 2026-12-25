@@ -132,6 +132,7 @@ func TestOrganizationsAreIsolated(t *testing.T) {
 	about.ignoreDefault = true
 	t.Run("with B as the default organization", func(t *testing.T) {
 		t.Run("reach for B", func(t *testing.T) { reach(t, key) })
+		granted.check(t, w)
 		t.Run("about A", aboutAlone)
 		w.settle(t)
 		w.withoutChoices(t, func() { t.Run("about A without choices", aboutAWithoutChoices) })
@@ -159,6 +160,14 @@ func (w *world) settle(t *testing.T) {
 	t.Helper()
 	time.Sleep(time.Second)
 	assert.Empty(t, w.effectsOnB(w.takeChanges(t)))
+}
+
+// dropLate waits for what a request that may change B records after the answer,
+// so that it is not blamed on the next one.
+func (w *world) dropLate(t *testing.T) {
+	t.Helper()
+	time.Sleep(time.Second)
+	w.takeChanges(t)
 }
 
 // aboutA holds the answers A got about itself, by credential and operation.
@@ -245,6 +254,7 @@ func (w *world) control(t *testing.T, op operation, cred credential, want expect
 			got.status, got.body)
 	}
 	if isFromB(withoutSent(got, ids)) {
+		assert.Emptyf(t, showsNothing[op.id], "it shows something of B; remove it from showsNothing\n%s", got.body)
 		seen["answers"]++
 		seen[op.name]++
 	} else if op.readOnly && want.reason == "" {

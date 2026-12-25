@@ -121,9 +121,10 @@ func (b *builder) hole(name string, k kind) hole {
 	return hole(len(b.slots) - 1)
 }
 
-// buildREST returns the operation, once for each of its typeVariants, and for one
-// that reads the further ways to ask for A alone: without the identifiers that are optional, in a team that has
-// no settings of its own, and with each filter.
+// buildREST returns the operation, once for each of its typeVariants. For one
+// that reads it also returns the further ways to ask for A alone: without the
+// optional identifiers, in a team without settings of its own, and with each
+// filter.
 func buildREST(t *testing.T, w *world, s spec, op restOperation) (reaching, own []operation) {
 	t.Helper()
 	values := requestValues(w.externalURL)

@@ -34,7 +34,7 @@ func (c change) String() string {
 // when A writes down a name of B that the caller sent.
 func (w *world) changesOfB(changes []change) []change {
 	sent := slices.Collect(maps.Values(w.b.ids))
-	names := slices.DeleteFunc(slices.Clone(sent), func(id string) bool { return strings.HasPrefix(id, bIDPrefix) })
+	names := []string{w.b.ids[teamSlug], w.b.ids[promptSlug], w.b.ids[statusSlug], w.b.ids[typeSlug]}
 	var found []change
 	for _, c := range changes {
 		if c.action == "INSERT" {
@@ -42,7 +42,8 @@ func (w *world) changesOfB(changes []change) []change {
 				strings.Contains(c.after, `"operation": "authz.denied"`)
 			ownRecord := (c.table == "audit_events" || c.table == "activities") && !belongsToB(c.after) &&
 				!isFromB(removeSent(c.after, sent))
-			namedByCaller := !belongsToB(c.after) && !isFromB(removeSent(c.after, names))
+			namedByCaller := slices.Contains(takesNames, c.table) && !belongsToB(c.after) &&
+				!isFromB(removeSent(c.after, names))
 			if refusal || ownRecord || namedByCaller {
 				continue
 			}
@@ -53,6 +54,10 @@ func (w *world) changesOfB(changes []change) []change {
 	}
 	return found
 }
+
+// takesNames are the tables of the records a caller can give a name of B, and of
+// what the server derives from them.
+var takesNames = []string{"teams", "prompts", "artifacts", "embedding_jobs", "prompt_versions", "artifact_versions"}
 
 // belongsToB reports whether the row itself is in B, whatever its metadata says.
 func belongsToB(row string) bool {
