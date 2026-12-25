@@ -24,13 +24,21 @@ interface ImportReportModalProps {
   onClose: () => void
   onReplace: (blueprintIds: string[]) => Promise<void>
   isReplacing: boolean
+  /** Some of the chosen blueprints were not replaced, e.g. because of a lock. */
+  hasRefusedReplacements?: boolean
 }
 
 type TabType = 'success' | 'unchanged' | 'failed' | 'skipped'
 
-function firstTab(report: BlueprintImportReport | null): TabType {
+/** The tab that shows what needs attention, else what was written. */
+function firstTab(
+  report: BlueprintImportReport | null,
+  hasRefusedReplacements: boolean
+): TabType {
   if (!report) return 'success'
   const written = report.total_successful + report.total_updated
+  if (written === 0 && report.total_failed > 0) return 'failed'
+  if (hasRefusedReplacements) return 'unchanged'
   return written === 0 && report.total_conflicts > 0 ? 'unchanged' : 'success'
 }
 
@@ -41,14 +49,20 @@ export function ImportReportModal({
   onClose,
   onReplace,
   isReplacing,
+  hasRefusedReplacements = false,
 }: Readonly<ImportReportModalProps>) {
-  const [activeTab, setActiveTab] = useState<TabType>(firstTab(report))
+  const [activeTab, setActiveTab] = useState<TabType>(
+    firstTab(report, hasRefusedReplacements)
+  )
+
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
 
   useEffect(() => {
     if (isOpen) {
-      setActiveTab(firstTab(report))
+      setSelectedIds([])
+      setActiveTab(firstTab(report, hasRefusedReplacements))
     }
-  }, [isOpen, report])
+  }, [isOpen, report, hasRefusedReplacements])
 
   if (!report) return null
 
@@ -173,6 +187,8 @@ export function ImportReportModal({
           <TabsContent value="unchanged">
             <UnchangedBlueprints
               conflicts={report.conflict_items}
+              selectedIds={selectedIds}
+              onSelectedIdsChange={setSelectedIds}
               repositoryName={repositoryName}
               onReplace={onReplace}
               isReplacing={isReplacing}

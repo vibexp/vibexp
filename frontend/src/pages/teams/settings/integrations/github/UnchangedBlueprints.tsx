@@ -1,5 +1,5 @@
 import { AlertCircle } from 'lucide-react'
-import { useState } from 'react'
+import { type Dispatch, type SetStateAction, useState } from 'react'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,9 @@ import { FileMessageList } from './FileMessageList'
 
 interface UnchangedBlueprintsProps {
   conflicts: BlueprintImportConflict[]
+  // Kept by the parent: this component unmounts when another tab is opened.
+  selectedIds: string[]
+  onSelectedIdsChange: Dispatch<SetStateAction<string[]>>
   repositoryName: string
   onReplace: (blueprintIds: string[]) => Promise<void>
   isReplacing: boolean
@@ -22,11 +25,12 @@ interface UnchangedBlueprintsProps {
  */
 export function UnchangedBlueprints({
   conflicts,
+  selectedIds,
+  onSelectedIdsChange,
   repositoryName,
   onReplace,
   isReplacing,
 }: Readonly<UnchangedBlueprintsProps>) {
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [isConfirming, setIsConfirming] = useState(false)
 
   const replaceable = conflicts.filter(
@@ -37,7 +41,7 @@ export function UnchangedBlueprints({
   )
 
   const toggle = (blueprintId: string, checked: boolean) => {
-    setSelectedIds(ids =>
+    onSelectedIdsChange(ids =>
       checked
         ? [...ids, blueprintId]
         : ids.filter(selectedId => selectedId !== blueprintId)
@@ -106,7 +110,7 @@ export function UnchangedBlueprints({
         description={
           <span className="block space-y-3">
             <span className="block">
-              They get the content of{' '}
+              New content comes from{' '}
               <strong className="text-foreground">{repositoryName}</strong>:
             </span>
             <span className="block max-h-40 space-y-2 overflow-y-auto">
@@ -114,13 +118,17 @@ export function UnchangedBlueprints({
                 <span key={item.blueprint_id} className="block break-words">
                   <strong className="text-foreground">{item.file_path}</strong>
                   <br />
-                  now from {item.source_repository}
+                  Currently from {item.source_repository}
                 </span>
               ))}
             </span>
             <span className="block">
               The current content stays in the version history. The extra files
               of a replaced skill are deleted and cannot be restored.
+            </span>
+            <span className="block">
+              This runs the whole import again, so other files of the repository
+              that changed since are imported too.
             </span>
           </span>
         }

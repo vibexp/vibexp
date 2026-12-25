@@ -20,7 +20,7 @@ vi.mock('@/hooks/useErrorHandler', () => ({
   useErrorHandler: () => ({ handleError }),
 }))
 vi.mock('@/lib/toast', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
 }))
 vi.mock('@/services/githubIntegrationService', () => ({
   githubIntegrationService: { importBlueprints: vi.fn() },
@@ -95,15 +95,17 @@ async function importWithConflicts() {
   await screen.findByRole('tab', { name: 'Unchanged (3)' })
 }
 
-async function confirmReplacingClaude() {
+async function confirmReplacing(checkbox: string, selectedCount: number) {
+  await userEvent.click(screen.getByRole('checkbox', { name: checkbox }))
   await userEvent.click(
-    screen.getByRole('checkbox', { name: 'Replace CLAUDE.md' })
-  )
-  await userEvent.click(
-    screen.getByRole('button', { name: 'Replace selected (1)' })
+    screen.getByRole('button', {
+      name: `Replace selected (${String(selectedCount)})`,
+    })
   )
   return screen.findByRole('alertdialog')
 }
+
+const confirmReplacingClaude = () => confirmReplacing('Replace CLAUDE.md', 1)
 
 describe('ImportBlueprintsButton', () => {
   beforeEach(() => {
@@ -127,7 +129,10 @@ describe('ImportBlueprintsButton', () => {
     const dialog = await confirmReplacingClaude()
 
     expect(dialog).toHaveTextContent('CLAUDE.md')
-    expect(dialog).toHaveTextContent('https://github.com/acme/web')
+    expect(dialog).toHaveTextContent(
+      'Currently from https://github.com/acme/web'
+    )
+    expect(dialog).toHaveTextContent('New content comes from acme/api')
     expect(dialog).not.toHaveTextContent('AGENTS.md')
     expect(dialog).toHaveTextContent('stays in the version history')
 
@@ -173,6 +178,100 @@ describe('ImportBlueprintsButton', () => {
     expect(
       screen.getByRole('button', { name: 'Replace selected (0)' })
     ).toBeDisabled()
+  })
+
+  it('does not report a failed replacement as a success', async () => {
+    await importWithConflicts()
+    const dialog = await confirmReplacingClaude()
+    importBlueprints.mockResolvedValueOnce({
+      ...emptyReport,
+      total_failed: 1,
+      failed_items: [{ file_path: 'CLAUDE.md', error: 'failed to import' }],
+    })
+
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Replace' })
+    )
+
+    expect(await screen.findByText('failed to import')).toBeInTheDocument()
+    expect(toast.success).toHaveBeenCalledTimes(1) // the first import only
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Scan completed. No blueprints were imported or updated.',
+      { description: '1 file failed.' }
+    )
+  })
+
+  it('shows which chosen blueprint was refused, next to a replaced one', async () => {
+    await importWithConflicts()
+    await userEvent.click(
+      screen.getByRole('checkbox', { name: 'Replace AGENTS.md' })
+    )
+    const dialog = await confirmReplacing('Replace CLAUDE.md', 2)
+    importBlueprints.mockResolvedValueOnce({
+      ...emptyReport,
+      total_updated: 1,
+      updated_items: [
+        {
+          file_path: 'CLAUDE.md',
+          blueprint_id: 'bp-claude',
+          title: 'Claude rules',
+          type: 'general',
+        },
+      ],
+      total_conflicts: 1,
+      conflict_items: [
+        { ...conflictReport.conflict_items[1], reason: 'It is locked' },
+      ],
+    })
+
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Replace' })
+    )
+
+    expect(await screen.findByText('It is locked')).toBeInTheDocument()
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Successfully updated 1 blueprint from api',
+      { description: '1 blueprint could not be replaced.' }
+    )
+  })
+
+  it('keeps the selection when another tab is opened', async () => {
+    await importWithConflicts()
+    await userEvent.click(
+      screen.getByRole('checkbox', { name: 'Replace CLAUDE.md' })
+    )
+    await userEvent.click(screen.getByRole('tab', { name: 'Failed (0)' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Unchanged (3)' }))
+
+    expect(
+      screen.getByRole('checkbox', { name: 'Replace CLAUDE.md' })
+    ).toBeChecked()
+  })
+
+  it('cannot be closed or confirmed twice while replacing', async () => {
+    await importWithConflicts()
+    const dialog = await confirmReplacingClaude()
+    let finish: (report: BlueprintImportReport) => void = () => undefined
+    importBlueprints.mockReturnValueOnce(
+      new Promise(resolve => {
+        finish = resolve
+      })
+    )
+
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Replace' })
+    )
+    expect(
+      within(dialog).getByRole('button', { name: 'Working…' })
+    ).toBeDisabled()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    expect(importBlueprints).toHaveBeenCalledTimes(2)
+
+    finish(emptyReport)
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
   })
 
   it('keeps the report open when replacing fails', async () => {
