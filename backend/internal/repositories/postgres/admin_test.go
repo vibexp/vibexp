@@ -140,7 +140,7 @@ func adminUserRows() *sqlmock.Rows {
 }
 
 // adminTeamListFromRE matches the shared FROM of the admin team count and page
-// queries: teams, the inner owner join, the fifteen 1:1 LEFT JOINed stats CTEs
+// queries: teams, the inner owner join, the fifteen 1:1 LEFT JOINed stats CTEs,
 // the settings singletons and what a team can inherit.
 const adminTeamListFromRE = `FROM teams t JOIN users u ON u.id = t.owner_id LEFT JOIN mc ON mc.team_id = t.id ` +
 	`.*LEFT JOIN fr ON fr.team_id = t.id LEFT JOIN team_ai_summary_settings ais ON ais.team_id = t.id ` +
