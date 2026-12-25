@@ -100,7 +100,6 @@ func TestTeamAudit_Deleted(t *testing.T) {
 	f.team.OrganizationID = testOrganizationID
 	f.users.EXPECT().GetByID(mock.Anything, teamAuditActor).Return(&models.User{ID: teamAuditActor}, nil)
 	f.members.EXPECT().GetByTeamID(mock.Anything, teamAuditTeamID).Return([]models.TeamMember{{}}, nil)
-	f.members.EXPECT().Delete(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
 	f.teams.EXPECT().Delete(mock.Anything, teamAuditOwner, teamAuditTeamID).Return(nil)
 
 	require.NoError(t, f.svc.DeleteTeam(context.Background(), teamAuditActor, teamAuditTeamID))
