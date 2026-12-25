@@ -37,6 +37,7 @@ import {
   StatusCard,
   UnusedProviderCard,
 } from './EmailProviderStatus'
+import { revertMessage } from './inheritedCopy'
 
 interface EmailProviderManagerProps {
   /** Must be referentially stable: a new object loads the provider again. */
@@ -164,11 +165,7 @@ export function EmailProviderManager({
       await api.remove()
       setConfirmRevert(false)
       setTestResult(null)
-      toast.success(
-        !provider || canOverride(provider)
-          ? `Reverted to ${provider?.organization_defaults ? "the organization's provider" : 'the instance default'}`
-          : 'Provider removed'
-      )
+      toast.success(revertMessage(provider))
       await load()
     } catch (err) {
       handleError(err, 'Failed to remove the provider')

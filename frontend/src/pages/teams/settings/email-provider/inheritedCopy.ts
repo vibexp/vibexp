@@ -41,3 +41,17 @@ export function inheritedCopy(
       : "This team's mail is sent by the provider the instance operator configured.",
   }
 }
+
+/**
+ * The toast after the owner's own provider is deleted: what the owner falls
+ * back to when it may override, or a plain "removed" when it may not (#1902).
+ */
+export function revertMessage(provider: EmailProviderView | null): string {
+  if (provider && !canOverride(provider)) {
+    return 'Provider removed'
+  }
+  const target = provider?.organization_defaults
+    ? "the organization's provider"
+    : 'the instance default'
+  return `Reverted to ${target}`
+}
