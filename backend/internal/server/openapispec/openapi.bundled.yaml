@@ -1465,6 +1465,14 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            The request used an access token from the instance's own authorization server.
+            Such a token cannot create an API key; sign in to the web app instead.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Organization not found, or the caller is not a member of it
           content:
@@ -1571,6 +1579,14 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: |
+            The request used an access token from the instance's own authorization server.
+            Such a token cannot create an API key; sign in to the web app instead.
           content:
             application/problem+json:
               schema:

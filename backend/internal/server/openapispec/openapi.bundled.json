@@ -1807,6 +1807,16 @@
               }
             }
           },
+          "403": {
+            "description": "The request used an access token from the instance's own authorization server.\nSuch a token cannot create an API key; sign in to the web app instead.\n",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Organization not found, or the caller is not a member of it",
             "content": {
@@ -1967,6 +1977,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request used an access token from the instance's own authorization server.\nSuch a token cannot create an API key; sign in to the web app instead.\n",
             "content": {
               "application/problem+json": {
                 "schema": {

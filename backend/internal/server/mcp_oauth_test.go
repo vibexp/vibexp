@@ -561,7 +561,7 @@ func TestMCPUserResolverAdapter(t *testing.T) {
 		repo := repomocks.NewMockUserRepository(t)
 		repo.EXPECT().GetByID(ctx, "internal-9").Return(&models.User{ID: "internal-9"}, nil)
 
-		id, err := mcpUserResolverAdapter{users: repo}.ResolveUserID(ctx, "", "internal-9")
+		id, err := embeddedASUserResolverAdapter{users: repo}.ResolveUserID(ctx, "", "internal-9")
 		require.NoError(t, err)
 		assert.Equal(t, "internal-9", id)
 	})
@@ -570,7 +570,7 @@ func TestMCPUserResolverAdapter(t *testing.T) {
 		repo := repomocks.NewMockUserRepository(t)
 		repo.EXPECT().GetByID(ctx, "ghost").Return(nil, repositories.ErrUserNotFound)
 
-		_, err := mcpUserResolverAdapter{users: repo}.ResolveUserID(ctx, "", "ghost")
+		_, err := embeddedASUserResolverAdapter{users: repo}.ResolveUserID(ctx, "", "ghost")
 		require.ErrorIs(t, err, repositories.ErrUserNotFound)
 	})
 
@@ -578,7 +578,7 @@ func TestMCPUserResolverAdapter(t *testing.T) {
 		repo := repomocks.NewMockUserRepository(t)
 		repo.EXPECT().GetByID(ctx, "x").Return(nil, nil)
 
-		id, err := mcpUserResolverAdapter{users: repo}.ResolveUserID(ctx, "", "x")
+		id, err := embeddedASUserResolverAdapter{users: repo}.ResolveUserID(ctx, "", "x")
 		require.NoError(t, err)
 		assert.Empty(t, id)
 	})

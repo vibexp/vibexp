@@ -27,6 +27,7 @@ import (
 	"github.com/vibexp/vibexp/internal/database"
 	"github.com/vibexp/vibexp/internal/observability/metrics"
 	"github.com/vibexp/vibexp/internal/observability/tracing"
+	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/repositories/postgres"
 	"github.com/vibexp/vibexp/internal/server/gen"
 	admingen "github.com/vibexp/vibexp/internal/server/gen/admin"
@@ -465,7 +466,7 @@ func newAPITokenVerifier(
 		context.Background(),
 		cfg.Auth.APIAuth.Issuer,
 		apiAudiencePolicy(cfg.Auth.APIAuth.Audiences, cfg.MCP.ResourceURI),
-		userResolverAdapter{users: c.UserRepository()},
+		apiUserResolver(cfg, oauthAS, c.UserRepository()),
 		apiVerifierKeySetOptions(cfg, oauthAS)...,
 	)
 	if err != nil {
@@ -489,10 +490,29 @@ func newAPITokenVerifier(
 // is an external IdP (api_oauth.issuer set to a different value), the keys must
 // come from that IdP, so the default JWKS-over-HTTP path is kept.
 func apiVerifierKeySetOptions(cfg *config.Config, oauthAS *oauthserver.Service) []authkit.Option {
-	if oauthAS != nil && cfg.Auth.APIAuth.Issuer == cfg.Auth.OAuthAS.IssuerURL {
+	if apiIssuerIsEmbeddedAS(cfg, oauthAS) {
 		return []authkit.Option{authkit.WithKeySet(authkit.NewLocalKeySet(oauthAS.VerificationPublicKeys))}
 	}
 	return nil
+}
+
+// apiUserResolver selects how the API-surface verifier turns a token's `sub`
+// into a user (#1892). The embedded Authorization Server puts the VibeXP user
+// ID there; for an external IdP it is that IdP's subject, which must never be
+// read as a user ID.
+func apiUserResolver(
+	cfg *config.Config, oauthAS *oauthserver.Service, users repositories.UserRepository,
+) authkit.UserResolver {
+	if apiIssuerIsEmbeddedAS(cfg, oauthAS) {
+		return embeddedASUserResolverAdapter{users: users}
+	}
+	return userResolverAdapter{users: users}
+}
+
+// apiIssuerIsEmbeddedAS reports whether /api/v1 trusts the embedded
+// Authorization Server's tokens rather than an external IdP's.
+func apiIssuerIsEmbeddedAS(cfg *config.Config, oauthAS *oauthserver.Service) bool {
+	return oauthAS != nil && cfg.Auth.APIAuth.Issuer == cfg.Auth.OAuthAS.IssuerURL
 }
 
 // apiAudiencePolicy selects the audience policy for the API surface. A
@@ -767,7 +787,7 @@ func (s *Server) setupProtectedRoutes() {
 
 func (s *Server) setupAPIKeysRoutes(r chi.Router) {
 	r.Route("/api/v1/api-keys", func(r chi.Router) {
-		r.Post("/", s.handleCreateAPIKey)
+		r.With(s.refuseEmbeddedASToken).Post("/", s.handleCreateAPIKey)
 		r.Get("/", s.handleListAPIKeys)
 		r.Delete("/{id}", s.handleDeleteAPIKey)
 	})
@@ -782,7 +802,7 @@ func (s *Server) setupUserRoutes(r chi.Router) {
 func (s *Server) setupSettingsRoutes(r chi.Router) {
 	r.Route("/api/v1/settings", func(r chi.Router) {
 		r.Route("/api-keys", func(r chi.Router) {
-			r.Post("/", s.handleCreateAPIKey)
+			r.With(s.refuseEmbeddedASToken).Post("/", s.handleCreateAPIKey)
 			r.Get("/", s.handleListAPIKeys)
 			r.Delete("/{id}", s.handleDeleteAPIKey)
 		})
