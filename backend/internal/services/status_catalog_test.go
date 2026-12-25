@@ -112,10 +112,6 @@ func TestStatusCatalogService_UnsupportedResourceType(t *testing.T) {
 
 			_, err = svc.AllowedSlugs(ctx, testStatusTeamID, resourceType)
 			require.ErrorIs(t, err, ErrStatusResourceTypeUnsupported)
-
-			allowed, err := svc.IsAllowed(ctx, testStatusTeamID, resourceType, "active")
-			require.ErrorIs(t, err, ErrStatusResourceTypeUnsupported)
-			assert.False(t, allowed)
 		})
 	}
 }
@@ -137,60 +133,6 @@ func TestStatusCatalogService_RepositoryError(t *testing.T) {
 		_, err := svc.AllowedSlugs(ctx, testStatusTeamID, models.StatusResourceTypeMemory)
 		require.ErrorIs(t, err, boom)
 	})
-
-	t.Run("IsAllowed fails closed", func(t *testing.T) {
-		svc, repo := newStatusCatalogService(t)
-		repo.EXPECT().List(mock.Anything, testStatusTeamID, models.StatusResourceTypeMemory).Return(nil, boom)
-		allowed, err := svc.IsAllowed(ctx, testStatusTeamID, models.StatusResourceTypeMemory, "in-review")
-		require.ErrorIs(t, err, boom)
-		assert.False(t, allowed)
-	})
-}
-
-func TestStatusCatalogService_IsAllowed_SystemStatusNeedsNoQuery(t *testing.T) {
-	// No repository expectation: a List call would fail the test.
-	svc, _ := newStatusCatalogService(t)
-	ctx := context.Background()
-
-	for _, resourceType := range models.StatusResourceTypes {
-		for _, status := range models.SystemStatusesFor(resourceType) {
-			allowed, err := svc.IsAllowed(ctx, testStatusTeamID, resourceType, status)
-			require.NoError(t, err)
-			assert.True(t, allowed, "%s/%s", resourceType, status)
-		}
-	}
-
-	allowed, err := svc.IsAllowed(ctx, testStatusTeamID, models.StatusResourceTypePrompt, "")
-	require.NoError(t, err)
-	assert.False(t, allowed, "an empty status is never allowed")
-}
-
-func TestStatusCatalogService_IsAllowed_CustomAndForeignStatuses(t *testing.T) {
-	cases := []struct {
-		name   string
-		status string
-		want   bool
-	}{
-		{"the team's custom status", "in-review", true},
-		{"a status nobody defined", "shipped", false},
-		// `published` is a system status of prompts only.
-		{"another type's system status", models.StatusPublished, false},
-		{"slugs are case-sensitive", "In-Review", false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			svc, repo := newStatusCatalogService(t)
-			repo.EXPECT().List(mock.Anything, testStatusTeamID, models.StatusResourceTypeArtifact).
-				Return([]models.TeamStatus{
-					customStatus("status-1", models.StatusResourceTypeArtifact, "in-review", "In review"),
-				}, nil)
-
-			allowed, err := svc.IsAllowed(
-				context.Background(), testStatusTeamID, models.StatusResourceTypeArtifact, tc.status)
-			require.NoError(t, err)
-			assert.Equal(t, tc.want, allowed)
-		})
-	}
 }
 
 // ConfirmCustom is asked after a write (#1332). A system status needs no row,

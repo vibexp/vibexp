@@ -103,31 +103,6 @@ func composeStatusCatalog(resourceType string, system []string, custom []models.
 	return catalog
 }
 
-// IsAllowed reports whether status is a system status of resourceType or one
-// of the custom statuses the team can use for it. A system status is answered without a
-// query.
-func (s *StatusCatalogService) IsAllowed(
-	ctx context.Context, teamID, resourceType, status string,
-) (bool, error) {
-	system, err := systemStatusesFor(resourceType)
-	if err != nil {
-		return false, err
-	}
-	if status == "" {
-		return false, nil
-	}
-	if slices.Contains(system, status) {
-		return true, nil
-	}
-	custom, err := s.repo.List(ctx, teamID, resourceType)
-	if err != nil {
-		return false, fmt.Errorf("failed to list team statuses: %w", err)
-	}
-	return slices.ContainsFunc(custom, func(row models.TeamStatus) bool {
-		return row.Slug == status
-	}), nil
-}
-
 // AllowedSlugs returns the slugs of List, in the same order.
 func (s *StatusCatalogService) AllowedSlugs(
 	ctx context.Context, teamID, resourceType string,

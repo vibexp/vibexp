@@ -215,11 +215,6 @@ func (f *fakeStatusCatalog) AllowedSlugs(_ context.Context, teamID, resourceType
 	return append(models.SystemStatusesFor(resourceType), f.custom[teamID+"/"+resourceType]...), nil
 }
 
-func (f *fakeStatusCatalog) IsAllowed(ctx context.Context, teamID, resourceType, status string) (bool, error) {
-	slugs, err := f.AllowedSlugs(ctx, teamID, resourceType)
-	return slices.Contains(slugs, status), err
-}
-
 func (f *fakeStatusCatalog) ConfirmCustom(
 	ctx context.Context, teamID, resourceType, status string,
 ) (bool, error) {
@@ -325,6 +320,9 @@ func TestStatusValidator(t *testing.T) {
 			wantErr: true, wantLookups: 1},
 		{name: "own custom status of another resource type", teamID: statusTestTeam,
 			resourceType: models.StatusResourceTypeMemory, status: "in-review",
+			wantErr: true, wantLookups: 1},
+		{name: "slugs are case-sensitive", teamID: statusTestTeam,
+			resourceType: models.StatusResourceTypeArtifact, status: "In-Review",
 			wantErr: true, wantLookups: 1},
 		{name: "unknown value", teamID: statusTestTeam,
 			resourceType: models.StatusResourceTypeMemory, status: "retired", wantErr: true, wantLookups: 1},
