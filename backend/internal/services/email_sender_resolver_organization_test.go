@@ -55,16 +55,45 @@ func (e emailTiers) resolver(overrides TeamOverrideChecker) EmailSenderResolver 
 	})
 }
 
+// emailTierCase is one row of TestEmailSenderResolver_TeamTiers: which tiers
+// hold a provider, whether team overrides are allowed, and the sender expected.
+type emailTierCase struct {
+	name            string
+	allowed         stubOverrides
+	team, org       bool
+	wantSource      string
+	wantFromAddress string
+}
+
+// expectReads arms exactly the tier reads tt's resolution should make. A tier
+// left unarmed has no expectation, so reading it fails the test.
+func (e emailTiers) expectReads(t *testing.T, tt emailTierCase) {
+	t.Helper()
+	if bool(tt.allowed) {
+		call := e.teams.EXPECT().GetByTeamID(mock.Anything, testProviderTeamID)
+		if tt.team {
+			call.Return(storedTeamProvider(t, e.enc), nil)
+		} else {
+			call.Return(nil, repositories.ErrTeamEmailProviderNotFound)
+		}
+	}
+	if tt.wantSource != EmailSenderSourceTeam {
+		call := e.orgs.EXPECT().Get(mock.Anything, testProviderOrgID)
+		if tt.org {
+			call.Return(storedOrganizationProvider(t, e.enc), nil)
+		} else {
+			call.Return(nil, repositories.ErrOrganizationEmailProviderNotFound)
+		}
+	}
+	if tt.wantSource == EmailSenderSourceInstance {
+		e.instance.EXPECT().Get(mock.Anything).Return(storedInstanceSMTPRow("noreply@instance.test"), nil)
+	}
+}
+
 // The mocks have no expectation for a tier that must not be read, so reading it
 // fails the test.
 func TestEmailSenderResolver_TeamTiers(t *testing.T) {
-	tests := []struct {
-		name            string
-		allowed         stubOverrides
-		team, org       bool
-		wantSource      string
-		wantFromAddress string
-	}{
+	tests := []emailTierCase{
 		{"the team's own when allowed", true, true, false, EmailSenderSourceTeam, "hello@acme.test"},
 		{"the organization's for a team without one", true, false, true, EmailSenderSourceOrganization, "hello@org.test"},
 		{"the organization's while overrides are off", false, true, true, EmailSenderSourceOrganization, "hello@org.test"},
@@ -74,25 +103,7 @@ func TestEmailSenderResolver_TeamTiers(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tiers := newEmailTiers(t)
-			if bool(tt.allowed) {
-				call := tiers.teams.EXPECT().GetByTeamID(mock.Anything, testProviderTeamID)
-				if tt.team {
-					call.Return(storedTeamProvider(t, tiers.enc), nil)
-				} else {
-					call.Return(nil, repositories.ErrTeamEmailProviderNotFound)
-				}
-			}
-			if tt.wantSource != EmailSenderSourceTeam {
-				call := tiers.orgs.EXPECT().Get(mock.Anything, testProviderOrgID)
-				if tt.org {
-					call.Return(storedOrganizationProvider(t, tiers.enc), nil)
-				} else {
-					call.Return(nil, repositories.ErrOrganizationEmailProviderNotFound)
-				}
-			}
-			if tt.wantSource == EmailSenderSourceInstance {
-				tiers.instance.EXPECT().Get(mock.Anything).Return(storedInstanceSMTPRow("noreply@instance.test"), nil)
-			}
+			tiers.expectReads(t, tt)
 
 			sender, err := tiers.resolver(tt.allowed).Resolve(t.Context(), testProviderTeamID)
 
