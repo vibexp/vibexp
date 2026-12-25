@@ -73,7 +73,7 @@ describe('AdminSidebar', () => {
   describe('tooltip trigger anchors on the nav link itself (#891)', () => {
     it('puts the Radix trigger state on the <a>', () => {
       renderRail()
-      const link = screen.getByRole('link', { name: /^users$/i })
+      const link = screen.getByRole('link', { name: /^email$/i })
       expect(link).toHaveAttribute('data-state', 'closed')
     })
 
@@ -91,11 +91,11 @@ describe('AdminSidebar', () => {
       const user = userEvent.setup()
       renderRail()
 
-      const link = screen.getByRole('link', { name: /^teams$/i })
+      const link = screen.getByRole('link', { name: /^audit$/i })
       await user.hover(link)
 
       const tooltip = await screen.findByRole('tooltip')
-      expect(tooltip).toHaveTextContent('Teams')
+      expect(tooltip).toHaveTextContent('Audit')
       expect(link).toHaveAttribute('aria-describedby', tooltip.id)
     })
   })
@@ -127,7 +127,7 @@ describe('AdminSidebar', () => {
       ).toBe(true)
     })
 
-    it.each(['/admin/users', '/admin/'])(
+    it.each(['/admin/settings/email', '/admin/'])(
       'does NOT highlight Dashboard on %s (end: true)',
       path => {
         renderRail(path)
@@ -141,27 +141,29 @@ describe('AdminSidebar', () => {
     // `end: true` pattern with a trailing `\/*$` and WOULD match it, while
     // NavLink's own check is strict equality and does not — leaving the row
     // styled active with no `aria-current`.
-    it.each(['/admin', '/admin/', '/admin/users', '/admin/users/user-42'])(
-      'keeps the highlight and aria-current in agreement on %s',
-      path => {
-        const { container } = renderRail(path)
-        for (const link of container.querySelectorAll('a[href^="/admin"]')) {
-          expect(
-            isHighlighted(link),
-            `${link.getAttribute('href')} on ${path}`
-          ).toBe(link.hasAttribute('aria-current'))
-        }
+    it.each([
+      '/admin',
+      '/admin/',
+      '/admin/settings/email',
+      '/admin/settings/email/x',
+    ])('keeps the highlight and aria-current in agreement on %s', path => {
+      const { container } = renderRail(path)
+      for (const link of container.querySelectorAll('a[href^="/admin"]')) {
+        expect(
+          isHighlighted(link),
+          `${link.getAttribute('href')} on ${path}`
+        ).toBe(link.hasAttribute('aria-current'))
       }
-    )
+    })
 
     // Only Dashboard declares `end`, so the `?? false` is load-bearing:
     // without it a detail page would stop highlighting its section.
-    it.each(['/admin/users', '/admin/users/user-42'])(
-      'highlights Users on %s (descendant match)',
+    it.each(['/admin/settings/email', '/admin/settings/email/x'])(
+      'highlights Email on %s (descendant match)',
       path => {
         renderRail(path)
         expect(
-          isHighlighted(screen.getByRole('link', { name: /^users$/i }))
+          isHighlighted(screen.getByRole('link', { name: /^email$/i }))
         ).toBe(true)
       }
     )
@@ -169,8 +171,8 @@ describe('AdminSidebar', () => {
 
   describe('drawer rows survive SheetClose asChild (Radix Slot)', () => {
     it('keeps the Tailwind classes on a drawer row', () => {
-      renderDrawer('/admin/projects')
-      const link = screen.getByRole('link', { name: /^projects$/i })
+      renderDrawer('/admin/audit')
+      const link = screen.getByRole('link', { name: /^audit$/i })
       expect(link.className).toContain('flex')
       expect(link.className).toContain('px-2.5')
       expect(link.className).not.toContain('=>')
@@ -181,7 +183,7 @@ describe('AdminSidebar', () => {
       const user = userEvent.setup()
       renderDrawer()
 
-      await user.click(screen.getByRole('link', { name: /^teams$/i }))
+      await user.click(screen.getByRole('link', { name: /^audit$/i }))
 
       expect(mockSheetClose).toHaveBeenCalled()
     })

@@ -1,4 +1,4 @@
-import { ownerEmailParam } from '@/pages/admin/filters/advancedFilterParams'
+import { emailParam } from '@/pages/admin/filters/emailParam'
 import type {
   AdminAuthProvider,
   AdminAuthProviderCreate,
@@ -619,7 +619,7 @@ export function isAllowlistDomain(domain: string): boolean {
 
 /** Whether `email` is a bare address whose domain is an email domain. */
 export function isAllowlistEmail(email: string): boolean {
-  if (ownerEmailParam(email) === undefined) return false
+  if (emailParam(email) === undefined) return false
   return isAllowlistDomain(email.slice(email.lastIndexOf('@') + 1))
 }
 

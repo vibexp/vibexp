@@ -150,19 +150,19 @@ test.describe('Collapsed sidebar tooltips (#891)', () => {
 
     await page.goto('/admin')
     const link = page.locator(
-      'nav[aria-label="Admin sections"] a[href="/admin/teams"]'
+      'nav[aria-label="Admin sections"] a[href="/admin/audit"]'
     )
     await expect(link).toBeVisible()
     await link.hover()
 
-    const tooltip = page.getByRole('tooltip').filter({ hasText: 'Teams' })
+    const tooltip = page.getByRole('tooltip').filter({ hasText: 'Audit' })
     await expect(tooltip).toBeVisible()
 
-    const linkBox = await boxOf(link, 'admin Teams link')
+    const linkBox = await boxOf(link, 'admin Audit link')
     assertCentredOnItem(
-      await settledTooltipBox(tooltip, linkBox, 'admin Teams'),
+      await settledTooltipBox(tooltip, linkBox, 'admin Audit'),
       linkBox,
-      'admin Teams'
+      'admin Audit'
     )
   })
 })

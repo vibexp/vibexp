@@ -23,6 +23,18 @@ vi.mock('../OrganizationMembers', () => ({
 vi.mock('../OrganizationTeams', () => ({
   OrganizationTeams: () => <div data-testid="teams-page" />,
 }))
+vi.mock('../teams/OrganizationTeamDetail', () => ({
+  OrganizationTeamDetail: () => <div data-testid="team-page" />,
+}))
+vi.mock('../projects/OrganizationProjects', () => ({
+  OrganizationProjects: () => <div data-testid="projects-page" />,
+}))
+vi.mock('../projects/OrganizationProjectDetail', () => ({
+  OrganizationProjectDetail: () => <div data-testid="project-page" />,
+}))
+vi.mock('../members/OrganizationMemberDetail', () => ({
+  OrganizationMemberDetail: () => <div data-testid="member-page" />,
+}))
 vi.mock('../OrganizationAudit', () => ({
   OrganizationAudit: () => <div data-testid="audit-page" />,
 }))
@@ -109,6 +121,43 @@ describe('OrganizationRoutes', () => {
       expect(
         screen.queryByRole('navigation', { name: 'Organization sections' })
       ).not.toBeInTheDocument()
+    })
+  })
+
+  describe('the record pages (#1777)', () => {
+    const PAGES = [
+      ['/organization/teams/t1', 'team-page', 'Teams'],
+      ['/organization/projects', 'projects-page', 'Projects'],
+      ['/organization/projects/p1', 'project-page', 'Projects'],
+    ] as const
+
+    it.each(PAGES)(
+      'serves %s to a holder of org.team.manage',
+      (path, page, tab) => {
+        auth.organizations = [
+          organization({ permissions: ['org.team.manage'] }),
+        ]
+        renderAt(path)
+        expect(screen.getByTestId(page)).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: tab })).toHaveAttribute(
+          'aria-current',
+          'page'
+        )
+      }
+    )
+
+    it.each(PAGES)('hides %s without it, even from an owner role', path => {
+      auth.organizations = [
+        organization({ role: 'owner', permissions: ['org.audit.read'] }),
+      ]
+      renderAt(path)
+      expect(screen.getByTestId('not-found')).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Projects' })).toBeNull()
+    })
+
+    it('leaves the member page to decide for itself', () => {
+      renderAt('/organization/members/u1')
+      expect(screen.getByTestId('member-page')).toBeInTheDocument()
     })
   })
 

@@ -9,12 +9,9 @@ import { AdminSearchPicker } from '@/pages/admin/filters/AdminSearchPicker'
 import { useAdminPagedSearch } from '@/pages/admin/filters/useAdminPagedSearch'
 
 import { organizationAuditLog } from './organizationAuditService'
-import type {
-  OrganizationMember,
-  OrganizationTeam,
-} from './organizationMembersService'
+import type { OrganizationMember } from './organizationMembersService'
 import { organizationMembersService } from './organizationMembersService'
-import { organizationTeamsService } from './organizationTeamsService'
+import { OrganizationTeamPicker } from './OrganizationTeamPicker'
 
 interface OrganizationAuditProps {
   organization: CurrentUserOrganization
@@ -39,7 +36,12 @@ export function OrganizationAudit({
         <>
           <MemberPicker organizationId={organization.id} {...props} />
           {can('org.team.manage') && (
-            <TeamPicker organizationId={organization.id} {...props} />
+            <OrganizationTeamPicker
+              organizationId={organization.id}
+              value={props.teamId}
+              onChange={props.onTeamIdChange}
+              className={PICKER_WIDTH}
+            />
           )}
         </>
       )}
@@ -83,42 +85,6 @@ function MemberPicker({
       searchPlaceholder="Search name or email…"
       emptyText="No members found."
       aria-label="Filter by member"
-      className={PICKER_WIDTH}
-    />
-  )
-}
-
-const teamId = (team: OrganizationTeam) => team.id
-const teamLabel = (team: OrganizationTeam) => team.name
-
-function TeamPicker({
-  organizationId,
-  teamId: value,
-  onTeamIdChange,
-}: Readonly<PickerProps>) {
-  const fetchTeams = useCallback(
-    async (search: string | undefined, page: number) => {
-      const response = await organizationTeamsService.list(organizationId, {
-        page,
-        search,
-      })
-      return { items: response.teams, totalPages: response.total_pages }
-    },
-    [organizationId]
-  )
-  const search = useAdminPagedSearch(fetchTeams, 'Failed to load teams')
-  return (
-    <AdminSearchPicker
-      value={value}
-      onChange={onTeamIdChange}
-      search={search}
-      getId={teamId}
-      getLabel={teamLabel}
-      allLabel="All teams"
-      selectedFallback="Selected team"
-      searchPlaceholder="Search teams…"
-      emptyText="No teams found."
-      aria-label="Filter by team"
       className={PICKER_WIDTH}
     />
   )

@@ -11,7 +11,7 @@
  * `teamService`/`projectService` are mocked only to assert they are never called.
  */
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import type { Mocked } from 'vitest'
 
 import { AlertProvider } from '@/contexts/AlertContext'
@@ -21,12 +21,8 @@ import { AdminShell } from '@/pages/admin/AdminShell'
 import { RequireInstanceAdmin } from '@/pages/admin/RequireInstanceAdmin'
 import type {
   AdminDashboardOverview,
-  AdminProjectDetail,
   AdminProjectListResponse,
-  AdminStatsResponse,
-  AdminTeamDetail,
   AdminTeamListResponse,
-  AdminUserDetail,
   AdminUserListResponse,
 } from '@/services/adminService'
 
@@ -37,26 +33,15 @@ vi.mock('@/contexts/useAuth', () => ({
 
 vi.mock('@/services/adminService', () => ({
   adminService: {
-    getStats: vi.fn(),
     getDashboardOverview: vi.fn(),
     getDashboardTimeseries: vi.fn(),
     listUsers: vi.fn(),
     listTeams: vi.fn(),
     getUser: vi.fn(),
-    // The user detail's default Overview tab fetches these on mount (#1137);
-    // left pending, since routing is all this suite asserts.
-    getUserInsights: vi.fn(() => new Promise(() => {})),
-    getUserResourceCreationMetrics: vi.fn(() => new Promise(() => {})),
-    getUserResourceAccessMetrics: vi.fn(() => new Promise(() => {})),
-    getUserTopAccessedResources: vi.fn(() => new Promise(() => {})),
     getTeam: vi.fn(),
     listProjects: vi.fn(),
     getProject: vi.fn(),
-    // The project detail's default Overview tab fetches these on mount (#1146).
-    getProjectResourceCreationMetrics: vi.fn(() => new Promise(() => {})),
-    getProjectResourceAccessMetrics: vi.fn(() => new Promise(() => {})),
-    getProjectTopAccessedResources: vi.fn(() => new Promise(() => {})),
-    // Every list page's presets menu loads on mount (#1148).
+    // The audit log's presets menu loads on mount (#1148).
     getSavedFilters: vi.fn(() => new Promise(() => {})),
     // Settings → Email (#1191) loads its settings and history on mount.
     getInstanceEmailSettings: vi.fn(() => new Promise(() => {})),
@@ -102,11 +87,6 @@ import { teamService } from '@/services/teamService'
 
 const mockAdminService = adminService as Mocked<typeof adminService>
 
-const stats: AdminStatsResponse = {
-  counts: { users: 42, teams: 7, prompts: 3, artifacts: 5, memories: 9 },
-  version: '1.2.3',
-}
-
 const overview: AdminDashboardOverview = {
   counts: {
     users: 42,
@@ -141,20 +121,6 @@ const emptyTeams: AdminTeamListResponse = {
   total_pages: 0,
 }
 
-const userDetail: AdminUserDetail = {
-  id: 'u1',
-  email: 'alice@example.com',
-  name: 'Alice',
-  idp_provider: 'google',
-  status: 'active',
-  created_at: '2026-01-01T00:00:00Z',
-  memberships: [],
-  sign_in_methods: ['google'],
-  has_password: false,
-  password_disabled: false,
-  pending_setup: false,
-}
-
 const emptyProjects: AdminProjectListResponse = {
   projects: [],
   total_count: 0,
@@ -163,35 +129,14 @@ const emptyProjects: AdminProjectListResponse = {
   total_pages: 0,
 }
 
-const projectDetail: AdminProjectDetail = {
-  id: 'p1',
-  name: 'Platform',
-  slug: 'platform',
-  description: '',
-  git_url: '',
-  homepage: '',
-  team: { id: 't1', name: 'Engineering', slug: 'engineering' },
-  owner: { id: 'u1', email: 'creator@example.com', name: 'Creator' },
-  resource_counts: {
-    prompts: 1,
-    artifacts: 0,
-    memories: 0,
-    blueprints: 0,
-    feed_items: 0,
-    total: 1,
-  },
-  created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-02T00:00:00Z',
-}
-
-const teamDetail: AdminTeamDetail = {
-  id: 't1',
-  name: 'Engineering',
-  slug: 'engineering',
-  is_personal: false,
-  owner: { id: 'o1', email: 'owner@example.com', name: 'Owner' },
-  created_at: '2026-01-01T00:00:00Z',
-  members: [],
+function AppShellStub() {
+  const { pathname, search } = useLocation()
+  return (
+    <div>
+      app shell
+      <span data-testid="app-location">{`${pathname}${search}`}</span>
+    </div>
+  )
 }
 
 /**
@@ -217,7 +162,7 @@ function renderAt(path: string) {
                 </RequireInstanceAdmin>
               }
             />
-            <Route path="/*" element={<div>app shell</div>} />
+            <Route path="/*" element={<AppShellStub />} />
           </Routes>
         </MemoryRouter>
       </ThemeProvider>
@@ -238,7 +183,6 @@ const adminNav = () =>
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockAdminService.getStats.mockResolvedValue(stats)
   mockAdminService.getDashboardOverview.mockResolvedValue(overview)
   mockAdminService.getDashboardTimeseries.mockResolvedValue({
     from: '2026-06-25T00:00:00Z',
@@ -254,10 +198,7 @@ beforeEach(() => {
   })
   mockAdminService.listUsers.mockResolvedValue(emptyUsers)
   mockAdminService.listTeams.mockResolvedValue(emptyTeams)
-  mockAdminService.getUser.mockResolvedValue(userDetail)
-  mockAdminService.getTeam.mockResolvedValue(teamDetail)
   mockAdminService.listProjects.mockResolvedValue(emptyProjects)
-  mockAdminService.getProject.mockResolvedValue(projectDetail)
 })
 
 it('renders the Dashboard at /admin inside the admin shell', async () => {
@@ -274,11 +215,7 @@ it('renders the Dashboard at /admin inside the admin shell', async () => {
 })
 
 it.each([
-  ['/admin/users', 'Users'],
-  ['/admin/teams', 'Teams'],
-  // #456 added the Projects nav entry, which rendered the in-shell 404 until
-  // #461 added the route it points at.
-  ['/admin/projects', 'Projects'],
+  ['/admin/audit', 'Audit'],
   ['/admin/settings/site-info', 'Site info'],
   ['/admin/settings/email', 'Email'],
   ['/admin/settings/search', 'Search'],
@@ -292,33 +229,35 @@ it.each([
   expect(
     await screen.findByRole('heading', { name: heading, level: 1 })
   ).toBeInTheDocument()
-  expect(screen.queryByText('app shell')).not.toBeInTheDocument()
+  expect(screen.queryByText(/app shell/)).not.toBeInTheDocument()
   // The shell titles any nav path, so also prove a route renders there.
   expect(screen.queryByText('Page not found')).not.toBeInTheDocument()
 })
 
 it.each([
-  ['/admin/users/u1', 'Alice'],
-  ['/admin/teams/t1', 'Engineering'],
-  ['/admin/projects/p1', 'Platform'],
-])(
-  'routes %s to its detail page, not to the app catch-all',
-  async (path, shown) => {
-    asAdmin()
-    renderAt(path)
+  ['/admin/users', '/organization/members'],
+  ['/admin/teams', '/organization/teams'],
+  ['/admin/projects', '/organization/projects'],
+  // The search means the same there; the other list filters do not.
+  [
+    '/admin/users?search=ada+l&status=suspended&page=3',
+    '/organization/members?search=ada+l',
+  ],
+  ['/admin/users/u1', '/organization/members/u1'],
+  ['/admin/teams/t1?tab=freshness', '/organization/teams/t1?tab=freshness'],
+  [
+    '/admin/projects/p1?tab=configuration&x=1',
+    '/organization/projects/p1?tab=configuration',
+  ],
+])('sends the old address %s to %s (#1777)', (from, to) => {
+  asAdmin()
+  renderAt(from)
 
-    expect(await screen.findByText(shown)).toBeInTheDocument()
-    expect(screen.queryByText('app shell')).not.toBeInTheDocument()
-    // A detail page titles itself with the record, so the shell adds no section
-    // heading — otherwise every detail page would be headed "Users"/"Teams".
-    expect(
-      screen.queryByRole('heading', { name: 'Users', level: 1 })
-    ).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole('heading', { name: 'Teams', level: 1 })
-    ).not.toBeInTheDocument()
-  }
-)
+  expect(screen.getByTestId('app-location')).toHaveTextContent(
+    new RegExp(`^${to.replace(/[?+]/g, '\\$&')}$`)
+  )
+  expect(adminNav()).not.toBeInTheDocument()
+})
 
 it('renders an in-shell not-found for an unknown /admin path', () => {
   asAdmin()
@@ -329,14 +268,14 @@ it('renders an in-shell not-found for an unknown /admin path', () => {
   ).toBeInTheDocument()
   // Still inside the shell rather than bounced to the product 404.
   expect(adminNav()).toBeInTheDocument()
-  expect(screen.queryByText('app shell')).not.toBeInTheDocument()
+  expect(screen.queryByText(/app shell/)).not.toBeInTheDocument()
 })
 
 it('needs no team or project context under /admin', async () => {
   asAdmin()
-  renderAt('/admin/users')
+  renderAt('/admin')
 
-  expect(await screen.findByText('No users yet')).toBeInTheDocument()
+  expect(await screen.findByText('42')).toBeInTheDocument()
   expect(teamService.getTeams).not.toHaveBeenCalled()
   expect(projectService.getProjects).not.toHaveBeenCalled()
 })
@@ -349,7 +288,7 @@ it('blocks a non-admin entering /admin directly by URL', () => {
   })
   renderAt('/admin')
 
-  expect(screen.getByText('app shell')).toBeInTheDocument()
+  expect(screen.getByText(/app shell/)).toBeInTheDocument()
   expect(adminNav()).not.toBeInTheDocument()
 })
 

@@ -1,5 +1,11 @@
 import type { ColumnDef } from '@tanstack/react-table'
-import { ExternalLink, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import {
+  ExternalLink,
+  MoreHorizontal,
+  Pencil,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react'
 import { Link } from 'react-router'
 
 import { Button } from '@/components/ui/button'
@@ -42,6 +48,12 @@ function TeamActions({
           <Link to={`/teams/${team.id}`}>
             <ExternalLink className="size-4" />
             Open
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to={`/organization/teams/${team.id}`}>
+            <SlidersHorizontal className="size-4" />
+            View configuration
           </Link>
         </DropdownMenuItem>
         {onRename && (

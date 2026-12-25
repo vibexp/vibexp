@@ -41,7 +41,7 @@ vi.mock('@/components/layout/ProjectSwitcher', () => ({
   },
 }))
 
-function renderShell(path = '/admin/users') {
+function renderShell(path = '/admin/audit') {
   return render(
     <ThemeProvider defaultTheme="light">
       <MemoryRouter initialEntries={[path]}>
@@ -86,14 +86,11 @@ it('renders every admin nav item as a link to its section', () => {
   }
 })
 
-it('includes a Projects entry even before #461 adds the pages', () => {
+it('lists the instance pages only: users, teams and projects are the organization’s (#1777)', () => {
   renderShell()
 
   expect(ADMIN_NAV_ITEMS.map(i => i.href)).toEqual([
     '/admin',
-    '/admin/users',
-    '/admin/teams',
-    '/admin/projects',
     '/admin/audit',
     '/admin/settings/site-info',
     '/admin/settings/email',
@@ -157,16 +154,16 @@ it.each([
 })
 
 it('renders the section heading for a section path', () => {
-  renderShell('/admin/users')
+  renderShell('/admin/audit')
 
   expect(
-    screen.getByRole('heading', { name: 'Users', level: 1 })
+    screen.getByRole('heading', { name: 'Audit', level: 1 })
   ).toBeInTheDocument()
   expect(screen.getByText('page body')).toBeInTheDocument()
 })
 
-it('renders no section heading for a detail path, which titles itself', () => {
-  renderShell('/admin/users/u1')
+it('renders no section heading for a path below a section', () => {
+  renderShell('/admin/audit/e1')
 
   expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
   expect(screen.getByText('page body')).toBeInTheDocument()
@@ -224,10 +221,10 @@ it('shows the instance email warning above the page when email is unconfigured (
     has_credential: false,
     is_healthy: null,
   })
-  renderShell('/admin/users')
+  renderShell('/admin/audit')
 
   const banner = await screen.findByTestId('admin-email-warning')
-  const heading = screen.getByRole('heading', { name: 'Users', level: 1 })
+  const heading = screen.getByRole('heading', { name: 'Audit', level: 1 })
   // The banner sits above the section heading and the page content.
   expect(
     banner.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING

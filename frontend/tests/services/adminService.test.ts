@@ -22,7 +22,6 @@ const mockGeneratedClient = vi.hoisted(() => ({
   PUT: vi.fn(),
   DELETE: vi.fn(),
 }))
-const mockLongRunningClient = vi.hoisted(() => ({ GET: vi.fn() }))
 
 vi.mock('../../src/lib/apiClientGenerated', async () => {
   const actual = await vi.importActual<
@@ -31,11 +30,10 @@ vi.mock('../../src/lib/apiClientGenerated', async () => {
   return {
     ...actual,
     generatedClient: mockGeneratedClient,
-    longRunningClient: mockLongRunningClient,
   }
 })
 
-import { adminService } from '../../src/services/adminService'
+import { adminService, toCsvExport } from '../../src/services/adminService'
 
 const okResponse = { ok: true, status: 200, statusText: 'OK' } as Response
 const success = <T>(data: T) => Promise.resolve({ data, response: okResponse })
@@ -487,23 +485,6 @@ describe('deleteUser', () => {
 })
 
 describe('the other admin reads', () => {
-  it('gets instance stats', async () => {
-    mockGeneratedClient.GET.mockReturnValue(
-      success({
-        counts: { users: 1, teams: 1, prompts: 0, artifacts: 0, memories: 0 },
-        version: 'test',
-      })
-    )
-
-    const stats = await adminService.getStats()
-
-    expect(mockGeneratedClient.GET).toHaveBeenCalledWith(
-      '/api/v1/admin/stats',
-      {}
-    )
-    expect(stats.version).toBe('test')
-  })
-
   it('lists users by page', async () => {
     mockGeneratedClient.GET.mockReturnValue(
       success({
@@ -565,161 +546,43 @@ describe('the other admin reads', () => {
   })
 })
 
-describe('the project detail reads (#1146)', () => {
-  const range = { from: '2026-09-01T00:00:00Z', to: '2026-09-25T00:00:00Z' }
-
-  it.each([
-    [
-      'getProjectResourceCreationMetrics',
-      '/api/v1/admin/projects/{id}/resource-creation-metrics',
-      { ...range, granularity: 'week' as const },
-    ],
-    [
-      'getProjectResourceAccessMetrics',
-      '/api/v1/admin/projects/{id}/resource-access-metrics',
-      { ...range, granularity: 'week' as const },
-    ],
-    [
-      'getProjectTopAccessedResources',
-      '/api/v1/admin/projects/{id}/top-accessed-resources',
-      range,
-    ],
-  ] as const)(
-    '%s sends the id as a path param and the range as the query',
-    async (method, path, query) => {
-      const body = { marker: method }
-      mockGeneratedClient.GET.mockReturnValue(success(body))
-
-      const result = await adminService[method]('p1', query)
-
-      expect(mockGeneratedClient.GET).toHaveBeenCalledWith(path, {
-        params: { path: { id: 'p1' }, query },
-      })
-      expect(result).toEqual(body)
-    }
-  )
-
-  it('gets the project config by id', async () => {
-    const config = { project_rules: [], team_wide_rules: [] }
-    mockGeneratedClient.GET.mockReturnValue(success(config))
-
-    await expect(adminService.getProjectConfig('p1')).resolves.toEqual(config)
-    expect(mockGeneratedClient.GET).toHaveBeenCalledWith(
-      '/api/v1/admin/projects/{id}/config',
-      { params: { path: { id: 'p1' } } }
-    )
-  })
-})
-
-describe('CSV exports', () => {
+describe('toCsvExport', () => {
   const csv = new Blob(['id,email\r\n'], { type: 'text/csv' })
+  const response = (headers: Record<string, string>) =>
+    ({ headers: new Headers(headers) }) as Response
 
-  const csvResponse = (headers: Record<string, string>) =>
-    Promise.resolve({
-      data: csv,
-      response: {
-        ok: true,
-        status: 200,
-        statusText: 'OK',
-        headers: new Headers(headers),
-      } as Response,
-    })
-
-  it.each([
-    ['exportUsers', '/api/v1/admin/users/export', { status: 'active' }],
-    ['exportTeams', '/api/v1/admin/teams/export', { is_personal: false }],
-    ['exportProjects', '/api/v1/admin/projects/export', { team_id: 't1' }],
-  ] as const)(
-    '%s streams %s as a blob through the long-running client',
-    async (method, path, filter) => {
-      mockLongRunningClient.GET.mockReturnValue(
-        csvResponse({
-          'Content-Disposition': 'attachment; filename="admin-x-20260925.csv"',
-          'X-Export-Total-Count': '7',
-          'X-Export-Truncated': 'false',
-        })
+  it('reads the name, the total and the cut-off from the headers', () => {
+    expect(
+      toCsvExport(
+        csv,
+        response({
+          'Content-Disposition':
+            'attachment; filename="admin-audit-20260925.csv"',
+          'X-Export-Total-Count': '73210',
+          'X-Export-Truncated': 'true',
+        }),
+        'audit'
       )
-      const query = { ...filter, sort_by: 'created_at', sort_order: 'asc' }
-
-      const result = await (
-        adminService[method] as (
-          q: typeof query
-        ) => ReturnType<typeof adminService.exportUsers>
-      )(query)
-
-      expect(mockLongRunningClient.GET).toHaveBeenCalledWith(path, {
-        params: { query },
-        parseAs: 'blob',
-      })
-      expect(mockGeneratedClient.GET).not.toHaveBeenCalled()
-      expect(result).toEqual({
-        blob: csv,
-        filename: 'admin-x-20260925.csv',
-        totalCount: 7,
-        truncated: false,
-      })
-    }
-  )
-
-  it('reads a truncated export from its headers', async () => {
-    mockLongRunningClient.GET.mockReturnValue(
-      csvResponse({
-        'Content-Disposition':
-          'attachment; filename="admin-users-20260925.csv"',
-        'X-Export-Total-Count': '73210',
-        'X-Export-Truncated': 'true',
-      })
-    )
-
-    await expect(adminService.exportUsers({})).resolves.toMatchObject({
+    ).toEqual({
+      blob: csv,
+      filename: 'admin-audit-20260925.csv',
       totalCount: 73210,
       truncated: true,
     })
   })
 
-  it.each([
-    ['exportUsers', 'users'],
-    ['exportTeams', 'teams'],
-    ['exportProjects', 'projects'],
-  ] as const)(
-    '%s falls back to a dated name without Content-Disposition',
-    async (method, list) => {
-      vi.useFakeTimers({ toFake: ['Date'] })
-      vi.setSystemTime(new Date(2026, 8, 5, 12))
-      try {
-        mockLongRunningClient.GET.mockReturnValue(csvResponse({}))
-
-        const result = await adminService[method]({})
-
-        expect(result.filename).toBe(`admin-${list}-20260905.csv`)
-        expect(result.totalCount).toBe(0)
-        expect(result.truncated).toBe(false)
-      } finally {
-        vi.useRealTimers()
-      }
-    }
-  )
-
-  it('throws an ApiError for an error response', async () => {
-    mockLongRunningClient.GET.mockReturnValue(
-      Promise.resolve({
-        error: {
-          type: 'https://api.vibexp.io/errors/VALIDATION_ERROR',
-          title: 'Bad Request',
-          status: 400,
-          detail: 'owner_email must be a bare email address',
-          code: 'VALIDATION_ERROR',
-          request_id: 'req-1',
-          timestamp: '2026-09-25T10:00:00Z',
-        },
-        response: { ok: false, status: 400, statusText: 'Bad Request' },
+  it('falls back to a dated name without Content-Disposition', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 8, 5, 12))
+    try {
+      expect(toCsvExport(csv, response({}), 'audit')).toMatchObject({
+        filename: 'admin-audit-20260905.csv',
+        totalCount: 0,
+        truncated: false,
       })
-    )
-
-    await expect(adminService.exportTeams({})).rejects.toMatchObject({
-      status: 400,
-      message: 'owner_email must be a bare email address',
-    })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

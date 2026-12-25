@@ -16,7 +16,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { formatDateTime } from '@/lib/time'
 import { toast } from '@/lib/toast'
-import { ownerEmailParam } from '@/pages/admin/filters/advancedFilterParams'
+import { emailParam } from '@/pages/admin/filters/emailParam'
 import {
   type AdminAuthProvider,
   type AdminInstanceAdmin,
@@ -133,7 +133,7 @@ export function InstanceAdminsSection({
   }
 
   const grant = async () => {
-    const address = ownerEmailParam(email)
+    const address = emailParam(email)
     if (address === undefined) {
       setEmailError('Enter the full email address of an existing user.')
       return

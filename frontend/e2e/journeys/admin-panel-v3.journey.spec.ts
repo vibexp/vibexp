@@ -1,11 +1,8 @@
-import { readFileSync } from 'node:fs'
-
 import {
   expect,
   test,
   type Browser,
   type BrowserContext,
-  type Download,
   type Page,
 } from '@playwright/test'
 
@@ -14,18 +11,19 @@ import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
 import { ApiRecorder } from '../helpers/apiRecorder'
 
 /**
- * Admin panel v3, end to end (issue #1151, the ship gate for epic #1131).
+ * The record pages of the organization, end to end (issue #1151, the ship gate
+ * for epic #1131; moved out of the admin area by #1777).
  *
  * One seeded dataset — three users, two shared teams, three projects with a
  * varied resource mix, and one team carrying real configuration (a model
  * provider and an email provider holding a known secret, search / AI summary /
- * freshness settings, a custom artifact type) — driven through every v3 admin
- * surface as the instance admin:
+ * freshness settings, a custom artifact type) — driven as an administrator of
+ * both the organization and the instance:
  *
- *   users / teams / projects advanced filters (URL state survives a reload and
- *   a back navigation) -> sort by a count column -> save, apply and delete a
- *   filter preset -> CSV export of the filtered set -> user detail tabs ->
- *   team configuration tabs -> project detail charts and configuration.
+ *   members list -> member detail tabs, with the account -> teams list -> team
+ *   configuration tabs -> projects list (URL state survives a reload and a back
+ *   navigation) -> project detail charts and configuration -> the redirects from
+ *   the old admin addresses -> a filter preset on the instance audit log.
  *
  * ## The session-wide assertions
  *
@@ -35,12 +33,13 @@ import { ApiRecorder } from '../helpers/apiRecorder'
  * - **Redaction.** Every `/api/v1/` response body — the admin browser's, the
  *   seeding users' and this spec's own `page.request` calls — is recorded, and
  *   the seeded secret must appear in none of them nor in any rendered admin
- *   page. Admin payloads must also carry no secret-bearing key at all
+ *   page. The payloads behind these pages must also carry no secret-bearing key at all
  *   (`api_key`, `secret`, `webhook_url`, `webhook_secret`, `last_error`).
  *   Paired with a check that the recorder saw an admin config payload carrying
  *   `has_api_key`, so a run that recorded nothing cannot pass.
  * - **Counts only, never titles.** No seeded resource title appears in any
- *   `/api/v1/admin/` response nor on any visited `/admin/*` page.
+ *   `/api/v1/admin/` or `/api/v1/organizations/` response nor on any visited
+ *   page.
  *
  * ## Determinism in a shared database
  *
@@ -82,6 +81,7 @@ let userC: SeedUser
 let alphaTeamName: string
 let betaTeamName: string
 let alphaTeamId: string
+let userAId: string
 let alphaOneSlug: string
 let alphaTwoSlug: string
 let betaOneSlug: string
@@ -94,14 +94,14 @@ const seededTitles: string[] = []
 /** Every `/api/v1/` response body the run has seen — see ApiRecorder. */
 const recorder = new ApiRecorder()
 const send = recorder.send.bind(recorder)
-/** `page.content()` of every admin page the journey asserted on. */
+/** `page.content()` of every page the journey asserted on. */
 const adminPages: { url: string; html: string }[] = []
 
 const contexts: BrowserContext[] = []
 let adminPage: Page
 
 async function newUserPage(browser: Browser, user: SeedUser): Promise<Page> {
-  const context = await browser.newContext({ acceptDownloads: true })
+  const context = await browser.newContext()
   contexts.push(context)
   recorder.attach(context)
   const page = await context.newPage()
@@ -181,15 +181,15 @@ async function seedProject(
 }
 
 /** Drop this spec's presets from earlier runs so the 20-preset cap never bites. */
-async function prunePresets(page: Page, list: string): Promise<void> {
+async function prunePresets(page: Page): Promise<void> {
   const current = (await send(
     page,
     'GET',
-    `/api/v1/admin/saved-filters/${list}`
+    '/api/v1/admin/saved-filters/audit'
   )) as { presets: { name: string }[]; version: number }
   const kept = current.presets.filter(p => !p.name.startsWith(PRESET_PREFIX))
   if (kept.length === current.presets.length) return
-  await send(page, 'PUT', `/api/v1/admin/saved-filters/${list}`, {
+  await send(page, 'PUT', '/api/v1/admin/saved-filters/audit', {
     presets: kept,
     version: current.version,
   })
@@ -210,42 +210,11 @@ async function expectRows(page: Page, keys: string[]): Promise<void> {
   }
 }
 
-async function openAdvanced(page: Page): Promise<void> {
-  const toggle = page.getByRole('button', { name: /Advanced filters/ })
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
-    await toggle.click()
-  }
+async function search(page: Page, placeholder: string, value: string) {
+  await page.getByPlaceholder(placeholder).fill(value)
 }
 
-/** Commit a range bound the way a user does: type, then Enter. */
-async function setMin(page: Page, label: string, value: string) {
-  const input = page.getByLabel(`${label} minimum`, { exact: true })
-  await input.fill(value)
-  await input.press('Enter')
-}
-
-async function search(page: Page, label: string, value: string) {
-  await page.getByRole('textbox', { name: label }).fill(value)
-  await expect(page).toHaveURL(new RegExp(`search=${value}`))
-}
-
-/** Export the current list; returns the file name and its CSV lines. */
-async function exportCsv(
-  page: Page
-): Promise<{ filename: string; lines: string[] }> {
-  const [download]: [Download, void] = await Promise.all([
-    page.waitForEvent('download', { timeout: UI_TIMEOUT }),
-    page.getByRole('button', { name: 'Export CSV' }).click(),
-  ])
-  const path = await download.path()
-  const text = readFileSync(path, 'utf8')
-  return {
-    filename: download.suggestedFilename(),
-    lines: text.split(/\r?\n/).filter(line => line !== ''),
-  }
-}
-
-test.describe.serial('Admin panel v3 journey', () => {
+test.describe.serial('Organization record pages journey', () => {
   test.describe.configure({ timeout: 240_000 })
 
   test.beforeAll(async ({ browser }, testInfo) => {
@@ -331,77 +300,37 @@ test.describe.serial('Admin panel v3 journey', () => {
       email: ADMIN_EMAIL,
       name: ADMIN_NAME,
     })
-    for (const list of ['users', 'teams', 'projects']) {
-      await prunePresets(adminPage, list)
-    }
+    await prunePresets(adminPage)
   })
 
   test.afterAll(async () => {
     for (const context of contexts) await context.close()
   })
 
-  test('users: advanced filter round-trips through the URL, sorts by a count, exports', async () => {
+  test('members: the list opens a member, and back keeps the view', async () => {
     const page = adminPage
-    await page.goto('/admin/users')
-    await search(page, 'Search users', TAG)
-    // Narrowed to this attempt; the default sort is newest first.
-    await expect(rows(page)).toHaveCount(3, { timeout: UI_TIMEOUT })
-
-    // Sort by a count column: a new column starts descending, a second click
-    // flips it. A has 4 prompts, B 1, C none — an unambiguous order.
-    await page.getByRole('button', { name: 'Prompts', exact: true }).click()
-    await expect(page).toHaveURL(/sort_by=prompt_count/)
-    // Descending is the default, so it is left out of the URL.
-    await expect(page).not.toHaveURL(/sort_order=/)
-    await expectRows(page, [userA.email, userB.email, userC.email])
-    await page.getByRole('button', { name: 'Prompts', exact: true }).click()
-    await expect(page).toHaveURL(/sort_order=asc/)
-    await expectRows(page, [userC.email, userB.email, userA.email])
-
-    // An advanced filter lands in the URL and narrows the rows.
-    await openAdvanced(page)
-    await setMin(page, 'Prompts', '2')
-    await expect(page).toHaveURL(/prompt_count_min=2/)
-    await expectRows(page, [userA.email])
-    await expect(page.getByTestId('advanced-filters-count')).toHaveText(
-      /^1\s*active$/
+    await page.goto('/organization/members')
+    await search(page, 'Search name or email…', TAG)
+    // Narrowed to this attempt. Matched by tag, not by `rows`: the page lists the
+    // pending invitations in a table too, and other specs create some.
+    await expect(page).toHaveURL(new RegExp(`search=${TAG}`))
+    await expect(page.getByRole('row').filter({ hasText: TAG })).toHaveCount(
+      3,
+      {
+        timeout: UI_TIMEOUT,
+      }
     )
-
-    // Reload: the URL alone restores the filter, the panel and the rows.
-    await page.reload()
-    await expect(page).toHaveURL(/prompt_count_min=2/)
-    await expectRows(page, [userA.email])
-    await expect(
-      page.getByLabel('Prompts minimum', { exact: true })
-    ).toHaveValue('2')
-
-    // Export the filtered set: one data row, the filter applied server-side.
-    const csv = await exportCsv(page)
-    expect(csv.filename).toMatch(/^admin-users-\d{8}\.csv$/)
-    expect(csv.lines[0]).toMatch(/^id,email,name,/)
-    expect(csv.lines).toHaveLength(2)
-    expect(csv.lines[1]).toContain(userA.email)
     await snapshot(page)
 
-    // Into the detail page and back: the list comes back filtered.
-    await rows(page).first().click()
-    await expect(page).toHaveURL(/\/admin\/users\/[^/?]+/)
-    await page.goBack()
-    await expect(page).toHaveURL(/prompt_count_min=2/)
-    await expectRows(page, [userA.email])
-
-    // And forward again to the detail page, then back once more.
-    await page.goForward()
-    await expect(page).toHaveURL(/\/admin\/users\/[^/?]+/)
-    await page.goBack()
-    await expect(page).toHaveURL(/prompt_count_min=2/)
-    await expectRows(page, [userA.email])
+    await page.getByRole('link', { name: userA.name, exact: true }).click()
+    await expect(page).toHaveURL(/\/organization\/members\/[^/?]+$/)
+    userAId = new URL(page.url()).pathname.split('/').pop() ?? ''
+    expect(userAId).toBeTruthy()
   })
 
-  test('users: detail tabs render for the seeded user', async () => {
+  test('members: detail tabs render for the seeded user, account included', async () => {
     const page = adminPage
-    await rows(page).first().click()
-    await expect(page).toHaveURL(/\/admin\/users\/[^/?]+/)
+    await page.goto(`/organization/members/${userAId}`)
     await expect(page.getByText(userA.email).first()).toBeVisible({
       timeout: UI_TIMEOUT,
     })
@@ -419,133 +348,51 @@ test.describe.serial('Admin panel v3 journey', () => {
     )
     await snapshot(page)
 
-    // The timeline lists A's creations as opaque rows (type, action, short id).
-    await page.getByRole('tab', { name: 'Activity' }).click()
-    await expect(page).toHaveURL(/tab=activity/)
-    await expect(
-      page.getByRole('tabpanel').locator('tbody tr').first()
-    ).toBeVisible({ timeout: UI_TIMEOUT })
-    await expect(page.getByText('Failed to load activity')).toHaveCount(0)
-    await snapshot(page)
-
     await page.getByRole('tab', { name: 'Teams' }).click()
     await expect(page).toHaveURL(/tab=teams/)
     await expect(
-      page.getByRole('heading', { name: 'Team memberships' })
-    ).toBeVisible()
-    await expect(page.getByRole('tabpanel')).toContainText(alphaTeamName, {
+      page.getByRole('tabpanel').getByRole('link', { name: alphaTeamName })
+    ).toHaveAttribute('href', `/organization/teams/${alphaTeamId}`, {
       timeout: UI_TIMEOUT,
     })
     await snapshot(page)
 
-    await page.getByRole('tab', { name: 'Notifications' }).click()
-    await expect(page).toHaveURL(/tab=notifications/)
+    // The signed-in user is an instance administrator too.
+    await page.getByRole('tab', { name: 'Account' }).click()
+    await expect(page).toHaveURL(/tab=account/)
+    const account = page.getByRole('region', { name: 'Account' })
+    await expect(account).toContainText('on the whole instance')
+    await expect(account.getByRole('button', { name: 'Suspend' })).toBeEnabled()
     await expect(page.getByText('Email categories')).toBeVisible({
       timeout: UI_TIMEOUT,
     })
     await snapshot(page)
   })
 
-  test('teams: filters, count sort, and a saved preset round trip', async () => {
+  test('teams: the list leads to the configuration', async () => {
     const page = adminPage
-    await page.goto('/admin/teams')
-    await search(page, 'Search teams', TAG)
-
-    // Shared teams only (the search also matches the users' personal teams by
-    // owner email).
-    await page.getByRole('combobox', { name: 'Team type' }).click()
-    await page.getByRole('option', { name: 'Shared only' }).click()
-    await expect(page).toHaveURL(/kind=shared/)
+    await page.goto('/organization/teams')
+    await search(page, 'Search teams…', TAG)
+    // Shared teams only: private workspaces are never listed.
     await expect(rows(page)).toHaveCount(2, { timeout: UI_TIMEOUT })
-
-    // Sort by project count. Every new team also gets a default "Project 1", so
-    // Alpha has 3 and Beta 2: Alpha first, then flipped.
-    await page.getByRole('button', { name: 'Projects', exact: true }).click()
-    await expect(page).toHaveURL(/sort_by=project_count/)
-    await expectRows(page, [alphaTeamName, betaTeamName])
-    await page.getByRole('button', { name: 'Projects', exact: true }).click()
-    await expect(page).toHaveURL(/sort_order=asc/)
-    await expectRows(page, [betaTeamName, alphaTeamName])
-
-    // Advanced: each filter must narrow the rows on its own. The count range
-    // drops Beta (2 projects)...
-    await openAdvanced(page)
-    await setMin(page, 'Projects', '3')
-    await expect(page).toHaveURL(/project_count_min=3/)
-    await expectRows(page, [alphaTeamName])
-    // ...and the tri-state drops Alpha when set to "No" (it has a model
-    // provider), then keeps it on "Yes".
-    const llm = page.getByRole('radiogroup', { name: 'LLM configured' })
-    await llm.getByRole('radio', { name: 'No' }).click()
-    await expect(page).toHaveURL(/llm_configured=false/)
-    await expect(page.getByText('No teams match your filters')).toBeVisible({
-      timeout: UI_TIMEOUT,
-    })
-    await expect(rows(page)).toHaveCount(0)
-    await llm.getByRole('radio', { name: 'Yes' }).click()
-    await expect(page).toHaveURL(/llm_configured=true/)
-    await expectRows(page, [alphaTeamName])
-
-    await page.reload()
-    await expect(page).toHaveURL(/project_count_min=3/)
-    await expect(page).toHaveURL(/llm_configured=true/)
-    await expectRows(page, [alphaTeamName])
-
-    const csv = await exportCsv(page)
-    expect(csv.filename).toMatch(/^admin-teams-\d{8}\.csv$/)
-    expect(csv.lines[0]).toMatch(/^id,name,slug,/)
-    expect(csv.lines).toHaveLength(2)
-    expect(csv.lines[1]).toContain(alphaTeamName)
     await snapshot(page)
 
-    // Save the view as a preset.
-    await page.getByRole('button', { name: /Presets/ }).click()
-    await page.getByRole('menuitem', { name: 'Save current filters…' }).click()
-    const saveDialog = page.getByRole('dialog', {
-      name: 'Save current filters',
+    await page
+      .getByRole('button', { name: `Actions for ${alphaTeamName}` })
+      .click()
+    await page.getByRole('menuitem', { name: 'View configuration' }).click()
+    await expect(page).toHaveURL(
+      new RegExp(`/organization/teams/${alphaTeamId}$`)
+    )
+    await expect(page.getByRole('tabpanel')).toContainText(userA.email, {
+      timeout: UI_TIMEOUT,
     })
-    await saveDialog.getByLabel('Preset name').fill(PRESET_NAME)
-    await saveDialog.getByRole('button', { name: 'Save preset' }).click()
-    await expect(saveDialog).toHaveCount(0, { timeout: UI_TIMEOUT })
-
-    // Clear, then apply the preset: the whole view comes back from it.
-    await page.getByRole('button', { name: 'Clear filters' }).first().click()
-    await expect(page).not.toHaveURL(/project_count_min/)
-    await expect(page).not.toHaveURL(/kind=shared/)
-    await page.getByRole('button', { name: /Presets/ }).click()
-    await page.getByRole('menuitem', { name: PRESET_NAME }).click()
-    await expect(page).toHaveURL(/kind=shared/)
-    await expect(page).toHaveURL(/project_count_min=3/)
-    await expect(page).toHaveURL(/llm_configured=true/)
-    await expect(page).toHaveURL(/sort_by=project_count/)
-    await expectRows(page, [alphaTeamName])
-
-    // Delete it (two-step) through the manage dialog.
-    await page.getByRole('button', { name: /Presets/ }).click()
-    await page.getByRole('menuitem', { name: 'Manage presets…' }).click()
-    const manage = page.getByRole('dialog', { name: 'Manage presets' })
-    const presetRow = manage
-      .getByRole('listitem')
-      .filter({ has: page.getByLabel(`Name for preset ${PRESET_NAME}`) })
-    await presetRow.getByRole('button', { name: 'Delete' }).click()
-    await presetRow.getByRole('button', { name: 'Confirm delete' }).click()
-    await expect(presetRow).toHaveCount(0, { timeout: UI_TIMEOUT })
-    await page.keyboard.press('Escape')
-    await expect
-      .poll(async () => {
-        const body = (await send(
-          page,
-          'GET',
-          '/api/v1/admin/saved-filters/teams'
-        )) as { presets: { name: string }[] }
-        return body.presets.some(p => p.name === PRESET_NAME)
-      })
-      .toBe(false)
+    await snapshot(page)
   })
 
   test('teams: every configuration tab renders, secrets as state only', async () => {
     const page = adminPage
-    await page.goto(`/admin/teams/${alphaTeamId}`)
+    await page.goto(`/organization/teams/${alphaTeamId}`)
     await expect(
       page.getByRole('heading', { name: alphaTeamName })
     ).toBeVisible({ timeout: UI_TIMEOUT })
@@ -625,10 +472,11 @@ test.describe.serial('Admin panel v3 journey', () => {
     await snapshot(page)
   })
 
-  test('projects: filters, export, and the project detail charts and config', async () => {
+  test('projects: sort, filter, and the project detail charts and config', async () => {
     const page = adminPage
-    await page.goto('/admin/projects')
-    await search(page, 'Search projects', TAG)
+    await page.goto('/organization/projects')
+    await search(page, 'Search name or slug…', TAG)
+    await expect(page).toHaveURL(new RegExp(`search=${TAG}`))
     await expect(rows(page)).toHaveCount(3, { timeout: UI_TIMEOUT })
 
     // Resources: alpha-one 6, beta-one 1, alpha-two 1 — alpha-one leads.
@@ -638,31 +486,26 @@ test.describe.serial('Admin panel v3 journey', () => {
       timeout: UI_TIMEOUT,
     })
 
-    await openAdvanced(page)
-    await page.getByLabel('Creator email').fill(userA.email)
-    await page.getByLabel('Creator email').press('Enter')
-    await expect(page).toHaveURL(/owner_email=/)
-    await expect(rows(page)).toHaveCount(2, { timeout: UI_TIMEOUT })
-    await setMin(page, 'Prompts', '2')
-    await expect(page).toHaveURL(/prompt_count_min=2/)
-    await expectRows(page, [alphaOneSlug])
+    // The team filter keeps Alpha's two.
+    await page.getByRole('combobox', { name: 'Filter by team' }).click()
+    await page.getByPlaceholder('Search teams…').fill(alphaTeamName)
+    await page.getByRole('option', { name: alphaTeamName }).click()
+    await expect(page).toHaveURL(new RegExp(`team_id=${alphaTeamId}`))
+    await expectRows(page, [alphaOneSlug, alphaTwoSlug])
 
+    // Reload: the URL alone restores the view.
     await page.reload()
-    await expect(page).toHaveURL(/owner_email=/)
-    await expect(page).toHaveURL(/prompt_count_min=2/)
-    await expectRows(page, [alphaOneSlug])
-
-    const csv = await exportCsv(page)
-    expect(csv.filename).toMatch(/^admin-projects-\d{8}\.csv$/)
-    expect(csv.lines[0]).toMatch(/^id,name,slug,team_id,/)
-    expect(csv.lines).toHaveLength(2)
-    expect(csv.lines[1]).toContain(alphaOneSlug)
-    expect(csv.lines[1]).not.toContain(alphaTwoSlug)
+    await expectRows(page, [alphaOneSlug, alphaTwoSlug])
     await snapshot(page)
 
     // Project detail — Overview: the breakdown and both time-series charts.
-    await rows(page).first().click()
-    await expect(page).toHaveURL(/\/admin\/projects\/[^/?]+/)
+    const projectName = `Admin V3 ${alphaOneSlug}`
+    await page.getByRole('link', { name: projectName }).click()
+    await expect(page).toHaveURL(/\/organization\/projects\/[^/?]+$/)
+    await page.goBack()
+    await expect(page).toHaveURL(new RegExp(`team_id=${alphaTeamId}`))
+    await expectRows(page, [alphaOneSlug, alphaTwoSlug])
+    await page.goForward()
     await expect(page.getByRole('heading', { name: 'Breakdown' })).toBeVisible({
       timeout: UI_TIMEOUT,
     })
@@ -705,14 +548,92 @@ test.describe.serial('Admin panel v3 journey', () => {
     ).toBeVisible({ timeout: UI_TIMEOUT })
     await expect(
       page.getByRole('link', { name: /Team configuration/ })
-    ).toHaveAttribute('href', `/admin/teams/${alphaTeamId}?tab=freshness`)
+    ).toHaveAttribute(
+      'href',
+      `/organization/teams/${alphaTeamId}?tab=freshness`
+    )
     await snapshot(page)
   })
 
-  test('no admin payload or page carried a secret or a resource title', async () => {
+  test('the old admin addresses lead to the organization pages (#1777)', async () => {
+    const page = adminPage
+    for (const [from, to] of [
+      [`/admin/users?search=${TAG}`, `/organization/members?search=${TAG}`],
+      ['/admin/teams', '/organization/teams'],
+      ['/admin/projects', '/organization/projects'],
+      [
+        `/admin/teams/${alphaTeamId}?tab=search`,
+        `/organization/teams/${alphaTeamId}?tab=search`,
+      ],
+      [`/admin/users/${userAId}`, `/organization/members/${userAId}`],
+    ]) {
+      await page.goto(from)
+      await expect(page).toHaveURL(url => `${url.pathname}${url.search}` === to)
+    }
+
+    await page.goto('/admin')
+    const nav = page.getByRole('navigation', { name: 'Admin sections' })
+    await expect(nav).toBeVisible({ timeout: UI_TIMEOUT })
+    for (const name of ['Users', 'Teams', 'Projects']) {
+      await expect(nav.getByRole('link', { name })).toHaveCount(0)
+    }
+  })
+
+  test('instance audit log: a saved preset round trip', async () => {
+    const page = adminPage
+    await page.goto('/admin/audit?outcome=success&resource_type=team')
+
+    await page.getByRole('button', { name: /Presets/ }).click()
+    await page.getByRole('menuitem', { name: 'Save current filters…' }).click()
+    const saveDialog = page.getByRole('dialog', {
+      name: 'Save current filters',
+    })
+    await saveDialog.getByLabel('Preset name').fill(PRESET_NAME)
+    await saveDialog.getByRole('button', { name: 'Save preset' }).click()
+    await expect(saveDialog).toHaveCount(0, { timeout: UI_TIMEOUT })
+
+    // Clear, then apply the preset: the whole view comes back from it.
+    await page.getByRole('button', { name: 'Clear filters' }).first().click()
+    await expect(page).not.toHaveURL(/outcome=/)
+    await page.getByRole('button', { name: /Presets/ }).click()
+    await page.getByRole('menuitem', { name: PRESET_NAME }).click()
+    await expect(page).toHaveURL(/outcome=success/)
+    await expect(page).toHaveURL(/resource_type=team/)
+
+    // Delete it (two-step) through the manage dialog.
+    await page.getByRole('button', { name: /Presets/ }).click()
+    await page.getByRole('menuitem', { name: 'Manage presets…' }).click()
+    const manage = page.getByRole('dialog', { name: 'Manage presets' })
+    const presetRow = manage
+      .getByRole('listitem')
+      .filter({ has: page.getByLabel(`Name for preset ${PRESET_NAME}`) })
+    await presetRow.getByRole('button', { name: 'Delete' }).click()
+    await presetRow.getByRole('button', { name: 'Confirm delete' }).click()
+    await expect(presetRow).toHaveCount(0, { timeout: UI_TIMEOUT })
+    await expect
+      .poll(async () => {
+        const body = (await send(
+          page,
+          'GET',
+          '/api/v1/admin/saved-filters/audit'
+        )) as { presets: { name: string }[] }
+        return body.presets.some(p => p.name === PRESET_NAME)
+      })
+      .toBe(false)
+  })
+
+  test('no payload or page carried a secret or a resource title', async () => {
     const observed = await recorder.settled()
 
-    const admin = observed.filter(o => o.url.includes('/api/v1/admin/'))
+    // What the record pages read: the organization's endpoints, and the admin
+    // ones behind the Account tab. Not the audit log: it names what was created
+    // and which setting changed (`api_key`) by design. The secret itself is
+    // looked for in every body below, the audit log's included.
+    const admin = observed.filter(
+      o =>
+        /\/api\/v1\/(admin|organizations)\//.test(o.url) &&
+        !o.url.includes('/audit-events')
+    )
     // Positive companions: a recorder that saw nothing must not pass.
     expect(
       admin.length,

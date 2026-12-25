@@ -1,12 +1,7 @@
-import { Route, Routes } from 'react-router'
+import { Fragment } from 'react'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 
 import { AdminDashboard } from '@/pages/admin/AdminDashboard'
-import { AdminProjectDetail } from '@/pages/admin/AdminProjectDetail'
-import { AdminProjects } from '@/pages/admin/AdminProjects'
-import { AdminTeamDetail } from '@/pages/admin/AdminTeamDetail'
-import { AdminTeams } from '@/pages/admin/AdminTeams'
-import { AdminUserDetail } from '@/pages/admin/AdminUserDetail'
-import { AdminUsers } from '@/pages/admin/AdminUsers'
 import { AdminAudit } from '@/pages/admin/audit/AdminAudit'
 import { AdminAISummarySettings } from '@/pages/admin/settings/ai-summary/AdminAISummarySettings'
 import { AdminAuditLogSettings } from '@/pages/admin/settings/audit-log/AdminAuditLogSettings'
@@ -15,30 +10,49 @@ import { AdminEmailSettings } from '@/pages/admin/settings/email/AdminEmailSetti
 import { AdminSearchSettings } from '@/pages/admin/settings/search/AdminSearchSettings'
 import { AdminSiteInfoSettings } from '@/pages/admin/settings/site-info/AdminSiteInfoSettings'
 
+/** The record pages that moved to the Organization area (#1777). */
+const RECORD_PAGES = [
+  ['users', '/organization/members'],
+  ['teams', '/organization/teams'],
+  ['projects', '/organization/projects'],
+] as const
+
+/**
+ * Sends an old record address to the organization's page. Of the query only
+ * `search` (lists) and `tab` (records) mean the same there.
+ */
+function MovedPage({ to }: Readonly<{ to: string }>) {
+  const { id } = useParams<{ id: string }>()
+  const { search } = useLocation()
+  const key = id ? 'tab' : 'search'
+  const value = new URLSearchParams(search).get(key)
+  return (
+    <Navigate
+      to={{
+        pathname: id ? `${to}/${encodeURIComponent(id)}` : to,
+        search: value ? new URLSearchParams({ [key]: value }).toString() : '',
+      }}
+      replace
+    />
+  )
+}
+
 /**
  * Routes for the instance-admin portal, relative to the `/admin/*` mount point
- * in `App.tsx`.
- *
- * Lifted verbatim from the nested block that used to live in `routes.tsx`, so
- * the migrated pages keep their exact paths — `/admin`, `/admin/users`,
- * `/admin/users/:id`, `/admin/teams`, `/admin/teams/:id`.
- *
- * `/admin/projects` and `/admin/projects/:id` were added in #461, completing the
- * four sections the sidebar advertises; `/admin/audit` (#1517) follows them.
- * `/admin/settings/email` (#1191) is the first entry of the sidebar's
- * "Settings" group; Search and AI Summary (#1202) and Authentication (#1239)
- * follow it; Site info (#1358) leads the group; Audit log (#1518) closes it.
+ * in `App.tsx`: the dashboard, the instance audit log (#1517) and the
+ * instance's settings, in the sidebar's order. Users, teams and projects are
+ * in the Organization area (#1777); their old addresses redirect there.
  */
 export function AdminRoutes() {
   return (
     <Routes>
       <Route index element={<AdminDashboard />} />
-      <Route path="users" element={<AdminUsers />} />
-      <Route path="users/:id" element={<AdminUserDetail />} />
-      <Route path="teams" element={<AdminTeams />} />
-      <Route path="teams/:id" element={<AdminTeamDetail />} />
-      <Route path="projects" element={<AdminProjects />} />
-      <Route path="projects/:id" element={<AdminProjectDetail />} />
+      {RECORD_PAGES.map(([from, to]) => (
+        <Fragment key={from}>
+          <Route path={from} element={<MovedPage to={to} />} />
+          <Route path={`${from}/:id`} element={<MovedPage to={to} />} />
+        </Fragment>
+      ))}
       <Route path="audit" element={<AdminAudit />} />
       <Route path="settings/site-info" element={<AdminSiteInfoSettings />} />
       <Route path="settings/email" element={<AdminEmailSettings />} />

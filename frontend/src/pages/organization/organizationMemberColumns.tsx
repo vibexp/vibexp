@@ -1,5 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table'
 import { ArchiveRestore, FolderInput, Trash2 } from 'lucide-react'
+import { Link } from 'react-router'
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -33,7 +34,11 @@ function roleVariant(role: OrganizationRole) {
   return 'outline'
 }
 
-function MemberIdentity({ member }: Readonly<{ member: OrganizationMember }>) {
+function MemberIdentity({
+  member,
+  linked,
+}: Readonly<{ member: OrganizationMember; linked: boolean }>) {
+  const name = member.name || member.email
   return (
     <div className="flex items-center gap-3">
       <Avatar className="size-8">
@@ -45,7 +50,16 @@ function MemberIdentity({ member }: Readonly<{ member: OrganizationMember }>) {
         </AvatarFallback>
       </Avatar>
       <div className="min-w-0">
-        <div className="truncate text-sm font-medium">{member.name}</div>
+        {linked ? (
+          <Link
+            to={`/organization/members/${member.user_id}`}
+            className="text-primary block truncate text-sm font-medium hover:underline"
+          >
+            {name}
+          </Link>
+        ) : (
+          <div className="truncate text-sm font-medium">{name}</div>
+        )}
         <div className="text-muted-foreground truncate text-xs">
           {member.email}
         </div>
@@ -168,14 +182,19 @@ function RemovedMemberActions({
   )
 }
 
-const memberColumn: ColumnDef<OrganizationMemberRow> = {
-  id: 'member',
-  header: 'Member',
-  cell: ({ row }) => <MemberIdentity member={row.original} />,
+/** `linked`: the name opens the member's page, for callers who may see it. */
+function memberColumn(linked: boolean): ColumnDef<OrganizationMemberRow> {
+  return {
+    id: 'member',
+    header: 'Member',
+    cell: ({ row }) => <MemberIdentity member={row.original} linked={linked} />,
+  }
 }
 
 export interface ActiveColumnsOptions {
   currentUserId: string | undefined
+  /** Whether the caller may open a member's page. */
+  linkMembers: boolean
   /** Set when the caller holds `org.member.role.update`. */
   onChangeRole?: (member: OrganizationMember, role: OrganizationRole) => void
   /** Set when the caller holds `org.member.remove`. */
@@ -185,11 +204,12 @@ export interface ActiveColumnsOptions {
 /** Columns of the active-member directory. */
 export function activeMemberColumns({
   currentUserId,
+  linkMembers,
   onChangeRole,
   onRemove,
 }: ActiveColumnsOptions): ColumnDef<OrganizationMemberRow>[] {
   const columns: ColumnDef<OrganizationMemberRow>[] = [
-    memberColumn,
+    memberColumn(linkMembers),
     {
       id: 'role',
       header: 'Role',
@@ -229,17 +249,20 @@ export function activeMemberColumns({
 }
 
 export interface RemovedColumnsOptions {
+  /** Only an instance admin has something to open: the account. */
+  linkMembers: boolean
   onRestore: (member: OrganizationMember) => void
   onTransfer: (member: OrganizationMember) => void
 }
 
 /** Columns of the removed-member list (members still inside the 30 days). */
 export function removedMemberColumns({
+  linkMembers,
   onRestore,
   onTransfer,
 }: RemovedColumnsOptions): ColumnDef<OrganizationMemberRow>[] {
   return [
-    memberColumn,
+    memberColumn(linkMembers),
     {
       id: 'role',
       header: 'Role',
