@@ -151,10 +151,11 @@ func (s *Server) getMemoryResource(
 		s.metrics.RecordMCPGetMemory(ctx)
 	}
 
-	s.recordMCPResourceAccess(ctx, teamID, userID, resourceTypeMemory, memory.ID)
 	memory.Related = s.relatedForResource(ctx, userID, teamID, models.RelationResourceTypeMemory, memory.ID)
 	memory.Similar = s.similarForResource(ctx, teamID, models.RelationResourceTypeMemory, memory.ID)
 	memory.Freshness = s.freshnessForResource(ctx, teamID, models.RelationResourceTypeMemory, memory.ID)
+	// Last: an access clears the stale state this answer still has to report (#1943).
+	s.recordMCPResourceAccess(ctx, teamID, userID, resourceTypeMemory, memory.ID)
 	return mcpJSONResult(memory)
 }
 
@@ -182,10 +183,11 @@ func (s *Server) getArtifactResource(
 		s.metrics.RecordMCPGetArtifact(ctx)
 	}
 
-	s.recordMCPResourceAccess(ctx, teamID, userID, resourceTypeArtifact, artifact.ID)
 	artifact.Related = s.relatedForResource(ctx, userID, teamID, models.RelationResourceTypeArtifact, artifact.ID)
 	artifact.Similar = s.similarForResource(ctx, teamID, models.RelationResourceTypeArtifact, artifact.ID)
 	artifact.Freshness = s.freshnessForResource(ctx, teamID, models.RelationResourceTypeArtifact, artifact.ID)
+	// Last: an access clears the stale state this answer still has to report (#1943).
+	s.recordMCPResourceAccess(ctx, teamID, userID, resourceTypeArtifact, artifact.ID)
 	return mcpJSONResult(mcpArtifactResource{Artifact: artifact})
 }
 
@@ -231,10 +233,11 @@ func (s *Server) getBlueprintResource(
 		return s.mcpReadError(resourceTypeBlueprint, "get", userID, teamID, err), nil, nil
 	}
 
-	s.recordMCPResourceAccess(ctx, teamID, userID, resourceTypeBlueprint, blueprint.ID)
 	blueprint.Related = s.relatedForResource(ctx, userID, teamID, models.RelationResourceTypeBlueprint, blueprint.ID)
 	blueprint.Similar = s.similarForResource(ctx, teamID, models.RelationResourceTypeBlueprint, blueprint.ID)
 	blueprint.Freshness = s.freshnessForResource(ctx, teamID, models.RelationResourceTypeBlueprint, blueprint.ID)
+	// Last: an access clears the stale state this answer still has to report (#1943).
+	s.recordMCPResourceAccess(ctx, teamID, userID, resourceTypeBlueprint, blueprint.ID)
 	return mcpJSONResult(mcpBlueprintResource{Blueprint: blueprint})
 }
 
