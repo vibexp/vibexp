@@ -28,13 +28,21 @@ import (
 func blueprintSlugConflictError(pqErr *pq.Error, slug string) error {
 	switch pqErr.Constraint {
 	case "blueprints_slug_team_id_key":
-		return fmt.Errorf("blueprint with slug '%s' already exists in this team", slug)
+		return slugTakenError(fmt.Sprintf("blueprint with slug '%s' already exists in this team", slug))
 	case "blueprints_project_id_slug_unique":
-		return fmt.Errorf("blueprint with slug '%s' already exists in this project", slug)
+		return slugTakenError(fmt.Sprintf("blueprint with slug '%s' already exists in this project", slug))
 	default:
-		return fmt.Errorf("blueprint with slug '%s' already exists", slug)
+		return slugTakenError(fmt.Sprintf("blueprint with slug '%s' already exists", slug))
 	}
 }
+
+// slugTakenError is repositories.ErrBlueprintSlugTaken with a message that names
+// the slug and the scope.
+type slugTakenError string
+
+func (e slugTakenError) Error() string { return string(e) }
+
+func (e slugTakenError) Is(target error) bool { return target == repositories.ErrBlueprintSlugTaken }
 
 // blueprintUniqueConflictError names the constraint that actually fired: the new
 // (project_id, path) uniqueness (#339) gets a path-specific message, everything

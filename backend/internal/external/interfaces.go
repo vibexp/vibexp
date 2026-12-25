@@ -136,6 +136,11 @@ type GitHubAppClient interface {
 	) ([]models.GitHubRepository, int, error)
 	GetInstallation(ctx context.Context, installationID int64) (*GitHubInstallationInfo, error)
 	GetRepository(ctx context.Context, installationID, repoID int64) (*models.GitHubRepository, error)
+	// GetRepositoryByName follows GitHub's redirect from the old name of a renamed
+	// or transferred repository, so the result may carry another name than asked.
+	GetRepositoryByName(
+		ctx context.Context, installationID int64, owner, repoName string,
+	) (*models.GitHubRepository, error)
 	GetFileContent(
 		ctx context.Context, installationID int64, owner, repoName, path string,
 	) (*GitHubFile, error)

@@ -68,6 +68,7 @@ var pathConstants = map[string]any{
 var fieldKinds = map[string]kind{
 	"team_id":                teamID,
 	"team_ids":               teamID,
+	"replace_blueprint_ids":  blueprintID,
 	"project_id":             projectID,
 	"destination_project_id": otherProjectID,
 	"feed_id":                feedID,

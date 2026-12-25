@@ -103,6 +103,13 @@ type BlueprintImportRequest struct {
 	RepositoryID int64 `json:"repository_id"`
 	// ProjectID is automatically discovered by matching the repository URL
 	// No need to provide it in the request
+
+	// ReplaceBlueprintIDs are blueprints imported from another repository that
+	// this import may overwrite (#1913).
+	ReplaceBlueprintIDs []string `json:"replace_blueprint_ids,omitempty"`
+
+	// WriteOrigin is how the import request arrived, set by the handler.
+	WriteOrigin *WriteOrigin `json:"-"`
 }
 
 // BlueprintImportReport represents the result of importing blueprints from a repository
@@ -120,7 +127,7 @@ type BlueprintImportReport struct {
 	SkippedItems    JSONArray[BlueprintImportSkipped] `json:"skipped_items"`
 	// Update-aware re-import outcomes (#341): TotalUpdated re-imports whose repo
 	// file changed while the blueprint was unedited in VibeXP; TotalConflicts
-	// VibeXP-edited blueprints left untouched; TotalUpToDate unchanged repo files.
+	// blueprints left untouched, edited in VibeXP or from another repository; TotalUpToDate unchanged repo files.
 	TotalUpdated   int                                `json:"total_updated"`
 	TotalConflicts int                                `json:"total_conflicts"`
 	TotalUpToDate  int                                `json:"total_up_to_date"`
@@ -164,13 +171,31 @@ type BlueprintImportUpdated struct {
 	Subtype     string `json:"subtype,omitempty"`
 }
 
-// BlueprintImportConflict represents a re-import skipped because the blueprint was
-// edited in VibeXP (its raw no longer matches the imported bytes); resolving the
-// conflict is out of scope (report-only, PRD 2).
+// Causes of a BlueprintImportConflict, pinned to the spec's enum.
+const (
+	// BlueprintImportConflictEdited: the blueprint was written or edited in VibeXP
+	// (its raw no longer matches the imported bytes). Report-only (PRD 2).
+	BlueprintImportConflictEdited = "edited"
+	// BlueprintImportConflictOtherRepository: the blueprint was imported from
+	// another repository. The caller may replace it (#1913).
+	BlueprintImportConflictOtherRepository = "other_repository"
+)
+
+// BlueprintImportConflict represents a blueprint an import left untouched.
 type BlueprintImportConflict struct {
 	FilePath    string `json:"file_path"`
 	BlueprintID string `json:"blueprint_id"`
+	Cause       string `json:"cause"`
 	Reason      string `json:"reason"`
+	// SourceRepository is the URL of the repository the blueprint came from, set
+	// only when Cause is BlueprintImportConflictOtherRepository.
+	SourceRepository string `json:"source_repository,omitempty"`
+}
+
+// AddConflict records a blueprint the import left untouched.
+func (r *BlueprintImportReport) AddConflict(conflict BlueprintImportConflict) {
+	r.TotalConflicts++
+	r.ConflictItems = append(r.ConflictItems, conflict)
 }
 
 // BlueprintImportUpToDate represents a re-import no-op: the repo file is unchanged

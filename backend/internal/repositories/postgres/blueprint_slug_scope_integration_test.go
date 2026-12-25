@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 )
 
 // TestIntegrationBlueprint_SlugConflict_NamesScope proves the #282 fix against
@@ -62,6 +63,7 @@ func TestIntegrationBlueprint_SlugConflict_NamesScope(t *testing.T) {
 	// team-wide key fires — the message must point at the team (#282).
 	err = repo.Create(ctx, newBlueprint(projectB, "dup"))
 	assert.EqualError(t, err, "blueprint with slug 'dup' already exists in this team")
+	assert.ErrorIs(t, err, repositories.ErrBlueprintSlugTaken)
 
 	// Same project, same slug: a genuine per-project collision. Both keys are
 	// violated, so Postgres may report either; assert only that the message names

@@ -494,7 +494,7 @@ func TestInheritingTeam_ImportsBlueprints(t *testing.T) {
 	svc := newInheritingGitHubService(installations, resolver)
 	svc.projectRepo, svc.blueprintRepo = projects, blueprints
 
-	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", 111)
+	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", models.BlueprintImportRequest{RepositoryID: 111})
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, report.TotalSuccessful)

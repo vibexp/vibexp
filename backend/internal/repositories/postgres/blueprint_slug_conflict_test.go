@@ -12,6 +12,7 @@ import (
 
 	"github.com/vibexp/vibexp/internal/database"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 )
 
 // TestBlueprintSlugConflictError_NamesTheScope pins the #282 fix: a slug
@@ -45,6 +46,7 @@ func TestBlueprintSlugConflictError_NamesTheScope(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			err := blueprintSlugConflictError(&pq.Error{Constraint: tc.constraint}, "dup")
+			require.ErrorIs(t, err, repositories.ErrBlueprintSlugTaken)
 			require.Error(t, err)
 			assert.EqualError(t, err, tc.want)
 		})

@@ -38,6 +38,10 @@ type SnapshotRequest struct {
 	// OldRawContent is the prior raw representation captured alongside OldContent,
 	// for resources that keep one (blueprints, epic #334). Empty otherwise.
 	OldRawContent string
+	// NewRawContent is the raw representation that replaces OldRawContent. Set it
+	// when a change of the raw representation alone, such as a blueprint's
+	// frontmatter, must be recorded too. Empty compares only the content.
+	NewRawContent string
 	// ChangeSummary is the optional human-readable description of this change.
 	ChangeSummary *string
 	// ActorType is ActorTypeHuman or ActorTypeSystem; empty defaults to human.
@@ -110,9 +114,11 @@ func (s *ContentVersionService) adapterFor(resourceType string) (ContentVersionA
 }
 
 // SnapshotIfChanged snapshots the prior content (req.OldContent) as a new version and prunes
-// to the adapter's retention cap. It no-ops when the content has not changed.
+// to the adapter's retention cap. It no-ops when neither the content nor, if given, the raw
+// content has changed.
 func (s *ContentVersionService) SnapshotIfChanged(ctx context.Context, req SnapshotRequest) error {
-	if req.OldContent == req.NewContent {
+	rawChanged := req.NewRawContent != "" && req.OldRawContent != req.NewRawContent
+	if req.OldContent == req.NewContent && !rawChanged {
 		return nil
 	}
 

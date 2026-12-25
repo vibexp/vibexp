@@ -349,6 +349,15 @@ api-v1-team_id-integrations-github-import-blueprints:
       (`.claude/`, `.cursor/`, `.codex/`, `.agents/`, `CLAUDE.md`, `CURSOR.md`, `AGENTS.md`)
       and imports each markdown file as a blueprint. A project must already exist for the
       repository — use the import-project endpoint first.
+
+      Importing again updates the blueprints that came from the same repository. A
+      blueprint of the project that came from another repository is left unchanged and
+      reported in `conflict_items`, unless `replace_blueprint_ids` names it.
+
+      A blueprint stores the address of its repository. A renamed or transferred
+      repository counts as the same one for as long as GitHub redirects its old name.
+      Once another repository takes that name, the blueprints that still carry the old
+      address count as coming from that other repository.
     operationId: importGitHubBlueprints
     security:
       - BearerAuth: []
@@ -371,6 +380,19 @@ api-v1-team_id-integrations-github-import-blueprints:
                 format: int64
                 description: GitHub repository ID to import blueprints from
                 example: 123456789
+              replace_blueprint_ids:
+                type: array
+                maxItems: 1000
+                items:
+                  type: string
+                  format: uuid
+                description: >-
+                  Blueprints imported from another repository that this import may
+                  overwrite. Take the IDs from the `conflict_items` with the cause
+                  `other_repository` of an earlier import. The replaced content is kept
+                  as a version of the blueprint. The companion files of a replaced skill are
+                  not versioned and are removed. IDs that are not such a conflict in this
+                  import are ignored.
             required:
               - repository_id
     responses:

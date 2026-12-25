@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -42,7 +43,7 @@ type blueprintScanPath struct {
 func (s *GitHubAppService) ImportBlueprintsFromRepository(
 	ctx context.Context,
 	userID, teamID string,
-	repoID int64,
+	req models.BlueprintImportRequest,
 ) (*models.BlueprintImportReport, error) {
 	// 1. Get installation for team
 	installation, err := s.getTeamInstallation(ctx, teamID)
@@ -51,7 +52,7 @@ func (s *GitHubAppService) ImportBlueprintsFromRepository(
 	}
 
 	// 2. Resolve the installation's App and fetch repository details through it
-	client, repo, err := s.resolveRepositoryForImport(ctx, installation, repoID)
+	client, repo, err := s.resolveRepositoryForImport(ctx, installation, req.RepositoryID)
 	if err != nil {
 		return nil, err
 	}
@@ -100,6 +101,8 @@ func (s *GitHubAppService) ImportBlueprintsFromRepository(
 		projectID:       project.ID,
 		report:          report,
 		sourceCommitSHA: sourceCommitSHA,
+		replaceIDs:      req.ReplaceBlueprintIDs,
+		writeOrigin:     req.WriteOrigin,
 	}
 	if err := s.runBlueprintScan(ctx, job); err != nil {
 		return report, err
@@ -204,6 +207,17 @@ type blueprintImportJob struct {
 	// sourceCommitSHA is the default-branch head commit SHA resolved once per
 	// run; #341 persists it as blueprint provenance (source_commit_sha).
 	sourceCommitSHA string
+	// replaceIDs are the blueprints of other repositories that the person who
+	// started the import chose to replace (#1913).
+	replaceIDs  []string
+	writeOrigin *models.WriteOrigin
+	// sameRepository remembers which source repositories turned out to be the
+	// imported one, so each is looked up at most once per run.
+	sameRepository map[repositoryName]bool
+}
+
+func (j *blueprintImportJob) replaces(blueprintID string) bool {
+	return slices.Contains(j.replaceIDs, blueprintID)
 }
 
 // scanBlueprintPath scans one repository path (file or directory) and imports every
@@ -295,6 +309,9 @@ type skillUnit struct {
 	skillDir   string
 	anchor     *external.GitHubFile
 	companions []*external.GitHubFile
+	// replaced is set when the skill took the place of another repository's, so
+	// the stored companions belong to a different skill.
+	replaced bool
 }
 
 // isSkillAnchor reports whether a repository path is the SKILL.md of an Agent
@@ -361,7 +378,8 @@ func (s *GitHubAppService) importSkillUnit(ctx context.Context, job *blueprintIm
 		return // skipped or failed — never touch companions
 	}
 	switch outcome {
-	case outcomeCreated, outcomeUpdated:
+	case outcomeCreated, outcomeUpdated, outcomeReplaced:
+		unit.replaced = outcome == outcomeReplaced
 		s.reconcileCompanions(ctx, job, blueprint.ID, unit)
 	default: // outcomeUpToDate, outcomeConflict — leave companions untouched
 	}
@@ -392,8 +410,9 @@ const (
 	outcomeFailed                        // create/update persistence failed
 	outcomeCreated                       // a brand-new blueprint was persisted
 	outcomeUpdated                       // an unedited blueprint was refreshed from a changed repo file
+	outcomeReplaced                      // another repository's blueprint was replaced on request
 	outcomeUpToDate                      // repo file unchanged since import (no-op)
-	outcomeConflict                      // blueprint edited in VibeXP (left untouched)
+	outcomeConflict                      // edited in VibeXP or from another repository (left untouched)
 )
 
 // importSingleFile imports a single repository file as a blueprint, or reconciles
@@ -410,7 +429,7 @@ func (s *GitHubAppService) importSingleFile(
 func (s *GitHubAppService) importSingleFileWithOutcome(
 	ctx context.Context, job *blueprintImportJob, file *external.GitHubFile,
 ) (*models.Blueprint, importOutcome) {
-	userID, teamID, projectID, repo, report := job.userID, job.teamID, job.projectID, job.repo, job.report
+	teamID, repo, report := job.teamID, job.repo, job.report
 	if s.shouldSkipImportFile(file, repo, teamID, report) {
 		return nil, outcomeSkipped
 	}
@@ -426,8 +445,7 @@ func (s *GitHubAppService) importSingleFileWithOutcome(
 
 	blueprint := s.buildImportedBlueprint(job, file, blueprintType, subtype)
 
-	// Match an existing blueprint by (project_id, path) first, then slug.
-	existing := s.findExistingForReimport(ctx, userID, teamID, projectID, file.Path, blueprint.Slug)
+	existing := s.findExistingForReimport(ctx, job, file.Path, blueprint.Slug)
 	if existing == nil {
 		if err := s.blueprintRepo.Create(ctx, blueprint); err != nil {
 			s.recordFailedImport(job.report, file.Path, blueprint.Slug, err)
@@ -436,22 +454,13 @@ func (s *GitHubAppService) importSingleFileWithOutcome(
 		s.recordImportedBlueprint(file, job.repo, job.teamID, blueprint, job.report)
 		return blueprint, outcomeCreated
 	}
-	return s.reconcileReimport(ctx, job, file, existing, blueprint)
-}
-
-// findExistingForReimport returns the blueprint an imported file maps to, matching
-// by canonical (project_id, path) first and slug second, or nil when neither
-// matches.
-func (s *GitHubAppService) findExistingForReimport(
-	ctx context.Context, userID, teamID, projectID, path, slug string,
-) *models.Blueprint {
-	if bp, err := s.blueprintRepo.GetByProjectIDAndPath(ctx, userID, teamID, projectID, path); err == nil && bp != nil {
-		return bp
+	if existing.keepPath {
+		blueprint.Path = existing.blueprint.Path
 	}
-	if bp, err := s.blueprintRepo.GetByProjectIDAndSlug(ctx, userID, teamID, projectID, slug); err == nil && bp != nil {
-		return bp
+	if existing.origin == originOtherRepository {
+		return s.reconcileOtherRepository(ctx, job, file, existing.blueprint, blueprint)
 	}
-	return nil
+	return s.reconcileReimport(ctx, job, file, existing.blueprint, blueprint)
 }
 
 // reconcileReimport applies the update-aware re-import outcome for an existing
@@ -472,13 +481,7 @@ func (s *GitHubAppService) reconcileReimport(
 		s.recordConflict(job.report, file.Path, existing)
 		return existing, outcomeConflict
 	default: // reimportUpdate
-		applyReimportUpdate(existing, imported)
-		if err := s.blueprintRepo.UpdateOnReimport(ctx, existing); err != nil {
-			s.recordFailedImport(job.report, file.Path, existing.Slug, err)
-			return nil, outcomeFailed
-		}
-		s.recordUpdated(file, job.teamID, existing, job.report)
-		return existing, outcomeUpdated
+		return s.refreshFromRepository(ctx, job, file, existing, imported)
 	}
 }
 
@@ -638,10 +641,16 @@ func (s *GitHubAppService) recordFailedImport(
 	report *models.BlueprintImportReport, filePath, slug string, err error,
 ) {
 	s.logger.With("error", err).With("file_path", filePath, "slug", slug).Error("Failed to import blueprint")
+	message := "failed to import blueprint"
+	if errors.Is(err, repositories.ErrBlueprintSlugTaken) {
+		message = fmt.Sprintf(
+			"The slug %q is already used by a blueprint in another project of this team; "+
+				"change that blueprint's slug and import again", slug)
+	}
 	report.TotalFailed++
 	report.FailedItems = append(report.FailedItems, models.BlueprintImportFailed{
 		FilePath: filePath,
-		Error:    "failed to import blueprint",
+		Error:    message,
 	})
 }
 
@@ -661,10 +670,10 @@ func (s *GitHubAppService) recordUpToDate(
 func (s *GitHubAppService) recordConflict(
 	report *models.BlueprintImportReport, filePath string, bp *models.Blueprint,
 ) {
-	report.TotalConflicts++
-	report.ConflictItems = append(report.ConflictItems, models.BlueprintImportConflict{
+	report.AddConflict(models.BlueprintImportConflict{
 		FilePath:    filePath,
 		BlueprintID: bp.ID,
+		Cause:       models.BlueprintImportConflictEdited,
 		Reason:      "Blueprint was edited in VibeXP; re-import skipped to avoid overwriting local changes",
 	})
 }
@@ -779,6 +788,10 @@ func (s *GitHubAppService) reconcileCompanions(
 	ctx context.Context, job *blueprintImportJob, blueprintID string, unit *skillUnit,
 ) {
 	existing := s.listCompanions(ctx, blueprintID)
+	if unit.replaced {
+		s.removeCompanions(ctx, job, blueprintID, existing, nil)
+		existing = nil
+	}
 	seen := make(map[string]struct{}, len(unit.companions))
 
 	for _, file := range unit.companions {
@@ -788,13 +801,21 @@ func (s *GitHubAppService) reconcileCompanions(
 	}
 
 	// Remove companions that are no longer part of the re-imported skill.
+	s.removeCompanions(ctx, job, blueprintID, existing, seen)
+}
+
+// removeCompanions deletes the stored companions whose path is not in keep.
+func (s *GitHubAppService) removeCompanions(
+	ctx context.Context, job *blueprintImportJob, blueprintID string,
+	existing map[string]models.Attachment, keep map[string]struct{},
+) {
 	relPaths := make([]string, 0, len(existing))
 	for relPath := range existing {
 		relPaths = append(relPaths, relPath)
 	}
 	sort.Strings(relPaths)
 	for _, relPath := range relPaths {
-		if _, kept := seen[relPath]; kept {
+		if _, kept := keep[relPath]; kept {
 			continue
 		}
 		att := existing[relPath]

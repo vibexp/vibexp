@@ -331,7 +331,7 @@ BlueprintImportReport:
       example: 1
     total_conflicts:
       type: integer
-      description: Number of blueprints left untouched because they were edited in VibeXP
+      description: Number of blueprints left untouched because they were edited in VibeXP or came from another repository
       example: 1
     total_up_to_date:
       type: integer
@@ -346,7 +346,7 @@ BlueprintImportReport:
       type: array
       items:
         $ref: "#/BlueprintImportConflict"
-      description: Details of blueprints left untouched due to a VibeXP edit
+      description: Details of blueprints left untouched because of a VibeXP edit or another source repository
     up_to_date_items:
       type: array
       items:
@@ -447,7 +447,7 @@ BlueprintImportUpdated:
 
 BlueprintImportConflict:
   type: object
-  description: A blueprint left untouched during re-import because it was edited in VibeXP
+  description: A blueprint an import left untouched
   properties:
     file_path:
       type: string
@@ -455,12 +455,27 @@ BlueprintImportConflict:
     blueprint_id:
       type: string
       example: "01234567-89ab-cdef-0123-456789abcdef"
+    cause:
+      type: string
+      description: >-
+        Why the blueprint was left untouched: `edited` when it was written or edited in
+        VibeXP, `other_repository` when it was imported from another repository and can be
+        replaced with `replace_blueprint_ids`
+      enum:
+        - edited
+        - other_repository
+      example: "edited"
     reason:
       type: string
       example: "Blueprint was edited in VibeXP; re-import skipped to avoid overwriting local changes"
+    source_repository:
+      type: string
+      description: URL of the repository the blueprint came from (present only when cause is `other_repository`)
+      example: "https://github.com/acme/api"
   required:
     - file_path
     - blueprint_id
+    - cause
     - reason
 
 BlueprintImportUpToDate:
