@@ -219,9 +219,6 @@ type StatusCatalogServiceInterface interface {
 	// in their declared order, then the organization's custom statuses, then the
 	// team's.
 	List(ctx context.Context, teamID, resourceType string) ([]CatalogStatus, error)
-	// IsAllowed reports whether status is in that catalog. An empty status is
-	// not: "not supplied" is the caller's to default.
-	IsAllowed(ctx context.Context, teamID, resourceType, status string) (bool, error)
 	// AllowedSlugs returns the catalog's slugs, in List order.
 	AllowedSlugs(ctx context.Context, teamID, resourceType string) ([]string, error)
 	// ConfirmCustom reports whether status can still be stored on a resource

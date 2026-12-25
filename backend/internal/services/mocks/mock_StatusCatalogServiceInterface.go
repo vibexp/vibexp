@@ -141,65 +141,6 @@ func (_c *MockStatusCatalogServiceInterface_ConfirmCustom_Call) RunAndReturn(run
 	return _c
 }
 
-// IsAllowed provides a mock function with given fields: ctx, teamID, resourceType, status
-func (_m *MockStatusCatalogServiceInterface) IsAllowed(ctx context.Context, teamID string, resourceType string, status string) (bool, error) {
-	ret := _m.Called(ctx, teamID, resourceType, status)
-
-	if len(ret) == 0 {
-		panic("no return value specified for IsAllowed")
-	}
-
-	var r0 bool
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) (bool, error)); ok {
-		return rf(ctx, teamID, resourceType, status)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) bool); ok {
-		r0 = rf(ctx, teamID, resourceType, status)
-	} else {
-		r0 = ret.Get(0).(bool)
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
-		r1 = rf(ctx, teamID, resourceType, status)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockStatusCatalogServiceInterface_IsAllowed_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'IsAllowed'
-type MockStatusCatalogServiceInterface_IsAllowed_Call struct {
-	*mock.Call
-}
-
-// IsAllowed is a helper method to define mock.On call
-//   - ctx context.Context
-//   - teamID string
-//   - resourceType string
-//   - status string
-func (_e *MockStatusCatalogServiceInterface_Expecter) IsAllowed(ctx interface{}, teamID interface{}, resourceType interface{}, status interface{}) *MockStatusCatalogServiceInterface_IsAllowed_Call {
-	return &MockStatusCatalogServiceInterface_IsAllowed_Call{Call: _e.mock.On("IsAllowed", ctx, teamID, resourceType, status)}
-}
-
-func (_c *MockStatusCatalogServiceInterface_IsAllowed_Call) Run(run func(ctx context.Context, teamID string, resourceType string, status string)) *MockStatusCatalogServiceInterface_IsAllowed_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
-	})
-	return _c
-}
-
-func (_c *MockStatusCatalogServiceInterface_IsAllowed_Call) Return(_a0 bool, _a1 error) *MockStatusCatalogServiceInterface_IsAllowed_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockStatusCatalogServiceInterface_IsAllowed_Call) RunAndReturn(run func(context.Context, string, string, string) (bool, error)) *MockStatusCatalogServiceInterface_IsAllowed_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // List provides a mock function with given fields: ctx, teamID, resourceType
 func (_m *MockStatusCatalogServiceInterface) List(ctx context.Context, teamID string, resourceType string) ([]services.CatalogStatus, error) {
 	ret := _m.Called(ctx, teamID, resourceType)
