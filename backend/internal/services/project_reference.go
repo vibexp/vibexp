@@ -21,10 +21,11 @@ var ErrProjectNotInTeam = errors.New("invalid or inaccessible project")
 var errNoProjectRepository = errors.New("project check: no project repository configured")
 
 // checkProjectInTeam returns ErrProjectNotInTeam unless projectID names a
-// project of teamID that the user can see. The foreign keys only prove that the
-// project exists, so every write that stores a project_id a caller supplied
-// goes through here. Being a member of the project's own team is not enough:
-// the project must belong to the team the record belongs to.
+// project of teamID that the user can see. The foreign keys refuse another
+// team's project as well (#1884), but not with an answer a caller can use, so
+// every write that stores a project_id a caller supplied goes through here.
+// Being a member of the project's own team is not enough: the project must
+// belong to the team the record belongs to.
 //
 // Any other lookup failure is returned as it is: a database outage is not the
 // caller's mistake.
