@@ -471,7 +471,12 @@ func TestFeedItemService_EnrichWithReplyCounts(t *testing.T) {
 			mockReplyRepo := repoMocks.NewMockFeedItemReplyRepository(t)
 			logger := newTestLogger()
 
-			svc := services.NewFeedItemService(mockFeedItemRepo, mockReplyRepo, nil, nil, permissiveAuthz(t), nil, logger)
+			svc := services.NewFeedItemService(services.FeedItemServiceDeps{
+				FeedItemRepo: mockFeedItemRepo,
+				ReplyRepo:    mockReplyRepo,
+				Authz:        permissiveAuthz(t),
+				Logger:       logger,
+			})
 			ctx := context.Background()
 
 			setupReplyCountMocks(ctx, tt, mockReplyRepo)
@@ -513,7 +518,12 @@ func TestFeedItemService_GetFeedItem_EnrichesReplyCount(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockFeedItemRepo := repoMocks.NewMockFeedItemRepository(t)
 			mockReplyRepo := repoMocks.NewMockFeedItemReplyRepository(t)
-			svc := services.NewFeedItemService(mockFeedItemRepo, mockReplyRepo, nil, nil, permissiveAuthz(t), nil, newTestLogger())
+			svc := services.NewFeedItemService(services.FeedItemServiceDeps{
+				FeedItemRepo: mockFeedItemRepo,
+				ReplyRepo:    mockReplyRepo,
+				Authz:        permissiveAuthz(t),
+				Logger:       newTestLogger(),
+			})
 			ctx := context.Background()
 
 			if tt.getErr != nil {

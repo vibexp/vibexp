@@ -48,6 +48,10 @@ func (s *Server) handleCreateMemoryError(w http.ResponseWriter, userID string, e
 		return
 	}
 
+	if writeProjectNotInTeam(w, err) {
+		return
+	}
+
 	s.logger.With(
 		"service", serverLogServiceName,
 		"handler", "handleCreateMemory",
@@ -88,10 +92,6 @@ func (s *Server) handleCreateMemory(w http.ResponseWriter, r *http.Request) {
 
 	if req.Text == "" {
 		writeErrorResponse(w, nil, "validation_error", "Text is required", http.StatusBadRequest)
-		return
-	}
-
-	if !s.validateProjectBelongsToTeam(r.Context(), w, userID, teamID, req.ProjectID) {
 		return
 	}
 
@@ -157,12 +157,6 @@ func (s *Server) handleUpdateMemory(w http.ResponseWriter, r *http.Request) {
 
 	if !s.validateUpdateMemoryRequest(w, &req) {
 		return
-	}
-
-	if req.ProjectID != nil {
-		if !s.validateProjectBelongsToTeam(r.Context(), w, userID, teamID, *req.ProjectID) {
-			return
-		}
 	}
 
 	before := s.memoryAuditBefore(userID, teamID, memoryID)
@@ -233,6 +227,10 @@ func (s *Server) handleUpdateMemoryError(w http.ResponseWriter, userID, memoryID
 	if errors.Is(err, services.ErrInvalidLabels) || errors.Is(err, services.ErrInvalidMemoryTitle) ||
 		errors.Is(err, services.ErrInvalidStatus) {
 		writeErrorResponse(w, nil, "validation_error", err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	if writeProjectNotInTeam(w, err) {
 		return
 	}
 
@@ -322,35 +320,6 @@ func (s *Server) handleDeleteMemory(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeNoContent(w)
-}
-
-// validateProjectBelongsToTeam checks that the given projectID is accessible by userID
-// and that its team_id matches the expected teamID. Returns false and writes an error
-// response if the check fails.
-func (s *Server) validateProjectBelongsToTeam(
-	ctx context.Context, w http.ResponseWriter, userID, teamID, projectID string,
-) bool {
-	project, err := s.container.ProjectRepository().GetByID(ctx, userID, projectID)
-	if err != nil {
-		if errors.Is(err, repositories.ErrProjectNotFoundForRepo) ||
-			strings.Contains(err.Error(), "not found") {
-			writeErrorResponse(w, nil, "not_found", "Project not found", http.StatusNotFound)
-			return false
-		}
-		s.logger.With(
-			"service", serverLogServiceName,
-			"user_id", userID,
-			"project_id", projectID,
-			"error", fmt.Sprintf("%+v", err),
-		).Error("Failed to validate project ownership")
-		writeErrorResponse(w, nil, "internal_error", "Failed to validate project", http.StatusInternalServerError)
-		return false
-	}
-	if project.TeamID != teamID {
-		writeErrorResponse(w, nil, "forbidden", "project does not belong to this team", http.StatusForbidden)
-		return false
-	}
-	return true
 }
 
 // handleListMemoryVersions returns the content-version history (newest-first) for a memory.

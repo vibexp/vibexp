@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -341,6 +342,7 @@ func (s *FeedService) DeleteFeed(ctx context.Context, userID, teamID, feedID str
 // FeedItemService implements FeedItemServiceInterface
 type FeedItemService struct {
 	feedItemRepo repositories.FeedItemRepository
+	feedRepo     repositories.FeedRepository
 	replyRepo    repositories.FeedItemReplyRepository
 	projectRepo  repositories.ProjectRepository
 	teamService  TeamServiceInterface
@@ -352,24 +354,30 @@ type FeedItemService struct {
 // Ensure FeedItemService implements FeedItemServiceInterface
 var _ FeedItemServiceInterface = (*FeedItemService)(nil)
 
+// FeedItemServiceDeps groups the dependencies injected into FeedItemService.
+// Wire fills it via wire.Struct (see the container ProviderSet).
+type FeedItemServiceDeps struct {
+	FeedItemRepo repositories.FeedItemRepository
+	FeedRepo     repositories.FeedRepository
+	ReplyRepo    repositories.FeedItemReplyRepository
+	ProjectRepo  repositories.ProjectRepository
+	TeamService  TeamServiceInterface
+	Authz        AuthorizationServiceInterface
+	EventManager events.EventPublisher
+	Logger       *slog.Logger
+}
+
 // NewFeedItemService creates a new FeedItemService
-func NewFeedItemService(
-	feedItemRepo repositories.FeedItemRepository,
-	replyRepo repositories.FeedItemReplyRepository,
-	projectRepo repositories.ProjectRepository,
-	teamService TeamServiceInterface,
-	authzService AuthorizationServiceInterface,
-	eventManager events.EventPublisher,
-	logger *slog.Logger,
-) *FeedItemService {
+func NewFeedItemService(deps FeedItemServiceDeps) *FeedItemService {
 	return &FeedItemService{
-		feedItemRepo: feedItemRepo,
-		replyRepo:    replyRepo,
-		projectRepo:  projectRepo,
-		teamService:  teamService,
-		authz:        authzService,
-		eventManager: eventManager,
-		logger:       logger,
+		feedItemRepo: deps.FeedItemRepo,
+		feedRepo:     deps.FeedRepo,
+		replyRepo:    deps.ReplyRepo,
+		projectRepo:  deps.ProjectRepo,
+		teamService:  deps.TeamService,
+		authz:        deps.Authz,
+		eventManager: deps.EventManager,
+		logger:       deps.Logger,
 	}
 }
 
@@ -419,32 +427,22 @@ func (s *FeedItemService) checkFeedItemTeamMembership(ctx context.Context, userI
 	return nil
 }
 
-// validateFeedItemProject verifies the project belongs to teamID (H2).
-func (s *FeedItemService) validateFeedItemProject(ctx context.Context, userID, teamID string, projectID *string) error {
-	if projectID == nil || s.projectRepo == nil {
+// checkFeedItemTarget verifies that the feed, and the project if there is one,
+// belong to teamID. A feed of another team is reported as not found, like one
+// that does not exist (#1881).
+func (s *FeedItemService) checkFeedItemTarget(
+	ctx context.Context, userID, teamID, feedID string, projectID *string,
+) error {
+	if s.feedRepo == nil {
+		return errors.New("feed check: no feed repository configured")
+	}
+	if _, err := s.feedRepo.GetByID(ctx, userID, teamID, feedID); err != nil {
+		return err
+	}
+	if projectID == nil {
 		return nil
 	}
-	project, err := s.projectRepo.GetByID(ctx, userID, *projectID)
-	if err != nil {
-		s.logger.With(
-			"user_id", userID,
-			"team_id", teamID,
-			"project_id", *projectID,
-			"error", fmt.Sprintf("%+v", err),
-		).
-			Error("Failed to validate project for CreateFeedItem")
-		return fmt.Errorf("project not found")
-	}
-	if project.TeamID != teamID {
-		s.logger.With(
-			"user_id", userID,
-			"team_id", teamID,
-			"project_id", *projectID,
-			"project_team_id", project.TeamID,
-		).Warn("User attempted to attach feed item to project in different team")
-		return fmt.Errorf("project does not belong to the specified team")
-	}
-	return nil
+	return checkProjectInTeam(ctx, s.projectRepo, s.logger, userID, teamID, *projectID)
 }
 
 // CreateFeedItem creates a new feed item with server-set posted_at and computed excerpt
@@ -464,7 +462,7 @@ func (s *FeedItemService) CreateFeedItem(
 	if err := s.checkFeedItemTeamMembership(ctx, userID, teamID); err != nil {
 		return nil, err
 	}
-	if err := s.validateFeedItemProject(ctx, userID, teamID, req.ProjectID); err != nil {
+	if err := s.checkFeedItemTarget(ctx, userID, teamID, feedID, req.ProjectID); err != nil {
 		return nil, err
 	}
 

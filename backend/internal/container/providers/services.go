@@ -1599,19 +1599,10 @@ func ProvideFeedService(
 	return services.NewFeedService(feedRepo, teamService, authzService, eventManager, logger)
 }
 
-// ProvideFeedItemService creates a new FeedItemService
-func ProvideFeedItemService(
-	feedItemRepo repositories.FeedItemRepository,
-	replyRepo repositories.FeedItemReplyRepository,
-	projectRepo repositories.ProjectRepository,
-	teamService services.TeamServiceInterface,
-	authzService services.AuthorizationServiceInterface,
-	eventManager events.EventPublisher,
-	logger *slog.Logger,
-) services.FeedItemServiceInterface {
-	return services.NewFeedItemService(
-		feedItemRepo, replyRepo, projectRepo, teamService, authzService, eventManager, logger,
-	)
+// ProvideFeedItemService creates a new FeedItemService. Wire fills the deps
+// struct via wire.Struct (see the container ProviderSet).
+func ProvideFeedItemService(deps services.FeedItemServiceDeps) services.FeedItemServiceInterface {
+	return services.NewFeedItemService(deps)
 }
 
 // ProvideFeedItemReplyService creates a new FeedItemReplyService

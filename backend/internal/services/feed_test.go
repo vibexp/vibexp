@@ -541,7 +541,15 @@ func TestFeedItemService_CreateFeedItem(t *testing.T) {
 			mockTeam := svcMocks.NewMockTeamServiceInterface(t)
 			mockEvent := &eventMocks.MockEventPublisher{}
 
-			svc := services.NewFeedItemService(mockItemRepo, nil, mockProjectRepo, mockTeam, permissiveAuthz(t), mockEvent, newTestLogger())
+			svc := services.NewFeedItemService(services.FeedItemServiceDeps{
+				FeedRepo:     feedsOfTeam("team-1"),
+				FeedItemRepo: mockItemRepo,
+				ProjectRepo:  mockProjectRepo,
+				TeamService:  mockTeam,
+				Authz:        permissiveAuthz(t),
+				EventManager: mockEvent,
+				Logger:       newTestLogger(),
+			})
 
 			setupCreateFeedItemMocks(tt, mockTeam, mockItemRepo, mockEvent)
 
@@ -570,7 +578,15 @@ func TestFeedItemService_CreateFeedItem_PublishesEventWithBody(t *testing.T) {
 	mockTeam := svcMocks.NewMockTeamServiceInterface(t)
 	mockEvent := &eventMocks.MockEventPublisher{}
 
-	svc := services.NewFeedItemService(mockItemRepo, nil, mockProjectRepo, mockTeam, permissiveAuthz(t), mockEvent, newTestLogger())
+	svc := services.NewFeedItemService(services.FeedItemServiceDeps{
+		FeedRepo:     feedsOfTeam("team-1"),
+		FeedItemRepo: mockItemRepo,
+		ProjectRepo:  mockProjectRepo,
+		TeamService:  mockTeam,
+		Authz:        permissiveAuthz(t),
+		EventManager: mockEvent,
+		Logger:       newTestLogger(),
+	})
 
 	mockTeam.On("IsUserMemberOfTeam", mock.Anything, "poster-1", "team-1").Return(true, nil)
 	mockItemRepo.On("Create", mock.Anything, mock.AnythingOfType("*models.FeedItem")).
@@ -645,14 +661,14 @@ func TestFeedItemService_CreateFeedItem_ProjectCrossTeamValidation(t *testing.T)
 			projectID:     strPtr("proj-2"),
 			projectResult: projectInOtherTeam,
 			wantErr:       true,
-			errContains:   "does not belong to the specified team",
+			errContains:   services.ErrProjectNotInTeam.Error(),
 		},
 		{
 			name:        "project not found — rejected",
 			projectID:   strPtr("proj-missing"),
-			projectErr:  errors.New("project not found"),
+			projectErr:  repositories.ErrProjectNotFoundForRepo,
 			wantErr:     true,
-			errContains: "project not found",
+			errContains: services.ErrProjectNotInTeam.Error(),
 		},
 	}
 
@@ -663,7 +679,15 @@ func TestFeedItemService_CreateFeedItem_ProjectCrossTeamValidation(t *testing.T)
 			mockTeam := svcMocks.NewMockTeamServiceInterface(t)
 			mockEvent := &eventMocks.MockEventPublisher{}
 
-			svc := services.NewFeedItemService(mockItemRepo, nil, mockProjectRepo, mockTeam, permissiveAuthz(t), mockEvent, newTestLogger())
+			svc := services.NewFeedItemService(services.FeedItemServiceDeps{
+				FeedRepo:     feedsOfTeam("team-1"),
+				FeedItemRepo: mockItemRepo,
+				ProjectRepo:  mockProjectRepo,
+				TeamService:  mockTeam,
+				Authz:        permissiveAuthz(t),
+				EventManager: mockEvent,
+				Logger:       newTestLogger(),
+			})
 
 			// Team membership always passes in these tests
 			mockTeam.On("IsUserMemberOfTeam", mock.Anything, "user-1", "team-1").
@@ -786,7 +810,14 @@ func TestFeedItemService_CreateFeedItem_ExcerptComputation(t *testing.T) {
 			mockProjectRepo := repoMocks.NewMockProjectRepository(t)
 			mockEvent := &eventMocks.MockEventPublisher{}
 			// Use nil teamService so membership check is skipped for these tests
-			svc := services.NewFeedItemService(mockRepo, nil, mockProjectRepo, nil, permissiveAuthz(t), mockEvent, newTestLogger())
+			svc := services.NewFeedItemService(services.FeedItemServiceDeps{
+				FeedRepo:     feedsOfTeam("t"),
+				FeedItemRepo: mockRepo,
+				ProjectRepo:  mockProjectRepo,
+				Authz:        permissiveAuthz(t),
+				EventManager: mockEvent,
+				Logger:       newTestLogger(),
+			})
 
 			mockRepo.On("Create", mock.Anything, mock.AnythingOfType("*models.FeedItem")).
 				Return(nil)
@@ -828,7 +859,12 @@ func TestFeedItemService_ArchiveFeedItem(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := repoMocks.NewMockFeedItemRepository(t)
 			mockProjectRepo := repoMocks.NewMockProjectRepository(t)
-			svc := services.NewFeedItemService(mockRepo, nil, mockProjectRepo, nil, permissiveAuthz(t), nil, newTestLogger())
+			svc := services.NewFeedItemService(services.FeedItemServiceDeps{
+				FeedItemRepo: mockRepo,
+				ProjectRepo:  mockProjectRepo,
+				Authz:        permissiveAuthz(t),
+				Logger:       newTestLogger(),
+			})
 
 			mockRepo.On("Archive", mock.Anything, "user-1", "team-1", "item-1").
 				Return(tt.repoErr)
@@ -857,7 +893,12 @@ func TestFeedItemService_UnarchiveFeedItem(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := repoMocks.NewMockFeedItemRepository(t)
 			mockProjectRepo := repoMocks.NewMockProjectRepository(t)
-			svc := services.NewFeedItemService(mockRepo, nil, mockProjectRepo, nil, permissiveAuthz(t), nil, newTestLogger())
+			svc := services.NewFeedItemService(services.FeedItemServiceDeps{
+				FeedItemRepo: mockRepo,
+				ProjectRepo:  mockProjectRepo,
+				Authz:        permissiveAuthz(t),
+				Logger:       newTestLogger(),
+			})
 
 			mockRepo.On("Unarchive", mock.Anything, "user-1", "team-1", "item-1").
 				Return(tt.repoErr)
@@ -886,7 +927,12 @@ func TestFeedItemService_DeleteFeedItem(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := repoMocks.NewMockFeedItemRepository(t)
 			mockProjectRepo := repoMocks.NewMockProjectRepository(t)
-			svc := services.NewFeedItemService(mockRepo, nil, mockProjectRepo, nil, permissiveAuthz(t), nil, newTestLogger())
+			svc := services.NewFeedItemService(services.FeedItemServiceDeps{
+				FeedItemRepo: mockRepo,
+				ProjectRepo:  mockProjectRepo,
+				Authz:        permissiveAuthz(t),
+				Logger:       newTestLogger(),
+			})
 
 			// Delete now fetches first to learn who posted the item: the author
 			// may delete their own, Owner/Admin may delete anyone's (moderation).
@@ -981,7 +1027,12 @@ func TestFeedItemService_ListFeedItems(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := repoMocks.NewMockFeedItemRepository(t)
 			mockProjectRepo := repoMocks.NewMockProjectRepository(t)
-			svc := services.NewFeedItemService(mockRepo, nil, mockProjectRepo, nil, permissiveAuthz(t), nil, newTestLogger())
+			svc := services.NewFeedItemService(services.FeedItemServiceDeps{
+				FeedItemRepo: mockRepo,
+				ProjectRepo:  mockProjectRepo,
+				Authz:        permissiveAuthz(t),
+				Logger:       newTestLogger(),
+			})
 
 			mockRepo.On("List", mock.Anything, "user-1", tt.expectedFilters).
 				Return(tt.repoItems, tt.repoTotal, tt.repoErr)
@@ -1054,10 +1105,12 @@ func TestFeedItemService_DeleteFeedItem_Moderation(t *testing.T) {
 				repo.On("Delete", mock.Anything, feedRBACCaller, feedRBACTeam, "item-1").Return(nil)
 			}
 
-			svc := services.NewFeedItemService(
-				repo, nil, repoMocks.NewMockProjectRepository(t), nil,
-				feedAuthzForRole(t, tc.role), nil, newTestLogger(),
-			)
+			svc := services.NewFeedItemService(services.FeedItemServiceDeps{
+				FeedItemRepo: repo,
+				ProjectRepo:  repoMocks.NewMockProjectRepository(t),
+				Authz:        feedAuthzForRole(t, tc.role),
+				Logger:       newTestLogger(),
+			})
 			err := svc.DeleteFeedItem(context.Background(), feedRBACCaller, feedRBACTeam, "item-1")
 
 			if tc.allowed {
@@ -1096,13 +1149,34 @@ func TestFeedService_DeleteFeed_Moderation(t *testing.T) {
 func TestFeedItemService_CreateFeedItem_NonMemberDenied(t *testing.T) {
 	repo := repoMocks.NewMockFeedItemRepository(t)
 
-	svc := services.NewFeedItemService(
-		repo, nil, repoMocks.NewMockProjectRepository(t), nil,
-		feedAuthzForRole(t, ""), nil, newTestLogger(),
-	)
+	svc := services.NewFeedItemService(services.FeedItemServiceDeps{
+		FeedRepo:     feedsOfTeam("team-1"),
+		FeedItemRepo: repo,
+		ProjectRepo:  repoMocks.NewMockProjectRepository(t),
+		Authz:        feedAuthzForRole(t, ""),
+		Logger:       newTestLogger(),
+	})
 	_, err := svc.CreateFeedItem(context.Background(), feedRBACCaller, feedRBACTeam, "feed-1",
 		&models.CreateFeedItemRequest{Title: "T", Content: "C", AIAssistantName: "Claude"})
 
 	require.ErrorIs(t, err, services.ErrPermissionDenied)
 	repo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+}
+
+// teamFeeds answers every feed lookup in teamID with a feed, and any other
+// team with "not found", as the repository does.
+type teamFeeds struct {
+	repositories.FeedRepository
+	teamID string
+}
+
+func feedsOfTeam(teamID string) repositories.FeedRepository {
+	return teamFeeds{teamID: teamID}
+}
+
+func (f teamFeeds) GetByID(_ context.Context, _, teamID, feedID string) (*models.Feed, error) {
+	if teamID != f.teamID {
+		return nil, repositories.ErrFeedNotFound
+	}
+	return &models.Feed{ID: feedID, TeamID: teamID}, nil
 }

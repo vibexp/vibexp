@@ -15,8 +15,6 @@ import (
 
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
-	"github.com/vibexp/vibexp/internal/repositories"
-	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 	"github.com/vibexp/vibexp/internal/services"
 	svcmocks "github.com/vibexp/vibexp/internal/services/mocks"
 )
@@ -42,14 +40,9 @@ const (
 
 type MockResourceRBACContainer struct {
 	BaseMockContainer
-	memoryService     services.MemoryServiceInterface
-	artifactService   services.ArtifactServiceInterface
-	blueprintService  services.BlueprintServiceInterface
-	projectRepository repositories.ProjectRepository
-}
-
-func (m *MockResourceRBACContainer) ProjectRepository() repositories.ProjectRepository {
-	return m.projectRepository
+	memoryService    services.MemoryServiceInterface
+	artifactService  services.ArtifactServiceInterface
+	blueprintService services.BlueprintServiceInterface
 }
 
 func (m *MockResourceRBACContainer) MemoryService() services.MemoryServiceInterface {
@@ -69,12 +62,6 @@ func (m *MockResourceRBACContainer) BlueprintService() services.BlueprintService
 // tenancy, while the role decision under test happens in the service.
 func createTestResourceRBACServer(t *testing.T, c *MockResourceRBACContainer) *Server {
 	t.Helper()
-
-	// The create paths validate the project before reaching the service.
-	projectRepo := repomocks.NewMockProjectRepository(t)
-	projectRepo.EXPECT().GetByID(mock.Anything, mock.Anything, mock.Anything).
-		Return(&models.Project{ID: resHProject, UserID: resHUser, TeamID: resHTeam}, nil).Maybe()
-	c.projectRepository = projectRepo
 
 	r := chi.NewRouter()
 	srv := &Server{

@@ -286,8 +286,6 @@ func TestListMemories_LabelsFilterReachesTheService(t *testing.T) {
 // errors.Is arm the service error falls through to the generic 500 branch.
 func TestCreateMemory_MapsInvalidLabelsTo400(t *testing.T) {
 	container := newMockMemoryContainer(t)
-	container.projectRepository.On("GetByID", mock.Anything, memoriesTestUserID, testHandlerProjectID).
-		Return(&models.Project{ID: testHandlerProjectID, UserID: memoriesTestUserID, TeamID: memoriesTestTeamID}, nil)
 	container.memoryService.On("CreateMemory", mock.Anything, memoriesTestUserID, memoriesTestTeamID, mock.Anything).
 		Return(nil, services.ErrInvalidLabels)
 

@@ -83,8 +83,8 @@ func TestPromptService_CreatePrompt_ProjectTeam(t *testing.T) {
 		// The path's team id is not normalised, so its spelling may differ
 		// from the stored one.
 		{"team id spelled in upper case", promptProjectTeamUUIDCaps, promptProjectInUUIDTeam, ""},
-		{"project of another team", promptRBACTeamID, promptProjectOtherTeam, "project does not belong to the specified team"},
-		{"project not found", promptRBACTeamID, promptProjectMissing, "project not found"},
+		{"project of another team", promptRBACTeamID, promptProjectOtherTeam, ErrProjectNotInTeam.Error()},
+		{"project not found", promptRBACTeamID, promptProjectMissing, ErrProjectNotInTeam.Error()},
 	}
 
 	for _, tc := range tests {
@@ -118,8 +118,8 @@ func TestPromptService_UpdatePrompt_ProjectTeam(t *testing.T) {
 		wantErr   string
 	}{
 		{"member moves a prompt into a teammate's project", promptProjectTeammate, ""},
-		{"project of another team", promptProjectOtherTeam, "project does not belong to the specified team"},
-		{"project not found", promptProjectMissing, "project not found"},
+		{"project of another team", promptProjectOtherTeam, ErrProjectNotInTeam.Error()},
+		{"project not found", promptProjectMissing, ErrProjectNotInTeam.Error()},
 	}
 
 	for _, tc := range tests {

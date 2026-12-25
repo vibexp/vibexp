@@ -342,6 +342,7 @@ func TestIntegrationMigrate_Guards(t *testing.T) {
 			teamID:          fx.teamID,
 			sourceID:        fx.srcID,
 			destinationID:   otherTeamProjectID,
+			wantErrIs:       ErrTeamMismatch,
 			wantErrContains: "cross-team migration not supported",
 		},
 		{

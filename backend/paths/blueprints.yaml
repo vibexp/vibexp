@@ -43,7 +43,7 @@ api-v1-team_id-blueprints:
             schema:
               $ref: '../openapi.yaml#/components/schemas/Blueprint'
       '400':
-        description: Invalid request data or validation error
+        description: Invalid request data or validation error, including a `project_id` that is not a project of this team
         content:
           application/problem+json:
             schema:
@@ -563,7 +563,7 @@ api-v1-team_id-blueprints-project_id-slug:
             schema:
               $ref: '../openapi.yaml#/components/schemas/Blueprint'
       '400':
-        description: Invalid request data or validation error
+        description: Invalid request data or validation error, including a `project_id` that is not a project of this team
         content:
           application/problem+json:
             schema:

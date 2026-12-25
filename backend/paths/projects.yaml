@@ -522,13 +522,13 @@ api-v1-team_id-projects-project_id-migration-inventory:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Forbidden (not a team member, or project does not belong to the specified team)
+        description: Forbidden (not a team member)
         content:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '404':
-        description: Project not found or not accessible
+        description: Project not found, not accessible, or not in this team
         content:
           application/problem+json:
             schema:
@@ -587,7 +587,7 @@ api-v1-team_id-projects-project_id-migration:
             schema:
               $ref: '../openapi.yaml#/components/schemas/MigrationResult'
       '400':
-        description: Invalid request body, invalid UUID, invalid conflict_policy, or cross-team migration attempted
+        description: Invalid request body, invalid UUID or invalid conflict_policy
         content:
           application/problem+json:
             schema:
@@ -599,13 +599,13 @@ api-v1-team_id-projects-project_id-migration:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Forbidden (not a team member, or project does not belong to the specified team)
+        description: Forbidden (not a team member)
         content:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '404':
-        description: Source or destination project not found or not accessible
+        description: Source or destination project not found, not accessible, or not in this team
         content:
           application/problem+json:
             schema:

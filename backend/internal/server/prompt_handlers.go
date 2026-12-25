@@ -137,11 +137,12 @@ func (s *Server) createPromptWithErrorHandling(
 			return nil, false
 		}
 
-		// Handle project validation errors
-		if strings.Contains(err.Error(), "project not found") ||
-			strings.Contains(err.Error(), "project does not belong to the specified team") ||
-			strings.Contains(err.Error(), "project_id is required") {
-			writeErrorResponse(w, nil, "validation_error", "Invalid or inaccessible project", http.StatusBadRequest)
+		if writeProjectNotInTeam(w, err) {
+			return nil, false
+		}
+
+		if strings.Contains(err.Error(), "project_id is required") {
+			writeErrorResponse(w, nil, "validation_error", projectNotInTeamDetail, http.StatusBadRequest)
 			return nil, false
 		}
 
@@ -323,10 +324,7 @@ func (s *Server) handleUpdatePromptError(err error, req *models.UpdatePromptRequ
 		return
 	}
 
-	// Handle project validation errors
-	if strings.Contains(err.Error(), "project not found") ||
-		strings.Contains(err.Error(), "project does not belong to the specified team") {
-		writeErrorResponse(w, nil, "validation_error", "Invalid or inaccessible project", http.StatusBadRequest)
+	if writeProjectNotInTeam(w, err) {
 		return
 	}
 

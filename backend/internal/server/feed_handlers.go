@@ -777,6 +777,10 @@ func (s *Server) handleFeedItemServiceError(w http.ResponseWriter, handler, user
 		return
 	}
 
+	if writeProjectNotInTeam(w, err) {
+		return
+	}
+
 	s.logger.With(
 		"service", serverLogServiceName,
 		"handler", handler,
@@ -790,10 +794,6 @@ func (s *Server) handleFeedItemServiceError(w http.ResponseWriter, handler, user
 	switch {
 	case strings.Contains(msg, feedErrNotTeamMember):
 		writeErrorResponse(w, nil, "forbidden", msg, http.StatusForbidden)
-	case strings.Contains(msg, "project not found"):
-		writeErrorResponse(w, nil, "bad_request", "Project not found or does not belong to user", http.StatusBadRequest)
-	case strings.Contains(msg, "project does not belong to the specified team"):
-		writeErrorResponse(w, nil, "forbidden", "Project does not belong to the specified team", http.StatusForbidden)
 	case strings.Contains(msg, errNotFoundFragment):
 		writeErrorResponse(w, nil, "not_found", "Feed or item not found", http.StatusNotFound)
 	default:

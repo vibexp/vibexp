@@ -168,19 +168,19 @@ func TestAgentHandlers_PermissionDeniedIsForbidden(t *testing.T) {
 }
 
 // TestPromptHandlers_CreateProjectErrorsAreBadRequest pins the create
-// handler's project arm: both project errors the service returns map to 400,
-// never 500 (#1540).
+// handler's project arm: a missing project_id and a project the team may not
+// use both map to 400, never 500 (#1540, #1881).
 func TestPromptHandlers_CreateProjectErrorsAreBadRequest(t *testing.T) {
 	base := "/api/v1/" + praTeamID + "/prompts"
 
-	for _, msg := range []string{
-		"project not found or does not belong to user",
-		"project does not belong to the specified team",
+	for _, projectErr := range []error{
+		errors.New("project_id is required"),
+		services.ErrProjectNotInTeam,
 	} {
-		t.Run(msg, func(t *testing.T) {
+		t.Run(projectErr.Error(), func(t *testing.T) {
 			prompt := svcmocks.NewMockPromptServiceInterface(t)
 			prompt.EXPECT().CreatePrompt(mock.Anything, praUserID, praTeamID, mock.Anything).
-				Return(nil, errors.New(msg)).Once()
+				Return(nil, projectErr).Once()
 
 			srv := createTestPromptAgentServer(t, prompt, svcmocks.NewMockAgentServiceInterface(t))
 			w := httptest.NewRecorder()

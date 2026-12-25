@@ -245,6 +245,8 @@ func TestBlueprintService_CreateBlueprint(t *testing.T) {
 			tt.setup(repo)
 
 			service := NewBlueprintService(BlueprintServiceDeps{
+				ProjectRepo: ProjectsOfTeam("team-123"),
+
 				Repo:              repo,
 				TeamService:       nil,
 				Authz:             allowAllAuthz{},
@@ -267,6 +269,8 @@ func TestBlueprintService_CreateBlueprint(t *testing.T) {
 func TestBlueprintService_CreateBlueprint_PathLifecycle(t *testing.T) {
 	newSvc := func(repo *MockBlueprintRepository) *BlueprintService {
 		return NewBlueprintService(BlueprintServiceDeps{
+			ProjectRepo: ProjectsOfTeam("team-123"),
+
 			Repo:   repo,
 			Authz:  allowAllAuthz{},
 			Logger: func() *slog.Logger { l, _ := logtest.New(); return l }(),
@@ -339,9 +343,10 @@ func TestBlueprintService_CreateBlueprint_PathLifecycle(t *testing.T) {
 func TestBlueprintService_UpdateBlueprint_PathLifecycle(t *testing.T) {
 	newSvc := func(repo *MockBlueprintRepository) *BlueprintService {
 		return NewBlueprintService(BlueprintServiceDeps{
-			Repo:   repo,
-			Authz:  allowAllAuthz{},
-			Logger: func() *slog.Logger { l, _ := logtest.New(); return l }(),
+			ProjectRepo: ProjectsOfTeam("team-123"),
+			Repo:        repo,
+			Authz:       allowAllAuthz{},
+			Logger:      func() *slog.Logger { l, _ := logtest.New(); return l }(),
 		})
 	}
 	existing := func() *models.Blueprint {
@@ -707,6 +712,7 @@ func TestBlueprintService_UpdateBlueprintByProjectIDAndSlugInTeam(t *testing.T) 
 			},
 			setup: func(repo *MockBlueprintRepository) {
 				existingBlueprint := &models.Blueprint{
+					TeamID:      "team-1",
 					ID:          "spec-library-123",
 					ProjectID:   "550e8400-e29b-41d4-a716-446655440000",
 					Slug:        "test-slug",
@@ -755,6 +761,7 @@ func TestBlueprintService_UpdateBlueprintByProjectIDAndSlugInTeam(t *testing.T) 
 			},
 			setup: func(repo *MockBlueprintRepository) {
 				existingBlueprint := &models.Blueprint{
+					TeamID:      "team-1",
 					ID:          "spec-library-123",
 					ProjectID:   "550e8400-e29b-41d4-a716-446655440000",
 					Slug:        "test-slug",
@@ -794,6 +801,7 @@ func TestBlueprintService_UpdateBlueprintByProjectIDAndSlugInTeam(t *testing.T) 
 			},
 			setup: func(repo *MockBlueprintRepository) {
 				existingBlueprint := &models.Blueprint{
+					TeamID:    "team-1",
 					ID:        "spec-library-123",
 					ProjectID: "550e8400-e29b-41d4-a716-446655440000",
 					Slug:      "test-slug",
@@ -844,6 +852,7 @@ func TestBlueprintService_UpdateBlueprintByProjectIDAndSlugInTeam(t *testing.T) 
 			},
 			setup: func(repo *MockBlueprintRepository) {
 				existingBlueprint := &models.Blueprint{
+					TeamID:    "team-1",
 					ID:        "spec-library-123",
 					ProjectID: "550e8400-e29b-41d4-a716-446655440000",
 					Slug:      "test-slug",
@@ -870,6 +879,8 @@ func TestBlueprintService_UpdateBlueprintByProjectIDAndSlugInTeam(t *testing.T) 
 			tt.setup(repo)
 
 			service := NewBlueprintService(BlueprintServiceDeps{
+				ProjectRepo: ProjectsOfTeam("team-1"),
+
 				Repo:              repo,
 				TeamService:       nil,
 				Authz:             allowAllAuthz{},
@@ -1202,6 +1213,8 @@ func TestBlueprintService_PublishesBlueprintEvents(t *testing.T) {
 			tt.setupMocks(mockRepo, mockEventManager)
 
 			service := NewBlueprintService(BlueprintServiceDeps{
+				ProjectRepo: ProjectsOfTeam("team-123"),
+
 				Repo:              mockRepo,
 				TeamService:       nil,
 				Authz:             allowAllAuthz{},
@@ -1231,6 +1244,7 @@ func TestBlueprintService_PublishesBlueprintEvents(t *testing.T) {
 func TestBlueprintService_UpdateBlueprint_PreservesTeamID(t *testing.T) {
 	mockRepo := &MockBlueprintRepository{}
 	service := NewBlueprintService(BlueprintServiceDeps{
+		ProjectRepo:       ProjectsOfTeam("team-123"),
 		Repo:              mockRepo,
 		TeamService:       nil,
 		Authz:             allowAllAuthz{},
@@ -1299,9 +1313,10 @@ func TestBlueprintService_UpdateBlueprint_MetadataNilVsEmpty(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := &MockBlueprintRepository{}
 			service := NewBlueprintService(BlueprintServiceDeps{
-				Repo:   mockRepo,
-				Authz:  allowAllAuthz{},
-				Logger: func() *slog.Logger { l, _ := logtest.New(); return l }(),
+				ProjectRepo: ProjectsOfTeam("team-123"),
+				Repo:        mockRepo,
+				Authz:       allowAllAuthz{},
+				Logger:      func() *slog.Logger { l, _ := logtest.New(); return l }(),
 			})
 
 			existingBlueprint := &models.Blueprint{
@@ -1592,6 +1607,8 @@ func TestBlueprintService_CreateBlueprintWithNewTypes(t *testing.T) {
 			tt.setup(repo)
 
 			service := NewBlueprintService(BlueprintServiceDeps{
+				ProjectRepo: ProjectsOfTeam("team-123"),
+
 				Repo:              repo,
 				TeamService:       nil,
 				Authz:             allowAllAuthz{},

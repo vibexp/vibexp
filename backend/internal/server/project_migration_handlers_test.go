@@ -303,7 +303,7 @@ func TestHandleMigrateProject_CrossTeam(t *testing.T) {
 
 	svc := new(mockProjectMigrationService)
 	svc.On("Migrate", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-		Return(nil, errors.New("cross-team migration not supported: source team a, destination team b"))
+		Return(nil, fmt.Errorf("Migrate: cross-team migration not supported: %w", projectmigration.ErrTeamMismatch))
 
 	srv := newMigrationServer(t, svc)
 	body := projectmigration.MigrationRequest{
@@ -314,7 +314,8 @@ func TestHandleMigrateProject_CrossTeam(t *testing.T) {
 	rr := httptest.NewRecorder()
 	srv.handleMigrateProject(rr, req)
 
-	assert.Equal(t, http.StatusBadRequest, rr.Code)
+	assert.Equal(t, http.StatusNotFound, rr.Code)
+	assert.Contains(t, rr.Body.String(), "Project not found")
 }
 
 func TestHandleMigrateProject_DestinationNotFound(t *testing.T) {
@@ -393,7 +394,8 @@ func TestHandleMigrateProject_TeamMismatch(t *testing.T) {
 	rr := httptest.NewRecorder()
 	srv.handleMigrateProject(rr, req)
 
-	assert.Equal(t, http.StatusForbidden, rr.Code)
+	assert.Equal(t, http.StatusNotFound, rr.Code)
+	assert.Contains(t, rr.Body.String(), "Project not found")
 	svc.AssertExpectations(t)
 }
 
@@ -409,7 +411,8 @@ func TestHandleGetMigrationInventory_TeamMismatch(t *testing.T) {
 	rr := httptest.NewRecorder()
 	srv.handleGetMigrationInventory(rr, req)
 
-	assert.Equal(t, http.StatusForbidden, rr.Code)
+	assert.Equal(t, http.StatusNotFound, rr.Code)
+	assert.Contains(t, rr.Body.String(), "Project not found")
 	svc.AssertExpectations(t)
 }
 
