@@ -26,13 +26,13 @@ const testCreationProjectID = "11111111-1111-1111-1111-111111111111"
 // (it is a plain TIMESTAMP, where the operator offsets the other way) and needs
 // its own $3::timestamp, since the shared $2 is timestamptz and would convert
 // the column. sqlmock collapses whitespace before matching, so no (?s).
-const projectResourceCreationBucketRE = `FROM prompts WHERE project_id = \$1 AND created_at >= \$2 ` +
+const projectResourceCreationBucketRE = `FROM prompts WHERE project_id = \$1 AND team_id = \$4 AND created_at >= \$2 ` +
 	`GROUP BY \(created_at AT TIME ZONE 'UTC'\)::date` +
-	`.*FROM artifacts WHERE project_id = \$1 AND created_at >= \$2 ` +
+	`.*FROM artifacts WHERE project_id = \$1 AND team_id = \$4 AND created_at >= \$2 ` +
 	`GROUP BY \(created_at AT TIME ZONE 'UTC'\)::date` +
-	`.*FROM blueprints WHERE project_id = \$1 AND created_at >= \$2 ` +
+	`.*FROM blueprints WHERE project_id = \$1 AND team_id = \$4 AND created_at >= \$2 ` +
 	`GROUP BY \(created_at AT TIME ZONE 'UTC'\)::date` +
-	`.*FROM memories WHERE project_id = \$1 AND created_at >= \$3::timestamp GROUP BY DATE\(created_at\)`
+	`.*FROM memories WHERE project_id = \$1 AND team_id = \$4 AND created_at >= \$3::timestamp GROUP BY DATE\(created_at\)`
 
 // TestProjectRepository_GetProjectResourceCreationMetrics_Success verifies the
 // method resolves+authorizes the project, then returns the sparse per-day
@@ -58,7 +58,7 @@ func TestProjectRepository_GetProjectResourceCreationMetrics_Success(t *testing.
 
 	// 2. Aggregate creation counts (projectID, since), grouped by date+type.
 	mock.ExpectQuery(projectResourceCreationBucketRE).
-		WithArgs(testCreationProjectID, since, since.UTC()).
+		WithArgs(testCreationProjectID, since, since.UTC(), "team-123").
 		WillReturnRows(sqlmock.NewRows([]string{"date", "resource_type", "count"}).
 			AddRow("2026-05-28", "artifacts", 1).
 			AddRow("2026-05-28", "prompts", 3).
@@ -95,7 +95,7 @@ func TestProjectRepository_GetProjectResourceCreationMetrics_Empty(t *testing.T)
 		WithArgs("my-project", "team-123", "user-1").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(testCreationProjectID))
 	mock.ExpectQuery(projectResourceCreationBucketRE).
-		WithArgs(testCreationProjectID, since, since.UTC()).
+		WithArgs(testCreationProjectID, since, since.UTC(), "team-123").
 		WillReturnRows(sqlmock.NewRows([]string{"date", "resource_type", "count"}))
 
 	got, err := repo.GetProjectResourceCreationMetrics(ctx, "team-123", "user-1", "my-project", since)
