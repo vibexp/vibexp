@@ -49,10 +49,10 @@ func writeCookieSessionRequired(w http.ResponseWriter, r *http.Request) {
 		"Sign in to the web app to do this; an API key or token cannot", http.StatusForbidden))
 }
 
-// refusesInvitationAnswer answers a caller whose credential is bound to an
+// refusesInvitationLink answers a caller whose credential is bound to an
 // organization and reports whether it did. Such a caller is in that organization
-// already, so an invitation they could accept or decline leads to another one.
-func refusesInvitationAnswer(w http.ResponseWriter, r *http.Request) bool {
+// already, so an invitation they could open or answer leads to another one.
+func refusesInvitationLink(w http.ResponseWriter, r *http.Request) bool {
 	if _, bound := contextkeys.GetCredentialOrganization(r.Context()); !bound {
 		return false
 	}

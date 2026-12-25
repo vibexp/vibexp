@@ -126,6 +126,9 @@ func (s *Server) handleGetPendingInvitations(w http.ResponseWriter, r *http.Requ
 // is not found, whatever the reason.
 // GET /api/v1/invitations/{token}
 func (s *Server) handleGetInvitationByToken(w http.ResponseWriter, r *http.Request) {
+	if refusesInvitationLink(w, r) {
+		return
+	}
 	log := s.invitationLog(r, "handleGetInvitationByToken")
 	token, err := invitationTokenParam(r)
 	if err != nil {
@@ -150,7 +153,7 @@ func (s *Server) handleGetInvitationByToken(w http.ResponseWriter, r *http.Reque
 // assigns.
 // POST /api/v1/invitations/{token}/accept
 func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) {
-	if refusesInvitationAnswer(w, r) {
+	if refusesInvitationLink(w, r) {
 		return
 	}
 	userID := r.Context().Value(contextKeyUserID).(string)
@@ -190,7 +193,7 @@ func (s *Server) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) 
 // handleRejectInvitation declines an invitation.
 // POST /api/v1/invitations/{token}/reject
 func (s *Server) handleRejectInvitation(w http.ResponseWriter, r *http.Request) {
-	if refusesInvitationAnswer(w, r) {
+	if refusesInvitationLink(w, r) {
 		return
 	}
 	userID := r.Context().Value(contextKeyUserID).(string)

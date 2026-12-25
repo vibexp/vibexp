@@ -192,10 +192,10 @@ func TestAPIKey_CompletingOnboardingLeavesOutTheDefaultTeamOfAnotherOrganization
 }
 
 // No invitation service is configured: getting past the refusal would panic.
-func TestAPIKey_CannotAnswerInvitations(t *testing.T) {
+func TestAPIKey_CannotOpenOrAnswerInvitations(t *testing.T) {
 	srv := newServerWithNullLogger(t)
 	for name, handle := range map[string]http.HandlerFunc{
-		"accept": srv.handleAcceptInvitation, "reject": srv.handleRejectInvitation,
+		"open": srv.handleGetInvitationByToken, "accept": srv.handleAcceptInvitation, "reject": srv.handleRejectInvitation,
 	} {
 		t.Run(name, func(t *testing.T) {
 			req := withChiURLParams(apiKeyRequest(http.MethodPost, ""), map[string]string{"token": "tok"})

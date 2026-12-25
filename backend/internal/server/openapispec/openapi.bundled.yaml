@@ -7522,9 +7522,12 @@ paths:
 
         A link that cannot be used is a `404`, whether the token is unknown or the
         invitation has expired or was accepted, rejected or revoked.
+
+        Needs a browser session, like answering the invitation. Without one,
+        `/api/v1/invitations/{token}/preview` shows what the link is for.
       operationId: getInvitationByToken
       security:
-        - BearerAuth: []
+        - CookieAuth: []
       parameters:
         - name: token
           in: path
@@ -7547,6 +7550,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Authentication required
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller used an API key or an OAuth token (`cookie_session_required`)
           content:
             application/problem+json:
               schema:

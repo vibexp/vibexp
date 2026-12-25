@@ -11105,11 +11105,11 @@
     "/api/v1/invitations/{token}": {
       "get": {
         "summary": "Get invitation details by token",
-        "description": "Returns the invitation behind an emailed link (organization, assigned\nteams, inviter, role, expiry), so that the user can review it before\naccepting or rejecting it.\n\nA link that cannot be used is a `404`, whether the token is unknown or the\ninvitation has expired or was accepted, rejected or revoked.\n",
+        "description": "Returns the invitation behind an emailed link (organization, assigned\nteams, inviter, role, expiry), so that the user can review it before\naccepting or rejecting it.\n\nA link that cannot be used is a `404`, whether the token is unknown or the\ninvitation has expired or was accepted, rejected or revoked.\n\nNeeds a browser session, like answering the invitation. Without one,\n`/api/v1/invitations/{token}/preview` shows what the link is for.\n",
         "operationId": "getInvitationByToken",
         "security": [
           {
-            "BearerAuth": []
+            "CookieAuth": []
           }
         ],
         "parameters": [
@@ -11146,6 +11146,16 @@
           },
           "401": {
             "description": "Authentication required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller used an API key or an OAuth token (`cookie_session_required`)",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -620,6 +620,11 @@ func (s *Server) backofficeAuthMiddleware(next http.Handler) http.Handler {
 // (Not Found), not 401/403, so the admin surface is not advertised to non-admins
 // (mirrors the dev-login non-advertisement pattern). It deliberately stays
 // OUTSIDE internal/authz, which is team-scoped by that package's contract.
+//
+// An API key or OAuth token of an instance admin is admitted whatever
+// organization it is bound to. The instance admin right belongs to the person and
+// covers the whole instance; the organization limits what the credential reaches
+// as a member.
 func (s *Server) instanceAdminMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.isInstanceAdminRequest(r) {
