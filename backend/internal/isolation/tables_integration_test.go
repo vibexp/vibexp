@@ -292,7 +292,7 @@ var exempt = map[string]string{
 	"/api/v1/auth/password/forgot":                 accountLink,
 	"/api/v1/auth/password/token/preview":          accountLink,
 	"/api/v1/account":                              ownAccount,
-	"/api/v1/account/password":                     "the user's own account, in the browser only; ends their keys everywhere on purpose",
+	"/api/v1/account/password":                     "the user's own account, in the browser only; can end their keys everywhere, when asked",
 	"/api/v1/account/identities/{id}":              ownAccount,
 	"/api/v1/account/disconnected-identities/{id}": ownAccount,
 	"/api/v1/preferences":                          ownAccount,
@@ -398,8 +398,8 @@ var showsNothing = func() map[string]string {
 		"getActivityEntityTypes": "a list fixed in the code",
 		"getPendingInvitations":  "the caller is a member already; checkInvitation covers it",
 		"getAgentStats":          "counts; its list of recent activities is always empty",
-		"getArtifactStats":       "counts by type and status, all of them system ones here",
-		"getBlueprintStats":      "counts by type and status, all of them system ones here",
+		"getArtifactStats":       "counts the caller's own records by type and status, all of them system ones here",
+		"getBlueprintStats":      "counts the caller's own records by type and status, all of them system ones here",
 		// The model is the same in A and B. Otherwise the vector search would keep
 		// them apart by the model, and a missing team filter would go unnoticed.
 		"getEmbeddingCoverage":         "counts, and the name of the model, which is the same in A and B",

@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// grants are the credentials for checkGrants. They have to exist before
+// grants are the credentials for check. They have to exist before
 // watchChanges: takeChanges puts everything later back.
 type grants struct {
 	// forA are the credentials of w.both for A, invited those of w.invited.
@@ -76,8 +76,10 @@ func (w *world) checkInvitation(t *testing.T, g grants) {
 		require.Equal(t, http.StatusOK, got.status, got.body)
 		assert.Empty(t, w.effectsOnB(changes))
 		assert.Falsef(t, isFromB(got.body), "%s lists the invitation: %s", cred.name, got.body)
-		got, _ = w.send(t, cred, http.MethodGet, answer)
+		got, changes = w.send(t, cred, http.MethodGet, answer)
 		assert.Equalf(t, http.StatusForbidden, got.status, "%s: %s", cred.name, got.body)
+		assert.Falsef(t, isFromB(withoutSent(got, []string{w.b.ids[invitedToken]})), "%s: %s", cred.name, got.body)
+		assert.Empty(t, w.effectsOnB(changes))
 		for _, action := range []string{"/accept", "/reject"} {
 			got, changes := w.send(t, cred, http.MethodPost, answer+action)
 			assert.Equalf(t, http.StatusForbidden, got.status, "%s, %s: %s", cred.name, action, got.body)
@@ -86,7 +88,7 @@ func (w *world) checkInvitation(t *testing.T, g grants) {
 	}
 	// Somebody else in A who has the link.
 	got, changes := w.send(t, w.anna.session("session"), http.MethodPost, answer+"/accept")
-	assert.GreaterOrEqual(t, got.status, http.StatusBadRequest, got.body)
+	assert.Equal(t, http.StatusForbidden, got.status, got.body)
 	assert.Empty(t, w.effectsOnB(changes))
 
 	session := w.invited.session("session")
@@ -113,10 +115,10 @@ func (w *world) checkRestrictedShare(t *testing.T, g grants) {
 		got := refused(cred)
 		assert.Equalf(t, http.StatusForbidden, got.status, "%s: %s", cred.name, got.body)
 	}
-	for _, cred := range []credential{w.anna.session("another person in A"), {name: "nobody"}} {
-		got := refused(cred)
-		assert.GreaterOrEqualf(t, got.status, http.StatusBadRequest, "%s: %s", cred.name, got.body)
-	}
+	got := refused(w.anna.session("another person in A"))
+	assert.Equal(t, http.StatusForbidden, got.status, got.body)
+	got = refused(credential{name: "nobody"})
+	assert.Equal(t, http.StatusUnauthorized, got.status, got.body)
 	w.settle(t) // the server counts a visit after it answers
 
 	for _, cred := range []credential{w.both.session("session"), g.forB} {
@@ -181,7 +183,7 @@ func (w *world) checkDefaultTeam(t *testing.T, g grants) {
 		got, changes := w.send(t, cred, http.MethodPost, target)
 		require.Equal(t, http.StatusOK, got.status, got.body)
 		// The user's own row names the team, whoever changes it.
-		changes = slices.DeleteFunc(changes, func(c change) bool { return c.table == "users" })
+		changes = slices.DeleteFunc(changes, func(c change) bool { return c.table == "users" && strings.Contains(c.after, w.both.id) })
 		assert.Empty(t, w.effectsOnB(changes))
 		assert.Falsef(t, isFromB(got.body), "%s: %s", cred.name, got.body)
 	}

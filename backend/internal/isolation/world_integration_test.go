@@ -106,7 +106,8 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-// start runs the server the way the serve command does. It has to listen: the
+// start runs the server the way the serve command does, but without the jobs that
+// it starts beside it. It has to listen: the
 // token verifiers fetch the signing keys from the issuer, and the MCP client
 // connects to it.
 func (w *world) start(t *testing.T, cfg *config.Config) {

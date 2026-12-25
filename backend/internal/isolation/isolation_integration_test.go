@@ -132,7 +132,10 @@ func TestOrganizationsAreIsolated(t *testing.T) {
 	about.ignoreDefault = true
 	t.Run("with B as the default organization", func(t *testing.T) {
 		// An instance admin sees B in the administration, and nowhere else.
-		t.Run("reach for B", func(t *testing.T) { reach(t, key, granted.root) })
+		t.Run("reach for B", func(t *testing.T) {
+			reach(t, key, granted.root, w.root.session("session of an instance admin"))
+		})
+		w.settle(t)
 		granted.check(t, w)
 		t.Run("about A", aboutAlone)
 		w.settle(t)

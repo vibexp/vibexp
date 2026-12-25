@@ -16,8 +16,10 @@
 // send anything of B to a provider or an agent. One thing is written on purpose:
 // a refusal, in the audit log of the organization it was aimed at.
 //
-// Where an address, a link or a signature lets the caller in, comparing with an
-// unknown identifier says nothing. checkGrants covers those operations one by one.
+// Where something other than a membership lets the caller in, comparing with an
+// unknown identifier says nothing: an address, a link, a signature or the right to
+// administer the instance. grants.check covers those operations one by one, and
+// the caller's default team and references between prompts.
 //
 // The operations come from the OpenAPI bundle and the tools from the running
 // server. A new one is covered without a change here, or the suite fails and
@@ -30,8 +32,8 @@
 //     organization on purpose. See exempt.
 //   - Routes outside the OpenAPI document: the OAuth server, its consent page and
 //     the frontend.
-//   - Jobs that run on a schedule, the content of emails, and what a further page
-//     of a list returns for the cursor of another one.
+//   - Jobs that run on a schedule, the queue of embeddings, the content of emails,
+//     and what a further page of a list returns for the cursor of another one.
 //   - Times and random values, which it ignores. One time depends on B on purpose:
 //     knowledge_loop in /auth/me holds two times of the person's own use, in
 //     whichever organization that was.

@@ -57,7 +57,7 @@ func (w *world) changesOfB(changes []change) []change {
 
 // takesNames are the tables of the records a caller can give a name of B, and of
 // what the server derives from them.
-var takesNames = []string{"teams", "prompts", "artifacts", "embedding_jobs", "prompt_versions", "artifact_versions"}
+var takesNames = []string{"teams", "prompts", "artifacts", "embedding_jobs"}
 
 // belongsToB reports whether the row itself is in B, whatever its metadata says.
 func belongsToB(row string) bool {
