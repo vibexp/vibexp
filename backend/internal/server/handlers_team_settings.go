@@ -288,7 +288,7 @@ func requireCompleteSettingsBodyFor(
 ) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodPut || !strings.HasSuffix(r.URL.Path, pathSuffix) || r.Body == nil {
+			if r.Method != http.MethodPut || !strings.HasSuffix(completeBodyPath(r), pathSuffix) || r.Body == nil {
 				next.ServeHTTP(w, r)
 				return
 			}
