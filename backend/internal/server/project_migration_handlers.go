@@ -18,23 +18,10 @@ import (
 //
 // GET /api/v1/{team_id}/projects/{project_id}/migration/inventory
 func (s *Server) handleGetMigrationInventory(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(contextKeyUserID).(string)
-	teamID := chi.URLParam(r, "team_id")
-	id, err := uuid.Parse(chi.URLParam(r, "project_id"))
-	if err != nil {
-		writeErrorResponse(w, r, "bad_request", "project_id must be a valid UUID", http.StatusBadRequest)
+	userID, teamID, projectID, ok := s.migrationSource(w, r, "handleGetMigrationInventory")
+	if !ok {
 		return
 	}
-	// Parse accepts forms that the database does not.
-	projectID := id.String()
-
-	s.logger.With(
-		"service", serverLogServiceName,
-		"handler", "handleGetMigrationInventory",
-		"user_id", userID,
-		"team_id", teamID,
-		"project_id", projectID,
-	).Info("Get migration inventory request received")
 
 	inventory, err := s.container.ProjectMigrationService().GetInventory(r.Context(), userID, teamID, projectID)
 	if err != nil {
@@ -49,23 +36,10 @@ func (s *Server) handleGetMigrationInventory(w http.ResponseWriter, r *http.Requ
 //
 // POST /api/v1/{team_id}/projects/{project_id}/migration
 func (s *Server) handleMigrateProject(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(contextKeyUserID).(string)
-	teamID := chi.URLParam(r, "team_id")
-	id, err := uuid.Parse(chi.URLParam(r, "project_id"))
-	if err != nil {
-		writeErrorResponse(w, r, "bad_request", "project_id must be a valid UUID", http.StatusBadRequest)
+	userID, teamID, projectID, ok := s.migrationSource(w, r, "handleMigrateProject")
+	if !ok {
 		return
 	}
-	// Parse accepts forms that the database does not.
-	projectID := id.String()
-
-	s.logger.With(
-		"service", serverLogServiceName,
-		"handler", "handleMigrateProject",
-		"user_id", userID,
-		"team_id", teamID,
-		"project_id", projectID,
-	).Info("Migrate project request received")
 
 	req, ok := decodeMigrationRequest(w, r)
 	if !ok {
@@ -104,6 +78,31 @@ func (s *Server) handleMigrateProject(w http.ResponseWriter, r *http.Request) {
 	}, r)
 
 	writeOK(w, result, s.logger)
+}
+
+// migrationSource returns the caller and the project that a migration request
+// names. It writes an error response and returns ok = false for an invalid ID.
+func (s *Server) migrationSource(
+	w http.ResponseWriter, r *http.Request, handler string,
+) (userID, teamID, projectID string, ok bool) {
+	userID = r.Context().Value(contextKeyUserID).(string)
+	teamID = chi.URLParam(r, "team_id")
+	id, err := uuid.Parse(chi.URLParam(r, "project_id"))
+	if err != nil {
+		writeErrorResponse(w, r, "bad_request", "project_id must be a valid UUID", http.StatusBadRequest)
+		return "", "", "", false
+	}
+	// Parse accepts forms that the database does not.
+	projectID = id.String()
+
+	s.logger.With(
+		"service", serverLogServiceName,
+		"handler", handler,
+		"user_id", userID,
+		"team_id", teamID,
+		"project_id", projectID,
+	).Info("Project migration request received")
+	return userID, teamID, projectID, true
 }
 
 // decodeMigrationRequest decodes, validates, and checks UUIDs in a migration request body.
