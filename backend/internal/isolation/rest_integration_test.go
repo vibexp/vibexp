@@ -1,0 +1,449 @@
+//go:build integration
+
+package isolation
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"mime/multipart"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/vibexp/vibexp/internal/server/openapispec"
+)
+
+type object = map[string]any
+
+// usedEntries are the entries of pathKinds, fieldKinds and notIdentifiers that
+// a request needed. Requests are built one after the other.
+var usedEntries = map[string]bool{}
+
+func fieldKind(name string) (kind, bool) {
+	k, ok := fieldKinds[name]
+	usedEntries[name] = usedEntries[name] || ok
+	return k, ok
+}
+
+// spec is the bundled OpenAPI document.
+type spec struct{ doc object }
+
+func loadSpec(t *testing.T) spec {
+	t.Helper()
+	var doc object
+	require.NoError(t, json.Unmarshal(openapispec.JSON, &doc))
+	return spec{doc: doc}
+}
+
+// resolve follows a $ref.
+func (s spec) resolve(node any) object {
+	o, _ := node.(object)
+	for {
+		ref, ok := o["$ref"].(string)
+		if !ok {
+			return o
+		}
+		var target any = s.doc
+		for part := range strings.SplitSeq(strings.TrimPrefix(ref, "#/"), "/") {
+			target = target.(object)[part]
+		}
+		o = target.(object)
+	}
+}
+
+// restOperation is what the document says about one operation.
+type restOperation struct {
+	id, method, path string
+	parameters       []object
+	bodyType         string
+	body             object
+}
+
+func (o restOperation) name() string { return o.method + " " + o.path }
+
+func (s spec) operations(t *testing.T) []restOperation {
+	t.Helper()
+	var operations []restOperation
+	paths := s.doc["paths"].(object)
+	for _, path := range slices.Sorted(maps.Keys(paths)) {
+		item := paths[path].(object)
+		for _, method := range []string{"get", "post", "put", "patch", "delete"} {
+			node, ok := item[method].(object)
+			if !ok {
+				continue
+			}
+			op := restOperation{id: node["operationId"].(string), method: strings.ToUpper(method), path: path}
+			for _, list := range []any{item["parameters"], node["parameters"]} {
+				parameters, _ := list.([]any)
+				for _, p := range parameters {
+					op.parameters = append(op.parameters, s.resolve(p))
+				}
+			}
+			if content, ok := s.resolve(node["requestBody"])["content"].(object); ok {
+				require.Lenf(t, content, 1, "%s takes several body types; teach the suite which to send", op.id)
+				for contentType, media := range content {
+					op.bodyType, op.body = contentType, s.resolve(media.(object)["schema"])
+				}
+			}
+			operations = append(operations, op)
+		}
+	}
+	return operations
+}
+
+// builder turns a restOperation into an operation: it finds the identifiers
+// and makes up a value for everything else that is required.
+type builder struct {
+	t    *testing.T
+	spec spec
+	op   restOperation
+	// values are the requestValues.
+	values map[string]object
+	// slots are the identifiers found so far.
+	slots []slot
+	// bare leaves out optional identifiers; filter is the one optional query
+	// parameter to send. They are for the calls about A alone.
+	bare   bool
+	filter string
+}
+
+// hole stands for the identifier of slot number hole in a request template.
+type hole int
+
+func (b *builder) hole(name string, k kind) hole {
+	b.slots = append(b.slots, slot{name: name, kind: k})
+	return hole(len(b.slots) - 1)
+}
+
+// buildREST returns the operation, and for one that reads the further ways to
+// ask for A alone: without the identifiers that are optional, in a team that has
+// no settings of its own, and with each filter.
+func buildREST(t *testing.T, w *world, s spec, op restOperation) (main operation, own []operation) {
+	t.Helper()
+	values := requestValues(w.externalURL)
+	build := func(name string, b *builder) operation {
+		b.t, b.spec, b.op, b.values = t, s, op, values
+		return b.build(w, name)
+	}
+	main = build("", &builder{})
+	if !main.readOnly {
+		return main, nil
+	}
+	bare := build(" without optional identifiers", &builder{bare: true})
+	if len(bare.slots) < len(main.slots) {
+		own = append(own, bare)
+	}
+	if len(bare.slots) == 1 && bare.scoped && bare.slots[0].kind == teamID {
+		inherits := build(" in a team without settings", &builder{bare: true})
+		inherits.slots = []slot{{name: bare.slots[0].name, kind: emptyTeamID}}
+		inherits.mayFail = true
+		own = append(own, inherits)
+	}
+	for _, p := range op.parameters {
+		name := p["name"].(string)
+		required, _ := p["required"].(bool)
+		if p["in"] != "query" || required || notFilters[name] != "" || (&builder{spec: s}).isIdentifier(name, s.resolve(p["schema"])) {
+			continue
+		}
+		own = append(own, build(" with "+name, &builder{bare: true, filter: name}))
+	}
+	return main, own
+}
+
+func (b *builder) build(w *world, name string) operation {
+	op := b.op
+	path := b.pathTemplate()
+	query := b.queryTemplate()
+	var body any
+	if op.body != nil {
+		body = b.sample("", op.body)
+	}
+	scoped := path[0] == hole(0) && (strings.Contains(op.path, "/{team_id}") ||
+		strings.HasPrefix(op.path, "/api/v1/teams/{id}") || b.slots[0].kind == organizationID)
+	return operation{
+		id: op.id, name: op.name() + name, slots: b.slots, scoped: scoped, readOnly: op.method == http.MethodGet || readsWithPost[op.id],
+		send: func(t *testing.T, cred credential, ids []string) response {
+			t.Helper()
+			req := request{method: op.method, target: fillPath(op.path, path, ids)}
+			if len(query) > 0 {
+				values := url.Values{}
+				for name, v := range query {
+					filled := fill(v, ids)
+					list, ok := filled.([]any)
+					if !ok {
+						list = []any{filled}
+					}
+					for _, value := range list {
+						values.Add(name, fmt.Sprint(value))
+					}
+				}
+				req.target += "?" + values.Encode()
+			}
+			if body != nil {
+				req.body, req.contentType = encodeBody(t, op.bodyType, fill(body, ids))
+			}
+			return w.do(t, cred, req)
+		},
+	}
+}
+
+// pathTemplate returns the value of each path parameter in order.
+func (b *builder) pathTemplate() []any {
+	var values []any
+	segments := strings.Split(b.op.path, "/")
+	for i, segment := range segments {
+		if !strings.HasPrefix(segment, "{") {
+			continue
+		}
+		upTo := strings.Join(segments[:i+1], "/")
+		if value, ok := pathConstants[segment]; ok {
+			values = append(values, value)
+			continue
+		}
+		k, ok := fieldKind(b.op.id + "." + strings.Trim(segment, "{}"))
+		if !ok {
+			k = pathKind(b.op.path, upTo)
+		}
+		require.NotEmptyf(b.t, k, "%s: say in pathKinds what %s refers to, and seed it", b.op.name(), segment)
+		values = append(values, b.hole(segment, k))
+	}
+	return append(values, nil) // never empty, so callers can look at the first
+}
+
+func (b *builder) queryTemplate() object {
+	values := object{}
+	for _, p := range b.op.parameters {
+		name, in := p["name"].(string), p["in"].(string)
+		if in == "path" {
+			continue
+		}
+		schema := b.spec.resolve(p["schema"])
+		required, _ := p["required"].(bool)
+		require.Falsef(b.t, in != "query" && required, "%s: the suite does not send %s parameters", b.op.name(), in)
+		if in == "header" || in == "cookie" {
+			require.NotEmptyf(b.t, notFilters[name], "%s: the suite does not send the %s %q", b.op.name(), in, name)
+		}
+		if in == "query" && (required || name == b.filter || (!b.bare && b.isIdentifier(name, schema))) {
+			values[name] = b.sample(name, schema)
+		}
+	}
+	return values
+}
+
+// isIdentifier reports whether a query parameter or property names a record.
+func (b *builder) isIdentifier(name string, schema object) bool {
+	last := name[strings.LastIndexByte(name, '.')+1:]
+	if notIdentifiers[last] != "" {
+		usedEntries[last] = true
+		return false
+	}
+	items := b.spec.resolve(schema["items"])
+	return schema["format"] == "uuid" || items["format"] == "uuid" ||
+		strings.HasSuffix(last, "_id") || strings.HasSuffix(last, "_ids") ||
+		strings.HasSuffix(last, "_slug") || strings.HasSuffix(last, "_slugs")
+}
+
+// sample makes up a value for the property name of a request. It leaves out
+// optional properties unless they are identifiers or the operation needs them.
+func (b *builder) sample(name string, schema object) any {
+	schema = b.spec.resolve(schema)
+	if value, ok := b.override(name); ok {
+		return value
+	}
+	if value, ok := filterValues[name]; ok && name == b.filter && schema["enum"] == nil {
+		if _, structured := value.(object); structured && schema["type"] == "string" {
+			encoded, err := json.Marshal(value)
+			require.NoError(b.t, err)
+			return string(encoded)
+		}
+		return value
+	}
+	if value, ok := defaultValues[name]; ok && schema["enum"] == nil {
+		return value
+	}
+	if b.isIdentifier(name, schema) {
+		last := name[strings.LastIndexByte(name, '.')+1:]
+		k, ok := fieldKind(b.op.id + "." + last)
+		if !ok {
+			k, ok = fieldKind(last)
+		}
+		require.Truef(b.t, ok, "%s: say in fieldKinds what %q refers to, or in notIdentifiers that it names no record",
+			b.op.name(), name)
+		if schema["type"] == "array" {
+			return []any{b.hole(name, k)}
+		}
+		return b.hole(name, k)
+	}
+	if enum, ok := schema["enum"].([]any); ok {
+		return enum[0]
+	}
+	for _, combined := range []string{"allOf", "oneOf", "anyOf"} {
+		if parts, ok := schema[combined].([]any); ok {
+			return b.sample(name, b.spec.resolve(parts[0]))
+		}
+	}
+	return b.sampleOfType(name, schema)
+}
+
+func (b *builder) sampleOfType(name string, schema object) any {
+	schemaType := schema["type"]
+	if types, ok := schemaType.([]any); ok {
+		schemaType = types[0]
+		if schemaType == "null" {
+			schemaType = types[len(types)-1]
+		}
+	}
+	switch schemaType {
+	case "object":
+		return b.sampleObject(name, schema)
+	case "array":
+		return []any{b.sample(name+"[]", b.spec.resolve(schema["items"]))}
+	case "boolean":
+		return true
+	case "integer", "number":
+		if minimum, ok := schema["minimum"]; ok && minimum != 0.0 {
+			return minimum
+		}
+		return 1
+	case "string":
+		switch schema["format"] {
+		case "email":
+			return "isolation@example.com"
+		case "uri":
+			return "https://example.com/isolation"
+		case "date-time":
+			return "2100-01-01T00:00:00Z"
+		case "date":
+			return "2100-01-01"
+		}
+		return "isolation"
+	}
+	require.Failf(b.t, "unknown schema", "%s: the suite cannot make up a value for %q: %v", b.op.name(), name, schema)
+	return nil
+}
+
+func (b *builder) sampleObject(name string, schema object) any {
+	value := object{}
+	properties, _ := schema["properties"].(object)
+	required, _ := schema["required"].([]any)
+	for _, property := range slices.Sorted(maps.Keys(properties)) {
+		full := strings.TrimPrefix(name+"."+property, ".")
+		propertySchema := b.spec.resolve(properties[property])
+		_, overridden := b.override(full)
+		if overridden || slices.Contains(required, any(property)) || (!b.bare && b.isIdentifier(full, propertySchema)) {
+			value[property] = b.sample(full, propertySchema)
+		}
+	}
+	return value
+}
+
+// override returns the value the operation's entry in requestValues has for a
+// property. A kind in it becomes an identifier.
+func (b *builder) override(name string) (any, bool) {
+	value, ok := b.values[b.op.id][name]
+	if !ok || name == "" {
+		return nil, false
+	}
+	return b.holes(name, value), true
+}
+
+func (b *builder) holes(name string, value any) any {
+	switch v := value.(type) {
+	case kind:
+		return b.hole(name, v)
+	case []any:
+		out := make([]any, len(v))
+		for i := range v {
+			out[i] = b.holes(name, v[i])
+		}
+		return out
+	case object:
+		out := object{}
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			out[key] = b.holes(name+"."+key, v[key])
+		}
+		return out
+	}
+	return value
+}
+
+// fill replaces the holes of a template by identifiers.
+func fill(template any, ids []string) any {
+	switch v := template.(type) {
+	case hole:
+		if n := json.Number(ids[v]); len(ids[v]) == 6 {
+			if _, err := n.Int64(); err == nil {
+				return n
+			}
+		}
+		return ids[v]
+	case []any:
+		out := make([]any, len(v))
+		for i := range v {
+			out[i] = fill(v[i], ids)
+		}
+		return out
+	case object:
+		out := object{}
+		for key := range v {
+			out[key] = fill(v[key], ids)
+		}
+		return out
+	}
+	return template
+}
+
+func fillPath(path string, values []any, ids []string) string {
+	segments := strings.Split(path, "/")
+	n := 0
+	for i, segment := range segments {
+		if strings.HasPrefix(segment, "{") {
+			segments[i] = url.PathEscape(fmt.Sprint(fill(values[n], ids)))
+			n++
+		}
+	}
+	return strings.Join(segments, "/")
+}
+
+func encodeBody(t *testing.T, contentType string, body any) (encoded []byte, header string) {
+	t.Helper()
+	if contentType != "multipart/form-data" {
+		encoded, err := json.Marshal(body)
+		require.NoError(t, err)
+		return encoded, contentType
+	}
+	var buf bytes.Buffer
+	form := multipart.NewWriter(&buf)
+	for name, value := range body.(object) {
+		if name == "file" {
+			part, err := form.CreateFormFile(name, "isolation.txt")
+			require.NoError(t, err)
+			_, err = part.Write([]byte("isolation"))
+			require.NoError(t, err)
+			continue
+		}
+		require.NoError(t, form.WriteField(name, fmt.Sprint(value)))
+	}
+	require.NoError(t, form.Close())
+	return buf.Bytes(), form.FormDataContentType()
+}
+
+// pathKind returns what the path parameter at the end of upTo refers to: the
+// entry of pathKinds with the longest match.
+func pathKind(path, upTo string) kind {
+	longest := ""
+	for entry := range pathKinds {
+		suffix, rest, _ := strings.Cut(entry, " ")
+		if strings.HasSuffix(upTo, suffix) && strings.HasPrefix(path[len(upTo):], rest) && len(entry) > len(longest) {
+			longest = entry
+		}
+	}
+	usedEntries[longest] = true
+	return pathKinds[longest]
+}
