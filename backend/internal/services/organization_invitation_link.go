@@ -210,17 +210,17 @@ func (s *OrganizationInvitationService) Accept(
 	}
 	return &OrganizationInvitationJoin{
 		OrganizationID: organization.ID, OrganizationName: organization.Name, Teams: acceptance.Teams,
-		LandingTeam: landingTeam(ctx, s.deps.Teams, s.deps.Logger, acceptance, user),
+		LandingTeam: s.landingTeam(ctx, acceptance, user),
 	}, nil
 }
 
 // landingTeam is the first joined team, else the private workspace the
-// acceptance gave back, else the user's default team. user was read before
+// acceptance gave back, else the user's default team, else their private
+// workspace, which a new account may not have yet (#1925). user was read before
 // accepting, so a default team set by the acceptance is in acceptance.Workspace,
 // not in user. The person has joined by now, so a failed lookup is only logged.
-func landingTeam(
-	ctx context.Context, teams repositories.TeamRepository, logger *slog.Logger,
-	acceptance *models.OrganizationInvitationAcceptance, user *models.User,
+func (s *OrganizationInvitationService) landingTeam(
+	ctx context.Context, acceptance *models.OrganizationInvitationAcceptance, user *models.User,
 ) models.OrganizationInvitationTeam {
 	if len(acceptance.Teams) > 0 {
 		return acceptance.Teams[0]
@@ -228,12 +228,16 @@ func landingTeam(
 	if acceptance.Workspace != nil {
 		return *acceptance.Workspace
 	}
+	var team *models.Team
+	var err error
 	if user.DefaultTeamID == nil {
-		return models.OrganizationInvitationTeam{}
+		team, err = s.deps.Workspaces.CreateDefaultTeam(ctx, user.ID)
+	} else {
+		team, err = s.deps.Teams.GetByID(ctx, *user.DefaultTeamID)
 	}
-	team, err := teams.GetByID(ctx, *user.DefaultTeamID)
 	if err != nil {
-		logger.Error("Joined an organization, but the default team could not be read", "user_id", user.ID, "error", err)
+		s.deps.Logger.Error("Joined an organization, but the default team could not be read",
+			"user_id", user.ID, "error", err)
 		return models.OrganizationInvitationTeam{}
 	}
 	return models.OrganizationInvitationTeam{ID: team.ID, Name: team.Name}

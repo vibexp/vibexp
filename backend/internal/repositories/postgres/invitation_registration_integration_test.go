@@ -93,10 +93,12 @@ func newInvitationRegistrationStack(t *testing.T, allowlist services.AccessAllow
 	})
 	stack := &invitationRegistrationStack{t: t, events: &countingEvents{}, passwords: passwords}
 	stack.teamID, stack.ownerID = gateTeam(t)
+	teams, organizations := NewTeamRepository(integrationDB), NewOrganizationRepository(integrationDB)
 	stack.svc = services.NewInvitationRegistrationService(services.InvitationRegistrationDeps{
-		Teams:                   NewTeamRepository(integrationDB),
+		Teams:                   teams,
+		Workspaces:              services.NewTeamService(organizations, teams, nil, users, nil, logger),
 		OrganizationInvitations: NewOrganizationInvitationRepository(integrationDB),
-		Organizations:           NewOrganizationRepository(integrationDB),
+		Organizations:           organizations,
 		Users:                   users, Passwords: passwords, Policy: invitedOnlyPasswordPolicy{}, Allowlist: allowlist,
 		IsRootAdmin: func(email string) bool { return email == invitationRootAdmin },
 		Events:      stack.events, Logger: logger,
@@ -251,8 +253,10 @@ func TestIntegrationInvitationRegistration_SimultaneousRegistrationsCreateOneAcc
 		}
 		assert.Equal(t, 1, won, "round %d", round)
 		assert.Equal(t, 1, stack.count("SELECT count(*) FROM users WHERE email = $1", email))
-		assert.Equal(t, 1, stack.count(
-			"SELECT count(*) FROM team_members m JOIN users u ON u.id = m.user_id WHERE u.email = $1", email))
+		assert.Equal(t, 1, stack.count("SELECT count(*) FROM team_members m JOIN users u ON u.id = m.user_id "+
+			"WHERE u.email = $1 AND m.team_id = $2", email, stack.teamID), "in the invited team once")
+		assert.Equal(t, 1, stack.count("SELECT count(*) FROM teams t JOIN users u ON u.id = t.owner_id "+
+			"WHERE u.email = $1 AND t.is_personal", email), "one private workspace")
 		assert.Equal(t, models.InvitationStatusAccepted, stack.invitationStatus(token))
 	}
 }
@@ -429,4 +433,29 @@ func TestIntegrationInvitationRegistration_UnprovenAddressSeesNoInvitations(t *t
 	listed, err = links.ListForInvitee(ctx, registered.User)
 	require.NoError(t, err)
 	assert.Len(t, listed, 1, "the address's proven owner sees it")
+}
+
+// A person has one private workspace per organization: a second Create says so,
+// and GetPersonal returns the first.
+func TestIntegrationTeamRepository_OnePrivateWorkspace(t *testing.T) {
+	ctx := context.Background()
+	stack := newInvitationRegistrationStack(t, openAllowlist{})
+	registered, err := stack.svc.Register(ctx, stack.invite("grace@integration.test"), invitedPassphrase, "")
+	require.NoError(t, err)
+	teams, userID := NewTeamRepository(integrationDB), registered.User.ID
+	invited, err := teams.GetByID(ctx, stack.teamID)
+	require.NoError(t, err)
+
+	workspace, err := teams.GetPersonal(ctx, invited.OrganizationID, userID)
+	require.NoError(t, err)
+	assert.Equal(t, *registered.User.DefaultTeamID, workspace.ID)
+	assert.True(t, workspace.IsPersonal)
+
+	err = teams.Create(ctx, &models.Team{
+		OrganizationID: invited.OrganizationID, OwnerID: userID, Name: "Second", Slug: "second", IsPersonal: true,
+	})
+	require.ErrorIs(t, err, repositories.ErrPersonalTeamExists)
+
+	_, err = teams.GetPersonal(ctx, invited.OrganizationID, uuid.NewString())
+	require.ErrorIs(t, err, repositories.ErrTeamNotFound)
 }

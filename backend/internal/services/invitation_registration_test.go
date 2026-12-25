@@ -73,6 +73,23 @@ func (e *invRegEvents) Publish(_ context.Context, event events.Event) error {
 	return nil
 }
 
+// invRegWorkspaces creates the private workspace of every account, or fails.
+type invRegWorkspaces struct {
+	err error
+	// before runs first, for a client that goes away at that moment.
+	before func()
+}
+
+func (w *invRegWorkspaces) CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error) {
+	if w.before != nil {
+		w.before()
+	}
+	if err := errors.Join(w.err, ctx.Err()); err != nil {
+		return nil, err
+	}
+	return &models.Team{ID: "workspace", OwnerID: userID, IsPersonal: true}, nil
+}
+
 type invRegFixture struct {
 	svc *InvitationRegistrationService
 	// orgInvites finds orgInvite, or nothing while that is nil; lookupErr fails
@@ -85,6 +102,7 @@ type invRegFixture struct {
 	users      *repo_mocks.MockUserRepository
 	hasher     *invRegHasher
 	events     *invRegEvents
+	workspaces *invRegWorkspaces
 	allowlist  *invRegAllowlist
 	now        time.Time
 }
@@ -99,6 +117,7 @@ func newInvRegFixture(t *testing.T, policy AuthPolicyResolver) *invRegFixture {
 		users:      repo_mocks.NewMockUserRepository(t),
 		hasher:     &invRegHasher{},
 		events:     &invRegEvents{},
+		workspaces: &invRegWorkspaces{},
 		allowlist:  &invRegAllowlist{denied: map[string]bool{}},
 		now:        time.Date(2026, 10, 14, 10, 0, 0, 0, time.UTC),
 	}
@@ -116,7 +135,7 @@ func newInvRegFixture(t *testing.T, policy AuthPolicyResolver) *invRegFixture {
 	organizations.EXPECT().GetByID(mock.Anything, "org").Return(&models.Organization{ID: "org", Name: "Acme Inc"}, nil).Maybe()
 	f.svc = NewInvitationRegistrationService(InvitationRegistrationDeps{
 		OrganizationInvitations: f.orgInvites, Organizations: organizations, Audit: f.audit,
-		Teams: f.teams, Users: f.users, Passwords: f.hasher,
+		Teams: f.teams, Users: f.users, Passwords: f.hasher, Workspaces: f.workspaces,
 		Policy: policy, Allowlist: f.allowlist, Events: f.events, Logger: logger,
 		IsRootAdmin: func(email string) bool { return email == invRegRootEmail },
 	})
@@ -262,7 +281,7 @@ func TestInvitationRegistration_Register(t *testing.T) {
 		assert.Nil(t, result.User.EmailVerifiedAt, "holding the link does not prove the mailbox")
 		assert.Equal(t, invRegTeamID, result.TeamID)
 		assert.True(t, result.InvitationAccepted)
-		require.Len(t, f.events.published, 1, "user.created provisions the workspace")
+		require.Len(t, f.events.published, 1, "user.created adds the default project")
 		assert.Equal(t, 1, f.hasher.hashed)
 		// The account and its password are one write: never Create plus a
 		// separate password store.
@@ -328,14 +347,57 @@ func TestInvitationRegistration_Register(t *testing.T) {
 	})
 
 	t.Run("a failed provisioning removes the account again", func(t *testing.T) {
-		f := arrange(t, nil)
-		f.events.err = errors.New("bus down")
-		f.users.On("DeleteByID", mock.Anything, "user-new").Return(nil).Once()
+		for name, fail := range map[string]func(*invRegFixture){
+			"workspace": func(f *invRegFixture) { f.workspaces.err = errors.New("db down") },
+			"event":     func(f *invRegFixture) { f.events.err = errors.New("bus down") },
+		} {
+			f := arrange(t, nil)
+			fail(f)
+			f.users.On("DeleteByID", mock.Anything, "user-new").Return(nil).Once()
+
+			_, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
+
+			require.Error(t, err, name)
+			assert.Empty(t, f.events.published, name)
+			f.orgInvites.AssertNotCalled(t, "Accept", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		}
+	})
+
+	t.Run("a failed provisioning keeps an account claimed meanwhile", func(t *testing.T) {
+		f := arrange(t, &models.User{ID: "user-new", Email: invRegEmail, SessionEpoch: 1})
+		f.workspaces.err = errors.New("db down")
 
 		_, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
 
-		require.Error(t, err)
-		f.orgInvites.AssertNotCalled(t, "Accept", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		require.ErrorIs(t, err, ErrInvitationAccountExists)
+		assert.Len(t, f.events.published, 1, "the worker gives its owner the workspace")
+		f.users.AssertNotCalled(t, "DeleteByID", mock.Anything, mock.Anything)
+	})
+
+	t.Run("a claimed account stays even when the event cannot be published", func(t *testing.T) {
+		f := arrange(t, &models.User{ID: "user-new", Email: invRegEmail, SessionEpoch: 1})
+		f.events.err = errors.New("bus down")
+
+		_, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
+
+		require.ErrorIs(t, err, ErrInvitationAccountExists)
+		f.users.AssertNotCalled(t, "DeleteByID", mock.Anything, mock.Anything)
+	})
+
+	t.Run("an account that cannot be read is not removed", func(t *testing.T) {
+		f := newInvRegFixture(t, passwordLoginOn)
+		f.pending()
+		f.noAccount()
+		f.workspaces.err = errors.New("workspace failed")
+		down := errors.New("db down")
+		f.users.EXPECT().CreateWithCredential(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
+			func(_ context.Context, user *models.User, _ string) error { user.ID = "user-new"; return nil })
+		f.users.EXPECT().GetByID(mock.Anything, "user-new").Return(nil, down)
+
+		_, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
+
+		require.ErrorIs(t, err, f.workspaces.err)
+		require.ErrorIs(t, err, down)
 	})
 
 	t.Run("the removal runs even when the request is already cancelled", func(t *testing.T) {
@@ -349,6 +411,18 @@ func TestInvitationRegistration_Register(t *testing.T) {
 		_, err := f.svc.Register(cancelled, invRegToken, invRegPhrase, "")
 
 		require.Error(t, err)
+	})
+
+	t.Run("a client that goes away does not leave the account half made", func(t *testing.T) {
+		f := arrange(t, nil)
+		f.accepts(nil)
+		going, leave := context.WithCancel(ctx)
+		f.workspaces.before = leave
+
+		_, err := f.svc.Register(going, invRegToken, invRegPhrase, "")
+
+		require.NoError(t, err)
+		assert.Len(t, f.events.published, 1)
 	})
 
 	t.Run("a failure to hash writes nothing", func(t *testing.T) {
@@ -524,10 +598,9 @@ func TestInvitationRegistration_OrganizationInvitation(t *testing.T) {
 
 	register := func(t *testing.T, f *invRegFixture, joined []models.OrganizationInvitationTeam, acceptErr error) *InvitationRegistration {
 		t.Helper()
-		workspace := "workspace"
 		f.users.EXPECT().CreateWithCredential(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
 			func(_ context.Context, user *models.User, _ string) error { user.ID = "new"; return nil })
-		f.users.EXPECT().GetByID(mock.Anything, "new").Return(&models.User{ID: "new", DefaultTeamID: &workspace}, nil)
+		f.users.EXPECT().GetByID(mock.Anything, "new").Return(&models.User{ID: "new"}, nil)
 		var acceptance *models.OrganizationInvitationAcceptance
 		if acceptErr == nil {
 			acceptance = &models.OrganizationInvitationAcceptance{Teams: joined}

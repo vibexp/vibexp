@@ -96,7 +96,11 @@ func privateWorkspaceDraft() models.Team {
 	return models.Team{Name: personalTeamName, Slug: models.PersonalTeamSlug, Description: personalTeamDescription}
 }
 
-// CreateDefaultTeam creates a default team for a user
+// CreateDefaultTeam creates the user's private workspace and makes it their
+// default team. Calling it again returns the existing workspace, and only sets
+// the default team when there is none: an invitation registration creates the
+// workspace itself, and the worker behind user.created then runs for the same
+// account.
 func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error) {
 	organizationID, err := s.organizationForPrivateWorkspace(ctx)
 	if err != nil {
@@ -115,7 +119,11 @@ func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*mo
 		UpdatedAt:      now,
 	}
 
-	if err := s.teamRepo.Create(ctx, team); err != nil {
+	err = s.teamRepo.Create(ctx, team)
+	if errors.Is(err, repositories.ErrPersonalTeamExists) {
+		return s.existingDefaultTeam(ctx, organizationID, userID)
+	}
+	if err != nil {
 		s.logger.With(
 			"service", logServiceVibeXPAPI,
 			"component", logComponentTeamService,
@@ -146,6 +154,25 @@ func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*mo
 	).
 		Info("Default team created successfully")
 
+	return team, nil
+}
+
+// existingDefaultTeam returns the user's private workspace, and makes it their
+// default team when they have none: the first call may have stopped in between.
+func (s *TeamService) existingDefaultTeam(ctx context.Context, organizationID, userID string) (*models.Team, error) {
+	team, err := s.teamRepo.GetPersonal(ctx, organizationID, userID)
+	if err != nil {
+		return nil, err
+	}
+	user, err := s.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the owner of a private workspace: %w", err)
+	}
+	if user.DefaultTeamID == nil {
+		if err := s.userRepo.UpdateDefaultTeamID(ctx, userID, team.ID); err != nil {
+			return nil, err
+		}
+	}
 	return team, nil
 }
 

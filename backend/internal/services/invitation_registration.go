@@ -109,6 +109,12 @@ type InvitationPasswordHasher interface {
 	HashNewPassword(ctx context.Context, plaintext, email string) (string, error)
 }
 
+// PrivateWorkspaceCreator gives an account its private workspace, or returns
+// the one it has; TeamServiceInterface satisfies it.
+type PrivateWorkspaceCreator interface {
+	CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error)
+}
+
 // InvitationRegistrationDeps are the collaborators of the service.
 type InvitationRegistrationDeps struct {
 	OrganizationInvitations repositories.OrganizationInvitationRepository
@@ -121,8 +127,12 @@ type InvitationRegistrationDeps struct {
 	// IsRootAdmin reports whether an email is in auth.instance_admins
 	// (InstanceAdminResolver.IsRootAdmin). Registration is refused for one.
 	IsRootAdmin func(email string) bool
-	// Events publishes user.created, from which the account's private
-	// workspace and default project are provisioned.
+	// Workspaces creates the account's private workspace within the request: the
+	// answer names it when the invitation assigns no team, and the worker behind
+	// user.created may not have run by then (#1925).
+	Workspaces PrivateWorkspaceCreator
+	// Events publishes user.created. Its worker finds the workspace and adds the
+	// default project.
 	Events events.EventPublisher
 	Logger *slog.Logger
 	// Audit records the invitation accepted by a registration (#1515); nil
@@ -205,7 +215,7 @@ func (s *InvitationRegistrationService) Register(
 		return nil, err
 	}
 
-	created, err := s.createAccount(ctx, email, displayName(name, email), plaintext)
+	created, workspaceID, err := s.createAccount(ctx, email, displayName(name, email), plaintext)
 	if err != nil {
 		return nil, err
 	}
@@ -213,31 +223,24 @@ func (s *InvitationRegistrationService) Register(
 
 	acceptErr := link.accept(ctx, created.ID)
 
-	// The stored row, not the struct that was inserted: provisioning gave it a
-	// workspace, and the caller mints the session from its epoch.
+	// The stored row, not the struct that was inserted: it has the default team
+	// by now, and the caller mints the session from its epoch.
 	user, err := s.deps.Users.GetByID(ctx, created.ID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the registered account: %w", err)
 	}
-	if user.EmailVerifiedAt != nil || user.SessionEpoch != created.SessionEpoch {
-		// The address's owner signed in through a provider while this request
-		// was running. That sign-in claimed the account and removed the
-		// password stored with it, so the account is theirs now: no session
-		// for the registrant. A claim removes the password and bumps the
-		// session epoch in one transaction, and marks the email verified in
-		// a later write: a read between the two sees an unverified row, so
-		// the epoch is checked too. created.SessionEpoch is the column
-		// default, 0, which the insert does not read back. (A claim that
-		// bumps the epoch AFTER this read invalidates the cookie minted from
-		// it.)
+	if claimed(created, user) {
+		// The account is its owner's now: no session for the registrant. (A
+		// claim that bumps the epoch AFTER this read invalidates the cookie
+		// minted from it.)
 		log.Warn("Account registered through an invitation was claimed by a verified sign-in " +
 			"before the registration finished")
 		return nil, ErrInvitationAccountExists
 	}
 
 	result := &InvitationRegistration{User: user, TeamID: link.teamID, OrganizationID: link.organizationID}
-	if result.TeamID == "" && user.DefaultTeamID != nil {
-		result.TeamID = *user.DefaultTeamID
+	if result.TeamID == "" {
+		result.TeamID = workspaceID
 	}
 	if acceptErr != nil {
 		// The account stands. Someone revoking the invitation at this moment,
@@ -249,6 +252,17 @@ func (s *InvitationRegistrationService) Register(
 	result.InvitationAccepted = true
 	log.Info("Account registered through an invitation and joined")
 	return result, nil
+}
+
+// claimed reports whether the address's owner signed in through a provider while
+// the registration ran. That sign-in claimed the account and removed the
+// password stored with it. A claim removes the password and bumps the session
+// epoch in one transaction, and marks the email verified in a later write: a
+// read between the two sees an unverified row, so the epoch is checked too.
+// created.SessionEpoch is the column default, 0, which the insert does not read
+// back.
+func claimed(created, stored *models.User) bool {
+	return stored.EmailVerifiedAt != nil || stored.SessionEpoch != created.SessionEpoch
 }
 
 // admit runs the refusals that depend on the invited email and the password:
@@ -282,8 +296,9 @@ func (s *InvitationRegistrationService) admit(ctx context.Context, email, plaint
 }
 
 // createAccount hashes the password, creates the user WITH its credential in
-// one statement and provisions it through user.created, removing the row again
-// when provisioning fails. A concurrent registration that won the email is
+// one statement, gives it its private workspace, whose id it returns, and
+// publishes user.created. When one of these fails, the account is removed
+// again. A concurrent registration that won the email is
 // ErrInvitationAccountExists.
 //
 // One statement, because the account must never be visible without its
@@ -293,37 +308,60 @@ func (s *InvitationRegistrationService) admit(ctx context.Context, email, plaint
 // belongs to someone else.
 func (s *InvitationRegistrationService) createAccount(
 	ctx context.Context, email, name, plaintext string,
-) (*models.User, error) {
+) (user *models.User, workspaceID string, err error) {
 	hash, err := s.deps.Passwords.HashNewPassword(ctx, plaintext, email)
 	if err != nil {
 		// A *password.PolicyError is unreachable after admit, and is passed on
 		// as it is if it happens.
-		return nil, err
+		return nil, "", err
 	}
 	now := s.now()
 	// EmailVerifiedAt stays nil: holding the link does not prove the mailbox.
-	user := &models.User{Email: email, Name: name, CreatedAt: now, UpdatedAt: now}
+	user = &models.User{Email: email, Name: name, CreatedAt: now, UpdatedAt: now}
 	if err = s.deps.Users.CreateWithCredential(ctx, user, hash); err != nil {
 		if errors.Is(err, repositories.ErrUserEmailTaken) {
-			return nil, ErrInvitationAccountExists
+			return nil, "", ErrInvitationAccountExists
 		}
-		return nil, fmt.Errorf("failed to create the account: %w", err)
+		return nil, "", fmt.Errorf("failed to create the account: %w", err)
 	}
 
+	// From here on the account exists: a client that goes away must not leave it
+	// half made.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	workspace, err := s.deps.Workspaces.CreateDefaultTeam(ctx, user.ID)
+	if err != nil {
+		return nil, "", s.undo(ctx, user, fmt.Errorf("failed to create the account's private workspace: %w", err))
+	}
 	event := events.NewUserCreatedEvent(user.ID, user.Email, user.Name, user.CreatedAt)
 	if err = s.deps.Events.Publish(ctx, event); err != nil {
-		return nil, s.undo(ctx, user, fmt.Errorf("failed to provision the account: %w", err))
+		return nil, "", s.undo(ctx, user, fmt.Errorf("failed to provision the account: %w", err))
 	}
-	return user, nil
+	return user, workspace.ID, nil
 }
 
 // undo removes the half-made account and returns cause, joined with the
 // removal's own failure when there is one. Without the removal the invited
 // email would be taken by an account nobody can sign in to, and the link dead.
+//
+// An account that a verified sign-in has claimed meanwhile belongs to someone
+// who can sign in, so it stays, and the worker gives it what is missing.
 func (s *InvitationRegistrationService) undo(ctx context.Context, user *models.User, cause error) error {
 	// The request may be gone by now; the cleanup must still run.
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+	stored, err := s.deps.Users.GetByID(cleanupCtx, user.ID)
+	if err != nil {
+		return fmt.Errorf("%w (and the account could not be read to remove it: %w)", cause, err)
+	}
+	if claimed(user, stored) {
+		event := events.NewUserCreatedEvent(user.ID, user.Email, user.Name, user.CreatedAt)
+		if err := s.deps.Events.Publish(cleanupCtx, event); err != nil {
+			s.deps.Logger.With("user_id", user.ID, "error", err.Error()).
+				Error("Failed to provision an account that was claimed during its registration")
+		}
+		return ErrInvitationAccountExists
+	}
 	if err := s.deps.Users.DeleteByID(cleanupCtx, user.ID); err != nil {
 		s.deps.Logger.With("user_id", user.ID, "error", err.Error()).
 			Error("Failed to remove a half-registered account; its email is taken until it is deleted")

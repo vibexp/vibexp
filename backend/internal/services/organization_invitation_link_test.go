@@ -152,13 +152,20 @@ func TestLandingTeam_WithoutAssignedTeams(t *testing.T) {
 	teams.EXPECT().GetByID(mock.Anything, "home").Return(&models.Team{ID: "home", Name: "Private Workspace"}, nil)
 	teams.EXPECT().GetByID(mock.Anything, "broken").Return(nil, errors.New("db down"))
 	home, broken := "home", "broken"
+	f.svc.deps.Teams = teams
 	land := func(defaultTeam *string) models.OrganizationInvitationTeam {
-		return landingTeam(context.Background(), teams, f.svc.deps.Logger,
-			&models.OrganizationInvitationAcceptance{}, &models.User{DefaultTeamID: defaultTeam})
+		return f.svc.landingTeam(context.Background(),
+			&models.OrganizationInvitationAcceptance{}, &models.User{ID: "ada", DefaultTeamID: defaultTeam})
 	}
 	assert.Equal(t, models.OrganizationInvitationTeam{ID: "home", Name: "Private Workspace"}, land(&home))
 	assert.Empty(t, land(&broken))
-	assert.Empty(t, land(nil))
+
+	workspaces := &MockTeamService{}
+	workspaces.On("CreateDefaultTeam", mock.Anything, "ada").
+		Return(&models.Team{ID: "new", Name: "Private Workspace"}, nil).Once()
+	f.svc.deps.Workspaces = workspaces
+	assert.Equal(t, models.OrganizationInvitationTeam{ID: "new", Name: "Private Workspace"}, land(nil),
+		"a new account the worker has not reached yet")
 }
 
 func TestLandingTeam_Order(t *testing.T) {
@@ -169,7 +176,8 @@ func TestLandingTeam_Order(t *testing.T) {
 	home := "home"
 	user := &models.User{DefaultTeamID: &home}
 	land := func(acceptance *models.OrganizationInvitationAcceptance) models.OrganizationInvitationTeam {
-		return landingTeam(context.Background(), teams, f.svc.deps.Logger, acceptance, user)
+		f.svc.deps.Teams = teams
+		return f.svc.landingTeam(context.Background(), acceptance, user)
 	}
 	assert.Equal(t, assigned, land(&models.OrganizationInvitationAcceptance{
 		Teams: []models.OrganizationInvitationTeam{assigned}, Workspace: &workspace,

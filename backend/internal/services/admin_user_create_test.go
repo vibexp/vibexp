@@ -57,7 +57,7 @@ func createdDetail() *models.AdminUserDetail {
 // The personal "Private Workspace" team, its owner membership,
 // users.default_team_id and the default project are ALL created by
 // TeamCreationListener in response to `user.created`. TeamService.CreateDefaultTeam
-// has no other production caller. So publishing that event is not an optional
+// has no other caller on this path. So publishing that event is not an optional
 // notification — it IS the provisioning, and an implementation that skips it
 // produces an account with no workspace and no project.
 func TestCreateUser_PublishesUserCreated(t *testing.T) {

@@ -1122,6 +1122,56 @@ func TestTeamService_DeleteTeam_Success(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+// The worker behind user.created runs for an account that has its workspace
+// already when the person registered through an invitation (#1925).
+func TestTeamService_CreateDefaultTeam_ReturnsTheExistingWorkspace(t *testing.T) {
+	existing := &models.Team{ID: "workspace", OwnerID: "user-123", IsPersonal: true}
+	other := "other"
+	for name, current := range map[string]*string{"keeps the default team": &other, "sets a missing one": nil} {
+		t.Run(name, func(t *testing.T) {
+			teamRepo, users := mocks.NewMockTeamRepository(t), mocks.NewMockUserRepository(t)
+			teamRepo.EXPECT().Create(mock.Anything, mock.Anything).
+				Return(fmt.Errorf("failed to create team: %w", repositories.ErrPersonalTeamExists)).Once()
+			teamRepo.EXPECT().GetPersonal(mock.Anything, testOrganizationID, "user-123").Return(existing, nil).Once()
+			users.EXPECT().GetByID(mock.Anything, "user-123").Return(&models.User{DefaultTeamID: current}, nil).Once()
+			if current == nil {
+				users.EXPECT().UpdateDefaultTeamID(mock.Anything, "user-123", "workspace").Return(nil).Once()
+			}
+			service := createTestTeamService(teamRepo, mocks.NewMockTeamMemberRepository(t), users)
+
+			team, err := service.CreateDefaultTeam(context.Background(), "user-123")
+
+			require.NoError(t, err)
+			assert.Same(t, existing, team)
+		})
+	}
+}
+
+// Any failure is reported, so that a registration can take the account back.
+func TestTeamService_CreateDefaultTeam_ExistingWorkspaceFailures(t *testing.T) {
+	boom := errors.New("db down")
+	for name, fails := range map[string]struct{ team, user, update error }{
+		"reading the workspace":    {team: boom},
+		"reading the owner":        {user: boom},
+		"setting the default team": {update: boom},
+	} {
+		t.Run(name, func(t *testing.T) {
+			teamRepo, users := mocks.NewMockTeamRepository(t), mocks.NewMockUserRepository(t)
+			teamRepo.EXPECT().Create(mock.Anything, mock.Anything).Return(repositories.ErrPersonalTeamExists)
+			teamRepo.EXPECT().GetPersonal(mock.Anything, testOrganizationID, "user-123").
+				Return(&models.Team{ID: "workspace"}, fails.team)
+			users.EXPECT().GetByID(mock.Anything, "user-123").Return(&models.User{}, fails.user).Maybe()
+			users.EXPECT().UpdateDefaultTeamID(mock.Anything, "user-123", "workspace").Return(fails.update).Maybe()
+			service := createTestTeamService(teamRepo, mocks.NewMockTeamMemberRepository(t), users)
+
+			team, err := service.CreateDefaultTeam(context.Background(), "user-123")
+
+			require.ErrorIs(t, err, boom)
+			assert.Nil(t, team)
+		})
+	}
+}
+
 // A team is never created outside an organization: when none can be resolved,
 // nothing is written (the strict team mock fails on any Create).
 func TestTeamService_CreateWithoutAnOrganizationFails(t *testing.T) {
