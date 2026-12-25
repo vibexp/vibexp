@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -543,7 +544,11 @@ func (s *Server) handleListAgentExecutions(w http.ResponseWriter, r *http.Reques
 		"agent_id", agentID,
 	).Info("List agent executions request received")
 
-	filters := s.buildAgentExecutionFilters(r, agentID)
+	filters, err := s.buildAgentExecutionFilters(r, agentID)
+	if err != nil {
+		writeErrorResponse(w, r, "invalid_parameter", err.Error(), http.StatusBadRequest)
+		return
+	}
 
 	executions, totalCount, err := s.container.AgentService().ListExecutions(r.Context(), userID, teamID, filters)
 	if err != nil {
@@ -1025,11 +1030,37 @@ func (s *Server) handleAgentCardFetchError(w http.ResponseWriter, userID, cardUR
 	writeErrorResponse(w, nil, "agent_card_fetch_error", errMsg, http.StatusBadGateway)
 }
 
-// buildAgentExecutionFilters builds agent execution filters from request
-func (s *Server) buildAgentExecutionFilters(r *http.Request, agentID string) services.AgentExecutionFilters {
+// executionDateParam reads a date filter: a date (YYYY-MM-DD) or an RFC 3339
+// time. The database would refuse anything else, which would surface as a 500
+// (#1935). A time is normalised to UTC, because PostgreSQL accepts fewer UTC
+// offsets than RFC 3339 does. nil means the parameter was not sent.
+func executionDateParam(r *http.Request, name string) (*string, error) {
+	value := r.URL.Query().Get(name)
+	if value == "" {
+		return nil, nil
+	}
+	if t, err := time.Parse(time.DateOnly, value); err == nil && t.Year() > 0 {
+		return &value, nil
+	}
+	if t, err := time.Parse(time.RFC3339, value); err == nil && t.UTC().Year() > 0 {
+		value = t.UTC().Format(time.RFC3339Nano)
+		return &value, nil
+	}
+	return nil, fmt.Errorf("%s must be a date (YYYY-MM-DD) or an RFC 3339 time such as 2026-01-31T15:04:05Z", name)
+}
+
+// buildAgentExecutionFilters builds agent execution filters from request. An
+// error names the invalid parameter and is safe to show to the caller.
+func (s *Server) buildAgentExecutionFilters(r *http.Request, agentID string) (services.AgentExecutionFilters, error) {
+	dateFrom, err := executionDateParam(r, "date_from")
+	if err != nil {
+		return services.AgentExecutionFilters{}, err
+	}
+	dateTo, err := executionDateParam(r, "date_to")
+	if err != nil {
+		return services.AgentExecutionFilters{}, err
+	}
 	status := r.URL.Query().Get("status")
-	dateFrom := r.URL.Query().Get("date_from")
-	dateTo := r.URL.Query().Get("date_to")
 	pageStr := r.URL.Query().Get("page")
 	limitStr := r.URL.Query().Get("limit")
 
@@ -1050,11 +1081,11 @@ func (s *Server) buildAgentExecutionFilters(r *http.Request, agentID string) ser
 	return services.AgentExecutionFilters{
 		AgentID:  s.stringPtrIfNotEmpty(agentID),
 		Status:   s.stringPtrIfNotEmpty(status),
-		DateFrom: s.stringPtrIfNotEmpty(dateFrom),
-		DateTo:   s.stringPtrIfNotEmpty(dateTo),
+		DateFrom: dateFrom,
+		DateTo:   dateTo,
 		Page:     page,
 		Limit:    limit,
-	}
+	}, nil
 }
 
 // stringPtrIfNotEmpty returns a pointer to the string if it's not empty, nil otherwise

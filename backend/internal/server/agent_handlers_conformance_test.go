@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -121,6 +122,47 @@ func TestHandleListAgentExecutions_FilterAndPaginationParams(t *testing.T) {
 	assert.Empty(t, response["executions"].([]interface{}))
 
 	mockContainer.agentService.AssertExpectations(t)
+}
+
+// An invalid date used to reach the database and answer 500 (#1935).
+func TestHandleListAgentExecutions_DateFilters(t *testing.T) {
+	const path = "/api/v1/" + conformanceTeamID + "/agents/agent-1/executions?"
+	for _, param := range []string{"date_from", "date_to"} {
+		for _, value := range []string{
+			"yesterday", "2026-13-01", "2026-02-30", "0000-01-01", "2026-01-01 10:00", "31.01.2026", "0001-01-01T00:00:00+01:00",
+		} {
+			t.Run(param+" refuses "+value, func(t *testing.T) {
+				// The service has no expectation, so reaching it fails the test.
+				srv := createTestAgentServer(newMockAgentContainer(t))
+				req := makeAgentAuthenticatedRequest("GET", path+param+"="+url.QueryEscape(value), nil, "user-123")
+				w := httptest.NewRecorder()
+				srv.ServeHTTP(w, req)
+				assert.Equal(t, http.StatusBadRequest, w.Code)
+				specconformance.AssertConformsToSpec(t, req, w)
+				assert.Contains(t, w.Body.String(), param+" must be a date")
+			})
+		}
+	}
+
+	for value, want := range map[string]string{
+		"2026-01-31":                "2026-01-31",
+		"2026-01-31T15:04:05Z":      "2026-01-31T15:04:05Z",
+		"2026-01-31T15:04:05.5Z":    "2026-01-31T15:04:05.5Z",
+		"2026-01-31T00:30:00+23:00": "2026-01-30T01:30:00Z",
+	} {
+		t.Run("accepts "+value, func(t *testing.T) {
+			c := newMockAgentContainer(t)
+			c.agentService.On("ListExecutions", mock.Anything, "user-123", conformanceTeamID,
+				mock.MatchedBy(func(f services.AgentExecutionFilters) bool {
+					return f.DateFrom != nil && *f.DateFrom == want && f.DateTo != nil && *f.DateTo == want
+				}),
+			).Return([]models.AgentExecution{}, 0, nil)
+			q := url.Values{"date_from": {value}, "date_to": {value}}
+			w := httptest.NewRecorder()
+			createTestAgentServer(c).ServeHTTP(w, makeAgentAuthenticatedRequest("GET", path+q.Encode(), nil, "user-123"))
+			assert.Equal(t, http.StatusOK, w.Code)
+		})
+	}
 }
 
 func TestHandleListAgentExecutions_InvalidPaginationFallsBackToDefaults(t *testing.T) {
