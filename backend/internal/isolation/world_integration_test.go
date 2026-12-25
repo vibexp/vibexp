@@ -51,6 +51,8 @@ type world struct {
 	former person
 	// invited is a member of A with an invitation to B.
 	invited person
+	// root is an instance admin and a member of A.
+	root person
 }
 
 // person is a user signed in with a browser session.
@@ -91,12 +93,13 @@ func newWorld(t *testing.T) *world {
 	w := &world{baseURL: "http://localhost:" + freePort(t), external: &externalRequests{}}
 	w.externalURL = newExternalServices(t, w.external)
 	cfg := loadConfig(t, w.baseURL)
+	cfg.Auth.InstanceAdmins = config.EnvStringSlice{"root@example.com"}
 	exec(t, `INSERT INTO instance_auth_policy (password_login_enabled, registration_mode) VALUES (true, 'open')`)
 	w.start(t, cfg)
 
 	w.both = w.signIn(t, "both")
 	w.anna, w.former = w.signIn(t, "anna"), w.signIn(t, "former")
-	w.invited = w.signIn(t, "invited")
+	w.invited, w.root = w.signIn(t, "invited"), w.signIn(t, "root")
 	w.a, w.b = seedOrganizations(t, w, cfg)
 	w.filesDir = cfg.Storage.FSRootDir
 	w.writeFiles(t)

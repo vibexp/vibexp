@@ -29,10 +29,10 @@ func TestOrganizationsAreIsolated(t *testing.T) {
 	boundToA := []credential{
 		w.anna.session("session of an admin of A"), w.former.session("session of a former member of B"), key, tokenA,
 	}
-	granted := w.newGrants(t, key, tokenA)
+	document := loadSpec(t)
+	granted := w.newGrants(t, document, key, tokenA)
 	mcpSessions := map[string]*mcp.ClientSession{tokenA.name: w.connect(t, tokenA), tokenB.name: w.connect(t, tokenB)}
 
-	document := loadSpec(t)
 	var rest, restOwn []operation
 	for _, op := range document.operations(t) {
 		if exemption(op.path) == "" {
@@ -131,7 +131,8 @@ func TestOrganizationsAreIsolated(t *testing.T) {
 	makeDefault(t, w.b)
 	about.ignoreDefault = true
 	t.Run("with B as the default organization", func(t *testing.T) {
-		t.Run("reach for B", func(t *testing.T) { reach(t, key) })
+		// An instance admin sees B in the administration, and nowhere else.
+		t.Run("reach for B", func(t *testing.T) { reach(t, key, granted.root) })
 		granted.check(t, w)
 		t.Run("about A", aboutAlone)
 		w.settle(t)

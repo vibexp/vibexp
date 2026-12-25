@@ -280,28 +280,33 @@ var exempt = map[string]string{
 	"/ping":                                        everybody,
 	"/health":                                      everybody,
 	"/api/v1/site-info":                            everybody,
-	"/api/v1/setup/":                               "sets up the instance, before there are organizations",
+	"/api/v1/setup/":                               "sets up how the instance signs users in, with a token of its own; names no organization",
 	"/api/v1/auth/login":                           signIn,
 	"/api/v1/auth/logout":                          signIn,
 	"/api/v1/auth/callback":                        signIn,
 	"/api/v1/auth/providers":                       signIn,
 	"/api/v1/auth/dev/login":                       signIn,
-	"/api/v1/auth/password/":                       signIn,
+	"/api/v1/auth/password/login":                  signIn,
+	"/api/v1/auth/password/setup":                  signIn,
+	"/api/v1/auth/password/reset":                  signIn,
+	"/api/v1/auth/password/forgot":                 accountLink,
+	"/api/v1/auth/password/token/preview":          accountLink,
 	"/api/v1/account":                              ownAccount,
-	"/api/v1/account/password":                     ownAccount,
+	"/api/v1/account/password":                     "the user's own account, in the browser only; ends their keys everywhere on purpose",
 	"/api/v1/account/identities/{id}":              ownAccount,
 	"/api/v1/account/disconnected-identities/{id}": ownAccount,
 	"/api/v1/preferences":                          ownAccount,
 	"/api/v1/user/onboarding/complete":             "the user's own account, but it names their default team; checkDefaultTeam covers it",
-	"/api/v1/support/message":                      "sends the user's own text to the operator and reads no record",
+	"/api/v1/support/message":                      "sends the user's own text and name to the operator",
 	"/api/v1/prompt-gallery/":                      "templates that come with the instance; no organization can add one",
 	"/api/v1/webhooks/github":                      "answers every delivery that it is retired",
 	"/api/v1/webhooks/github/{token}":              "called by GitHub, not by a user; checkWebhook covers it",
-	"/api/v1/admin/":                               "instance administration, which covers every organization on purpose",
+	"/api/v1/admin/":                               "the right belongs to the person and covers the whole instance; checkAdministration covers who has it",
+	"/api/v1/admin/saved-filters/{list}":           "the instance admin's own filters",
 	"/bo/":                                         "instance administration with a key of its own",
-	"/api/v1/invitations/{token}":                  "shows the invitation to any signed-in caller who has the link, whatever their credential is for",
+	"/api/v1/invitations/{token}":                  "in the browser it shows the invitation to whoever has the link; checkInvitation covers the rest",
 	"/api/v1/invitations/{token}/preview":          invitationLink,
-	"/api/v1/invitations/{token}/register":         "needs no account; whoever has the link may create one with the invited address",
+	"/api/v1/invitations/{token}/register":         "needs no account; whoever has the link may create one with the invited address, which joins B",
 	"/api/v1/invitations/{token}/accept":           "depends on the address and on the credential; checkInvitation covers it",
 	"/api/v1/invitations/{token}/reject":           "depends on the address and on the credential; checkInvitation covers it",
 	"/api/v1/shared/prompts/{token}":               "a public link is for everybody; checkRestrictedShare covers the others",
@@ -309,12 +314,16 @@ var exempt = map[string]string{
 
 const (
 	everybody      = "answers everybody the same, signed in or not"
-	signIn         = "signs a user in or out; the session is not bound to an organization"
+	signIn         = "signs a user in or out in the browser, where no organization is chosen; a new user joins the default one"
+	accountLink    = "sends or shows a link for an account; names no organization"
 	ownAccount     = "the user's own account, which is the same in every organization"
 	invitationLink = "shows the invitation to whoever has the link, signed in or not"
 )
 
 func exemption(path string) string {
+	if reason, ok := exempt[path]; ok {
+		return reason
+	}
 	for entry, reason := range exempt {
 		if covers(entry, path) {
 			return reason
@@ -331,7 +340,7 @@ func covers(entry, path string) bool {
 var tablesWithoutB = map[string]string{
 	"account_tokens":                 account,
 	"api_key_integrations_catalog":   catalog,
-	"financial_kpi_snapshots":        instanceWide,
+	"financial_kpi_snapshots":        "a leftover that nothing uses",
 	"instance_admins":                instanceWide,
 	"instance_ai_summary_settings":   instanceWide,
 	"instance_audit_settings":        instanceWide,
@@ -345,11 +354,10 @@ var tablesWithoutB = map[string]string{
 	"instance_search_settings":       instanceWide,
 	"instance_settings_audit":        instanceWide,
 	"instance_site_info":             instanceWide,
-	"misplaced_record_moves":         "what a migration moved; this database never had such records",
+	"misplaced_record_moves":         "what a migration moved, which nothing reads; this database never had such records",
 	"oauth_clients":                  "programs, which register before anybody signs in",
-	"oauth_login_sessions":           "sign-ins in progress",
-	"oauth_pkce_sessions":            "sign-ins in progress, each for the organization its user chose",
-	"prompt_gallery_templates":       instanceWide,
+	"oauth_login_sessions":           "programs waiting for the user's consent",
+	"prompt_gallery_templates":       catalog,
 	"schema_migrations":              catalog,
 	"sessions":                       account,
 	"test_table":                     "a leftover of the first migration that nothing uses",
@@ -370,7 +378,7 @@ const (
 // ID. Each has to fail after the check of the team or organization.
 var restControls = func() map[string]expected {
 	key := expected{http.StatusBadRequest, "needs the private key of a GitHub App"}
-	state := expected{http.StatusBadRequest, "needs a state that GitHub returns"}
+	state := expected{http.StatusBadRequest, "needs a state that the server signed and a code from GitHub"}
 	github := expected{http.StatusInternalServerError, "needs the private key of a GitHub App, to call GitHub"}
 	email := expected{http.StatusConflict, "needs an instance that can send email"}
 	return map[string]expected{
@@ -389,13 +397,19 @@ var showsNothing = func() map[string]string {
 		"getActivityTypes":       "a list fixed in the code",
 		"getActivityEntityTypes": "a list fixed in the code",
 		"getPendingInvitations":  "the caller is a member already; checkInvitation covers it",
+		"getAgentStats":          "counts; its list of recent activities is always empty",
+		"getArtifactStats":       "counts by type and status, all of them system ones here",
+		"getBlueprintStats":      "counts by type and status, all of them system ones here",
+		// The model is the same in A and B. Otherwise the vector search would keep
+		// them apart by the model, and a missing team filter would go unnoticed.
+		"getEmbeddingCoverage":         "counts, and the name of the model, which is the same in A and B",
+		"getEmbeddingCoverageSettings": "counts, and the name of the model, which is the same in A and B",
 	}
 	for _, id := range []string{
 		"getOrganizationMemberResourceAccessMetrics", "getOrganizationMemberResourceCreationMetrics",
 		"getOrganizationProjectResourceAccessMetrics", "getOrganizationProjectResourceCreationMetrics",
 		"getTeamFeedCreationMetrics", "getTeamResourceAccessMetrics", "getTeamResourceCreationMetrics",
-		"getTeamStats", "getAgentStats", "getArtifactStats", "getBlueprintStats", "getEmbeddingCoverage",
-		"getEmbeddingCoverageSettings", "getFreshnessByTypeMetrics", "getFreshnessOverTimeMetrics",
+		"getTeamStats", "getFreshnessByTypeMetrics", "getFreshnessOverTimeMetrics",
 		"getProjectResourceCreationMetrics", "getProjectStats", "getResourceAccessMetrics",
 		"getUnreadNotificationCount",
 	} {
@@ -406,7 +420,7 @@ var showsNothing = func() map[string]string {
 		"getOrganizationTeamSearchConfig", "getTeamFreshnessSettings", "getTeamOverridePolicy",
 		"getTeamSearchSettings",
 	} {
-		operations[id] = "numbers and switches"
+		operations[id] = "numbers, switches and whose they are"
 	}
 	return operations
 }()
@@ -415,7 +429,7 @@ var showsNothing = func() map[string]string {
 // by operation ID.
 var ownFailures = func() map[string]expected {
 	failures := maps.Clone(restControls)
-	browser := expected{http.StatusForbidden, "needs a browser session, so that a key cannot make another one"}
+	browser := expected{http.StatusForbidden, "refuses an OAuth token; a key may make another one for its own organization"}
 	failures["createAPIKey"], failures["createAPIKeySettings"] = browser, browser
 	return failures
 }()

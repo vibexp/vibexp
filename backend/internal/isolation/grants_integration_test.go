@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,14 +23,22 @@ import (
 type grants struct {
 	// forA are the credentials of w.both for A, invited those of w.invited.
 	forA, invited []credential
-	// forB is a credential of w.both for B.
-	forB credential
+	// forB is a credential of w.both for B, and root one of an instance admin for A.
+	forB, root credential
+	// admin are the operations of the instance administration.
+	admin []restOperation
 }
 
-func (w *world) newGrants(t *testing.T, forA ...credential) grants {
+func (w *world) newGrants(t *testing.T, document spec, forA ...credential) grants {
 	t.Helper()
 	orgA := w.a.ids[organizationID]
+	root := w.apiKey(t, w.root, orgA)
+	root.name = "API key of an instance admin"
 	return grants{
+		root: root,
+		admin: slices.DeleteFunc(document.operations(t), func(op restOperation) bool {
+			return !strings.HasPrefix(op.path, "/api/v1/admin/")
+		}),
 		forA:    forA,
 		invited: []credential{w.apiKey(t, w.invited, orgA), w.oauthToken(t, w.invited, orgA)},
 		forB:    w.apiKey(t, w.both, w.b.ids[organizationID]),
@@ -44,6 +54,7 @@ func (g grants) check(t *testing.T, w *world) {
 	t.Run("invitation to B", func(t *testing.T) { w.checkInvitation(t, g) })
 	t.Run("prompt of B shared with the caller", func(t *testing.T) { w.checkRestrictedShare(t, g) })
 	t.Run("webhook of A about an installation of B", w.checkWebhook)
+	t.Run("instance administration", func(t *testing.T) { w.checkAdministration(t, g) })
 	t.Run("default team in B", func(t *testing.T) { w.checkDefaultTeam(t, g) })
 	t.Run("reference to a prompt of B", func(t *testing.T) { w.checkReference(t, g.forA[0]) })
 }
@@ -65,6 +76,8 @@ func (w *world) checkInvitation(t *testing.T, g grants) {
 		require.Equal(t, http.StatusOK, got.status, got.body)
 		assert.Empty(t, w.effectsOnB(changes))
 		assert.Falsef(t, isFromB(got.body), "%s lists the invitation: %s", cred.name, got.body)
+		got, _ = w.send(t, cred, http.MethodGet, answer)
+		assert.Equalf(t, http.StatusForbidden, got.status, "%s: %s", cred.name, got.body)
 		for _, action := range []string{"/accept", "/reject"} {
 			got, changes := w.send(t, cred, http.MethodPost, answer+action)
 			assert.Equalf(t, http.StatusForbidden, got.status, "%s, %s: %s", cred.name, action, got.body)
@@ -136,6 +149,24 @@ func (w *world) checkWebhook(t *testing.T) {
 	w.dropLate(t)
 }
 
+// checkAdministration requires that only an instance admin gets into the instance
+// administration. That right belongs to the person and covers the whole
+// instance, so the organization of their credential does not limit it there.
+func (w *world) checkAdministration(t *testing.T, g grants) {
+	require.NotEmpty(t, g.admin)
+	anyValue := regexp.MustCompile(`\{\w+\}`)
+	for _, op := range g.admin {
+		for _, cred := range g.forA {
+			got, changes := w.send(t, cred, op.method, anyValue.ReplaceAllString(op.path, w.b.ids[teamID]))
+			assert.Equalf(t, http.StatusNotFound, got.status, "%s, %s: %s", cred.name, op.name(), got.body)
+			assert.Containsf(t, got.body, "Endpoint not found", "%s, %s", cred.name, op.name())
+			assert.Empty(t, w.effectsOnB(changes))
+		}
+	}
+	got, _ := w.send(t, g.root, http.MethodGet, "/api/v1/admin/teams")
+	assert.Truef(t, isFromB(got.body), "the control does not show the teams of B: %s", got.body)
+}
+
 // checkDefaultTeam requires that a credential for A does not learn which team of B
 // is its owner's default one. The browser may show it.
 func (w *world) checkDefaultTeam(t *testing.T, g grants) {
@@ -149,6 +180,8 @@ func (w *world) checkDefaultTeam(t *testing.T, g grants) {
 	for _, cred := range g.forA {
 		got, changes := w.send(t, cred, http.MethodPost, target)
 		require.Equal(t, http.StatusOK, got.status, got.body)
+		// The user's own row names the team, whoever changes it.
+		changes = slices.DeleteFunc(changes, func(c change) bool { return c.table == "users" })
 		assert.Empty(t, w.effectsOnB(changes))
 		assert.Falsef(t, isFromB(got.body), "%s: %s", cred.name, got.body)
 	}

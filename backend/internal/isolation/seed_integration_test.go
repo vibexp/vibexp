@@ -685,6 +685,10 @@ func seedHistory(o *organization, owner string) {
 		"team_id": team, "organization_id": org, "provider_id": o.ids[orgEmbeddingProvider], "model_id": "isolation-model",
 		"status": "done",
 	})
+	o.add("oauth_pkce_sessions", map[string]any{
+		"signature": o.slug("pkce"), "request_id": o.slug("pkce-request"), "client_id": o.slug("client"),
+		"subject": owner, "organization_id": org,
+	})
 	o.add("webhook_events", map[string]any{
 		"id": o.id(73), "event_id": o.slug("event"), "event_type": "installation", "team_id": team,
 	})
