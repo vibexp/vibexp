@@ -96,7 +96,7 @@ func newInvitationRegistrationStack(t *testing.T, allowlist services.AccessAllow
 	teams, organizations := NewTeamRepository(integrationDB), NewOrganizationRepository(integrationDB)
 	stack.svc = services.NewInvitationRegistrationService(services.InvitationRegistrationDeps{
 		Teams:                   teams,
-		Workspaces:              services.NewTeamService(organizations, teams, nil, users, nil, logger, nil),
+		Workspaces:              services.NewTeamService(organizations, teams, nil, users, nil, logger),
 		OrganizationInvitations: NewOrganizationInvitationRepository(integrationDB),
 		Organizations:           organizations,
 		Users:                   users, Passwords: passwords, Policy: invitedOnlyPasswordPolicy{}, Allowlist: allowlist,
@@ -433,4 +433,29 @@ func TestIntegrationInvitationRegistration_UnprovenAddressSeesNoInvitations(t *t
 	listed, err = links.ListForInvitee(ctx, registered.User)
 	require.NoError(t, err)
 	assert.Len(t, listed, 1, "the address's proven owner sees it")
+}
+
+// A person has one private workspace per organization: a second Create says so,
+// and GetPersonal returns the first.
+func TestIntegrationTeamRepository_OnePrivateWorkspace(t *testing.T) {
+	ctx := context.Background()
+	stack := newInvitationRegistrationStack(t, openAllowlist{})
+	registered, err := stack.svc.Register(ctx, stack.invite("grace@integration.test"), invitedPassphrase, "")
+	require.NoError(t, err)
+	teams, userID := NewTeamRepository(integrationDB), registered.User.ID
+	invited, err := teams.GetByID(ctx, stack.teamID)
+	require.NoError(t, err)
+
+	workspace, err := teams.GetPersonal(ctx, invited.OrganizationID, userID)
+	require.NoError(t, err)
+	assert.Equal(t, *registered.User.DefaultTeamID, workspace.ID)
+	assert.True(t, workspace.IsPersonal)
+
+	err = teams.Create(ctx, &models.Team{
+		OrganizationID: invited.OrganizationID, OwnerID: userID, Name: "Second", Slug: "second", IsPersonal: true,
+	})
+	require.ErrorIs(t, err, repositories.ErrPersonalTeamExists)
+
+	_, err = teams.GetPersonal(ctx, invited.OrganizationID, uuid.NewString())
+	require.ErrorIs(t, err, repositories.ErrTeamNotFound)
 }

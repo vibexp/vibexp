@@ -374,6 +374,32 @@ func TestInvitationRegistration_Register(t *testing.T) {
 		f.users.AssertNotCalled(t, "DeleteByID", mock.Anything, mock.Anything)
 	})
 
+	t.Run("a claimed account stays even when the event cannot be published", func(t *testing.T) {
+		f := arrange(t, &models.User{ID: "user-new", Email: invRegEmail, SessionEpoch: 1})
+		f.events.err = errors.New("bus down")
+
+		_, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
+
+		require.ErrorIs(t, err, ErrInvitationAccountExists)
+		f.users.AssertNotCalled(t, "DeleteByID", mock.Anything, mock.Anything)
+	})
+
+	t.Run("an account that cannot be read is not removed", func(t *testing.T) {
+		f := newInvRegFixture(t, passwordLoginOn)
+		f.pending()
+		f.noAccount()
+		f.workspaces.err = errors.New("workspace failed")
+		down := errors.New("db down")
+		f.users.EXPECT().CreateWithCredential(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
+			func(_ context.Context, user *models.User, _ string) error { user.ID = "user-new"; return nil })
+		f.users.EXPECT().GetByID(mock.Anything, "user-new").Return(nil, down)
+
+		_, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
+
+		require.ErrorIs(t, err, f.workspaces.err)
+		require.ErrorIs(t, err, down)
+	})
+
 	t.Run("the removal runs even when the request is already cancelled", func(t *testing.T) {
 		f := arrange(t, nil)
 		f.events.err = errors.New("bus down")
