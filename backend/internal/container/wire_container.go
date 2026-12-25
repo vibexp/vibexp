@@ -117,6 +117,7 @@ type WireContainer struct {
 	organizationService              services.OrganizationServiceInterface
 	organizationMemberService        services.OrganizationMemberServiceInterface
 	organizationMemberAccountService services.OrganizationMemberAccountServiceInterface
+	organizationTeamViewService      services.OrganizationTeamViewServiceInterface
 	organizationInvitationService    services.OrganizationInvitationServiceInterface
 	teamOverridePolicyService        services.TeamOverridePolicyServiceInterface
 
@@ -709,6 +710,12 @@ func (c *WireContainer) OrganizationMemberService() services.OrganizationMemberS
 // administrators see of a member and do for their sign-in
 func (c *WireContainer) OrganizationMemberAccountService() services.OrganizationMemberAccountServiceInterface {
 	return c.organizationMemberAccountService
+}
+
+// OrganizationTeamViewService returns the service behind what organization
+// administrators see of the organization's teams and projects
+func (c *WireContainer) OrganizationTeamViewService() services.OrganizationTeamViewServiceInterface {
+	return c.organizationTeamViewService
 }
 
 // OrganizationInvitationService returns the service behind organization invitations

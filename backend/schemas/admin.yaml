@@ -1161,7 +1161,7 @@ AdminProjectTeam:
 
 AdminProjectListItem:
   type: object
-  description: One project in the instance-wide admin project listing.
+  description: One project in an admin project listing.
   required:
     - id
     - name
@@ -1210,7 +1210,7 @@ AdminProjectListItem:
 
 AdminProjectListResponse:
   type: object
-  description: A page of the instance-wide project listing.
+  description: A page of an admin project listing, of the instance or of one organization.
   required:
     - projects
     - total_count
@@ -1773,7 +1773,7 @@ AdminSearchValues:
 
 AdminTeamSearchConfig:
   type: object
-  description: A team's effective search ranking settings (GET /api/v1/admin/teams/{id}/config/search).
+  description: A team's effective search ranking settings.
   additionalProperties: false
   required:
     - source
@@ -1822,7 +1822,7 @@ AdminAISummaryValues:
 
 AdminTeamAISummaryConfig:
   type: object
-  description: A team's effective AI summary settings (GET /api/v1/admin/teams/{id}/config/ai-summary).
+  description: A team's effective AI summary settings.
   additionalProperties: false
   required:
     - source
@@ -1921,7 +1921,7 @@ AdminFreshnessRule:
 
 AdminTeamFreshnessConfig:
   type: object
-  description: A team's freshness settings and rules (GET /api/v1/admin/teams/{id}/config/freshness).
+  description: A team's freshness settings and rules.
   additionalProperties: false
   required:
     - source
@@ -1980,7 +1980,7 @@ AdminArtifactType:
 
 AdminTeamArtifactTypes:
   type: object
-  description: The artifact types a team sees (GET /api/v1/admin/teams/{id}/config/artifact-types).
+  description: The artifact types a team sees.
   additionalProperties: false
   required:
     - types
@@ -2144,7 +2144,7 @@ AdminModelProvider:
 
 AdminTeamModelProvidersConfig:
   type: object
-  description: A team's model providers (GET /api/v1/admin/teams/{id}/config/model-providers).
+  description: A team's model providers.
   additionalProperties: false
   required:
     - providers
@@ -2282,8 +2282,7 @@ AdminEmbeddingCoverage:
 AdminTeamEmbeddingProvidersConfig:
   type: object
   description: |
-    A team's embedding providers and embedding coverage
-    (GET /api/v1/admin/teams/{id}/config/embedding-providers).
+    A team's embedding providers and embedding coverage.
   additionalProperties: false
   required:
     - providers
@@ -2355,7 +2354,7 @@ AdminEmailSettings:
 AdminTeamEmailProviderConfig:
   type: object
   description: |
-    A team's effective email provider (GET /api/v1/admin/teams/{id}/config/email-provider).
+    A team's effective email provider.
     The provider's secret, its last error text and the SMTP username are never
     returned.
   additionalProperties: false
@@ -2500,7 +2499,7 @@ AdminGitHubInstallation:
 
 AdminTeamGitHubConfig:
   type: object
-  description: A team's GitHub integration (GET /api/v1/admin/teams/{id}/config/github).
+  description: A team's GitHub integration.
   additionalProperties: false
   required:
     - app_config
@@ -2562,8 +2561,7 @@ AdminProjectCreationPoint:
 AdminProjectResourceCreationMetrics:
   type: object
   description: |
-    Resources created in the project per bucket, stacked by type
-    (GET /api/v1/admin/projects/{id}/resource-creation-metrics). Every bucket in
+    Resources created in the project per bucket, stacked by type. Every bucket in
     the range is present with an explicit 0 for every type.
   required:
     - from
@@ -2598,7 +2596,7 @@ AdminProjectAccessMetrics:
   type: object
   description: |
     Accesses to the project's resources and to the project itself per bucket and
-    source (GET /api/v1/admin/projects/{id}/resource-access-metrics). An event
+    source. An event
     is attributed to the project its resource belongs to now, so accesses to a
     deleted resource drop out and a migrated resource brings its history with
     it. Every bucket in the range is present with an explicit 0 for each source
@@ -2642,8 +2640,7 @@ AdminProjectAccessMetrics:
 AdminProjectConfig:
   type: object
   description: |
-    The configuration that applies to a project
-    (GET /api/v1/admin/projects/{id}/config): the freshness rules scoped to it
+    The configuration that applies to a project: the freshness rules scoped to it
     and the team-wide rules that also apply, among them the rules the team
     inherits from its organization. Both lists are oldest first and
     include disabled rules.

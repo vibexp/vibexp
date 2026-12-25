@@ -27,8 +27,9 @@ import (
 // comments and attachments reach a project only through the resource they
 // belong to. All four are excluded rather than reported as zero.
 //
-// Cross-tenant reads with no role predicate (decision D3) — the only
-// authorization is instanceAdminMiddleware at the transport layer.
+// Cross-tenant reads with no role predicate (decision D3): authorization is
+// instanceAdminMiddleware at the transport layer or, for one organization's
+// projects, services.OrganizationTeamViewService.
 
 // colProjectCreatedAt is the project creation timestamp, used by the
 // projection, the date-range filters and the default sort.
@@ -121,6 +122,9 @@ func buildAdminProjectWhere(filters repositories.AdminProjectFilters) squirrel.A
 	}
 	if filters.TeamID != nil && *filters.TeamID != "" {
 		where = append(where, squirrel.Eq{"p.team_id": *filters.TeamID})
+	}
+	if filters.SharedInOrganizationID != nil {
+		where = append(where, squirrel.Expr("t.organization_id = ? AND NOT t.is_personal", *filters.SharedInOrganizationID))
 	}
 	if filters.CreatedFrom != nil {
 		where = append(where, squirrel.GtOrEq{colProjectCreatedAt: *filters.CreatedFrom})

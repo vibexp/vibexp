@@ -339,3 +339,41 @@ func TestAdminProjectList_SortByEveryKey(t *testing.T) {
 		})
 	}
 }
+
+// TestAdminProjectList_SharedInOrganization pins that an organization's project
+// list has neither another organization's projects nor a personal workspace's,
+// also when asked for that team (#1773).
+func TestAdminProjectList_SharedInOrganization(t *testing.T) {
+	repo := NewAdminRepository(integrationDB)
+	f := seedAdminProjectListFixture(t)
+	ctx := context.Background()
+	var team, home string
+	require.NoError(t, integrationDB.QueryRowContext(ctx,
+		`SELECT t.id, t.organization_id FROM teams t JOIN projects p ON p.team_id = t.id WHERE p.id = $1`, f.heavy).
+		Scan(&team, &home))
+	other := uuid.NewString()
+	mustExec(t, `INSERT INTO organizations (id, name, slug) VALUES ($1, 'Other', $2)`, other, "other-"+other[:8])
+	t.Cleanup(func() {
+		mustExec(t, `UPDATE teams SET organization_id = $1, is_personal = FALSE WHERE id = $2`, home, team)
+		mustExec(t, `DELETE FROM organizations WHERE id = $1`, other)
+	})
+	seen := func(organizationID string, teamID *string) int {
+		projects, total := listAdminProjectsByToken(t, repo, f.token,
+			repositories.AdminProjectFilters{SharedInOrganizationID: &organizationID, TeamID: teamID})
+		require.Len(t, projects, total)
+		return total
+	}
+
+	assert.Equal(t, 3, seen(home, nil))
+	assert.Equal(t, 3, seen(home, &team))
+	assert.Zero(t, seen(other, nil))
+	assert.Zero(t, seen(other, &team))
+
+	mustExec(t, `UPDATE teams SET organization_id = $1 WHERE id = $2`, other, team)
+	assert.Zero(t, seen(home, &team), "moved to another organization")
+	assert.Equal(t, 3, seen(other, nil))
+
+	mustExec(t, `UPDATE teams SET is_personal = TRUE WHERE id = $1`, team)
+	assert.Zero(t, seen(other, nil), "a personal workspace")
+	assert.Zero(t, seen(other, &team), "a personal workspace, asked for by id")
+}

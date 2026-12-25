@@ -3107,7 +3107,7 @@ type AdminPostmarkSettings struct {
 }
 
 // AdminProjectAccessMetrics Accesses to the project's resources and to the project itself per bucket and
-// source (GET /api/v1/admin/projects/{id}/resource-access-metrics). An event
+// source. An event
 // is attributed to the project its resource belongs to now, so accesses to a
 // deleted resource drop out and a migrated resource brings its history with
 // it. Every bucket in the range is present with an explicit 0 for each source
@@ -3134,8 +3134,7 @@ type AdminProjectAccessMetrics struct {
 // AdminProjectAccessMetricsGranularity Bucket size actually used.
 type AdminProjectAccessMetricsGranularity string
 
-// AdminProjectConfig The configuration that applies to a project
-// (GET /api/v1/admin/projects/{id}/config): the freshness rules scoped to it
+// AdminProjectConfig The configuration that applies to a project: the freshness rules scoped to it
 // and the team-wide rules that also apply, among them the rules the team
 // inherits from its organization. Both lists are oldest first and
 // include disabled rules.
@@ -3196,7 +3195,7 @@ type AdminProjectDetail struct {
 	UpdatedAt time.Time        `json:"updated_at"`
 }
 
-// AdminProjectListItem One project in the instance-wide admin project listing.
+// AdminProjectListItem One project in an admin project listing.
 type AdminProjectListItem struct {
 	CreatedAt time.Time          `json:"created_at"`
 	Id        openapi_types.UUID `json:"id"`
@@ -3231,7 +3230,7 @@ type AdminProjectListItem struct {
 	UpdatedAt time.Time        `json:"updated_at"`
 }
 
-// AdminProjectListResponse A page of the instance-wide project listing.
+// AdminProjectListResponse A page of an admin project listing, of the instance or of one organization.
 type AdminProjectListResponse struct {
 	Page    int `json:"page"`
 	PerPage int `json:"per_page"`
@@ -3266,8 +3265,7 @@ type AdminProjectResourceCounts struct {
 	Total int64 `json:"total"`
 }
 
-// AdminProjectResourceCreationMetrics Resources created in the project per bucket, stacked by type
-// (GET /api/v1/admin/projects/{id}/resource-creation-metrics). Every bucket in
+// AdminProjectResourceCreationMetrics Resources created in the project per bucket, stacked by type. Every bucket in
 // the range is present with an explicit 0 for every type.
 type AdminProjectResourceCreationMetrics struct {
 	// From Inclusive start of the range actually used, snapped DOWN to the start of
@@ -3545,7 +3543,7 @@ type AdminTableStat struct {
 	Table         string `json:"table"`
 }
 
-// AdminTeamAISummaryConfig A team's effective AI summary settings (GET /api/v1/admin/teams/{id}/config/ai-summary).
+// AdminTeamAISummaryConfig A team's effective AI summary settings.
 type AdminTeamAISummaryConfig struct {
 	// Available Whether the team has at least one model provider it can use, its own or its organization's (existence, not health).
 	Available bool `json:"available"`
@@ -3575,7 +3573,7 @@ type AdminTeamAISummaryConfig struct {
 	Values AdminAISummaryValues `json:"values"`
 }
 
-// AdminTeamArtifactTypes The artifact types a team sees (GET /api/v1/admin/teams/{id}/config/artifact-types).
+// AdminTeamArtifactTypes The artifact types a team sees.
 type AdminTeamArtifactTypes struct {
 	// Types System types first, then the organization's, then the team's own, each by name.
 	Types []AdminArtifactType `json:"types"`
@@ -3633,7 +3631,7 @@ type AdminTeamDetail struct {
 	Slug string `json:"slug"`
 }
 
-// AdminTeamEmailProviderConfig A team's effective email provider (GET /api/v1/admin/teams/{id}/config/email-provider).
+// AdminTeamEmailProviderConfig A team's effective email provider.
 // The provider's secret, its last error text and the SMTP username are never
 // returned.
 type AdminTeamEmailProviderConfig struct {
@@ -3676,8 +3674,7 @@ type AdminTeamEmailProviderConfig struct {
 // the last recorded send failed.
 type AdminTeamEmailProviderConfigStatus string
 
-// AdminTeamEmbeddingProvidersConfig A team's embedding providers and embedding coverage
-// (GET /api/v1/admin/teams/{id}/config/embedding-providers).
+// AdminTeamEmbeddingProvidersConfig A team's embedding providers and embedding coverage.
 type AdminTeamEmbeddingProvidersConfig struct {
 	// Coverage How much of the team's embeddable content has an embedding under its active
 	// provider's model.
@@ -3687,7 +3684,7 @@ type AdminTeamEmbeddingProvidersConfig struct {
 	Providers []AdminEmbeddingProvider `json:"providers"`
 }
 
-// AdminTeamFreshnessConfig A team's freshness settings and rules (GET /api/v1/admin/teams/{id}/config/freshness).
+// AdminTeamFreshnessConfig A team's freshness settings and rules.
 type AdminTeamFreshnessConfig struct {
 	// Defaults A team's freshness evaluation settings.
 	Defaults AdminFreshnessValues `json:"defaults"`
@@ -3709,7 +3706,7 @@ type AdminTeamFreshnessConfig struct {
 	Values AdminFreshnessValues `json:"values"`
 }
 
-// AdminTeamGitHubConfig A team's GitHub integration (GET /api/v1/admin/teams/{id}/config/github).
+// AdminTeamGitHubConfig A team's GitHub integration.
 type AdminTeamGitHubConfig struct {
 	// AppConfig `null` when the team has not registered a GitHub App.
 	AppConfig *AdminGitHubAppConfig `json:"app_config"`
@@ -3797,7 +3794,7 @@ type AdminTeamMembership struct {
 	TeamName string             `json:"team_name"`
 }
 
-// AdminTeamModelProvidersConfig A team's model providers (GET /api/v1/admin/teams/{id}/config/model-providers).
+// AdminTeamModelProvidersConfig A team's model providers.
 type AdminTeamModelProvidersConfig struct {
 	// Providers Serializes as `[]` when the team has none, never `null`.
 	Providers []AdminModelProvider `json:"providers"`
@@ -3812,7 +3809,7 @@ type AdminTeamOwner struct {
 	Name  string              `json:"name"`
 }
 
-// AdminTeamSearchConfig A team's effective search ranking settings (GET /api/v1/admin/teams/{id}/config/search).
+// AdminTeamSearchConfig A team's effective search ranking settings.
 type AdminTeamSearchConfig struct {
 	// InstanceDefaults A complete search ranking profile.
 	InstanceDefaults AdminSearchValues `json:"instance_defaults"`

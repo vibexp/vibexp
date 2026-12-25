@@ -190,6 +190,7 @@ type Container interface {
 	OrganizationService() services.OrganizationServiceInterface
 	OrganizationMemberService() services.OrganizationMemberServiceInterface
 	OrganizationMemberAccountService() services.OrganizationMemberAccountServiceInterface
+	OrganizationTeamViewService() services.OrganizationTeamViewServiceInterface
 	OrganizationInvitationService() services.OrganizationInvitationServiceInterface
 	TeamOverridePolicyService() services.TeamOverridePolicyServiceInterface
 	OrganizationModelProviderService() services.OrganizationModelProviderServiceInterface

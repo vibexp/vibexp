@@ -1156,3 +1156,31 @@ OrganizationMemberLink:
       type: string
       format: date-time
       description: When the link stops working
+
+OrganizationProject:
+  type: object
+  description: A project of one of the organization's shared teams, as its administrators see it.
+  additionalProperties: false
+  required: [id, name, slug, team, owner, resource_counts, created_at, updated_at]
+  properties:
+    id:
+      type: string
+      format: uuid
+    name:
+      type: string
+    slug:
+      type: string
+    team:
+      $ref: './admin.yaml#/AdminProjectTeam'
+    owner:
+      allOf:
+        - $ref: './admin.yaml#/AdminTeamOwner'
+      description: The project's creator, not necessarily the team's owner.
+    resource_counts:
+      $ref: './admin.yaml#/AdminProjectResourceCounts'
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time

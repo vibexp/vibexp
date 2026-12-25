@@ -797,6 +797,8 @@ components:
       $ref: "./schemas/organizations.yaml#/OrganizationMemberTeam"
     OrganizationMemberInsights:
       $ref: "./schemas/organizations.yaml#/OrganizationMemberInsights"
+    OrganizationProject:
+      $ref: "./schemas/organizations.yaml#/OrganizationProject"
     OrganizationMemberTeamResourceCounts:
       $ref: "./schemas/organizations.yaml#/OrganizationMemberTeamResourceCounts"
     OrganizationMemberLink:
@@ -1684,6 +1686,34 @@ paths:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id-transfer-workspace"
   /api/v1/organizations/{organization_id}/teams:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-teams"
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/search:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-teams-team_id-config-search"
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/ai-summary:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-teams-team_id-config-ai-summary"
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/freshness:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-teams-team_id-config-freshness"
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/artifact-types:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-teams-team_id-config-artifact-types"
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/model-providers:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-teams-team_id-config-model-providers"
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/embedding-providers:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-teams-team_id-config-embedding-providers"
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/email-provider:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-teams-team_id-config-email-provider"
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/github:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-teams-team_id-config-github"
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/settings-audit:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-teams-team_id-config-settings-audit"
+  /api/v1/organizations/{organization_id}/projects:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-projects"
+  /api/v1/organizations/{organization_id}/projects/{project_id}:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-projects-project_id"
+  /api/v1/organizations/{organization_id}/projects/{project_id}/config:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-projects-project_id-config"
+  /api/v1/organizations/{organization_id}/projects/{project_id}/resource-creation-metrics:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-projects-project_id-resource-creation-metrics"
+  /api/v1/organizations/{organization_id}/projects/{project_id}/resource-access-metrics:
+    $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-projects-project_id-resource-access-metrics"
   /api/v1/organizations/{organization_id}/transfer-ownership:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-transfer-ownership"
   /api/v1/organizations/{organization_id}/invitations:

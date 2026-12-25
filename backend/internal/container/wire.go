@@ -292,6 +292,8 @@ var ProviderSet = wire.NewSet(
 	wire.Struct(new(services.OrganizationMemberAccountDeps), "*"),
 	providers.ProvideOrganizationMemberService,
 	providers.ProvideOrganizationMemberAccountService,
+	wire.Struct(new(services.OrganizationTeamViewDeps), "*"),
+	providers.ProvideOrganizationTeamViewService,
 	providers.ProvideOrganizationInvitationService,
 	providers.ProvideTeamOverridePolicyService,
 	wire.Bind(new(services.TeamOverrideChecker), new(services.TeamOverridePolicyServiceInterface)),

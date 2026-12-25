@@ -34,10 +34,21 @@ func (a *adminStrictServer) GetAdminTeamModelProviders(
 	if err := a.requireAdminTeam(ctx, handler, teamID); err != nil {
 		return nil, err
 	}
+	config, err := a.teamModelProviders(ctx, handler, teamID)
+	if err != nil {
+		return nil, err
+	}
+	return admingen.GetAdminTeamModelProviders200JSONResponse(config), nil
+}
 
+// teamModelProviders reads the response of GetAdminTeamModelProviders. The
+// caller has checked that the team may be read.
+func (a *adminStrictServer) teamModelProviders(
+	ctx context.Context, handler, teamID string,
+) (admingen.AdminTeamModelProvidersConfig, error) {
 	providers, err := a.s.container.ModelProviderService().GetModelProvidersByTeamID(ctx, teamID)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamModelProvidersConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 
 	// make(...,0,...): `providers` is a required array on a generated type.
@@ -45,14 +56,14 @@ func (a *adminStrictServer) GetAdminTeamModelProviders(
 	for i := range providers {
 		converted, cerr := toGenAdminModelProvider(&providers[i])
 		if cerr != nil {
-			return nil, a.adminConfigInternalError(handler, teamID, cerr)
+			return admingen.AdminTeamModelProvidersConfig{}, a.adminConfigInternalError(handler, teamID, cerr)
 		}
 		genProviders = append(genProviders, converted)
 	}
 
-	return admingen.GetAdminTeamModelProviders200JSONResponse(admingen.AdminTeamModelProvidersConfig{
+	return admingen.AdminTeamModelProvidersConfig{
 		Providers: genProviders,
-	}), nil
+	}, nil
 }
 
 func toGenAdminModelProvider(p *models.ModelProviderResponse) (admingen.AdminModelProvider, error) {
@@ -84,14 +95,25 @@ func (a *adminStrictServer) GetAdminTeamEmbeddingProviders(
 	if err := a.requireAdminTeam(ctx, handler, teamID); err != nil {
 		return nil, err
 	}
+	config, err := a.teamEmbeddingProviders(ctx, handler, teamID)
+	if err != nil {
+		return nil, err
+	}
+	return admingen.GetAdminTeamEmbeddingProviders200JSONResponse(config), nil
+}
 
+// teamEmbeddingProviders reads the response of GetAdminTeamEmbeddingProviders. The
+// caller has checked that the team may be read.
+func (a *adminStrictServer) teamEmbeddingProviders(
+	ctx context.Context, handler, teamID string,
+) (admingen.AdminTeamEmbeddingProvidersConfig, error) {
 	providers, err := a.s.container.EmbeddingProviderService().GetEmbeddingProvidersByTeamID(ctx, teamID)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamEmbeddingProvidersConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 	coverage, err := a.s.container.EmbeddingStatusService().GetCoverage(ctx, teamID)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamEmbeddingProvidersConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 
 	// make(...,0,...): `providers` is a required array on a generated type.
@@ -99,15 +121,15 @@ func (a *adminStrictServer) GetAdminTeamEmbeddingProviders(
 	for i := range providers {
 		converted, cerr := toGenAdminEmbeddingProvider(&providers[i])
 		if cerr != nil {
-			return nil, a.adminConfigInternalError(handler, teamID, cerr)
+			return admingen.AdminTeamEmbeddingProvidersConfig{}, a.adminConfigInternalError(handler, teamID, cerr)
 		}
 		genProviders = append(genProviders, converted)
 	}
 
-	return admingen.GetAdminTeamEmbeddingProviders200JSONResponse(admingen.AdminTeamEmbeddingProvidersConfig{
+	return admingen.AdminTeamEmbeddingProvidersConfig{
 		Providers: genProviders,
 		Coverage:  toGenAdminEmbeddingCoverage(coverage),
-	}), nil
+	}, nil
 }
 
 func toGenAdminEmbeddingProvider(p *models.EmbeddingProviderResponse) (admingen.AdminEmbeddingProvider, error) {
@@ -168,15 +190,26 @@ func (a *adminStrictServer) GetAdminTeamEmailProvider(
 	if err := a.requireAdminTeam(ctx, handler, teamID); err != nil {
 		return nil, err
 	}
+	config, err := a.teamEmailProvider(ctx, handler, teamID)
+	if err != nil {
+		return nil, err
+	}
+	return admingen.GetAdminTeamEmailProvider200JSONResponse(config), nil
+}
 
+// teamEmailProvider reads the response of GetAdminTeamEmailProvider. The
+// caller has checked that the team may be read.
+func (a *adminStrictServer) teamEmailProvider(
+	ctx context.Context, handler, teamID string,
+) (admingen.AdminTeamEmailProviderConfig, error) {
 	// GetEffective ignores its userID (TeamEmailProviderService.Get discards
 	// it), so the admin read passes none.
 	eff, err := a.s.container.TeamEmailProviderService().GetEffective(ctx, "", teamID)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamEmailProviderConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 
-	return admingen.GetAdminTeamEmailProvider200JSONResponse(toGenAdminEmailProvider(eff)), nil
+	return toGenAdminEmailProvider(eff), nil
 }
 
 // toGenAdminEmailProvider maps the effective view field by field. LastError and
@@ -260,29 +293,40 @@ func (a *adminStrictServer) GetAdminTeamGitHubConfig(
 	if err := a.requireAdminTeam(ctx, handler, teamID); err != nil {
 		return nil, err
 	}
+	config, err := a.teamGitHubConfig(ctx, handler, teamID)
+	if err != nil {
+		return nil, err
+	}
+	return admingen.GetAdminTeamGitHubConfig200JSONResponse(config), nil
+}
 
+// teamGitHubConfig reads the response of GetAdminTeamGitHubConfig. The
+// caller has checked that the team may be read.
+func (a *adminStrictServer) teamGitHubConfig(
+	ctx context.Context, handler, teamID string,
+) (admingen.AdminTeamGitHubConfig, error) {
 	var appConfig *admingen.AdminGitHubAppConfig
 	cfg, err := a.s.container.GitHubAppConfigService().GetAppConfig(ctx, teamID)
 	switch {
 	case errors.Is(err, services.ErrGitHubAppNotConfigured):
 		// No App registered: the documented `app_config: null`, not an error.
 	case err != nil:
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamGitHubConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	default:
 		converted, cerr := toGenAdminGitHubAppConfig(cfg)
 		if cerr != nil {
-			return nil, a.adminConfigInternalError(handler, teamID, cerr)
+			return admingen.AdminTeamGitHubConfig{}, a.adminConfigInternalError(handler, teamID, cerr)
 		}
 		appConfig = &converted
 	}
 
 	status, err := a.s.container.GitHubAppService().GetOwnInstallationStatus(ctx, teamID)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamGitHubConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 	inUse, err := a.s.container.GitHubAppService().GetInstallationStatus(ctx, teamID)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamGitHubConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 	var source *admingen.AdminTeamGitHubConfigSource
 	if inUse.Source != nil {
@@ -290,11 +334,11 @@ func (a *adminStrictServer) GetAdminTeamGitHubConfig(
 		source = &value
 	}
 
-	return admingen.GetAdminTeamGitHubConfig200JSONResponse(admingen.AdminTeamGitHubConfig{
+	return admingen.AdminTeamGitHubConfig{
 		AppConfig:    appConfig,
 		Installation: toGenAdminGitHubInstallation(status),
 		Source:       source,
-	}), nil
+	}, nil
 }
 
 // toGenAdminGitHubAppConfig maps the App registration. WebhookURL embeds the

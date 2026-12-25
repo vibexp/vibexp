@@ -1,0 +1,218 @@
+# Applied to the spec when the Organizations server is generated: these schemas
+# are the ones the instance-admin operations return, so both servers use the same
+# Go types and the same converters (#1773). It does not change the spec itself.
+overlay: 1.0.0
+info:
+  title: Types the Organizations domain shares with the Admin domain
+  version: 1.0.0
+actions:
+  - target: $.components.schemas.AdminAISummaryValues
+    update:
+      x-go-type: admingen.AdminAISummaryValues
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminArtifactType
+    update:
+      x-go-type: admingen.AdminArtifactType
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminEmailSettings
+    update:
+      x-go-type: admingen.AdminEmailSettings
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminEmbeddingCoverage
+    update:
+      x-go-type: admingen.AdminEmbeddingCoverage
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminEmbeddingCoverageItem
+    update:
+      x-go-type: admingen.AdminEmbeddingCoverageItem
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminEmbeddingProvider
+    update:
+      x-go-type: admingen.AdminEmbeddingProvider
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminFreshnessRule
+    update:
+      x-go-type: admingen.AdminFreshnessRule
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminFreshnessValues
+    update:
+      x-go-type: admingen.AdminFreshnessValues
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminGitHubAppConfig
+    update:
+      x-go-type: admingen.AdminGitHubAppConfig
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminGitHubInstallation
+    update:
+      x-go-type: admingen.AdminGitHubInstallation
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminMailgunSettings
+    update:
+      x-go-type: admingen.AdminMailgunSettings
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminModelProvider
+    update:
+      x-go-type: admingen.AdminModelProvider
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminPostmarkSettings
+    update:
+      x-go-type: admingen.AdminPostmarkSettings
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminProjectAccessMetrics
+    update:
+      x-go-type: admingen.AdminProjectAccessMetrics
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminProjectConfig
+    update:
+      x-go-type: admingen.AdminProjectConfig
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminProjectCreationPoint
+    update:
+      x-go-type: admingen.AdminProjectCreationPoint
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminProjectListItem
+    update:
+      x-go-type: admingen.AdminProjectListItem
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminProjectListResponse
+    update:
+      x-go-type: admingen.AdminProjectListResponse
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminProjectResourceCounts
+    update:
+      x-go-type: admingen.AdminProjectResourceCounts
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminProjectResourceCreationMetrics
+    update:
+      x-go-type: admingen.AdminProjectResourceCreationMetrics
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminProjectTeam
+    update:
+      x-go-type: admingen.AdminProjectTeam
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminSMTPSettings
+    update:
+      x-go-type: admingen.AdminSMTPSettings
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminSearchValues
+    update:
+      x-go-type: admingen.AdminSearchValues
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminTeamAISummaryConfig
+    update:
+      x-go-type: admingen.AdminTeamAISummaryConfig
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminTeamArtifactTypes
+    update:
+      x-go-type: admingen.AdminTeamArtifactTypes
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminTeamConfigSource
+    update:
+      x-go-type: admingen.AdminTeamConfigSource
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminTeamEmailProviderConfig
+    update:
+      x-go-type: admingen.AdminTeamEmailProviderConfig
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminTeamEmbeddingProvidersConfig
+    update:
+      x-go-type: admingen.AdminTeamEmbeddingProvidersConfig
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminTeamFreshnessConfig
+    update:
+      x-go-type: admingen.AdminTeamFreshnessConfig
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminTeamGitHubConfig
+    update:
+      x-go-type: admingen.AdminTeamGitHubConfig
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminTeamModelProvidersConfig
+    update:
+      x-go-type: admingen.AdminTeamModelProvidersConfig
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminTeamOwner
+    update:
+      x-go-type: admingen.AdminTeamOwner
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminTeamSearchConfig
+    update:
+      x-go-type: admingen.AdminTeamSearchConfig
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminTeamSettingsAuditEntry
+    update:
+      x-go-type: admingen.AdminTeamSettingsAuditEntry
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin
+  - target: $.components.schemas.AdminTeamSettingsAuditListResponse
+    update:
+      x-go-type: admingen.AdminTeamSettingsAuditListResponse
+      x-go-type-import:
+        name: admingen
+        path: github.com/vibexp/vibexp/internal/server/gen/admin

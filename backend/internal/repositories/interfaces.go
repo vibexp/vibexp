@@ -1983,8 +1983,12 @@ type AdminTeamFilters struct {
 // listing. Nil pointer fields mean "no filter"; SortBy/SortOrder are allowlisted
 // in the repository.
 type AdminProjectFilters struct {
-	Search      *string
-	TeamID      *string
+	Search *string
+	TeamID *string
+	// SharedInOrganizationID keeps the projects of this organization's teams,
+	// without its personal workspaces (#1773).
+	SharedInOrganizationID *string
+
 	CreatedFrom *time.Time
 	CreatedTo   *time.Time
 	// OwnerEmail is a case-insensitive exact match on the project creator's

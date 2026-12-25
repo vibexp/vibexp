@@ -4,6 +4,7 @@ import (
 	"context"
 
 	apierrors "github.com/vibexp/vibexp/internal/errors"
+	"github.com/vibexp/vibexp/internal/models"
 	admingen "github.com/vibexp/vibexp/internal/server/gen/admin"
 	"github.com/vibexp/vibexp/internal/services"
 )
@@ -36,6 +37,12 @@ func (a *adminStrictServer) GetAdminProjectResourceCreationMetrics(
 		return nil, apierrors.NewResourceNotFoundError("project", projectMsgNotFound)
 	}
 
+	return admingen.GetAdminProjectResourceCreationMetrics200JSONResponse(toGenAdminProjectCreationMetrics(metrics)), nil
+}
+
+func toGenAdminProjectCreationMetrics(
+	metrics *models.AdminProjectCreationMetrics,
+) admingen.AdminProjectResourceCreationMetrics {
 	series := make([]admingen.AdminProjectCreationPoint, 0, len(metrics.Series))
 	for _, p := range metrics.Series {
 		series = append(series, admingen.AdminProjectCreationPoint{
@@ -47,13 +54,12 @@ func (a *adminStrictServer) GetAdminProjectResourceCreationMetrics(
 			FeedItems:  p.FeedItems,
 		})
 	}
-	return admingen.GetAdminProjectResourceCreationMetrics200JSONResponse(
-		admingen.AdminProjectResourceCreationMetrics{
-			From:        metrics.From,
-			To:          metrics.To,
-			Granularity: admingen.AdminProjectResourceCreationMetricsGranularity(metrics.Granularity),
-			Series:      series,
-		}), nil
+	return admingen.AdminProjectResourceCreationMetrics{
+		From:        metrics.From,
+		To:          metrics.To,
+		Granularity: admingen.AdminProjectResourceCreationMetricsGranularity(metrics.Granularity),
+		Series:      series,
+	}
 }
 
 // GetAdminProjectResourceAccessMetrics returns the project's gap-filled access
@@ -79,13 +85,19 @@ func (a *adminStrictServer) GetAdminProjectResourceAccessMetrics(
 		return nil, apierrors.NewResourceNotFoundError("project", projectMsgNotFound)
 	}
 
-	return admingen.GetAdminProjectResourceAccessMetrics200JSONResponse(admingen.AdminProjectAccessMetrics{
+	return admingen.GetAdminProjectResourceAccessMetrics200JSONResponse(a.toGenAdminProjectAccessMetrics(metrics)), nil
+}
+
+func (a *adminStrictServer) toGenAdminProjectAccessMetrics(
+	metrics *models.AdminProjectAccessMetrics,
+) admingen.AdminProjectAccessMetrics {
+	return admingen.AdminProjectAccessMetrics{
 		From:               metrics.From,
 		To:                 metrics.To,
 		Granularity:        admingen.AdminProjectAccessMetricsGranularity(metrics.Granularity),
 		AccessBySource:     toGenAdminSourcePoints(metrics.AccessBySource),
 		EarliestRetainedAt: a.s.accessEventsEarliestRetainedAt(),
-	}), nil
+	}
 }
 
 // GetAdminProjectTopAccessedResources returns the project's most-accessed
@@ -133,16 +145,21 @@ func (a *adminStrictServer) GetAdminProjectConfig(
 		return nil, apierrors.NewResourceNotFoundError("project", projectMsgNotFound)
 	}
 
-	projectRules, err := toGenAdminFreshnessRules(cfg.ProjectRules)
+	config, err := toGenAdminProjectConfig(cfg)
 	if err != nil {
 		return nil, a.adminInternalError(handler, err)
+	}
+	return admingen.GetAdminProjectConfig200JSONResponse(config), nil
+}
+
+func toGenAdminProjectConfig(cfg *models.AdminProjectConfig) (admingen.AdminProjectConfig, error) {
+	projectRules, err := toGenAdminFreshnessRules(cfg.ProjectRules)
+	if err != nil {
+		return admingen.AdminProjectConfig{}, err
 	}
 	teamWideRules, err := toGenAdminFreshnessRules(cfg.TeamWideRules)
 	if err != nil {
-		return nil, a.adminInternalError(handler, err)
+		return admingen.AdminProjectConfig{}, err
 	}
-	return admingen.GetAdminProjectConfig200JSONResponse(admingen.AdminProjectConfig{
-		ProjectRules:  projectRules,
-		TeamWideRules: teamWideRules,
-	}), nil
+	return admingen.AdminProjectConfig{ProjectRules: projectRules, TeamWideRules: teamWideRules}, nil
 }

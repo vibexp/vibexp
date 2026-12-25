@@ -1,0 +1,1069 @@
+# What an organization's administrators see of its shared teams and their
+# projects (#1773): configuration, names and numbers. No credential, no resource
+# content or title, and no project description or URL is returned.
+
+api-v1-organizations-organization_id-teams-team_id-config-search:
+  get:
+    summary: Get a team's search configuration
+    description: |
+      Returns the search ranking settings in effect for the team, and where they
+      come from.
+
+      Requires `org.team.manage`. A personal workspace and a team of another
+      organization answer 404, like one that does not exist.
+    operationId: getOrganizationTeamSearchConfig
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: path
+        required: true
+        description: Team identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The search settings in effect
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminTeamSearchConfig'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such shared team in it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-teams-team_id-config-ai-summary:
+  get:
+    summary: Get a team's AI summary configuration
+    description: |
+      Returns the AI summary settings in effect for the team, with the name of the
+      model provider they use.
+
+      Requires `org.team.manage`. A personal workspace and a team of another
+      organization answer 404, like one that does not exist.
+    operationId: getOrganizationTeamAISummaryConfig
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: path
+        required: true
+        description: Team identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The AI summary settings in effect
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminTeamAISummaryConfig'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such shared team in it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-teams-team_id-config-freshness:
+  get:
+    summary: Get a team's freshness configuration
+    description: |
+      Returns the freshness settings and rules in effect for the team.
+
+      Requires `org.team.manage`. A personal workspace and a team of another
+      organization answer 404, like one that does not exist.
+    operationId: getOrganizationTeamFreshnessConfig
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: path
+        required: true
+        description: Team identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The freshness settings and rules in effect
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminTeamFreshnessConfig'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such shared team in it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-teams-team_id-config-artifact-types:
+  get:
+    summary: Get a team's artifact types
+    description: |
+      Returns the artifact types the team sees: the system's, its organization's
+      and its own.
+
+      Requires `org.team.manage`. A personal workspace and a team of another
+      organization answer 404, like one that does not exist.
+    operationId: getOrganizationTeamArtifactTypes
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: path
+        required: true
+        description: Team identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The artifact types
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminTeamArtifactTypes'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such shared team in it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-teams-team_id-config-model-providers:
+  get:
+    summary: Get a team's model providers
+    description: |
+      Returns the team's own model providers. API keys and the values of the
+      provider configuration are never returned, and base URLs come without
+      credentials and query.
+
+      Requires `org.team.manage`. A personal workspace and a team of another
+      organization answer 404, like one that does not exist.
+    operationId: getOrganizationTeamModelProviders
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: path
+        required: true
+        description: Team identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The model providers, without credentials
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminTeamModelProvidersConfig'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such shared team in it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-teams-team_id-config-embedding-providers:
+  get:
+    summary: Get a team's embedding providers
+    description: |
+      Returns the team's own embedding providers and how much of its content is
+      embedded. API keys and the values of the provider configuration are never
+      returned, and base URLs come without credentials and query.
+
+      Requires `org.team.manage`. A personal workspace and a team of another
+      organization answer 404, like one that does not exist.
+    operationId: getOrganizationTeamEmbeddingProviders
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: path
+        required: true
+        description: Team identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The embedding providers, without credentials, and the coverage
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminTeamEmbeddingProvidersConfig'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such shared team in it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-teams-team_id-config-email-provider:
+  get:
+    summary: Get a team's email provider
+    description: |
+      Returns the email provider in effect for the team. Its credential, the SMTP
+      username and the text of the last error are never returned.
+
+      Requires `org.team.manage`. A personal workspace and a team of another
+      organization answer 404, like one that does not exist.
+    operationId: getOrganizationTeamEmailProvider
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: path
+        required: true
+        description: Team identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The email provider, without credentials
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminTeamEmailProviderConfig'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such shared team in it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-teams-team_id-config-github:
+  get:
+    summary: Get a team's GitHub integration
+    description: |
+      Returns the team's GitHub App and its recorded installation, without a call to
+      GitHub. The app's secrets and its webhook URL are never returned.
+
+      Requires `org.team.manage`. A personal workspace and a team of another
+      organization answer 404, like one that does not exist.
+    operationId: getOrganizationTeamGitHubConfig
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: path
+        required: true
+        description: Team identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The GitHub integration, without credentials
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminTeamGitHubConfig'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such shared team in it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-teams-team_id-config-settings-audit:
+  get:
+    summary: List a team's settings audit log
+    description: |
+      Returns a page of the team's settings audit log, newest first. When an entry
+      was copied from a team that is not a shared team of this organization, or no
+      longer exists, `source_team_id`, `source_team_name` and `source_resource_id`
+      are null and `detail` has neither `source_name` nor `created_name`.
+
+      Requires `org.team.manage`. A personal workspace and a team of another
+      organization answer 404, like one that does not exist.
+    operationId: listOrganizationTeamSettingsAudit
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: path
+        required: true
+        description: Team identifier
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        description: Page number, from 1
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          default: 1
+      - name: limit
+        in: query
+        required: false
+        description: Items per page
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+    responses:
+      '200':
+        description: A page of settings audit entries
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminTeamSettingsAuditListResponse'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such shared team in it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-projects:
+  get:
+    summary: List an organization's projects
+    description: |
+      Returns a page of the projects of the organization's shared teams with their
+      team, creator and resource counts. Projects of personal workspaces are left
+      out; `team_id` with a personal workspace or a team of another organization
+      gives an empty page.
+
+      Requires `org.team.manage`.
+    operationId: listOrganizationProjects
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: page
+        in: query
+        required: false
+        description: Page number, from 1
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          default: 1
+      - name: limit
+        in: query
+        required: false
+        description: Items per page
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: search
+        in: query
+        required: false
+        description: Part of the project name or slug, in any case
+        schema:
+          type: string
+          maxLength: 255
+      - name: team_id
+        in: query
+        required: false
+        description: Only projects of this team
+        schema:
+          type: string
+          format: uuid
+      - name: sort_by
+        in: query
+        required: false
+        description: Column to sort by; projects without resources come last for last_resource_created_at
+        schema:
+          type: string
+          enum:
+            - created_at
+            - name
+            - prompt_count
+            - memory_count
+            - artifact_count
+            - blueprint_count
+            - feed_item_count
+            - total_resource_count
+            - last_resource_created_at
+          default: created_at
+      - name: sort_order
+        in: query
+        required: false
+        description: Sort direction
+        schema:
+          type: string
+          enum: [asc, desc]
+          default: desc
+    responses:
+      '200':
+        description: A page of projects
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminProjectListResponse'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-projects-project_id:
+  get:
+    summary: Get a project of an organization
+    description: |
+      Returns the project with its team, creator and resource counts. Its
+      description, repository URL and homepage are the team's and not returned.
+
+      Requires `org.team.manage`. A project of a personal workspace or of another
+      organization answers 404, like one that does not exist.
+    operationId: getOrganizationProject
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: project_id
+        in: path
+        required: true
+        description: Project identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The project
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationProject'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such project in one of its shared teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-projects-project_id-config:
+  get:
+    summary: Get a project's configuration
+    description: |
+      Returns the freshness rules that apply to the project: its own and the
+      team-wide ones.
+
+      Requires `org.team.manage`. A project of a personal workspace or of another
+      organization answers 404, like one that does not exist.
+    operationId: getOrganizationProjectConfig
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: project_id
+        in: path
+        required: true
+        description: Project identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The freshness rules that apply
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminProjectConfig'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such project in one of its shared teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-projects-project_id-resource-creation-metrics:
+  get:
+    summary: Get a project's resource creation over time
+    description: |
+      Returns how many resources of each type were created in the project per bucket,
+      by default over the last 30 days.
+
+      Requires `org.team.manage`. A project of a personal workspace or of another
+      organization answers 404, like one that does not exist.
+    operationId: getOrganizationProjectResourceCreationMetrics
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: project_id
+        in: path
+        required: true
+        description: Project identifier
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: false
+        description: Start of the range, included
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        description: End of the range, not included
+        schema:
+          type: string
+          format: date-time
+      - name: granularity
+        in: query
+        required: false
+        description: Bucket size; by default it follows from the length of the range
+        schema:
+          type: string
+          enum: [day, week, month]
+    responses:
+      '200':
+        description: Resources created per bucket and type
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminProjectResourceCreationMetrics'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such project in one of its shared teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-projects-project_id-resource-access-metrics:
+  get:
+    summary: Get a project's resource accesses over time
+    description: |
+      Returns the accesses to the project's resources per bucket and source, by
+      default over the last 30 days.
+
+      Requires `org.team.manage`. A project of a personal workspace or of another
+      organization answers 404, like one that does not exist.
+    operationId: getOrganizationProjectResourceAccessMetrics
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: project_id
+        in: path
+        required: true
+        description: Project identifier
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        required: false
+        description: Start of the range, included
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        description: End of the range, not included
+        schema:
+          type: string
+          format: date-time
+      - name: granularity
+        in: query
+        required: false
+        description: Bucket size; by default it follows from the length of the range
+        schema:
+          type: string
+          enum: [day, week, month]
+    responses:
+      '200':
+        description: Accesses per bucket and source
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminProjectAccessMetrics'
+      '400':
+        description: Invalid id or query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not manage teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the caller is not a member, or no such project in one of its shared teams
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
