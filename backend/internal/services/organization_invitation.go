@@ -102,8 +102,10 @@ type OrganizationInvitationServiceDeps struct {
 	Organizations repositories.OrganizationRepository
 	Teams         repositories.TeamRepository
 	Users         repositories.UserRepository
-	Email         EmailServiceInterface
-	Authz         OrganizationAuthorizationServiceInterface
+	// Workspaces gives an invitee who has no default team yet a team to land on.
+	Workspaces TeamServiceInterface
+	Email      EmailServiceInterface
+	Authz      OrganizationAuthorizationServiceInterface
 	// Allowlist is the access allowlist an invited address must satisfy.
 	Allowlist AccessAllowlistResolver
 	Audit     audit.Recorder

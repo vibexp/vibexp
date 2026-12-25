@@ -74,11 +74,18 @@ func (e *invRegEvents) Publish(_ context.Context, event events.Event) error {
 }
 
 // invRegWorkspaces creates the private workspace of every account, or fails.
-type invRegWorkspaces struct{ err error }
+type invRegWorkspaces struct {
+	err error
+	// before runs first, for a client that goes away at that moment.
+	before func()
+}
 
-func (w *invRegWorkspaces) CreateDefaultTeam(_ context.Context, userID string) (*models.Team, error) {
-	if w.err != nil {
-		return nil, w.err
+func (w *invRegWorkspaces) CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error) {
+	if w.before != nil {
+		w.before()
+	}
+	if err := errors.Join(w.err, ctx.Err()); err != nil {
+		return nil, err
 	}
 	return &models.Team{ID: "workspace", OwnerID: userID, IsPersonal: true}, nil
 }
@@ -356,6 +363,17 @@ func TestInvitationRegistration_Register(t *testing.T) {
 		}
 	})
 
+	t.Run("a failed provisioning keeps an account claimed meanwhile", func(t *testing.T) {
+		f := arrange(t, &models.User{ID: "user-new", Email: invRegEmail, SessionEpoch: 1})
+		f.workspaces.err = errors.New("db down")
+
+		_, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
+
+		require.ErrorIs(t, err, ErrInvitationAccountExists)
+		assert.Len(t, f.events.published, 1, "the worker gives its owner the workspace")
+		f.users.AssertNotCalled(t, "DeleteByID", mock.Anything, mock.Anything)
+	})
+
 	t.Run("the removal runs even when the request is already cancelled", func(t *testing.T) {
 		f := arrange(t, nil)
 		f.events.err = errors.New("bus down")
@@ -367,6 +385,18 @@ func TestInvitationRegistration_Register(t *testing.T) {
 		_, err := f.svc.Register(cancelled, invRegToken, invRegPhrase, "")
 
 		require.Error(t, err)
+	})
+
+	t.Run("a client that goes away does not leave the account half made", func(t *testing.T) {
+		f := arrange(t, nil)
+		f.accepts(nil)
+		going, leave := context.WithCancel(ctx)
+		f.workspaces.before = leave
+
+		_, err := f.svc.Register(going, invRegToken, invRegPhrase, "")
+
+		require.NoError(t, err)
+		assert.Len(t, f.events.published, 1)
 	})
 
 	t.Run("a failure to hash writes nothing", func(t *testing.T) {

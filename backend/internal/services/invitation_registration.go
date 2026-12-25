@@ -229,17 +229,10 @@ func (s *InvitationRegistrationService) Register(
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the registered account: %w", err)
 	}
-	if user.EmailVerifiedAt != nil || user.SessionEpoch != created.SessionEpoch {
-		// The address's owner signed in through a provider while this request
-		// was running. That sign-in claimed the account and removed the
-		// password stored with it, so the account is theirs now: no session
-		// for the registrant. A claim removes the password and bumps the
-		// session epoch in one transaction, and marks the email verified in
-		// a later write: a read between the two sees an unverified row, so
-		// the epoch is checked too. created.SessionEpoch is the column
-		// default, 0, which the insert does not read back. (A claim that
-		// bumps the epoch AFTER this read invalidates the cookie minted from
-		// it.)
+	if claimed(created, user) {
+		// The account is its owner's now: no session for the registrant. (A
+		// claim that bumps the epoch AFTER this read invalidates the cookie
+		// minted from it.)
 		log.Warn("Account registered through an invitation was claimed by a verified sign-in " +
 			"before the registration finished")
 		return nil, ErrInvitationAccountExists
@@ -259,6 +252,17 @@ func (s *InvitationRegistrationService) Register(
 	result.InvitationAccepted = true
 	log.Info("Account registered through an invitation and joined")
 	return result, nil
+}
+
+// claimed reports whether the address's owner signed in through a provider while
+// the registration ran. That sign-in claimed the account and removed the
+// password stored with it. A claim removes the password and bumps the session
+// epoch in one transaction, and marks the email verified in a later write: a
+// read between the two sees an unverified row, so the epoch is checked too.
+// created.SessionEpoch is the column default, 0, which the insert does not read
+// back.
+func claimed(created, stored *models.User) bool {
+	return stored.EmailVerifiedAt != nil || stored.SessionEpoch != created.SessionEpoch
 }
 
 // admit runs the refusals that depend on the invited email and the password:
@@ -321,6 +325,10 @@ func (s *InvitationRegistrationService) createAccount(
 		return nil, "", fmt.Errorf("failed to create the account: %w", err)
 	}
 
+	// From here on the account exists: a client that goes away must not leave it
+	// half made.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
 	workspace, err := s.deps.Workspaces.CreateDefaultTeam(ctx, user.ID)
 	if err != nil {
 		return nil, "", s.undo(ctx, user, fmt.Errorf("failed to create the account's private workspace: %w", err))
@@ -335,10 +343,25 @@ func (s *InvitationRegistrationService) createAccount(
 // undo removes the half-made account and returns cause, joined with the
 // removal's own failure when there is one. Without the removal the invited
 // email would be taken by an account nobody can sign in to, and the link dead.
+//
+// An account that a verified sign-in has claimed meanwhile belongs to someone
+// who can sign in, so it stays, and the worker gives it what is missing.
 func (s *InvitationRegistrationService) undo(ctx context.Context, user *models.User, cause error) error {
 	// The request may be gone by now; the cleanup must still run.
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+	stored, err := s.deps.Users.GetByID(cleanupCtx, user.ID)
+	if err != nil {
+		return fmt.Errorf("%w (and the account could not be read to remove it: %w)", cause, err)
+	}
+	if claimed(user, stored) {
+		event := events.NewUserCreatedEvent(user.ID, user.Email, user.Name, user.CreatedAt)
+		if err := s.deps.Events.Publish(cleanupCtx, event); err != nil {
+			s.deps.Logger.With("user_id", user.ID, "error", err.Error()).
+				Error("Failed to provision an account that was claimed during its registration")
+		}
+		return ErrInvitationAccountExists
+	}
 	if err := s.deps.Users.DeleteByID(cleanupCtx, user.ID); err != nil {
 		s.deps.Logger.With("user_id", user.ID, "error", err.Error()).
 			Error("Failed to remove a half-registered account; its email is taken until it is deleted")

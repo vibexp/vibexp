@@ -425,6 +425,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 		Organizations: organizationRepository,
 		Teams:         teamRepository,
 		Users:         userRepository,
+		Workspaces:    teamServiceInterface,
 		Email:         emailServiceInterface,
 		Authz:         organizationAuthorizationServiceInterface,
 		Allowlist:     accessAllowlistResolver,

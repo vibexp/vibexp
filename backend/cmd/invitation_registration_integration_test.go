@@ -99,6 +99,24 @@ func TestIntegrationRegisterWithInvitation_WithoutATeam(t *testing.T) {
 	}
 }
 
+// Accepting while signed in needs the workspace too, and may come before the
+// worker behind user.created.
+func TestIntegrationAcceptInvitation_BeforeTheWorkspaceExists(t *testing.T) {
+	c := newInvitationServer(t).Container()
+	invitee := seedRootAdmin(t)
+	_, err := integrationDB.Exec(`
+		INSERT INTO organization_invitations (organization_id, inviter_id, invitee_email, role, token, status, expires_at)
+		SELECT id, $1, $2, 'member', 'tok', 'pending', now() + interval '1 day' FROM organizations WHERE is_default`,
+		invitee, itRootEmail)
+	require.NoError(t, err)
+
+	joined, err := c.OrganizationInvitationService().Accept(context.Background(), invitee, "tok")
+
+	require.NoError(t, err)
+	assert.Equal(t, queryString(t, `SELECT id FROM teams WHERE owner_id = $1 AND is_personal`, invitee),
+		joined.LandingTeam.ID)
+}
+
 // The request and the worker may create the workspace at the same moment.
 func TestIntegrationCreateDefaultTeam_AtTheSameTimeGivesOneWorkspace(t *testing.T) {
 	teams := newInvitationServer(t).Container().TeamService()
