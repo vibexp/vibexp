@@ -8,16 +8,12 @@ import (
 
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
-	"github.com/vibexp/vibexp/internal/services/audit"
 )
 
-// Admin user edit + guarded hard delete (#455).
+// Admin user edit + guarded delete (#455).
 //
-// Delete is the epic's only destructive operation, and the database makes it
-// far more destructive than it looks: teams_owner_id_fkey is ON DELETE CASCADE
-// and 19 further constraints cascade FROM teams, so removing a user destroys
-// every team they own and, for a shared team, every other member's data in it.
-// The guards below are what stand between an admin's click and that outcome.
+// Deleting a user ends the account but keeps its row, without personal data, so
+// that what the user created in shared teams stays (#1912). It cannot be undone.
 
 // ErrAdminDeleteSelf is returned when an admin targets their own account.
 type ErrAdminDeleteSelf struct{}
@@ -36,9 +32,17 @@ func (e *ErrAdminDeleteInstanceAdmin) Error() string {
 	return fmt.Sprintf("%s is a configured instance admin and cannot be deleted", e.Email)
 }
 
-// ErrAdminDeleteBlocked is returned when the user owns shared teams with other
-// members. It carries the full blocker list so the client can tell the admin
-// exactly which teams need an ownership transfer first. NOTHING was deleted.
+// ErrAdminDeleteAlreadyDeleted is returned when the account was deleted or
+// retired before. Nothing was changed.
+type ErrAdminDeleteAlreadyDeleted struct{}
+
+func (e *ErrAdminDeleteAlreadyDeleted) Error() string {
+	return "this account is already deleted"
+}
+
+// ErrAdminDeleteBlocked is returned when the user owns shared teams. It carries
+// the full blocker list so the client can tell the admin exactly which teams
+// need a new owner first. NOTHING was deleted.
 type ErrAdminDeleteBlocked struct {
 	Blockers []models.AdminDeleteBlocker
 }
@@ -57,13 +61,14 @@ func (e *ErrAdminDeleteBlocked) Error() string {
 		names = append(names, b.TeamName)
 	}
 	return fmt.Sprintf(
-		"user owns shared team(s) with other members (%s); transfer ownership before deleting",
+		"user owns shared team(s) (%s); give each a new owner or delete it before deleting the user",
 		strings.Join(names, ", "),
 	)
 }
 
 // UpdateUserName changes the only field an instance admin may edit and returns
-// the refreshed detail. (nil, nil) means no such user — the handler 404s.
+// the refreshed detail. (nil, nil) means no such user — the handler 404s. A
+// deleted account is refused with *ErrAdminAccountRetired.
 func (s *AdminService) UpdateUserName(
 	ctx context.Context, targetID, name string,
 ) (*models.AdminUserDetail, error) {
@@ -71,29 +76,32 @@ func (s *AdminService) UpdateUserName(
 	if err != nil {
 		return nil, err
 	}
-	if !updated {
-		return nil, nil
+	detail, err := s.adminRepo.GetUserDetail(ctx, targetID)
+	if err != nil {
+		return nil, err
 	}
-	return s.adminRepo.GetUserDetail(ctx, targetID)
+	if !updated && detail != nil {
+		return nil, &ErrAdminAccountRetired{}
+	}
+	return detail, nil
 }
 
-// DeleteUser hard-deletes a user after these guards, in order:
+// DeleteUser ends a user's account after these guards, in order:
 //
-//  1. unknown id → (nil, nil), which the handler maps to 404;
+//  1. unknown id → ("", false, nil), which the handler maps to 404;
 //  2. self-deletion → *ErrAdminDeleteSelf;
 //  3. root (config-listed) instance admin → *ErrAdminDeleteInstanceAdmin;
-//  4. owns shared teams with other members → *ErrAdminDeleteBlocked;
-//  5. only owner of an organization → *ErrAdminDeleteOrganizationOwner.
+//  4. already deleted or retired → *ErrAdminDeleteAlreadyDeleted;
+//  5. owns shared teams → *ErrAdminDeleteBlocked;
+//  6. only owner of an organization → *ErrAdminDeleteOrganizationOwner.
 //
-// Guards 4 and 5 are evaluated by the repository INSIDE the delete transaction rather
-// than here, so a member joining one of those teams between the check and the
-// delete cannot slip through — that race is exactly the case that would destroy
-// someone else's data.
+// Guards 4 to 6 are evaluated by the repository inside the delete
+// transaction, so nothing can change between the check and the delete.
 //
-// Returns the deleted user's email alongside the outcome: the guards already
-// load the row, and after the delete there is nothing left to read it from, so
-// the caller's audit entry would otherwise be unable to name the account.
-// (email, true, nil) when deleted; ("", false, nil) when there was no such user.
+// Returns the deleted user's email alongside the outcome: afterwards the row no
+// longer has it, so the caller's audit entry would otherwise be unable to name
+// the account. (email, true, nil) when deleted; ("", false, nil) when there was
+// no such user.
 func (s *AdminService) DeleteUser(
 	ctx context.Context, actingAdminID, targetID string, isInstanceAdmin InstanceAdminPredicate,
 ) (string, bool, error) {
@@ -112,27 +120,19 @@ func (s *AdminService) DeleteUser(
 		return "", false, &ErrAdminDeleteInstanceAdmin{Email: target.Email}
 	}
 
-	// Stored in the delete transaction for each shared team that goes with the
-	// user, so that none disappears from its organization's log unexplained.
-	teamDeleted, err := audit.Prepare(ctx, s.audit, audit.Event{
-		Operation: models.AuditOpTeamDeleted, Actor: auditActorID(actingAdminID),
-		ResourceType: models.AuditResourceTypeTeam,
-		Metadata:     map[string]any{auditMetaOwnerID: targetID, auditMetaReason: "owner_deleted"},
+	blockers, found, err := s.adminRepo.DeleteUserIfUnblocked(ctx, targetID, func(keys []string) error {
+		return deleteStoredObjects(ctx, s.store, keys)
 	})
-	if err != nil {
-		return "", false, fmt.Errorf("failed to prepare the audit event of a user's teams: %w", err)
-	}
-	blockers, found, err := s.adminRepo.DeleteUserIfUnblocked(ctx, targetID, teamDeleted)
-	if errors.Is(err, repositories.ErrOnlyOrganizationOwner) {
+	switch {
+	case errors.Is(err, repositories.ErrUserAlreadyDeleted):
+		return "", false, &ErrAdminDeleteAlreadyDeleted{}
+	case errors.Is(err, repositories.ErrOnlyOrganizationOwner):
 		return "", false, &ErrAdminDeleteOrganizationOwner{}
-	}
-	if err != nil {
+	case err != nil:
 		return "", false, err
-	}
-	if len(blockers) > 0 {
+	case len(blockers) > 0:
 		return "", false, &ErrAdminDeleteBlocked{Blockers: blockers}
-	}
-	if !found {
+	case !found:
 		return "", false, nil
 	}
 	return target.Email, true, nil

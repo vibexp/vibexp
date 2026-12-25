@@ -117,9 +117,10 @@ AdminUserListItem:
         authentication entry point — existing sessions, API keys and MCP/OAuth
         tokens stop working immediately, not at expiry. Instance-local: it does
         not disable the account at the upstream identity provider. A deleted
-        account was retired after 30 days without an organization membership:
-        its personal data is gone, it is refused like a suspended one, and the
-        row stays only so the content it wrote keeps its author.
+        account was deleted by an instance admin, or retired after 30 days
+        without an organization membership: its personal data is gone, it is
+        refused like a suspended one, and it stays only so the content it wrote
+        keeps its author.
       example: "active"
     created_at:
       type: string
@@ -322,9 +323,10 @@ AdminUserDetail:
         authentication entry point — existing sessions, API keys and MCP/OAuth
         tokens stop working immediately, not at expiry. Instance-local: it does
         not disable the account at the upstream identity provider. A deleted
-        account was retired after 30 days without an organization membership:
-        its personal data is gone, it is refused like a suspended one, and the
-        row stays only so the content it wrote keeps its author.
+        account was deleted by an instance admin, or retired after 30 days
+        without an organization membership: its personal data is gone, it is
+        refused like a suspended one, and it stays only so the content it wrote
+        keeps its author.
       example: "active"
     created_at:
       type: string
@@ -885,9 +887,8 @@ AdminUserUpdateRequest:
 AdminDeleteBlocker:
   type: object
   description: |
-    One reason a user cannot be deleted: a shared team they own that still has
-    other members. Ownership must be transferred before the account can be
-    removed.
+    One reason a user cannot be deleted: a shared team they own. It needs a new
+    owner, or has to be deleted, before the account can be deleted.
   required:
     - team_id
     - team_name
@@ -908,8 +909,8 @@ AdminDeleteBlocker:
 AdminUserDeleteBlockedResponse:
   type: object
   description: |
-    Returned with 409 when a hard delete is refused. NOTHING was deleted: the
-    user and every listed team still exist.
+    Returned with 409 when a delete is refused. Nothing changed: the user and
+    every listed team still exist.
   required:
     - message
     - blockers
@@ -917,7 +918,7 @@ AdminUserDeleteBlockedResponse:
     message:
       type: string
       description: Human-readable summary of why the delete was refused.
-      example: "This user owns shared teams with other members. Transfer ownership before deleting."
+      example: "user owns shared team(s) (Acme Engineering); give each a new owner or delete it before deleting the user"
     blockers:
       type: array
       description: Every shared team blocking the delete.

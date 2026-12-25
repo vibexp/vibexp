@@ -78,10 +78,10 @@ func adminTruncUnit(granularity string) string {
 
 // adminExtendedCountsQuery gathers every instance-wide total in one round-trip
 // via correlated scalar subqueries. Table names are hardcoded (not user input),
-// so there is no injection surface.
+// so there is no injection surface. Users are the accounts that were not deleted.
 const adminExtendedCountsQuery = `
 SELECT
-	(SELECT COUNT(*) FROM users)      AS users,
+	(SELECT COUNT(*) FROM users WHERE status <> 'deleted') AS users,
 	(SELECT COUNT(*) FROM teams)      AS teams,
 	(SELECT COUNT(*) FROM projects)   AS projects,
 	(SELECT COUNT(*) FROM prompts)    AS prompts,

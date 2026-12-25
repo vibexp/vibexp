@@ -1386,7 +1386,8 @@ func ProvideBackofficeService(
 // creation (#462) must publish the same `user.created` event as self-signup, so
 // the personal workspace and default project are provisioned by one listener
 // rather than by two code paths that can drift. The freshness service backs the
-// read-only project configuration (#1145).
+// read-only project configuration (#1145). A nil store means no attachment store
+// is configured.
 func ProvideAdminService(
 	adminRepo repositories.AdminRepository,
 	userRepo repositories.UserRepository,
@@ -1395,12 +1396,12 @@ func ProvideAdminService(
 	allowlist services.AccessAllowlistResolver,
 	teams repositories.TeamRepository,
 	members repositories.TeamMemberRepository,
-	recorder audit.Recorder,
+	store storage.ObjectStore,
 ) services.AdminServiceInterface {
 	return services.NewAdminService(adminRepo, userRepo, eventManager, freshness,
 		services.WithAdminAccessAllowlist(allowlist),
 		services.WithAdminTeamAssignment(teams, members),
-		services.WithAdminAuditRecorder(recorder))
+		services.WithAdminObjectStore(store))
 }
 
 // AdminAccountServiceDeps groups the dependencies of ProvideAdminAccountService.

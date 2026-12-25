@@ -517,6 +517,10 @@ var (
 	// workspace: only the default organization gives every account one.
 	ErrOrganizationMemberHasNoWorkspace = errors.New("organization member has no private workspace")
 
+	// ErrUserAlreadyDeleted is returned by AdminRepository.DeleteUserIfUnblocked
+	// for an account that was deleted or retired before. Nothing was changed.
+	ErrUserAlreadyDeleted = errors.New("user is already deleted")
+
 	// ErrOnlyOrganizationOwner is returned by AdminRepository.DeleteUserIfUnblocked
 	// when an organization would be left without an owner.
 	ErrOnlyOrganizationOwner = errors.New("user is the only owner of an organization")
@@ -706,11 +710,11 @@ type UserRepository interface {
 	// GetNamesByIDs returns a map of userID → display name (or email when name is blank)
 	// for the given set of IDs. Unknown IDs are silently omitted from the result.
 	GetNamesByIDs(ctx context.Context, ids []string) (map[string]string, error)
-	// DeleteByID removes a user row. It exists for compensating rollback: admin
-	// user creation (#462) deletes the row it just inserted when publishing
-	// `user.created` fails, so an unprovisioned account is never left behind.
-	// It is NOT the admin-facing delete — that one is guarded (see #455) because a
-	// user with data cascades far more widely.
+	// DeleteByID removes a user row and its private workspace. It exists for
+	// compensating rollback: account creation deletes the row it just inserted
+	// when publishing `user.created` fails, so an unprovisioned account is never
+	// left behind. It is NOT the admin-facing delete, which keeps the row; it
+	// fails for a user that shared content or a shared team still points to.
 	DeleteByID(ctx context.Context, userID string) error
 }
 
@@ -923,7 +927,8 @@ type AccountPurgeRepository interface {
 	CountAccountsWithoutMembership(ctx context.Context) (int, error)
 	// RetireAccount anonymises an account ListAccountsDueForPurge returned:
 	// it deletes its identities, credentials, sessions, tokens, API keys, OAuth
-	// grants, preferences and notifications, releases its resource locks, and
+	// grants, preferences, notifications and prompt share links, clears the
+	// credentials of its agents, releases its resource locks, and
 	// replaces its email, name and avatar, setting status 'deleted'. It checks
 	// again, under the account's and its memberships' locks, that the account
 	// is still due, and returns false without changing anything when it is
@@ -2025,7 +2030,8 @@ type AdminRepository interface {
 	// user with that id exists so the caller can 404 without a second query.
 	UpdateUserStatus(ctx context.Context, id, status string) (bool, error)
 	// UpdateUserName updates the only admin-editable user field. Reports false
-	// when no user with that id exists. Identity fields are IdP-owned and are
+	// when no user with that id exists or the account was deleted: a name must
+	// not come back on a row that lost it. Identity fields are IdP-owned and are
 	// deliberately not representable here.
 	UpdateUserName(ctx context.Context, id, name string) (bool, error)
 	// ListProjects returns a page of projects matching the filters with their team
@@ -2057,20 +2063,19 @@ type AdminRepository interface {
 	StreamProjects(
 		ctx context.Context, filters AdminProjectFilters, limit int, fn func(models.AdminProjectListItem) error,
 	) error
-	// DeleteUserIfUnblocked hard-deletes a user, but ONLY after confirming in the
-	// same transaction that they own no shared team with other members — deleting
-	// such a user would cascade that team away and take its members' data with it.
-	// Returns (blockers, true, nil) when refused (nothing deleted),
-	// (nil, true, nil) when deleted, and (nil, false, nil) for an unknown id.
-	// A delete that goes ahead releases every resource lock the user holds, and
-	// writes one unlock event with no actor to the lock history for each, in
-	// the same transaction. Locked resources the user created go with the
-	// account, as every other resource of theirs does.
-	// teamDeleted is the audit event stored, in the same transaction, for each
-	// shared team that goes with the user; the repository fills in the team and
-	// its organization. Private workspaces get none.
+	// DeleteUserIfUnblocked ends a user's account, unless they own a shared team,
+	// with or without other members. The user row stays, as RetireAccount leaves
+	// it, so that what they created in shared teams stays with a valid author.
+	// Besides what RetireAccount removes, their memberships, the invitations they
+	// sent or still had open, their own activity list and agent runs, and their
+	// private workspaces with everything in them go; deleteObjects is called
+	// with the storage keys of the attachments in those, before the commit.
+	// Returns (blockers, true, nil) when refused (nothing changed),
+	// (nil, true, nil) when deleted, (nil, false, nil) for an unknown id,
+	// ErrUserAlreadyDeleted for an account that has ended before, and
+	// ErrOnlyOrganizationOwner when an organization would lose its only owner.
 	DeleteUserIfUnblocked(
-		ctx context.Context, id string, teamDeleted *models.AuditEvent,
+		ctx context.Context, id string, deleteObjects func(keys []string) error,
 	) ([]models.AdminDeleteBlocker, bool, error)
 
 	// UserExists reports whether a user with that id exists.

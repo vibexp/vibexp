@@ -132,6 +132,11 @@ func TestIntegrationAccountPurge_RetireAnonymisesAndKeepsContent(t *testing.T) {
 	project := insertTestProject(t, f.inviter, shared)
 	prompt := insertTestPrompt(t, f.member, shared, project, "kept", "body", "published")
 	f.exec(t, `UPDATE prompts SET locked_by = $1, locked_at = now(), lock_comment = 'mine' WHERE id = $2`, f.member, prompt)
+	f.exec(t, `INSERT INTO prompt_shares (prompt_id, share_token, share_type, created_by) VALUES ($1, 'link', 'public', $2)`,
+		prompt, f.member)
+	f.exec(t, `INSERT INTO agents (user_id, team_id, name, description, credentials)
+		VALUES ($1, $2, 'agent', 'd', '{"token": "secret"}')`, f.member, shared)
+	f.exec(t, `INSERT INTO activities (user_id, activity_type, entity_type, description) VALUES ($1, 'a', 'e', 'd')`, f.member)
 	for _, q := range []string{
 		`INSERT INTO user_identities (user_id, provider, subject) VALUES ($1, 'oidc', 'sub-1')`,
 		`INSERT INTO user_disconnected_identities (user_id, provider, subject) VALUES ($1, 'oidc', 'sub-0')`,
@@ -182,6 +187,10 @@ func TestIntegrationAccountPurge_RetireAnonymisesAndKeepsContent(t *testing.T) {
 		`SELECT count(*) FROM resource_lock_events WHERE resource_id = $1 AND action = 'unlock'`, prompt))
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM organization_members WHERE user_id = $1`, f.member),
 		"the removed membership stays")
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM prompt_shares WHERE created_by = $1`, f.member),
+		"nobody could end the link any more")
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM agents WHERE user_id = $1 AND credentials IS NULL`, f.member))
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM activities WHERE user_id = $1`, f.member), "the history stays")
 
 	assert.Empty(t, f.dueIDs(t), "a retired account is never due again")
 	again, err := f.accounts.RetireAccount(ctx, f.member)

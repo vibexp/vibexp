@@ -27,6 +27,10 @@ func (a *adminStrictServer) UpdateAdminUser(
 	oldName := a.s.adminUserNameForAudit(ctx, targetID)
 
 	detail, err := a.s.container.AdminService().UpdateUserName(ctx, targetID, request.Body.Name)
+	var retiredErr *services.ErrAdminAccountRetired
+	if errors.As(err, &retiredErr) {
+		return nil, adminConflictError(retiredErr.Error())
+	}
 	if err != nil {
 		a.s.logger.With(
 			"service", serverLogServiceName, "handler", "UpdateAdminUser", "error", err,
@@ -49,15 +53,15 @@ func (a *adminStrictServer) UpdateAdminUser(
 	return admingen.UpdateAdminUser200JSONResponse(genDetail), nil
 }
 
-// DeleteAdminUser permanently removes a user, unless one of the guards refuses.
+// DeleteAdminUser ends a user's account, unless one of the guards refuses.
 func (a *adminStrictServer) DeleteAdminUser(
 	ctx context.Context, request admingen.DeleteAdminUserRequestObject,
 ) (admingen.DeleteAdminUserResponseObject, error) {
 	targetID := request.Id.String()
 
 	// The service returns the deleted user's email: it already loaded the row for
-	// its guards, and after the delete there is nothing left to read it from, so
-	// the audit row would otherwise name nobody.
+	// its guards, and after the delete the row no longer has it, so the audit row
+	// would otherwise name nobody.
 	targetEmail, deleted, err := a.s.container.AdminService().DeleteUser(
 		ctx, a.actingAdminID(ctx), targetID, a.s.container.InstanceAdminResolver().IsVerifiedRootAdmin,
 	)
@@ -74,10 +78,10 @@ func (a *adminStrictServer) DeleteAdminUser(
 	return admingen.DeleteAdminUser204Response{}, nil
 }
 
-// mapDeleteError turns the three refusal kinds into the operation's SINGLE
-// documented 409 body.
+// mapDeleteError turns the refusal kinds into the operation's SINGLE documented
+// 409 body.
 //
-// All three must share that shape. The spec declares one 409 content type
+// All of them must share that shape. The spec declares one 409 content type
 // (AdminUserDeleteBlockedResponse), so returning an RFC 9457 problem document
 // for the self / config-admin cases — as an earlier revision did — is spec
 // drift: #459's SPA parses the documented shape and would break on exactly the
@@ -102,6 +106,11 @@ func (a *adminStrictServer) mapDeleteError(err error) error {
 		return &adminDeleteBlockedError{detail: ownerErr.Error()}
 	}
 
+	var deletedErr *services.ErrAdminDeleteAlreadyDeleted
+	if errors.As(err, &deletedErr) {
+		return &adminDeleteBlockedError{detail: deletedErr.Error()}
+	}
+
 	a.s.logger.With(
 		"service", serverLogServiceName, "handler", "DeleteAdminUser", "error", err,
 	).Error("Failed to delete admin user")
@@ -110,9 +119,8 @@ func (a *adminStrictServer) mapDeleteError(err error) error {
 
 // recordUserMutationActivity writes the audit row for an edit or a delete.
 //
-// The ACTING ADMIN is the row's user_id. This is not cosmetic: activities.user_id
-// is ON DELETE CASCADE, so a row attributed to the deleted user would be removed
-// by the very delete it records.
+// The ACTING ADMIN is the row's user_id. This is not cosmetic: deleting a user
+// deletes their activities, so a row attributed to them would not outlive it.
 func (a *adminStrictServer) recordUserMutationActivity(
 	ctx context.Context, activityType, targetUserID, targetEmail string, extra map[string]interface{},
 ) {

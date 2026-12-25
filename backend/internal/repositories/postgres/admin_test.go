@@ -934,7 +934,7 @@ func TestAdminRepository_UpdateUserStatus(t *testing.T) {
 				}
 			}()
 
-			exp := mock.ExpectExec(`UPDATE users SET status = \$1, updated_at = NOW\(\) WHERE id = \$2`).
+			exp := mock.ExpectExec(`UPDATE users SET status = \$1, updated_at = NOW\(\) WHERE id = \$2 AND status <> 'deleted'`).
 				WithArgs(tc.wantStatus, "u1")
 			if tc.execErr != nil {
 				exp.WillReturnError(tc.execErr)
@@ -954,230 +954,66 @@ func TestAdminRepository_UpdateUserStatus(t *testing.T) {
 	}
 }
 
-// TestAdminRepository_DeleteUserIfUnblocked_RefusesAndDeletesNothing is the
-// single most important repository test in this epic. The delete must NOT run
-// when the blocker query returns rows: teams_owner_id_fkey is ON DELETE CASCADE
-// and 19 constraints cascade from teams, so deleting the user would destroy the
-// blocking teams and every other member's data in them.
-//
-// No ExpectExec is registered, so an executed DELETE fails the test.
-func TestAdminRepository_DeleteUserIfUnblocked_RefusesAndDeletesNothing(t *testing.T) {
-	repo, mock, mockDB := newAdminRepoMock(t)
-	defer func() {
-		if closeErr := mockDB.Close(); closeErr != nil {
-			t.Logf("failed to close mock DB: %v", closeErr)
-		}
-	}()
-
+// expectUserToDelete expects the locks and the blocker check of a user delete:
+// an active user who is no organization's only owner and owns no shared team.
+func expectUserToDelete(mock sqlmock.Sqlmock) {
 	mock.ExpectBegin()
-	mock.ExpectQuery(`FROM teams t`).
-		WithArgs("u1").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}).
-			AddRow("t1", "Acme Engineering", 4).
-			AddRow("t2", "Beta Squad", 2))
-	mock.ExpectRollback()
-
-	blockers, found, err := repo.DeleteUserIfUnblocked(context.Background(), "u1", nil)
-	require.NoError(t, err)
-	assert.True(t, found)
-	require.Len(t, blockers, 2)
-	assert.Equal(t, "Acme Engineering", blockers[0].TeamName)
-	assert.Equal(t, int64(4), blockers[0].MemberCount)
-	assert.Equal(t, "t2", blockers[1].TeamID)
-	require.NoError(t, mock.ExpectationsWereMet())
-}
-
-// expectAdminUserUnlockEvents expects the three statements that record the
-// locks a deleted user held (issue #1290), each writing nothing.
-func expectAdminUserUnlockEvents(mock sqlmock.Sqlmock) {
-	for range 3 {
-		mock.ExpectExec(`INSERT INTO resource_lock_events`).WillReturnResult(sqlmock.NewResult(0, 0))
-	}
-}
-
-// expectNoDeletedTeams expects the lookup of the shared teams that go with the
-// user, and finds none.
-func expectNoDeletedTeams(mock sqlmock.Sqlmock) {
-	mock.ExpectQuery(`FROM teams WHERE owner_id = \$1 AND NOT is_personal`).
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "organization_id"}))
-}
-
-// TestAdminRepository_DeleteUserIfUnblocked_DeletesWhenClear covers the allowed
-// path, and pins that the check and the delete share ONE transaction — a member
-// joining between them is exactly the race that would destroy their data.
-func TestAdminRepository_DeleteUserIfUnblocked_DeletesWhenClear(t *testing.T) {
-	repo, mock, mockDB := newAdminRepoMock(t)
-	defer func() {
-		if closeErr := mockDB.Close(); closeErr != nil {
-			t.Logf("failed to close mock DB: %v", closeErr)
-		}
-	}()
-
-	mock.ExpectBegin()
-	mock.ExpectQuery(`FROM teams t`).
-		WithArgs("u1").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
 	expectNoOwnedOrganization(mock)
-	// One unlock event per lock the user holds, per lockable table, written
-	// before the delete on the same transaction (issue #1290): no actor, and
-	// scoped to the rows this user locked.
-	for _, resource := range [][2]string{{"prompt", "prompts"}, {"blueprint", "blueprints"}, {"artifact", "artifacts"}} {
-		mock.ExpectExec(`INSERT INTO resource_lock_events \(team_id, resource_type, resource_id, action\) ` +
-			`SELECT team_id, '` + resource[0] + `', id, 'unlock' FROM ` + resource[1] + ` WHERE locked_by = \$1`).
-			WithArgs("u1").
-			WillReturnResult(sqlmock.NewResult(0, 2))
-	}
-	expectNoDeletedTeams(mock)
-	mock.ExpectExec(`DELETE FROM users WHERE id = \$1`).
-		WithArgs("u1").
-		WillReturnResult(sqlmock.NewResult(0, 1))
-	mock.ExpectCommit()
-
-	blockers, found, err := repo.DeleteUserIfUnblocked(context.Background(), "u1", nil)
-	require.NoError(t, err)
-	assert.True(t, found)
-	assert.Empty(t, blockers)
-	require.NoError(t, mock.ExpectationsWereMet())
+	mock.ExpectQuery(`SELECT status FROM users WHERE id = \$1 FOR UPDATE`).
+		WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow(models.UserStatusActive))
+	mock.ExpectQuery(`FROM teams t`).WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
 }
 
-// TestAdminRepository_DeleteUserIfUnblocked_UnknownUser reports found=false so
-// the caller 404s instead of claiming a delete that never happened.
-func TestAdminRepository_DeleteUserIfUnblocked_UnknownUser(t *testing.T) {
-	repo, mock, mockDB := newAdminRepoMock(t)
-	defer func() {
-		if closeErr := mockDB.Close(); closeErr != nil {
-			t.Logf("failed to close mock DB: %v", closeErr)
-		}
-	}()
-
-	mock.ExpectBegin()
-	mock.ExpectQuery(`FROM teams t`).WithArgs("gone").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
-	expectNoOwnedOrganization(mock)
-	expectAdminUserUnlockEvents(mock)
-	expectNoDeletedTeams(mock)
-	mock.ExpectExec(`DELETE FROM users`).WithArgs("gone").
-		WillReturnResult(sqlmock.NewResult(0, 0))
-	mock.ExpectRollback()
-
-	blockers, found, err := repo.DeleteUserIfUnblocked(context.Background(), "gone", nil)
-	require.NoError(t, err)
-	assert.False(t, found)
-	assert.Empty(t, blockers)
-}
-
-// TestAdminRepository_DeleteUserIfUnblocked_Errors: every failure must roll back
-// rather than leave a half-applied delete.
+// Every failure must roll back rather than leave a half-ended account. What a
+// delete does is covered by the integration tests.
 func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
-	tests := []struct {
-		name  string
-		setup func(sqlmock.Sqlmock)
-	}{
-		{
-			name: "begin fails",
-			setup: func(m sqlmock.Sqlmock) {
-				m.ExpectBegin().WillReturnError(errors.New("boom"))
-			},
+	boom := errors.New("boom")
+	tests := map[string]func(sqlmock.Sqlmock){
+		"begin fails": func(m sqlmock.Sqlmock) { m.ExpectBegin().WillReturnError(boom) },
+		"locking the organizations fails": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			m.ExpectExec(`SELECT 1 FROM organizations`).WillReturnError(boom)
+			m.ExpectRollback()
 		},
-		{
-			name: "blocker query fails",
-			setup: func(m sqlmock.Sqlmock) {
-				m.ExpectBegin()
-				m.ExpectQuery(`FROM teams t`).WillReturnError(errors.New("boom"))
-				m.ExpectRollback()
-			},
+		"organization owner check fails": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			expectAccountSurroundings(m)
+			m.ExpectQuery(`FROM organizations o`).WillReturnError(boom)
+			m.ExpectRollback()
 		},
-		{
-			name: "organization owner check fails",
-			setup: func(m sqlmock.Sqlmock) {
-				m.ExpectBegin()
-				m.ExpectQuery(`FROM teams t`).
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
-				m.ExpectQuery(`FROM organizations o`).WillReturnError(errors.New("boom"))
-				m.ExpectRollback()
-			},
+		"locking the user fails": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			expectNoOwnedOrganization(m)
+			m.ExpectQuery(`SELECT status FROM users`).WillReturnError(boom)
+			m.ExpectRollback()
 		},
-		{
-			name: "delete fails",
-			setup: func(m sqlmock.Sqlmock) {
-				m.ExpectBegin()
-				m.ExpectQuery(`FROM teams t`).
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
-				expectNoOwnedOrganization(m)
-				expectAdminUserUnlockEvents(m)
-				expectNoDeletedTeams(m)
-				m.ExpectExec(`DELETE FROM users`).WillReturnError(errors.New("boom"))
-				m.ExpectRollback()
-			},
+		"blocker query fails": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			expectNoOwnedOrganization(m)
+			m.ExpectQuery(`SELECT status FROM users`).
+				WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow(models.UserStatusActive))
+			m.ExpectQuery(`FROM teams t`).WillReturnError(boom)
+			m.ExpectRollback()
 		},
-		{
-			// An unlock event that cannot be written must not let the delete
-			// go ahead and release the lock unrecorded.
-			name: "recording the unlock events fails",
-			setup: func(m sqlmock.Sqlmock) {
-				m.ExpectBegin()
-				m.ExpectQuery(`FROM teams t`).
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
-				expectNoOwnedOrganization(m)
-				m.ExpectExec(`INSERT INTO resource_lock_events`).WillReturnError(errors.New("boom"))
-				m.ExpectRollback()
-			},
-		},
-		{
-			name: "looking up the user's teams fails",
-			setup: func(m sqlmock.Sqlmock) {
-				m.ExpectBegin()
-				m.ExpectQuery(`FROM teams t`).
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
-				expectNoOwnedOrganization(m)
-				for range 3 {
-					m.ExpectExec(`INSERT INTO resource_lock_events`).WillReturnResult(sqlmock.NewResult(0, 0))
-				}
-				m.ExpectQuery(`FROM teams WHERE owner_id`).WillReturnError(errors.New("boom"))
-				m.ExpectRollback()
-			},
-		},
-		{
-			name: "commit fails",
-			setup: func(m sqlmock.Sqlmock) {
-				m.ExpectBegin()
-				m.ExpectQuery(`FROM teams t`).
-					WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
-				expectNoOwnedOrganization(m)
-				expectAdminUserUnlockEvents(m)
-				expectNoDeletedTeams(m)
-				m.ExpectExec(`DELETE FROM users`).WillReturnResult(sqlmock.NewResult(0, 1))
-				m.ExpectCommit().WillReturnError(errors.New("serialization failure"))
-			},
+		// A lock must not be released unrecorded.
+		"recording the unlock events fails": func(m sqlmock.Sqlmock) {
+			expectUserToDelete(m)
+			m.ExpectExec(`INSERT INTO resource_lock_events`).WillReturnError(boom)
+			m.ExpectRollback()
 		},
 	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
+	for name, setup := range tests {
+		t.Run(name, func(t *testing.T) {
 			repo, mock, mockDB := newAdminRepoMock(t)
-			defer func() {
-				if closeErr := mockDB.Close(); closeErr != nil {
-					t.Logf("failed to close mock DB: %v", closeErr)
-				}
-			}()
+			defer mockDB.Close() //nolint:errcheck
+			setup(mock)
 
-			tc.setup(mock)
 			_, _, err := repo.DeleteUserIfUnblocked(context.Background(), "u1", nil)
-			require.Error(t, err)
+
+			require.ErrorIs(t, err, boom)
+			require.NoError(t, mock.ExpectationsWereMet())
 		})
 	}
-}
-
-// TestAdminRepository_DeleteBlockerQuery_ScopesToSharedTeamsWithOthers pins the
-// three conditions that define a blocker. Widening any of them would refuse safe
-// deletes; narrowing any would permit destructive ones.
-func TestAdminRepository_DeleteBlockerQuery_ScopesToSharedTeamsWithOthers(t *testing.T) {
-	assert.Contains(t, adminUserDeleteBlockersQuery, "t.owner_id = $1",
-		"only teams the target OWNS can block")
-	assert.Contains(t, adminUserDeleteBlockersQuery, "t.is_personal = false",
-		"a personal team is meant to cascade away with its user")
-	assert.Contains(t, adminUserDeleteBlockersQuery, "member_counts.count > 1",
-		"a shared team the user owns ALONE holds nobody else's data")
 }
 
 // TestAdminRepository_UpdateUserName covers the edit write.
@@ -1203,7 +1039,7 @@ func TestAdminRepository_UpdateUserName(t *testing.T) {
 				}
 			}()
 
-			exp := mock.ExpectExec(`UPDATE users SET name = \$1, updated_at = NOW\(\) WHERE id = \$2`).
+			exp := mock.ExpectExec(`UPDATE users SET name = \$1, updated_at = NOW\(\) WHERE id = \$2 AND status <> 'deleted'`).
 				WithArgs("Renamed", "u1")
 			if tc.execErr != nil {
 				exp.WillReturnError(tc.execErr)
@@ -1222,19 +1058,18 @@ func TestAdminRepository_UpdateUserName(t *testing.T) {
 	}
 }
 
-// TestAdminDeleteTxOptions_AreSerializable pins the isolation level the TOCTOU
-// argument rests on. sqlmock ignores tx options, so without this a silent
-// downgrade to the default would keep every test green while reopening the race
-// where a member joins one of the target's shared teams between the blocker
-// check and the delete — and gets their data destroyed.
-func TestAdminDeleteTxOptions_AreSerializable(t *testing.T) {
-	require.NotNil(t, adminDeleteTxOptions)
-	assert.Equal(t, sql.LevelSerializable, adminDeleteTxOptions.Isolation)
-	assert.False(t, adminDeleteTxOptions.ReadOnly, "the transaction must be able to DELETE")
+// expectAccountSurroundings expects the locks taken before the user row.
+func expectAccountSurroundings(mock sqlmock.Sqlmock) {
+	for _, lock := range []string{
+		`SELECT 1 FROM organizations`, `SELECT 1 FROM teams`, `SELECT 1 FROM teams`, `LOCK TABLE instance_admins`,
+	} {
+		mock.ExpectExec(lock).WillReturnResult(sqlmock.NewResult(0, 0))
+	}
 }
 
 // expectNoOwnedOrganization expects the only-owner check of a plain member.
 func expectNoOwnedOrganization(mock sqlmock.Sqlmock) {
+	expectAccountSurroundings(mock)
 	mock.ExpectQuery(`FROM organizations o JOIN organization_members om .* FOR NO KEY UPDATE OF o, om`).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "role"}).AddRow("org", "member"))
 }

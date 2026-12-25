@@ -31,10 +31,10 @@ func NewAdminRepository(db *database.DB) repositories.AdminRepository {
 
 // instanceCountsQuery gathers every instance-wide total in a single round-trip
 // via correlated scalar subqueries. Table names are hardcoded (not user input),
-// so there is no injection surface.
+// so there is no injection surface. Users are the accounts that were not deleted.
 const instanceCountsQuery = `
 SELECT
-	(SELECT COUNT(*) FROM users)     AS users,
+	(SELECT COUNT(*) FROM users WHERE status <> 'deleted') AS users,
 	(SELECT COUNT(*) FROM teams)     AS teams,
 	(SELECT COUNT(*) FROM prompts)   AS prompts,
 	(SELECT COUNT(*) FROM artifacts) AS artifacts,
@@ -691,7 +691,7 @@ func (r *AdminRepository) GetTeamDetail(
 // the database rather than being stored.
 func (r *AdminRepository) UpdateUserStatus(ctx context.Context, id, status string) (bool, error) {
 	result, err := r.db.ExecContext(ctx,
-		"UPDATE users SET status = $1, updated_at = NOW() WHERE id = $2", status, id)
+		"UPDATE users SET status = $1, updated_at = NOW() WHERE id = $2 AND status <> 'deleted'", status, id)
 	if err != nil {
 		return false, fmt.Errorf("failed to update user status: %w", err)
 	}
@@ -702,60 +702,42 @@ func (r *AdminRepository) UpdateUserStatus(ctx context.Context, id, status strin
 	return affected > 0, nil
 }
 
-// adminUserDeleteBlockersQuery lists the SHARED teams a user owns that still
-// have another member. These are the teams that make a hard delete unsafe.
+// adminUserDeleteBlockersQuery lists the shared teams a user owns, also those
+// without another member: a team never ends as a side effect of deleting an
+// account (#1912). It needs a new owner or has to be deleted on purpose first.
+// Private workspaces are left out, they go with the account.
 //
-// Why this exists at all: teams_owner_id_fkey is ON DELETE CASCADE
-// (migrations/001_baseline.up.sql:4068), and 19 further constraints cascade FROM
-// teams. So deleting a user does not merely remove their own rows — it destroys
-// every team they own, and with each shared team, all of its OTHER members'
-// data. This query is the guard that makes the endpoint safe rather than a
-// data-loss bug with an HTTP interface.
-//
-// Personal teams are excluded deliberately: they are the user's own workspace
-// and are meant to cascade away with them. A shared team the user owns ALONE is
-// also fine to cascade — there is nobody else's data in it.
-//
-// Ownership/count predicate only; no role predicate (decision D3).
+// Ownership predicate only; no role predicate (decision D3).
 const adminUserDeleteBlockersQuery = `
-SELECT t.id, t.name, member_counts.count
+SELECT t.id, t.name, (SELECT COUNT(*) FROM team_members tm WHERE tm.team_id = t.id)
 FROM teams t
-JOIN LATERAL (
-	SELECT COUNT(*) AS count FROM team_members tm WHERE tm.team_id = t.id
-) AS member_counts ON TRUE
 WHERE t.owner_id = $1
   AND t.is_personal = false
-  AND member_counts.count > 1
 ORDER BY t.name, t.id
 `
 
-// adminDeleteTxOptions is SERIALIZABLE deliberately, and the whole TOCTOU
-// argument for this endpoint rests on it: at a weaker level a member could join
-// one of the target's shared teams between the blocker check and the delete, and
-// the cascade would destroy their data. Named (rather than inline) so a test can
-// assert it — sqlmock ignores tx options, so a silent downgrade to the default
-// would otherwise leave every test green while reopening the race.
-var adminDeleteTxOptions = &sql.TxOptions{Isolation: sql.LevelSerializable}
-
-// DeleteUserIfUnblocked runs the blocker check and the delete inside ONE
-// SERIALIZABLE transaction, returning the blockers when the delete was refused.
+// DeleteUserIfUnblocked implements repositories.AdminRepository.
 //
-// The two halves cannot be separate calls. If a member joined one of the user's
-// shared teams between an earlier check and this delete, the cascade would
-// destroy that member's data — which is precisely the outcome the guard exists
-// to prevent. SERIALIZABLE makes Postgres abort one of the two transactions
-// instead; a serialization failure surfaces as an error and the admin retries,
-// which is the correct outcome for a rare, irreversible, admin-initiated action.
-//
-// Returns:
-//   - (blockers, true, nil)  — refused; blockers is non-empty and NOTHING was deleted
-//   - (nil, true, nil)       — deleted
-//   - (nil, false, nil)      — no such user (the caller maps this to 404)
-//   - ErrOnlyOrganizationOwner — refused; an organization would lose its owner
+// The checks and the retirement share one transaction, and its locks make them
+// hold: with the user row locked, no team can be given to the user until this
+// commits, and afterwards a transfer or a new team finds no membership. The
+// organizations and teams are locked before the user row, as other paths do. It
+// runs at READ COMMITTED on purpose, so that each check reads what was committed
+// while it waited for a lock.
 func (r *AdminRepository) DeleteUserIfUnblocked(
-	ctx context.Context, id string, teamDeleted *models.AuditEvent,
+	ctx context.Context, id string, deleteObjects func(keys []string) error,
+) (blockers []models.AdminDeleteBlocker, found bool, err error) {
+	err = retryOnDeadlock(func() error {
+		blockers, found, err = r.deleteUserIfUnblocked(ctx, id, deleteObjects)
+		return err
+	})
+	return blockers, found, err
+}
+
+func (r *AdminRepository) deleteUserIfUnblocked(
+	ctx context.Context, id string, deleteObjects func(keys []string) error,
 ) ([]models.AdminDeleteBlocker, bool, error) {
-	tx, err := r.db.BeginTx(ctx, adminDeleteTxOptions)
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to begin delete transaction: %w", err)
 	}
@@ -765,51 +747,61 @@ func (r *AdminRepository) DeleteUserIfUnblocked(
 		}
 	}()
 
-	blockers, err := scanDeleteBlockers(ctx, tx, id)
-	if err != nil {
-		return nil, false, err
+	blockers, found, err := lockAndCheckUserToDelete(ctx, tx, id)
+	if err != nil || !found || len(blockers) > 0 {
+		return blockers, found, err
 	}
-	if len(blockers) > 0 {
-		// Refuse and let the deferred rollback undo the (read-only) transaction.
-		return blockers, true, nil
-	}
-
-	if err = guardOnlyOrganizationOwner(ctx, tx, id); err != nil {
-		return nil, false, err
-	}
-
-	if err = recordUnlocksForDeletedUser(ctx, tx, id); err != nil {
-		return nil, false, err
-	}
-	if err = recordTeamsOfDeletedUser(ctx, tx, id, teamDeleted); err != nil {
-		return nil, false, err
-	}
-
-	result, err := tx.ExecContext(ctx, "DELETE FROM users WHERE id = $1", id)
+	err = retireAccount(ctx, tx, id, accountRetirement{
+		memberships: true, ownHistory: true, workspaces: true, deleteObjects: deleteObjects,
+	})
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to delete user: %w", err)
 	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return nil, false, fmt.Errorf("failed to read affected rows for user delete: %w", err)
-	}
-	if affected == 0 {
-		return nil, false, nil
-	}
-
-	if commitErr := tx.Commit(); commitErr != nil {
-		return nil, false, fmt.Errorf("failed to commit user delete: %w", commitErr)
+	if err := tx.Commit(); err != nil {
+		return nil, false, fmt.Errorf("failed to commit user delete: %w", err)
 	}
 	return nil, true, nil
 }
 
+// lockAndCheckUserToDelete takes the locks of a delete and reports what stands
+// in its way: blocking teams, an error, or found=false for an unknown id.
+func lockAndCheckUserToDelete(ctx context.Context, tx *sql.Tx, id string) ([]models.AdminDeleteBlocker, bool, error) {
+	if err := lockAccountSurroundings(ctx, tx, id); err != nil {
+		return nil, false, err
+	}
+	// Reported only when no team blocks the delete: the teams come with a list.
+	ownerErr := guardOnlyOrganizationOwner(ctx, tx, id)
+	if ownerErr != nil && !errors.Is(ownerErr, repositories.ErrOnlyOrganizationOwner) {
+		return nil, false, ownerErr
+	}
+
+	var status string
+	err := tx.QueryRowContext(ctx, `SELECT status FROM users WHERE id = $1 FOR UPDATE`, id).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to lock the user to delete: %w", err)
+	}
+	if status == models.UserStatusDeleted {
+		return nil, true, repositories.ErrUserAlreadyDeleted
+	}
+
+	blockers, err := scanDeleteBlockers(ctx, tx, id)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(blockers) == 0 && ownerErr != nil {
+		return nil, false, ownerErr
+	}
+	return blockers, true, nil
+}
+
 // The three statements that write the lock history of an account deletion
-// (issue #1290), one whole literal per lockable table. Deleting a user releases
-// every lock they hold -- locked_by is ON DELETE SET NULL -- and each of these
-// records that release as an unlock event first, so the history does not show
-// a lock that silently stopped existing. actor_user_id stays NULL: nobody
-// unlocked the resource, and the foreign key would null the deleted account's
-// id anyway.
+// (issue #1290), one whole literal per lockable table. Ending an account
+// releases every lock it holds, and each of these records that release as an
+// unlock event first, so the history does not show a lock that silently stopped
+// existing. actor_user_id stays NULL: nobody unlocked the resource.
 const (
 	adminUserDeletePromptUnlocksSQL = `
 		INSERT INTO resource_lock_events (team_id, resource_type, resource_id, action)
@@ -825,9 +817,7 @@ const (
 )
 
 // recordUnlocksForDeletedUser writes one unlock event per lock the user holds,
-// on the transaction that is about to delete the account. A resource the same
-// delete then cascades away keeps its event: the history is built to outlive
-// its resource, and goes only with the team.
+// on the transaction that is about to end the account.
 func recordUnlocksForDeletedUser(ctx context.Context, tx *sql.Tx, userID string) error {
 	for _, query := range []string{
 		adminUserDeletePromptUnlocksSQL,
@@ -839,60 +829,6 @@ func recordUnlocksForDeletedUser(ctx context.Context, tx *sql.Tx, userID string)
 		}
 	}
 	return nil
-}
-
-// adminUserDeletedTeamsSQL lists the shared teams that a user's deletion
-// cascades to. The blocker check has already refused those with other members.
-const adminUserDeletedTeamsSQL = `
-	SELECT id, name, organization_id FROM teams WHERE owner_id = $1 AND NOT is_personal ORDER BY name, id`
-
-// recordTeamsOfDeletedUser stores one audit event per shared team that goes
-// with the user, on the transaction that is about to delete the account. The
-// event also keeps the team's other events in its organization's log, which
-// shows those of a deleted team only when it proves that the team was shared.
-func recordTeamsOfDeletedUser(ctx context.Context, tx *sql.Tx, userID string, prepared *models.AuditEvent) error {
-	teams, err := scanDeletedTeams(ctx, tx, userID)
-	if err != nil || len(teams) == 0 {
-		return err
-	}
-	if prepared == nil {
-		return errors.New("deleting a user's teams needs their audit event")
-	}
-	for _, team := range teams {
-		event := *prepared
-		event.OrganizationID = &team.OrganizationID
-		event.TeamID, event.TeamName = &team.ID, &team.Name
-		event.ResourceID, event.ResourceName = &team.ID, &team.Name
-		if err := insertAuditEvent(ctx, tx, &event); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func scanDeletedTeams(ctx context.Context, tx *sql.Tx, userID string) ([]models.Team, error) {
-	rows, err := tx.QueryContext(ctx, adminUserDeletedTeamsSQL, userID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query the teams of a deleted user: %w", err)
-	}
-	defer func() {
-		if closeErr := rows.Close(); closeErr != nil {
-			slog.Error("Failed to close deleted team rows", "error", closeErr)
-		}
-	}()
-
-	var teams []models.Team
-	for rows.Next() {
-		var team models.Team
-		if scanErr := rows.Scan(&team.ID, &team.Name, &team.OrganizationID); scanErr != nil {
-			return nil, fmt.Errorf("failed to scan a team of a deleted user: %w", scanErr)
-		}
-		teams = append(teams, team)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to iterate the teams of a deleted user: %w", err)
-	}
-	return teams, nil
 }
 
 // scanDeleteBlockers runs the blocker query on the supplied executor.
@@ -926,10 +862,11 @@ func scanDeleteBlockers(
 // UpdateUserName updates the only user field an instance admin may edit. The
 // signature is deliberately narrow: email and the IdP identity fields are owned
 // by the identity provider, so making them unrepresentable here is stronger than
-// rejecting them at the edge. Reports false when no user with that id exists.
+// rejecting them at the edge. Reports false when no user with that id exists or
+// the account was deleted.
 func (r *AdminRepository) UpdateUserName(ctx context.Context, id, name string) (bool, error) {
 	result, err := r.db.ExecContext(ctx,
-		"UPDATE users SET name = $1, updated_at = NOW() WHERE id = $2", name, id)
+		"UPDATE users SET name = $1, updated_at = NOW() WHERE id = $2 AND status <> 'deleted'", name, id)
 	if err != nil {
 		return false, fmt.Errorf("failed to update user name: %w", err)
 	}

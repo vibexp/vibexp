@@ -248,7 +248,7 @@ const completeAccountLinkUser = `
 	    name = CASE WHEN $4 <> '' THEN $4 ELSE name END,
 	    updated_at = CURRENT_TIMESTAMP,
 	    version = version + 1
-	WHERE id = $1
+	WHERE id = $1 AND status <> 'deleted'
 	RETURNING session_epoch, name, email_verified_at, updated_at, version`
 
 // Complete completes the link in one transaction; see the interface.

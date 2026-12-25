@@ -6,7 +6,7 @@ import (
 
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
-	"github.com/vibexp/vibexp/internal/services/audit"
+	"github.com/vibexp/vibexp/internal/storage"
 	"github.com/vibexp/vibexp/pkg/events"
 )
 
@@ -64,7 +64,8 @@ type AdminServiceInterface interface {
 	// account (handler: 409).
 	ReactivateUser(ctx context.Context, targetID string) (*models.AdminUserDetail, error)
 	// UpdateUserName changes the only admin-editable user field and returns the
-	// refreshed detail. (nil, nil) for an unknown id (handler: 404).
+	// refreshed detail. (nil, nil) for an unknown id (handler: 404) and
+	// *ErrAdminAccountRetired for a deleted account (handler: 409).
 	UpdateUserName(ctx context.Context, targetID, name string) (*models.AdminUserDetail, error)
 	// DeleteUser hard-deletes a user after the self / root-admin / owned-shared-
 	// team guards. Returns (false, nil) for an unknown id (handler: 404), and
@@ -167,9 +168,9 @@ type AdminService struct {
 	// refuses a request that names teams.
 	teams   repositories.TeamRepository
 	members repositories.TeamMemberRepository
-	// audit prepares the events a user deletion stores for the user's teams.
-	// Without it no user can be deleted.
-	audit audit.Recorder
+	// store holds the attachments of a deleted user's private workspace. Nil
+	// means no attachment store is configured: then there is nothing to delete.
+	store storage.ObjectStore
 
 	// exportCap overrides adminExportRowCap when positive; tests only.
 	exportCap int
@@ -218,9 +219,10 @@ func WithAdminTeamAssignment(
 	}
 }
 
-// WithAdminAuditRecorder sets the recorder that deleting a user needs.
-func WithAdminAuditRecorder(recorder audit.Recorder) AdminServiceOption {
-	return func(s *AdminService) { s.audit = recorder }
+// WithAdminObjectStore sets the store that deleting a user removes the
+// attachments of their private workspace from. A nil store is allowed.
+func WithAdminObjectStore(store storage.ObjectStore) AdminServiceOption {
+	return func(s *AdminService) { s.store = store }
 }
 
 // GetInstanceCounts returns instance-wide entity totals from the repository.

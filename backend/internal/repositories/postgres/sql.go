@@ -71,6 +71,22 @@ func isFKViolationOf(err error, constraint string) bool {
 	return errors.As(err, &pqErr) && pqErr.Code == fkViolationCode && pqErr.Constraint == constraint
 }
 
+// deadlockCode is the SQLSTATE of a transaction Postgres ended to break a
+// deadlock.
+const deadlockCode = "40P01"
+
+// retryOnDeadlock runs a transaction again when Postgres ended it to break a
+// deadlock, up to three times in all. run must begin and end the transaction.
+func retryOnDeadlock(run func() error) error {
+	for attempt := 1; ; attempt++ {
+		err := run()
+		var pqErr *pq.Error
+		if attempt == 3 || !errors.As(err, &pqErr) || pqErr.Code != deadlockCode {
+			return err
+		}
+	}
+}
+
 // Team access-control predicate. This is the row-level tenant-isolation
 // boundary, and — since epic #220 decision D3 — it is ALL this package decides:
 // a user may touch a team's resources when they are a member of it. The

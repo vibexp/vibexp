@@ -17039,6 +17039,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict — the account was deleted and can no longer be changed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Internal server error
           content:
@@ -17048,22 +17054,33 @@ paths:
     delete:
       summary: Delete an instance user
       description: |
-        **Permanently and irreversibly** deletes a user. This cascades: the user's
-        personal team and everything they own (prompts, artifacts, memories,
-        projects, agents, feeds, API keys, …) are destroyed with them. Rows in
-        `attachments`, `content_versions`, `resource_access_events` and `types`
-        survive with a null user reference so audit and analytics history is kept.
+        Ends a user's account. **This cannot be undone.**
+
+        The account loses its personal data and every way to sign in. It stays in
+        the instance as "Deleted user" with the status `deleted`, so afterwards
+        `GET /admin/users/{id}` returns it with that status instead of a 404.
+        Everything the user created in shared teams stays and keeps pointing to
+        it. The email address can be used for a new account, which is not linked
+        to this one.
+
+        Removed with the account: sign-in methods, sessions, API keys and tokens,
+        preferences, notifications, organization and team memberships,
+        invitations the user sent, their activity list and agent runs, the share
+        links to their prompts, and their private workspace with everything in
+        it, whoever wrote it. Their agents in shared teams stay, without the
+        stored credentials.
 
         **Suspension (`POST /admin/users/{id}/suspend`) is the reversible
-        alternative** and should be preferred unless the data genuinely must go.
+        alternative.**
 
-        The delete is REFUSED with 409 when the user owns any shared (non-personal)
-        team that still has other members, because removing them would cascade that
-        team away and destroy its other members' data. The response lists every
-        blocking team; transfer ownership first. Nothing is deleted in that case.
+        The delete is REFUSED with 409, and nothing changes, when the user owns a
+        shared (non-personal) team, with or without other members. The response
+        lists every such team: give each a new owner or delete it first.
 
-        Also refused with 409 when the acting admin targets themselves, or when the
-        target's email is listed in the `auth.instance_admins` config allowlist.
+        Also refused with 409 when the user is the only owner of an organization,
+        when the account is already deleted, when the acting admin targets
+        themselves, or when the target's email is listed in the
+        `auth.instance_admins` config allowlist.
 
         Instance-admin only; non-admin and unauthenticated requests receive 404.
       operationId: deleteAdminUser
@@ -17082,7 +17099,7 @@ paths:
             format: uuid
       responses:
         '204':
-          description: The user was deleted
+          description: The account was deleted
         '400':
           description: Bad request — malformed user id
           content:
@@ -17097,10 +17114,10 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: |
-            Conflict — the delete was refused and NOTHING was deleted. Either the
-            user owns shared teams with other members (see `blockers`), or the
-            target is the acting admin, a config-listed instance admin or the only
-            owner of an organization.
+            Conflict — the delete was refused and nothing changed. Either the user
+            owns shared teams (see `blockers`), or the target is the acting admin,
+            a config-listed instance admin, the only owner of an organization or
+            already deleted.
           content:
             application/json:
               schema:
@@ -38352,9 +38369,10 @@ components:
             authentication entry point — existing sessions, API keys and MCP/OAuth
             tokens stop working immediately, not at expiry. Instance-local: it does
             not disable the account at the upstream identity provider. A deleted
-            account was retired after 30 days without an organization membership:
-            its personal data is gone, it is refused like a suspended one, and the
-            row stays only so the content it wrote keeps its author.
+            account was deleted by an instance admin, or retired after 30 days
+            without an organization membership: its personal data is gone, it is
+            refused like a suspended one, and it stays only so the content it wrote
+            keeps its author.
           example: active
         created_at:
           type: string
@@ -38555,9 +38573,10 @@ components:
             authentication entry point — existing sessions, API keys and MCP/OAuth
             tokens stop working immediately, not at expiry. Instance-local: it does
             not disable the account at the upstream identity provider. A deleted
-            account was retired after 30 days without an organization membership:
-            its personal data is gone, it is refused like a suspended one, and the
-            row stays only so the content it wrote keeps its author.
+            account was deleted by an instance admin, or retired after 30 days
+            without an organization membership: its personal data is gone, it is
+            refused like a suspended one, and it stays only so the content it wrote
+            keeps its author.
           example: active
         created_at:
           type: string
@@ -39091,9 +39110,8 @@ components:
     AdminDeleteBlocker:
       type: object
       description: |
-        One reason a user cannot be deleted: a shared team they own that still has
-        other members. Ownership must be transferred before the account can be
-        removed.
+        One reason a user cannot be deleted: a shared team they own. It needs a new
+        owner, or has to be deleted, before the account can be deleted.
       required:
         - team_id
         - team_name
@@ -39113,8 +39131,8 @@ components:
     AdminUserDeleteBlockedResponse:
       type: object
       description: |
-        Returned with 409 when a hard delete is refused. NOTHING was deleted: the
-        user and every listed team still exist.
+        Returned with 409 when a delete is refused. Nothing changed: the user and
+        every listed team still exist.
       required:
         - message
         - blockers
@@ -39122,7 +39140,7 @@ components:
         message:
           type: string
           description: Human-readable summary of why the delete was refused.
-          example: This user owns shared teams with other members. Transfer ownership before deleting.
+          example: user owns shared team(s) (Acme Engineering); give each a new owner or delete it before deleting the user
         blockers:
           type: array
           description: Every shared team blocking the delete.
