@@ -25698,7 +25698,7 @@
       "get": {
         "summary": "List instance teams",
         "deprecated": true,
-        "description": "**Deprecated**: use `listOrganizationTeams`\n(`GET /api/v1/organizations/{organization_id}/teams`), which\nhas no resource counts and no `configuration` flags.\nThis operation will be removed in a later release.\n\nReturns a paginated, instance-wide listing of teams with each team's owner,\nmember/owner/admin/project counts, per-type resource counts and which\nsettings the team has configured itself (instance-level fallback never\ncounts as configured). `freshness_enabled` reports the rules in effect\ninstead. Supports case-insensitive search, typed filters, and\nallowlisted sorting; filters combine with AND and the pagination envelope\nreflects the filtered set. Instance-admin only; non-admin and\nunauthenticated requests receive 404.\n",
+        "description": "**Deprecated**: use `listOrganizationTeams`\n(`GET /api/v1/organizations/{organization_id}/teams`), which\nhas no resource counts and no `configuration` flags.\nThis operation will be removed in a later release.\n\nReturns a paginated, instance-wide listing of teams with each team's owner,\nmember/owner/admin/project counts, per-type resource counts and which\nsettings the team has configured itself (instance-level fallback never\ncounts as configured). `freshness_enabled` and `ai_summary_enabled`\nreport what is in effect for the team instead. Supports case-insensitive\nsearch, typed filters, and allowlisted sorting; filters combine with AND\nand the pagination envelope reflects the filtered set. Instance-admin\nonly; non-admin and unauthenticated requests receive 404.\n",
         "operationId": "listAdminTeams",
         "tags": [
           "Admin"
@@ -26112,7 +26112,7 @@
           {
             "name": "ai_summary_enabled",
             "in": "query",
-            "description": "true = the team has its own AI summary settings with summaries enabled; false = it does not; omit = any. Instance-level fallback configuration never counts.",
+            "description": "true = AI summaries are enabled in the settings in effect for the team, its own or those it inherits from its organization or the instance; false = they are disabled; omit = any.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -30334,7 +30334,7 @@
           {
             "name": "ai_summary_enabled",
             "in": "query",
-            "description": "true = the team has its own AI summary settings with summaries enabled; false = it does not; omit = any. Instance-level fallback configuration never counts.",
+            "description": "true = AI summaries are enabled in the settings in effect for the team, its own or those it inherits from its organization or the instance; false = they are disabled; omit = any.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -54641,7 +54641,7 @@
       },
       "AdminTeamConfiguration": {
         "type": "object",
-        "description": "Which settings a team has configured itself. Each flag reflects the team's\nOWN rows only; instance-level fallback configuration (config.yaml) never\ncounts as configured. `freshness_enabled` is the exception: it reports the\nrules in effect, which can be the organization's.\n",
+        "description": "Which settings a team has configured itself. Each flag reflects the team's\nOWN rows only; instance-level fallback configuration (config.yaml) never\ncounts as configured. `freshness_enabled` and `ai_summary_enabled` are the\nexceptions: they report what is in effect for the team, which can be\ninherited.\n",
         "required": [
           "embedding_configured",
           "llm_configured",
@@ -54662,7 +54662,7 @@
           },
           "ai_summary_enabled": {
             "type": "boolean",
-            "description": "The team has its own AI summary settings with summaries enabled."
+            "description": "AI summaries are enabled in the settings in effect for the team. The team's own settings are in effect if its organization lets teams override them and the team has stored some; otherwise the organization's are, or else the instance's. A summary also needs a model provider the team can use, which this flag does not check."
           },
           "email_configured": {
             "type": "boolean",

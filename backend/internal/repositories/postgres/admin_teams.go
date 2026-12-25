@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 
 	"github.com/Masterminds/squirrel"
 
@@ -22,8 +23,9 @@ import (
 //
 // "Configured" means the team's OWN row, never instance-level fallback (epic
 // #1131 decision 11). An embedding or model provider without a team_id is an
-// organization's and counts for no team. Freshness is the exception: its flag
-// reports the rules in effect, see colTeamFreshnessEnabled.
+// organization's and counts for no team. Freshness and AI summaries are the
+// exceptions: their flags report what is in effect, see colTeamFreshnessEnabled
+// and colTeamAISummaryEnabled.
 const adminTeamStatsCTE = "WITH " + adminTeamRoleCountsCTE + `,
 	pj AS (SELECT team_id, COUNT(*) AS n FROM projects GROUP BY team_id),
 	pr AS (SELECT team_id, COUNT(*) AS n FROM prompts GROUP BY team_id),
@@ -49,8 +51,9 @@ var adminTeamStatsAliases = []string{
 // adminTeamSettingsJoins are the per-team singleton settings tables (PRIMARY KEY
 // or UNIQUE on team_id), joined directly — at most one row each, so no fan-out.
 //
-// The last two are the organization's side of the freshness rules, at most one
-// row per organization and so per team.
+// The last four are what a team can inherit: its organization's policy, freshness
+// rules and AI summary settings, at most one row per organization and so per
+// team, and the instance's AI summary settings, at most one row in all.
 var adminTeamSettingsJoins = []string{
 	"team_ai_summary_settings ais ON ais.team_id = t.id",
 	"team_email_providers tep ON tep.team_id = t.id",
@@ -59,6 +62,8 @@ var adminTeamSettingsJoins = []string{
 	"organizations o ON o.id = t.organization_id",
 	"(SELECT organization_id, bool_or(enabled) AS enabled FROM organization_freshness_rules " +
 		"GROUP BY organization_id) ofr ON ofr.organization_id = t.organization_id",
+	"organization_ai_summary_settings oais ON oais.organization_id = t.organization_id",
+	"instance_ai_summary_settings iais ON true",
 }
 
 // Expressions over adminTeamStatsCTE and the settings joins, shared by the
@@ -86,7 +91,6 @@ const (
 
 	colTeamEmbeddingConfigured      = "(ep.team_id IS NOT NULL)"
 	colTeamLLMConfigured            = "(mp.team_id IS NOT NULL)"
-	colTeamAISummaryEnabled         = "COALESCE(ais.enabled, false)"
 	colTeamEmailConfigured          = "(tep.team_id IS NOT NULL)"
 	colTeamGitHubConfigured         = "(gac.team_id IS NOT NULL OR gi.team_id IS NOT NULL)"
 	colTeamSearchSettingsCustomized = "(tss.team_id IS NOT NULL)"
@@ -98,6 +102,14 @@ const (
 	colTeamFreshnessEnabled = "(CASE WHEN (o.allow_team_overrides -> 'freshness') = 'true'::jsonb " +
 		"AND fr.team_id IS NOT NULL THEN fr.enabled ELSE COALESCE(ofr.enabled, false) END)"
 )
+
+// colTeamAISummaryEnabled reads the AI summary settings in effect (#1959): the
+// team's own row if its organization lets teams override them, else the
+// organization's, the instance's, or the built-in default. This is the precedence
+// of services.TeamAISummarySettingsService; an integration test compares the two.
+var colTeamAISummaryEnabled = "COALESCE(" +
+	"CASE WHEN (o.allow_team_overrides -> 'ai_summary') = 'true'::jsonb THEN ais.enabled END, " +
+	"oais.enabled, iais.enabled, " + strconv.FormatBool(models.DefaultInstanceAISummarySettings().Enabled) + ")"
 
 // adminTeamListSelectColumns is the projection for the admin team listing, in
 // the order queryAdminTeams scans it. The owner join is inner (teams.owner_id ->
