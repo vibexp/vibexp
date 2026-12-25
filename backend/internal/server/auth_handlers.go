@@ -1066,5 +1066,5 @@ func (s *Server) handleMarkOnboardingCompleted(w http.ResponseWriter, r *http.Re
 	).
 		Info("Onboarding marked as completed successfully")
 
-	writeOK(w, user, s.logger)
+	writeOK(w, s.withReachableDefaultTeam(r.Context(), user), s.logger)
 }

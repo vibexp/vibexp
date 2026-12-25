@@ -247,6 +247,7 @@ func (s *PromptShareService) DeleteShare(userID, teamID, promptSlug string) erro
 func (s *PromptShareService) GetSharedPrompt(
 	token string,
 	userEmail *string,
+	allowsTeam func(teamID string) bool,
 ) (*models.SharedPromptResponse, error) {
 	ctx := context.Background()
 
@@ -260,19 +261,24 @@ func (s *PromptShareService) GetSharedPrompt(
 		return nil, accessErr
 	}
 
-	// Increment access count asynchronously (don't block on errors)
-	go func() {
-		if incErr := s.shareRepo.IncrementAccessCount(context.Background(), share.ID); incErr != nil {
-			s.logger.With("error", incErr).Warn("Failed to increment access count")
-		}
-	}()
-
 	// Get prompt (for shared prompts, we need to bypass user/team checks)
 	// Using empty userID triggers the shared prompt logic in GetByID
 	prompt, err := s.promptRepo.GetByID(ctx, "", "", share.PromptID)
 	if err != nil {
 		return nil, fmt.Errorf("prompt not found")
 	}
+
+	if share.ShareType == "restricted" && !allowsTeam(prompt.TeamID) {
+		return nil, fmt.Errorf("access denied")
+	}
+
+	// Counted only now, so that a refused request changes nothing, and in the
+	// background, so that the reader does not wait for it.
+	go func() {
+		if incErr := s.shareRepo.IncrementAccessCount(context.Background(), share.ID); incErr != nil {
+			s.logger.With("error", incErr).Warn("Failed to increment access count")
+		}
+	}()
 
 	// Lock state is team-internal (#1288): the locker's identity and the lock
 	// comment must not reach a share-link viewer, who may be anonymous. The

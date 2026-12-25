@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -118,9 +119,15 @@ func newReachServer(t *testing.T, shareType string) *Server {
 	users := repomocks.NewMockUserRepository(t)
 	users.EXPECT().GetByID(mock.Anything, "u-1").Return(&models.User{ID: "u-1", Email: "a@example.com"}, nil).Maybe()
 	shares := mocks.NewMockPromptShareServiceInterface(t)
-	shares.EXPECT().GetSharedPrompt("tok", mock.Anything).Return(&models.SharedPromptResponse{
-		ShareType: shareType, Prompt: models.Prompt{TeamID: testTeamUUID, Body: "the body"},
-	}, nil).Maybe()
+	shares.EXPECT().GetSharedPrompt("tok", mock.Anything, mock.Anything).RunAndReturn(
+		func(_ string, _ *string, allowsTeam func(string) bool) (*models.SharedPromptResponse, error) {
+			if shareType == "restricted" && !allowsTeam(testTeamUUID) {
+				return nil, errors.New("access denied")
+			}
+			return &models.SharedPromptResponse{
+				ShareType: shareType, Prompt: models.Prompt{TeamID: testTeamUUID, Body: "the body"},
+			}, nil
+		}).Maybe()
 	srv := newServerWithNullLogger(t)
 	srv.container = &reachContainer{teams: teams, users: users, shares: shares}
 	return srv
@@ -163,6 +170,25 @@ func TestAPIKey_DefaultTeamOfAnotherOrganizationIsLeftOut(t *testing.T) {
 	assert.Equal(t, &team, reachable(managedOrgID))
 	assert.Equal(t, &team, reachable(""))
 	assert.Equal(t, &team, user.DefaultTeamID, "the user itself is unchanged")
+}
+
+func TestAPIKey_CompletingOnboardingLeavesOutTheDefaultTeamOfAnotherOrganization(t *testing.T) {
+	complete := func(t *testing.T, organizationID string) string {
+		t.Helper()
+		team := testTeamUUID
+		srv := newReachServer(t, "public")
+		users := repomocks.NewMockUserRepository(t)
+		users.EXPECT().MarkOnboardingCompleted(mock.Anything, "u-1").Return(nil)
+		users.EXPECT().GetByID(mock.Anything, "u-1").Return(&models.User{ID: "u-1", DefaultTeamID: &team}, nil)
+		srv.container.(*reachContainer).users = users
+		rec := httptest.NewRecorder()
+		srv.handleMarkOnboardingCompleted(rec, boundTo(apiKeyRequest(http.MethodPost, ""), organizationID))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+	assert.NotContains(t, complete(t, foreignOrgID), testTeamUUID)
+	assert.Contains(t, complete(t, managedOrgID), testTeamUUID)
+	assert.Contains(t, complete(t, ""), testTeamUUID)
 }
 
 // No invitation service is configured: getting past the refusal would panic.

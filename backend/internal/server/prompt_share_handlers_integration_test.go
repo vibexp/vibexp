@@ -422,7 +422,7 @@ var sharedPromptTests = []struct {
 		addAuth: false,
 		setupMocks: func(mockService *svcmocks.MockPromptShareServiceInterface, userRepo *mockUserRepository) {
 			mockService.EXPECT().
-				GetSharedPrompt("abc123xyz789", (*string)(nil)).
+				GetSharedPrompt("abc123xyz789", (*string)(nil), mock.Anything).
 				Return(&models.SharedPromptResponse{
 					Prompt: models.Prompt{
 						ID:   "prompt-123",
@@ -457,7 +457,7 @@ var sharedPromptTests = []struct {
 			mockService.EXPECT().
 				GetSharedPrompt("restricted123", mock.MatchedBy(func(email *string) bool {
 					return email != nil && *email == "test@example.com"
-				})).
+				}), mock.Anything).
 				Return(&models.SharedPromptResponse{
 					Prompt: models.Prompt{
 						ID:   "prompt-123",
@@ -484,7 +484,7 @@ var sharedPromptTests = []struct {
 		addAuth: false,
 		setupMocks: func(mockService *svcmocks.MockPromptShareServiceInterface, userRepo *mockUserRepository) {
 			mockService.EXPECT().
-				GetSharedPrompt("nonexistent", (*string)(nil)).
+				GetSharedPrompt("nonexistent", (*string)(nil), mock.Anything).
 				Return(nil, fmt.Errorf("shared prompt not found"))
 		},
 		expectedStatus: http.StatusNotFound,
@@ -495,7 +495,7 @@ var sharedPromptTests = []struct {
 		addAuth: false,
 		setupMocks: func(mockService *svcmocks.MockPromptShareServiceInterface, userRepo *mockUserRepository) {
 			mockService.EXPECT().
-				GetSharedPrompt("restricted123", (*string)(nil)).
+				GetSharedPrompt("restricted123", (*string)(nil), mock.Anything).
 				Return(nil, fmt.Errorf("authentication required"))
 		},
 		expectedStatus: http.StatusUnauthorized,

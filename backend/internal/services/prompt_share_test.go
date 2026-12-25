@@ -1,10 +1,13 @@
 package services
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -538,7 +541,7 @@ func TestPromptShareService_GetSharedPrompt(t *testing.T) {
 
 			service := createTestPromptShareService(shareRepo, promptRepo)
 
-			result, err := service.GetSharedPrompt(tt.token, tt.userEmail)
+			result, err := service.GetSharedPrompt(tt.token, tt.userEmail, anyTeam)
 
 			if tt.expectError {
 				assert.Error(t, err)
@@ -553,6 +556,45 @@ func TestPromptShareService_GetSharedPrompt(t *testing.T) {
 				assert.NotEmpty(t, result.ShareType)
 				assert.NotEmpty(t, result.RenderedBody)
 			}
+		})
+	}
+}
+
+func anyTeam(string) bool { return true }
+
+// A visit counts only when the caller gets to see the prompt (#1938).
+func TestPromptShareService_GetSharedPrompt_CountsAllowedVisitsOnly(t *testing.T) {
+	for _, tt := range []struct {
+		name, shareType string
+		allows          bool
+		visits          int
+	}{
+		{"restricted, credential of another organization", "restricted", false, 0},
+		{"restricted, credential of the organization", "restricted", true, 1},
+		{"public, credential of another organization", "public", false, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				share, prompt := createTestPromptShare(), createTestPromptForSharing()
+				share.ShareType = tt.shareType
+				shareRepo, promptRepo := mocks.NewMockPromptShareRepository(t), mocks.NewMockPromptRepository(t)
+				shareRepo.EXPECT().GetByToken(mock.Anything, "token").Return(share, nil)
+				shareRepo.EXPECT().HasAccess(mock.Anything, share.ID, "a@example.com").Return(true, nil).Maybe()
+				promptRepo.EXPECT().GetByID(mock.Anything, "", "", share.PromptID).Return(prompt, nil)
+				var visits atomic.Int64
+				shareRepo.EXPECT().IncrementAccessCount(mock.Anything, share.ID).
+					RunAndReturn(func(context.Context, string) error { visits.Add(1); return nil }).Maybe()
+
+				_, err := createTestPromptShareService(shareRepo, promptRepo).GetSharedPrompt(
+					"token", shareStringPtr("a@example.com"), func(teamID string) bool {
+						assert.Equal(t, prompt.TeamID, teamID)
+						return tt.allows
+					})
+				synctest.Wait() // the visit is counted in the background
+
+				assert.Equal(t, tt.visits == 0, err != nil, "%v", err)
+				assert.EqualValues(t, tt.visits, visits.Load())
+			})
 		})
 	}
 }
@@ -597,7 +639,7 @@ func TestPromptShareService_GetSharedPrompt_ResolvesReferencesInPromptsTeam(t *t
 	logger, _ := logtest.New()
 	service := NewPromptShareService(shareRepo, promptRepo, createTestPromptService(promptRepo, nil), logger)
 
-	result, err := service.GetSharedPrompt("abc123xyz789", nil)
+	result, err := service.GetSharedPrompt("abc123xyz789", nil, anyTeam)
 
 	require.NoError(t, err)
 	assert.Equal(t, "Hello {{name}} -- the team", result.RenderedBody)
@@ -624,7 +666,7 @@ func TestPromptShareService_GetSharedPrompt_WithholdsTheLock(t *testing.T) {
 	logger, _ := logtest.New()
 	service := NewPromptShareService(shareRepo, promptRepo, createTestPromptService(promptRepo, nil), logger)
 
-	result, err := service.GetSharedPrompt("abc123xyz789", nil)
+	result, err := service.GetSharedPrompt("abc123xyz789", nil, anyTeam)
 
 	require.NoError(t, err)
 	assert.Nil(t, result.Prompt.Lock)
@@ -656,7 +698,7 @@ func TestPromptShareService_GetSharedPrompt_WithholdsTheLastWrite(t *testing.T) 
 	logger, _ := logtest.New()
 	service := NewPromptShareService(shareRepo, promptRepo, createTestPromptService(promptRepo, nil), logger)
 
-	result, err := service.GetSharedPrompt("abc123xyz789", nil)
+	result, err := service.GetSharedPrompt("abc123xyz789", nil, anyTeam)
 
 	require.NoError(t, err)
 	assert.Nil(t, result.Prompt.LastWriteSource)

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/config"
@@ -36,7 +37,7 @@ func (c *sharedPromptBrandingContainer) PromptShareService() services.PromptShar
 func crawlSharedPrompt(t *testing.T, row *models.InstanceSiteInfo, readErr error) string {
 	t.Helper()
 	shares := servicesmocks.NewMockPromptShareServiceInterface(t)
-	shares.EXPECT().GetSharedPrompt("tok-123", (*string)(nil)).Return(&models.SharedPromptResponse{
+	shares.EXPECT().GetSharedPrompt("tok-123", (*string)(nil), mock.Anything).Return(&models.SharedPromptResponse{
 		Prompt:    models.Prompt{Name: "Release Notes Writer", Description: "Drafts release notes"},
 		ShareType: "public",
 	}, nil)
