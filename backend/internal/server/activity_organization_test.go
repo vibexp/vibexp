@@ -31,27 +31,36 @@ func TestEveryResourceActivityNamesItsTeam(t *testing.T) {
 		}
 		file, err := parser.ParseFile(fset, path, nil, 0)
 		require.NoError(t, err)
-		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || teamless[fn.Name.Name] {
-				continue
-			}
-			ast.Inspect(fn, func(n ast.Node) bool {
-				lit, ok := n.(*ast.CompositeLit)
-				if !ok {
-					return true
-				}
-				field := activityTeamField(lit.Type)
-				if field == "" {
-					return true
-				}
-				checked++
-				assert.True(t, setsField(lit, field), "%s: activity without teamID", fset.Position(lit.Pos()))
-				return true
-			})
-		}
+		checked += checkActivityLiterals(t, fset, file, teamless)
 	}
 	assert.Greater(t, checked, 25, "the scan no longer finds the activity call sites")
+}
+
+// checkActivityLiterals asserts that every activity literal in file's functions,
+// other than the teamless ones, names its team, and returns how many it checked.
+func checkActivityLiterals(t *testing.T, fset *token.FileSet, file *ast.File, teamless map[string]bool) int {
+	t.Helper()
+	checked := 0
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || teamless[fn.Name.Name] {
+			continue
+		}
+		ast.Inspect(fn, func(n ast.Node) bool {
+			lit, ok := n.(*ast.CompositeLit)
+			if !ok {
+				return true
+			}
+			field := activityTeamField(lit.Type)
+			if field == "" {
+				return true
+			}
+			checked++
+			assert.True(t, setsField(lit, field), "%s: activity without teamID", fset.Position(lit.Pos()))
+			return true
+		})
+	}
+	return checked
 }
 
 // activityTeamField is the field that names the team in a literal describing an
