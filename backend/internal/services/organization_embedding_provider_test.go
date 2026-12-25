@@ -196,8 +196,6 @@ func (f orgEmbeddingFixture) decryptedKey(t *testing.T, provider *models.Embeddi
 	return key
 }
 
-// The stored key goes only where it was stored for: a changed provider type or
-// base URL needs the key again.
 // orgEmbeddingKeyCase is one row of TestOrganizationEmbeddingProvider_SaveAPIKeyRules.
 type orgEmbeddingKeyCase struct {
 	name      string
@@ -252,6 +250,8 @@ func (tt orgEmbeddingKeyCase) assertSaved(t *testing.T, f orgEmbeddingFixture,
 	assert.Len(t, f.events.got, wantEvents, "a save that changes nothing records nothing")
 }
 
+// The stored key goes only where it was stored for: a changed provider type or
+// base URL needs the key again.
 func TestOrganizationEmbeddingProvider_SaveAPIKeyRules(t *testing.T) {
 	tests := []orgEmbeddingKeyCase{
 		{name: "omitted with nothing changed keeps it", wantKey: orgEmbeddingKey},
