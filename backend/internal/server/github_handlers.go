@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/vibexp/vibexp/internal/authz"
 	apierrors "github.com/vibexp/vibexp/internal/errors"
@@ -581,6 +582,11 @@ func (s *Server) handleGitHubImportBlueprints(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	if err := normalizeReplaceBlueprintIDs(req.ReplaceBlueprintIDs); err != nil {
+		writeErrorResponse(w, r, "invalid_request", err.Error(), http.StatusBadRequest)
+		return
+	}
+
 	req.WriteOrigin = resourceaccess.WriteOriginFromContext(r.Context())
 
 	// Project is automatically discovered by matching repository URL
@@ -628,6 +634,25 @@ func (s *Server) handleGitHubImportBlueprints(w http.ResponseWriter, r *http.Req
 		"total_failed", report.TotalFailed,
 		"total_skipped", report.TotalSkipped,
 	).Info("GitHub blueprints import completed")
+}
+
+// maxReplaceBlueprintIDs matches the spec's maxItems for replace_blueprint_ids.
+const maxReplaceBlueprintIDs = 1000
+
+// normalizeReplaceBlueprintIDs checks the IDs and rewrites them in the form the
+// database returns, so that an ID in upper case is still recognised.
+func normalizeReplaceBlueprintIDs(ids []string) error {
+	if len(ids) > maxReplaceBlueprintIDs {
+		return fmt.Errorf("replace_blueprint_ids accepts at most %d IDs", maxReplaceBlueprintIDs)
+	}
+	for i, id := range ids {
+		parsed, err := uuid.Parse(id)
+		if err != nil {
+			return errors.New("replace_blueprint_ids must contain valid UUIDs")
+		}
+		ids[i] = parsed.String()
+	}
+	return nil
 }
 
 // handleImportBlueprintsError handles errors from the import blueprints service call

@@ -69,6 +69,27 @@ func TestContentVersionService_SnapshotIfChanged_SnapshotsOldContentAndPrunes(t 
 	require.NoError(t, err)
 }
 
+func TestContentVersionService_SnapshotIfChanged_RawContentAlone(t *testing.T) {
+	repo := repomocks.NewMockContentVersionRepository(t)
+	svc := newTestContentVersionService(repo, nil, artifactAdapter())
+	req := SnapshotRequest{
+		ResourceType: "artifact", ResourceID: "res-1", TeamID: "team-1",
+		OldContent: "body", NewContent: "body", OldRawContent: "a: 1\nbody",
+	}
+
+	// No new raw content given, then an identical one: nothing to record.
+	require.NoError(t, svc.SnapshotIfChanged(context.Background(), req))
+	req.NewRawContent = req.OldRawContent
+	require.NoError(t, svc.SnapshotIfChanged(context.Background(), req))
+
+	repo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(v *models.ContentVersion) bool {
+		return v.RawContent == "a: 1\nbody"
+	})).Return(nil).Once()
+	repo.EXPECT().PruneToCap(mock.Anything, "artifact", "res-1", 5).Return(nil).Once()
+	req.NewRawContent = "a: 2\nbody"
+	require.NoError(t, svc.SnapshotIfChanged(context.Background(), req))
+}
+
 func TestContentVersionService_SnapshotIfChanged_SystemActorPreserved(t *testing.T) {
 	repo := repomocks.NewMockContentVersionRepository(t)
 	svc := newTestContentVersionService(repo, nil, artifactAdapter())

@@ -76,9 +76,12 @@ func (s *GitHubAppService) blueprintOrigin(
 //
 // A renamed or transferred repository has a new URL. GitHub redirects the old
 // name to it, so a URL that differs is looked up and compared by repository id.
-// The limits: GitHub drops the redirect once another repository takes the old
-// name, and a lookup that fails counts as another repository, because leaving a
-// blueprint alone is the safe answer.
+// A lookup that fails counts as another repository, because leaving a blueprint
+// alone is the safe answer.
+//
+// The limit: only the address is stored. Once another repository takes the old
+// name, GitHub drops the redirect, so the renamed repository no longer finds its
+// earlier blueprints, and the repository that took the name counts as their source.
 func (s *GitHubAppService) isImportedRepository(
 	ctx context.Context, job *blueprintImportJob, sourceURL string,
 ) bool {
@@ -161,7 +164,11 @@ func (s *GitHubAppService) reconcileOtherRepository(
 		s.recordFailedImport(job.report, file.Path, existing.Slug, err)
 		return nil, outcomeFailed
 	}
-	return s.refreshFromRepository(ctx, job, file, existing, imported)
+	blueprint, outcome := s.refreshFromRepository(ctx, job, file, existing, imported)
+	if outcome == outcomeUpdated {
+		outcome = outcomeReplaced
+	}
+	return blueprint, outcome
 }
 
 func (s *GitHubAppService) snapshotReplacedBlueprint(
@@ -176,6 +183,7 @@ func (s *GitHubAppService) snapshotReplacedBlueprint(
 		OldContent:    existing.Content,
 		NewContent:    imported.Content,
 		OldRawContent: existing.RawContent,
+		NewRawContent: imported.RawContent,
 		ChangeSummary: &summary,
 		ActorType:     models.ActorTypeHuman,
 		Origin:        job.writeOrigin,

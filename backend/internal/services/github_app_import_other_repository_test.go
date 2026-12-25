@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -238,6 +239,7 @@ func TestImport_ReplacesAnotherRepositorysBlueprintWhenChosen(t *testing.T) {
 		assert.Equal(t, "# old", snapshot.OldContent)
 		assert.Equal(t, "# old raw", snapshot.OldRawContent)
 		assert.Equal(t, "# mine", snapshot.NewContent)
+		assert.Equal(t, "# mine", snapshot.NewRawContent)
 		assert.Same(t, f.job.writeOrigin, snapshot.Origin)
 	})
 
@@ -278,6 +280,19 @@ func TestImport_ReplacesAnotherRepositorysBlueprintWhenChosen(t *testing.T) {
 		assert.Contains(t, f.assertLeftAlone(t, bp).Reason, "locked")
 		assert.Empty(t, f.versions.snapshots)
 	})
+}
+
+func TestImport_SlugTakenInAnotherProjectIsExplained(t *testing.T) {
+	f := newOtherRepoFixture(nil, nil)
+	f.repo.ExpectedCalls = removeMockCall(f.repo.ExpectedCalls, "Create", "")
+	f.repo.On("Create", mock.Anything, mock.Anything).
+		Return(fmt.Errorf("create: %w", repositories.ErrBlueprintSlugTaken))
+
+	f.importFile()
+
+	require.Len(t, f.job.report.FailedItems, 1)
+	assert.Contains(t, f.job.report.FailedItems[0].Error, `"claude-from-r"`)
+	assert.Contains(t, f.job.report.FailedItems[0].Error, "another project of this team")
 }
 
 func TestParseRepositoryURL(t *testing.T) {

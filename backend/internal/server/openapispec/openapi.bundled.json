@@ -9606,7 +9606,7 @@
     "/api/v1/{team_id}/integrations/github/import-blueprints": {
       "post": {
         "summary": "Import AI assistant configurations as blueprints",
-        "description": "Scans the specified GitHub repository for AI assistant configuration files\n(`.claude/`, `.cursor/`, `.codex/`, `.agents/`, `CLAUDE.md`, `CURSOR.md`, `AGENTS.md`)\nand imports each markdown file as a blueprint. A project must already exist for the\nrepository — use the import-project endpoint first.\n\nImporting again updates the blueprints that came from the same repository. A\nblueprint of the project that came from another repository is left unchanged and\nreported in `conflict_items`, unless `replace_blueprint_ids` names it. A renamed or\ntransferred repository counts as the same one for as long as GitHub redirects its\nold name; once another repository takes that name, its earlier blueprints count as\nanother repository's.\n",
+        "description": "Scans the specified GitHub repository for AI assistant configuration files\n(`.claude/`, `.cursor/`, `.codex/`, `.agents/`, `CLAUDE.md`, `CURSOR.md`, `AGENTS.md`)\nand imports each markdown file as a blueprint. A project must already exist for the\nrepository — use the import-project endpoint first.\n\nImporting again updates the blueprints that came from the same repository. A\nblueprint of the project that came from another repository is left unchanged and\nreported in `conflict_items`, unless `replace_blueprint_ids` names it.\n\nA blueprint stores the address of its repository. A renamed or transferred\nrepository counts as the same one for as long as GitHub redirects its old name.\nOnce another repository takes that name, the blueprints that still carry the old\naddress count as coming from that other repository.\n",
         "operationId": "importGitHubBlueprints",
         "security": [
           {
@@ -9644,7 +9644,7 @@
                       "type": "string",
                       "format": "uuid"
                     },
-                    "description": "Blueprints imported from another repository that this import may overwrite. Take the IDs from the `conflict_items` with the cause `other_repository` of an earlier import. The replaced content is kept as a version of the blueprint. IDs that are not such a conflict in this import are ignored."
+                    "description": "Blueprints imported from another repository that this import may overwrite. Take the IDs from the `conflict_items` with the cause `other_repository` of an earlier import. The replaced content is kept as a version of the blueprint. The companion files of a replaced skill are not versioned and are removed. IDs that are not such a conflict in this import are ignored."
                   }
                 },
                 "required": [

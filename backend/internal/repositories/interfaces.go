@@ -253,6 +253,10 @@ var (
 	// blueprint row matches the given identifier for the user/team.
 	ErrBlueprintNotFound = errors.New("blueprint not found")
 
+	// ErrBlueprintSlugTaken matches a BlueprintRepository write refused because
+	// another blueprint of the team or the project has the slug.
+	ErrBlueprintSlugTaken = errors.New("blueprint slug is taken")
+
 	// ErrTypeNotFound is returned by TypeRepository lookups/deletes when no type
 	// row matches the given identifier, or when a delete targets a row the caller
 	// does not own (a system default or another team's type).

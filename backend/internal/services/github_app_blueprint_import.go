@@ -309,6 +309,9 @@ type skillUnit struct {
 	skillDir   string
 	anchor     *external.GitHubFile
 	companions []*external.GitHubFile
+	// replaced is set when the skill took the place of another repository's, so
+	// the stored companions belong to a different skill.
+	replaced bool
 }
 
 // isSkillAnchor reports whether a repository path is the SKILL.md of an Agent
@@ -375,7 +378,8 @@ func (s *GitHubAppService) importSkillUnit(ctx context.Context, job *blueprintIm
 		return // skipped or failed — never touch companions
 	}
 	switch outcome {
-	case outcomeCreated, outcomeUpdated:
+	case outcomeCreated, outcomeUpdated, outcomeReplaced:
+		unit.replaced = outcome == outcomeReplaced
 		s.reconcileCompanions(ctx, job, blueprint.ID, unit)
 	default: // outcomeUpToDate, outcomeConflict — leave companions untouched
 	}
@@ -406,6 +410,7 @@ const (
 	outcomeFailed                        // create/update persistence failed
 	outcomeCreated                       // a brand-new blueprint was persisted
 	outcomeUpdated                       // an unedited blueprint was refreshed from a changed repo file
+	outcomeReplaced                      // another repository's blueprint was replaced on request
 	outcomeUpToDate                      // repo file unchanged since import (no-op)
 	outcomeConflict                      // edited in VibeXP or from another repository (left untouched)
 )
@@ -636,10 +641,16 @@ func (s *GitHubAppService) recordFailedImport(
 	report *models.BlueprintImportReport, filePath, slug string, err error,
 ) {
 	s.logger.With("error", err).With("file_path", filePath, "slug", slug).Error("Failed to import blueprint")
+	message := "failed to import blueprint"
+	if errors.Is(err, repositories.ErrBlueprintSlugTaken) {
+		message = fmt.Sprintf(
+			"The slug %q is already used by a blueprint in another project of this team; "+
+				"change that blueprint's slug and import again", slug)
+	}
 	report.TotalFailed++
 	report.FailedItems = append(report.FailedItems, models.BlueprintImportFailed{
 		FilePath: filePath,
-		Error:    "failed to import blueprint",
+		Error:    message,
 	})
 }
 
@@ -777,6 +788,10 @@ func (s *GitHubAppService) reconcileCompanions(
 	ctx context.Context, job *blueprintImportJob, blueprintID string, unit *skillUnit,
 ) {
 	existing := s.listCompanions(ctx, blueprintID)
+	if unit.replaced {
+		s.removeCompanions(ctx, job, blueprintID, existing, nil)
+		existing = nil
+	}
 	seen := make(map[string]struct{}, len(unit.companions))
 
 	for _, file := range unit.companions {
@@ -786,13 +801,21 @@ func (s *GitHubAppService) reconcileCompanions(
 	}
 
 	// Remove companions that are no longer part of the re-imported skill.
+	s.removeCompanions(ctx, job, blueprintID, existing, seen)
+}
+
+// removeCompanions deletes the stored companions whose path is not in keep.
+func (s *GitHubAppService) removeCompanions(
+	ctx context.Context, job *blueprintImportJob, blueprintID string,
+	existing map[string]models.Attachment, keep map[string]struct{},
+) {
 	relPaths := make([]string, 0, len(existing))
 	for relPath := range existing {
 		relPaths = append(relPaths, relPath)
 	}
 	sort.Strings(relPaths)
 	for _, relPath := range relPaths {
-		if _, kept := seen[relPath]; kept {
+		if _, kept := keep[relPath]; kept {
 			continue
 		}
 		att := existing[relPath]

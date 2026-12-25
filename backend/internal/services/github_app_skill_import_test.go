@@ -438,3 +438,44 @@ func TestScanBlueprintDirectory_SkillUnit_ConflictLeavesCompanionsUntouched(t *t
 	require.Len(t, stored, 1, "the pre-existing companion is left as-is")
 	assert.Equal(t, "keep.txt", stored[0].RelativePath)
 }
+
+// Replacing another repository's skill leaves none of its companions behind, not
+// even one of the same size as its successor or whose successor cannot be stored.
+func TestScanBlueprintDirectory_SkillUnit_ReplaceDropsTheOtherSkillsCompanions(t *testing.T) {
+	const skillPath = ".claude/skills/deploy/SKILL.md"
+	f := newSkillImportFixture(t, true)
+	f.svc.contentVersionSvc = &recordingVersions{}
+	f.job.replaceIDs = []string{"bp-1"}
+	f.gh.On("GetRepositoryByName", mock.Anything, int64(1), "org", "other").
+		Return(&models.GitHubRepository{ID: 2}, nil)
+	f.bpRepo.On("GetByProjectIDAndPath", mock.Anything, mock.Anything, mock.Anything, "proj-1", skillPath).
+		Return(&models.Blueprint{ID: "bp-1", Path: skillPath, ContentSHA: "old", SourceContentSHA: "old",
+			Source: &models.BlueprintSource{Repo: "https://github.com/org/other", BlobSHA: "old-blob"}}, nil)
+	f.bpRepo.On("GetByProjectIDAndSlug", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, repositories.ErrBlueprintNotFound)
+	f.bpRepo.On("UpdateOnReimport", mock.Anything, mock.Anything).Return(nil)
+
+	oldIDs := map[string]bool{}
+	for _, rel := range []string{"same-size.txt", "now-empty.txt", "gone.txt"} {
+		att, err := f.svc.attachmentSvc.Upload(context.Background(), UploadAttachmentParams{
+			TeamID: "team-1", UserID: "user-1", OwnerType: attachmentOwnerTypeBlueprint, OwnerID: "bp-1",
+			FileName: rel, RelativePath: rel, DeclaredSize: 4, File: strings.NewReader("AAAA"),
+		})
+		require.NoError(t, err)
+		oldIDs[att.ID] = true
+	}
+
+	f.scan(t, []*external.GitHubFile{
+		skillFile(skillPath, "new body"),
+		skillFile(".claude/skills/deploy/same-size.txt", "BBBB"),
+		skillFile(".claude/skills/deploy/now-empty.txt", ""),
+	})
+
+	assert.Equal(t, 1, f.job.report.TotalUpdated)
+	assert.Equal(t, 3, f.job.report.TotalCompanionsRemoved)
+	stored, err := f.attRepo.ListByOwner(context.Background(), attachmentOwnerTypeBlueprint, "bp-1")
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	assert.Equal(t, "same-size.txt", stored[0].RelativePath)
+	assert.False(t, oldIDs[stored[0].ID], "the file of the new repository is stored")
+}

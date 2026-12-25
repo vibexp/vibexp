@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -742,7 +744,7 @@ func TestHandleGitHubImportBlueprints_PassesTheBlueprintsToReplace(t *testing.T)
 
 	req := makeGitHubPOSTAuthRequest(
 		"/api/v1/"+githubTestTeamID+"/integrations/github/import-blueprints",
-		map[string]any{"repository_id": 42, "replace_blueprint_ids": []string{chosen}})
+		map[string]any{"repository_id": 42, "replace_blueprint_ids": []string{strings.ToUpper(chosen)}})
 	req = addGitHubChiParams(req, map[string]string{"team_id": githubTestTeamID})
 	rr := httptest.NewRecorder()
 
@@ -751,6 +753,29 @@ func TestHandleGitHubImportBlueprints_PassesTheBlueprintsToReplace(t *testing.T)
 	assert.Equal(t, http.StatusOK, rr.Code)
 	specconformance.AssertConformsToSpec(t, req, rr)
 	container.gitHubAppService.AssertExpectations(t)
+}
+
+func TestHandleGitHubImportBlueprints_RejectsInvalidBlueprintsToReplace(t *testing.T) {
+	for name, ids := range map[string][]string{
+		"not a UUID": {"claude-md"},
+		"too many":   slices.Repeat([]string{"01234567-89ab-cdef-0123-456789abcdef"}, maxReplaceBlueprintIDs+1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			container, _ := newGitHubTestContainer(t)
+			req := addGitHubChiParams(makeGitHubPOSTAuthRequest(
+				"/api/v1/"+githubTestTeamID+"/integrations/github/import-blueprints",
+				map[string]any{"repository_id": 42, "replace_blueprint_ids": ids}),
+				map[string]string{"team_id": githubTestTeamID})
+			rr := httptest.NewRecorder()
+
+			createGitHubTestServer(container).handleGitHubImportBlueprints(rr, req)
+
+			assert.Equal(t, http.StatusBadRequest, rr.Code)
+			assert.Contains(t, rr.Body.String(), "replace_blueprint_ids")
+			container.gitHubAppService.AssertNotCalled(t, "ImportBlueprintsFromRepository",
+				mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		})
+	}
 }
 
 // TestHandleGitHubImportBlueprints_CompanionOutcomes conformance-checks the
