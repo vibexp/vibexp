@@ -84,9 +84,6 @@ func insertAuditTeam(t *testing.T, personal bool) string {
 	return id
 }
 
-// Each log holds exactly its own events: the instance's those of no
-// organization, an organization's its own without private workspaces, whether
-// or not the workspace still exists.
 // listAuditPages follows the cursor from filter for at most 10 pages, requiring
 // every page it reaches to be non-empty, and returns the ids in order.
 func listAuditPages(ctx context.Context, t *testing.T, repo *AuditEventRepository, filter models.AuditEventFilter) []string {
@@ -107,6 +104,9 @@ func listAuditPages(ctx context.Context, t *testing.T, repo *AuditEventRepositor
 	return got
 }
 
+// Each log holds exactly its own events: the instance's those of no
+// organization, an organization's its own without private workspaces, whether
+// or not the workspace still exists.
 func TestIntegrationAuditEvent_LogScope(t *testing.T) {
 	resetAuditEvents(t)
 	repo := NewAuditEventRepository(integrationDB)
