@@ -189,9 +189,9 @@ func (_c *MockPromptShareServiceInterface_GetShare_Call) RunAndReturn(run func(s
 	return _c
 }
 
-// GetSharedPrompt provides a mock function with given fields: token, userEmail
-func (_m *MockPromptShareServiceInterface) GetSharedPrompt(token string, userEmail *string) (*models.SharedPromptResponse, error) {
-	ret := _m.Called(token, userEmail)
+// GetSharedPrompt provides a mock function with given fields: token, userEmail, allowsTeam
+func (_m *MockPromptShareServiceInterface) GetSharedPrompt(token string, userEmail *string, allowsTeam func(string) bool) (*models.SharedPromptResponse, error) {
+	ret := _m.Called(token, userEmail, allowsTeam)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetSharedPrompt")
@@ -199,19 +199,19 @@ func (_m *MockPromptShareServiceInterface) GetSharedPrompt(token string, userEma
 
 	var r0 *models.SharedPromptResponse
 	var r1 error
-	if rf, ok := ret.Get(0).(func(string, *string) (*models.SharedPromptResponse, error)); ok {
-		return rf(token, userEmail)
+	if rf, ok := ret.Get(0).(func(string, *string, func(string) bool) (*models.SharedPromptResponse, error)); ok {
+		return rf(token, userEmail, allowsTeam)
 	}
-	if rf, ok := ret.Get(0).(func(string, *string) *models.SharedPromptResponse); ok {
-		r0 = rf(token, userEmail)
+	if rf, ok := ret.Get(0).(func(string, *string, func(string) bool) *models.SharedPromptResponse); ok {
+		r0 = rf(token, userEmail, allowsTeam)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.SharedPromptResponse)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(string, *string) error); ok {
-		r1 = rf(token, userEmail)
+	if rf, ok := ret.Get(1).(func(string, *string, func(string) bool) error); ok {
+		r1 = rf(token, userEmail, allowsTeam)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -227,13 +227,14 @@ type MockPromptShareServiceInterface_GetSharedPrompt_Call struct {
 // GetSharedPrompt is a helper method to define mock.On call
 //   - token string
 //   - userEmail *string
-func (_e *MockPromptShareServiceInterface_Expecter) GetSharedPrompt(token interface{}, userEmail interface{}) *MockPromptShareServiceInterface_GetSharedPrompt_Call {
-	return &MockPromptShareServiceInterface_GetSharedPrompt_Call{Call: _e.mock.On("GetSharedPrompt", token, userEmail)}
+//   - allowsTeam func(string) bool
+func (_e *MockPromptShareServiceInterface_Expecter) GetSharedPrompt(token interface{}, userEmail interface{}, allowsTeam interface{}) *MockPromptShareServiceInterface_GetSharedPrompt_Call {
+	return &MockPromptShareServiceInterface_GetSharedPrompt_Call{Call: _e.mock.On("GetSharedPrompt", token, userEmail, allowsTeam)}
 }
 
-func (_c *MockPromptShareServiceInterface_GetSharedPrompt_Call) Run(run func(token string, userEmail *string)) *MockPromptShareServiceInterface_GetSharedPrompt_Call {
+func (_c *MockPromptShareServiceInterface_GetSharedPrompt_Call) Run(run func(token string, userEmail *string, allowsTeam func(string) bool)) *MockPromptShareServiceInterface_GetSharedPrompt_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(string), args[1].(*string))
+		run(args[0].(string), args[1].(*string), args[2].(func(string) bool))
 	})
 	return _c
 }
@@ -243,7 +244,7 @@ func (_c *MockPromptShareServiceInterface_GetSharedPrompt_Call) Return(_a0 *mode
 	return _c
 }
 
-func (_c *MockPromptShareServiceInterface_GetSharedPrompt_Call) RunAndReturn(run func(string, *string) (*models.SharedPromptResponse, error)) *MockPromptShareServiceInterface_GetSharedPrompt_Call {
+func (_c *MockPromptShareServiceInterface_GetSharedPrompt_Call) RunAndReturn(run func(string, *string, func(string) bool) (*models.SharedPromptResponse, error)) *MockPromptShareServiceInterface_GetSharedPrompt_Call {
 	_c.Call.Return(run)
 	return _c
 }

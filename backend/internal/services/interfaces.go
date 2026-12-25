@@ -124,7 +124,12 @@ type PromptShareServiceInterface interface {
 	CreateShare(userID, teamID, promptSlug string, req *models.CreateShareRequest) (*models.ShareResponse, error)
 	GetShare(userID, teamID, promptSlug string) (*models.ShareResponse, error)
 	DeleteShare(userID, teamID, promptSlug string) error
-	GetSharedPrompt(token string, userEmail *string) (*models.SharedPromptResponse, error)
+	// GetSharedPrompt returns the prompt behind a share token. allowsTeam says whether
+	// the caller's credential may reach the prompt's team; it decides about a
+	// restricted share only, since a public one is for everybody.
+	GetSharedPrompt(
+		token string, userEmail *string, allowsTeam func(teamID string) bool,
+	) (*models.SharedPromptResponse, error)
 }
 
 // ArtifactServiceInterface defines the interface for artifact operations
