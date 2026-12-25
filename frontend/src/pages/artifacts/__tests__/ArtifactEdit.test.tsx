@@ -1,5 +1,11 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  Route,
+  RouterProvider,
+  Routes,
+} from 'react-router'
 import type { Mock } from 'vitest'
 
 import type { Artifact } from '@/services/artifactService'
@@ -239,6 +245,52 @@ describe('ArtifactEdit', () => {
       'team-1',
       'my-project',
       'my-artifact'
+    )
+  })
+
+  // #1916: the address holds the project, so a save that moves the artifact
+  // must open the one the server returned, not the one the page loaded.
+  it('opens the artifact at its new address after its project changed', async () => {
+    mockUseTeam.mockReturnValue({
+      currentTeam: { id: 'team-1', name: 'Test Team' },
+      teams: [{ id: 'team-1', name: 'Test Team' }],
+      isLoading: false,
+      setCurrentTeam: vi.fn(),
+      refreshTeams: vi.fn() as () => Promise<void>,
+    })
+    ;(artifactService.getArtifact as Mock).mockResolvedValue(mockArtifact)
+    ;(artifactService.getArtifactVersions as Mock).mockResolvedValue({
+      versions: [],
+    })
+    ;(artifactService.updateArtifact as Mock).mockResolvedValue({
+      ...mockArtifact,
+      project_id: 'other-project',
+    })
+    const router = createMemoryRouter(
+      [
+        { path: '/artifacts/:project/:slug/edit', element: <ArtifactEdit /> },
+        { path: '/artifacts/:project/:slug', element: <div>detail</div> },
+      ],
+      { initialEntries: ['/artifacts/my-project/my-artifact/edit'] }
+    )
+    render(<RouterProvider router={router} />)
+    await screen.findByTestId('artifact-form')
+    const [props] = (ResourceFormReadingPage as Mock).mock.lastCall as [
+      ResourceFormReadingPageProps,
+    ]
+
+    await act(async () => {
+      await props.onSubmit({ project_id: 'other-project' })
+    })
+
+    expect(artifactService.updateArtifact).toHaveBeenCalledWith(
+      'team-1',
+      'my-project',
+      'my-artifact',
+      expect.objectContaining({ project_id: 'other-project' })
+    )
+    expect(router.state.location.pathname).toBe(
+      '/artifacts/other-project/my-artifact'
     )
   })
 

@@ -104,7 +104,7 @@ export function BlueprintEdit() {
     if (!blueprint || !currentTeam) return
     try {
       setUpdating(true)
-      await blueprintService.updateBlueprint(
+      const updated = await blueprintService.updateBlueprint(
         currentTeam.id,
         blueprint.project_id,
         blueprint.slug,
@@ -120,8 +120,10 @@ export function BlueprintEdit() {
         },
       })
       showSuccess('Blueprint updated successfully', 'Success')
+      // The address holds the project, which this save may have changed, so it
+      // comes from the saved blueprint and not from the loaded one (#1916).
       void navigate(
-        `/blueprints/${encodeURIComponent(blueprint.project_id)}/${encodeURIComponent(blueprint.slug)}`
+        `/blueprints/${encodeURIComponent(updated.project_id)}/${encodeURIComponent(updated.slug)}`
       )
     } catch (err) {
       handleError(err, 'Failed to update blueprint')
