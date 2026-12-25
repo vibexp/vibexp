@@ -283,9 +283,9 @@ func (s *Service) migratePrompts(
 type sluggedMigration struct {
 	src           *models.Project
 	destProjectID string
-	table         string
 	sel           ResourceSelection
 	allQuery      string
+	moveQuery     string
 	failed        *[]ResourceOutcome
 	count         *int
 }
@@ -311,14 +311,8 @@ func (s *Service) migrateSluggedResources(
 		return nil
 	}
 
-	// #nosec G201 - table is a hardcoded string literal from callers, never user input
-	updateQ := fmt.Sprintf(
-		`UPDATE %s SET project_id = $1, version = version + 1, updated_at = NOW()
-		  WHERE id = $2 AND project_id = $3 AND team_id = $4`,
-		m.table,
-	)
 	for _, id := range ids {
-		execRes, execErr := tx.ExecContext(ctx, updateQ, m.destProjectID, id, m.src.ID, m.src.TeamID)
+		execRes, execErr := tx.ExecContext(ctx, m.moveQuery, m.destProjectID, id, m.src.ID, m.src.TeamID)
 		if execErr != nil {
 			*m.failed = append(*m.failed, ResourceOutcome{ID: id, Reason: execErr.Error()})
 			continue
@@ -343,11 +337,12 @@ func (s *Service) migrateArtifacts(
 	return s.migrateSluggedResources(ctx, tx, &sluggedMigration{
 		src:           src,
 		destProjectID: req.DestinationProjectID,
-		table:         "artifacts",
 		sel:           req.Resources.Artifacts,
 		allQuery:      `SELECT id FROM artifacts WHERE project_id = $1 AND team_id = $2`,
-		failed:        &result.Failed.Artifacts,
-		count:         &result.Migrated.Artifacts,
+		moveQuery: `UPDATE artifacts SET project_id = $1, version = version + 1, updated_at = NOW()
+		  WHERE id = $2 AND project_id = $3 AND team_id = $4`,
+		failed: &result.Failed.Artifacts,
+		count:  &result.Migrated.Artifacts,
 	})
 }
 
@@ -362,11 +357,12 @@ func (s *Service) migrateBlueprints(
 	return s.migrateSluggedResources(ctx, tx, &sluggedMigration{
 		src:           src,
 		destProjectID: req.DestinationProjectID,
-		table:         "blueprints",
 		sel:           req.Resources.Blueprints,
 		allQuery:      `SELECT id FROM blueprints WHERE project_id = $1 AND team_id = $2`,
-		failed:        &result.Failed.Blueprints,
-		count:         &result.Migrated.Blueprints,
+		moveQuery: `UPDATE blueprints SET project_id = $1, version = version + 1, updated_at = NOW()
+		  WHERE id = $2 AND project_id = $3 AND team_id = $4`,
+		failed: &result.Failed.Blueprints,
+		count:  &result.Migrated.Blueprints,
 	})
 }
 

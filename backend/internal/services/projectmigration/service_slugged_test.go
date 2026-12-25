@@ -59,7 +59,7 @@ func TestMigrateSluggedResources_MovesAllRows(t *testing.T) {
 	m := &sluggedMigration{
 		src:           &models.Project{ID: "src", TeamID: "team"},
 		destProjectID: "dst",
-		table:         "artifacts",
+		moveQuery:     updateArtifacts,
 		sel:           ResourceSelection{All: true},
 		allQuery:      selectArtifactIDs,
 		failed:        &failed,
@@ -87,7 +87,7 @@ func TestMigrateSluggedResources_NoRows(t *testing.T) {
 	m := &sluggedMigration{
 		src:           &models.Project{ID: "src", TeamID: "team"},
 		destProjectID: "dst",
-		table:         "artifacts",
+		moveQuery:     updateArtifacts,
 		sel:           ResourceSelection{All: true},
 		allQuery:      selectArtifactIDs,
 		failed:        &failed,
@@ -121,7 +121,7 @@ func TestMigrateSluggedResources_RecordsFailures(t *testing.T) {
 	m := &sluggedMigration{
 		src:           &models.Project{ID: "src", TeamID: "team"},
 		destProjectID: "dst",
-		table:         "artifacts",
+		moveQuery:     updateArtifacts,
 		sel:           ResourceSelection{All: true},
 		allQuery:      selectArtifactIDs,
 		failed:        &failed,
@@ -156,7 +156,7 @@ func TestMigrateSluggedResources_ExplicitIDs(t *testing.T) {
 	m := &sluggedMigration{
 		src:           &models.Project{ID: "src", TeamID: "team"},
 		destProjectID: "dst",
-		table:         "artifacts",
+		moveQuery:     updateArtifacts,
 		sel:           ResourceSelection{IDs: []string{"a1"}},
 		allQuery:      selectArtifactIDs,
 		failed:        &failed,
