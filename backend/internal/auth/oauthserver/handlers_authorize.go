@@ -108,10 +108,18 @@ func validatePKCE(r *http.Request) error {
 	return nil
 }
 
-// ConsentDetails handles GET /api/v1/oauth/consent?login=ID. The opaque `login`
-// id is the bearer of the consent session (single-use, short-lived). Until an app
-// user is bound to it (via ConsentAttach), it returns {authenticated:false} so the
-// SPA gates on an app login; once bound, it returns the approval-screen contents.
+// attachedToCaller reports whether the request comes from the session of the user
+// the login session is attached to. The login id alone proves nothing: whoever
+// started the authorization request knows it.
+func attachedToCaller(ctx context.Context, ls *models.OAuthLoginSession) bool {
+	userID, _ := ctx.Value(contextkeys.UserID).(string)
+	return userID != "" && ls.UserID != nil && *ls.UserID == userID
+}
+
+// ConsentDetails handles GET /api/v1/oauth/consent?login=ID. Until the caller is
+// the user bound to the login session (via ConsentAttach), it returns
+// {authenticated:false} so the SPA gates on an app login; then it returns the
+// approval-screen contents.
 // The CSRF token is echoed back by the SPA on the attach and decision POSTs.
 func (s *Service) ConsentDetails(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -126,7 +134,7 @@ func (s *Service) ConsentDetails(w http.ResponseWriter, r *http.Request) {
 	// No user bound yet: the AS never logs anyone in itself. Signal the SPA to
 	// complete an app login and bind the user via /consent/attach; the CSRF token
 	// authorizes that call.
-	if ls.UserID == nil {
+	if !attachedToCaller(ctx, ls) {
 		s.writeJSON(w, http.StatusOK, consentDetailsResponse{
 			Authenticated: false,
 			CSRF:          s.signConsent(loginID),
@@ -263,6 +271,10 @@ func (s *Service) ConsentDecision(w http.ResponseWriter, r *http.Request) {
 	ls, err := s.loginSessions.Get(ctx, body.Login)
 	if err != nil || ls.UserID == nil {
 		s.writeJSONError(w, http.StatusBadRequest, errInvalidConsentSession)
+		return
+	}
+	if !attachedToCaller(ctx, ls) {
+		s.writeJSONError(w, http.StatusForbidden, "this request belongs to another session")
 		return
 	}
 	ar, err := s.reconstructAuthorizeRequest(ctx, ls)

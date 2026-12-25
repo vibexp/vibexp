@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -30,7 +29,7 @@ func (p *stubAccessPolicy) AllowUser(_ context.Context, userID string) (bool, er
 // consentDetails fetches the JSON consent details for a login id.
 func (h *testHarness) consentDetails(t *testing.T, loginID string) (int, map[string]any) {
 	t.Helper()
-	res := h.get(t, ConsentAPIPath+"?login="+url.QueryEscape(loginID))
+	res := h.getConsentAs(t, testUserID, loginID)
 	return res.status, jsonBody(t, res)
 }
 

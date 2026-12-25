@@ -422,6 +422,17 @@ func (s *Server) optionalAuthMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// optionalSessionMiddleware is optionalAuthMiddleware for browser sessions only:
+// an API key or token leaves the request anonymous.
+func (s *Server) optionalSessionMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if ctx, ok := s.optionalSessionContext(r); ok {
+			r = r.WithContext(ctx)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // serveOptionalBearerAuth handles the Authorization-header leg of
 // optionalAuthMiddleware: a valid API key or AuthKit OAuth JWT attaches the
 // user context; any other (or malformed) bearer token proceeds

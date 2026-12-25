@@ -634,8 +634,8 @@ func (s *Server) setupOAuthASRoutes() {
 		r.Use(httpsOnly)
 		rateLimitByIP(r, s.config.RateLimit.AuthPerMinute, s.config.IsLocalDevelopment())
 		r.Get(oauthserver.AuthorizePath, s.oauthAS.Authorize)
-		r.Get(oauthserver.ConsentAPIPath, s.oauthAS.ConsentDetails)
-		r.Post(oauthserver.ConsentAPIPath, s.oauthAS.ConsentDecision)
+		r.With(s.optionalSessionMiddleware).Get(oauthserver.ConsentAPIPath, s.oauthAS.ConsentDetails)
+		r.With(s.optionalSessionMiddleware).Post(oauthserver.ConsentAPIPath, s.oauthAS.ConsentDecision)
 		// The attach endpoint binds the authenticated app user to the login session;
 		// it requires a vx_session (standard /api auth middleware), unlike the rest
 		// of the protocol-authenticated AS routes. An API key or token must not get
