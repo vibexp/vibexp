@@ -17212,7 +17212,8 @@ paths:
         Returns a paginated, instance-wide listing of teams with each team's owner,
         member/owner/admin/project counts, per-type resource counts and which
         settings the team has configured itself (instance-level fallback never
-        counts as configured). Supports case-insensitive search, typed filters, and
+        counts as configured). `freshness_enabled` reports the rules in effect
+        instead. Supports case-insensitive search, typed filters, and
         allowlisted sorting; filters combine with AND and the pagination envelope
         reflects the filtered set. Instance-admin only; non-admin and
         unauthenticated requests receive 404.
@@ -17535,7 +17536,7 @@ paths:
             type: boolean
         - name: freshness_enabled
           in: query
-          description: true = the team has at least one enabled freshness rule; false = it does not; omit = any. Instance-level fallback configuration never counts.
+          description: true = at least one enabled freshness rule is in effect for the team, its own or its organization's; false = none is; omit = any.
           required: false
           schema:
             type: boolean
@@ -20803,7 +20804,7 @@ paths:
             type: boolean
         - name: freshness_enabled
           in: query
-          description: true = the team has at least one enabled freshness rule; false = it does not; omit = any. Instance-level fallback configuration never counts.
+          description: true = at least one enabled freshness rule is in effect for the team, its own or its organization's; false = none is; omit = any.
           required: false
           schema:
             type: boolean
@@ -38713,7 +38714,8 @@ components:
       description: |
         Which settings a team has configured itself. Each flag reflects the team's
         OWN rows only; instance-level fallback configuration (config.yaml) never
-        counts as configured.
+        counts as configured. `freshness_enabled` is the exception: it reports the
+        rules in effect, which can be the organization's.
       required:
         - embedding_configured
         - llm_configured
@@ -38743,7 +38745,7 @@ components:
           description: The team has its own search settings.
         freshness_enabled:
           type: boolean
-          description: The team has at least one enabled freshness rule.
+          description: At least one enabled freshness rule is in effect for the team. The team's own rules are in effect if its organization lets teams override freshness and the team has any, enabled or not; otherwise the organization's are.
     AdminTeamListResponse:
       type: object
       description: A page of the instance-wide team listing, newest first.

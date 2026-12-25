@@ -673,7 +673,8 @@ api-v1-admin-teams:
       Returns a paginated, instance-wide listing of teams with each team's owner,
       member/owner/admin/project counts, per-type resource counts and which
       settings the team has configured itself (instance-level fallback never
-      counts as configured). Supports case-insensitive search, typed filters, and
+      counts as configured). `freshness_enabled` reports the rules in effect
+      instead. Supports case-insensitive search, typed filters, and
       allowlisted sorting; filters combine with AND and the pagination envelope
       reflects the filtered set. Instance-admin only; non-admin and
       unauthenticated requests receive 404.
@@ -996,7 +997,7 @@ api-v1-admin-teams:
           type: boolean
       - name: freshness_enabled
         in: query
-        description: true = the team has at least one enabled freshness rule; false = it does not; omit = any. Instance-level fallback configuration never counts.
+        description: true = at least one enabled freshness rule is in effect for the team, its own or its organization's; false = none is; omit = any.
         required: false
         schema:
           type: boolean
@@ -4311,7 +4312,7 @@ api-v1-admin-teams-export:
           type: boolean
       - name: freshness_enabled
         in: query
-        description: true = the team has at least one enabled freshness rule; false = it does not; omit = any. Instance-level fallback configuration never counts.
+        description: true = at least one enabled freshness rule is in effect for the team, its own or its organization's; false = none is; omit = any.
         required: false
         schema:
           type: boolean

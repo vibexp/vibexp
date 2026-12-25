@@ -22,7 +22,8 @@ import (
 //
 // "Configured" means the team's OWN row, never instance-level fallback (epic
 // #1131 decision 11). An embedding or model provider without a team_id is an
-// organization's and counts for no team.
+// organization's and counts for no team. Freshness is the exception: its flag
+// reports the rules in effect, see colTeamFreshnessEnabled.
 const adminTeamStatsCTE = "WITH " + adminTeamRoleCountsCTE + `,
 	pj AS (SELECT team_id, COUNT(*) AS n FROM projects GROUP BY team_id),
 	pr AS (SELECT team_id, COUNT(*) AS n FROM prompts GROUP BY team_id),
@@ -37,7 +38,7 @@ const adminTeamStatsCTE = "WITH " + adminTeamRoleCountsCTE + `,
 	ep AS (SELECT DISTINCT team_id FROM embedding_providers WHERE team_id IS NOT NULL),
 	mp AS (SELECT DISTINCT team_id FROM model_providers WHERE team_id IS NOT NULL),
 	gi AS (SELECT DISTINCT team_id FROM github_installations),
-	fr AS (SELECT DISTINCT team_id FROM freshness_rules WHERE enabled)`
+	fr AS (SELECT team_id, bool_or(enabled) AS enabled FROM freshness_rules GROUP BY team_id)`
 
 // adminTeamStatsAliases are the CTE aliases of adminTeamStatsCTE, each LEFT
 // JOINed onto teams on team_id.
@@ -47,11 +48,17 @@ var adminTeamStatsAliases = []string{
 
 // adminTeamSettingsJoins are the per-team singleton settings tables (PRIMARY KEY
 // or UNIQUE on team_id), joined directly — at most one row each, so no fan-out.
+//
+// The last two are the organization's side of the freshness rules, at most one
+// row per organization and so per team.
 var adminTeamSettingsJoins = []string{
 	"team_ai_summary_settings ais ON ais.team_id = t.id",
 	"team_email_providers tep ON tep.team_id = t.id",
 	"github_app_configs gac ON gac.team_id = t.id",
 	"team_search_settings tss ON tss.team_id = t.id",
+	"organizations o ON o.id = t.organization_id",
+	"(SELECT organization_id, bool_or(enabled) AS enabled FROM organization_freshness_rules " +
+		"GROUP BY organization_id) ofr ON ofr.organization_id = t.organization_id",
 }
 
 // Expressions over adminTeamStatsCTE and the settings joins, shared by the
@@ -83,7 +90,13 @@ const (
 	colTeamEmailConfigured          = "(tep.team_id IS NOT NULL)"
 	colTeamGitHubConfigured         = "(gac.team_id IS NOT NULL OR gi.team_id IS NOT NULL)"
 	colTeamSearchSettingsCustomized = "(tss.team_id IS NOT NULL)"
-	colTeamFreshnessEnabled         = "(fr.team_id IS NOT NULL)"
+
+	// The team's own rules if its organization lets teams override freshness and
+	// it has any, enabled or not; else the organization's (#1850). This is the
+	// precedence of services.FreshnessResolver; an integration test compares the
+	// two.
+	colTeamFreshnessEnabled = "(CASE WHEN (o.allow_team_overrides -> 'freshness') = 'true'::jsonb " +
+		"AND fr.team_id IS NOT NULL THEN fr.enabled ELSE COALESCE(ofr.enabled, false) END)"
 )
 
 // adminTeamListSelectColumns is the projection for the admin team listing, in

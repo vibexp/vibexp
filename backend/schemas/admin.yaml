@@ -427,7 +427,8 @@ AdminTeamConfiguration:
   description: |
     Which settings a team has configured itself. Each flag reflects the team's
     OWN rows only; instance-level fallback configuration (config.yaml) never
-    counts as configured.
+    counts as configured. `freshness_enabled` is the exception: it reports the
+    rules in effect, which can be the organization's.
   required:
     - embedding_configured
     - llm_configured
@@ -457,7 +458,11 @@ AdminTeamConfiguration:
       description: The team has its own search settings.
     freshness_enabled:
       type: boolean
-      description: The team has at least one enabled freshness rule.
+      description: >-
+        At least one enabled freshness rule is in effect for the team. The
+        team's own rules are in effect if its organization lets teams override
+        freshness and the team has any, enabled or not; otherwise the
+        organization's are.
 
 AdminTeamListResponse:
   type: object

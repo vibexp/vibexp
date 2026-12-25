@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -414,6 +415,55 @@ func TestAdminTeamList_SortByEveryKey(t *testing.T) {
 				teams, _ := listAdminTeamsByToken(t, repo, f.token, repositories.AdminTeamFilters{SortBy: key, SortOrder: dir})
 				assert.Equal(t, expectedAdminOrder(fx, vals, dir), adminTeamIDs(teams))
 			})
+		}
+	}
+}
+
+// The listing works out the freshness rules in effect itself (#1850). It must
+// agree with the resolver that everything else uses, for every combination of
+// the policy, the team's own rule and the organization's.
+func TestAdminTeamList_FreshnessEnabledAgreesWithTheResolver(t *testing.T) {
+	ctx := context.Background()
+	repo := NewAdminRepository(integrationDB)
+	const none, disabled, enabled = "none", "disabled", "enabled"
+	ruleStates := []string{none, disabled, enabled}
+
+	// "no policy" is an organization that never stored one, as new ones are.
+	for _, policy := range []string{"allowed", "refused", "no policy"} {
+		for _, teamRule := range ruleStates {
+			for _, organizationRule := range ruleStates {
+				name := fmt.Sprintf("%s team=%s organization=%s", policy, teamRule, organizationRule)
+				t.Run(name, func(t *testing.T) {
+					organizationID := newTestOrganization(t)
+					teamID := insertOrganizationTeam(t, organizationID, false)
+					if policy != "no policy" {
+						allowFreshnessOverrides(t, organizationID, policy == "allowed")
+					}
+					if teamRule != none {
+						addTeamRule(t, teamID, teamRule == enabled)
+					}
+					if organizationRule != none {
+						rule := addOrganizationRule(t, organizationID)
+						mustExec(t, `UPDATE organization_freshness_rules SET enabled = $2 WHERE id = $1`,
+							rule.ID, organizationRule == enabled)
+					}
+
+					rules, err := newIntegrationResolver().EnabledRules(ctx, teamID)
+					require.NoError(t, err)
+					want := len(rules) > 0
+
+					// The slug holds the team's id, so the search finds this team only.
+					teams, _ := listAdminTeamsByToken(t, repo, teamID, repositories.AdminTeamFilters{})
+					require.Len(t, teams, 1)
+					assert.Equal(t, want, teams[0].Configuration.FreshnessEnabled, "flag")
+
+					for _, filter := range []bool{true, false} {
+						_, total := listAdminTeamsByToken(t, repo, teamID,
+							repositories.AdminTeamFilters{FreshnessEnabled: boolp(filter)})
+						assert.Equal(t, filter == want, total == 1, "filter freshness_enabled=%v", filter)
+					}
+				})
+			}
 		}
 	}
 }
