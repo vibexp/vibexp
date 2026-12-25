@@ -113,14 +113,62 @@ func TestIntegrationProjectDelete_RefusedWhileLockedThenAllowed(t *testing.T) {
 	}
 }
 
+// A resource that is being locked, or moved in while locked, when its project is
+// deleted is not lost: the delete waits for the other change and is then refused.
+func TestIntegrationProjectDelete_WaitsForAChangeUnderWay(t *testing.T) {
+	ctx := context.Background()
+	for _, target := range lockTargets() {
+		for change, prepare := range map[string]func(t *testing.T, s lockScope) (id, statement, arg string){
+			"lock": func(t *testing.T, s lockScope) (id, statement, arg string) {
+				t.Helper()
+				return target.insert(t, s).id, "locked_by = $2, locked_at = now(), lock_comment = 'keep'", s.userID
+			},
+			"move": func(t *testing.T, s lockScope) (id, statement, arg string) {
+				t.Helper()
+				elsewhere := s
+				elsewhere.projectID = insertTestProject(t, s.userID, s.teamID)
+				row := target.insert(t, elsewhere)
+				require.NoError(t, target.setLock(ctx, s.teamID, row.id, s.userID, "keep"))
+				return row.id, "project_id = $2", s.projectID
+			},
+		} {
+			t.Run(target.resourceType+" "+change, func(t *testing.T) {
+				s := newLockScope(t)
+				id, statement, arg := prepare(t, s)
+				slug := columnOf(t, "projects", "slug", s.projectID)
+				tx, err := integrationDB.BeginTx(ctx, nil)
+				require.NoError(t, err)
+				defer tx.Rollback() //nolint:errcheck
+				_, err = tx.ExecContext(ctx, "UPDATE "+target.table+" SET "+statement+" WHERE id = $1", id, arg)
+				require.NoError(t, err)
+
+				deleted := make(chan error, 1)
+				go func() { deleted <- NewProjectRepository(integrationDB).Delete(ctx, s.teamID, s.userID, slug) }()
+				select {
+				case err = <-deleted:
+					t.Fatalf("the delete did not wait: %v", err)
+				case <-time.After(300 * time.Millisecond):
+				}
+				require.NoError(t, tx.Commit())
+
+				requireRefusedByLock(t, <-deleted, repositories.ErrProjectHasLockedResources, lockedRefOf(t, target, id))
+			})
+		}
+	}
+}
+
 // The lookup behind the project guards: every lockable type, ordered by type
-// then title, scoped to the one project, and the same answer on a transaction.
-func TestIntegrationProjectRepository_ListLockedResources(t *testing.T) {
+// then title, scoped to the one project.
+func TestIntegrationProjectRepository_ListLockedResourcesTx(t *testing.T) {
 	ctx := context.Background()
 	repo := NewProjectRepository(integrationDB)
 	s := newLockScope(t)
 
-	empty, err := repo.ListLockedResources(ctx, s.teamID, s.projectID)
+	tx, err := integrationDB.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer tx.Rollback() //nolint:errcheck
+
+	empty, err := repo.ListLockedResourcesTx(ctx, tx, s.teamID, s.projectID)
 	require.NoError(t, err)
 	assert.NotNil(t, empty)
 	assert.Empty(t, empty)
@@ -138,19 +186,12 @@ func TestIntegrationProjectRepository_ListLockedResources(t *testing.T) {
 		byType[models.RelationResourceTypePrompt],
 	}
 
-	got, err := repo.ListLockedResources(ctx, s.teamID, s.projectID)
+	got, err := repo.ListLockedResourcesTx(ctx, tx, s.teamID, s.projectID)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 
-	tx, err := integrationDB.BeginTx(ctx, nil)
-	require.NoError(t, err)
-	inTx, err := repo.ListLockedResourcesTx(ctx, tx, s.teamID, s.projectID)
-	require.NoError(t, tx.Rollback())
-	require.NoError(t, err)
-	assert.Equal(t, want, inTx)
-
 	// Tenancy: the project id under another team's id finds nothing.
-	foreign, err := repo.ListLockedResources(ctx, newLockScope(t).teamID, s.projectID)
+	foreign, err := repo.ListLockedResourcesTx(ctx, tx, newLockScope(t).teamID, s.projectID)
 	require.NoError(t, err)
 	assert.Empty(t, foreign)
 }

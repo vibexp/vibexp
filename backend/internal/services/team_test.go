@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -660,8 +661,6 @@ func TestTeamService_DeleteTeam(t *testing.T) {
 					[]models.TeamMember{{TeamID: "team-456", UserID: "user-123"}}, nil,
 				).Once()
 
-				mockTeamMemberRepo.EXPECT().Delete(mock.Anything, "team-456", "user-123").Return(nil).Once()
-
 				mockTeamRepo.EXPECT().Delete(mock.Anything, "user-123", "team-456").Return(nil).Once()
 			},
 			expectErr: false,
@@ -963,6 +962,32 @@ func TestTeamService_CreateTeam_IsPersonalFlag(t *testing.T) {
 
 // Tests for DeleteTeam
 
+// When the delete fails the owner is still a member and can get at the team: the
+// membership goes with the team, not before it.
+func TestTeamService_DeleteTeam_FailureKeepsTheOwnersMembership(t *testing.T) {
+	const userID, teamID = "user-123", "team-456"
+	ctx := context.Background()
+	teamRepo := mocks.NewMockTeamRepository(t)
+	memberRepo := mocks.NewMockTeamMemberRepository(t)
+	userRepo := mocks.NewMockUserRepository(t)
+	logger, _ := logtest.New()
+	service := NewTeamService(
+		defaultOrganizationRepo(), teamRepo, memberRepo, userRepo,
+		NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger), logger, nil)
+
+	owner := models.TeamMember{TeamID: teamID, UserID: userID, Role: models.TeamMemberRoleOwner}
+	teamRepo.EXPECT().GetByID(ctx, teamID).Return(&models.Team{ID: teamID, OwnerID: userID}, nil)
+	memberRepo.EXPECT().GetByTeamAndUser(ctx, teamID, userID).Return(&owner, nil)
+	userRepo.EXPECT().GetByID(ctx, userID).Return(&models.User{ID: userID}, nil)
+	memberRepo.EXPECT().GetByTeamID(ctx, teamID).Return([]models.TeamMember{owner}, nil)
+	teamRepo.EXPECT().Delete(ctx, userID, teamID).Return(sql.ErrConnDone)
+
+	err := service.DeleteTeam(ctx, userID, teamID)
+
+	require.ErrorIs(t, err, sql.ErrConnDone)
+	memberRepo.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
+}
+
 func TestTeamService_DeleteTeam_WithMultipleMembers(t *testing.T) {
 	mockTeamRepo := mocks.NewMockTeamRepository(t)
 	mockTeamMemberRepo := mocks.NewMockTeamMemberRepository(t)
@@ -1090,9 +1115,6 @@ func TestTeamService_DeleteTeam_Success(t *testing.T) {
 
 	// Mock: GetByTeamID returns only owner
 	mockTeamMemberRepo.EXPECT().GetByTeamID(ctx, teamID).Return(members, nil)
-
-	// Mock: Delete member
-	mockTeamMemberRepo.EXPECT().Delete(ctx, teamID, userID).Return(nil)
 
 	// Mock: Delete team
 	mockTeamRepo.EXPECT().Delete(ctx, userID, teamID).Return(nil)

@@ -210,10 +210,11 @@ func TestProjectRepository_RegularMember_CannotDeleteOtherMembersProjects(t *tes
 
 	teamID := "team-123"
 
-	deleteQuery := `DELETE FROM projects`
-	mock.ExpectExec(deleteQuery).
+	mock.ExpectBegin()
+	mock.ExpectQuery(`SELECT id FROM projects .* FOR UPDATE`).
 		WithArgs(aliceProjectSlug, teamID, bobUserID).
-		WillReturnResult(sqlmock.NewResult(0, 0)) // 0 rows affected
+		WillReturnRows(sqlmock.NewRows([]string{"id"})) // no such project for Bob
+	mock.ExpectRollback()
 
 	// Bob tries to delete Alice's project
 	err = repo.Delete(ctx, teamID, bobUserID, aliceProjectSlug)
@@ -246,10 +247,7 @@ func TestProjectRepository_TeamAdmin_CanDeleteOtherMembersProjects(t *testing.T)
 	carolUserID := "user-carol" // Carol is admin
 	aliceProjectSlug := "mobile-app"
 
-	deleteQuery := `DELETE FROM projects`
-	mock.ExpectExec(deleteQuery).
-		WithArgs(aliceProjectSlug, teamID, carolUserID).
-		WillReturnResult(sqlmock.NewResult(0, 1)) // 1 row affected
+	expectProjectDeleted(mock, aliceProjectSlug, teamID, carolUserID)
 
 	// Carol (admin) deletes Alice's project
 	err = repo.Delete(ctx, teamID, carolUserID, aliceProjectSlug)
@@ -280,14 +278,31 @@ func TestProjectRepository_TeamOwner_CanDeleteAnyTeamProject(t *testing.T) {
 	aliceUserID := "user-alice" // Alice is team owner
 	bobProjectSlug := "backend-service"
 
-	deleteQuery := `DELETE FROM projects`
-	mock.ExpectExec(deleteQuery).
-		WithArgs(bobProjectSlug, teamID, aliceUserID).
-		WillReturnResult(sqlmock.NewResult(0, 1)) // 1 row affected
+	expectProjectDeleted(mock, bobProjectSlug, teamID, aliceUserID)
 
 	// Alice (owner) deletes Bob's project
 	err = repo.Delete(ctx, teamID, aliceUserID, bobProjectSlug)
 
 	assert.NoError(t, err)
 	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
+// expectProjectDeleted expects the whole delete of a project that holds no
+// locked resource.
+func expectProjectDeleted(mock sqlmock.Sqlmock, slug, teamID, userID string) {
+	mock.ExpectBegin()
+	mock.ExpectQuery(`SELECT id FROM projects .* FOR UPDATE`).
+		WithArgs(slug, teamID, userID).
+		WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("project-id"))
+	for _, table := range []string{"prompts", "artifacts", "blueprints"} {
+		mock.ExpectExec(`SELECT 1 FROM ` + table + ` WHERE project_id = .* FOR UPDATE`).
+			WithArgs("project-id").
+			WillReturnResult(sqlmock.NewResult(0, 0))
+	}
+	mock.ExpectQuery(`locked_by IS NOT NULL`).
+		WillReturnRows(sqlmock.NewRows([]string{"resource_type", "id", "slug", "title"}))
+	mock.ExpectExec(`DELETE FROM projects WHERE id = \$1`).
+		WithArgs("project-id").
+		WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectCommit()
 }

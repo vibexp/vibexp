@@ -54,7 +54,7 @@ const projectLockedPattern = `FROM prompts WHERE team_id = \$1 AND project_id = 
 	`UNION ALL SELECT 'artifact', id::text, slug, title FROM artifacts ` +
 	`WHERE team_id = \$1 AND project_id = \$2 AND locked_by IS NOT NULL`
 
-func TestProjectRepository_ListLockedResources(t *testing.T) {
+func TestProjectRepository_ListLockedResourcesTx(t *testing.T) {
 	ctx := context.Background()
 	lockedPrompt := models.LockedResourceRef{
 		ResourceType: models.RelationResourceTypePrompt, ID: "prompt-1", Slug: "triage", Title: "Triage",
@@ -63,10 +63,13 @@ func TestProjectRepository_ListLockedResources(t *testing.T) {
 	t.Run("lists the locked rows of the three tables, scoped to team and project", func(t *testing.T) {
 		db, mock, mockDB := newSquirrelMockRepo(t)
 		defer closeMockDB(t, mockDB)
+		mock.ExpectBegin()
 		expectLockedResources(mock, projectLockedPattern,
 			[]driver.Value{"team-1", "project-1"}, lockedTestArtifact, lockedPrompt)
 
-		got, err := NewProjectRepository(db).ListLockedResources(ctx, "team-1", "project-1")
+		tx, err := db.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		got, err := NewProjectRepository(db).ListLockedResourcesTx(ctx, tx, "team-1", "project-1")
 		require.NoError(t, err)
 		assert.Equal(t, []models.LockedResourceRef{lockedTestArtifact, lockedPrompt}, got)
 		assert.NoError(t, mock.ExpectationsWereMet())
@@ -75,9 +78,12 @@ func TestProjectRepository_ListLockedResources(t *testing.T) {
 	t.Run("nothing locked is an empty list, never nil", func(t *testing.T) {
 		db, mock, mockDB := newSquirrelMockRepo(t)
 		defer closeMockDB(t, mockDB)
+		mock.ExpectBegin()
 		expectLockedResources(mock, projectLockedPattern, []driver.Value{"team-1", "project-1"})
 
-		got, err := NewProjectRepository(db).ListLockedResources(ctx, "team-1", "project-1")
+		tx, err := db.BeginTx(ctx, nil)
+		require.NoError(t, err)
+		got, err := NewProjectRepository(db).ListLockedResourcesTx(ctx, tx, "team-1", "project-1")
 		require.NoError(t, err)
 		assert.NotNil(t, got)
 		assert.Empty(t, got)
@@ -86,27 +92,14 @@ func TestProjectRepository_ListLockedResources(t *testing.T) {
 	t.Run("a query error is wrapped", func(t *testing.T) {
 		db, mock, mockDB := newSquirrelMockRepo(t)
 		defer closeMockDB(t, mockDB)
-		mock.ExpectQuery(projectLockedPattern).WillReturnError(sql.ErrConnDone)
-
-		got, err := NewProjectRepository(db).ListLockedResources(ctx, "team-1", "project-1")
-		require.ErrorIs(t, err, sql.ErrConnDone)
-		assert.ErrorContains(t, err, "failed to query locked resources")
-		assert.Nil(t, got)
-	})
-
-	t.Run("the transactional read runs on the transaction", func(t *testing.T) {
-		db, mock, mockDB := newSquirrelMockRepo(t)
-		defer closeMockDB(t, mockDB)
 		mock.ExpectBegin()
-		expectLockedResources(mock, projectLockedPattern, []driver.Value{"team-1", "project-1"}, lockedPrompt)
-		mock.ExpectRollback()
+		mock.ExpectQuery(projectLockedPattern).WillReturnError(sql.ErrConnDone)
 
 		tx, err := db.BeginTx(ctx, nil)
 		require.NoError(t, err)
 		got, err := NewProjectRepository(db).ListLockedResourcesTx(ctx, tx, "team-1", "project-1")
-		require.NoError(t, err)
-		assert.Equal(t, []models.LockedResourceRef{lockedPrompt}, got)
-		require.NoError(t, tx.Rollback())
-		assert.NoError(t, mock.ExpectationsWereMet())
+		require.ErrorIs(t, err, sql.ErrConnDone)
+		assert.ErrorContains(t, err, "failed to query locked resources")
+		assert.Nil(t, got)
 	})
 }

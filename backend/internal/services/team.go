@@ -360,10 +360,10 @@ func (s *TeamService) DeleteTeam(ctx context.Context, userID, teamID string) err
 		return NewCannotDeletePersonalWorkspaceError(teamID)
 	}
 
-	// The owner has to empty the team first. A manager does not: the database
-	// removes the memberships together with the team.
+	// The owner has to remove the other members first. A manager does not: the
+	// database removes the memberships together with the team.
 	if team.Role != string(authz.RoleManager) {
-		if err := s.emptyTeamForDeletion(ctx, userID, teamID); err != nil {
+		if err := s.checkTeamDeletable(ctx, userID, teamID); err != nil {
 			return err
 		}
 	}
@@ -393,9 +393,10 @@ func (s *TeamService) DeleteTeam(ctx context.Context, userID, teamID string) err
 	return nil
 }
 
-// emptyTeamForDeletion checks that the team is not its owner's default team and
-// has no other members, then removes the owner's own membership.
-func (s *TeamService) emptyTeamForDeletion(ctx context.Context, ownerID, teamID string) error {
+// checkTeamDeletable checks that the team is not its owner's default team and
+// has no other members. The owner's own membership goes with the team, not
+// before it: the delete can still fail.
+func (s *TeamService) checkTeamDeletable(ctx context.Context, ownerID, teamID string) error {
 	user, err := s.userRepo.GetByID(ctx, ownerID)
 	if err != nil {
 		s.logger.With(
@@ -426,17 +427,6 @@ func (s *TeamService) emptyTeamForDeletion(ctx context.Context, ownerID, teamID 
 		return NewTeamHasMembersError(teamID, len(members))
 	}
 
-	for _, member := range members {
-		if delErr := s.teamMemberRepo.Delete(ctx, teamID, member.UserID); delErr != nil {
-			s.logger.With(
-				"service", logServiceVibeXPAPI,
-				"component", logComponentTeamService,
-				"team_id", teamID,
-				"user_id", member.UserID,
-				"error", fmt.Sprintf("%+v", delErr),
-			).Warn("Failed to delete team member")
-		}
-	}
 	return nil
 }
 

@@ -385,31 +385,48 @@ func (r *ProjectRepository) Update(ctx context.Context, project *models.Project)
 // former creator branch and the owner/admin role branch are both gone, so
 // authorization lives in exactly one place instead of two that drift.
 // Uses EXISTS subqueries to avoid Cartesian product with multi-member teams
+//
+// It is refused with a repositories.LockedResourcesError while the project holds
+// a locked prompt, blueprint or artifact (issue #1290): the delete cascades to
+// them without reaching their services' own lock check. The project and those
+// resources are locked in the database first, so that none can join the project
+// or get a lock between the check and the delete.
 func (r *ProjectRepository) Delete(ctx context.Context, teamID, userID, slug string) error {
-	query := `
-		DELETE FROM projects
-		WHERE slug = $1
-			AND team_id = $2
-			AND (
-				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+	return runInTx(ctx, r.db, "deleting a project", func(tx *sql.Tx) error {
+		var projectID string
+		err := tx.QueryRowContext(ctx, `
+			SELECT id FROM projects
+			WHERE slug = $1
+				AND team_id = $2
+				AND EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+			FOR UPDATE`, slug, teamID, userID).Scan(&projectID)
+		if err != nil {
+			return mapNoRows(
+				fmt.Errorf("failed to lock project: %w", err),
+				fmt.Errorf("%w: slug=%s team=%s", repositories.ErrProjectNotFoundForRepo, slug, teamID),
 			)
-	`
+		}
 
-	result, err := r.db.ExecContext(ctx, query, slug, teamID, userID)
-	if err != nil {
-		return fmt.Errorf("failed to delete project: %w", err)
-	}
+		// The same order as the migration of a project, or the two could deadlock.
+		for _, lockRows := range []string{
+			`SELECT 1 FROM prompts WHERE project_id = $1 ORDER BY id FOR UPDATE`,
+			`SELECT 1 FROM artifacts WHERE project_id = $1 ORDER BY id FOR UPDATE`,
+			`SELECT 1 FROM blueprints WHERE project_id = $1 ORDER BY id FOR UPDATE`,
+		} {
+			if _, err = tx.ExecContext(ctx, lockRows, projectID); err != nil {
+				return fmt.Errorf("failed to lock the project's resources: %w", err)
+			}
+		}
+		if err = refuseIfLocked(ctx, tx, repositories.ErrProjectHasLockedResources,
+			projectLockedResourcesSQL, teamID, projectID); err != nil {
+			return err
+		}
 
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %w", err)
-	}
-
-	if rowsAffected == 0 {
-		return fmt.Errorf("%w: slug=%s team=%s", repositories.ErrProjectNotFoundForRepo, slug, teamID)
-	}
-
-	return nil
+		if _, err = tx.ExecContext(ctx, `DELETE FROM projects WHERE id = $1`, projectID); err != nil {
+			return fmt.Errorf("failed to delete project: %w", err)
+		}
+		return nil
+	})
 }
 
 // CountByTeamID counts the total number of projects for a team
@@ -724,15 +741,8 @@ func scanIDNameRows(rows interface {
 	return result, nil
 }
 
-// ListLockedResources lists the locked prompts, blueprints and artifacts of
+// ListLockedResourcesTx lists the locked prompts, blueprints and artifacts of
 // one project (issue #1290).
-func (r *ProjectRepository) ListLockedResources(
-	ctx context.Context, teamID, projectID string,
-) ([]models.LockedResourceRef, error) {
-	return listLockedResources(ctx, r.db, projectLockedResourcesSQL, teamID, projectID)
-}
-
-// ListLockedResourcesTx is ListLockedResources read on tx.
 func (r *ProjectRepository) ListLockedResourcesTx(
 	ctx context.Context, tx *sql.Tx, teamID, projectID string,
 ) ([]models.LockedResourceRef, error) {

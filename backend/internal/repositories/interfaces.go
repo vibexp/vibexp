@@ -2297,6 +2297,9 @@ type ProjectRepository interface {
 		ctx context.Context, userID string, filters ProjectSearchFilters,
 	) ([]models.ProjectSearchResult, error)
 	Update(ctx context.Context, project *models.Project) error
+	// Delete deletes the project with everything in it. It returns a
+	// LockedResourcesError, and deletes nothing, while the project holds a locked
+	// prompt, blueprint or artifact.
 	Delete(ctx context.Context, teamID, userID, slug string) error
 	CountByTeamID(ctx context.Context, teamID string) (int, error)
 	// CountsByTeamIDs returns projectCount per team for the given team IDs in one
@@ -2310,14 +2313,11 @@ type ProjectRepository interface {
 	// established) and a per-user view would silently drop projects from a
 	// team-wide total.
 	ListByTeamID(ctx context.Context, teamID string) ([]models.Project, error)
-	// ListLockedResources returns the locked prompts, blueprints and artifacts
+	// ListLockedResourcesTx returns the locked prompts, blueprints and artifacts
 	// of one project of the team, ordered by type then title and capped at
 	// models.LockedResourceListLimit. Empty (never nil) when nothing in the
-	// project is locked. Tenancy-only: team_id and project_id.
-	ListLockedResources(ctx context.Context, teamID, projectID string) ([]models.LockedResourceRef, error)
-	// ListLockedResourcesTx is ListLockedResources read on tx, for a caller
-	// that checks and then moves the project's resources in one transaction
-	// (project migration).
+	// project is locked. Tenancy-only: team_id and project_id. It reads on tx,
+	// for a caller that checks and then moves or deletes them in one transaction.
 	ListLockedResourcesTx(
 		ctx context.Context, tx *sql.Tx, teamID, projectID string,
 	) ([]models.LockedResourceRef, error)
