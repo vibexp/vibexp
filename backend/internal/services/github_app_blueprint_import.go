@@ -475,9 +475,11 @@ func (s *GitHubAppService) reconcileReimport(
 ) (*models.Blueprint, importOutcome) {
 	switch reimportOutcome(existing, file) {
 	case reimportUpToDate:
+		s.rememberRepositoryID(ctx, job, existing)
 		s.recordUpToDate(job.report, file.Path, existing)
 		return existing, outcomeUpToDate
 	case reimportConflict:
+		s.rememberRepositoryID(ctx, job, existing)
 		s.recordConflict(job.report, file.Path, existing)
 		return existing, outcomeConflict
 	default: // reimportUpdate
@@ -534,6 +536,7 @@ func (s *GitHubAppService) buildImportedBlueprint(
 		SourceContentSHA: computeContentSHA(file.Content),
 		Source: &models.BlueprintSource{
 			Repo:       repo.HTMLURL,
+			RepoID:     repo.ID,
 			CommitSHA:  job.sourceCommitSHA,
 			BlobSHA:    file.BlobSHA,
 			ImportedAt: &now,

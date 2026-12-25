@@ -2158,6 +2158,10 @@ type BlueprintRepository interface {
 	// (source_*/imported_at). Unlike Update (which preserves provenance across a
 	// user edit), re-import intentionally rewrites it (#341).
 	UpdateOnReimport(ctx context.Context, blueprint *models.Blueprint) error
+	// SetSourceRepositoryID records the GitHub repository id of an imported
+	// blueprint that has none (#1962). It is no edit: the version and updated_at
+	// stay, and an id that is already stored is never changed.
+	SetSourceRepositoryID(ctx context.Context, teamID, blueprintID string, repositoryID int64) error
 	Delete(ctx context.Context, userID, teamID, blueprintID string) error
 	// GetStats covers the user's blueprints in one team. It returns a zero-valued
 	// response — not an error — when there are none.

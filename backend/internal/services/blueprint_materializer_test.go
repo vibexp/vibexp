@@ -150,6 +150,13 @@ func (r *inMemoryBlueprintRepo) Update(_ context.Context, bp *models.Blueprint) 
 	return nil
 }
 
+func (r *inMemoryBlueprintRepo) SetSourceRepositoryID(_ context.Context, _, id string, repositoryID int64) error {
+	if bp, ok := r.byID[id]; ok && bp.Source != nil {
+		bp.Source.RepoID = repositoryID
+	}
+	return nil
+}
+
 func (r *inMemoryBlueprintRepo) UpdateOnReimport(ctx context.Context, bp *models.Blueprint) error {
 	return r.Update(ctx, bp)
 }

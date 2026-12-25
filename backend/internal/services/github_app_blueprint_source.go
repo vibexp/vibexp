@@ -65,33 +65,39 @@ func (s *GitHubAppService) blueprintOrigin(
 	if bp.Source == nil || bp.Source.Repo == "" {
 		return originUnknown
 	}
-	if s.isImportedRepository(ctx, job, bp.Source.Repo) {
+	if s.isImportedRepository(ctx, job, bp.Source) {
 		return originThisRepository
 	}
 	return originOtherRepository
 }
 
-// isImportedRepository reports whether sourceURL, the repository URL stored on a
-// blueprint, is the repository being imported.
+// isImportedRepository reports whether blueprintSource names the repository being
+// imported. The repository id decides when the blueprint has one, because another
+// repository can take over an address but not an id (#1962).
 //
-// A renamed or transferred repository has a new URL. GitHub redirects the old
-// name to it, so a URL that differs is looked up and compared by repository id.
+// A blueprint last imported before the id was stored has only the address. A
+// renamed or transferred repository has a new one. GitHub redirects the old name
+// to it, so an address that differs is looked up and compared by repository id.
 // A lookup that fails counts as another repository, because leaving a blueprint
 // alone is the safe answer.
 //
-// The limit: only the address is stored. Once another repository takes the old
-// name, GitHub drops the redirect, so the renamed repository no longer finds its
-// earlier blueprints, and the repository that took the name counts as their source.
+// The limit for such a blueprint: once another repository takes the old name,
+// GitHub drops the redirect, so the renamed repository no longer finds it, and
+// the repository that took the name counts as its source. An import of that
+// repository then also stores its id on the blueprint.
 func (s *GitHubAppService) isImportedRepository(
-	ctx context.Context, job *blueprintImportJob, sourceURL string,
+	ctx context.Context, job *blueprintImportJob, blueprintSource *models.BlueprintSource,
 ) bool {
-	source, ok := parseRepositoryURL(sourceURL)
+	source, ok := parseRepositoryURL(blueprintSource.Repo)
 	if !ok {
 		return false
 	}
 	current, ok := parseRepositoryURL(job.repo.HTMLURL)
 	if !ok || source.host != current.host {
 		return false
+	}
+	if blueprintSource.RepoID != 0 {
+		return blueprintSource.RepoID == job.repo.ID
 	}
 	if source == current {
 		return true
@@ -111,6 +117,21 @@ func (s *GitHubAppService) isImportedRepository(
 	}
 	job.sameRepository[source] = same
 	return same
+}
+
+// rememberRepositoryID stores the repository id on a blueprint of the imported
+// repository that has none and is otherwise left as it is. A failure only means
+// that the next import tries again.
+func (s *GitHubAppService) rememberRepositoryID(
+	ctx context.Context, job *blueprintImportJob, bp *models.Blueprint,
+) {
+	if bp.Source == nil || bp.Source.Repo == "" || bp.Source.RepoID != 0 {
+		return
+	}
+	if err := s.blueprintRepo.SetSourceRepositoryID(ctx, job.teamID, bp.ID, job.repo.ID); err != nil {
+		s.logger.With("error", err, "blueprint_id", bp.ID, "repo_id", job.repo.ID, "team_id", job.teamID).
+			Warn("Failed to store the source repository id of a blueprint")
+	}
 }
 
 // repositoryName identifies a repository by its URL, in lower case because
@@ -140,11 +161,15 @@ func (s *GitHubAppService) reconcileOtherRepository(
 	file *external.GitHubFile, existing, imported *models.Blueprint,
 ) (*models.Blueprint, importOutcome) {
 	source := existing.Source.Repo
+	if strings.EqualFold(source, job.repo.HTMLURL) {
+		// Without this the report would seem to refuse the repository's own file.
+		source = "an earlier repository at " + source
+	}
 	conflict := models.BlueprintImportConflict{
 		FilePath:         file.Path,
 		BlueprintID:      existing.ID,
 		Cause:            models.BlueprintImportConflictOtherRepository,
-		SourceRepository: source,
+		SourceRepository: existing.Source.Repo,
 		Reason: fmt.Sprintf(
 			"A blueprint imported from %s already uses this path or slug; it was left unchanged", source),
 	}

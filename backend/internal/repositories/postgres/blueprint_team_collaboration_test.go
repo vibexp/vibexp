@@ -121,7 +121,7 @@ func TestBlueprintRepository_TeamMember_CanGetOtherMembersSpecs(t *testing.T) {
 	getQuery := `SELECT s\.id, s\.project_id, s\.slug, s\.user_id, s\.team_id, s\.title, s\.description, ` +
 		`s\.content, s\.status, s\.type, s\.subtype, s\.metadata, s\.created_at, s\.updated_at, s\.version,\s+` +
 		`s\.path, s\.path_derived, s\.raw_content, s\.content_sha, s\.source_repo, s\.source_commit_sha, ` +
-		`s\.source_blob_sha, s\.source_content_sha, s\.imported_at,\s+s\.labels,\s+` +
+		`s\.source_blob_sha, s\.source_content_sha, s\.imported_at,\s+s\.source_repo_id,\s+s\.labels,\s+` +
 		`s\.locked_by::text, s\.locked_at, s\.lock_comment, lock_u\.name,\s+lw\.source, lw\.assistant_name\s+` +
 		`FROM blueprints s\s+LEFT JOIN users lock_u ON lock_u\.id = s\.locked_by\s+LEFT JOIN LATERAL \(.*\) lw ON true\s+WHERE.*`
 	mock.ExpectQuery(getQuery).
@@ -130,13 +130,13 @@ func TestBlueprintRepository_TeamMember_CanGetOtherMembersSpecs(t *testing.T) {
 			"id", "project_id", "slug", "user_id", "team_id", "title", "description",
 			"content", "status", "type", "subtype", "metadata", "created_at", "updated_at", "version",
 			"path", "path_derived", "raw_content", "content_sha",
-			"source_repo", "source_commit_sha", "source_blob_sha", "source_content_sha", "imported_at",
+			"source_repo", "source_commit_sha", "source_blob_sha", "source_content_sha", "imported_at", "source_repo_id",
 			"labels",
 		)).AddRow(postgres.UnlockedRow(
 			aliceSpecID, "project-123", "api-spec", aliceUserID, teamID,
 			"API Specification", "REST API spec", "OpenAPI content",
 			"active", "api", "openapi", []byte("{}"), now, now, 1,
-			"api-spec.md", true, nil, nil, nil, nil, nil, nil, nil, pq.StringArray{},
+			"api-spec.md", true, nil, nil, nil, nil, nil, nil, nil, nil, pq.StringArray{},
 		)...))
 
 	// Bob gets Alice's spec

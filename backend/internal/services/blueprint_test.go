@@ -62,6 +62,12 @@ func (m *MockBlueprintRepository) GetByProjectIDAndPath(
 	return args.Get(0).(*models.Blueprint), args.Error(1)
 }
 
+func (m *MockBlueprintRepository) SetSourceRepositoryID(
+	ctx context.Context, teamID, blueprintID string, repositoryID int64,
+) error {
+	return m.Called(ctx, teamID, blueprintID, repositoryID).Error(0)
+}
+
 func (m *MockBlueprintRepository) UpdateOnReimport(ctx context.Context, blueprint *models.Blueprint) error {
 	args := m.Called(ctx, blueprint)
 	return args.Error(0)

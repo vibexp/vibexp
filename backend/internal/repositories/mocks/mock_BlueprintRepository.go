@@ -650,6 +650,55 @@ func (_c *MockBlueprintRepository_SetLock_Call) RunAndReturn(run func(context.Co
 	return _c
 }
 
+// SetSourceRepositoryID provides a mock function with given fields: ctx, teamID, blueprintID, repositoryID
+func (_m *MockBlueprintRepository) SetSourceRepositoryID(ctx context.Context, teamID string, blueprintID string, repositoryID int64) error {
+	ret := _m.Called(ctx, teamID, blueprintID, repositoryID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetSourceRepositoryID")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int64) error); ok {
+		r0 = rf(ctx, teamID, blueprintID, repositoryID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockBlueprintRepository_SetSourceRepositoryID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetSourceRepositoryID'
+type MockBlueprintRepository_SetSourceRepositoryID_Call struct {
+	*mock.Call
+}
+
+// SetSourceRepositoryID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - teamID string
+//   - blueprintID string
+//   - repositoryID int64
+func (_e *MockBlueprintRepository_Expecter) SetSourceRepositoryID(ctx interface{}, teamID interface{}, blueprintID interface{}, repositoryID interface{}) *MockBlueprintRepository_SetSourceRepositoryID_Call {
+	return &MockBlueprintRepository_SetSourceRepositoryID_Call{Call: _e.mock.On("SetSourceRepositoryID", ctx, teamID, blueprintID, repositoryID)}
+}
+
+func (_c *MockBlueprintRepository_SetSourceRepositoryID_Call) Run(run func(ctx context.Context, teamID string, blueprintID string, repositoryID int64)) *MockBlueprintRepository_SetSourceRepositoryID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(int64))
+	})
+	return _c
+}
+
+func (_c *MockBlueprintRepository_SetSourceRepositoryID_Call) Return(_a0 error) *MockBlueprintRepository_SetSourceRepositoryID_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockBlueprintRepository_SetSourceRepositoryID_Call) RunAndReturn(run func(context.Context, string, string, int64) error) *MockBlueprintRepository_SetSourceRepositoryID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Update provides a mock function with given fields: ctx, blueprint
 func (_m *MockBlueprintRepository) Update(ctx context.Context, blueprint *models.Blueprint) error {
 	ret := _m.Called(ctx, blueprint)
