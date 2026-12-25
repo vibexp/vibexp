@@ -72,9 +72,11 @@ func insertAuditTeam(t *testing.T, personal bool) string {
 	_, err := integrationDB.ExecContext(ctx,
 		`INSERT INTO users (id, email, name) VALUES ($1, $2, 'Audit Owner')`, owner, owner+"@example.com")
 	require.NoError(t, err)
-	t.Cleanup(func() { // cascades to the team
-		_, err := integrationDB.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, owner)
-		require.NoError(t, err)
+	t.Cleanup(func() {
+		for _, q := range []string{`DELETE FROM teams WHERE owner_id = $1`, `DELETE FROM users WHERE id = $1`} {
+			_, err := integrationDB.ExecContext(ctx, q, owner)
+			require.NoError(t, err)
+		}
 	})
 	_, err = integrationDB.ExecContext(ctx, `
 		INSERT INTO teams (id, organization_id, owner_id, name, slug, is_personal)

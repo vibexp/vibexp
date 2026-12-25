@@ -59,8 +59,9 @@ export function AccountSection({
   )
 
   const suspended = user.status === 'suspended'
-  // Retired after 30 days without an organization (#1748): the server refuses
-  // to suspend or reactivate it, so neither is offered (#1831).
+  // Deleted by an admin (#1912) or retired after 30 days without an organization
+  // (#1748): the server refuses to suspend, reactivate or delete it, so none of
+  // these is offered (#1831).
   const retired = user.status === 'deleted'
   const actionable = canActOn(user, actingAdmin)
   const blockedReason = actionBlockedReason(user, actingAdmin)
@@ -157,17 +158,19 @@ export function AccountSection({
             onRefresh()
           }}
         />
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setEditError(null)
-            setEditOpen(true)
-          }}
-        >
-          <Pencil className="mr-2 size-4" aria-hidden />
-          Edit
-        </Button>
+        {!retired && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setEditError(null)
+              setEditOpen(true)
+            }}
+          >
+            <Pencil className="mr-2 size-4" aria-hidden />
+            Edit
+          </Button>
+        )}
         {!retired && (
           <Button
             variant="outline"
@@ -186,18 +189,20 @@ export function AccountSection({
             {suspended ? 'Reactivate' : 'Suspend'}
           </Button>
         )}
-        <Button
-          variant="destructive"
-          size="sm"
-          disabled={!actionable}
-          title={blockedReason ?? undefined}
-          onClick={() => {
-            setDeleteOpen(true)
-          }}
-        >
-          <Trash2 className="mr-2 size-4" aria-hidden />
-          Delete
-        </Button>
+        {!retired && (
+          <Button
+            variant="destructive"
+            size="sm"
+            disabled={!actionable}
+            title={blockedReason ?? undefined}
+            onClick={() => {
+              setDeleteOpen(true)
+            }}
+          >
+            <Trash2 className="mr-2 size-4" aria-hidden />
+            Delete
+          </Button>
+        )}
       </div>
 
       {blockedReason && (
@@ -208,8 +213,8 @@ export function AccountSection({
           className="text-muted-foreground text-sm"
           data-testid="user-retired-note"
         >
-          This account was retired: it can no longer be suspended, reactivated
-          or sent links.
+          This account was deleted: it can no longer be edited, suspended,
+          reactivated, deleted or sent links.
         </p>
       )}
       {signInNote && (
@@ -263,7 +268,7 @@ export function AccountSection({
         refusal={refusal}
         deleting={deleting}
         onConfirm={handleDelete}
-        canSuspendInstead={!suspended && !retired}
+        canSuspendInstead={!suspended}
         onSuspendInstead={() => {
           setDeleteOpen(false)
           setStatusDialogOpen(true)

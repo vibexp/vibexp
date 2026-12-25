@@ -138,8 +138,17 @@ func (s *WorkspacePurgeService) deleteObjects(ctx context.Context, keys []string
 			Warn("No attachment store is configured; the stored objects of a purged workspace are left in place")
 		return nil
 	}
+	return deleteStoredObjects(ctx, s.store, keys)
+}
+
+// deleteStoredObjects deletes attachment objects. Without a store there is
+// nothing to delete.
+func deleteStoredObjects(ctx context.Context, store storage.ObjectStore, keys []string) error {
+	if store == nil {
+		return nil
+	}
 	for _, key := range keys {
-		if err := s.store.Delete(ctx, key); err != nil {
+		if err := store.Delete(ctx, key); err != nil {
 			return fmt.Errorf("delete attachment object: %w", err)
 		}
 	}

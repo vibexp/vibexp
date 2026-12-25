@@ -410,6 +410,11 @@ func attachmentObjectKeys(ctx context.Context, tx *sql.Tx, teamID string) ([]str
 	if err != nil {
 		return nil, fmt.Errorf("failed to list the attachments of a workspace: %w", err)
 	}
+	return scanObjectKeys(rows)
+}
+
+// scanObjectKeys reads rows of one attachment object key, and closes them.
+func scanObjectKeys(rows *sql.Rows) ([]string, error) {
 	defer rows.Close() //nolint:errcheck
 
 	var keys []string

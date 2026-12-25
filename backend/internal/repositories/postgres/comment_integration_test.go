@@ -154,7 +154,8 @@ func TestIntegrationComment_Cascades(t *testing.T) {
 	assert.Equal(t, 0, total)
 }
 
-func TestIntegrationComment_UserDeleteCascadesViaFK(t *testing.T) {
+// A user row cannot take somebody's comments with it (#1912).
+func TestIntegrationComment_KeepsTheUserRowItPointsTo(t *testing.T) {
 	resetIntegrationTables(t)
 	at := seedAccessTeam(t)
 	artifactID := insertAccessArtifact(t, at, at.ownerID, "fk-artifact")
@@ -168,13 +169,12 @@ func TestIntegrationComment_UserDeleteCascadesViaFK(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, repo.Create(ctx, newComment(at.teamID, models.CommentResourceTypeArtifact, artifactID, stranger, "x")))
 
-	// Deleting the user row cascades to their comments (ON DELETE CASCADE).
 	_, err = integrationDB.ExecContext(ctx, "DELETE FROM users WHERE id = $1", stranger)
-	require.NoError(t, err)
+	require.True(t, isFKViolationOf(err, "comments_user_id_fkey"), "%v", err)
 
 	_, total, err := repo.ListByResource(ctx, at.teamID, models.CommentResourceTypeArtifact, artifactID, 1, 10)
 	require.NoError(t, err)
-	assert.Equal(t, 0, total)
+	assert.Equal(t, 1, total)
 }
 
 func TestIntegrationComment_ListRecentByTeam(t *testing.T) {

@@ -333,10 +333,9 @@ func restoreWorkspaceAccess(ctx context.Context, tx *sql.Tx, organizationID, use
 }
 
 // guardOnlyOrganizationOwner returns ErrOnlyOrganizationOwner when deleting the
-// account would leave an organization without an owner. tx is SERIALIZABLE, so
-// it reads a snapshot that can be older than a lock it waited for. The
-// organization lock holds off later role changes; locking the memberships makes
-// Postgres abort when one changed after the snapshot.
+// account would leave an organization without an owner. tx is READ COMMITTED, so
+// each query reads what was committed while it waited for a lock. The
+// organization lock and the membership locks hold off later role changes.
 func guardOnlyOrganizationOwner(ctx context.Context, tx *sql.Tx, userID string) error {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT o.id, om.role

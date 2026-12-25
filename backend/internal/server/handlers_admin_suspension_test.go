@@ -145,7 +145,7 @@ func TestAdminSuspension_RetiredAccountReturns409(t *testing.T) {
 			mountAdminStrictRouter(srv).ServeHTTP(rr, req)
 
 			require.Equal(t, http.StatusConflict, rr.Code)
-			assert.Contains(t, rr.Body.String(), "retired")
+			assert.Contains(t, rr.Body.String(), "deleted")
 			specconformance.AssertConformsToSpec(t, req, rr)
 		})
 	}

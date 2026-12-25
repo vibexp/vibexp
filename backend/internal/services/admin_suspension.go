@@ -21,14 +21,15 @@ func (e *ErrAdminSuspendSelf) Error() string {
 	return "an instance admin cannot suspend their own account"
 }
 
-// ErrAdminAccountRetired is returned when the target was retired by the
-// account purge (#1748). A retired account is final: changing its status would
-// make the purge retire and record it a second time. The handler maps it to
-// 409, so no status change is recorded either.
+// ErrAdminAccountRetired is returned when the target was deleted by an admin
+// or retired by the account purge (#1748). Such an account is final: changing
+// its status would make the purge retire and record it a second time, and a new
+// name would put personal data back. The handler maps it to 409, so no change
+// is recorded either.
 type ErrAdminAccountRetired struct{}
 
 func (e *ErrAdminAccountRetired) Error() string {
-	return "the account was retired after 30 days without an organization; its status cannot change"
+	return "this account was deleted and can no longer be changed"
 }
 
 // ErrAdminSuspendInstanceAdmin is returned when the target is a ROOT instance

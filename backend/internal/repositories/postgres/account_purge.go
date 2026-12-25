@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"github.com/lib/pq"
 
@@ -46,27 +47,80 @@ const accountsDueForPurgeQuery = `
 	ORDER BY due.purge_after, u.id
 	LIMIT $2`
 
-// accountRetirementDeletes are the rows that hold an account's personal data
-// or let it authenticate, deleted when it is retired. The API keys and the
-// OAuth grants are revoked by revokeAPIAccess on the same transaction. What the
-// account wrote, and the history of what it did, keeps its author.
-var accountRetirementDeletes = []struct{ what, query string }{
-	{"identities", `DELETE FROM user_identities WHERE user_id = $1`},
-	{"disconnected identities", `DELETE FROM user_disconnected_identities WHERE user_id = $1`},
-	{"local credential", `DELETE FROM user_credentials WHERE user_id = $1`},
-	{"sessions", `DELETE FROM sessions WHERE user_id = $1`},
-	{"account tokens", `DELETE FROM account_tokens WHERE user_id = $1`},
-	{"preference rows", `DELETE FROM user_preferences WHERE user_id = $1`},
-	{"notifications", `DELETE FROM notifications WHERE recipient_user_id = $1`},
-	{"queued digest notifications", `DELETE FROM notification_digest_queue WHERE user_id = $1`},
+// accountStatement is one step of ending an account. $1 is the user's id.
+type accountStatement struct{ what, query string }
+
+// accountRetirementSteps remove an account's personal data and whatever lets it
+// authenticate or act. The API keys and the OAuth grants are revoked by
+// revokeAPIAccess on the same transaction. What the account wrote keeps its
+// author. They run before the account's email is replaced, because some find
+// their rows by it.
+var accountRetirementSteps = []accountStatement{
+	// recordUnlocksForDeletedUser has recorded these releases before.
+	{"release the locks on prompts",
+		`UPDATE prompts SET locked_by = NULL, locked_at = NULL, lock_comment = NULL WHERE locked_by = $1`},
+	{"release the locks on blueprints",
+		`UPDATE blueprints SET locked_by = NULL, locked_at = NULL, lock_comment = NULL WHERE locked_by = $1`},
+	{"release the locks on artifacts",
+		`UPDATE artifacts SET locked_by = NULL, locked_at = NULL, lock_comment = NULL WHERE locked_by = $1`},
+	{"delete the identities", `DELETE FROM user_identities WHERE user_id = $1`},
+	{"delete the disconnected identities", `DELETE FROM user_disconnected_identities WHERE user_id = $1`},
+	{"delete the local credential", `DELETE FROM user_credentials WHERE user_id = $1`},
+	{"delete the sessions", `DELETE FROM sessions WHERE user_id = $1`},
+	{"delete the account tokens", `DELETE FROM account_tokens WHERE user_id = $1`},
+	{"delete the preference rows", `DELETE FROM user_preferences WHERE user_id = $1`},
+	{"delete the notifications", `DELETE FROM notifications WHERE recipient_user_id = $1`},
+	{"delete the queued digest notifications", `DELETE FROM notification_digest_queue WHERE user_id = $1`},
+	{"delete the instance admin grant", `DELETE FROM instance_admins WHERE user_id = $1`},
+	{"delete the provider admin rows", `DELETE FROM instance_provider_admins WHERE user_id = $1`},
+	// Only a prompt's author can manage its share link, and only an agent's
+	// creator can run it: nobody could end the one or use the other (#1912).
+	{"end the prompt share links", `DELETE FROM prompt_shares WHERE created_by = $1`},
+	{"clear the agent credentials", `UPDATE agents SET credentials = NULL WHERE user_id = $1 AND credentials IS NOT NULL`},
+	// Copies of the email. A new account with the same address must not inherit
+	// this one's access either. A pending invitation is somebody else's open
+	// offer to that address, so it stays.
+	{"delete the access to restricted prompts", `
+		DELETE FROM prompt_share_access
+		WHERE lower(email) = (SELECT email FROM users WHERE id = $1)`},
+	{"delete the answered team invitations", `
+		DELETE FROM team_invitations
+		WHERE status <> 'pending' AND invitee_email = (SELECT email FROM users WHERE id = $1)`},
+	{"delete the answered organization invitations", `
+		DELETE FROM organization_invitations
+		WHERE status <> 'pending' AND invitee_email = (SELECT email FROM users WHERE id = $1)`},
 }
 
-// retiredAccountLockReleases release the resource locks a retired account
-// holds, after recordUnlocksForDeletedUser has recorded them.
-var retiredAccountLockReleases = []string{
-	`UPDATE prompts SET locked_by = NULL, locked_at = NULL, lock_comment = NULL WHERE locked_by = $1`,
-	`UPDATE blueprints SET locked_by = NULL, locked_at = NULL, lock_comment = NULL WHERE locked_by = $1`,
-	`UPDATE artifacts SET locked_by = NULL, locked_at = NULL, lock_comment = NULL WHERE locked_by = $1`,
+// membershipSteps end an account's place in every organization and team, and
+// the invitations it sent or still had open. Team memberships cascade.
+var membershipSteps = []accountStatement{
+	{"delete the organization memberships", `DELETE FROM organization_members WHERE user_id = $1`},
+	{"delete the sent team invitations", `
+		DELETE FROM team_invitations
+		WHERE inviter_id = $1 OR invitee_email = (SELECT email FROM users WHERE id = $1)`},
+	{"delete the sent organization invitations", `
+		DELETE FROM organization_invitations
+		WHERE inviter_id = $1 OR invitee_email = (SELECT email FROM users WHERE id = $1)`},
+}
+
+// ownHistorySteps delete the records only the account itself could read.
+var ownHistorySteps = []accountStatement{
+	{"delete the activities", `DELETE FROM activities WHERE user_id = $1`},
+	{"delete the agent runs", `DELETE FROM agent_executions WHERE user_id = $1`},
+}
+
+// accountRetirement says what ends with an account besides its personal data
+// and its access. The zero value is the retirement of an account that has had
+// no organization for 30 days: its removed memberships and its history stay.
+type accountRetirement struct {
+	// memberships ends the memberships and the invitations.
+	memberships bool
+	// ownHistory deletes the account's own activity list and agent runs.
+	ownHistory bool
+	// workspaces deletes the private workspaces with everything in them, the
+	// stored objects of their attachments through deleteObjects.
+	workspaces    bool
+	deleteObjects func(keys []string) error
 }
 
 // anonymiseUserSQL replaces the account's personal data. The placeholder email
@@ -183,7 +237,7 @@ func (r *AccountPurgeRepository) RetireAccount(ctx context.Context, userID strin
 	if err != nil || !due {
 		return false, err
 	}
-	if err := retireAccount(ctx, tx, userID); err != nil {
+	if err := retireAccount(ctx, tx, userID, accountRetirement{}); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -220,24 +274,32 @@ func lockAccountDueForPurge(ctx context.Context, tx *sql.Tx, userID string) (boo
 	return len(due) == 1, nil
 }
 
-// retireAccount removes the account's personal data and access on tx.
-func retireAccount(ctx context.Context, tx *sql.Tx, userID string) error {
-	// The locks the account holds end with it; record them first, as the
-	// admin hard delete does.
+// steps are the statements that end the account, in order.
+func (o accountRetirement) steps() []accountStatement {
+	steps := accountRetirementSteps
+	if o.memberships {
+		steps = slices.Concat(steps, membershipSteps)
+	}
+	if o.ownHistory {
+		steps = slices.Concat(steps, ownHistorySteps)
+	}
+	return steps
+}
+
+// retireAccount ends an account on tx. The user row stays, without personal
+// data, so that what the account wrote keeps its author. The caller holds the
+// lock on the user row and has checked that the account may end.
+func retireAccount(ctx context.Context, tx *sql.Tx, userID string, opts accountRetirement) error {
+	// The locks the account holds end with it, so record them first.
 	if err := recordUnlocksForDeletedUser(ctx, tx, userID); err != nil {
 		return err
-	}
-	for _, release := range retiredAccountLockReleases {
-		if _, err := tx.ExecContext(ctx, release, userID); err != nil {
-			return fmt.Errorf("failed to release the resource locks of a retired account: %w", err)
-		}
 	}
 	if _, err := revokeAPIAccess(ctx, tx, userID); err != nil {
 		return err
 	}
-	for _, d := range accountRetirementDeletes {
-		if _, err := tx.ExecContext(ctx, d.query, userID); err != nil {
-			return fmt.Errorf("failed to delete the %s of a retired account: %w", d.what, err)
+	for _, step := range opts.steps() {
+		if _, err := tx.ExecContext(ctx, step.query, userID); err != nil {
+			return fmt.Errorf("failed to %s of a retired account: %w", step.what, err)
 		}
 	}
 	result, err := tx.ExecContext(ctx, anonymiseUserSQL, userID, RetiredUserName, models.UserStatusDeleted)
@@ -247,5 +309,33 @@ func retireAccount(ctx context.Context, tx *sql.Tx, userID string) error {
 	if n, err := result.RowsAffected(); err != nil || n != 1 {
 		return fmt.Errorf("failed to anonymise a retired account: %d rows, %w", n, err)
 	}
+	if opts.workspaces {
+		return deletePrivateWorkspaces(ctx, tx, userID, opts.deleteObjects)
+	}
 	return nil
+}
+
+// deletePrivateWorkspaces deletes the user's private workspaces with everything
+// in them, whoever wrote it. The stored objects go last: they cannot be rolled
+// back.
+func deletePrivateWorkspaces(
+	ctx context.Context, tx *sql.Tx, userID string, deleteObjects func(keys []string) error,
+) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT a.gcs_object_key FROM attachments a JOIN teams t ON t.id = a.team_id
+		WHERE t.owner_id = $1 AND t.is_personal ORDER BY a.id`, userID)
+	if err != nil {
+		return fmt.Errorf("failed to list the attachments of a private workspace: %w", err)
+	}
+	keys, err := scanObjectKeys(rows)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM teams WHERE owner_id = $1 AND is_personal`, userID); err != nil {
+		return fmt.Errorf("failed to delete a private workspace: %w", err)
+	}
+	if len(keys) == 0 || deleteObjects == nil {
+		return nil
+	}
+	return deleteObjects(keys)
 }

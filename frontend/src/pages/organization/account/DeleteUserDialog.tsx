@@ -36,13 +36,14 @@ export interface DeleteUserDialogProps {
  * Confirmation for the only destructive action in the admin portal.
  *
  * Two states:
- * - **confirm** — names the user, spells out exactly what is removed, and offers
+ * - **confirm** — names the user, spells out what is removed and what stays
+ *   (#1912), and offers
  *   suspension as the reversible alternative. The destructive button is not the
  *   default focus, so Enter cannot delete an account.
  * - **blocked** — the server refused (409) and *nothing was deleted*. The teams
  *   that blocked it are listed with their member counts, and there is no
- *   destructive button at all: the way forward is transferring ownership, which
- *   this dialog cannot do for you.
+ *   destructive button at all: the way forward is a new owner for each team, or
+ *   deleting it, which this dialog cannot do for you.
  */
 export function DeleteUserDialog({
   open,
@@ -67,7 +68,7 @@ export function DeleteUserDialog({
           <DialogDescription>
             {blocked
               ? 'Nothing was deleted. The account and every team below still exist.'
-              : 'This permanently removes the account from the whole instance, not only from this organization. It cannot be undone.'}
+              : 'This deletes the account on the whole instance, not only in this organization. The account is removed and shown as Deleted user. It cannot be undone.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -75,7 +76,11 @@ export function DeleteUserDialog({
           <div className="space-y-3">
             <Alert>
               <AlertTriangle className="size-4" />
-              <AlertTitle>Ownership must be transferred first</AlertTitle>
+              <AlertTitle>
+                {refusal.blockers.length > 0
+                  ? 'These teams need a new owner first'
+                  : 'The delete was refused'}
+              </AlertTitle>
               <AlertDescription>{refusal.message}</AlertDescription>
             </Alert>
             {refusal.blockers.length > 0 && (
@@ -92,13 +97,16 @@ export function DeleteUserDialog({
                       <span>{blocker.team_name}</span>
                       <span className="text-muted-foreground flex items-center gap-1 text-xs tabular-nums">
                         <Users className="size-3.5" aria-hidden />
-                        {blocker.member_count} members
+                        {blocker.member_count === 1
+                          ? '1 member'
+                          : `${String(blocker.member_count)} members`}
                       </span>
                     </li>
                   ))}
                 </ul>
                 <p className="text-muted-foreground text-xs">
-                  Transfer each team to another owner, then delete the account.
+                  Give each team another owner or delete it, then delete the
+                  account.
                 </p>
               </div>
             )}
@@ -113,15 +121,21 @@ export function DeleteUserDialog({
                   and its sessions, API keys and tokens
                 </li>
                 <li>
-                  their personal workspace and everything in it — prompts,
+                  their private workspace and everything in it: prompts,
                   memories, artifacts and blueprints
                 </li>
+                <li>their team memberships (shared teams themselves stay)</li>
+                <li>the share links to their prompts</li>
+              </ul>
+            </div>
+            <div>
+              <p className="font-medium">This stays:</p>
+              <ul className="text-muted-foreground mt-1 list-inside list-disc space-y-1">
                 <li>
-                  their membership of{' '}
-                  {user.memberships.length === 1
-                    ? '1 team'
-                    : `${String(user.memberships.length)} teams`}{' '}
-                  (the teams themselves stay)
+                  everything they created in shared teams, without their name
+                </li>
+                <li>
+                  their agents in shared teams, without the stored credentials
                 </li>
               </ul>
             </div>

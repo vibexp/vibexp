@@ -731,11 +731,20 @@ func TestUserRepository_DeleteByID(t *testing.T) {
 				}
 			}()
 
+			mock.ExpectBegin()
+			mock.ExpectExec(`DELETE FROM teams WHERE owner_id = \$1 AND is_personal`).WithArgs("u1").
+				WillReturnResult(sqlmock.NewResult(0, 0))
 			exp := mock.ExpectExec(`DELETE FROM users WHERE id = \$1`).WithArgs("u1")
-			if tc.execErr != nil {
+			switch {
+			case tc.execErr != nil:
 				exp.WillReturnError(tc.execErr)
-			} else {
+				mock.ExpectRollback()
+			case tc.wantErr != nil:
 				exp.WillReturnResult(tc.result)
+				mock.ExpectRollback()
+			default:
+				exp.WillReturnResult(tc.result)
+				mock.ExpectCommit()
 			}
 
 			err := repo.DeleteByID(context.Background(), "u1")

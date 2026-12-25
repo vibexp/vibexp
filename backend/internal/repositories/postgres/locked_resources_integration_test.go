@@ -342,7 +342,7 @@ func lockEventsOf(t *testing.T, resourceID string) []lockEvent {
 	return events
 }
 
-// Deleting an account releases every lock it holds (the foreign key), and the
+// Deleting an account releases every lock it holds, and the
 // admin delete records each release as an unlock event with no actor -- one
 // per lock, in the resource's own team, and none for a lock somebody else
 // holds.
@@ -381,7 +381,7 @@ func TestIntegrationAdminDeleteUser_RecordsAnUnlockPerLockHeld(t *testing.T) {
 	}
 }
 
-// A refused account delete -- the user still owns a team with other members --
+// A refused account delete -- the user still owns a shared team --
 // writes no unlock event and releases nothing.
 func TestIntegrationAdminDeleteUser_RefusedDeleteRecordsNothing(t *testing.T) {
 	ctx := context.Background()

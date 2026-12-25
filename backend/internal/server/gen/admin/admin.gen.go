@@ -2416,9 +2416,8 @@ type AdminDataWindow struct {
 	SignInsEarliestRetainedAt time.Time `json:"sign_ins_earliest_retained_at"`
 }
 
-// AdminDeleteBlocker One reason a user cannot be deleted: a shared team they own that still has
-// other members. Ownership must be transferred before the account can be
-// removed.
+// AdminDeleteBlocker One reason a user cannot be deleted: a shared team they own. It needs a new
+// owner, or has to be deleted, before the account can be deleted.
 type AdminDeleteBlocker struct {
 	// MemberCount How many members the team has, including the owner.
 	MemberCount int64              `json:"member_count"`
@@ -4033,9 +4032,10 @@ type AdminUserCreated struct {
 	// authentication entry point — existing sessions, API keys and MCP/OAuth
 	// tokens stop working immediately, not at expiry. Instance-local: it does
 	// not disable the account at the upstream identity provider. A deleted
-	// account was retired after 30 days without an organization membership:
-	// its personal data is gone, it is refused like a suspended one, and the
-	// row stays only so the content it wrote keeps its author.
+	// account was deleted by an instance admin, or retired after 30 days
+	// without an organization membership: its personal data is gone, it is
+	// refused like a suspended one, and it stays only so the content it wrote
+	// keeps its author.
 	Status AdminUserCreatedStatus `json:"status"`
 }
 
@@ -4043,9 +4043,10 @@ type AdminUserCreated struct {
 // authentication entry point — existing sessions, API keys and MCP/OAuth
 // tokens stop working immediately, not at expiry. Instance-local: it does
 // not disable the account at the upstream identity provider. A deleted
-// account was retired after 30 days without an organization membership:
-// its personal data is gone, it is refused like a suspended one, and the
-// row stays only so the content it wrote keeps its author.
+// account was deleted by an instance admin, or retired after 30 days
+// without an organization membership: its personal data is gone, it is
+// refused like a suspended one, and it stays only so the content it wrote
+// keeps its author.
 type AdminUserCreatedStatus string
 
 // AdminUserCreationPoint How many resources of each type the user created within one time bucket.
@@ -4064,8 +4065,8 @@ type AdminUserCreationPoint struct {
 	Prompts   int64     `json:"prompts"`
 }
 
-// AdminUserDeleteBlockedResponse Returned with 409 when a hard delete is refused. NOTHING was deleted: the
-// user and every listed team still exist.
+// AdminUserDeleteBlockedResponse Returned with 409 when a delete is refused. Nothing changed: the user and
+// every listed team still exist.
 type AdminUserDeleteBlockedResponse struct {
 	// Blockers Every shared team blocking the delete.
 	Blockers []AdminDeleteBlocker `json:"blockers"`
@@ -4108,9 +4109,10 @@ type AdminUserDetail struct {
 	// authentication entry point — existing sessions, API keys and MCP/OAuth
 	// tokens stop working immediately, not at expiry. Instance-local: it does
 	// not disable the account at the upstream identity provider. A deleted
-	// account was retired after 30 days without an organization membership:
-	// its personal data is gone, it is refused like a suspended one, and the
-	// row stays only so the content it wrote keeps its author.
+	// account was deleted by an instance admin, or retired after 30 days
+	// without an organization membership: its personal data is gone, it is
+	// refused like a suspended one, and it stays only so the content it wrote
+	// keeps its author.
 	Status AdminUserDetailStatus `json:"status"`
 }
 
@@ -4118,9 +4120,10 @@ type AdminUserDetail struct {
 // authentication entry point — existing sessions, API keys and MCP/OAuth
 // tokens stop working immediately, not at expiry. Instance-local: it does
 // not disable the account at the upstream identity provider. A deleted
-// account was retired after 30 days without an organization membership:
-// its personal data is gone, it is refused like a suspended one, and the
-// row stays only so the content it wrote keeps its author.
+// account was deleted by an instance admin, or retired after 30 days
+// without an organization membership: its personal data is gone, it is
+// refused like a suspended one, and it stays only so the content it wrote
+// keeps its author.
 type AdminUserDetailStatus string
 
 // AdminUserInsights Per-type counts of the resources one user authored, instance-wide, per team
@@ -4185,9 +4188,10 @@ type AdminUserListItem struct {
 	// authentication entry point — existing sessions, API keys and MCP/OAuth
 	// tokens stop working immediately, not at expiry. Instance-local: it does
 	// not disable the account at the upstream identity provider. A deleted
-	// account was retired after 30 days without an organization membership:
-	// its personal data is gone, it is refused like a suspended one, and the
-	// row stays only so the content it wrote keeps its author.
+	// account was deleted by an instance admin, or retired after 30 days
+	// without an organization membership: its personal data is gone, it is
+	// refused like a suspended one, and it stays only so the content it wrote
+	// keeps its author.
 	Status AdminUserListItemStatus `json:"status"`
 
 	// TeamCount Number of teams the user belongs to.
@@ -4198,9 +4202,10 @@ type AdminUserListItem struct {
 // authentication entry point — existing sessions, API keys and MCP/OAuth
 // tokens stop working immediately, not at expiry. Instance-local: it does
 // not disable the account at the upstream identity provider. A deleted
-// account was retired after 30 days without an organization membership:
-// its personal data is gone, it is refused like a suspended one, and the
-// row stays only so the content it wrote keeps its author.
+// account was deleted by an instance admin, or retired after 30 days
+// without an organization membership: its personal data is gone, it is
+// refused like a suspended one, and it stays only so the content it wrote
+// keeps its author.
 type AdminUserListItemStatus string
 
 // AdminUserListResponse A page of the instance-wide user listing, newest first.
@@ -16814,6 +16819,20 @@ func (response UpdateAdminUser404ApplicationProblemPlusJSONResponse) VisitUpdate
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAdminUser409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateAdminUser409ApplicationProblemPlusJSONResponse) VisitUpdateAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }

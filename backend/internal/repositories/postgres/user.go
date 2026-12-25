@@ -364,13 +364,20 @@ func scanUserNameRows(rows interface {
 }
 
 // DeleteByID removes a user row. See the interface doc: this is the compensating
-// rollback for admin user creation, not the guarded admin delete.
-//
-// Deleting a user cascades widely (teams the user owns, and through them their
-// members' data), which is safe HERE only because the caller uses it on a row it
-// has just inserted and which therefore owns nothing yet.
+// rollback for account creation, not the admin delete. A private workspace that
+// provisioning already made goes first; Postgres refuses to delete a row that
+// anything shared points to (migration 035).
 func (r *UserRepository) DeleteByID(ctx context.Context, userID string) error {
-	result, err := r.db.ExecContext(ctx, "DELETE FROM users WHERE id = $1", userID)
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin deleting a user: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck
+
+	if _, err = tx.ExecContext(ctx, "DELETE FROM teams WHERE owner_id = $1 AND is_personal", userID); err != nil {
+		return fmt.Errorf("failed to delete the private workspace of a user: %w", err)
+	}
+	result, err := tx.ExecContext(ctx, "DELETE FROM users WHERE id = $1", userID)
 	if err != nil {
 		return fmt.Errorf("failed to delete user: %w", err)
 	}
@@ -380,6 +387,9 @@ func (r *UserRepository) DeleteByID(ctx context.Context, userID string) error {
 	}
 	if affected == 0 {
 		return repositories.ErrUserNotFound
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit deleting a user: %w", err)
 	}
 	return nil
 }

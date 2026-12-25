@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -14,7 +15,9 @@ import (
 
 	"github.com/vibexp/vibexp/internal/config"
 	admingen "github.com/vibexp/vibexp/internal/server/gen/admin"
+	"github.com/vibexp/vibexp/internal/services"
 	servicesmocks "github.com/vibexp/vibexp/internal/services/mocks"
+	"github.com/vibexp/vibexp/internal/specconformance"
 )
 
 // TestAllowedJSONFields_DerivedFromGeneratedType is what keeps the guard honest.
@@ -109,6 +112,22 @@ func TestUpdateAdminUser_AcceptsOnlyDeclaredField(t *testing.T) {
 	mountAdminStrictRouter(srv).ServeHTTP(rr, req)
 
 	require.Equal(t, http.StatusOK, rr.Code)
+}
+
+func TestUpdateAdminUser_DeletedAccountReturns409(t *testing.T) {
+	id := uuid.NewString()
+	mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
+	mockAdmin.On("UpdateUserName", mock.Anything, id, "Renamed").Return(nil, &services.ErrAdminAccountRetired{})
+	mockAdmin.On("GetUserDetail", mock.Anything, id).Return(adminUserDetailNamed(id, "Deleted user"), nil).Maybe()
+	srv := newAdminTestServer(&config.Config{}, &adminMockContainer{adminService: mockAdmin})
+
+	req := httptest.NewRequest("PATCH", "/api/v1/admin/users/"+id, strings.NewReader(`{"name":"Renamed"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	mountAdminStrictRouter(srv).ServeHTTP(rr, req)
+
+	require.Equal(t, http.StatusConflict, rr.Code)
+	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
 // TestAdminBodyGuard_IgnoresUnguardedRequests proves the guard is inert for

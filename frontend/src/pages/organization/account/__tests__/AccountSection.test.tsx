@@ -293,13 +293,18 @@ describe('deleting', () => {
 
     expect(screen.getByText('Delete Ada?')).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toHaveTextContent(
-      'from the whole instance, not only from this organization'
+      'on the whole instance, not only in this organization'
     )
     expect(
-      screen.getByText(/personal workspace and everything in it/)
+      screen.getByText(/private workspace and everything in it/)
+    ).toBeInTheDocument()
+    // What others rely on stays, and the dialog says so (#1912).
+    expect(screen.getByText('This stays:')).toBeInTheDocument()
+    expect(
+      screen.getByText(/everything they created in shared teams/)
     ).toBeInTheDocument()
     // The membership count comes from the data, not a guess.
-    expect(screen.getByText(/2 teams/)).toBeInTheDocument()
+    expect(screen.getByText(/their team memberships/)).toBeInTheDocument()
     expect(mockAdminService.deleteUser).not.toHaveBeenCalled()
   })
 
@@ -340,10 +345,10 @@ describe('deleting', () => {
     mockAdminService.deleteUser.mockResolvedValue({
       deleted: false,
       refusal: {
-        message: 'This user owns shared teams with other members.',
+        message: 'This user owns shared teams.',
         blockers: [
           { team_id: 't1', team_name: 'Acme Engineering', member_count: 4 },
-          { team_id: 't9', team_name: 'Platform Guild', member_count: 12 },
+          { team_id: 't9', team_name: 'Platform Guild', member_count: 1 },
         ],
       },
     })
@@ -364,7 +369,7 @@ describe('deleting', () => {
     expect(screen.getByText('Acme Engineering')).toBeInTheDocument()
     expect(screen.getByText('4 members')).toBeInTheDocument()
     expect(screen.getByText('Platform Guild')).toBeInTheDocument()
-    expect(screen.getByText('12 members')).toBeInTheDocument()
+    expect(screen.getByText('1 member')).toBeInTheDocument()
     // No destructive button left to press, and no second attempt was made.
     expect(
       screen.queryByRole('button', { name: 'Delete permanently' })
@@ -385,6 +390,8 @@ describe('deleting', () => {
       screen.getByRole('button', { name: 'Delete permanently' })
     )
     await screen.findByText('Cannot delete this user')
+    // Refused for another reason than a team, so nothing asks for a new owner.
+    expect(screen.getByText('The delete was refused')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Done' }))
     await openDeleteDialog()
@@ -661,15 +668,17 @@ describe('a retired account (#1831)', () => {
     expect(screen.queryByText('Pending setup')).toBeNull()
   })
 
-  it('offers no suspend, reactivate or link actions, and says why', async () => {
+  it('offers no edit, suspend, reactivate, delete or link actions, and says why', async () => {
     mockAdminService.getUser.mockResolvedValue(retired())
     renderDetail()
 
     expect(await screen.findByTestId('user-retired-note')).toHaveTextContent(
-      'This account was retired: it can no longer be suspended, reactivated or sent links.'
+      'This account was deleted: it can no longer be edited, suspended, reactivated, deleted or sent links.'
     )
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Suspend/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Reactivate/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /setup link/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Reset password/ })).toBeNull()
     expect(
@@ -687,17 +696,6 @@ describe('a retired account (#1831)', () => {
     expect(screen.getByTestId('sign-in-actions-note')).toHaveTextContent(
       'cannot be sent to a retired account'
     )
-  })
-
-  it('does not offer suspension instead of deleting', async () => {
-    mockAdminService.getUser.mockResolvedValue(retired())
-    renderDetail()
-    await screen.findByTestId('user-retired-note')
-
-    await userEvent.click(screen.getByRole('button', { name: /Delete/ }))
-    await screen.findByRole('dialog')
-
-    expect(screen.queryByRole('button', { name: 'Suspend instead' })).toBeNull()
   })
 })
 
