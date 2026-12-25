@@ -159,12 +159,11 @@ func (s *Server) handleMigrationError(
 
 	errStr := err.Error()
 	switch {
-	case errors.Is(err, projectmigration.ErrTeamMismatch):
-		writeErrorResponse(w, nil, "forbidden", "Project does not belong to the specified team", http.StatusForbidden)
-	case strings.Contains(errStr, "not accessible") || strings.Contains(errStr, "not found"):
+	// Another team's project gets the answer of one that does not exist (#1881).
+	case errors.Is(err, projectmigration.ErrTeamMismatch) ||
+		strings.Contains(errStr, "not accessible") ||
+		strings.Contains(errStr, "not found"):
 		writeErrorResponse(w, nil, "not_found", "Project not found", http.StatusNotFound)
-	case strings.Contains(errStr, "cross-team migration not supported"):
-		writeErrorResponse(w, nil, "bad_request", err.Error(), http.StatusBadRequest)
 	default:
 		writeErrorResponse(w, nil, "internal_error", "Migration operation failed", http.StatusInternalServerError)
 	}

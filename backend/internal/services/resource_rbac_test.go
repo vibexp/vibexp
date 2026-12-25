@@ -105,6 +105,8 @@ func TestMemoryService_CreateMemory_NonMemberDenied(t *testing.T) {
 	logger, _ := logtest.New()
 
 	svc := NewMemoryService(MemoryServiceDeps{
+		ProjectRepo: ProjectsOfTeam(resRBACTeamID),
+
 		Repo:   repo,
 		Authz:  authzForRole(t, ""),
 		Logger: logger,

@@ -1746,7 +1746,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Artifact'
         '400':
-          description: Invalid request data or validation error
+          description: Invalid request data or validation error, including a `project_id` that is not a project of this team
           content:
             application/problem+json:
               schema:
@@ -2131,7 +2131,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Artifact'
         '400':
-          description: Invalid request data or validation error
+          description: Invalid request data or validation error, including a `project_id` that is not a project of this team
           content:
             application/problem+json:
               schema:
@@ -3347,7 +3347,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Memory'
         '400':
-          description: Invalid request data or validation error
+          description: Invalid request data or validation error, including a `project_id` that is not a project of this team
           content:
             application/problem+json:
               schema:
@@ -3528,7 +3528,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Memory'
         '400':
-          description: Invalid request data or validation error
+          description: Invalid request data or validation error, including a `project_id` that is not a project of this team
           content:
             application/problem+json:
               schema:
@@ -3907,7 +3907,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Blueprint'
         '400':
-          description: Invalid request data or validation error
+          description: Invalid request data or validation error, including a `project_id` that is not a project of this team
           content:
             application/problem+json:
               schema:
@@ -4430,7 +4430,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Blueprint'
         '400':
-          description: Invalid request data or validation error
+          description: Invalid request data or validation error, including a `project_id` that is not a project of this team
           content:
             application/problem+json:
               schema:
@@ -4974,7 +4974,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Prompt'
         '400':
-          description: Invalid request (validation error)
+          description: Invalid request (validation error), including a `project_id` that is not a project of this team
           content:
             application/problem+json:
               schema:
@@ -5231,7 +5231,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Prompt'
         '400':
-          description: Invalid request (validation error)
+          description: Invalid request (validation error), including a `project_id` that is not a project of this team
           content:
             application/problem+json:
               schema:
@@ -7079,7 +7079,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FeedItem'
         '400':
-          description: Invalid request data or validation error
+          description: Invalid request data or validation error, including a `project_id` that is not a project of this team
           content:
             application/problem+json:
               schema:
@@ -7091,7 +7091,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden — not a team member or project belongs to a different team
+          description: Forbidden — not a team member
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Feed not found in this team
           content:
             application/problem+json:
               schema:
@@ -28269,13 +28275,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden (not a team member, or project does not belong to the specified team)
+          description: Forbidden (not a team member)
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: Project not found or not accessible
+          description: Project not found, not accessible, or not in this team
           content:
             application/problem+json:
               schema:
@@ -28333,7 +28339,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MigrationResult'
         '400':
-          description: Invalid request body, invalid UUID, invalid conflict_policy, or cross-team migration attempted
+          description: Invalid request body, invalid UUID or invalid conflict_policy
           content:
             application/problem+json:
               schema:
@@ -28345,13 +28351,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden (not a team member, or project does not belong to the specified team)
+          description: Forbidden (not a team member)
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
-          description: Source or destination project not found or not accessible
+          description: Source or destination project not found, not accessible, or not in this team
           content:
             application/problem+json:
               schema:

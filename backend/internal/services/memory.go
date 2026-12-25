@@ -62,6 +62,7 @@ func normalizeMemoryTitle(title *string) *string {
 
 type MemoryService struct {
 	repo              repositories.MemoryRepository
+	projectRepo       repositories.ProjectRepository
 	teamService       TeamServiceInterface
 	authz             AuthorizationServiceInterface
 	eventManager      events.EventPublisher
@@ -81,6 +82,7 @@ var _ MemoryServiceInterface = (*MemoryService)(nil)
 // Wire fills it via wire.Struct (see the container ProviderSet).
 type MemoryServiceDeps struct {
 	Repo              repositories.MemoryRepository
+	ProjectRepo       repositories.ProjectRepository
 	TeamService       TeamServiceInterface
 	Authz             AuthorizationServiceInterface
 	EventManager      events.EventPublisher
@@ -99,6 +101,7 @@ type MemoryServiceDeps struct {
 func NewMemoryService(deps MemoryServiceDeps) *MemoryService {
 	return &MemoryService{
 		repo:              deps.Repo,
+		projectRepo:       deps.ProjectRepo,
 		teamService:       deps.TeamService,
 		authz:             deps.Authz,
 		eventManager:      deps.EventManager,
@@ -156,6 +159,12 @@ func (s *MemoryService) CreateMemory(
 	// against the team's own catalog (#1266).
 	if err := s.statuses.ValidateOptional(
 		bgCtx, teamID, models.StatusResourceTypeMemory, req.Status,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := checkProjectInTeam(
+		bgCtx, s.projectRepo, s.logger, userID, teamID, req.ProjectID,
 	); err != nil {
 		return nil, err
 	}
@@ -350,6 +359,12 @@ func (s *MemoryService) applyAndPersistMemoryUpdate(
 	// against the catalog of the memory's own team (#1266).
 	if err := s.statuses.ValidateOptional(
 		bgCtx, memory.TeamID, models.StatusResourceTypeMemory, req.Status,
+	); err != nil {
+		return nil, err
+	}
+
+	if err := checkProjectMove(
+		bgCtx, s.projectRepo, s.logger, userID, memory.TeamID, memory.ProjectID, req.ProjectID,
 	); err != nil {
 		return nil, err
 	}

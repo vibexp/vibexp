@@ -335,7 +335,7 @@ api-v1-team_id-feeds-feed_id-items:
             schema:
               $ref: '../openapi.yaml#/components/schemas/FeedItem'
       '400':
-        description: Invalid request data or validation error
+        description: Invalid request data or validation error, including a `project_id` that is not a project of this team
         content:
           application/problem+json:
             schema:
@@ -347,7 +347,13 @@ api-v1-team_id-feeds-feed_id-items:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Forbidden — not a team member or project belongs to a different team
+        description: Forbidden — not a team member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Feed not found in this team
         content:
           application/problem+json:
             schema:

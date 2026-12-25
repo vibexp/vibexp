@@ -21,9 +21,10 @@ import (
 
 func createTestMemoryService(repo repositories.MemoryRepository) *MemoryService {
 	return NewMemoryService(MemoryServiceDeps{
-		Repo:   repo,
-		Authz:  allowAllAuthz{},
-		Logger: func() *slog.Logger { l, _ := logtest.New(); return l }(),
+		Repo:        repo,
+		ProjectRepo: ProjectsOfTeam("team-123"),
+		Authz:       allowAllAuthz{},
+		Logger:      func() *slog.Logger { l, _ := logtest.New(); return l }(),
 	})
 }
 
@@ -522,6 +523,8 @@ func TestMemoryService_PublishesMemoryEvents(t *testing.T) {
 			mockEventManager := &event_mocks.MockEventPublisher{}
 
 			service := NewMemoryService(MemoryServiceDeps{
+				ProjectRepo: ProjectsOfTeam("team-123"),
+
 				Repo:         mockRepo,
 				Authz:        allowAllAuthz{},
 				EventManager: mockEventManager,

@@ -231,8 +231,7 @@ func (s *Service) validateMigrationProjects(
 		return nil, nil, fmt.Errorf("Migrate: destination project not accessible: %w", err)
 	}
 	if srcProject.TeamID != dstProject.TeamID {
-		return nil, nil, fmt.Errorf("cross-team migration not supported: source team %s, destination team %s",
-			srcProject.TeamID, dstProject.TeamID)
+		return nil, nil, fmt.Errorf("Migrate: cross-team migration not supported: %w", ErrTeamMismatch)
 	}
 
 	return srcProject, dstProject, nil

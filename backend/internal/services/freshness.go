@@ -502,18 +502,15 @@ func (s *FreshnessService) validateRule(
 		return nil
 	}
 
-	// The schema has a plain FK to projects(id) with no team predicate, so
-	// without this check a rule could scope itself to another team's project.
-	project, err := s.projects.GetByID(ctx, userID, *input.ProjectID)
-
-	// A missing project is the caller's mistake; anything else is ours. Folding
-	// the two together would report a database outage as "your project_id is
-	// wrong" — a 400 the caller can never satisfy, with the real cause invisible.
-	if err != nil && !errors.Is(err, repositories.ErrProjectNotFoundForRepo) {
-		return fmt.Errorf("FreshnessService.validateRule: %w", err)
-	}
-	if err != nil || project == nil || project.TeamID != teamID {
+	// A project outside the team is the caller's mistake; anything else is ours.
+	// Folding the two together would report a database outage as "your
+	// project_id is wrong" — a 400 the caller can never satisfy.
+	err := checkProjectInTeam(ctx, s.projects, s.logger, userID, teamID, *input.ProjectID)
+	if errors.Is(err, ErrProjectNotInTeam) {
 		return fmt.Errorf("%w: project_id does not belong to this team", ErrInvalidFreshnessRule)
+	}
+	if err != nil {
+		return fmt.Errorf("FreshnessService.validateRule: %w", err)
 	}
 	return nil
 }

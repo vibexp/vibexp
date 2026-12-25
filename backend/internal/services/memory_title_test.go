@@ -67,6 +67,8 @@ func TestMemoryService_CreateMemory_Title(t *testing.T) {
 
 			logger, _ := logtest.New()
 			service := services.NewMemoryService(services.MemoryServiceDeps{
+				ProjectRepo: services.ProjectsOfTeam("team-123"),
+
 				Repo:   mockRepo,
 				Authz:  permissiveAuthz(t),
 				Logger: logger,

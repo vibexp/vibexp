@@ -282,7 +282,8 @@ func newBlueprintLockHarness(
 	h.repo.EXPECT().GetByProjectIDAndSlug(mock.Anything, lockCaller, lockTeamID, lockProjectID, existing.Slug).
 		Return(existing, nil).Maybe()
 	h.svc = services.NewBlueprintService(services.BlueprintServiceDeps{
-		Repo: h.repo, Authz: lockAuthz(t, role), Logger: logger, ContentVersionSvc: h.cvs,
+		ProjectRepo: services.ProjectsOfTeam(lockTeamID),
+		Repo:        h.repo, Authz: lockAuthz(t, role), Logger: logger, ContentVersionSvc: h.cvs,
 	})
 	return h
 }
@@ -482,7 +483,8 @@ func newArtifactLockHarness(t *testing.T, role models.TeamMemberRole, existing *
 	h.repo.EXPECT().GetByProjectIDAndSlugCrossTeam(mock.Anything, lockCaller, lockProjectID, existing.Slug).
 		Return(existing, nil).Maybe()
 	h.svc = services.NewArtifactService(services.ArtifactServiceDeps{
-		Repo: h.repo, Authz: lockAuthz(t, role), Logger: logger, ContentVersionSvc: h.cvs,
+		ProjectRepo: services.ProjectsOfTeam(lockTeamID),
+		Repo:        h.repo, Authz: lockAuthz(t, role), Logger: logger, ContentVersionSvc: h.cvs,
 	})
 	return h
 }

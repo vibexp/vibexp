@@ -22,7 +22,7 @@ const (
 	freshnessTestTeamID    = "team-1"
 	freshnessTestUserID    = "user-1"
 	freshnessTestRuleID    = "rule-1"
-	freshnessTestProjectID = "project-1"
+	freshnessTestProjectID = "550e8400-e29b-41d4-a716-446655440011"
 )
 
 type freshnessDeps struct {

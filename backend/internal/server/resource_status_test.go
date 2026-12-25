@@ -512,8 +512,6 @@ func TestMemoryStatus_Create(t *testing.T) {
 		t *testing.T, container *MockMemoryContainer, status string,
 	) (*http.Request, *httptest.ResponseRecorder) {
 		t.Helper()
-		container.projectRepository.On("GetByID", mock.Anything, memoriesTestUserID, memoriesTestProjectID).
-			Return(&models.Project{ID: memoriesTestProjectID, TeamID: memoriesTestTeamID}, nil).Once()
 		srv := createMemoryTestServer(container)
 		req := statusMemoryRequest("POST", "/api/v1/"+memoriesTestTeamID+"/memories",
 			`{"project_id":"`+memoriesTestProjectID+`","text":"t","status":"`+status+`"}`)

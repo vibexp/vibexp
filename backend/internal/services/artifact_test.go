@@ -239,6 +239,8 @@ func TestArtifactService_CreateArtifact(t *testing.T) {
 			tt.setup(repo)
 
 			service := NewArtifactService(ArtifactServiceDeps{
+				ProjectRepo: ProjectsOfTeam("team-123"),
+
 				Repo:              repo,
 				TeamService:       nil,
 				Authz:             allowAllAuthz{},
@@ -426,6 +428,7 @@ func TestArtifactService_UpdateArtifactByProjectIDAndSlugInTeam(t *testing.T) {
 		})).Return(nil)
 
 		service := NewArtifactService(ArtifactServiceDeps{
+			ProjectRepo:       ProjectsOfTeam("team-123"),
 			Repo:              repo,
 			TeamService:       nil,
 			Authz:             allowAllAuthz{},
@@ -453,6 +456,7 @@ func TestArtifactService_UpdateArtifactByProjectIDAndSlugInTeam(t *testing.T) {
 		).Return(nil, assert.AnError)
 
 		service := NewArtifactService(ArtifactServiceDeps{
+			ProjectRepo:       ProjectsOfTeam("team-123"),
 			Repo:              repo,
 			TeamService:       nil,
 			Authz:             allowAllAuthz{},
@@ -748,6 +752,7 @@ func TestArtifactService_UpdateArtifactByProjectIDAndSlug(t *testing.T) {
 			tt.setup(repo)
 
 			service := NewArtifactService(ArtifactServiceDeps{
+				ProjectRepo:       ProjectsOfTeam("team-123"),
 				Repo:              repo,
 				TeamService:       nil,
 				Authz:             allowAllAuthz{},
@@ -1182,6 +1187,8 @@ func TestArtifactService_PublishesArtifactEvents(t *testing.T) {
 			tt.setupMocks(mockRepo, mockEventManager)
 
 			service := NewArtifactService(ArtifactServiceDeps{
+				ProjectRepo: ProjectsOfTeam("team-123"),
+
 				Repo:              mockRepo,
 				TeamService:       nil,
 				Authz:             allowAllAuthz{},
@@ -1211,6 +1218,7 @@ func TestArtifactService_PublishesArtifactEvents(t *testing.T) {
 func TestArtifactService_UpdateArtifact_PreservesTeamID(t *testing.T) {
 	mockRepo := &MockArtifactRepository{}
 	service := NewArtifactService(ArtifactServiceDeps{
+		ProjectRepo:       ProjectsOfTeam("team-123"),
 		Repo:              mockRepo,
 		TeamService:       nil,
 		Authz:             allowAllAuthz{},
@@ -1279,9 +1287,10 @@ func TestArtifactService_UpdateArtifact_MetadataNilVsEmpty(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockRepo := &MockArtifactRepository{}
 			service := NewArtifactService(ArtifactServiceDeps{
-				Repo:   mockRepo,
-				Authz:  allowAllAuthz{},
-				Logger: func() *slog.Logger { l, _ := logtest.New(); return l }(),
+				ProjectRepo: ProjectsOfTeam("team-123"),
+				Repo:        mockRepo,
+				Authz:       allowAllAuthz{},
+				Logger:      func() *slog.Logger { l, _ := logtest.New(); return l }(),
 			})
 
 			existingArtifact := &models.Artifact{

@@ -134,6 +134,7 @@ var ProviderSet = wire.NewSet(
 	wire.Struct(new(services.ResourceLockServiceDeps), "*"),
 	wire.Struct(new(services.FreshnessServiceDeps), "*"),
 	wire.Struct(new(services.MemoryServiceDeps), "*"),
+	wire.Struct(new(services.FeedItemServiceDeps), "*"),
 	wire.Struct(new(services.GitHubAppServiceDeps), "*"),
 	wire.Struct(new(services.TeamEmailProviderServiceDeps), "*"),
 	wire.Struct(new(services.OrganizationEmailProviderServiceDeps), "*"),

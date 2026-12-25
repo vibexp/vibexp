@@ -416,11 +416,12 @@ func (s *PromptService) updatePromptInternal(
 	// Note: team_id cannot be changed via update (removed from UpdatePromptRequest)
 	// Team reassignment is forbidden to prevent cross-team resource moves
 
-	// Validate the project is in the prompt's team if project_id is being updated
-	if req.ProjectID != nil {
-		if projErr := s.validateProjectInTeam(bgCtx, userID, existingPrompt.TeamID, *req.ProjectID); projErr != nil {
-			return nil, projErr
-		}
+	// A prompt may only move to a project of its own team
+	if projErr := checkProjectMove(
+		bgCtx, s.projectRepo, s.logger,
+		userID, existingPrompt.TeamID, existingPrompt.ProjectID, req.ProjectID,
+	); projErr != nil {
+		return nil, projErr
 	}
 
 	updatedPrompt := buildUpdatedPrompt(existingPrompt, req)
@@ -1157,37 +1158,15 @@ func (s *PromptService) GetUserLabels(userID string) ([]string, error) {
 	return labels, nil
 }
 
-// validateProjectInTeam validates that the project exists, is visible to the
-// user, and belongs to the prompt's team. Any member may use any project of
-// the team, as for artifacts, blueprints and memories (#1540).
+// validateProjectInTeam requires a project_id and applies the shared
+// checkProjectInTeam to it. Any member may use any project of the team, as for
+// artifacts, blueprints and memories (#1540).
 func (s *PromptService) validateProjectInTeam(ctx context.Context, userID, teamID, projectID string) error {
 	if projectID == "" {
 		return fmt.Errorf("project_id is required")
 	}
 
-	project, err := s.projectRepo.GetByID(ctx, userID, projectID)
-	if err != nil {
-		s.logger.With(
-			"user_id", userID,
-			"project_id", projectID,
-			"error", fmt.Sprintf("%+v", err),
-		).
-			Error("Failed to get project for validation")
-		return fmt.Errorf("project not found or does not belong to user")
-	}
-
-	if !sameUUID(project.TeamID, teamID) {
-		s.logger.With(
-			"user_id", userID,
-			"team_id", teamID,
-			"project_id", projectID,
-			"project_team_id", project.TeamID,
-		).
-			Warn("User attempted to use project in a different team")
-		return fmt.Errorf("project does not belong to the specified team")
-	}
-
-	return nil
+	return checkProjectInTeam(ctx, s.projectRepo, s.logger, userID, teamID, projectID)
 }
 
 // writePrompt runs the repository's Create or Update, logging failure under

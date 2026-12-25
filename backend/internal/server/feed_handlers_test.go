@@ -695,40 +695,36 @@ func TestHandleCreateFeedItem_InvalidProjectID(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rr.Code)
 }
 
-func TestHandleCreateFeedItem_CrossTeamProject_Returns403(t *testing.T) {
-	mockItemSvc := servicesmocks.NewMockFeedItemServiceInterface(t)
-	mockItemSvc.On("CreateFeedItem", mock.Anything, feedTestUserID, feedTestTeamID, feedTestFeedID, mock.Anything).
-		Return((*models.FeedItem)(nil), errors.New("project does not belong to the specified team"))
+// The feed and the project each have one answer, whether they belong to another
+// team or do not exist (#1881).
+func TestHandleCreateFeedItem_TargetOutsideTheTeam(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantDetail string
+	}{
+		{"project", services.ErrProjectNotInTeam, http.StatusBadRequest, "Invalid or inaccessible project"},
+		{"feed", repositories.ErrFeedNotFound, http.StatusNotFound, "Feed or item not found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockItemSvc := servicesmocks.NewMockFeedItemServiceInterface(t)
+			mockItemSvc.On("CreateFeedItem", mock.Anything, feedTestUserID, feedTestTeamID, feedTestFeedID, mock.Anything).
+				Return((*models.FeedItem)(nil), tt.err)
 
-	fc := &MockFeedContainer{FeedItemServiceMock: mockItemSvc}
-	srv := newFeedTestServer(t, fc)
+			srv := newFeedTestServer(t, &MockFeedContainer{FeedItemServiceMock: mockItemSvc})
 
-	body := `{"title":"T","content":"C","ai_assistant_name":"ai","project_id":"` + feedTestProjectID + `"}`
-	path := feedItemsPath
-	req := authenticatedFeedRequest("POST", path, body, feedTestUserID)
-	req = addFeedURLParams(req, map[string]string{"team_id": feedTestTeamID, "feed_id": feedTestFeedID})
-	rr := httptest.NewRecorder()
+			body := `{"title":"T","content":"C","ai_assistant_name":"ai","project_id":"` + feedTestProjectID + `"}`
+			req := authenticatedFeedRequest("POST", feedItemsPath, body, feedTestUserID)
+			req = addFeedURLParams(req, map[string]string{"team_id": feedTestTeamID, "feed_id": feedTestFeedID})
+			rr := httptest.NewRecorder()
 
-	srv.handleCreateFeedItem(rr, req)
-	assert.Equal(t, http.StatusForbidden, rr.Code)
-}
-
-func TestHandleCreateFeedItem_ProjectNotFound_Returns400(t *testing.T) {
-	mockItemSvc := servicesmocks.NewMockFeedItemServiceInterface(t)
-	mockItemSvc.On("CreateFeedItem", mock.Anything, feedTestUserID, feedTestTeamID, feedTestFeedID, mock.Anything).
-		Return((*models.FeedItem)(nil), errors.New("project not found"))
-
-	fc := &MockFeedContainer{FeedItemServiceMock: mockItemSvc}
-	srv := newFeedTestServer(t, fc)
-
-	body := `{"title":"T","content":"C","ai_assistant_name":"ai","project_id":"` + feedTestProjectID + `"}`
-	path := feedItemsPath
-	req := authenticatedFeedRequest("POST", path, body, feedTestUserID)
-	req = addFeedURLParams(req, map[string]string{"team_id": feedTestTeamID, "feed_id": feedTestFeedID})
-	rr := httptest.NewRecorder()
-
-	srv.handleCreateFeedItem(rr, req)
-	assert.Equal(t, http.StatusBadRequest, rr.Code)
+			srv.handleCreateFeedItem(rr, req)
+			assert.Equal(t, tt.wantStatus, rr.Code)
+			assert.Contains(t, rr.Body.String(), tt.wantDetail)
+		})
+	}
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

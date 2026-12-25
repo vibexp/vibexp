@@ -29,7 +29,7 @@ api-v1-team_id-memories:
             schema:
               $ref: '../openapi.yaml#/components/schemas/Memory'
       '400':
-        description: Invalid request data or validation error
+        description: Invalid request data or validation error, including a `project_id` that is not a project of this team
         content:
           application/problem+json:
             schema:
@@ -226,7 +226,7 @@ api-v1-team_id-memories-id:
             schema:
               $ref: '../openapi.yaml#/components/schemas/Memory'
       '400':
-        description: Invalid request data or validation error
+        description: Invalid request data or validation error, including a `project_id` that is not a project of this team
         content:
           application/problem+json:
             schema:

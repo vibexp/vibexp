@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +18,6 @@ import (
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
-	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/services/activities"
 	svcmocks "github.com/vibexp/vibexp/internal/services/mocks"
@@ -91,13 +89,12 @@ func (m *mockActivityService) RunRetentionJob(_ context.Context) error {
 type MockMemoryContainer struct {
 	BaseMockContainer // Embed base container for default nil implementations
 	mock.Mock
-	memoryService     *svcmocks.MockMemoryServiceInterface
-	embeddingService  *svcmocks.MockEmbeddingServiceInterface
-	activityService   *mockActivityService
-	authService       *svcmocks.MockAuthServiceInterface
-	teamService       *svcmocks.MockTeamServiceInterface
-	projectRepository *repomocks.MockProjectRepository
-	freshnessService  services.FreshnessServiceInterface
+	memoryService    *svcmocks.MockMemoryServiceInterface
+	embeddingService *svcmocks.MockEmbeddingServiceInterface
+	activityService  *mockActivityService
+	authService      *svcmocks.MockAuthServiceInterface
+	teamService      *svcmocks.MockTeamServiceInterface
+	freshnessService services.FreshnessServiceInterface
 }
 
 // FreshnessService returns the freshness mock when a test installs one (#735).
@@ -129,18 +126,13 @@ func (m *MockMemoryContainer) TeamService() services.TeamServiceInterface {
 	return m.teamService
 }
 
-func (m *MockMemoryContainer) ProjectRepository() repositories.ProjectRepository {
-	return m.projectRepository
-}
-
 func newMockMemoryContainer(t *testing.T) *MockMemoryContainer {
 	return &MockMemoryContainer{
-		memoryService:     svcmocks.NewMockMemoryServiceInterface(t),
-		embeddingService:  svcmocks.NewMockEmbeddingServiceInterface(t),
-		activityService:   &mockActivityService{},
-		authService:       svcmocks.NewMockAuthServiceInterface(t),
-		teamService:       svcmocks.NewMockTeamServiceInterface(t),
-		projectRepository: repomocks.NewMockProjectRepository(t),
+		memoryService:    svcmocks.NewMockMemoryServiceInterface(t),
+		embeddingService: svcmocks.NewMockEmbeddingServiceInterface(t),
+		activityService:  &mockActivityService{},
+		authService:      svcmocks.NewMockAuthServiceInterface(t),
+		teamService:      svcmocks.NewMockTeamServiceInterface(t),
 	}
 }
 
@@ -226,14 +218,6 @@ func TestHandleCreateMemory_Success(t *testing.T) {
 		UpdatedAt: now,
 		Version:   1,
 	}
-
-	// Mock project repository: project belongs to team-123
-	mockContainer.projectRepository.On("GetByID", mock.Anything, "test-user-123", testHandlerProjectID).
-		Return(&models.Project{
-			ID:     testHandlerProjectID,
-			UserID: "test-user-123",
-			TeamID: memoriesTestTeamID,
-		}, nil)
 
 	// Mock service expectations (team validation is done by middleware, not tested here)
 	mockContainer.memoryService.On(
@@ -686,58 +670,32 @@ func TestHandleListMemories_SortOrderDesc(t *testing.T) {
 	mockContainer.memoryService.AssertExpectations(t)
 }
 
-// TestHandleCreateMemory_CrossTeamProjectOwnership tests that creating a memory
-// with a project_id belonging to a different team is rejected.
-func TestHandleCreateMemory_CrossTeamProjectOwnership(t *testing.T) {
+// TestHandleMemory_ProjectNotInTeam: another team's project and an unknown one
+// are the same service error, and it is a 400 on create and update (#1881).
+func TestHandleMemory_ProjectNotInTeam(t *testing.T) {
 	mockContainer := newMockMemoryContainer(t)
-
-	// Project exists but belongs to a different team
-	mockContainer.projectRepository.On("GetByID", mock.Anything, "test-user-123", testHandlerProjectID).
-		Return(&models.Project{
-			ID:     testHandlerProjectID,
-			UserID: "test-user-123",
-			TeamID: "other-team-999", // different team!
-		}, nil)
-
+	mockContainer.memoryService.On("CreateMemory", mock.Anything, "test-user-123", memoriesTestTeamID, mock.Anything).
+		Return(nil, services.ErrProjectNotInTeam)
+	mockContainer.memoryService.On(
+		"UpdateMemory", mock.Anything, "test-user-123", memoriesTestTeamID, memoriesTestMemoryID, mock.Anything,
+	).Return(nil, services.ErrProjectNotInTeam)
 	srv := createMemoryTestServer(mockContainer)
-	reqBody := map[string]interface{}{
-		"project_id": testHandlerProjectID,
-		"text":       "Test memory text",
+
+	path := "/api/v1/" + memoriesTestTeamID + "/memories"
+	body := map[string]interface{}{"project_id": testHandlerProjectID, "text": "Test memory text"}
+	params := map[string]string{"team_id": memoriesTestTeamID, "id": memoriesTestMemoryID}
+
+	for name, call := range map[string]func(http.ResponseWriter, *http.Request){
+		"create": srv.handleCreateMemory, "update": srv.handleUpdateMemory,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			call(w, addRouteParams(makeMemoryAuthenticatedRequest("POST", path, body, "test-user-123"), params))
+
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			assert.Contains(t, w.Body.String(), "Invalid or inaccessible project")
+		})
 	}
-	req := makeMemoryAuthenticatedRequest("POST", "/api/v1/"+memoriesTestTeamID+"/memories", reqBody, "test-user-123")
-	req = addRouteParams(req, map[string]string{"team_id": memoriesTestTeamID})
-	w := httptest.NewRecorder()
-
-	srv.handleCreateMemory(w, req)
-
-	assert.Equal(t, http.StatusForbidden, w.Code)
-	var response map[string]interface{}
-	err := json.NewDecoder(w.Body).Decode(&response)
-	assert.NoError(t, err)
-	assert.Contains(t, fmt.Sprintf("%v", response["detail"]), "does not belong to this team")
-}
-
-// TestHandleCreateMemory_NonExistentProject tests that creating a memory
-// with a non-existent project_id returns 404.
-func TestHandleCreateMemory_NonExistentProject(t *testing.T) {
-	mockContainer := newMockMemoryContainer(t)
-
-	// Project does not exist
-	mockContainer.projectRepository.On("GetByID", mock.Anything, "test-user-123", testHandlerProjectID).
-		Return(nil, fmt.Errorf("project not found for repository: id=%s", testHandlerProjectID))
-
-	srv := createMemoryTestServer(mockContainer)
-	reqBody := map[string]interface{}{
-		"project_id": testHandlerProjectID,
-		"text":       "Test memory text",
-	}
-	req := makeMemoryAuthenticatedRequest("POST", "/api/v1/"+memoriesTestTeamID+"/memories", reqBody, "test-user-123")
-	req = addRouteParams(req, map[string]string{"team_id": memoriesTestTeamID})
-	w := httptest.NewRecorder()
-
-	srv.handleCreateMemory(w, req)
-
-	assert.Equal(t, http.StatusNotFound, w.Code)
 }
 
 // TestHandleUpdateMemory_OnlyProjectID tests that updating a memory with only
@@ -745,14 +703,6 @@ func TestHandleCreateMemory_NonExistentProject(t *testing.T) {
 func TestHandleUpdateMemory_OnlyProjectID(t *testing.T) {
 	const otherProjectID = "660e8400-e29b-41d4-a716-446655440099"
 	mockContainer := newMockMemoryContainer(t)
-
-	// Mock project ownership validation succeeds
-	mockContainer.projectRepository.On("GetByID", mock.Anything, "test-user-123", otherProjectID).
-		Return(&models.Project{
-			ID:     otherProjectID,
-			UserID: "test-user-123",
-			TeamID: memoriesTestTeamID,
-		}, nil)
 
 	now := time.Now()
 	updatedMemory := &models.Memory{
@@ -791,7 +741,6 @@ func TestHandleUpdateMemory_OnlyProjectID(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, w.Code)
 	mockContainer.memoryService.AssertExpectations(t)
-	mockContainer.projectRepository.AssertExpectations(t)
 }
 
 // TestHandleUpdateMemory_ValidationError covers validateUpdateMemoryRequest,

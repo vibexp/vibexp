@@ -126,6 +126,7 @@ func (s *BlueprintService) regenerateRaw(bp *models.Blueprint) (string, string) 
 
 type BlueprintService struct {
 	repo              repositories.BlueprintRepository
+	projectRepo       repositories.ProjectRepository
 	teamService       TeamServiceInterface
 	authz             AuthorizationServiceInterface
 	eventManager      events.EventPublisher
@@ -144,6 +145,7 @@ var _ BlueprintServiceInterface = (*BlueprintService)(nil)
 // BlueprintServiceDeps groups the dependencies injected into BlueprintService.
 type BlueprintServiceDeps struct {
 	Repo              repositories.BlueprintRepository
+	ProjectRepo       repositories.ProjectRepository
 	TeamService       TeamServiceInterface
 	Authz             AuthorizationServiceInterface
 	EventManager      events.EventPublisher
@@ -161,6 +163,7 @@ type BlueprintServiceDeps struct {
 func NewBlueprintService(deps BlueprintServiceDeps) *BlueprintService {
 	return &BlueprintService{
 		repo:              deps.Repo,
+		projectRepo:       deps.ProjectRepo,
 		teamService:       deps.TeamService,
 		authz:             deps.Authz,
 		eventManager:      deps.EventManager,
@@ -261,6 +264,12 @@ func (s *BlueprintService) CreateBlueprint(
 	// statuses (#1266).
 	if statusErr := s.validateStatus(bgCtx, finalTeamID, &req.Status); statusErr != nil {
 		return nil, statusErr
+	}
+
+	if projErr := checkProjectInTeam(
+		bgCtx, s.projectRepo, s.logger, userID, finalTeamID, req.ProjectID,
+	); projErr != nil {
+		return nil, projErr
 	}
 
 	blueprint := buildBlueprintFromRequest(userID, finalTeamID, req)
@@ -590,6 +599,12 @@ func (s *BlueprintService) applyAndPersistBlueprintUpdate(
 	// Status is checked here so the MCP tools get the REST answer (#912),
 	// against the catalog of the blueprint's own team (#1266).
 	if err := s.validateStatus(bgCtx, blueprint.TeamID, req.Status); err != nil {
+		return nil, err
+	}
+
+	if err := checkProjectMove(
+		bgCtx, s.projectRepo, s.logger, userID, blueprint.TeamID, blueprint.ProjectID, req.ProjectID,
+	); err != nil {
 		return nil, err
 	}
 
