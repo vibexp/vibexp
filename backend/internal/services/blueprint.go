@@ -852,12 +852,13 @@ func (s *BlueprintService) deleteBlueprintFreshness(ctx context.Context, teamID,
 	}
 }
 
-func (s *BlueprintService) GetBlueprintStats(userID string) (*models.BlueprintStatsResponse, error) {
-	stats, err := s.repo.GetStats(context.Background(), userID)
+func (s *BlueprintService) GetBlueprintStats(userID, teamID string) (*models.BlueprintStatsResponse, error) {
+	stats, err := s.repo.GetStats(context.Background(), userID, teamID)
 	if err != nil {
 		s.logger.With(
 			"service", "blueprint",
 			"user_id", userID,
+			"team_id", teamID,
 			"error", fmt.Sprintf("%+v", err),
 		).
 			Error("Failed to get blueprint stats")

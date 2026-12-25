@@ -2140,8 +2140,9 @@ type BlueprintRepository interface {
 	// user edit), re-import intentionally rewrites it (#341).
 	UpdateOnReimport(ctx context.Context, blueprint *models.Blueprint) error
 	Delete(ctx context.Context, userID, teamID, blueprintID string) error
-	// GetStats returns a zero-valued response — not an error — when the user has no data.
-	GetStats(ctx context.Context, userID string) (*models.BlueprintStatsResponse, error)
+	// GetStats covers the user's blueprints in one team. It returns a zero-valued
+	// response — not an error — when there are none.
+	GetStats(ctx context.Context, userID, teamID string) (*models.BlueprintStatsResponse, error)
 	// GetNamesByIDsCrossTeam returns a map of blueprintID → title for the given IDs visible to userID,
 	// searching across all the user's teams. Unknown or inaccessible IDs are omitted.
 	GetNamesByIDsCrossTeam(ctx context.Context, userID string, ids []string) (map[string]string, error)

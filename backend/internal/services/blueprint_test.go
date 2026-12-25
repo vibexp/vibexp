@@ -92,9 +92,9 @@ func (m *MockBlueprintRepository) Delete(ctx context.Context, userID, teamID, bl
 }
 
 func (m *MockBlueprintRepository) GetStats(
-	ctx context.Context, userID string,
+	ctx context.Context, userID, teamID string,
 ) (*models.BlueprintStatsResponse, error) {
-	args := m.Called(ctx, userID)
+	args := m.Called(ctx, userID, teamID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -1034,7 +1034,7 @@ func TestBlueprintService_GetBlueprintStats(t *testing.T) {
 						"expired": 2,
 					},
 				}
-				repo.On("GetStats", mock.Anything, "user-123").Return(stats, nil)
+				repo.On("GetStats", mock.Anything, "user-123", "team-123").Return(stats, nil)
 			},
 			expected: func(t *testing.T, stats *models.BlueprintStatsResponse, err error) {
 				assert.NoError(t, err)
@@ -1057,7 +1057,7 @@ func TestBlueprintService_GetBlueprintStats(t *testing.T) {
 					TotalByType:     map[string]int{},
 					TotalByStatus:   map[string]int{},
 				}
-				repo.On("GetStats", mock.Anything, "user-123").Return(stats, nil)
+				repo.On("GetStats", mock.Anything, "user-123", "team-123").Return(stats, nil)
 			},
 			expected: func(t *testing.T, stats *models.BlueprintStatsResponse, err error) {
 				assert.NoError(t, err)
@@ -1071,7 +1071,7 @@ func TestBlueprintService_GetBlueprintStats(t *testing.T) {
 			name:   "Repository error",
 			userID: "user-123",
 			setup: func(repo *MockBlueprintRepository) {
-				repo.On("GetStats", mock.Anything, "user-123").Return(nil, assert.AnError)
+				repo.On("GetStats", mock.Anything, "user-123", "team-123").Return(nil, assert.AnError)
 			},
 			expected: func(t *testing.T, stats *models.BlueprintStatsResponse, err error) {
 				assert.Error(t, err)
@@ -1094,7 +1094,7 @@ func TestBlueprintService_GetBlueprintStats(t *testing.T) {
 				ContentVersionSvc: nil,
 				CommentRepo:       nil,
 			})
-			stats, err := service.GetBlueprintStats(tt.userID)
+			stats, err := service.GetBlueprintStats(tt.userID, "team-123")
 
 			tt.expected(t, stats, err)
 			repo.AssertExpectations(t)

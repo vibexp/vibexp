@@ -554,7 +554,7 @@ type BlueprintServiceInterface interface {
 	// user_id) before the delete.own/delete.any authorization check, so an Admin/Owner can
 	// delete another member's blueprint (#258).
 	DeleteBlueprintByProjectIDAndSlug(ctx context.Context, userID, teamID, projectID, slug string) error
-	GetBlueprintStats(userID string) (*models.BlueprintStatsResponse, error)
+	GetBlueprintStats(userID, teamID string) (*models.BlueprintStatsResponse, error)
 	// ListBlueprintVersionsInTeam returns the content-version history (newest-first) for a
 	// team-scoped blueprint identified by project and slug. The blueprint is loaded through the
 	// team-membership lookup before its versions are read, so any member can view them (#258).
