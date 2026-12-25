@@ -7,6 +7,7 @@ import (
 	"log/slog"
 
 	"github.com/vibexp/vibexp/internal/authz"
+	"github.com/vibexp/vibexp/internal/logging"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services/audit"
@@ -97,6 +98,12 @@ type TeamAISummarySettingsService struct {
 // TeamAISummarySettingsServiceOption customizes a TeamAISummarySettingsService.
 type TeamAISummarySettingsServiceOption func(*TeamAISummarySettingsService)
 
+// WithTeamAISummarySettingsLogger sets the logger the fail-open reads warn
+// through; without it the service uses the default logger.
+func WithTeamAISummarySettingsLogger(logger *slog.Logger) TeamAISummarySettingsServiceOption {
+	return func(s *TeamAISummarySettingsService) { s.logger = logger }
+}
+
 // WithTeamAISummarySettingsAuditRecorder records changes in the instance audit
 // log (#1520).
 func WithTeamAISummarySettingsAuditRecorder(recorder audit.Recorder) TeamAISummarySettingsServiceOption {
@@ -117,7 +124,6 @@ func NewTeamAISummarySettingsService(
 	providers *ModelProviderResolver,
 	authzService AuthorizationServiceInterface,
 	instance InstanceAISummarySettingsReader,
-	logger *slog.Logger,
 	opts ...TeamAISummarySettingsServiceOption,
 ) *TeamAISummarySettingsService {
 	s := &TeamAISummarySettingsService{
@@ -126,10 +132,12 @@ func NewTeamAISummarySettingsService(
 		tiers:     aiSummarySettingTiers(repo, organizations, overrides),
 		authz:     authzService,
 		instance:  instance,
-		logger:    logger,
 	}
 	for _, opt := range opts {
 		opt(s)
+	}
+	if s.logger == nil {
+		s.logger = logging.New(logging.Config{})
 	}
 	return s
 }

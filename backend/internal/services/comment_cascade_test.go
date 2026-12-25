@@ -135,6 +135,7 @@ func TestTeamService_RemoveTeamMember_CascadesComments(t *testing.T) {
 	teamMemberRepo.EXPECT().Delete(mock.Anything, commentTeamID, commentOther).Return(nil).Once()
 	commentRepo.EXPECT().DeleteByUser(mock.Anything, commentTeamID, commentOther).Return(int64(3), nil).Once()
 
-	svc := NewTeamService(nil, teamRepo, teamMemberRepo, nil, authzForRole(t, models.TeamMemberRoleOwner), logger, commentRepo)
+	svc := NewTeamService(nil, teamRepo, teamMemberRepo, nil, authzForRole(t, models.TeamMemberRoleOwner), logger,
+		WithTeamCommentRepository(commentRepo))
 	require.NoError(t, svc.RemoveTeamMember(context.Background(), commentCaller, commentTeamID, commentOther))
 }

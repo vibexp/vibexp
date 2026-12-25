@@ -53,7 +53,7 @@ func newAddMembersFixture(t *testing.T, role models.TeamMemberRole, personal boo
 		Return(&models.Team{ID: testAuthzTeamID, Name: "Acme", IsPersonal: personal}, nil).Maybe()
 	logger, _ := logtest.New()
 	f.service = NewTeamService(nil, teams, f.members, f.users,
-		NewAuthorizationService(NewTeamAccessResolver(f.members), logger), logger, nil,
+		NewAuthorizationService(NewTeamAccessResolver(f.members), logger), logger,
 		WithTeamAuditRecorder(f.events), WithTeamNotifications(f.sent, "https://vibexp.example.com/"))
 	return f
 }

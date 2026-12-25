@@ -151,7 +151,20 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 		Logger:       logger,
 	}
 	notificationService := providers.ProvideNotificationService(notificationServiceDeps)
-	teamServiceInterface := providers.ProvideTeamService(organizationRepository, teamRepository, teamMemberRepository, userRepository, authorizationServiceInterface, organizationAuthorizationServiceInterface, logger, commentRepository, recorder, notificationService, cfg)
+	teamServiceProviderDeps := providers.TeamServiceProviderDeps{
+		Orgs:          organizationRepository,
+		Teams:         teamRepository,
+		Members:       teamMemberRepository,
+		Users:         userRepository,
+		Authz:         authorizationServiceInterface,
+		OrgAuthorizer: organizationAuthorizationServiceInterface,
+		Logger:        logger,
+		Comments:      commentRepository,
+		Recorder:      recorder,
+		Notifications: notificationService,
+		Cfg:           cfg,
+	}
+	teamServiceInterface := providers.ProvideTeamService(teamServiceProviderDeps)
 	contentVersionRepository := providers.ProvideContentVersionRepository(db)
 	contentVersionServiceInterface := providers.ProvideContentVersionService(contentVersionRepository, userRepository, cfg, logger)
 	relationRepository := providers.ProvideRelationRepository(db)
@@ -298,7 +311,17 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	organizationAISummarySettingsRepository := providers.ProvideOrganizationAISummarySettingsRepository(db)
 	instanceAISummarySettingsRepository := providers.ProvideInstanceAISummarySettingsRepository(db)
 	instanceAISummarySettingsService := providers.ProvideInstanceAISummarySettingsService(instanceAISummarySettingsRepository, logger)
-	teamAISummarySettingsService := providers.ProvideTeamAISummarySettingsService(teamAISummarySettingsRepository, organizationAISummarySettingsRepository, teamOverridePolicyServiceInterface, modelProviderResolver, authorizationServiceInterface, instanceAISummarySettingsService, logger, recorder)
+	teamAISummarySettingsProviderDeps := providers.TeamAISummarySettingsProviderDeps{
+		Repo:           teamAISummarySettingsRepository,
+		Organizations:  organizationAISummarySettingsRepository,
+		Overrides:      teamOverridePolicyServiceInterface,
+		ModelProviders: modelProviderResolver,
+		Authz:          authorizationServiceInterface,
+		Instance:       instanceAISummarySettingsService,
+		Logger:         logger,
+		Recorder:       recorder,
+	}
+	teamAISummarySettingsService := providers.ProvideTeamAISummarySettingsService(teamAISummarySettingsProviderDeps)
 	searchSummaryServiceInterface := providers.ProvideSearchSummaryService(searchService, llmService, teamAISummarySettingsService, instanceAISummarySettingsService, logger)
 	teamEmailProviderServiceDeps := services.TeamEmailProviderServiceDeps{
 		Repo:          teamEmailProviderRepository,
@@ -335,7 +358,17 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	environmentService := providers.ProvideEnvironmentService(cfg)
 	usageAndGrowthGetter := providers.ProvideBackofficeService(backofficeRepository)
 	adminRepository := providers.ProvideAdminRepository(db)
-	adminServiceInterface := providers.ProvideAdminService(adminRepository, userRepository, eventManager, freshnessServiceInterface, accessAllowlistResolver, teamRepository, teamMemberRepository, objectStore)
+	adminServiceProviderDeps := providers.AdminServiceProviderDeps{
+		Admin:     adminRepository,
+		Users:     userRepository,
+		Events:    eventManager,
+		Freshness: freshnessServiceInterface,
+		Allowlist: accessAllowlistResolver,
+		Teams:     teamRepository,
+		Members:   teamMemberRepository,
+		Store:     objectStore,
+	}
+	adminServiceInterface := providers.ProvideAdminService(adminServiceProviderDeps)
 	embeddingBackfillRepository := providers.ProvideEmbeddingBackfillRepository(db)
 	embeddingSwitchRepository := providers.ProvideEmbeddingSwitchRepository(db)
 	embeddingCoverageGetter := providers.ProvideEmbeddingStatusService(embeddingProviderRepository, embeddingBackfillRepository, embeddingSwitchRepository, logger)
@@ -752,8 +785,8 @@ var ProviderSet = wire.NewSet(providers.ProvideMetrics, providers.ProvideEmailSe
 	new(*services.InstanceSearchSettingsService)), providers.ProvideSearchSettingsResolver, providers.ProvideTeamEmailProviderService, providers.ProvideEmailSenderResolver, providers.ProvideInstanceEmailProviderService, providers.ProvideOrganizationRoleService, providers.ProvideInstanceAdminResolver, providers.ProvideAccessAllowlistResolver, providers.ProvideAuthPolicyResolver, providers.ProvideAuthSettingsInvalidator, providers.ProvidePasswordAuthService, wire.Struct(new(providers.AccountServiceDeps), "*"), providers.ProvideAccountService, wire.Struct(new(providers.AccountTokenServiceDeps), "*"), providers.ProvideAccountTokenService, providers.ProvideSessionStore, providers.ProvideAccountEmailRunners, providers.ProvideAccountEmailSender, providers.ProvideAccountNotifier, wire.Struct(new(providers.AccountLinkMailerDeps), "*"), providers.ProvideAccountLinkMailer, wire.Struct(new(providers.AdminAccountServiceDeps), "*"), providers.ProvideAdminAccountService, providers.ProvideAuthWayIn, wire.Struct(new(providers.RootAdminPasswordServiceDeps), "*"), providers.ProvideRootAdminPasswordService, wire.Struct(new(providers.InvitationRegistrationDeps), "*"), providers.ProvideInvitationRegistrationService, providers.ProvideSetupModeService, providers.ProvideIdentityProviderResolver, providers.ProvideInstanceAuthSettingsService, providers.ProvideTeamSearchSettingsService, providers.ProvideFreshnessResolver, providers.ProvideOrganizationFreshnessService, providers.ProvideOrganizationSearchSettingsService, providers.ProvideOrganizationAISummarySettingsService, providers.ProvideInstanceAISummarySettingsService, wire.Bind(new(services.InstanceAISummarySettingsResolver),
 	new(*services.InstanceAISummarySettingsService)), wire.Bind(new(services.InstanceAISummarySettingsReader),
 	new(*services.InstanceAISummarySettingsService)), wire.Bind(new(services.InstanceAISummarySettingsServiceInterface),
-	new(*services.InstanceAISummarySettingsService)), providers.ProvideTeamAISummarySettingsService, wire.Bind(new(services.TeamAISummarySettingsServiceInterface),
+	new(*services.InstanceAISummarySettingsService)), providers.ProvideTeamAISummarySettingsService, wire.Struct(new(providers.TeamAISummarySettingsProviderDeps), "*"), wire.Bind(new(services.TeamAISummarySettingsServiceInterface),
 	new(*services.TeamAISummarySettingsService)), wire.Bind(new(services.AISummarySettingsResolver),
 	new(*services.TeamAISummarySettingsService)), wire.Bind(new(services.AISummaryAvailabilityResolver),
-	new(*services.TeamAISummarySettingsService)), providers.ProvideTeamSettingsAuditService, providers.ProvideFreshnessService, providers.ProvideFreshnessEvaluator, providers.ProvideFreshnessClearer, wire.Bind(new(services.FreshnessClearer), new(*freshness.Clearer)), providers.ProvideMetadataCatalogService, providers.ProvideKnowledgePulseService, providers.ProvideSearchService, wire.Bind(new(services.Searcher), new(*services.SearchService)), wire.Bind(new(services.SourceDocumentSearcher), new(*services.SearchService)), providers.ProvideSearchSummaryService, providers.ProvideEnvironmentService, providers.ProvideEmbeddingProcessor, providers.ProvideEmbeddingSwitchDeps, providers.ProvideBackofficeService, providers.ProvideAdminService, providers.ProvideEmbeddingBackfillService, providers.ProvideEmbeddingStatusService, providers.ProvideUserPreferencesService, providers.ProvideTeamAccessResolver, providers.ProvideOrganizationService, providers.ProvideAuthorizationService, providers.ProvideOrganizationAuthorizationService, wire.Struct(new(services.OrganizationMemberAccountDeps), "*"), providers.ProvideOrganizationMemberService, providers.ProvideOrganizationMemberAccountService, wire.Struct(new(services.OrganizationTeamViewDeps), "*"), providers.ProvideOrganizationTeamViewService, providers.ProvideOrganizationInvitationService, providers.ProvideTeamOverridePolicyService, wire.Bind(new(services.TeamOverrideChecker), new(services.TeamOverridePolicyServiceInterface)), providers.ProvideOrganizationStatusService, providers.ProvideOrganizationTypeService, providers.ProvideOrganizationEmbeddingProviderService, providers.ProvideTeamService, providers.ProvideProjectService, providers.ProvideProjectMigrationService, providers.ProvideGitHubAppClientResolver, providers.ProvideGitHubAppService, providers.ProvideFeedService, providers.ProvideFeedItemService, providers.ProvideFeedItemReplyService, providers.ProvideNotificationService, wire.Bind(new(notifications.NotificationServiceInterface), new(*notifications.NotificationService)), providers.ProvideDigestRunner, providers.ProvideSchedulerRegistry, providers.ProvideSchedulerReconcilers, providers.ProvideScheduler,
+	new(*services.TeamAISummarySettingsService)), providers.ProvideTeamSettingsAuditService, providers.ProvideFreshnessService, providers.ProvideFreshnessEvaluator, providers.ProvideFreshnessClearer, wire.Bind(new(services.FreshnessClearer), new(*freshness.Clearer)), providers.ProvideMetadataCatalogService, providers.ProvideKnowledgePulseService, providers.ProvideSearchService, wire.Bind(new(services.Searcher), new(*services.SearchService)), wire.Bind(new(services.SourceDocumentSearcher), new(*services.SearchService)), providers.ProvideSearchSummaryService, providers.ProvideEnvironmentService, providers.ProvideEmbeddingProcessor, providers.ProvideEmbeddingSwitchDeps, providers.ProvideBackofficeService, providers.ProvideAdminService, wire.Struct(new(providers.AdminServiceProviderDeps), "*"), providers.ProvideEmbeddingBackfillService, providers.ProvideEmbeddingStatusService, providers.ProvideUserPreferencesService, providers.ProvideTeamAccessResolver, providers.ProvideOrganizationService, providers.ProvideAuthorizationService, providers.ProvideOrganizationAuthorizationService, wire.Struct(new(services.OrganizationMemberAccountDeps), "*"), providers.ProvideOrganizationMemberService, providers.ProvideOrganizationMemberAccountService, wire.Struct(new(services.OrganizationTeamViewDeps), "*"), providers.ProvideOrganizationTeamViewService, providers.ProvideOrganizationInvitationService, providers.ProvideTeamOverridePolicyService, wire.Bind(new(services.TeamOverrideChecker), new(services.TeamOverridePolicyServiceInterface)), providers.ProvideOrganizationStatusService, providers.ProvideOrganizationTypeService, providers.ProvideOrganizationEmbeddingProviderService, providers.ProvideTeamService, wire.Struct(new(providers.TeamServiceProviderDeps), "*"), providers.ProvideProjectService, providers.ProvideProjectMigrationService, providers.ProvideGitHubAppClientResolver, providers.ProvideGitHubAppService, providers.ProvideFeedService, providers.ProvideFeedItemService, providers.ProvideFeedItemReplyService, providers.ProvideNotificationService, wire.Bind(new(notifications.NotificationServiceInterface), new(*notifications.NotificationService)), providers.ProvideDigestRunner, providers.ProvideSchedulerRegistry, providers.ProvideSchedulerReconcilers, providers.ProvideScheduler,
 )

@@ -34,7 +34,7 @@ func newOrgTeamsService(t *testing.T, role models.OrganizationRole) (*TeamServic
 	teams := mocks.NewMockTeamRepository(t)
 	teams.EXPECT().IsSlugTaken(mock.Anything, testOrganizationID, mock.Anything, "").Return(false, nil).Maybe()
 	logger, _ := logtest.New()
-	return NewTeamService(orgs, teams, nil, nil, nil, logger, nil,
+	return NewTeamService(orgs, teams, nil, nil, nil, logger,
 		WithOrganizationAuthorizer(NewOrganizationAuthorizationService(orgs, nil))), teams
 }
 
@@ -94,7 +94,7 @@ func TestCreateTeam_SeveralOrganizationsNeedAChoice(t *testing.T) {
 	orgs := mocks.NewMockOrganizationRepository(t)
 	orgs.EXPECT().ListForUser(mock.Anything, orgTeamsCaller).Return(make([]models.UserOrganization, 2), nil).Once()
 	logger, _ := logtest.New()
-	service := NewTeamService(orgs, nil, nil, nil, nil, logger, nil)
+	service := NewTeamService(orgs, nil, nil, nil, nil, logger)
 	_, err := service.CreateTeam(context.Background(), orgTeamsCaller, &models.CreateTeamRequest{Name: "Platform"})
 	require.ErrorIs(t, err, ErrOrganizationRequired)
 }

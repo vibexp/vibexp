@@ -63,7 +63,7 @@ func newManagedTeamFixture(t *testing.T) *managedTeamFixture {
 	authorizer := services.NewAuthorizationService(f.resolver, logger)
 	users := NewUserRepository(integrationDB)
 	f.audit = &managerAudit{}
-	f.service = services.NewTeamService(f.orgs, f.teams, f.members, users, authorizer, logger, nil,
+	f.service = services.NewTeamService(f.orgs, f.teams, f.members, users, authorizer, logger,
 		services.WithTeamAuditRecorder(f.audit))
 	f.orgInvitations = services.NewOrganizationInvitationService(services.OrganizationInvitationServiceDeps{
 		Invitations: NewOrganizationInvitationRepository(integrationDB), Organizations: f.orgs, Teams: f.teams, Users: users,
