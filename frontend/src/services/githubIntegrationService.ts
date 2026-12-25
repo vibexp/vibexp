@@ -17,6 +17,9 @@ export type BlueprintImportFailed =
 export type BlueprintImportSkipped =
   components['schemas']['BlueprintImportSkipped']
 
+export type BlueprintImportConflict =
+  components['schemas']['BlueprintImportConflict']
+
 export type BlueprintImportReport =
   components['schemas']['BlueprintImportReport']
 
@@ -128,18 +131,25 @@ class GitHubIntegrationService {
 
   /**
    * Import blueprints from a repository
-   * Project is automatically discovered by matching the repository URL
+   * Project is automatically discovered by matching the repository URL.
+   * `replaceBlueprintIds` are blueprints from another repository to overwrite.
    */
   async importBlueprints(
     teamId: string,
-    repositoryId: number
+    repositoryId: number,
+    replaceBlueprintIds: string[] = []
   ): Promise<BlueprintImportReport> {
     const report = await unwrap(
       generatedClient.POST(
         '/api/v1/{team_id}/integrations/github/import-blueprints',
         {
           params: { path: { team_id: teamId } },
-          body: { repository_id: repositoryId },
+          body: {
+            repository_id: repositoryId,
+            ...(replaceBlueprintIds.length > 0 && {
+              replace_blueprint_ids: replaceBlueprintIds,
+            }),
+          },
         }
       )
     )

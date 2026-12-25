@@ -234,5 +234,19 @@ describe('GitHubIntegrationService', () => {
       )
       expect(result).toEqual(report)
     })
+
+    it('sends the blueprints to replace', async () => {
+      mockGeneratedClient.POST.mockReturnValue(success({}))
+
+      await githubIntegrationService.importBlueprints(teamId, 123456, ['bp-1'])
+
+      expect(mockGeneratedClient.POST).toHaveBeenCalledWith(
+        '/api/v1/{team_id}/integrations/github/import-blueprints',
+        {
+          params: { path: { team_id: teamId } },
+          body: { repository_id: 123456, replace_blueprint_ids: ['bp-1'] },
+        }
+      )
+    })
   })
 })

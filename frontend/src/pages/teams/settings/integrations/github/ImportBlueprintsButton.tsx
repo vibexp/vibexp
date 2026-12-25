@@ -13,6 +13,25 @@ import { githubIntegrationService } from '@/services/githubIntegrationService'
 import { ImportBlueprintsModal } from './ImportBlueprintsModal'
 import { ImportReportModal } from './ImportReportModal'
 
+function countBlueprints(count: number): string {
+  return `${String(count)} blueprint${count === 1 ? '' : 's'}`
+}
+
+function importSummary(
+  report: BlueprintImportReport,
+  repositoryName: string
+): string {
+  const parts = [
+    report.total_successful > 0 &&
+      `imported ${countBlueprints(report.total_successful)}`,
+    report.total_updated > 0 &&
+      `updated ${countBlueprints(report.total_updated)}`,
+  ].filter(part => part !== false)
+  return parts.length > 0
+    ? `Successfully ${parts.join(' and ')} from ${repositoryName}`
+    : 'Scan completed. No blueprints were imported or updated.'
+}
+
 interface ImportBlueprintsButtonProps {
   repository: GitHubRepository
 }
@@ -29,14 +48,15 @@ export function ImportBlueprintsButton({
     useState<BlueprintImportReport | null>(null)
   const [hasImported, setHasImported] = useState(false)
 
-  const handleImport = async () => {
+  const handleImport = async (replaceBlueprintIds: string[] = []) => {
     if (!currentTeam) return
 
     try {
       setIsLoading(true)
       const report = await githubIntegrationService.importBlueprints(
         currentTeam.id,
-        repository.id
+        repository.id,
+        replaceBlueprintIds
       )
 
       setImportReport(report)
@@ -44,12 +64,8 @@ export function ImportBlueprintsButton({
 
       if (report.total_successful > 0) {
         setHasImported(true)
-        toast.success(
-          `Successfully imported ${String(report.total_successful)} blueprint${report.total_successful > 1 ? 's' : ''} from ${repository.name}`
-        )
-      } else {
-        toast.success('Scan completed. No blueprints were imported.')
       }
+      toast.success(importSummary(report, repository.name))
 
       setShowReportModal(true)
     } catch (error) {
@@ -91,6 +107,8 @@ export function ImportBlueprintsButton({
         onClose={() => {
           setShowReportModal(false)
         }}
+        onReplace={handleImport}
+        isReplacing={isLoading}
       />
     </>
   )

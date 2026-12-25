@@ -1,4 +1,3 @@
-import type { LucideIcon } from 'lucide-react'
 import { AlertCircle, CheckCircle, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -13,76 +12,26 @@ import {
 } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { cn } from '@/lib/utils'
 import type { BlueprintImportReport } from '@/services/githubIntegrationService'
+
+import { FileMessageList } from './FileMessageList'
+import { UnchangedBlueprints } from './UnchangedBlueprints'
 
 interface ImportReportModalProps {
   isOpen: boolean
   report: BlueprintImportReport | null
   repositoryName: string
   onClose: () => void
+  onReplace: (blueprintIds: string[]) => Promise<void>
+  isReplacing: boolean
 }
 
 type TabType = 'success' | 'unchanged' | 'failed' | 'skipped'
 
 function firstTab(report: BlueprintImportReport | null): TabType {
-  return report?.total_successful === 0 && report.total_conflicts > 0
-    ? 'unchanged'
-    : 'success'
-}
-
-interface FileMessageListProps {
-  items: { file_path: string; message: string }[]
-  emptyText: string
-  icon: LucideIcon
-  tone: 'warning' | 'destructive'
-}
-
-function FileMessageList({
-  items,
-  emptyText,
-  icon: Icon,
-  tone,
-}: Readonly<FileMessageListProps>) {
-  if (items.length === 0) {
-    return (
-      <p className="text-muted-foreground py-4 text-center text-sm">
-        {emptyText}
-      </p>
-    )
-  }
-  return (
-    <div className="space-y-2">
-      {items.map(item => (
-        <div
-          key={item.file_path}
-          className={cn(
-            'rounded-md border p-3',
-            tone === 'warning'
-              ? 'border-warning/20 bg-warning/5'
-              : 'border-destructive/20 bg-destructive/5'
-          )}
-        >
-          <div className="flex items-start gap-3">
-            <Icon
-              className={cn(
-                'mt-0.5 size-5 shrink-0',
-                tone === 'warning' ? 'text-warning' : 'text-destructive'
-              )}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium break-words">
-                {item.file_path}
-              </p>
-              <p className="text-muted-foreground mt-0.5 text-xs break-words">
-                {item.message}
-              </p>
-            </div>
-          </div>
-        </div>
-      ))}
-    </div>
-  )
+  if (!report) return 'success'
+  const written = report.total_successful + report.total_updated
+  return written === 0 && report.total_conflicts > 0 ? 'unchanged' : 'success'
 }
 
 export function ImportReportModal({
@@ -90,6 +39,8 @@ export function ImportReportModal({
   report,
   repositoryName,
   onClose,
+  onReplace,
+  isReplacing,
 }: Readonly<ImportReportModalProps>) {
   const [activeTab, setActiveTab] = useState<TabType>(firstTab(report))
 
@@ -101,11 +52,16 @@ export function ImportReportModal({
 
   if (!report) return null
 
+  const writtenItems = [
+    ...report.successful_items.map(item => ({ ...item, isUpdate: false })),
+    ...report.updated_items.map(item => ({ ...item, isUpdate: true })),
+  ]
+
   return (
     <Dialog
       open={isOpen}
       onOpenChange={open => {
-        if (!open) onClose()
+        if (!open && !isReplacing) onClose()
       }}
     >
       <DialogContent className="sm:max-w-2xl">
@@ -163,7 +119,7 @@ export function ImportReportModal({
         >
           <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="success">
-              Success ({report.total_successful})
+              Success ({report.total_successful + report.total_updated})
             </TabsTrigger>
             <TabsTrigger value="unchanged">
               Unchanged ({report.total_conflicts})
@@ -178,13 +134,13 @@ export function ImportReportModal({
 
           <TabsContent value="success">
             <ScrollArea className="h-72">
-              {report.successful_items.length === 0 ? (
+              {writtenItems.length === 0 ? (
                 <p className="text-muted-foreground py-4 text-center text-sm">
-                  No blueprints were successfully imported
+                  No blueprints were imported or updated
                 </p>
               ) : (
                 <div className="space-y-2">
-                  {report.successful_items.map(item => (
+                  {writtenItems.map(item => (
                     <div
                       key={item.blueprint_id}
                       className="rounded-md border border-success/20 bg-success/5 p-3"
@@ -197,6 +153,9 @@ export function ImportReportModal({
                             {item.file_path}
                           </p>
                           <div className="mt-2 flex items-center gap-2">
+                            {item.isUpdate && (
+                              <Badge variant="outline">Updated</Badge>
+                            )}
                             <Badge variant="secondary">{item.type}</Badge>
                             {item.subtype && (
                               <Badge variant="secondary">{item.subtype}</Badge>
@@ -212,17 +171,12 @@ export function ImportReportModal({
           </TabsContent>
 
           <TabsContent value="unchanged">
-            <ScrollArea className="h-72">
-              <FileMessageList
-                items={report.conflict_items.map(item => ({
-                  file_path: item.file_path,
-                  message: item.reason,
-                }))}
-                emptyText="No existing blueprints were in the way"
-                icon={AlertCircle}
-                tone="warning"
-              />
-            </ScrollArea>
+            <UnchangedBlueprints
+              conflicts={report.conflict_items}
+              repositoryName={repositoryName}
+              onReplace={onReplace}
+              isReplacing={isReplacing}
+            />
           </TabsContent>
 
           <TabsContent value="failed">
@@ -255,7 +209,9 @@ export function ImportReportModal({
         </Tabs>
 
         <DialogFooter>
-          <Button onClick={onClose}>Close</Button>
+          <Button onClick={onClose} disabled={isReplacing}>
+            Close
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

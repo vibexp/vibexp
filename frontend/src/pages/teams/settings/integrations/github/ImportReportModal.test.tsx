@@ -36,6 +36,8 @@ const imported = {
 const leftAlone = {
   file_path: 'CLAUDE.md',
   blueprint_id: 'bp-other',
+  cause: 'other_repository' as const,
+  source_repository: 'https://github.com/o/other',
   reason: 'A blueprint imported from https://github.com/o/other is in the way',
 }
 
@@ -46,6 +48,8 @@ function renderReport(report: Partial<BlueprintImportReport>) {
       report={{ ...emptyReport, ...report }}
       repositoryName="api"
       onClose={vi.fn()}
+      onReplace={vi.fn()}
+      isReplacing={false}
     />
   )
 }
@@ -75,6 +79,24 @@ describe('ImportReportModal', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Unchanged (1)' }))
     expect(screen.getByText(leftAlone.reason)).toBeInTheDocument()
+  })
+
+  it('counts and marks updated blueprints as success', () => {
+    renderReport({
+      total_successful: 1,
+      successful_items: [imported],
+      total_updated: 1,
+      updated_items: [{ ...imported, blueprint_id: 'bp-2', title: 'Rules' }],
+      total_conflicts: 1,
+      conflict_items: [leftAlone],
+    })
+
+    expect(screen.getByRole('tab', { name: 'Success (2)' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    expect(screen.getByText('Rules')).toBeInTheDocument()
+    expect(screen.getAllByText('Updated')).toHaveLength(1)
   })
 
   it('lists failed and skipped files with their messages', async () => {
