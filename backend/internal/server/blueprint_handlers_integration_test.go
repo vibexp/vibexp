@@ -1366,7 +1366,7 @@ func TestHandleGetBlueprintStats_Success(t *testing.T) {
 		},
 	}
 
-	mockBlueprintService.On("GetBlueprintStats", "user-123").
+	mockBlueprintService.On("GetBlueprintStats", "user-123", "550e8400-e29b-41d4-a716-446655440000").
 		Return(expectedStats, nil)
 
 	mockTeamService := servicesmocks.NewMockTeamServiceInterface(t)
@@ -1425,7 +1425,7 @@ func TestHandleGetBlueprintStats_Success(t *testing.T) {
 func TestHandleGetBlueprintStats_ServiceError(t *testing.T) {
 	mockBlueprintService := servicesmocks.NewMockBlueprintServiceInterface(t)
 
-	mockBlueprintService.On("GetBlueprintStats", "user-123").
+	mockBlueprintService.On("GetBlueprintStats", "user-123", "550e8400-e29b-41d4-a716-446655440000").
 		Return((*models.BlueprintStatsResponse)(nil), errors.New("database error"))
 
 	mockTeamService := servicesmocks.NewMockTeamServiceInterface(t)

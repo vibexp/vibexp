@@ -473,9 +473,9 @@ func (_c *MockBlueprintRepository_GetNamesByIDsCrossTeam_Call) RunAndReturn(run 
 	return _c
 }
 
-// GetStats provides a mock function with given fields: ctx, userID
-func (_m *MockBlueprintRepository) GetStats(ctx context.Context, userID string) (*models.BlueprintStatsResponse, error) {
-	ret := _m.Called(ctx, userID)
+// GetStats provides a mock function with given fields: ctx, userID, teamID
+func (_m *MockBlueprintRepository) GetStats(ctx context.Context, userID string, teamID string) (*models.BlueprintStatsResponse, error) {
+	ret := _m.Called(ctx, userID, teamID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetStats")
@@ -483,19 +483,19 @@ func (_m *MockBlueprintRepository) GetStats(ctx context.Context, userID string) 
 
 	var r0 *models.BlueprintStatsResponse
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.BlueprintStatsResponse, error)); ok {
-		return rf(ctx, userID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.BlueprintStatsResponse, error)); ok {
+		return rf(ctx, userID, teamID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) *models.BlueprintStatsResponse); ok {
-		r0 = rf(ctx, userID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.BlueprintStatsResponse); ok {
+		r0 = rf(ctx, userID, teamID)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.BlueprintStatsResponse)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, userID)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, userID, teamID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -511,13 +511,14 @@ type MockBlueprintRepository_GetStats_Call struct {
 // GetStats is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userID string
-func (_e *MockBlueprintRepository_Expecter) GetStats(ctx interface{}, userID interface{}) *MockBlueprintRepository_GetStats_Call {
-	return &MockBlueprintRepository_GetStats_Call{Call: _e.mock.On("GetStats", ctx, userID)}
+//   - teamID string
+func (_e *MockBlueprintRepository_Expecter) GetStats(ctx interface{}, userID interface{}, teamID interface{}) *MockBlueprintRepository_GetStats_Call {
+	return &MockBlueprintRepository_GetStats_Call{Call: _e.mock.On("GetStats", ctx, userID, teamID)}
 }
 
-func (_c *MockBlueprintRepository_GetStats_Call) Run(run func(ctx context.Context, userID string)) *MockBlueprintRepository_GetStats_Call {
+func (_c *MockBlueprintRepository_GetStats_Call) Run(run func(ctx context.Context, userID string, teamID string)) *MockBlueprintRepository_GetStats_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
 	})
 	return _c
 }
@@ -527,7 +528,7 @@ func (_c *MockBlueprintRepository_GetStats_Call) Return(_a0 *models.BlueprintSta
 	return _c
 }
 
-func (_c *MockBlueprintRepository_GetStats_Call) RunAndReturn(run func(context.Context, string) (*models.BlueprintStatsResponse, error)) *MockBlueprintRepository_GetStats_Call {
+func (_c *MockBlueprintRepository_GetStats_Call) RunAndReturn(run func(context.Context, string, string) (*models.BlueprintStatsResponse, error)) *MockBlueprintRepository_GetStats_Call {
 	_c.Call.Return(run)
 	return _c
 }

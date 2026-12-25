@@ -256,9 +256,9 @@ func (_c *MockBlueprintServiceInterface_GetBlueprintByProjectIDAndSlugInTeam_Cal
 	return _c
 }
 
-// GetBlueprintStats provides a mock function with given fields: userID
-func (_m *MockBlueprintServiceInterface) GetBlueprintStats(userID string) (*models.BlueprintStatsResponse, error) {
-	ret := _m.Called(userID)
+// GetBlueprintStats provides a mock function with given fields: userID, teamID
+func (_m *MockBlueprintServiceInterface) GetBlueprintStats(userID string, teamID string) (*models.BlueprintStatsResponse, error) {
+	ret := _m.Called(userID, teamID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetBlueprintStats")
@@ -266,19 +266,19 @@ func (_m *MockBlueprintServiceInterface) GetBlueprintStats(userID string) (*mode
 
 	var r0 *models.BlueprintStatsResponse
 	var r1 error
-	if rf, ok := ret.Get(0).(func(string) (*models.BlueprintStatsResponse, error)); ok {
-		return rf(userID)
+	if rf, ok := ret.Get(0).(func(string, string) (*models.BlueprintStatsResponse, error)); ok {
+		return rf(userID, teamID)
 	}
-	if rf, ok := ret.Get(0).(func(string) *models.BlueprintStatsResponse); ok {
-		r0 = rf(userID)
+	if rf, ok := ret.Get(0).(func(string, string) *models.BlueprintStatsResponse); ok {
+		r0 = rf(userID, teamID)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.BlueprintStatsResponse)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(string) error); ok {
-		r1 = rf(userID)
+	if rf, ok := ret.Get(1).(func(string, string) error); ok {
+		r1 = rf(userID, teamID)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -293,13 +293,14 @@ type MockBlueprintServiceInterface_GetBlueprintStats_Call struct {
 
 // GetBlueprintStats is a helper method to define mock.On call
 //   - userID string
-func (_e *MockBlueprintServiceInterface_Expecter) GetBlueprintStats(userID interface{}) *MockBlueprintServiceInterface_GetBlueprintStats_Call {
-	return &MockBlueprintServiceInterface_GetBlueprintStats_Call{Call: _e.mock.On("GetBlueprintStats", userID)}
+//   - teamID string
+func (_e *MockBlueprintServiceInterface_Expecter) GetBlueprintStats(userID interface{}, teamID interface{}) *MockBlueprintServiceInterface_GetBlueprintStats_Call {
+	return &MockBlueprintServiceInterface_GetBlueprintStats_Call{Call: _e.mock.On("GetBlueprintStats", userID, teamID)}
 }
 
-func (_c *MockBlueprintServiceInterface_GetBlueprintStats_Call) Run(run func(userID string)) *MockBlueprintServiceInterface_GetBlueprintStats_Call {
+func (_c *MockBlueprintServiceInterface_GetBlueprintStats_Call) Run(run func(userID string, teamID string)) *MockBlueprintServiceInterface_GetBlueprintStats_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(string))
+		run(args[0].(string), args[1].(string))
 	})
 	return _c
 }
@@ -309,7 +310,7 @@ func (_c *MockBlueprintServiceInterface_GetBlueprintStats_Call) Return(_a0 *mode
 	return _c
 }
 
-func (_c *MockBlueprintServiceInterface_GetBlueprintStats_Call) RunAndReturn(run func(string) (*models.BlueprintStatsResponse, error)) *MockBlueprintServiceInterface_GetBlueprintStats_Call {
+func (_c *MockBlueprintServiceInterface_GetBlueprintStats_Call) RunAndReturn(run func(string, string) (*models.BlueprintStatsResponse, error)) *MockBlueprintServiceInterface_GetBlueprintStats_Call {
 	_c.Call.Return(run)
 	return _c
 }

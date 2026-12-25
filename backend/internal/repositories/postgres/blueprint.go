@@ -801,29 +801,36 @@ func (r *BlueprintRepository) Delete(ctx context.Context, userID, teamID, bluepr
 	return nil
 }
 
-// GetStats retrieves statistics for blueprints.
+// GetStats retrieves statistics for the user's blueprints in one team they are
+// a member of.
 //
-// When the user has no blueprint data it returns a zero-valued
+// When there are none it returns a zero-valued
 // models.BlueprintStatsResponse — not an error.
 //
 //nolint:funlen // Repository code with necessary complexity
-func (r *BlueprintRepository) GetStats(ctx context.Context, userID string) (*models.BlueprintStatsResponse, error) {
+func (r *BlueprintRepository) GetStats(
+	ctx context.Context, userID, teamID string,
+) (*models.BlueprintStatsResponse, error) {
 	// Optimized single query using JSON aggregation to avoid N+1 queries
 	query := `
-		WITH base_stats AS (
+		WITH own AS (
+			SELECT project_id, type, status, created_at
+			FROM blueprints
+			WHERE user_id = $1 AND team_id = $2
+				AND EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $1)
+		),
+		base_stats AS (
 			SELECT
 				COUNT(DISTINCT project_id) as total_projects,
 				COUNT(*) as total_blueprints,
 				COUNT(CASE WHEN created_at >= NOW() - INTERVAL '7 days' THEN 1 END) as added_this_week
-			FROM blueprints
-			WHERE user_id = $1
+			FROM own
 		),
 		type_stats AS (
 			SELECT json_object_agg(type, count) as type_counts
 			FROM (
 				SELECT type, COUNT(*) as count
-				FROM blueprints
-				WHERE user_id = $1
+				FROM own
 				GROUP BY type
 			) t
 		),
@@ -831,8 +838,7 @@ func (r *BlueprintRepository) GetStats(ctx context.Context, userID string) (*mod
 			SELECT json_object_agg(status, count) as status_counts
 			FROM (
 				SELECT status, COUNT(*) as count
-				FROM blueprints
-				WHERE user_id = $1
+				FROM own
 				GROUP BY status
 			) s
 		)
@@ -851,7 +857,7 @@ func (r *BlueprintRepository) GetStats(ctx context.Context, userID string) (*mod
 	var typeCountsJSON []byte
 	var statusCountsJSON []byte
 
-	err := r.db.QueryRowContext(ctx, query, userID).Scan(
+	err := r.db.QueryRowContext(ctx, query, userID, teamID).Scan(
 		&stats.TotalProjects,
 		&stats.TotalBlueprints,
 		&stats.AddedThisWeek,

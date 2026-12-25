@@ -5870,7 +5870,7 @@
     "/api/v1/{team_id}/blueprints/stats": {
       "get": {
         "summary": "Get spec library statistics",
-        "description": "Returns statistics about user's spec libraries including counts by type, status, and recent additions",
+        "description": "Returns statistics about the authenticated user's spec libraries in the team, including counts by type, status, and recent additions",
         "operationId": "getBlueprintStats",
         "parameters": [
           {

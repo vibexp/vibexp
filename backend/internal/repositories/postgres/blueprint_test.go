@@ -211,14 +211,14 @@ func TestGetStats_NoData(t *testing.T) {
 		}
 	}()
 
-	userID := "user-123"
+	userID, teamID := "user-123", "team-123"
 
 	// Mock the optimized query to return no rows
-	mock.ExpectQuery("WITH base_stats AS").
-		WithArgs(userID).
+	mock.ExpectQuery("WITH own AS").
+		WithArgs(userID, teamID).
 		WillReturnError(sql.ErrNoRows)
 
-	result, err := repo.GetStats(context.Background(), userID)
+	result, err := repo.GetStats(context.Background(), userID, teamID)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, result)

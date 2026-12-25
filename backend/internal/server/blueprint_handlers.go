@@ -234,7 +234,7 @@ func (s *Server) handleGetBlueprintStats(w http.ResponseWriter, r *http.Request)
 	).
 		Info("Get blueprint stats request received")
 
-	stats, err := s.container.BlueprintService().GetBlueprintStats(userID)
+	stats, err := s.container.BlueprintService().GetBlueprintStats(userID, teamID)
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,
