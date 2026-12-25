@@ -383,6 +383,12 @@ func TestIntegrationAdminDeleteUser_RefusesLateWrites(t *testing.T) {
 		"own name": func(ctx context.Context, id string) error {
 			return NewUserRepository(integrationDB).UpdateName(ctx, id, "Jane Leaver")
 		},
+		"default team": func(ctx context.Context, id string) error {
+			if err := NewUserRepository(integrationDB).UpdateDefaultTeamID(ctx, id, id); err != nil {
+				return err
+			}
+			return repositories.ErrUserNotFound // it does not report a missing user
+		},
 		"reactivation": func(ctx context.Context, id string) error {
 			updated, err := NewAdminRepository(integrationDB).UpdateUserStatus(ctx, id, models.UserStatusActive)
 			if err == nil && !updated {
@@ -397,7 +403,7 @@ func TestIntegrationAdminDeleteUser_RefusesLateWrites(t *testing.T) {
 			err := f.during(t, func(ctx context.Context) error { return write(ctx, f.member) })
 			require.ErrorIs(t, err, repositories.ErrUserNotFound)
 			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users
-				WHERE id = $1 AND status = 'deleted' AND name = 'Deleted user'`, f.member))
+				WHERE id = $1 AND status = 'deleted' AND name = 'Deleted user' AND default_team_id IS NULL`, f.member))
 		})
 	}
 
@@ -533,4 +539,68 @@ func TestIntegrationAdminDeleteUser_NoDeadlock(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The totals count people: a deleted account is not one any more.
+func TestIntegrationAdminDeleteUser_LeavesTheTotals(t *testing.T) {
+	f := newRemovalFixture(t)
+	repo := NewAdminRepository(integrationDB)
+	totals := func() [2]int64 {
+		counts, err := repo.GetInstanceCounts(context.Background())
+		require.NoError(t, err)
+		extended, err := repo.GetExtendedCounts(context.Background())
+		require.NoError(t, err)
+		return [2]int64{int64(counts.Users), int64(extended.Users)}
+	}
+	before := totals()
+
+	f.requireDeleted(t)
+
+	assert.Equal(t, [2]int64{before[0] - 1, before[1] - 1}, totals())
+}
+
+// Saving a prompt checks its user before its team, the delete locks them the
+// other way round. Postgres then ends the delete, which has to try again.
+func TestIntegrationAdminDeleteUser_RetriesAfterADeadlock(t *testing.T) {
+	f := newRemovalFixture(t)
+	writer, err := integrationDB.Begin()
+	require.NoError(t, err)
+	defer writer.Rollback() //nolint:errcheck
+	_, err = writer.Exec(`SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, f.member)
+	require.NoError(t, err)
+	deleted := make(chan error, 1)
+	go func() {
+		_, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member, nil)
+		deleted <- err
+	}()
+	require.Eventually(t, func() bool {
+		return f.count(t, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
+	}, 10*time.Second, 5*time.Millisecond, "the delete waits for the writer")
+
+	_, err = writer.Exec(`SELECT 1 FROM teams WHERE id = $1 FOR KEY SHARE`, f.workspace)
+	require.NoError(t, err)
+	require.NoError(t, writer.Commit())
+
+	require.NoError(t, <-deleted)
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users WHERE id = $1 AND status = 'deleted'`, f.member))
+}
+
+// Recording a sign-in must not wait for a request of the same user that is
+// still writing. A row trigger for updates of users would make it wait: Postgres
+// then takes a stronger lock whenever a statement names the unique email.
+func TestIntegrationUserUpdate_DoesNotWaitForTheUsersOwnWrites(t *testing.T) {
+	f := newRemovalFixture(t)
+	users := NewUserRepository(integrationDB)
+	user, err := users.GetByID(context.Background(), f.member)
+	require.NoError(t, err)
+	writer, err := integrationDB.Begin()
+	require.NoError(t, err)
+	defer writer.Rollback() //nolint:errcheck
+	_, err = writer.Exec(`INSERT INTO feeds (team_id, name, created_by_user_id) VALUES ($1, 'open', $2)`, f.workspace, f.member)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	require.NoError(t, users.Update(ctx, user))
 }

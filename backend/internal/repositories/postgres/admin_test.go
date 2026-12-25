@@ -934,7 +934,7 @@ func TestAdminRepository_UpdateUserStatus(t *testing.T) {
 				}
 			}()
 
-			exp := mock.ExpectExec(`UPDATE users SET status = \$1, updated_at = NOW\(\) WHERE id = \$2`).
+			exp := mock.ExpectExec(`UPDATE users SET status = \$1, updated_at = NOW\(\) WHERE id = \$2 AND status <> 'deleted'`).
 				WithArgs(tc.wantStatus, "u1")
 			if tc.execErr != nil {
 				exp.WillReturnError(tc.execErr)
@@ -1039,7 +1039,7 @@ func TestAdminRepository_UpdateUserName(t *testing.T) {
 				}
 			}()
 
-			exp := mock.ExpectExec(`UPDATE users SET name = \$1, updated_at = NOW\(\) WHERE id = \$2`).
+			exp := mock.ExpectExec(`UPDATE users SET name = \$1, updated_at = NOW\(\) WHERE id = \$2 AND status <> 'deleted'`).
 				WithArgs("Renamed", "u1")
 			if tc.execErr != nil {
 				exp.WillReturnError(tc.execErr)

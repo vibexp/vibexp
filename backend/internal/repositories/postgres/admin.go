@@ -31,10 +31,10 @@ func NewAdminRepository(db *database.DB) repositories.AdminRepository {
 
 // instanceCountsQuery gathers every instance-wide total in a single round-trip
 // via correlated scalar subqueries. Table names are hardcoded (not user input),
-// so there is no injection surface.
+// so there is no injection surface. Users are the accounts that were not deleted.
 const instanceCountsQuery = `
 SELECT
-	(SELECT COUNT(*) FROM users)     AS users,
+	(SELECT COUNT(*) FROM users WHERE status <> 'deleted') AS users,
 	(SELECT COUNT(*) FROM teams)     AS teams,
 	(SELECT COUNT(*) FROM prompts)   AS prompts,
 	(SELECT COUNT(*) FROM artifacts) AS artifacts,
@@ -691,7 +691,7 @@ func (r *AdminRepository) GetTeamDetail(
 // the database rather than being stored.
 func (r *AdminRepository) UpdateUserStatus(ctx context.Context, id, status string) (bool, error) {
 	result, err := r.db.ExecContext(ctx,
-		"UPDATE users SET status = $1, updated_at = NOW() WHERE id = $2", status, id)
+		"UPDATE users SET status = $1, updated_at = NOW() WHERE id = $2 AND status <> 'deleted'", status, id)
 	if err != nil {
 		return false, fmt.Errorf("failed to update user status: %w", err)
 	}
@@ -726,6 +726,16 @@ ORDER BY t.name, t.id
 // while it waited for a lock.
 func (r *AdminRepository) DeleteUserIfUnblocked(
 	ctx context.Context, id string, deleteObjects func(keys []string) error,
+) (blockers []models.AdminDeleteBlocker, found bool, err error) {
+	err = retryOnDeadlock(func() error {
+		blockers, found, err = r.deleteUserIfUnblocked(ctx, id, deleteObjects)
+		return err
+	})
+	return blockers, found, err
+}
+
+func (r *AdminRepository) deleteUserIfUnblocked(
+	ctx context.Context, id string, deleteObjects func(keys []string) error,
 ) ([]models.AdminDeleteBlocker, bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -737,7 +747,26 @@ func (r *AdminRepository) DeleteUserIfUnblocked(
 		}
 	}()
 
-	if err = lockAccountSurroundings(ctx, tx, id); err != nil {
+	blockers, found, err := lockAndCheckUserToDelete(ctx, tx, id)
+	if err != nil || !found || len(blockers) > 0 {
+		return blockers, found, err
+	}
+	err = retireAccount(ctx, tx, id, accountRetirement{
+		memberships: true, ownHistory: true, workspaces: true, deleteObjects: deleteObjects,
+	})
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to delete user: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, false, fmt.Errorf("failed to commit user delete: %w", err)
+	}
+	return nil, true, nil
+}
+
+// lockAndCheckUserToDelete takes the locks of a delete and reports what stands
+// in its way: blocking teams, an error, or found=false for an unknown id.
+func lockAndCheckUserToDelete(ctx context.Context, tx *sql.Tx, id string) ([]models.AdminDeleteBlocker, bool, error) {
+	if err := lockAccountSurroundings(ctx, tx, id); err != nil {
 		return nil, false, err
 	}
 	// Reported only when no team blocks the delete: the teams come with a list.
@@ -747,7 +776,7 @@ func (r *AdminRepository) DeleteUserIfUnblocked(
 	}
 
 	var status string
-	err = tx.QueryRowContext(ctx, `SELECT status FROM users WHERE id = $1 FOR UPDATE`, id).Scan(&status)
+	err := tx.QueryRowContext(ctx, `SELECT status FROM users WHERE id = $1 FOR UPDATE`, id).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}
@@ -762,23 +791,10 @@ func (r *AdminRepository) DeleteUserIfUnblocked(
 	if err != nil {
 		return nil, false, err
 	}
-	if len(blockers) > 0 {
-		return blockers, true, nil
-	}
-	if ownerErr != nil {
+	if len(blockers) == 0 && ownerErr != nil {
 		return nil, false, ownerErr
 	}
-
-	err = retireAccount(ctx, tx, id, accountRetirement{
-		memberships: true, ownHistory: true, workspaces: true, deleteObjects: deleteObjects,
-	})
-	if err != nil {
-		return nil, false, fmt.Errorf("failed to delete user: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return nil, false, fmt.Errorf("failed to commit user delete: %w", err)
-	}
-	return nil, true, nil
+	return blockers, true, nil
 }
 
 // The three statements that write the lock history of an account deletion
@@ -847,10 +863,10 @@ func scanDeleteBlockers(
 // signature is deliberately narrow: email and the IdP identity fields are owned
 // by the identity provider, so making them unrepresentable here is stronger than
 // rejecting them at the edge. Reports false when no user with that id exists or
-// the account was deleted (a trigger of migration 035 skips that update).
+// the account was deleted.
 func (r *AdminRepository) UpdateUserName(ctx context.Context, id, name string) (bool, error) {
 	result, err := r.db.ExecContext(ctx,
-		"UPDATE users SET name = $1, updated_at = NOW() WHERE id = $2", name, id)
+		"UPDATE users SET name = $1, updated_at = NOW() WHERE id = $2 AND status <> 'deleted'", name, id)
 	if err != nil {
 		return false, fmt.Errorf("failed to update user name: %w", err)
 	}

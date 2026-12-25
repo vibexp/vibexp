@@ -7,7 +7,7 @@
 -- personal records (sessions, API keys, preferences, ...) still cascade.
 --
 -- The row used to be gone afterwards, so a request that was still running could
--- not write to it. The triggers at the end keep it that way.
+-- not add anything to it. The triggers at the end keep it that way.
 --
 -- No data changes, and accounts that are already retired are left as they are.
 
@@ -73,18 +73,8 @@ ALTER TABLE embeddings DROP CONSTRAINT embeddings_user_id_fkey,
 ALTER TABLE embedding_providers DROP CONSTRAINT embedding_providers_user_id_fkey,
     ADD CONSTRAINT embedding_providers_user_id_fkey FOREIGN KEY (user_id) REFERENCES users (id);
 
--- An account that has ended takes no more changes. An update of its row matches
--- nothing, as if the row were gone. That includes later migrations: one that has
--- to change these rows must disable the trigger.
-CREATE FUNCTION skip_update_of_deleted_user() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    RETURN NULL;
-END $$;
-CREATE TRIGGER skip_update_of_deleted_user BEFORE UPDATE ON users
-    FOR EACH ROW WHEN (OLD.status = 'deleted') EXECUTE FUNCTION skip_update_of_deleted_user();
-
--- And no personal record, sign-in method, session, key, grant or membership can
--- be added to it. The argument is the column that names the account. The lock
+-- No personal record, sign-in method, session, key, grant or membership can be
+-- added to an account that has ended. The argument is the column that names the account. The lock
 -- waits for a delete that is still running; the error is the one the foreign key
 -- raises for a missing row.
 CREATE FUNCTION refuse_deleted_user() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -103,39 +93,39 @@ BEGIN
     END IF;
     RETURN NEW;
 END $$;
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON activities
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON activities
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON agent_executions
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON agent_executions
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON api_keys
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON api_keys
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF recipient_user_id ON notifications
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON notifications
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('recipient_user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF created_by ON prompt_shares
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON prompt_shares
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('created_by');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF inviter_id ON team_invitations
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON team_invitations
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('inviter_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON team_members
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON team_members
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON user_preferences
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON user_preferences
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
 CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON oauth_login_sessions
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON instance_admins
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON instance_admins
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON instance_provider_admins
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON instance_provider_admins
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON user_identities
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON user_identities
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON user_disconnected_identities
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON user_disconnected_identities
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON user_credentials
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON user_credentials
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON account_tokens
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON account_tokens
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON sessions
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON sessions
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF user_id ON organization_members
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON organization_members
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('user_id');
-CREATE TRIGGER refuse_deleted_user BEFORE INSERT OR UPDATE OF inviter_id ON organization_invitations
+CREATE TRIGGER refuse_deleted_user BEFORE INSERT ON organization_invitations
     FOR EACH ROW EXECUTE FUNCTION refuse_deleted_user('inviter_id');

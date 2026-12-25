@@ -54,8 +54,6 @@ ALTER TABLE embeddings DROP CONSTRAINT embeddings_user_id_fkey,
 ALTER TABLE embedding_providers DROP CONSTRAINT embedding_providers_user_id_fkey,
     ADD CONSTRAINT embedding_providers_user_id_fkey FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE;
 
-DROP TRIGGER skip_update_of_deleted_user ON users;
-DROP FUNCTION skip_update_of_deleted_user();
 DROP TRIGGER refuse_deleted_user ON activities;
 DROP TRIGGER refuse_deleted_user ON agent_executions;
 DROP TRIGGER refuse_deleted_user ON api_keys;

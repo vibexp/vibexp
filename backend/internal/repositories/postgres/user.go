@@ -220,7 +220,8 @@ func (r *UserRepository) Update(ctx context.Context, user *models.User) error {
 // concurrent sign-in refreshing other columns must not make it fail.
 func (r *UserRepository) UpdateName(ctx context.Context, userID, name string) error {
 	result, err := r.db.ExecContext(ctx,
-		`UPDATE users SET name = $2, updated_at = NOW(), version = version + 1 WHERE id = $1`, userID, name)
+		`UPDATE users SET name = $2, updated_at = NOW(), version = version + 1
+		WHERE id = $1 AND status <> 'deleted'`, userID, name)
 	if err != nil {
 		return fmt.Errorf("failed to update user name: %w", err)
 	}
@@ -246,7 +247,7 @@ func (r *UserRepository) UpdateDefaultTeamID(ctx context.Context, userID, teamID
 		)
 		UPDATE users
 		SET default_team_id = $2, updated_at = NOW()
-		WHERE id = $1
+		WHERE id = $1 AND status <> 'deleted'
 	`
 
 	_, err := r.db.ExecContext(ctx, query, userID, teamID)

@@ -230,7 +230,15 @@ func (r *AccountPurgeRepository) CountAccountsWithoutMembership(ctx context.Cont
 }
 
 // RetireAccount implements repositories.AccountPurgeRepository.
-func (r *AccountPurgeRepository) RetireAccount(ctx context.Context, userID string) (bool, error) {
+func (r *AccountPurgeRepository) RetireAccount(ctx context.Context, userID string) (retired bool, err error) {
+	err = retryOnDeadlock(func() error {
+		retired, err = r.retireAccount(ctx, userID)
+		return err
+	})
+	return retired, err
+}
+
+func (r *AccountPurgeRepository) retireAccount(ctx context.Context, userID string) (bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, fmt.Errorf("failed to begin retiring an account: %w", err)
@@ -288,7 +296,8 @@ func lockAccountDueForPurge(ctx context.Context, tx *sql.Tx, userID string) (boo
 // accountSurroundings are the locks to take before the user row of an account
 // that is about to end. Accepting an invitation, restoring a member, deleting a
 // team, writing in a workspace and granting instance admin all reach the user
-// row last, so with these taken first neither side can deadlock.
+// row last, so these come first. A few inserts check the user before the team;
+// they can still deadlock, and retryOnDeadlock handles that.
 var accountSurroundings = []accountStatement{
 	{"organizations", `
 		SELECT 1 FROM organizations
