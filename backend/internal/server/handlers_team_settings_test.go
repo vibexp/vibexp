@@ -62,6 +62,7 @@ func createTestTeamSettingsServer(svc services.TeamSearchSettingsServiceInterfac
 			ResponseErrorHandlerFunc: srv.teamSettingsResponseErrorHandler,
 		},
 	)
+	r.Use(stripAPITrailingSlash)
 	r.Use(srv.requireCompleteSearchSettingsBody)
 	teamsettingsgen.HandlerWithOptions(strict, teamsettingsgen.ChiServerOptions{
 		BaseRouter:       r,

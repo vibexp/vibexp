@@ -50,6 +50,7 @@ func createTestTeamAISummarySettingsServer(svc services.TeamAISummarySettingsSer
 			ResponseErrorHandlerFunc: srv.teamSettingsResponseErrorHandler,
 		},
 	)
+	r.Use(stripAPITrailingSlash)
 	// Both settings-body middlewares, exactly as setupTeamSettingsRoutes chains
 	// them in production — this is what proves each is scoped to its own path
 	// and doesn't reject the other's request body.
