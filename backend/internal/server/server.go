@@ -64,6 +64,7 @@ const (
 	msgInvalidProjectIDFormat    = "Invalid project_id format"
 	msgProviderIDRequiredInPath  = "Provider ID is required in the URL path"
 	msgInvalidBodyWellFormedJSON = "Invalid request body. Please ensure the JSON is well-formed."
+	msgRequestBodyRequired       = "Request body is required"
 )
 
 // Chi route patterns shared by several resource routers below.

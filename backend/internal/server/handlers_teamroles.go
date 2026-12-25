@@ -50,7 +50,7 @@ func (t *teamRolesStrictServer) AddTeamMembers(
 
 	teamID := request.Id.String()
 	if request.Body == nil {
-		return nil, apierrors.NewBadRequestError("Request body is required")
+		return nil, apierrors.NewBadRequestError(msgRequestBodyRequired)
 	}
 
 	targets := make([]string, 0, len(request.Body.UserIds))
@@ -82,7 +82,7 @@ func (t *teamRolesStrictServer) UpdateTeamMemberRole(
 
 	teamID := request.Id.String()
 	if request.Body == nil {
-		return nil, apierrors.NewBadRequestError("Request body is required")
+		return nil, apierrors.NewBadRequestError(msgRequestBodyRequired)
 	}
 
 	detail, err := t.s.container.TeamService().UpdateMemberRole(
@@ -108,7 +108,7 @@ func (t *teamRolesStrictServer) TransferTeamOwnership(
 
 	teamID := request.Id.String()
 	if request.Body == nil {
-		return nil, apierrors.NewBadRequestError("Request body is required")
+		return nil, apierrors.NewBadRequestError(msgRequestBodyRequired)
 	}
 	if request.Body.NewOwnerId == "" {
 		return nil, apierrors.NewBadRequestError("new_owner_id is required")

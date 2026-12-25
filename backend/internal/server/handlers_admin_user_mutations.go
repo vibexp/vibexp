@@ -21,7 +21,7 @@ func (a *adminStrictServer) UpdateAdminUser(
 	ctx context.Context, request admingen.UpdateAdminUserRequestObject,
 ) (admingen.UpdateAdminUserResponseObject, error) {
 	if request.Body == nil {
-		return nil, apierrors.NewBadRequestError("Request body is required")
+		return nil, apierrors.NewBadRequestError(msgRequestBodyRequired)
 	}
 	targetID := request.Id.String()
 	oldName := a.s.adminUserNameForAudit(ctx, targetID)
