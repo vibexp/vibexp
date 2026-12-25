@@ -82,14 +82,14 @@ interface OrganizationTeamsProps {
 /**
  * Every shared team of the organization (#1751), for holders of
  * `org.team.manage`: whoever owns it and whether or not the caller is in it.
- * Creating follows `org.team.create`; everything is gated on the caller's
- * organization `permissions`, never on their role.
+ * Creating follows `org.team.create`. Renaming and deleting follow each team's
+ * own `permissions` (#1830), because an organization admin who is a plain
+ * member of a team is only a member there. Nothing is gated on a role.
  */
 export function OrganizationTeams({
   organization,
 }: Readonly<OrganizationTeamsProps>) {
   const { can } = useOrganizationPermissions(organization)
-  const canManage = can('org.team.manage')
   const canCreate = can('org.team.create')
   const { refreshTeams } = useTeam()
   const query = useTeamsQuery()
@@ -141,10 +141,10 @@ export function OrganizationTeams({
   const columns = useMemo(
     () =>
       organizationTeamColumns({
-        onRename: canManage ? setRenaming : undefined,
-        onDelete: canManage ? setDeleting : undefined,
+        onRename: setRenaming,
+        onDelete: setDeleting,
       }),
-    [canManage]
+    []
   )
 
   const status = listPageStatus(
