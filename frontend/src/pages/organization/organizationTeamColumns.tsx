@@ -21,9 +21,9 @@ import { formatDate } from '@/lib/time'
 import type { OrganizationTeam } from './organizationMembersService'
 
 interface TeamColumnsOptions {
-  /** Rename and delete; left out when the caller may not manage teams. */
-  onRename?: (team: OrganizationTeam) => void
-  onDelete?: (team: OrganizationTeam) => void
+  /** Offered only on the teams whose `permissions` allow it (#1830). */
+  onRename: (team: OrganizationTeam) => void
+  onDelete: (team: OrganizationTeam) => void
 }
 
 function TeamActions({
@@ -56,7 +56,7 @@ function TeamActions({
             View configuration
           </Link>
         </DropdownMenuItem>
-        {onRename && (
+        {team.permissions.includes('team.update') && (
           <DropdownMenuItem
             onSelect={() => {
               onRename(team)
@@ -66,7 +66,7 @@ function TeamActions({
             Rename
           </DropdownMenuItem>
         )}
-        {onDelete && (
+        {team.permissions.includes('team.delete') && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem

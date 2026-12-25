@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions'
 
+import type { OrganizationTeam } from '../organizationMembersService'
 import { OrganizationTeams } from '../OrganizationTeams'
 import type { OrganizationTeamList } from '../organizationTeamsService'
 import { organizationTeamsService } from '../organizationTeamsService'
@@ -72,7 +73,14 @@ beforeAll(() => {
   Element.prototype.releasePointerCapture = vi.fn()
 })
 
-const PLATFORM = team()
+/** What the server grants a team owner, or a manager who is not in the team. */
+const OWNER_PERMISSIONS: OrganizationTeam['permissions'] = [
+  'team.update',
+  'team.delete',
+  'member.add',
+]
+
+const PLATFORM = team({ permissions: OWNER_PERMISSIONS })
 const DESIGN = team({
   id: 'team-2',
   name: 'Design',
@@ -80,6 +88,7 @@ const DESIGN = team({
   description: 'Brand and product design',
   owner: { user_id: 'user-grace', name: 'Grace', email: 'grace@example.com' },
   member_count: 1,
+  permissions: OWNER_PERMISSIONS,
 })
 
 function page(
@@ -247,20 +256,56 @@ describe('OrganizationTeams', () => {
     expect(screen.getByTestId('team-scope-probe')).toBeInTheDocument()
   })
 
-  it('offers no rename or delete without org.team.manage', async () => {
-    renderPage(organization({ role: 'admin', permissions: [] }))
+  // #1830: the organization permission opens the page, but what the caller may
+  // do in a team is that team's own answer. An organization admin who is a
+  // plain member of a team is only a member there.
+  it.each<{
+    who: string
+    permissions: OrganizationTeam['permissions']
+    items: string[]
+  }>([
+    {
+      who: 'the team owner, or a manager who is not in the team',
+      permissions: OWNER_PERMISSIONS,
+      items: ['Open', 'View configuration', 'Rename', 'Delete'],
+    },
+    {
+      who: 'a team admin',
+      permissions: ['team.update', 'member.add'],
+      items: ['Open', 'View configuration', 'Rename'],
+    },
+    {
+      who: 'a plain team member',
+      permissions: ['resource.create'],
+      items: ['Open', 'View configuration'],
+    },
+  ])(
+    'offers $who only the row actions they may take',
+    async ({ permissions, items }) => {
+      // The other row grants everything: each row must follow its own team.
+      list.mockResolvedValue(page([team({ permissions }), DESIGN]))
+      renderPage()
+      await screen.findByText('Platform')
+
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Actions for Platform' })
+      )
+
+      expect(
+        screen.getAllByRole('menuitem').map(item => item.textContent)
+      ).toEqual(items)
+    }
+  )
+
+  it('follows the team, not the organization, permissions for the row actions', async () => {
+    renderPage(organization({ role: 'member', permissions: [] }))
     await screen.findByText('Platform')
 
     await userEvent.click(
       screen.getByRole('button', { name: 'Actions for Platform' })
     )
-    expect(screen.getByRole('menuitem', { name: 'Open' })).toBeInTheDocument()
-    expect(
-      screen.queryByRole('menuitem', { name: 'Rename' })
-    ).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole('menuitem', { name: 'Delete' })
-    ).not.toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Rename' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument()
   })
 
   it('gives the row menu trigger a real element as its box (#891)', async () => {
