@@ -28,6 +28,14 @@ api-v1-api-keys:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: |
+          The request used an access token from the instance's own authorization server.
+          Such a token cannot create an API key; sign in to the web app instead.
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '404':
         description: Organization not found, or the caller is not a member of it
         content:
@@ -137,6 +145,14 @@ api-v1-settings-api-keys:
               $ref: '../openapi.yaml#/components/schemas/CreateAPIKeyResponse'
       '400':
         description: Invalid request data
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: |
+          The request used an access token from the instance's own authorization server.
+          Such a token cannot create an API key; sign in to the web app instead.
         content:
           application/problem+json:
             schema:

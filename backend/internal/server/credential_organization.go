@@ -28,6 +28,21 @@ func requireCookieSession(next http.Handler) http.Handler {
 	})
 }
 
+// refuseEmbeddedASToken refuses an access token of the embedded Authorization
+// Server (#1892). Every connected MCP client holds one, and its access ends when
+// the user disconnects the client. An API key it created would outlive that. A
+// token of an external IdP is that provider's own sign-in and passes.
+func (s *Server) refuseEmbeddedASToken(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authType, _ := r.Context().Value(contextkeys.AuthType).(string)
+		if authType == authTypeOAuth && apiIssuerIsEmbeddedAS(s.config, s.oauthAS) {
+			writeCookieSessionRequired(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func writeCookieSessionRequired(w http.ResponseWriter, r *http.Request) {
 	apierrors.WriteJSONError(w, r, apierrors.NewAPIError(apierrors.CodeCookieSessionRequired,
 		apierrors.GetErrorTitle(apierrors.CodeCookieSessionRequired),

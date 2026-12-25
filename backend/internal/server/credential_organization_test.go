@@ -17,6 +17,7 @@ import (
 	"github.com/vibexp/vibexp/internal/auth/authkit"
 	"github.com/vibexp/vibexp/internal/auth/oauthserver"
 	"github.com/vibexp/vibexp/internal/authz"
+	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/contextkeys"
 	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
@@ -285,4 +286,34 @@ func TestBearerToken_FailedOrganizationLookup(t *testing.T) {
 	status, userID := serve(srv.optionalAuthMiddleware)
 	assert.Equal(t, http.StatusOK, status)
 	assert.Nil(t, userID, "anonymous")
+}
+
+// TestRefuseEmbeddedASToken: a connected MCP client must not be able to create
+// an API key that outlives its connection (#1892).
+func TestRefuseEmbeddedASToken(t *testing.T) {
+	const asIssuer = "http://localhost:8081"
+	for name, tt := range map[string]struct {
+		authType, issuer string
+		want             int
+	}{
+		"embedded AS token": {authTypeOAuth, asIssuer, http.StatusForbidden},
+		"external IdP":      {authTypeOAuth, "https://idp.example.com", http.StatusNoContent},
+		"cookie session":    {authTypeCookie, asIssuer, http.StatusNoContent},
+		"API key":           {"api_key", asIssuer, http.StatusNoContent},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &Server{oauthAS: &oauthserver.Service{}, config: &config.Config{Auth: config.AuthConfig{
+				OAuthAS: config.OAuthASConfig{IssuerURL: asIssuer},
+				APIAuth: config.APIOAuthConfig{Issuer: tt.issuer},
+			}}}
+			next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/api-keys", nil)
+			req = req.WithContext(context.WithValue(req.Context(), contextkeys.AuthType, tt.authType))
+			rec := httptest.NewRecorder()
+
+			s.refuseEmbeddedASToken(next).ServeHTTP(rec, req)
+
+			assert.Equal(t, tt.want, rec.Code)
+		})
+	}
 }

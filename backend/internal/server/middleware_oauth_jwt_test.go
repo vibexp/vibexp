@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/auth/authkit"
+	"github.com/vibexp/vibexp/internal/auth/idp"
 	"github.com/vibexp/vibexp/internal/auth/oauthserver"
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/contextkeys"
@@ -465,4 +466,46 @@ func TestAPIVerifierKeySetOptions(t *testing.T) {
 		assert.Empty(t, apiVerifierKeySetOptions(cfg, &oauthserver.Service{}),
 			"an external IdP issuer must not be verified against the embedded AS's keys")
 	})
+}
+
+// TestAPIUserResolver pins how /api/v1 reads a token's `sub` (#1892): as a user
+// ID only when the issuer is the embedded AS. An external IdP chooses its own
+// subjects, so one that equals a user ID must not sign in as that user.
+func TestAPIUserResolver(t *testing.T) {
+	const (
+		asIssuer = "http://localhost:8081"
+		userID   = "650e8400-e29b-41d4-a716-446655440001"
+	)
+	user := &models.User{ID: userID}
+
+	t.Run("embedded AS: the subject is the user ID", func(t *testing.T) {
+		users := repomocks.NewMockUserRepository(t)
+		users.EXPECT().GetByID(mock.Anything, userID).Return(user, nil)
+		cfg := &config.Config{Auth: config.AuthConfig{
+			OAuthAS: config.OAuthASConfig{IssuerURL: asIssuer},
+			APIAuth: config.APIOAuthConfig{Issuer: asIssuer},
+		}}
+
+		got, err := apiUserResolver(cfg, &oauthserver.Service{}, users).
+			ResolveUserID(t.Context(), string(idp.ProviderOIDC), userID)
+		require.NoError(t, err)
+		assert.Equal(t, userID, got)
+	})
+
+	external := &config.Config{Auth: config.AuthConfig{
+		OAuthAS: config.OAuthASConfig{IssuerURL: asIssuer},
+		APIAuth: config.APIOAuthConfig{Issuer: "https://idp.example.com"},
+	}}
+	for name, as := range map[string]*oauthserver.Service{"AS enabled": {}, "AS disabled": nil} {
+		t.Run("external IdP, "+name+": the subject is never a user ID", func(t *testing.T) {
+			// The mock has no GetByID expectation, so calling it fails the test.
+			users := repomocks.NewMockUserRepository(t)
+			users.EXPECT().GetByIDPSubject(mock.Anything, string(idp.ProviderOIDC), userID).
+				Return(nil, repositories.ErrUserNotFound)
+
+			_, err := apiUserResolver(external, as, users).
+				ResolveUserID(t.Context(), string(idp.ProviderOIDC), userID)
+			require.ErrorIs(t, err, repositories.ErrUserNotFound)
+		})
+	}
 }

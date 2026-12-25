@@ -107,20 +107,21 @@ func (a consentAccessPolicyAdapter) AllowUser(ctx context.Context, userID string
 	return allowed, nil
 }
 
-// mcpUserResolverAdapter resolves the subject of an MCP access token to an
-// internal VibeXP user ID. VibeXP's embedded Authorization Server mints tokens
-// whose `sub` is already the internal user ID (see oauthserver.newIssuingSession),
-// so the subject is resolved directly via GetByID rather than as an IdP subject.
-// The provider argument from the authkit.UserResolver contract is unused here;
-// the IdP-subject path (web/API tokens) keeps userResolverAdapter unchanged.
-type mcpUserResolverAdapter struct {
+// embeddedASUserResolverAdapter resolves the subject of an access token minted
+// by VibeXP's embedded Authorization Server, on /mcp and on /api/v1 (#1892).
+// That server puts the internal user ID in `sub` (see
+// oauthserver.newIssuingSession), so the subject is looked up via GetByID rather
+// than as an IdP subject, and the provider argument from the
+// authkit.UserResolver contract is unused. Tokens of an external IdP on /api/v1
+// use userResolverAdapter instead.
+type embeddedASUserResolverAdapter struct {
 	users repositories.UserRepository
 }
 
 // ResolveUserID looks up the internal user by treating the token subject as the
 // VibeXP user ID. A missing user surfaces repositories.ErrUserNotFound, which
 // authkit maps to an unknown-subject auth failure (401).
-func (a mcpUserResolverAdapter) ResolveUserID(ctx context.Context, _, subject string) (string, error) {
+func (a embeddedASUserResolverAdapter) ResolveUserID(ctx context.Context, _, subject string) (string, error) {
 	user, err := a.users.GetByID(ctx, subject)
 	if err != nil {
 		return "", err
@@ -223,7 +224,7 @@ func (s *Server) newMCPTokenVerifier() (*mcptoken.Verifier, error) {
 	if s.config.MCP.OAuthIssuer == "" {
 		return nil, nil
 	}
-	resolver := mcpUserResolverAdapter{users: s.container.UserRepository()}
+	resolver := embeddedASUserResolverAdapter{users: s.container.UserRepository()}
 	return mcptoken.New(
 		context.Background(),
 		s.config.MCP.OAuthIssuer,
