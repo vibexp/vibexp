@@ -157,7 +157,7 @@ describe('AdminEmailSettings — states', () => {
       within(status).getByRole('link', { name: /this administrator/i })
     ).toHaveAttribute(
       'href',
-      '/admin/users/7d3c0b8e-8f7a-4a51-9a3e-1b2c3d4e5f60'
+      '/organization/members/7d3c0b8e-8f7a-4a51-9a3e-1b2c3d4e5f60'
     )
     expect(screen.getByLabelText(/^host$/i)).toHaveValue('smtp.acme.test')
     expect(screen.getByLabelText(/contact form recipient/i)).toHaveValue(

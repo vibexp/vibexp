@@ -1,6 +1,5 @@
 import {
   Building2,
-  FolderKanban,
   History,
   KeyRound,
   LayoutDashboard,
@@ -9,8 +8,6 @@ import {
   Search,
   Settings2,
   Sparkles,
-  Users,
-  UsersRound,
 } from 'lucide-react'
 
 export interface AdminNavItem {
@@ -23,7 +20,7 @@ export interface AdminNavItem {
   /** Subtitle for the shell's section heading on this exact path. */
   description: string
   /**
-   * The sidebar group the item is listed under: the instance's records
+   * The sidebar group the item is listed under: the instance itself
    * (`admin`, the default) or its configuration (`settings`, #1191).
    */
   group?: AdminNavGroup
@@ -60,24 +57,6 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: LayoutDashboard,
     end: true,
     description: 'Instance health, growth, and activity at a glance.',
-  },
-  {
-    label: 'Users',
-    href: '/admin/users',
-    icon: Users,
-    description: 'Every account on this instance.',
-  },
-  {
-    label: 'Teams',
-    href: '/admin/teams',
-    icon: UsersRound,
-    description: 'Every team on this instance.',
-  },
-  {
-    label: 'Projects',
-    href: '/admin/projects',
-    icon: FolderKanban,
-    description: 'Every project on this instance.',
   },
   {
     label: 'Audit',
@@ -139,10 +118,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
 /**
  * The nav item whose path is *exactly* the current one, if any.
  *
- * Exact-match only: a detail page such as `/admin/users/:id` renders its own
- * `PageHeader` for the record it shows, so the shell must not also title it
- * "Users". Sidebar highlighting still uses `NavLink`'s prefix matching, so the
- * section stays marked active there.
+ * Exact-match only. Sidebar highlighting uses `NavLink`'s prefix matching.
  */
 export function adminSectionFor(pathname: string): AdminNavItem | undefined {
   const normalized =

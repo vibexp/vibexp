@@ -8,23 +8,7 @@ import {
 } from '@/components/ui/date-range'
 import { useUrlFilters } from '@/hooks/useUrlFilters'
 
-import type {
-  AdvancedFilterSpec,
-  NumberRangeValue,
-} from './filters/advancedFilterParams'
-import {
-  advancedKeys,
-  dateRangeKeys,
-  parseDateRange,
-  parseRange,
-  parseTriState,
-  rangeKeys,
-  sanitizeAdvanced,
-  serializeRange,
-  serializeTriState,
-} from './filters/advancedFilterParams'
-
-/** Every admin list page carries these; a page adds its own domain filters. */
+/** The base filters; a page adds its own domain filters. */
 export interface AdminListBaseFilters {
   page: string
   search: string
@@ -48,29 +32,14 @@ export interface UseAdminListFiltersOptions<TSort extends string> {
    * date range. Drives which empty state is shown and whether Clear is offered.
    */
   filterKeys: readonly string[]
-  /**
-   * Filters shown in the "Advanced filters" panel (#1132). Their URL keys are
-   * owned by this hook: cleaned into `advancedParams`, counted in
-   * `hasActiveFilters`, and reset by Clear.
-   *
-   * Must be a **module-level constant**, like `defaults`: `useUrlFilters` freezes
-   * the keys it owns on the first render, so a declaration that changes later
-   * would not be picked up.
-   */
-  advanced?: AdvancedFilterSpec
 }
 
 /**
- * The filter/sort/pagination plumbing shared by the admin list pages.
- *
- * Extracted once there were three near-identical copies (Teams #460, Projects
- * #461, Users #459): the URL sync, the debounced search box, the sort toggle, the
- * date-range conversion and the clear behaviour were the same eighty lines each
- * time, which is both a maintenance cost and a duplication the quality gate
- * rightly flags. Each page keeps only its own columns, query call and domain
+ * The filter/sort/pagination plumbing of the audit logs, instance-wide and of
+ * an organization. The page keeps its own columns, query call and domain
  * filters.
  *
- * What it guarantees for every page at once:
+ * What it guarantees:
  * - the URL is the state, so a filtered view is shareable and reload-proof
  * - typing does not fire a request per keystroke, or a history entry per keystroke
  * - a `sort_by` the API would reject with a 400 never leaves the browser
@@ -85,22 +54,15 @@ export function useAdminListFilters<TSort extends string>({
   sortableKeys,
   defaultSort,
   filterKeys,
-  advanced,
 }: UseAdminListFiltersOptions<TSort>) {
-  // Advanced keys join the defaults as `''`, which is what makes Clear
-  // (`resetFilters`) remove them from the URL too.
-  const urlDefaults: AdminListBaseFilters = {
-    ...Object.fromEntries(advancedKeys(advanced).map(key => [key, ''])),
-    ...defaults,
-  }
-  const { filters, setFilters, resetFilters } = useUrlFilters(urlDefaults)
+  const { filters, setFilters, resetFilters } = useUrlFilters(defaults)
   // Every URL key this page owns except `page`: what a saved preset captures
   // and what applying one overwrites (#1148). Frozen like `useUrlFilters`' own
-  // copy, since `defaults` and `advanced` are module-level constants.
+  // copy, since `defaults` is a module-level constant.
   const [presetKeys] = useState(() =>
-    Object.keys(urlDefaults).filter(key => key !== 'page')
+    Object.keys(defaults).filter(key => key !== 'page')
   )
-  const [presetDefaults] = useState(urlDefaults)
+  const [presetDefaults] = useState(defaults)
   // Uncommitted text in the search box, debounced into the URL below.
   const [searchInput, setSearchInput] = useState(filters.search)
 
@@ -136,65 +98,11 @@ export function useAdminListFilters<TSort extends string>({
   const sortOrder: 'asc' | 'desc' =
     filters.sort_order === 'asc' ? 'asc' : 'desc'
 
-  // Invalid URL values (non-integer, min > max, malformed day) never reach
-  // `advancedParams`, so they are never sent to the API.
-  const { params: advancedParams, activeCount: advancedActiveCount } = useMemo(
-    () => sanitizeAdvanced(advanced, filters),
-    [advanced, filters]
-  )
-
   const hasActiveFilters =
     filters.search !== '' ||
     filters.created_from !== '' ||
     filters.created_to !== '' ||
-    filterKeys.some(key => filters[key] !== defaults[key]) ||
-    advancedActiveCount > 0
-
-  const getRange = useCallback(
-    (name: string): NumberRangeValue => {
-      const [minKey, maxKey] = rangeKeys(name)
-      return parseRange(filters[minKey], filters[maxKey])
-    },
-    [filters]
-  )
-
-  const setRange = useCallback(
-    (name: string, value: NumberRangeValue) => {
-      setFilters(serializeRange(name, value))
-    },
-    [setFilters]
-  )
-
-  const getDateRange = useCallback(
-    (name: string): DateRangeValue => {
-      const [fromKey, toKey] = dateRangeKeys(name)
-      return parseDateRange(filters[fromKey], filters[toKey])
-    },
-    [filters]
-  )
-
-  const setDateRange = useCallback(
-    (name: string, value: DateRangeValue) => {
-      const [fromKey, toKey] = dateRangeKeys(name)
-      setFilters({
-        [fromKey]: value.from ? toDateParam(value.from) : '',
-        [toKey]: value.to ? toDateParam(value.to) : '',
-      })
-    },
-    [setFilters]
-  )
-
-  const getTriState = useCallback(
-    (name: string): boolean | undefined => parseTriState(filters[name]),
-    [filters]
-  )
-
-  const setTriState = useCallback(
-    (name: string, value: boolean | undefined) => {
-      setFilters({ [name]: serializeTriState(value) })
-    },
-    [setFilters]
-  )
+    filterKeys.some(key => filters[key] !== defaults[key])
 
   const handleSortChange = useCallback(
     (key: TSort) => {
@@ -278,13 +186,5 @@ export function useAdminListFilters<TSort extends string>({
     handleClear,
     currentQuery,
     applyQuery,
-    advancedParams,
-    advancedActiveCount,
-    getRange,
-    setRange,
-    getDateRange,
-    setDateRange,
-    getTriState,
-    setTriState,
   }
 }

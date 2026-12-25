@@ -113,7 +113,7 @@ function LastSaved({
         <>
           by{' '}
           <Link
-            to={`/admin/users/${settings.updated_by}`}
+            to={`/organization/members/${settings.updated_by}`}
             className="text-foreground underline underline-offset-4"
           >
             this administrator

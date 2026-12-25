@@ -4,11 +4,11 @@ import { ADMIN_EMAIL, ADMIN_NAME } from './admin-emails'
 
 /**
  * Instance-admin happy path (#317, epic #309): an admin sees the Admin Portal
- * menu entry and can browse the whole read-only surface — dashboard → users →
- * user detail → teams → team detail.
+ * menu entry and the dashboard. The record pages live in the organization since
+ * #1777: members → member detail → teams → team configuration.
  */
 test.describe('Admin portal — happy path', () => {
-  test('an instance admin can browse the dashboard, users, and teams', async ({
+  test('an instance admin can browse the dashboard, members, and teams', async ({
     page,
   }) => {
     await devLogin(page, ADMIN_EMAIL, ADMIN_NAME)
@@ -34,31 +34,42 @@ test.describe('Admin portal — happy path', () => {
     // first one.
     await expect(page.getByText(/Backend version/i)).toBeVisible()
 
-    // Users list → the admin's own row → user detail → Teams tab (memberships).
-    await page.getByRole('link', { name: 'Users' }).click()
-    await expect(page).toHaveURL(/\/admin\/users$/)
-    // Search first: the list pages 20 at a time, newest first, and other specs
-    // (the admin panel v3 journey seeds several users) push the admin's own row
-    // off page one of a shared database.
-    await page.getByRole('textbox', { name: 'Search users' }).fill(ADMIN_EMAIL)
+    // The admin area links to no record pages.
+    const nav = page.getByRole('navigation', { name: 'Admin sections' })
+    await expect(
+      nav.getByRole('link', { name: 'Audit', exact: true })
+    ).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Users' })).toHaveCount(0)
+    await expect(nav.getByRole('link', { name: 'Teams' })).toHaveCount(0)
+
+    // Members list → the admin's own row → member detail → Teams tab.
+    await page.goto('/organization/members')
+    // Search first: the list is paged and other specs add members.
+    await page.getByPlaceholder('Search name or email…').fill(ADMIN_EMAIL)
     // Exact match: nonadmin-e2e@vibexp.test contains admin-e2e@vibexp.test as a
     // substring, so a non-exact getByText would match both rows.
-    await page.getByText(ADMIN_EMAIL, { exact: true }).click()
-    await expect(page).toHaveURL(/\/admin\/users\/[^/]+$/)
-    // Memberships live on the Teams tab since #1137; Overview is the default.
+    await page
+      .getByRole('row')
+      .filter({ has: page.getByText(ADMIN_EMAIL, { exact: true }) })
+      .getByRole('link')
+      .first()
+      .click()
+    await expect(page).toHaveURL(/\/organization\/members\/[^/?]+$/)
     await page.getByRole('tab', { name: 'Teams' }).click()
-    await expect(page).toHaveURL(/\/admin\/users\/[^/]+\?tab=teams$/)
+    await expect(page).toHaveURL(/\/organization\/members\/[^/]+\?tab=teams$/)
     await expect(
       page.getByRole('heading', { name: 'Team memberships' })
     ).toBeVisible()
 
-    // Teams list → first team → team detail (member list).
-    await page.getByRole('link', { name: 'Teams' }).click()
-    await expect(page).toHaveURL(/\/admin\/teams$/)
-    const firstTeamRow = page.locator('tbody tr').first()
-    await expect(firstTeamRow).toBeVisible()
-    await firstTeamRow.click()
-    await expect(page).toHaveURL(/\/admin\/teams\/[^/]+$/)
+    // Teams list → a team of its own → its configuration page (member list).
+    const name = `E2E Admin Happy ${Date.now().toString(36)}`
+    const created = await page.request.post('/api/v1/teams', { data: { name } })
+    expect(created.ok(), await created.text()).toBe(true)
+    await page.goto('/organization/teams')
+    await page.getByPlaceholder('Search teams…').fill(name)
+    await page.getByRole('button', { name: `Actions for ${name}` }).click()
+    await page.getByRole('menuitem', { name: 'View configuration' }).click()
+    await expect(page).toHaveURL(/\/organization\/teams\/[^/]+$/)
     await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible()
   })
 })

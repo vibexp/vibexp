@@ -74,7 +74,7 @@ test.describe
     )
     const userId = ((await found.json()) as { users: { id: string }[] })
       .users[0].id
-    await page.goto(`/admin/users/${userId}`)
+    await page.goto(`/organization/members/${userId}?tab=account`)
     await page.getByRole('button', { name: 'Reset password' }).click()
     const dialog = page.getByTestId('reset-password-dialog')
     await dialog

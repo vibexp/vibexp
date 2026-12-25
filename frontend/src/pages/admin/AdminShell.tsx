@@ -28,7 +28,7 @@ import { AdminSidebar } from '@/pages/admin/AdminSidebar'
 export function AdminShell({ children }: Readonly<{ children: ReactNode }>) {
   const { pathname } = useLocation()
   // Section heading for the landing/list pages only. `AdminLayout` rendered one
-  // unconditionally ("Admin Portal"); without this, `/admin` and `/admin/users`
+  // unconditionally ("Admin Portal"); without this, `/admin` and `/admin/audit`
   // would ship with no <h1> at all, since neither page titles itself.
   const section = adminSectionFor(pathname)
 

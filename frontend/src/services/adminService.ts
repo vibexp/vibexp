@@ -1,28 +1,15 @@
 import type { components, operations } from '@vibexp/api-client'
 
-import {
-  generatedClient,
-  longRunningClient,
-  unwrap,
-  unwrapWithResponse,
-} from '../lib/apiClientGenerated'
+import { generatedClient, unwrap } from '../lib/apiClientGenerated'
 
-// Generated wire types for the instance-admin domain (#316) — the OpenAPI spec
-// is the single source of truth. These back the read-only `/api/v1/admin/*`
-// pages; every call is authorized server-side (404 for non-admins) regardless
-// of the SPA's `is_instance_admin` gating.
-export type AdminInstanceCounts = components['schemas']['AdminInstanceCounts']
 export type AdminExtendedCounts = components['schemas']['AdminExtendedCounts']
-export type AdminBreakdownBucket = components['schemas']['AdminBreakdownBucket']
 export type AdminEntityBreakdown = components['schemas']['AdminEntityBreakdown']
-export type AdminTableStat = components['schemas']['AdminTableStat']
 export type AdminSystemHealth = components['schemas']['AdminSystemHealth']
 export type AdminDashboardOverview =
   components['schemas']['AdminDashboardOverview']
 export type AdminGrowthPoint = components['schemas']['AdminGrowthPoint']
 export type AdminCountPoint = components['schemas']['AdminCountPoint']
 export type AdminSourcePoint = components['schemas']['AdminSourcePoint']
-export type AdminDataWindow = components['schemas']['AdminDataWindow']
 export type AdminTimeseriesResponse =
   components['schemas']['AdminTimeseriesResponse']
 
@@ -47,16 +34,13 @@ export type AdminInstanceEmailAuditParams = NonNullable<
 export type AdminTimeseriesParams = NonNullable<
   operations['getAdminDashboardTimeseries']['parameters']['query']
 >
-export type AdminStatsResponse = components['schemas']['AdminStatsResponse']
 export type AdminUserListItem = components['schemas']['AdminUserListItem']
 export type AdminUserListResponse =
   components['schemas']['AdminUserListResponse']
-export type AdminTeamMembership = components['schemas']['AdminTeamMembership']
 export type AdminUserCreateRequest =
   components['schemas']['AdminUserCreateRequest']
 export type AdminUserUpdateRequest =
   components['schemas']['AdminUserUpdateRequest']
-export type AdminDeleteBlocker = components['schemas']['AdminDeleteBlocker']
 export type AdminUserDeleteBlockedResponse =
   components['schemas']['AdminUserDeleteBlockedResponse']
 
@@ -79,11 +63,9 @@ export type AdminUserDeleteResult =
 export type AdminUserDetail = components['schemas']['AdminUserDetail']
 export type AdminUserCreated = components['schemas']['AdminUserCreated']
 export type AdminUserSetup = components['schemas']['AdminUserSetup']
-export type AdminTeamOwner = components['schemas']['AdminTeamOwner']
 export type AdminTeamListItem = components['schemas']['AdminTeamListItem']
 export type AdminTeamListResponse =
   components['schemas']['AdminTeamListResponse']
-export type AdminTeamMember = components['schemas']['AdminTeamMember']
 export type AdminTeamDetail = components['schemas']['AdminTeamDetail']
 
 /**
@@ -98,8 +80,6 @@ export type AdminTeamDetail = components['schemas']['AdminTeamDetail']
 export type AdminTeamListParams = NonNullable<
   operations['listAdminTeams']['parameters']['query']
 >
-
-export type AdminProjectTeam = components['schemas']['AdminProjectTeam']
 export type AdminProjectListItem = components['schemas']['AdminProjectListItem']
 export type AdminProjectListResponse =
   components['schemas']['AdminProjectListResponse']
@@ -107,81 +87,37 @@ export type AdminProjectResourceCounts =
   components['schemas']['AdminProjectResourceCounts']
 export type AdminProjectDetail = components['schemas']['AdminProjectDetail']
 
-// Per-user insight reads behind the user detail page (#1135, #1136). Every
-// resource is opaque — type, short id, team and project, never a title.
+// Counts, series and configuration of members, projects and teams. The
+// organization's endpoints answer with the same shapes. Never a title.
 export type AdminResourceCounts = components['schemas']['AdminResourceCounts']
-export type AdminUserInsights = components['schemas']['AdminUserInsights']
-export type AdminUserTeamResourceCounts =
-  components['schemas']['AdminUserTeamResourceCounts']
 export type AdminUserCreationPoint =
   components['schemas']['AdminUserCreationPoint']
 export type AdminUserResourceCreationMetrics =
   components['schemas']['AdminUserResourceCreationMetrics']
 export type AdminUserAccessMetrics =
   components['schemas']['AdminUserAccessMetrics']
-export type AdminTopAccessedResource =
-  components['schemas']['AdminTopAccessedResource']
-export type AdminTopAccessedResourcesResponse =
-  components['schemas']['AdminTopAccessedResourcesResponse']
-export type AdminUserTimelineEvent =
-  components['schemas']['AdminUserTimelineEvent']
-export type AdminUserTimelinePage =
-  components['schemas']['AdminUserTimelinePage']
 export type AdminUserNotificationPreferences =
   components['schemas']['AdminUserNotificationPreferences']
 
-/** Range + bucket size shared by the per-user creation and access series. */
-export type AdminUserSeriesParams = NonNullable<
-  operations['getAdminUserResourceCreationMetrics']['parameters']['query']
->
-export type AdminUserTopAccessedParams = NonNullable<
-  operations['getAdminUserTopAccessedResources']['parameters']['query']
->
-export type AdminUserTimelineParams = NonNullable<
-  operations['getAdminUserTimeline']['parameters']['query']
->
-
-// Per-project analytics and configuration behind the project detail tabs
-// (#1145). Top-accessed rows reuse the opaque `AdminTopAccessedResource`.
 export type AdminProjectCreationPoint =
   components['schemas']['AdminProjectCreationPoint']
 export type AdminProjectResourceCreationMetrics =
   components['schemas']['AdminProjectResourceCreationMetrics']
 export type AdminProjectAccessMetrics =
   components['schemas']['AdminProjectAccessMetrics']
-export type AdminProjectConfig = components['schemas']['AdminProjectConfig']
 
-/** Range + bucket size shared by the per-project creation and access series. */
-export type AdminProjectSeriesParams = NonNullable<
-  operations['getAdminProjectResourceCreationMetrics']['parameters']['query']
->
-export type AdminProjectTopAccessedParams = NonNullable<
-  operations['getAdminProjectTopAccessedResources']['parameters']['query']
->
-
-// Read-only team configuration behind the team detail tabs (#1140, #1141).
+// Read-only team configuration (#1140, #1141).
 // Secrets arrive already redacted: credentials as `has_*` booleans,
 // configuration as key names only, and no free-text error.
 export type AdminTeamConfigSource =
   components['schemas']['AdminTeamConfigSource']
 export type AdminSearchValues = components['schemas']['AdminSearchValues']
-export type AdminTeamSearchConfig =
-  components['schemas']['AdminTeamSearchConfig']
 export type AdminTeamAISummaryConfig =
   components['schemas']['AdminTeamAISummaryConfig']
 export type AdminFreshnessRule = components['schemas']['AdminFreshnessRule']
-export type AdminTeamFreshnessConfig =
-  components['schemas']['AdminTeamFreshnessConfig']
-export type AdminArtifactType = components['schemas']['AdminArtifactType']
-export type AdminTeamArtifactTypes =
-  components['schemas']['AdminTeamArtifactTypes']
 export type AdminTeamSettingsAuditEntry =
   components['schemas']['AdminTeamSettingsAuditEntry']
-export type AdminTeamSettingsAuditListResponse =
-  components['schemas']['AdminTeamSettingsAuditListResponse']
 export type AdminModelProvider = components['schemas']['AdminModelProvider']
-export type AdminTeamModelProvidersConfig =
-  components['schemas']['AdminTeamModelProvidersConfig']
 export type AdminEmbeddingProvider =
   components['schemas']['AdminEmbeddingProvider']
 export type AdminTeamEmbeddingProvidersConfig =
@@ -190,11 +126,6 @@ export type AdminTeamEmailProviderConfig =
   components['schemas']['AdminTeamEmailProviderConfig']
 export type AdminTeamGitHubConfig =
   components['schemas']['AdminTeamGitHubConfig']
-
-/** Paging for a team's settings audit log (`page` 1-based, `limit` 1–100). */
-export type AdminTeamSettingsAuditParams = NonNullable<
-  operations['listAdminTeamSettingsAudit']['parameters']['query']
->
 
 /** Which admin list a saved filter preset belongs to (#1147). */
 export type AdminSavedFilterListName =
@@ -210,17 +141,6 @@ export type AdminSavedFiltersReplaceRequest =
 /** Query parameters for the instance-wide project listing (#453). */
 export type AdminProjectListParams = NonNullable<
   operations['listAdminProjects']['parameters']['query']
->
-
-/** Query parameters of the CSV exports (#1149): the list's filters and sort. */
-export type AdminUserExportParams = NonNullable<
-  operations['exportAdminUsers']['parameters']['query']
->
-export type AdminTeamExportParams = NonNullable<
-  operations['exportAdminTeams']['parameters']['query']
->
-export type AdminProjectExportParams = NonNullable<
-  operations['exportAdminProjects']['parameters']['query']
 >
 
 export type MutuallyAssignable<A, B> = [A] extends [B]
@@ -239,21 +159,6 @@ export type SameShape<A, B> =
     : false
 
 /**
- * Compile-time parity: each export takes exactly its list's query minus
- * `page`/`limit`. The pages derive the export query from the list query, so a
- * param added to one op and not the other fails `tsc -b` here instead of an
- * export silently ignoring a filter the table on screen applies.
- */
-export const ADMIN_EXPORT_PARAMS_MATCH_LIST: [
-  SameShape<Omit<AdminUserListParams, 'page' | 'limit'>, AdminUserExportParams>,
-  SameShape<Omit<AdminTeamListParams, 'page' | 'limit'>, AdminTeamExportParams>,
-  SameShape<
-    Omit<AdminProjectListParams, 'page' | 'limit'>,
-    AdminProjectExportParams
-  >,
-] = [true, true, true]
-
-/**
  * Rows a CSV export carries at most — fixed server-side and documented on the
  * export ops (#1149); `truncated` means exactly this many arrived.
  */
@@ -269,7 +174,7 @@ export interface AdminCsvExport {
   truncated: boolean
 }
 
-type AdminExportList = 'users' | 'teams' | 'projects' | 'audit'
+type AdminExportList = 'audit'
 
 function yyyymmdd(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -317,11 +222,6 @@ function isDeleteRefusal(
 }
 
 class AdminService {
-  /** Instance-wide counts + running backend version (GET /admin/stats). */
-  async getStats(): Promise<AdminStatsResponse> {
-    return unwrap(generatedClient.GET('/api/v1/admin/stats', {}))
-  }
-
   /**
    * One page of the instance-wide user listing.
    *
@@ -433,112 +333,6 @@ class AdminService {
     )
   }
 
-  /** Resource counts for one user, instance-wide and per team/project. */
-  async getUserInsights(id: string): Promise<AdminUserInsights> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/users/{id}/insights', {
-        params: { path: { id } },
-      })
-    )
-  }
-
-  /** Resources the user created, bucketed per type over a range. */
-  async getUserResourceCreationMetrics(
-    id: string,
-    params: AdminUserSeriesParams
-  ): Promise<AdminUserResourceCreationMetrics> {
-    return unwrap(
-      generatedClient.GET(
-        '/api/v1/admin/users/{id}/resource-creation-metrics',
-        { params: { path: { id }, query: params } }
-      )
-    )
-  }
-
-  /** The user's resource accesses, bucketed per source over a range. */
-  async getUserResourceAccessMetrics(
-    id: string,
-    params: AdminUserSeriesParams
-  ): Promise<AdminUserAccessMetrics> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/users/{id}/resource-access-metrics', {
-        params: { path: { id }, query: params },
-      })
-    )
-  }
-
-  /** The resources the user accessed most in a range, as opaque references. */
-  async getUserTopAccessedResources(
-    id: string,
-    params: AdminUserTopAccessedParams
-  ): Promise<AdminTopAccessedResourcesResponse> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/users/{id}/top-accessed-resources', {
-        params: { path: { id }, query: params },
-      })
-    )
-  }
-
-  /** Resources created in the project, bucketed per type over a range. */
-  async getProjectResourceCreationMetrics(
-    id: string,
-    params: AdminProjectSeriesParams
-  ): Promise<AdminProjectResourceCreationMetrics> {
-    return unwrap(
-      generatedClient.GET(
-        '/api/v1/admin/projects/{id}/resource-creation-metrics',
-        { params: { path: { id }, query: params } }
-      )
-    )
-  }
-
-  /** Accesses to the project and its resources, bucketed per source. */
-  async getProjectResourceAccessMetrics(
-    id: string,
-    params: AdminProjectSeriesParams
-  ): Promise<AdminProjectAccessMetrics> {
-    return unwrap(
-      generatedClient.GET(
-        '/api/v1/admin/projects/{id}/resource-access-metrics',
-        { params: { path: { id }, query: params } }
-      )
-    )
-  }
-
-  /** The project's most-accessed resources in a range, as opaque references. */
-  async getProjectTopAccessedResources(
-    id: string,
-    params: AdminProjectTopAccessedParams
-  ): Promise<AdminTopAccessedResourcesResponse> {
-    return unwrap(
-      generatedClient.GET(
-        '/api/v1/admin/projects/{id}/top-accessed-resources',
-        { params: { path: { id }, query: params } }
-      )
-    )
-  }
-
-  /** The freshness rules that apply to a project: its own plus team-wide. */
-  async getProjectConfig(id: string): Promise<AdminProjectConfig> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/projects/{id}/config', {
-        params: { path: { id } },
-      })
-    )
-  }
-
-  /** One cursor page of the user's opaque create/update timeline, newest first. */
-  async getUserTimeline(
-    id: string,
-    params: AdminUserTimelineParams = {}
-  ): Promise<AdminUserTimelinePage> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/users/{id}/timeline', {
-        params: { path: { id }, query: params },
-      })
-    )
-  }
-
   /** The user's notification settings, read-only for the admin. */
   async getUserNotificationPreferences(
     id: string
@@ -568,97 +362,6 @@ class AdminService {
   async getTeam(id: string): Promise<AdminTeamDetail> {
     return unwrap(
       generatedClient.GET('/api/v1/admin/teams/{id}', {
-        params: { path: { id } },
-      })
-    )
-  }
-
-  /** A team's effective search ranking settings, with the instance defaults. */
-  async getTeamSearchConfig(id: string): Promise<AdminTeamSearchConfig> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/teams/{id}/config/search', {
-        params: { path: { id } },
-      })
-    )
-  }
-
-  /** A team's effective AI summary settings and provider availability. */
-  async getTeamAISummaryConfig(id: string): Promise<AdminTeamAISummaryConfig> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/teams/{id}/config/ai-summary', {
-        params: { path: { id } },
-      })
-    )
-  }
-
-  /** A team's freshness evaluation settings and every freshness rule. */
-  async getTeamFreshnessConfig(id: string): Promise<AdminTeamFreshnessConfig> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/teams/{id}/config/freshness', {
-        params: { path: { id } },
-      })
-    )
-  }
-
-  /** The artifact types a team sees: system defaults plus its own. */
-  async getTeamArtifactTypes(id: string): Promise<AdminTeamArtifactTypes> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/teams/{id}/config/artifact-types', {
-        params: { path: { id } },
-      })
-    )
-  }
-
-  /** One page of a team's settings audit log, newest first. */
-  async listTeamSettingsAudit(
-    id: string,
-    params: AdminTeamSettingsAuditParams = {}
-  ): Promise<AdminTeamSettingsAuditListResponse> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/teams/{id}/config/settings-audit', {
-        params: { path: { id }, query: params },
-      })
-    )
-  }
-
-  /** A team's own model providers, credentials redacted. */
-  async getTeamModelProviders(
-    id: string
-  ): Promise<AdminTeamModelProvidersConfig> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/teams/{id}/config/model-providers', {
-        params: { path: { id } },
-      })
-    )
-  }
-
-  /** A team's own embedding providers plus its embedding coverage counts. */
-  async getTeamEmbeddingProviders(
-    id: string
-  ): Promise<AdminTeamEmbeddingProvidersConfig> {
-    return unwrap(
-      generatedClient.GET(
-        '/api/v1/admin/teams/{id}/config/embedding-providers',
-        { params: { path: { id } } }
-      )
-    )
-  }
-
-  /** A team's effective email provider and its delivery health. */
-  async getTeamEmailProvider(
-    id: string
-  ): Promise<AdminTeamEmailProviderConfig> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/teams/{id}/config/email-provider', {
-        params: { path: { id } },
-      })
-    )
-  }
-
-  /** A team's GitHub App registration and installation, as last recorded. */
-  async getTeamGitHubConfig(id: string): Promise<AdminTeamGitHubConfig> {
-    return unwrap(
-      generatedClient.GET('/api/v1/admin/teams/{id}/config/github', {
         params: { path: { id } },
       })
     )
@@ -698,47 +401,6 @@ class AdminService {
         params: { path: { list } },
       })
     )
-  }
-
-  /*
-   * The CSV exports stream the whole filtered set (capped server-side), so they
-   * go through `longRunningClient`: the server's budget is 60s, over the 30s
-   * default.
-   */
-
-  /** The filtered users list as CSV (#1149). */
-  async exportUsers(params: AdminUserExportParams): Promise<AdminCsvExport> {
-    const { data, response } = await unwrapWithResponse(
-      longRunningClient.GET('/api/v1/admin/users/export', {
-        params: { query: params },
-        parseAs: 'blob',
-      })
-    )
-    return toCsvExport(data, response, 'users')
-  }
-
-  /** The filtered teams list as CSV (#1149). */
-  async exportTeams(params: AdminTeamExportParams): Promise<AdminCsvExport> {
-    const { data, response } = await unwrapWithResponse(
-      longRunningClient.GET('/api/v1/admin/teams/export', {
-        params: { query: params },
-        parseAs: 'blob',
-      })
-    )
-    return toCsvExport(data, response, 'teams')
-  }
-
-  /** The filtered projects list as CSV (#1149). */
-  async exportProjects(
-    params: AdminProjectExportParams
-  ): Promise<AdminCsvExport> {
-    const { data, response } = await unwrapWithResponse(
-      longRunningClient.GET('/api/v1/admin/projects/export', {
-        params: { query: params },
-        parseAs: 'blob',
-      })
-    )
-    return toCsvExport(data, response, 'projects')
   }
 
   /**

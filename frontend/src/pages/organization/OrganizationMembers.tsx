@@ -1,6 +1,6 @@
-import { UserPlus, Users, UserX } from 'lucide-react'
+import { Plus, UserPlus, Users, UserX } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { EmptyState } from '@/components/EmptyState'
@@ -17,6 +17,8 @@ import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions
 import { useOrganizationPermissions } from '@/hooks/useOrganizationPermissions'
 import { toast } from '@/lib/toast'
 
+import { useCreateUser } from './account/useCreateUser'
+import { UserFormDialog } from './account/UserFormDialog'
 import { InviteOrganizationMembersModal } from './InviteOrganizationMembersModal'
 import { OrganizationInvitationsList } from './OrganizationInvitationsList'
 import {
@@ -100,6 +102,9 @@ export function OrganizationMembers({
   const canRemove = can('org.member.remove')
   const canListTeams = can('org.team.manage')
   const canInvite = can('org.member.invite')
+  // Creating an account is the instance's business, not the organization's.
+  const isInstanceAdmin = user?.is_instance_admin === true
+  const navigate = useNavigate()
   const teams = useOrganizationTeams(organization.id, canInvite && canListTeams)
   const [inviting, setInviting] = useState(false)
   const [invitationsReloadKey, setInvitationsReloadKey] = useState(0)
@@ -108,6 +113,8 @@ export function OrganizationMembers({
   const reload = () => {
     setReloadKey(key => key + 1)
   }
+
+  const newUser = useCreateUser(reload)
 
   const list = useOrganizationMemberList({
     organizationId: organization.id,
@@ -128,6 +135,7 @@ export function OrganizationMembers({
   const columns = useMemo(() => {
     if (query.tab === 'removed') {
       return removedMemberColumns({
+        linkMembers: isInstanceAdmin,
         onRestore: setRestoring,
         onTransfer: setTransferring,
       })
@@ -151,6 +159,7 @@ export function OrganizationMembers({
     }
     return activeMemberColumns({
       currentUserId: user?.id,
+      linkMembers: canUpdateRoles || isInstanceAdmin,
       onChangeRole: canUpdateRoles ? changeRole : undefined,
       onRemove: canRemove ? setRemoving : undefined,
     })
@@ -160,6 +169,7 @@ export function OrganizationMembers({
     user?.id,
     canUpdateRoles,
     canRemove,
+    isInstanceAdmin,
     replaceMember,
     handleError,
     refreshUser,
@@ -196,16 +206,30 @@ export function OrganizationMembers({
         title={organization.name}
         description="Everyone in your organization."
         actions={
-          canInvite ? (
-            <Button
-              onClick={() => {
-                setInviting(true)
-              }}
-              data-testid="org-invite-button"
-            >
-              <UserPlus className="size-4" />
-              Invite people
-            </Button>
+          canInvite || isInstanceAdmin ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {isInstanceAdmin && (
+                <Button
+                  variant="outline"
+                  onClick={newUser.start}
+                  data-testid="org-new-user-button"
+                >
+                  <Plus className="size-4" />
+                  New user
+                </Button>
+              )}
+              {canInvite && (
+                <Button
+                  onClick={() => {
+                    setInviting(true)
+                  }}
+                  data-testid="org-invite-button"
+                >
+                  <UserPlus className="size-4" />
+                  Invite people
+                </Button>
+              )}
+            </div>
           ) : undefined
         }
       />
@@ -286,6 +310,25 @@ export function OrganizationMembers({
           onInvited={() => {
             setInvitationsReloadKey(key => key + 1)
           }}
+        />
+      )}
+      {isInstanceAdmin && (
+        <UserFormDialog
+          mode="create"
+          open={newUser.open}
+          onOpenChange={newUser.onOpenChange}
+          teamsOrganizationId={canListTeams ? organization.id : undefined}
+          submitting={newUser.submitting}
+          error={newUser.error}
+          teamErrors={newUser.teamErrors}
+          created={newUser.created}
+          onOpenCreated={() => {
+            const id = newUser.created?.id
+            if (id) {
+              void navigate(`/organization/members/${id}?tab=account`)
+            }
+          }}
+          onSubmit={newUser.submit}
         />
       )}
       <RemoveOrganizationMemberDialog

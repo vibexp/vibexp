@@ -46,7 +46,7 @@ const rowClass = (active: boolean) =>
  * Rows pass a plain string `className` (see the trigger note in `RailNavRow`),
  * so `isActive` is computed outside the `NavLink`. Note the `?? false`: only
  * the Dashboard item declares `end`, and an item without it must keep matching
- * its descendants — `/admin/users/<id>` still highlights Users.
+ * its descendants.
  */
 const useIsActive = (item: AdminNavItem) =>
   useNavLinkActive(item.href, item.end ?? false)

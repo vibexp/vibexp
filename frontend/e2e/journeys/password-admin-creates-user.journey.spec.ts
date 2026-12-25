@@ -35,7 +35,7 @@ async function createUser(
   email: string,
   team: string
 ): Promise<void> {
-  await admin.goto('/admin/users')
+  await admin.goto('/organization/members')
   await admin.getByRole('button', { name: /New user/ }).click()
   const dialog = admin.getByRole('dialog')
   await dialog.getByLabel('Email').fill(email)
