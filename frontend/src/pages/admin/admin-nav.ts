@@ -87,7 +87,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: Search,
     group: 'settings',
     description:
-      'The search ranking defaults every team without its own settings uses.',
+      'The search ranking defaults for teams and organizations without settings of their own.',
   },
   {
     label: 'AI Summary',

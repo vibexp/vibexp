@@ -82,7 +82,7 @@ export function AdminAISummarySettings() {
       editor={editor}
       noun={NOUN}
       formLabel="Instance AI summary settings"
-      overrideNote="They use their own settings, so a change to the team defaults here does not reach them — the server budgets still do."
+      overrideNote="Where their organization allows it, they use their own settings, so a change to the team defaults here does not reach them — the server budgets still do."
       describeDefaults={describeAISummaryValues}
       audit={AUDIT}
     >
@@ -94,7 +94,8 @@ export function AdminAISummarySettings() {
               <CardHeader>
                 <CardTitle>Team defaults</CardTitle>
                 <CardDescription>
-                  What every team without its own AI summary settings uses.
+                  Used where neither the team nor its organization has AI
+                  summary settings of its own.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">

@@ -204,6 +204,38 @@ export const AUDIT_OPERATION_GROUPS: readonly {
   { id: 'audit', label: 'Audit' },
 ]
 
+/**
+ * The auth operations an organization's log can contain. The others are always
+ * recorded without an organization. A reset link is in the log of whoever
+ * issued it: an organization admin or an instance admin.
+ */
+const ORGANIZATION_AUTH_OPERATIONS: ReadonlySet<AuditOperation> = new Set([
+  'auth.api_key.created',
+  'auth.api_key.revoked',
+  'auth.mcp_consent.granted',
+  'auth.password.reset_link_issued',
+])
+
+function carriesOrganization(operation: AuditOperation): boolean {
+  switch (AUDIT_OPERATIONS[operation].group) {
+    case 'auth':
+      return ORGANIZATION_AUTH_OPERATIONS.has(operation)
+    case 'instance':
+      return false
+    default:
+      return operation !== 'audit.settings.updated'
+  }
+}
+
+/** Every operation of the API, in display order. */
+export const ALL_AUDIT_OPERATIONS = Object.keys(
+  AUDIT_OPERATIONS
+) as AuditOperation[]
+
+/** The operations an organization's log can contain; the rest never match. */
+export const ORGANIZATION_AUDIT_OPERATIONS =
+  ALL_AUDIT_OPERATIONS.filter(carriesOrganization)
+
 const KNOWN = AUDIT_OPERATIONS as Record<string, AuditOperationInfo | undefined>
 
 /** Whether `value` is an operation this page knows. */

@@ -85,7 +85,8 @@ function Pager({
     <div className="flex items-center justify-between">
       <p className="text-muted-foreground text-sm">
         Page {page} of {Math.max(totalPages, page)}
-        {totalCount !== null && ` · ${String(totalCount)} entries`}
+        {totalCount !== null &&
+          ` · ${String(totalCount)} ${totalCount === 1 ? 'entry' : 'entries'}`}
       </p>
       <div className="flex gap-2">
         <Button

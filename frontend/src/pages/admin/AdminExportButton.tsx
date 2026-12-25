@@ -13,7 +13,7 @@ export interface AdminExportButtonProps {
   onExport: () => Promise<AdminCsvExport>
   /** Set when there is nothing to export (the filtered total is 0). */
   disabled?: boolean
-  /** Plural noun for the toasts, e.g. "users". */
+  /** Singular noun for the toasts, e.g. "user"; the plural adds an "s". */
   noun: string
 }
 
@@ -40,12 +40,13 @@ export function AdminExportButton({
       .then(result => {
         downloadBlob(result.blob, result.filename)
         const total = result.totalCount.toLocaleString()
+        const items = result.totalCount === 1 ? noun : `${noun}s`
         if (result.truncated) {
           toast.warning(
-            `Exported ${ADMIN_EXPORT_ROW_CAP.toLocaleString()} of ${total} ${noun} — the export is capped; narrow the filters to get the rest`
+            `Exported ${ADMIN_EXPORT_ROW_CAP.toLocaleString()} of ${total} ${items} — the export is capped; narrow the filters to get the rest`
           )
         } else {
-          toast.success(`Exported ${total} ${noun}`)
+          toast.success(`Exported ${total} ${items}`)
         }
       })
       .catch((err: unknown) => {

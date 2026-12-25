@@ -72,7 +72,7 @@ export function AdminSearchSettings() {
       editor={editor}
       noun={NOUN}
       formLabel="Instance search settings"
-      overrideNote="They rank with their own settings, so a change to the defaults here does not reach them — only the candidate cap does."
+      overrideNote="Where their organization allows it, they rank with their own settings, so a change to the defaults here does not reach them — only the candidate cap does."
       describeDefaults={describeSearchValues}
       audit={AUDIT}
     >
@@ -82,8 +82,8 @@ export function AdminSearchSettings() {
             <CardHeader>
               <CardTitle>Ranking defaults</CardTitle>
               <CardDescription>
-                How search orders results for every team without its own search
-                settings.
+                How search orders results where neither the team nor its
+                organization has search settings of its own.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">

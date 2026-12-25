@@ -39,7 +39,7 @@ beforeEach(() => {
 
 it('downloads the file and reports the row count', async () => {
   const onExport = vi.fn(() => Promise.resolve(csvExport()))
-  render(<AdminExportButton noun="users" onExport={onExport} />)
+  render(<AdminExportButton noun="user" onExport={onExport} />)
 
   await userEvent.click(button())
 
@@ -56,11 +56,22 @@ it('downloads the file and reports the row count', async () => {
   expect(toast.warning).not.toHaveBeenCalled()
 })
 
+it('uses the singular for one exported row', async () => {
+  const onExport = vi.fn(() => Promise.resolve(csvExport({ totalCount: 1 })))
+  render(<AdminExportButton noun="audit event" onExport={onExport} />)
+
+  await userEvent.click(button())
+
+  await waitFor(() => {
+    expect(toast.success).toHaveBeenCalledWith('Exported 1 audit event')
+  })
+})
+
 it('warns with both numbers when the export was capped', async () => {
   const onExport = vi.fn(() =>
     Promise.resolve(csvExport({ totalCount: 73210, truncated: true }))
   )
-  render(<AdminExportButton noun="teams" onExport={onExport} />)
+  render(<AdminExportButton noun="team" onExport={onExport} />)
 
   await userEvent.click(button())
 
@@ -89,7 +100,7 @@ it('shows the error and downloads nothing when the export fails', async () => {
       })
     )
   )
-  render(<AdminExportButton noun="projects" onExport={onExport} />)
+  render(<AdminExportButton noun="project" onExport={onExport} />)
 
   await userEvent.click(button())
 
@@ -111,7 +122,7 @@ it('is disabled while an export runs and ignores a second click', async () => {
         resolve = res
       })
   )
-  render(<AdminExportButton noun="users" onExport={onExport} />)
+  render(<AdminExportButton noun="user" onExport={onExport} />)
 
   const user = userEvent.setup()
   await user.click(button())
@@ -128,7 +139,7 @@ it('is disabled while an export runs and ignores a second click', async () => {
 
 it('does not start a second export on a double click before re-render', () => {
   const onExport = vi.fn(() => new Promise<AdminCsvExport>(() => undefined))
-  render(<AdminExportButton noun="users" onExport={onExport} />)
+  render(<AdminExportButton noun="user" onExport={onExport} />)
 
   // Two native clicks in the same task, before React re-renders the button.
   const el = button()
@@ -140,7 +151,7 @@ it('does not start a second export on a double click before re-render', () => {
 
 it('is disabled when there is nothing to export', () => {
   const onExport = vi.fn(() => Promise.resolve(csvExport()))
-  render(<AdminExportButton noun="users" onExport={onExport} disabled />)
+  render(<AdminExportButton noun="user" onExport={onExport} disabled />)
 
   expect(button()).toBeDisabled()
 })

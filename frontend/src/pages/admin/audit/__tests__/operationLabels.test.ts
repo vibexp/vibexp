@@ -4,10 +4,12 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import {
+  ALL_AUDIT_OPERATIONS,
   AUDIT_OPERATION_GROUPS,
   AUDIT_OPERATIONS,
   isAuditOperation,
   operationLabel,
+  ORGANIZATION_AUDIT_OPERATIONS,
 } from '../operationLabels'
 
 /**
@@ -64,5 +66,40 @@ describe('audit operation labels', () => {
     expect(isAuditOperation('widget.exploded')).toBe(false)
     expect(operationLabel('widget.exploded')).toBe('widget.exploded')
     expect(isAuditOperation('audit.export')).toBe(true)
+  })
+
+  it('leaves out of an organization\u2019s log what is recorded without one', () => {
+    const left = ALL_AUDIT_OPERATIONS.filter(
+      operation => !ORGANIZATION_AUDIT_OPERATIONS.includes(operation)
+    )
+    // The whole list, so that a new operation has to be decided on here.
+    expect(left).toEqual([
+      'auth.login',
+      'auth.login_failed',
+      'auth.logout',
+      'auth.setup_session.started',
+      'auth.sessions.revoked',
+      'auth.session.ended_by_provider',
+      'auth.api_access.revoked',
+      'auth.password.set',
+      'auth.password.changed',
+      'auth.password.removed',
+      'auth.password.reset_requested',
+      'auth.identity.linked',
+      'auth.identity.unlinked',
+      'auth.mcp_client.registered',
+      'auth.mcp_consent.denied',
+      'auth.mcp_grant.revoked',
+      'auth.instance_admin.promoted',
+      'auth.instance_admin.demoted',
+      'instance.settings.updated',
+      'instance.user.purged',
+      'admin.user.created',
+      'admin.user.updated',
+      'admin.user.suspended',
+      'admin.user.unsuspended',
+      'admin.user.deleted',
+      'audit.settings.updated',
+    ])
   })
 })

@@ -46,7 +46,11 @@ import {
   AuditSourceBadge,
   AuditTime,
 } from './auditPresentation'
-import { operationLabel } from './operationLabels'
+import {
+  ALL_AUDIT_OPERATIONS,
+  type AuditOperation,
+  operationLabel,
+} from './operationLabels'
 import { useAuditCursor } from './useAuditCursor'
 
 /** The list has one fixed order, newest first; nothing is sortable. */
@@ -152,6 +156,8 @@ export interface AuditLogProps {
     currentQuery: PresetQuery,
     onApply: (query: PresetQuery) => void
   ) => ReactNode
+  /** The operations this log can contain; all of them by default. */
+  offeredOperations?: readonly AuditOperation[]
   /** Actions before the CSV export. */
   actions?: ReactNode
 }
@@ -165,6 +171,7 @@ export function AuditLog({
   source,
   renderPickers,
   renderPresets,
+  offeredOperations = ALL_AUDIT_OPERATIONS,
   actions,
 }: Readonly<AuditLogProps>) {
   const {
@@ -278,6 +285,7 @@ export function AuditLog({
               projectId: filters.project_id,
               onProjectIdChange: setOne('project_id'),
             })}
+            offeredOperations={offeredOperations}
             operations={selectedOperations(filters.operation)}
             onOperationsChange={setList('operation')}
             resourceType={filters.resource_type}
@@ -293,7 +301,7 @@ export function AuditLog({
               <>
                 {actions}
                 <AdminExportButton
-                  noun="audit events"
+                  noun="audit event"
                   disabled={status === 'empty'}
                   onExport={() =>
                     source.exportCsv(auditExportParams(baseParams))
