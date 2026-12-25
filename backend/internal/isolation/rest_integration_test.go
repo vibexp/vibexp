@@ -121,19 +121,40 @@ func (b *builder) hole(name string, k kind) hole {
 	return hole(len(b.slots) - 1)
 }
 
-// buildREST returns the operation, and for one that reads the further ways to
-// ask for A alone: without the identifiers that are optional, in a team that has
+// buildREST returns the operation, once for each of its typeVariants, and for one
+// that reads the further ways to ask for A alone: without the identifiers that are optional, in a team that has
 // no settings of its own, and with each filter.
-func buildREST(t *testing.T, w *world, s spec, op restOperation) (main operation, own []operation) {
+func buildREST(t *testing.T, w *world, s spec, op restOperation) (reaching, own []operation) {
 	t.Helper()
 	values := requestValues(w.externalURL)
 	build := func(name string, b *builder) operation {
 		b.t, b.spec, b.op, b.values = t, s, op, values
 		return b.build(w, name)
 	}
-	main = build("", &builder{})
+	main := build("", &builder{})
+	reaching = []operation{main}
+	general := values[op.id]
+	for _, variant := range typeVariants[op.id] {
+		combined, names := object{}, []string{}
+		maps.Copy(combined, general)
+		maps.Copy(combined, variant)
+		for _, name := range slices.Sorted(maps.Keys(variant)) {
+			if _, identifier := variant[name].(kind); identifier && len(variant) == 1 {
+				names = append(names, "custom "+name)
+			} else if !identifier {
+				names = append(names, fmt.Sprintf("%s %v", name, variant[name]))
+			}
+		}
+		values[op.id] = combined
+		reaching = append(reaching, build(" with "+strings.Join(names, ", "), &builder{}))
+	}
+	if general == nil {
+		delete(values, op.id)
+	} else {
+		values[op.id] = general
+	}
 	if !main.readOnly {
-		return main, nil
+		return reaching, nil
 	}
 	bare := build(" without optional identifiers", &builder{bare: true})
 	if len(bare.slots) < len(main.slots) {
@@ -153,7 +174,7 @@ func buildREST(t *testing.T, w *world, s spec, op restOperation) (main operation
 		}
 		own = append(own, build(" with "+name, &builder{bare: true, filter: name}))
 	}
-	return main, own
+	return reaching, own
 }
 
 func (b *builder) build(w *world, name string) operation {
@@ -335,12 +356,43 @@ func (b *builder) sampleObject(name string, schema object) any {
 	for _, property := range slices.Sorted(maps.Keys(properties)) {
 		full := strings.TrimPrefix(name+"."+property, ".")
 		propertySchema := b.spec.resolve(properties[property])
-		_, overridden := b.override(full)
+		_, overridden := b.values[b.op.id][full]
 		if overridden || slices.Contains(required, any(property)) || (!b.bare && b.isIdentifier(full, propertySchema)) {
 			value[property] = b.sample(full, propertySchema)
+			continue
 		}
+		require.Falsef(b.t, !b.bare && b.namesRecord(full, propertySchema, 0),
+			"%s: the optional %q can name a record; say in requestValues what to send", b.op.name(), full)
 	}
 	return value
+}
+
+// namesRecord reports whether an object or list has an identifier somewhere in it.
+func (b *builder) namesRecord(name string, schema object, depth int) bool {
+	const deepest = 5 // a schema can contain itself
+	if depth > deepest {
+		return false
+	}
+	if items := b.spec.resolve(schema["items"]); items != nil && b.namesRecord(name+"[]", items, depth+1) {
+		return true
+	}
+	for _, combined := range []string{"allOf", "oneOf", "anyOf"} {
+		parts, _ := schema[combined].([]any)
+		for _, part := range parts {
+			if b.namesRecord(name, b.spec.resolve(part), depth+1) {
+				return true
+			}
+		}
+	}
+	properties, _ := schema["properties"].(object)
+	for property, node := range properties {
+		propertySchema := b.spec.resolve(node)
+		if b.isIdentifier(name+"."+property, propertySchema) || property == "ids" ||
+			b.namesRecord(name+"."+property, propertySchema, depth+1) {
+			return true
+		}
+	}
+	return false
 }
 
 // override returns the value the operation's entry in requestValues has for a

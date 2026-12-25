@@ -15,20 +15,30 @@
 // No call of the first two kinds may return anything of B, change a row of B or
 // send anything of B to a provider or an agent.
 //
+// Where an address, a link or a signature lets the caller in, comparing with an
+// unknown identifier says nothing. checkGrants covers those operations one by one.
+//
 // The operations come from the OpenAPI bundle and the tools from the running
 // server. A new one is covered without a change here, or the suite fails and
 // says what it needs: a record to seed, a value to send, or a reason why it is
-// exempt. The same goes for a new table.
+// exempt. The same goes for a new table, and for a control that shows nothing.
 //
 // What the suite does not show:
 //
-//   - Times and random values are ignored, so a time that depends on B goes
-//     unnoticed. One does, on purpose: knowledge_loop in /auth/me holds two times
-//     of the person's own use, in whichever organization that was.
-//   - The operations in restControls fail for a member of B as well, most of them
-//     because they need GitHub. For these it only shows that B's identifiers and
-//     unknown ones get the same refusal.
-//   - Jobs that run on a schedule are not started.
+//   - Exempt operations, above all the instance administration, which covers every
+//     organization on purpose. See exempt.
+//   - Routes outside the OpenAPI document: the OAuth server, its consent page and
+//     the frontend.
+//   - Jobs that run on a schedule, the content of emails, and what a further page
+//     of a list returns for the cursor of another one.
+//   - Times and random values, which it ignores. One time depends on B on purpose:
+//     knowledge_loop in /auth/me holds two times of the person's own use, in
+//     whichever organization that was.
+//   - What the operations in restControls do after they succeed. They fail for a
+//     member of B as well, most of them because they need GitHub, so it only shows
+//     that B's identifiers and unknown ones get the same refusal.
+//   - Slugs and names of B in fields that take free text, other than a team's name
+//     and a prompt that another one refers to.
 //
 // The tests need PostgreSQL and carry the integration build tag.
 package isolation

@@ -29,14 +29,15 @@ func TestOrganizationsAreIsolated(t *testing.T) {
 	boundToA := []credential{
 		w.anna.session("session of an admin of A"), w.former.session("session of a former member of B"), key, tokenA,
 	}
+	granted := w.newGrants(t, key, tokenA)
 	mcpSessions := map[string]*mcp.ClientSession{tokenA.name: w.connect(t, tokenA), tokenB.name: w.connect(t, tokenB)}
 
 	document := loadSpec(t)
 	var rest, restOwn []operation
 	for _, op := range document.operations(t) {
 		if exemption(op.path) == "" {
-			main, own := buildREST(t, w, document, op)
-			rest, restOwn = append(rest, main), append(restOwn, own...)
+			reaching, own := buildREST(t, w, document, op)
+			rest, restOwn = append(rest, reaching...), append(restOwn, own...)
 		}
 	}
 	tools := w.promptOperations()
@@ -97,8 +98,14 @@ func TestOrganizationsAreIsolated(t *testing.T) {
 			t.Run("MCP "+op.name, func(t *testing.T) { about.check(t, w, op, tokenA, true) })
 		}
 	}
+	undecided := aboutA{answers: map[string]string{}, ignoreDefault: true}
+	aboutAWithoutChoices := func(t *testing.T) {
+		undecided.checkReads(t, w, slices.Concat(rest, restOwn), key)
+		undecided.checkReads(t, w, slices.Concat(tools, toolsOwn), tokenA)
+	}
 	t.Run("about A", aboutAlone)
 	w.settle(t)
+	granted.check(t, w)
 
 	// The same requests with B's own credentials. They prove that a refusal above
 	// is about the caller, and that the suite sees what comes from B.
@@ -127,18 +134,14 @@ func TestOrganizationsAreIsolated(t *testing.T) {
 		t.Run("reach for B", func(t *testing.T) { reach(t, key) })
 		t.Run("about A", aboutAlone)
 		w.settle(t)
-		w.withoutChoices(t, func() {
-			t.Run("without choices of A", func(t *testing.T) {
-				w.checkReads(t, slices.Concat(rest, restOwn), key)
-				w.checkReads(t, slices.Concat(tools, toolsOwn), tokenA)
-			})
-			w.settle(t)
-		})
+		w.withoutChoices(t, func() { t.Run("about A without choices", aboutAWithoutChoices) })
+		w.settle(t)
 	})
 	makeDefault(t, w.a)
 	about.ignoreDefault = false
 	removeB(t)
 	t.Run("without B, about A", aboutAlone)
+	w.withoutChoices(t, func() { t.Run("without B, about A without choices", aboutAWithoutChoices) })
 }
 
 // check makes the attempts.
@@ -147,24 +150,6 @@ func (w *world) check(t *testing.T, op operation, cred credential, attempts []at
 	for _, try := range attempts {
 		for _, problem := range w.probe(t, op, cred, try) {
 			t.Errorf("%s, %s: %s", cred.name, try.name, problem)
-		}
-	}
-}
-
-// checkReads makes the calls about A alone that read. A summary has to work,
-// because it needs a provider.
-func (w *world) checkReads(t *testing.T, operations []operation, cred credential) {
-	t.Helper()
-	for _, op := range operations {
-		if !op.readOnly {
-			continue
-		}
-		got, _, problems := w.callOwn(t, op, cred)
-		for _, problem := range problems {
-			t.Errorf("%s, %s: %s", cred.name, op.name, problem)
-		}
-		if op.id == "summarizeSearchResults" && !op.mayFail {
-			assert.Equalf(t, http.StatusOK, got.status, "%s\n%s", op.name, got.body)
 		}
 	}
 }
@@ -203,7 +188,7 @@ func (a *aboutA) check(t *testing.T, w *world, op operation, cred credential, mu
 			// so that later answers are compared with a clean one.
 			if listsEvents.MatchString(answer) {
 				time.Sleep(50 * time.Millisecond)
-				w.takeChanges(t)
+				assert.Empty(t, w.effectsOnB(w.takeChanges(t)))
 				_, answer, _ = w.callOwn(t, op, cred)
 			}
 			a.answers[key] = answer
@@ -226,7 +211,18 @@ func (a *aboutA) check(t *testing.T, w *world, op operation, cred credential, mu
 			return
 		}
 		time.Sleep(50 * time.Millisecond)
-		w.takeChanges(t)
+		assert.Empty(t, w.effectsOnB(w.takeChanges(t)))
+	}
+}
+
+// checkReads checks the operations that read. A summary has to work, because it
+// needs a provider.
+func (a *aboutA) checkReads(t *testing.T, w *world, operations []operation, cred credential) {
+	t.Helper()
+	for _, op := range operations {
+		if op.readOnly {
+			t.Run(op.name, func(t *testing.T) { a.check(t, w, op, cred, op.id == "summarizeSearchResults") })
+		}
 	}
 }
 
@@ -251,6 +247,9 @@ func (w *world) control(t *testing.T, op operation, cred credential, want expect
 	if isFromB(withoutSent(got, ids)) {
 		seen["answers"]++
 		seen[op.name]++
+	} else if op.readOnly && want.reason == "" {
+		assert.NotEmptyf(t, showsNothing[op.id],
+			"a member of B sees nothing of B, so a leak would go unnoticed. Seed something, or say why in showsNothing\n%s", got.body)
 	}
 	if len(w.changesOfB(changes)) > 0 {
 		seen["changes"]++
@@ -291,16 +290,23 @@ func TestNothingScopedIsExempt(t *testing.T) {
 	for id, want := range ownFailures {
 		assert.NotEmpty(t, want.reason, id)
 	}
-	for prefix, reason := range exempt {
+	for entry, reason := range exempt {
 		assert.NotEmpty(t, reason)
-		assert.Truef(t, slices.ContainsFunc(slices.Collect(maps.Keys(paths)), func(path string) bool { return strings.HasPrefix(path, prefix) }),
-			"no operation starts with %s any more", prefix)
+		assert.Truef(t, slices.ContainsFunc(slices.Collect(maps.Keys(paths)), func(path string) bool { return covers(entry, path) }),
+			"%s exempts no operation any more", entry)
+	}
+	for id := range typeVariants {
+		assert.Truef(t, ids[id], "typeVariants: there is no operation %s any more", id)
 	}
 	for id := range requestValues("") {
 		assert.Truef(t, ids[id], "requestValues: there is no operation %s any more", id)
 	}
 	for id, reason := range acceptsUnknown {
 		assert.Truef(t, ids[id], "acceptsUnknown: there is no operation %s any more", id)
+		assert.NotEmpty(t, reason, id)
+	}
+	for id, reason := range showsNothing {
+		assert.Truef(t, ids[id], "showsNothing: there is no operation %s any more", id)
 		assert.NotEmpty(t, reason, id)
 	}
 	for id := range readsWithPost {

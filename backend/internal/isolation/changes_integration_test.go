@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/require"
 )
 
@@ -29,9 +30,11 @@ func (c change) String() string {
 // of B, without what the server is meant to write down about a request: that it
 // was refused, which goes into the audit log of the organization it was aimed
 // at, and in A's records the identifiers the caller sent. Audit events are
-// written late, so any identifier the suite sends counts.
+// written late, so any identifier the suite sends counts. Nor is it a change of B
+// when A writes down a name of B that the caller sent.
 func (w *world) changesOfB(changes []change) []change {
 	sent := slices.Collect(maps.Values(w.b.ids))
+	names := slices.DeleteFunc(slices.Clone(sent), func(id string) bool { return strings.HasPrefix(id, bIDPrefix) })
 	var found []change
 	for _, c := range changes {
 		if c.action == "INSERT" {
@@ -39,7 +42,8 @@ func (w *world) changesOfB(changes []change) []change {
 				strings.Contains(c.after, `"operation": "authz.denied"`)
 			ownRecord := (c.table == "audit_events" || c.table == "activities") && !belongsToB(c.after) &&
 				!isFromB(removeSent(c.after, sent))
-			if refusal || ownRecord {
+			namedByCaller := !belongsToB(c.after) && !isFromB(removeSent(c.after, names))
+			if refusal || ownRecord || namedByCaller {
 				continue
 			}
 		}
@@ -175,24 +179,39 @@ func makeDefault(t *testing.T, o *organization) {
 // after takeChanges. The statement has %s in place of the schema.
 func inBothCopies(t *testing.T, statement string) {
 	t.Helper()
-	execAsReplica(t, []string{fmt.Sprintf(statement, "public"), fmt.Sprintf(statement, "isolation")})
+	execAsReplica(t, []string{
+		strings.ReplaceAll(statement, "%s", "public"), strings.ReplaceAll(statement, "%s", "isolation"),
+	})
 }
 
-// withoutChoices runs f while A and its team name no provider for their
-// summaries, and the default team of w.both is in B. The server then has to
-// choose by itself, and may not choose something of B.
+// withoutChoices runs f while A and its team have no settings of their own and
+// name no provider for their summaries, and the default team of w.both is in B.
+// The server then has to choose by itself, and may not choose something of B.
 func (w *world) withoutChoices(t *testing.T, f func()) {
 	t.Helper()
-	for scope, k := range map[string][2]kind{
-		"organization": {organizationID, orgModelProviderID}, "team": {teamID, modelProviderID},
-	} {
-		set := func(provider string) {
-			inBothCopies(t, `UPDATE %s.`+scope+`_ai_summary_settings SET model_provider_id = `+provider+
-				` WHERE `+scope+`_id = '`+w.a.ids[k[0]]+`'`)
-		}
-		set("NULL")
-		defer set("'" + w.a.ids[k[1]] + "'")
+	settings := map[string]string{"organization_ai_summary_settings": "organization_id"}
+	for _, name := range []string{"search_settings", "freshness_settings", "email_providers"} {
+		settings["organization_"+name], settings["team_"+name] = "organization_id", "team_id"
 	}
+	for table, column := range settings {
+		owner := w.a.ids[map[string]kind{"organization_id": organizationID, "team_id": teamID}[column]]
+		rows := queryStrings(t, `SELECT to_jsonb(r)::text FROM public.`+table+` r WHERE `+column+` = $1`, owner)
+		require.NotEmpty(t, rows, table)
+		inBothCopies(t, `DELETE FROM %s.`+table+` WHERE `+column+` = '`+owner+`'`)
+		defer func() {
+			for _, row := range rows {
+				inBothCopies(t, `INSERT INTO %s.`+table+` SELECT * FROM jsonb_populate_record(NULL::public.`+table+`, `+
+					pq.QuoteLiteral(row)+`)`)
+			}
+		}()
+	}
+	set := func(provider string) {
+		inBothCopies(t, `UPDATE %s.team_ai_summary_settings SET model_provider_id = `+provider+
+			` WHERE team_id = '`+w.a.ids[teamID]+`'`)
+	}
+	set("NULL")
+	defer set("'" + w.a.ids[modelProviderID] + "'")
+
 	defaultTeam := queryStrings(t, `SELECT default_team_id FROM users WHERE id = $1`, w.both.id)[0]
 	setDefaultTeam := func(id string) {
 		inBothCopies(t, `UPDATE %s.users SET default_team_id = '`+id+`' WHERE id = '`+w.both.id+`'`)

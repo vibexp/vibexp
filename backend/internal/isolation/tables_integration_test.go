@@ -135,6 +135,8 @@ var notFilters = map[string]string{
 // reading tools whose type does not say what is valid.
 var filterValues = object{
 	"search":   sharedTerm,
+	"query":    sharedTerm,
+	"key":      sharedLabel,
 	"q":        sharedTerm,
 	"status":   "active",
 	"labels":   sharedLabel,
@@ -161,6 +163,16 @@ func requestValues(externalURL string) map[string]object {
 	types := object{"resource_type": "artifacts"}
 	relation := object{"from_type": "artifact", "to_type": "blueprint", "relation_type": "governed-by"}
 	return map[string]object{
+		"createTeam":               {"name": teamSlug},
+		"listStatuses":             {"resource_type": "artifact"},
+		"listOrganizationStatuses": {"resource_type": "artifact"},
+
+		"createOrganizationInvitations": {"team_assignments": []any{object{"team_id": teamID, "role": "member"}}},
+		"migrateProject": {"resources": object{
+			"prompts": object{"ids": []any{promptID}}, "artifacts": object{"ids": []any{artifactID}},
+			"blueprints": object{"ids": []any{blueprintID}}, "feed_items": object{"ids": []any{feedItemID}},
+		}},
+		"getMetadataValues":                     {"key": sharedLabel},
 		"searchTeamResources":                   {"query": sharedTerm},
 		"summarizeSearchResults":                {"query": sharedTerm},
 		"listPrompts":                           {"status": "published"},
@@ -189,6 +201,35 @@ func requestValues(externalURL string) map[string]object {
 		"validateModelProviderSettings":         provider,
 	}
 }
+
+// typeVariants are further ways to call an operation that takes several types of
+// resources, each of which the server looks up with a query of its own.
+var typeVariants = func() map[string][]object {
+	resources := map[string]kind{
+		"prompt": promptID, "blueprint": blueprintID, "memory": memoryID, "project": projectID, "agent": agentID,
+	}
+	each := func(typeField, idField string, types ...string) []object {
+		var variants []object
+		for _, resourceType := range types {
+			variants = append(variants, object{typeField: resourceType, idField: resources[resourceType]})
+		}
+		return variants
+	}
+	comments := each("resource_type", "resource_id", "prompt", "blueprint", "memory")
+	attachments := each("owner_type", "owner_id", "prompt", "blueprint")
+	custom := []object{{"status": statusSlug}, {"type": typeSlug}}
+	return map[string][]object{
+		"createArtifact": custom, "updateArtifact": custom,
+		"listComments": comments, "createComment": comments, "listRelations": comments,
+		"listAttachments": attachments, "uploadAttachment": attachments,
+		"getResourceAccessMetrics": each("resource_type", "resource_id", "prompt", "blueprint", "memory", "project", "agent"),
+		"createRelation": append(each("from_type", "from_id", "prompt", "memory"),
+			object{"to_type": "prompt", "to_id": promptID, "relation_type": "built-from"},
+			object{"to_type": "memory", "to_id": memoryID, "relation_type": "explained-by"}),
+		"getMetadataKeys":   {{"resource_type": "blueprints"}, {"resource_type": "memories"}},
+		"getMetadataValues": {{"resource_type": "blueprints"}, {"resource_type": "memories"}},
+	}
+}()
 
 // toolCalls are the ways to call the MCP tools that take a resource type, or a
 // slug or ID whose type depends on another argument.
@@ -231,40 +272,59 @@ var toolCalls = func() map[string][]toolCall {
 	}
 }()
 
-// exempt are the operations outside the suite, by the start of their path, with
-// the reason. Nothing in a team's or an organization's path can be exempt.
+// exempt are the paths outside the suite, with the reason why no rule about
+// organizations applies to them, or where the rule is checked instead. An entry
+// that ends in a slash covers every path below it. Nothing in a team's or an
+// organization's path can be exempt.
 var exempt = map[string]string{
-	"/ping":                       "answers everybody the same",
-	"/health":                     "answers everybody the same",
-	"/api/v1/site-info":           "answers everybody the same",
-	"/api/v1/setup/":              "sets up the instance, before there are organizations",
-	"/api/v1/auth/login":          signIn,
-	"/api/v1/auth/logout":         signIn,
-	"/api/v1/auth/callback":       signIn,
-	"/api/v1/auth/providers":      signIn,
-	"/api/v1/auth/dev/":           signIn,
-	"/api/v1/auth/password/":      signIn,
-	"/api/v1/account":             "the user's own account, which is the same in every organization",
-	"/api/v1/prompt-gallery/":     "templates of the instance; no organization owns them",
-	"/api/v1/support/message":     "sends the user's own text to the operator",
-	"/api/v1/preferences":         "the user's own preferences, which are the same in every organization",
-	"/api/v1/user/onboarding/":    "a flag of the user's own account",
-	"/api/v1/webhooks/":           "called by GitHub with a signature, not by a user",
-	"/api/v1/admin/":              "instance administration, which covers every organization on purpose",
-	"/api/v1/invitations/{token}": "the token is the permission: whoever got the link may see and answer the invitation",
-	"/api/v1/shared/prompts/":     "the token is the permission: a share link works across teams on purpose",
-	"/bo/":                        "instance administration with a key of its own",
+	"/ping":                                        everybody,
+	"/health":                                      everybody,
+	"/api/v1/site-info":                            everybody,
+	"/api/v1/setup/":                               "sets up the instance, before there are organizations",
+	"/api/v1/auth/login":                           signIn,
+	"/api/v1/auth/logout":                          signIn,
+	"/api/v1/auth/callback":                        signIn,
+	"/api/v1/auth/providers":                       signIn,
+	"/api/v1/auth/dev/login":                       signIn,
+	"/api/v1/auth/password/":                       signIn,
+	"/api/v1/account":                              ownAccount,
+	"/api/v1/account/password":                     ownAccount,
+	"/api/v1/account/identities/{id}":              ownAccount,
+	"/api/v1/account/disconnected-identities/{id}": ownAccount,
+	"/api/v1/preferences":                          ownAccount,
+	"/api/v1/user/onboarding/complete":             ownAccount,
+	"/api/v1/support/message":                      "sends the user's own text to the operator and reads no record",
+	"/api/v1/prompt-gallery/":                      "templates that come with the instance; no organization can add one",
+	"/api/v1/webhooks/github":                      "answers every delivery that it is retired",
+	"/api/v1/webhooks/github/{token}":              "called by GitHub, not by a user; checkWebhook covers it",
+	"/api/v1/admin/":                               "instance administration, which covers every organization on purpose",
+	"/bo/":                                         "instance administration with a key of its own",
+	"/api/v1/invitations/{token}":                  invitationLink,
+	"/api/v1/invitations/{token}/preview":          invitationLink,
+	"/api/v1/invitations/{token}/register":         "needs no account; whoever has the link may create one with the invited address",
+	"/api/v1/invitations/{token}/accept":           "depends on the address and on the credential; checkInvitation covers it",
+	"/api/v1/invitations/{token}/reject":           "depends on the address and on the credential; checkInvitation covers it",
+	"/api/v1/shared/prompts/{token}":               "a public link is for everybody; checkRestrictedShare covers the others",
 }
 
-const signIn = "signs a user in or out; the session is not bound to an organization"
+const (
+	everybody      = "answers everybody the same, signed in or not"
+	signIn         = "signs a user in or out; the session is not bound to an organization"
+	ownAccount     = "the user's own account, which is the same in every organization"
+	invitationLink = "shows the invitation to whoever has the link, signed in or not"
+)
 
 func exemption(path string) string {
-	for prefix, reason := range exempt {
-		if strings.HasPrefix(path, prefix) {
+	for entry, reason := range exempt {
+		if covers(entry, path) {
 			return reason
 		}
 	}
 	return ""
+}
+
+func covers(entry, path string) bool {
+	return entry == path || strings.HasSuffix(entry, "/") && strings.HasPrefix(path, entry)
 }
 
 // tablesWithoutB are the tables that hold nothing of an organization.
@@ -288,7 +348,7 @@ var tablesWithoutB = map[string]string{
 	"misplaced_record_moves":         "what migration 034 moved; this database never had such records",
 	"oauth_clients":                  "programs, which register before anybody signs in",
 	"oauth_login_sessions":           "sign-ins in progress",
-	"oauth_pkce_sessions":            "sign-ins in progress",
+	"oauth_pkce_sessions":            "sign-ins in progress, each for the organization its user chose",
 	"prompt_gallery_templates":       instanceWide,
 	"schema_migrations":              catalog,
 	"sessions":                       account,
@@ -319,6 +379,36 @@ var restControls = func() map[string]expected {
 		"importGitHubBlueprints": github, "listGitHubRepositories": github, "importGitHubProject": github,
 		"emailOrganizationMemberResetLink": email, "emailOrganizationMemberSetupLink": email,
 	}
+}()
+
+// showsNothing are the operations and tools that read and never answer with a
+// text or ID of the records they read, with what they answer instead. For those
+// the suite relies on the comparison of the answers with and without B.
+var showsNothing = func() map[string]string {
+	operations := map[string]string{
+		"getActivityTypes":       "a list fixed in the code",
+		"getActivityEntityTypes": "a list fixed in the code",
+		"getPendingInvitations":  "the caller is a member already; checkInvitation covers it",
+	}
+	for _, id := range []string{
+		"getOrganizationMemberResourceAccessMetrics", "getOrganizationMemberResourceCreationMetrics",
+		"getOrganizationProjectResourceAccessMetrics", "getOrganizationProjectResourceCreationMetrics",
+		"getTeamFeedCreationMetrics", "getTeamResourceAccessMetrics", "getTeamResourceCreationMetrics",
+		"getTeamStats", "getAgentStats", "getArtifactStats", "getBlueprintStats", "getEmbeddingCoverage",
+		"getEmbeddingCoverageSettings", "getFreshnessByTypeMetrics", "getFreshnessOverTimeMetrics",
+		"getProjectResourceCreationMetrics", "getProjectStats", "getResourceAccessMetrics",
+		"getUnreadNotificationCount",
+	} {
+		operations[id] = "counts"
+	}
+	for _, id := range []string{
+		"getOrganizationFreshnessSettings", "getOrganizationTeamOverridePolicy", "getOrganizationSearchSettings",
+		"getOrganizationTeamSearchConfig", "getTeamFreshnessSettings", "getTeamOverridePolicy",
+		"getTeamSearchSettings",
+	} {
+		operations[id] = "numbers and switches"
+	}
+	return operations
 }()
 
 // ownFailures are the operations that fail for a key or token of A about A too,

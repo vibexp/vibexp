@@ -85,6 +85,8 @@ const (
 	freshnessRuleID      kind = "freshness rule"
 	typeID               kind = "type"
 	statusID             kind = "status"
+	statusSlug           kind = "status slug"
+	typeSlug             kind = "type slug"
 	modelProviderID      kind = "model provider"
 	embeddingProviderID  kind = "embedding provider"
 	orgFreshnessRuleID   kind = "organization freshness rule"
@@ -99,6 +101,7 @@ const (
 	notificationID       kind = "notification"
 	shareToken           kind = "share token"
 	orgInvitationToken   kind = "organization invitation token"
+	invitedToken         kind = "token of the invitation to somebody in A"
 	githubWebhookToken   kind = "GitHub webhook token"
 	personalTeamID       kind = "private workspace"
 	orgEmbeddingProvider kind = "organization embedding provider"
@@ -142,6 +145,16 @@ func seedOrganizations(t *testing.T, w *world, cfg *config.Config) (a, b *organi
 	b.add("organization_members", map[string]any{
 		"organization_id": b.id(1), "user_id": w.both.id, "role": "owner",
 	})
+	// Leaving keeps the row, so everything that reads it has to look at removed_at.
+	b.add("organization_members", map[string]any{
+		"organization_id": b.id(1), "user_id": w.former.id, "role": "admin", "removed_at": time.Now().Add(-time.Hour),
+	})
+	exec(t, `UPDATE users SET email_verified_at = now() WHERE id = $1`, w.invited.id)
+	b.ids[invitedToken] = b.slug("to-somebody-in-a")
+	b.add("organization_invitations", map[string]any{
+		"id": b.id(89), "organization_id": b.id(1), "inviter_id": w.both.id, "invitee_email": w.invited.email,
+		"role": "member", "token": b.ids[invitedToken], "status": "pending", "expires_at": time.Now().Add(time.Hour),
+	})
 
 	for i, o := range []*organization{a, b} {
 		secret, err := encryption.Encrypt(o.text("secret"))
@@ -159,6 +172,7 @@ func seedOrganizations(t *testing.T, w *world, cfg *config.Config) (a, b *organi
 			seedWorkOfFormerMember(o, w.former.id)
 		}
 		seedResourceRecords(o, w.both.id)
+		o.add("prompt_share_access", map[string]any{"id": o.id(90), "share_id": o.id(18), "email": w.both.email})
 		seedAgents(t, o, w.both.id, secret, w.externalURL)
 		seedProviders(o, w.both.id, secret, w.externalURL, i)
 		seedSettings(o, w.both.id, i)
@@ -295,8 +309,9 @@ func seedResources(o *organization, owner string) {
 	metadata := fmt.Sprintf(`{%q: %q, %q: %q}`, o.slug("key"), o.text("metadata"), sharedLabel, o.text("metadata"))
 	o.add("prompts", map[string]any{
 		"id": o.id(12), "user_id": owner, "team_id": team, "project_id": o.id(10), "name": o.text("prompt"),
-		"slug": o.slug("prompt"), "body": o.text("prompt body"), "description": o.text("prompt description"),
-		"status": "published", "labels": labels, "mcp_expose": true,
+		"slug": o.slug("prompt"), "body": o.text("prompt body") + " {{" + o.marker + "}}",
+		"description": o.text("prompt description"),
+		"status":      "published", "labels": labels, "mcp_expose": true,
 	})
 	o.add("prompts", map[string]any{
 		"id": o.id(16), "user_id": owner, "team_id": team, "project_id": o.id(10), "name": o.text("referenced prompt"),
@@ -409,6 +424,31 @@ func seedResourceRecords(o *organization, owner string) {
 		"id": o.id(21), "team_id": team, "resource_type": "artifact", "resource_id": artifact, "user_id": owner,
 		"content": o.text("comment"),
 	})
+	for i, other := range []struct{ kind, id string }{
+		{"prompt", o.ids[promptID]}, {"blueprint", o.ids[blueprintID]}, {"memory", o.ids[memoryID]},
+	} {
+		o.add("comments", map[string]any{
+			"id": o.id(130 + i), "team_id": team, "resource_type": other.kind, "resource_id": other.id,
+			"user_id": o.ids[userID], "content": o.text(other.kind + " comment"),
+		})
+		if other.kind == "memory" {
+			continue // cannot have files or a lock, and has a relation below
+		}
+		o.add("attachments", map[string]any{
+			"id": o.id(140 + i), "team_id": team, "user_id": owner, "owner_type": other.kind, "owner_id": other.id,
+			"file_name": o.slug(other.kind+"-file") + ".txt", "content_type": "text/plain", "size_bytes": 1,
+			"gcs_object_key": o.slug("object"),
+		})
+		o.add("resource_lock_events", map[string]any{
+			"id": o.id(150 + i), "team_id": team, "resource_type": other.kind, "resource_id": other.id,
+			"action": "locked", "actor_user_id": owner, "comment": o.text(other.kind + " lock comment"),
+		})
+	}
+	o.add("resource_relations", map[string]any{
+		"id": o.id(160), "team_id": team, "project_id": project, "from_type": "prompt", "from_id": o.ids[promptID],
+		"to_type": "blueprint", "to_id": o.ids[blueprintID], "relation_type": "governed-by", "origin": "human",
+		"status": "confirmed", "created_by": owner,
+	})
 	o.ids[relationID] = o.id(22)
 	o.add("resource_relations", map[string]any{
 		"id": o.id(22), "team_id": team, "project_id": project, "from_type": "artifact", "from_id": artifact,
@@ -437,11 +477,15 @@ func seedResourceRecords(o *organization, owner string) {
 	o.ids[freshnessRuleID] = o.id(26)
 	o.add("freshness_rules", map[string]any{
 		"id": o.id(26), "team_id": team, "project_id": project, "resource_types": pq.StringArray{"artifact"},
-		"threshold_days": 30,
+		"threshold_days": 30, "mediums": pq.StringArray{"cli"},
 	})
+	// The rules only watch the CLI, which the suite does not use. Otherwise every
+	// read would clear the state in the background, sometimes before the server puts
+	// it into the answer to that read.
 	o.add("resource_freshness", map[string]any{
 		"id": o.id(27), "team_id": team, "project_id": project, "resource_type": "artifact", "resource_id": artifact,
 		"status": "stale", "reason": o.text("freshness reason"), "since": time.Now(),
+		"matched_rule_ids": pq.StringArray{o.id(26), o.id(54)},
 	})
 }
 
@@ -540,6 +584,7 @@ func seedProviders(o *organization, owner, secret, externalURL string, n int) {
 func seedSettings(o *organization, owner string, n int) {
 	team, org := o.ids[teamID], o.ids[organizationID]
 	o.ids[typeID], o.ids[orgTypeID], o.ids[statusID], o.ids[orgStatusID] = o.id(50), o.id(51), o.id(52), o.id(53)
+	o.ids[typeSlug], o.ids[statusSlug] = o.slug("type"), o.slug("status")
 	custom := func(id, name, column, owning string, values map[string]any) map[string]any {
 		values["id"], values["slug"], values["name"], values[column] = id, o.slug(name), o.text(name), owning
 		values["created_by"] = owner
@@ -554,6 +599,7 @@ func seedSettings(o *organization, owner string, n int) {
 	o.ids[orgFreshnessRuleID] = o.id(54)
 	o.add("organization_freshness_rules", map[string]any{
 		"id": o.id(54), "organization_id": org, "resource_types": pq.StringArray{"artifact"}, "threshold_days": 30 + n,
+		"mediums": pq.StringArray{"cli"},
 	})
 	for column, id := range map[string]string{"team_id": team, "organization_id": org} {
 		scope, provider := strings.TrimSuffix(column, "_id"), o.ids[modelProviderID]

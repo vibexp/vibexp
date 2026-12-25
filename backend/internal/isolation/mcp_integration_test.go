@@ -215,7 +215,9 @@ func (w *world) promptOperations() []operation {
 			id: "prompts/get", name: "prompts/get", readOnly: true, slots: []slot{{name: "name", kind: promptSlug}},
 			send: func(t *testing.T, cred credential, ids []string) response {
 				t.Helper()
-				prompt, err := w.connect(t, cred).GetPrompt(t.Context(), &mcp.GetPromptParams{Name: ids[0]})
+				prompt, err := w.connect(t, cred).GetPrompt(t.Context(), &mcp.GetPromptParams{
+					Name: ids[0], Arguments: map[string]string{w.a.marker: "isolation", w.b.marker: "isolation"},
+				})
 				return protocolAnswer(t, prompt, err)
 			},
 		},

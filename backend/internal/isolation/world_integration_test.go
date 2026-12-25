@@ -49,6 +49,8 @@ type world struct {
 	// former is a member of A and its team, and has left B, where they wrote
 	// something.
 	former person
+	// invited is a member of A with an invitation to B.
+	invited person
 }
 
 // person is a user signed in with a browser session.
@@ -94,6 +96,7 @@ func newWorld(t *testing.T) *world {
 
 	w.both = w.signIn(t, "both")
 	w.anna, w.former = w.signIn(t, "anna"), w.signIn(t, "former")
+	w.invited = w.signIn(t, "invited")
 	w.a, w.b = seedOrganizations(t, w, cfg)
 	w.filesDir = cfg.Storage.FSRootDir
 	w.writeFiles(t)

@@ -181,14 +181,22 @@ var volatile = regexp.MustCompile(strings.Join([]string{
 	`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`,
 	`\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}[^"\s]*`,
 	`"(token|full_key|key_prefix)":"[^"]*"`,
-	`,?"(duration|response_time_ms)":\d+`,
 	`/webhooks/github/[\w-]+`,
 	`%3A\d{10}%3A[\w-]+(%3D)*`, // the time and signature in the state of a GitHub installation link
 }, "|"))
 
+// optionalTime is a field that is absent when a call takes no measurable time.
+var optionalTime = regexp.MustCompile(`"(duration|response_time_ms)":\d+,|,?"(duration|response_time_ms)":\d+`)
+
+// ownHeaders are the response headers that differ between any two calls.
+var ownHeaders = []string{"Set-Cookie", "Content-Length"}
+
 // normalize makes two answers comparable: it removes the sent identifiers and
 // what differs between any two calls.
 func normalize(r response, sent []string) string {
-	r.header = nil
+	r.header, r.body = r.header.Clone(), optionalTime.ReplaceAllString(r.body, "")
+	for _, name := range ownHeaders {
+		r.header.Del(name)
+	}
 	return volatile.ReplaceAllString(withoutSent(r, sent), "<volatile>")
 }
