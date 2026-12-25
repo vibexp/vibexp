@@ -11,7 +11,7 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/postgres"
 	_ "github.com/golang-migrate/migrate/v4/source/file" // registers the file:// migration source driver
-	_ "github.com/lib/pq"                                // registers the "postgres" database/sql driver
+	"github.com/lib/pq"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 
 	"github.com/vibexp/vibexp/internal/config"
@@ -42,12 +42,13 @@ func NewConnection(cfg *config.Config) (*DB, error) {
 	// Use otelsql to wrap the postgres driver so that every SQL query produces
 	// a child span under the current context. This makes DB latency visible in
 	// Cloud Trace without any changes to the query call sites.
-	db, err := otelsql.Open("postgres", dsn,
-		otelsql.WithAttributes(semconv.DBSystemPostgreSQL),
-	)
+	connector, err := pq.NewConnector(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database connection: %w", err)
 	}
+	db := otelsql.OpenDB(cancelReasonConnector{connector},
+		otelsql.WithAttributes(semconv.DBSystemPostgreSQL),
+	)
 
 	// Register DB stats metrics (connection pool utilisation) with the global meter.
 	// The error here is non-fatal: metrics registration failure does not affect

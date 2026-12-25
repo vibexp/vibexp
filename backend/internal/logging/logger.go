@@ -47,7 +47,7 @@ func New(cfg Config) *slog.Logger {
 		handler = slog.NewJSONHandler(out, opts)
 	}
 
-	return slog.New(handler)
+	return slog.New(cancelledHandler{Handler: handler})
 }
 
 // ParseLevel maps a level string to a slog.Level, defaulting to Info for empty

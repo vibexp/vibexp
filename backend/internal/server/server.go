@@ -25,6 +25,7 @@ import (
 	"github.com/vibexp/vibexp/internal/container"
 	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/database"
+	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/observability/metrics"
 	"github.com/vibexp/vibexp/internal/observability/tracing"
 	"github.com/vibexp/vibexp/internal/repositories"
@@ -319,6 +320,8 @@ func New(port string, db *database.DB, apiKey string, cfg *config.Config, logger
 	// Other middleware
 	r.Use(RequestIDMiddleware(logger))     // Request ID (honors inbound X-Request-ID) + request-scoped logger
 	r.Use(structuredRequestLogger(logger)) // Structured request-completion log (replaces middleware.Logger)
+	// Inside everything above that records the status, outside the Timeout below.
+	r.Use(apierrors.ClientClosedRequest)
 	// Resolve the client IP, honouring X-Forwarded-For / X-Real-IP only from a
 	// configured trusted proxy. Replaces chi's deprecated middleware.RealIP,
 	// which trusted those headers from anyone and so let a directly-reachable
