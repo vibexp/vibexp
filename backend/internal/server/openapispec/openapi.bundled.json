@@ -9606,7 +9606,7 @@
     "/api/v1/{team_id}/integrations/github/import-blueprints": {
       "post": {
         "summary": "Import AI assistant configurations as blueprints",
-        "description": "Scans the specified GitHub repository for AI assistant configuration files\n(`.claude/`, `.cursor/`, `.codex/`, `.agents/`, `CLAUDE.md`, `CURSOR.md`, `AGENTS.md`)\nand imports each markdown file as a blueprint. A project must already exist for the\nrepository — use the import-project endpoint first.\n",
+        "description": "Scans the specified GitHub repository for AI assistant configuration files\n(`.claude/`, `.cursor/`, `.codex/`, `.agents/`, `CLAUDE.md`, `CURSOR.md`, `AGENTS.md`)\nand imports each markdown file as a blueprint. A project must already exist for the\nrepository — use the import-project endpoint first.\n\nImporting again updates the blueprints that came from the same repository. A\nblueprint of the project that came from another repository is left unchanged and\nreported in `conflict_items`, unless `replace_blueprint_ids` names it. A renamed or\ntransferred repository counts as the same one for as long as GitHub redirects its\nold name; once another repository takes that name, its earlier blueprints count as\nanother repository's.\n",
         "operationId": "importGitHubBlueprints",
         "security": [
           {
@@ -9636,6 +9636,15 @@
                     "format": "int64",
                     "description": "GitHub repository ID to import blueprints from",
                     "example": 123456789
+                  },
+                  "replace_blueprint_ids": {
+                    "type": "array",
+                    "maxItems": 1000,
+                    "items": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "description": "Blueprints imported from another repository that this import may overwrite. Take the IDs from the `conflict_items` with the cause `other_repository` of an earlier import. The replaced content is kept as a version of the blueprint. IDs that are not such a conflict in this import are ignored."
                   }
                 },
                 "required": [
@@ -48608,7 +48617,7 @@
           },
           "total_conflicts": {
             "type": "integer",
-            "description": "Number of blueprints left untouched because they were edited in VibeXP",
+            "description": "Number of blueprints left untouched because they were edited in VibeXP or came from another repository",
             "example": 1
           },
           "total_up_to_date": {
@@ -48628,7 +48637,7 @@
             "items": {
               "$ref": "#/components/schemas/BlueprintImportConflict"
             },
-            "description": "Details of blueprints left untouched due to a VibeXP edit"
+            "description": "Details of blueprints left untouched because of a VibeXP edit or another source repository"
           },
           "up_to_date_items": {
             "type": "array",
@@ -48714,7 +48723,7 @@
       },
       "BlueprintImportConflict": {
         "type": "object",
-        "description": "A blueprint left untouched during re-import because it was edited in VibeXP",
+        "description": "A blueprint an import left untouched",
         "properties": {
           "file_path": {
             "type": "string",
@@ -48724,14 +48733,29 @@
             "type": "string",
             "example": "01234567-89ab-cdef-0123-456789abcdef"
           },
+          "cause": {
+            "type": "string",
+            "description": "Why the blueprint was left untouched: `edited` when it was written or edited in VibeXP, `other_repository` when it was imported from another repository and can be replaced with `replace_blueprint_ids`",
+            "enum": [
+              "edited",
+              "other_repository"
+            ],
+            "example": "edited"
+          },
           "reason": {
             "type": "string",
             "example": "Blueprint was edited in VibeXP; re-import skipped to avoid overwriting local changes"
+          },
+          "source_repository": {
+            "type": "string",
+            "description": "URL of the repository the blueprint came from (present only when cause is `other_repository`)",
+            "example": "https://github.com/acme/api"
           }
         },
         "required": [
           "file_path",
           "blueprint_id",
+          "cause",
           "reason"
         ]
       },

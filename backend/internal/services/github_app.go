@@ -42,8 +42,9 @@ type GitHubAppService struct {
 	// per-file/per-owner size limits, the safe-type allowlist, and
 	// storage-unconfigured degradation — the importer treats its errors as
 	// per-companion skips.
-	attachmentSvc AttachmentServiceInterface
-	eventManager  events.EventPublisher
+	attachmentSvc     AttachmentServiceInterface
+	contentVersionSvc ContentVersionServiceInterface
+	eventManager      events.EventPublisher
 	// authz gates the mutating integration operations (connect / disconnect).
 	// Connecting a GitHub org hands the whole team read access to its private
 	// source, so it is an owner/admin action rather than a member one (#463).
@@ -63,10 +64,12 @@ type GitHubAppServiceDeps struct {
 	Clients          GitHubAppClientResolver
 	EncryptionSvc    EncryptionServiceInterface
 	AttachmentSvc    AttachmentServiceInterface
-	EventManager     events.EventPublisher
-	Authz            AuthorizationServiceInterface
-	Overrides        TeamOverrideChecker
-	Logger           *slog.Logger
+	// ContentVersionSvc keeps the content of a blueprint an import replaces.
+	ContentVersionSvc ContentVersionServiceInterface
+	EventManager      events.EventPublisher
+	Authz             AuthorizationServiceInterface
+	Overrides         TeamOverrideChecker
+	Logger            *slog.Logger
 	// AuditRecorder, when set, records connects and disconnects in the
 	// instance audit log (#1520).
 	AuditRecorder audit.Recorder
@@ -81,6 +84,7 @@ func NewGitHubAppService(deps GitHubAppServiceDeps) GitHubAppServiceInterface {
 		clients:             deps.Clients,
 		encryptionSvc:       deps.EncryptionSvc,
 		attachmentSvc:       deps.AttachmentSvc,
+		contentVersionSvc:   deps.ContentVersionSvc,
 		eventManager:        deps.EventManager,
 		authz:               deps.Authz,
 		overrides:           deps.Overrides,

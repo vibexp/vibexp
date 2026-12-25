@@ -870,6 +870,6 @@ type GitHubAppServiceInterface interface {
 	) error
 	ImportProjectFromRepository(ctx context.Context, userID, teamID string, repoID int64) (*models.Project, bool, error)
 	ImportBlueprintsFromRepository(
-		ctx context.Context, userID, teamID string, repoID int64,
+		ctx context.Context, userID, teamID string, req models.BlueprintImportRequest,
 	) (*models.BlueprintImportReport, error)
 }

@@ -126,7 +126,7 @@ func TestImportSingleFile_SuccessLog(t *testing.T) {
 
 	svc := newImportLoggingService(installationRepo, projectRepo, blueprintRepo, githubClient, logger)
 
-	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", 111)
+	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", models.BlueprintImportRequest{RepositoryID: 111})
 
 	assert.NoError(t, err)
 	assert.NotNil(t, report)
@@ -161,7 +161,7 @@ func TestImportSingleFile_SkipInvalidExtensionLog(t *testing.T) {
 
 	svc := newImportLoggingService(installationRepo, projectRepo, blueprintRepo, githubClient, logger)
 
-	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", 111)
+	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", models.BlueprintImportRequest{RepositoryID: 111})
 
 	assert.NoError(t, err)
 	assert.NotNil(t, report)
@@ -192,7 +192,7 @@ func TestImportSingleFile_SkipEmptyContentLog(t *testing.T) {
 
 	svc := newImportLoggingService(installationRepo, projectRepo, blueprintRepo, githubClient, logger)
 
-	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", 111)
+	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", models.BlueprintImportRequest{RepositoryID: 111})
 
 	assert.NoError(t, err)
 	assert.NotNil(t, report)
@@ -224,7 +224,7 @@ func TestImportSingleFile_SkipTooLargeLog(t *testing.T) {
 
 	svc := newImportLoggingService(installationRepo, projectRepo, blueprintRepo, githubClient, logger)
 
-	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", 111)
+	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", models.BlueprintImportRequest{RepositoryID: 111})
 
 	assert.NoError(t, err)
 	assert.NotNil(t, report)
@@ -265,10 +265,12 @@ func TestImportSingleFile_ReimportConflict(t *testing.T) {
 	}
 	blueprintRepo.On("GetByProjectIDAndPath", mock.Anything, "user-log", "team-log", project.ID, "CLAUDE.md").
 		Return(existingBlueprint, nil)
+	blueprintRepo.On("GetByProjectIDAndSlug", mock.Anything, "user-log", "team-log", project.ID, "claude-from-log-repo").
+		Return(nil, errors.New("not found"))
 
 	svc := newImportLoggingService(installationRepo, projectRepo, blueprintRepo, githubClient, logger)
 
-	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", 111)
+	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", models.BlueprintImportRequest{RepositoryID: 111})
 
 	assert.NoError(t, err)
 	assert.NotNil(t, report)
@@ -314,7 +316,7 @@ func TestImportProgress_LogEvery10Files(t *testing.T) {
 
 	svc := newImportLoggingService(installationRepo, projectRepo, blueprintRepo, githubClient, logger)
 
-	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", 111)
+	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", models.BlueprintImportRequest{RepositoryID: 111})
 
 	assert.NoError(t, err)
 	assert.NotNil(t, report)
@@ -358,7 +360,7 @@ func TestImportProgress_NoLogBelow10Files(t *testing.T) {
 
 	svc := newImportLoggingService(installationRepo, projectRepo, blueprintRepo, githubClient, logger)
 
-	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", 111)
+	report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-log", "team-log", models.BlueprintImportRequest{RepositoryID: 111})
 
 	assert.NoError(t, err)
 	assert.NotNil(t, report)

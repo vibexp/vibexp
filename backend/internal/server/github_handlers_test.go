@@ -549,7 +549,7 @@ func TestHandleGitHubImport_RepositoryNotAccessibleIs404(t *testing.T) {
 	t.Run("blueprints", func(t *testing.T) {
 		container, _ := newGitHubTestContainer(t)
 		container.gitHubAppService.On("ImportBlueprintsFromRepository",
-			mock.Anything, githubTestUserID, githubTestTeamID, int64(42)).Return(nil, missing)
+			mock.Anything, githubTestUserID, githubTestTeamID, models.BlueprintImportRequest{RepositoryID: 42}).Return(nil, missing)
 		req := addGitHubChiParams(makeGitHubPOSTAuthRequest(base+"/import-blueprints",
 			map[string]any{"repository_id": 42}), map[string]string{"team_id": githubTestTeamID})
 		rr := httptest.NewRecorder()
@@ -652,7 +652,7 @@ func TestHandleGitHubImportBlueprints_Success_RecordsActivity(t *testing.T) {
 
 	container.gitHubAppService.On(
 		"ImportBlueprintsFromRepository",
-		mock.Anything, githubTestUserID, githubTestTeamID, int64(42),
+		mock.Anything, githubTestUserID, githubTestTeamID, models.BlueprintImportRequest{RepositoryID: 42},
 	).Return(report, nil)
 
 	reqBody := map[string]interface{}{"repository_id": 42}
@@ -703,7 +703,10 @@ func TestHandleGitHubImportBlueprints_ReimportOutcomes(t *testing.T) {
 			{FilePath: ".claude/agents/a.md", BlueprintID: "bp-1", Title: "A", Type: "claude-code", Subtype: "sub-agents"},
 		},
 		ConflictItems: []models.BlueprintImportConflict{
-			{FilePath: ".claude/agents/b.md", BlueprintID: "bp-2", Reason: "edited in VibeXP"},
+			{FilePath: ".claude/agents/b.md", BlueprintID: "bp-2",
+				Cause: models.BlueprintImportConflictEdited, Reason: "edited in VibeXP"},
+			{FilePath: "CLAUDE.md", BlueprintID: "bp-4", Cause: models.BlueprintImportConflictOtherRepository,
+				Reason: "from another repository", SourceRepository: "https://github.com/o/other"},
 		},
 		UpToDateItems: []models.BlueprintImportUpToDate{
 			{FilePath: ".claude/agents/c.md", BlueprintID: "bp-3"},
@@ -711,7 +714,7 @@ func TestHandleGitHubImportBlueprints_ReimportOutcomes(t *testing.T) {
 	}
 	container.gitHubAppService.On(
 		"ImportBlueprintsFromRepository",
-		mock.Anything, githubTestUserID, githubTestTeamID, int64(42),
+		mock.Anything, githubTestUserID, githubTestTeamID, models.BlueprintImportRequest{RepositoryID: 42},
 	).Return(report, nil)
 
 	req := makeGitHubPOSTAuthRequest(
@@ -726,6 +729,28 @@ func TestHandleGitHubImportBlueprints_ReimportOutcomes(t *testing.T) {
 	assert.Contains(t, rr.Body.String(), `"total_updated":1`)
 	assert.Contains(t, rr.Body.String(), `"conflict_items"`)
 	specconformance.AssertConformsToSpec(t, req, rr)
+}
+
+func TestHandleGitHubImportBlueprints_PassesTheBlueprintsToReplace(t *testing.T) {
+	const chosen = "01234567-89ab-cdef-0123-456789abcdef"
+	container, _ := newGitHubTestContainer(t)
+	container.gitHubAppService.On(
+		"ImportBlueprintsFromRepository",
+		mock.Anything, githubTestUserID, githubTestTeamID,
+		models.BlueprintImportRequest{RepositoryID: 42, ReplaceBlueprintIDs: []string{chosen}},
+	).Return(&models.BlueprintImportReport{}, nil).Once()
+
+	req := makeGitHubPOSTAuthRequest(
+		"/api/v1/"+githubTestTeamID+"/integrations/github/import-blueprints",
+		map[string]any{"repository_id": 42, "replace_blueprint_ids": []string{chosen}})
+	req = addGitHubChiParams(req, map[string]string{"team_id": githubTestTeamID})
+	rr := httptest.NewRecorder()
+
+	createGitHubTestServer(container).handleGitHubImportBlueprints(rr, req)
+
+	assert.Equal(t, http.StatusOK, rr.Code)
+	specconformance.AssertConformsToSpec(t, req, rr)
+	container.gitHubAppService.AssertExpectations(t)
 }
 
 // TestHandleGitHubImportBlueprints_CompanionOutcomes conformance-checks the
@@ -751,7 +776,7 @@ func TestHandleGitHubImportBlueprints_CompanionOutcomes(t *testing.T) {
 	}
 	container.gitHubAppService.On(
 		"ImportBlueprintsFromRepository",
-		mock.Anything, githubTestUserID, githubTestTeamID, int64(42),
+		mock.Anything, githubTestUserID, githubTestTeamID, models.BlueprintImportRequest{RepositoryID: 42},
 	).Return(report, nil)
 
 	req := makeGitHubPOSTAuthRequest(
@@ -774,7 +799,7 @@ func TestHandleGitHubImportBlueprints_ServiceError_NoActivityRecorded(t *testing
 
 	container.gitHubAppService.On(
 		"ImportBlueprintsFromRepository",
-		mock.Anything, githubTestUserID, githubTestTeamID, int64(42),
+		mock.Anything, githubTestUserID, githubTestTeamID, models.BlueprintImportRequest{RepositoryID: 42},
 	).Return(nil, errors.New("service error"))
 
 	reqBody := map[string]interface{}{"repository_id": 42}
@@ -818,7 +843,7 @@ func TestHandleGitHubImportBlueprints_InstallationNotFound_NoActivityRecorded(t 
 
 	container.gitHubAppService.On(
 		"ImportBlueprintsFromRepository",
-		mock.Anything, githubTestUserID, githubTestTeamID, int64(42),
+		mock.Anything, githubTestUserID, githubTestTeamID, models.BlueprintImportRequest{RepositoryID: 42},
 	).Return(nil, repositories.ErrGitHubInstallationNotFound)
 
 	reqBody := map[string]interface{}{"repository_id": 42}
@@ -842,7 +867,7 @@ func TestHandleGitHubImportBlueprints_ProjectNotFoundForRepo_NoActivityRecorded(
 
 	container.gitHubAppService.On(
 		"ImportBlueprintsFromRepository",
-		mock.Anything, githubTestUserID, githubTestTeamID, int64(42),
+		mock.Anything, githubTestUserID, githubTestTeamID, models.BlueprintImportRequest{RepositoryID: 42},
 	).Return(nil, repositories.ErrProjectNotFoundForRepo)
 
 	reqBody := map[string]interface{}{"repository_id": 42}
@@ -900,7 +925,7 @@ func TestHandleGitHubImportBlueprints_ZeroSuccessful_NoActivityRecorded(t *testi
 
 	container.gitHubAppService.On(
 		"ImportBlueprintsFromRepository",
-		mock.Anything, githubTestUserID, githubTestTeamID, int64(42),
+		mock.Anything, githubTestUserID, githubTestTeamID, models.BlueprintImportRequest{RepositoryID: 42},
 	).Return(report, nil)
 
 	reqBody := map[string]interface{}{"repository_id": 42}

@@ -324,6 +324,38 @@ func TestGetRepository_Errors(t *testing.T) {
 	}
 }
 
+func TestGetRepositoryByName(t *testing.T) {
+	t.Run("the old name of a renamed repository leads to the repository", func(t *testing.T) {
+		mux, c := newGitHubAPITestClient(t)
+		grantInstallationToken(t, mux, 33)
+		mux.HandleFunc("GET /api/v3/repos/vibexp/old", func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/api/v3/repositories/557", http.StatusMovedPermanently)
+		})
+		mux.HandleFunc("GET /api/v3/repositories/557", func(w http.ResponseWriter, r *http.Request) {
+			assert.NotEmpty(t, r.Header.Get("Authorization"), "the redirected request must stay authenticated")
+			writeBody(t, w, `{"id": 557, "name": "new", "full_name": "vibexp/new",
+				"html_url": "https://github.com/vibexp/new", "owner": {"login": "vibexp", "type": "Organization"}}`)
+		})
+
+		repo, err := c.GetRepositoryByName(context.Background(), 33, "vibexp", "old")
+		require.NoError(t, err)
+		assert.Equal(t, int64(557), repo.ID)
+		assert.Equal(t, "https://github.com/vibexp/new", repo.HTMLURL)
+	})
+
+	t.Run("not found", func(t *testing.T) {
+		mux, c := newGitHubAPITestClient(t)
+		grantInstallationToken(t, mux, 34)
+		mux.HandleFunc("GET /api/v3/repos/vibexp/gone", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+			writeBody(t, w, `{"message":"Not Found"}`)
+		})
+
+		_, err := c.GetRepositoryByName(context.Background(), 34, "vibexp", "gone")
+		require.ErrorIs(t, err, external.ErrGitHubRepositoryNotFound)
+	})
+}
+
 func TestGetInstallation_HappyPath(t *testing.T) {
 	mux, c := newGitHubAPITestClient(t)
 	mux.HandleFunc("GET /api/v3/app/installations/41", func(w http.ResponseWriter, r *http.Request) {

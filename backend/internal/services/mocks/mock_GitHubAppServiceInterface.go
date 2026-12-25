@@ -418,9 +418,9 @@ func (_c *MockGitHubAppServiceInterface_HandleWebhookEvent_Call) RunAndReturn(ru
 	return _c
 }
 
-// ImportBlueprintsFromRepository provides a mock function with given fields: ctx, userID, teamID, repoID
-func (_m *MockGitHubAppServiceInterface) ImportBlueprintsFromRepository(ctx context.Context, userID string, teamID string, repoID int64) (*models.BlueprintImportReport, error) {
-	ret := _m.Called(ctx, userID, teamID, repoID)
+// ImportBlueprintsFromRepository provides a mock function with given fields: ctx, userID, teamID, req
+func (_m *MockGitHubAppServiceInterface) ImportBlueprintsFromRepository(ctx context.Context, userID string, teamID string, req models.BlueprintImportRequest) (*models.BlueprintImportReport, error) {
+	ret := _m.Called(ctx, userID, teamID, req)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ImportBlueprintsFromRepository")
@@ -428,19 +428,19 @@ func (_m *MockGitHubAppServiceInterface) ImportBlueprintsFromRepository(ctx cont
 
 	var r0 *models.BlueprintImportReport
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, int64) (*models.BlueprintImportReport, error)); ok {
-		return rf(ctx, userID, teamID, repoID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, models.BlueprintImportRequest) (*models.BlueprintImportReport, error)); ok {
+		return rf(ctx, userID, teamID, req)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, int64) *models.BlueprintImportReport); ok {
-		r0 = rf(ctx, userID, teamID, repoID)
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, models.BlueprintImportRequest) *models.BlueprintImportReport); ok {
+		r0 = rf(ctx, userID, teamID, req)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*models.BlueprintImportReport)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, int64) error); ok {
-		r1 = rf(ctx, userID, teamID, repoID)
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, models.BlueprintImportRequest) error); ok {
+		r1 = rf(ctx, userID, teamID, req)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -457,14 +457,14 @@ type MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call struct {
 //   - ctx context.Context
 //   - userID string
 //   - teamID string
-//   - repoID int64
-func (_e *MockGitHubAppServiceInterface_Expecter) ImportBlueprintsFromRepository(ctx interface{}, userID interface{}, teamID interface{}, repoID interface{}) *MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call {
-	return &MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call{Call: _e.mock.On("ImportBlueprintsFromRepository", ctx, userID, teamID, repoID)}
+//   - req models.BlueprintImportRequest
+func (_e *MockGitHubAppServiceInterface_Expecter) ImportBlueprintsFromRepository(ctx interface{}, userID interface{}, teamID interface{}, req interface{}) *MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call {
+	return &MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call{Call: _e.mock.On("ImportBlueprintsFromRepository", ctx, userID, teamID, req)}
 }
 
-func (_c *MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call) Run(run func(ctx context.Context, userID string, teamID string, repoID int64)) *MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call {
+func (_c *MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call) Run(run func(ctx context.Context, userID string, teamID string, req models.BlueprintImportRequest)) *MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(int64))
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(models.BlueprintImportRequest))
 	})
 	return _c
 }
@@ -474,7 +474,7 @@ func (_c *MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call) Ret
 	return _c
 }
 
-func (_c *MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call) RunAndReturn(run func(context.Context, string, string, int64) (*models.BlueprintImportReport, error)) *MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call {
+func (_c *MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call) RunAndReturn(run func(context.Context, string, string, models.BlueprintImportRequest) (*models.BlueprintImportReport, error)) *MockGitHubAppServiceInterface_ImportBlueprintsFromRepository_Call {
 	_c.Call.Return(run)
 	return _c
 }

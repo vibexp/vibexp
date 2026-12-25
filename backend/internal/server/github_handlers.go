@@ -22,6 +22,7 @@ import (
 	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/services/activities"
+	"github.com/vibexp/vibexp/internal/services/resourceaccess"
 )
 
 // githubMsgAppNotInstalled is the error message returned when a team has no
@@ -580,9 +581,11 @@ func (s *Server) handleGitHubImportBlueprints(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	req.WriteOrigin = resourceaccess.WriteOriginFromContext(r.Context())
+
 	// Project is automatically discovered by matching repository URL
 	report, err := s.container.GitHubAppService().ImportBlueprintsFromRepository(
-		r.Context(), userID, teamID, req.RepositoryID,
+		r.Context(), userID, teamID, req,
 	)
 	// Before the error check: a scan that fails part-way still returns the
 	// report of what it had already written.

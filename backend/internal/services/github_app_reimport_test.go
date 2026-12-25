@@ -168,44 +168,10 @@ func TestReconcileReimport_Conflict(t *testing.T) {
 	repo.AssertNotCalled(t, "UpdateOnReimport")
 }
 
-// TestFindExistingForReimport_PathThenSlug verifies path match wins and slug is
-// the fallback.
-func TestFindExistingForReimport_PathThenSlug(t *testing.T) {
-	t.Run("path match wins (slug not consulted)", func(t *testing.T) {
-		svc, repo := newSanitizeTestService()
-		byPath := &models.Blueprint{ID: "by-path"}
-		repo.On("GetByProjectIDAndPath", mock.Anything, "u", "t", "p", "path.md").Return(byPath, nil)
-		got := svc.findExistingForReimport(context.Background(), "u", "t", "p", "path.md", "slug")
-		require.NotNil(t, got)
-		assert.Equal(t, "by-path", got.ID)
-		repo.AssertNotCalled(t, "GetByProjectIDAndSlug")
-	})
-
-	t.Run("slug fallback when no path match", func(t *testing.T) {
-		svc, repo := newSanitizeTestService()
-		bySlug := &models.Blueprint{ID: "by-slug"}
-		repo.On("GetByProjectIDAndPath", mock.Anything, "u", "t", "p", "path.md").
-			Return(nil, errors.New("not found"))
-		repo.On("GetByProjectIDAndSlug", mock.Anything, "u", "t", "p", "slug").Return(bySlug, nil)
-		got := svc.findExistingForReimport(context.Background(), "u", "t", "p", "path.md", "slug")
-		require.NotNil(t, got)
-		assert.Equal(t, "by-slug", got.ID)
-	})
-
-	t.Run("nil when neither matches", func(t *testing.T) {
-		svc, repo := newSanitizeTestService()
-		repo.On("GetByProjectIDAndPath", mock.Anything, "u", "t", "p", "path.md").
-			Return(nil, errors.New("not found"))
-		repo.On("GetByProjectIDAndSlug", mock.Anything, "u", "t", "p", "slug").
-			Return(nil, errors.New("not found"))
-		assert.Nil(t, svc.findExistingForReimport(context.Background(), "u", "t", "p", "path.md", "slug"))
-	})
-}
-
 // Migration 034 (#1884) renames a moved blueprint whose path is taken in its new
 // project (CLAUDE.md becomes CLAUDE-2.md). Importing its repository there again
-// must neither create a duplicate nor touch the blueprint that holds the path,
-// and once that one is gone the moved blueprint gets its path back.
+// must neither create a duplicate nor touch the blueprint that holds the path. It
+// refreshes the moved blueprint, which gets its path back once that one is gone.
 func TestImportSingleFile_BlueprintRenamedByMigration034(t *testing.T) {
 	file := &external.GitHubFile{Path: "CLAUDE.md", Content: "# new", BlobSHA: "new-blob"}
 	newJob := func() *blueprintImportJob {
@@ -213,25 +179,34 @@ func TestImportSingleFile_BlueprintRenamedByMigration034(t *testing.T) {
 			repo: &models.GitHubRepository{Name: "r", FullName: "o/r", HTMLURL: "https://github.com/o/r"}}
 	}
 
+	newMoved := func() *models.Blueprint {
+		return &models.Blueprint{ID: "moved", Path: "CLAUDE-2.md", ContentSHA: "old-sha", SourceContentSHA: "old-sha",
+			Source: &models.BlueprintSource{Repo: "https://github.com/o/r", BlobSHA: "old-blob"}}
+	}
+
 	t.Run("the path belongs to a blueprint written in VibeXP", func(t *testing.T) {
 		svc, repo := newSanitizeTestService()
 		job := newJob()
+		moved := newMoved()
 		repo.On("GetByProjectIDAndPath", mock.Anything, "u", "t", "p", "CLAUDE.md").
 			Return(&models.Blueprint{ID: "own", Path: "CLAUDE.md", ContentSHA: "own-sha"}, nil)
+		repo.On("GetByProjectIDAndSlug", mock.Anything, "u", "t", "p", svc.generateBlueprintSlug("CLAUDE.md", "r")).
+			Return(moved, nil)
+		repo.On("UpdateOnReimport", mock.Anything, moved).Return(nil)
 
 		svc.importSingleFile(context.Background(), job, file)
 
-		require.Len(t, job.report.ConflictItems, 1)
-		assert.Equal(t, "own", job.report.ConflictItems[0].BlueprintID)
+		require.Len(t, job.report.UpdatedItems, 1)
+		assert.Equal(t, "moved", job.report.UpdatedItems[0].BlueprintID)
+		assert.Equal(t, "# new", moved.Content)
+		assert.Equal(t, "CLAUDE-2.md", moved.Path, "the taken path stays with its blueprint")
 		repo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
-		repo.AssertNotCalled(t, "UpdateOnReimport", mock.Anything, mock.Anything)
 	})
 
 	t.Run("the path is free again", func(t *testing.T) {
 		svc, repo := newSanitizeTestService()
 		job := newJob()
-		moved := &models.Blueprint{ID: "moved", Path: "CLAUDE-2.md", ContentSHA: "old-sha", SourceContentSHA: "old-sha",
-			Source: &models.BlueprintSource{BlobSHA: "old-blob"}}
+		moved := newMoved()
 		repo.On("GetByProjectIDAndPath", mock.Anything, "u", "t", "p", "CLAUDE.md").Return(nil, errors.New("not found"))
 		repo.On("GetByProjectIDAndSlug", mock.Anything, "u", "t", "p", svc.generateBlueprintSlug("CLAUDE.md", "r")).
 			Return(moved, nil)

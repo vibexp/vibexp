@@ -300,11 +300,36 @@ func (c *GitHubAppClient) GetRepository(
 	ctx context.Context,
 	installationID, repoID int64,
 ) (*models.GitHubRepository, error) {
+	return c.fetchRepository(ctx, installationID, attribute.Int64("github.repo_id", repoID),
+		func(ctx context.Context, client *github.Client) (*github.Repository, *github.Response, error) {
+			return client.Repositories.GetByID(ctx, repoID)
+		})
+}
+
+// GetRepositoryByName retrieves a single repository by owner and name. GitHub
+// answers the old name of a renamed or transferred repository with a redirect,
+// which the HTTP client follows.
+func (c *GitHubAppClient) GetRepositoryByName(
+	ctx context.Context,
+	installationID int64,
+	owner, repoName string,
+) (*models.GitHubRepository, error) {
+	return c.fetchRepository(ctx, installationID, attribute.String("github.repo_name", owner+"/"+repoName),
+		func(ctx context.Context, client *github.Client) (*github.Repository, *github.Response, error) {
+			return client.Repositories.Get(ctx, owner, repoName)
+		})
+}
+
+// fetchRepository runs one repository lookup through the installation's client.
+// target names the repository in the trace and the logs.
+func (c *GitHubAppClient) fetchRepository(
+	ctx context.Context,
+	installationID int64,
+	target attribute.KeyValue,
+	fetch func(context.Context, *github.Client) (*github.Repository, *github.Response, error),
+) (*models.GitHubRepository, error) {
 	ctx, span := githubTracer.Start(ctx, "github.get_repository",
-		trace.WithAttributes(
-			attribute.Int64(attrInstallationID, installationID),
-			attribute.Int64("github.repo_id", repoID),
-		),
+		trace.WithAttributes(attribute.Int64(attrInstallationID, installationID), target),
 	)
 	defer span.End()
 
@@ -321,10 +346,10 @@ func (c *GitHubAppClient) GetRepository(
 	c.logger.Debug(
 		"Calling GitHub API to get repository",
 		"installation_id", installationID,
-		"repo_id", repoID,
+		"repository", target.Value.String(),
 	)
 
-	repo, resp, err := client.Repositories.GetByID(ctx, repoID)
+	repo, resp, err := fetch(ctx, client)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
@@ -337,7 +362,7 @@ func (c *GitHubAppClient) GetRepository(
 			"GitHub API error when getting repository",
 			"error", err.Error(),
 			"installation_id", installationID,
-			"repo_id", repoID,
+			"repository", target.Value.String(),
 			"status_code", respStatusCode(resp),
 		)
 		return nil, fmt.Errorf("failed to get repository: %w", err)

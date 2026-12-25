@@ -308,6 +308,18 @@ func (m *MockGitHubAppClient) GetRepository(
 	return args.Get(0).(*models.GitHubRepository), args.Error(1)
 }
 
+func (m *MockGitHubAppClient) GetRepositoryByName(
+	ctx context.Context,
+	installationID int64,
+	owner, repoName string,
+) (*models.GitHubRepository, error) {
+	args := m.Called(ctx, installationID, owner, repoName)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.GitHubRepository), args.Error(1)
+}
+
 func (m *MockGitHubAppClient) GetBranchHeadSHA(
 	ctx context.Context,
 	installationID int64,
@@ -1577,7 +1589,7 @@ func TestGitHubAppService_ImportBlueprintsFromRepository(t *testing.T) {
 				context.Background(),
 				tt.userID,
 				tt.teamID,
-				tt.repoID,
+				models.BlueprintImportRequest{RepositoryID: tt.repoID},
 			)
 
 			if tt.wantErr {
@@ -1640,7 +1652,7 @@ func TestGitHubAppService_ImportResolvesHeadSHAOncePerRun(t *testing.T) {
 			Return("commit-abc", nil).Once()
 		svc := newService(gh)
 
-		report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-123", "team-456", 789)
+		report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-123", "team-456", models.BlueprintImportRequest{RepositoryID: 789})
 		require.NoError(t, err)
 		require.NotNil(t, report)
 		gh.AssertExpectations(t) // asserts GetBranchHeadSHA called exactly once
@@ -1652,7 +1664,7 @@ func TestGitHubAppService_ImportResolvesHeadSHAOncePerRun(t *testing.T) {
 			Return("", errors.New("ref lookup failed")).Once()
 		svc := newService(gh)
 
-		report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-123", "team-456", 789)
+		report, err := svc.ImportBlueprintsFromRepository(context.Background(), "user-123", "team-456", models.BlueprintImportRequest{RepositoryID: 789})
 		require.NoError(t, err, "head-SHA resolution failure must not fail the import")
 		require.NotNil(t, report)
 		gh.AssertExpectations(t)
@@ -1816,7 +1828,7 @@ func TestGitHubAppService_ImportSingleFile_FrontMatter(t *testing.T) {
 				context.Background(),
 				"user-123",
 				"team-456",
-				789,
+				models.BlueprintImportRequest{RepositoryID: 789},
 			)
 
 			if !assert.NoError(t, err) {

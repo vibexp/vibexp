@@ -343,7 +343,7 @@ func TestScanBlueprintDirectory_SkillUnit_ReimportReconciles(t *testing.T) {
 		Path:             ".claude/skills/deploy/SKILL.md",
 		ContentSHA:       "old",
 		SourceContentSHA: "old",
-		Source:           &models.BlueprintSource{BlobSHA: "old-blob"},
+		Source:           &models.BlueprintSource{Repo: "https://github.com/org/repo", BlobSHA: "old-blob"},
 	}
 	f.bpRepo.On("GetByProjectIDAndPath", mock.Anything, mock.Anything, mock.Anything, "proj-1", ".claude/skills/deploy/SKILL.md").
 		Return(existing, nil)
@@ -411,7 +411,7 @@ func TestScanBlueprintDirectory_SkillUnit_ConflictLeavesCompanionsUntouched(t *t
 		Path:             ".claude/skills/deploy/SKILL.md",
 		ContentSHA:       "edited", // != source -> VibeXP-edited
 		SourceContentSHA: "imported",
-		Source:           &models.BlueprintSource{BlobSHA: "old-blob"},
+		Source:           &models.BlueprintSource{Repo: "https://github.com/org/repo", BlobSHA: "old-blob"},
 	}
 	f.bpRepo.On("GetByProjectIDAndPath", mock.Anything, mock.Anything, mock.Anything, "proj-1", ".claude/skills/deploy/SKILL.md").
 		Return(existing, nil)

@@ -550,6 +550,67 @@ func (_c *MockGitHubAppClient_GetRepository_Call) RunAndReturn(run func(context.
 	return _c
 }
 
+// GetRepositoryByName provides a mock function with given fields: ctx, installationID, owner, repoName
+func (_m *MockGitHubAppClient) GetRepositoryByName(ctx context.Context, installationID int64, owner string, repoName string) (*models.GitHubRepository, error) {
+	ret := _m.Called(ctx, installationID, owner, repoName)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetRepositoryByName")
+	}
+
+	var r0 *models.GitHubRepository
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, int64, string, string) (*models.GitHubRepository, error)); ok {
+		return rf(ctx, installationID, owner, repoName)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, int64, string, string) *models.GitHubRepository); ok {
+		r0 = rf(ctx, installationID, owner, repoName)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.GitHubRepository)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, int64, string, string) error); ok {
+		r1 = rf(ctx, installationID, owner, repoName)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockGitHubAppClient_GetRepositoryByName_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetRepositoryByName'
+type MockGitHubAppClient_GetRepositoryByName_Call struct {
+	*mock.Call
+}
+
+// GetRepositoryByName is a helper method to define mock.On call
+//   - ctx context.Context
+//   - installationID int64
+//   - owner string
+//   - repoName string
+func (_e *MockGitHubAppClient_Expecter) GetRepositoryByName(ctx interface{}, installationID interface{}, owner interface{}, repoName interface{}) *MockGitHubAppClient_GetRepositoryByName_Call {
+	return &MockGitHubAppClient_GetRepositoryByName_Call{Call: _e.mock.On("GetRepositoryByName", ctx, installationID, owner, repoName)}
+}
+
+func (_c *MockGitHubAppClient_GetRepositoryByName_Call) Run(run func(ctx context.Context, installationID int64, owner string, repoName string)) *MockGitHubAppClient_GetRepositoryByName_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(int64), args[2].(string), args[3].(string))
+	})
+	return _c
+}
+
+func (_c *MockGitHubAppClient_GetRepositoryByName_Call) Return(_a0 *models.GitHubRepository, _a1 error) *MockGitHubAppClient_GetRepositoryByName_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockGitHubAppClient_GetRepositoryByName_Call) RunAndReturn(run func(context.Context, int64, string, string) (*models.GitHubRepository, error)) *MockGitHubAppClient_GetRepositoryByName_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // UserCanAccessInstallation provides a mock function with given fields: ctx, userToken, installationID
 func (_m *MockGitHubAppClient) UserCanAccessInstallation(ctx context.Context, userToken string, installationID int64) (bool, error) {
 	ret := _m.Called(ctx, userToken, installationID)

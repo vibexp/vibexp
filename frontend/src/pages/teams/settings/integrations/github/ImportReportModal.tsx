@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react'
 import { AlertCircle, CheckCircle, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -12,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { cn } from '@/lib/utils'
 import type { BlueprintImportReport } from '@/services/githubIntegrationService'
 
 interface ImportReportModalProps {
@@ -21,7 +23,67 @@ interface ImportReportModalProps {
   onClose: () => void
 }
 
-type TabType = 'success' | 'failed' | 'skipped'
+type TabType = 'success' | 'unchanged' | 'failed' | 'skipped'
+
+function firstTab(report: BlueprintImportReport | null): TabType {
+  return report?.total_successful === 0 && report.total_conflicts > 0
+    ? 'unchanged'
+    : 'success'
+}
+
+interface FileMessageListProps {
+  items: { file_path: string; message: string }[]
+  emptyText: string
+  icon: LucideIcon
+  tone: 'warning' | 'destructive'
+}
+
+function FileMessageList({
+  items,
+  emptyText,
+  icon: Icon,
+  tone,
+}: Readonly<FileMessageListProps>) {
+  if (items.length === 0) {
+    return (
+      <p className="text-muted-foreground py-4 text-center text-sm">
+        {emptyText}
+      </p>
+    )
+  }
+  return (
+    <div className="space-y-2">
+      {items.map(item => (
+        <div
+          key={item.file_path}
+          className={cn(
+            'rounded-md border p-3',
+            tone === 'warning'
+              ? 'border-warning/20 bg-warning/5'
+              : 'border-destructive/20 bg-destructive/5'
+          )}
+        >
+          <div className="flex items-start gap-3">
+            <Icon
+              className={cn(
+                'mt-0.5 size-5 shrink-0',
+                tone === 'warning' ? 'text-warning' : 'text-destructive'
+              )}
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium break-words">
+                {item.file_path}
+              </p>
+              <p className="text-muted-foreground mt-0.5 text-xs break-words">
+                {item.message}
+              </p>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export function ImportReportModal({
   isOpen,
@@ -29,11 +91,11 @@ export function ImportReportModal({
   repositoryName,
   onClose,
 }: Readonly<ImportReportModalProps>) {
-  const [activeTab, setActiveTab] = useState<TabType>('success')
+  const [activeTab, setActiveTab] = useState<TabType>(firstTab(report))
 
   useEffect(() => {
     if (isOpen) {
-      setActiveTab('success')
+      setActiveTab(firstTab(report))
     }
   }, [isOpen, report])
 
@@ -67,6 +129,18 @@ export function ImportReportModal({
               </span>
             </div>
             <div>
+              <span className="text-muted-foreground">Updated:</span>{' '}
+              <span className="font-medium text-success">
+                {report.total_updated} blueprints
+              </span>
+            </div>
+            <div>
+              <span className="text-muted-foreground">Left unchanged:</span>{' '}
+              <span className="font-medium text-warning">
+                {report.total_conflicts} blueprints
+              </span>
+            </div>
+            <div>
               <span className="text-muted-foreground">Failed:</span>{' '}
               <span className="font-medium text-destructive">
                 {report.total_failed} errors
@@ -87,9 +161,12 @@ export function ImportReportModal({
             setActiveTab(value as TabType)
           }}
         >
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="success">
               Success ({report.total_successful})
+            </TabsTrigger>
+            <TabsTrigger value="unchanged">
+              Unchanged ({report.total_conflicts})
             </TabsTrigger>
             <TabsTrigger value="failed">
               Failed ({report.total_failed})
@@ -134,65 +211,45 @@ export function ImportReportModal({
             </ScrollArea>
           </TabsContent>
 
+          <TabsContent value="unchanged">
+            <ScrollArea className="h-72">
+              <FileMessageList
+                items={report.conflict_items.map(item => ({
+                  file_path: item.file_path,
+                  message: item.reason,
+                }))}
+                emptyText="No existing blueprints were in the way"
+                icon={AlertCircle}
+                tone="warning"
+              />
+            </ScrollArea>
+          </TabsContent>
+
           <TabsContent value="failed">
             <ScrollArea className="h-72">
-              {report.failed_items.length === 0 ? (
-                <p className="text-muted-foreground py-4 text-center text-sm">
-                  No errors occurred during import
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {report.failed_items.map(item => (
-                    <div
-                      key={item.file_path}
-                      className="rounded-md border border-destructive/20 bg-destructive/5 p-3"
-                    >
-                      <div className="flex items-start gap-3">
-                        <XCircle className="mt-0.5 size-5 shrink-0 text-destructive" />
-                        <div className="flex-1">
-                          <p className="text-sm font-medium">
-                            {item.file_path}
-                          </p>
-                          <p className="text-muted-foreground mt-0.5 text-xs">
-                            {item.error}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <FileMessageList
+                items={report.failed_items.map(item => ({
+                  file_path: item.file_path,
+                  message: item.error,
+                }))}
+                emptyText="No errors occurred during import"
+                icon={XCircle}
+                tone="destructive"
+              />
             </ScrollArea>
           </TabsContent>
 
           <TabsContent value="skipped">
             <ScrollArea className="h-72">
-              {report.skipped_items.length === 0 ? (
-                <p className="text-muted-foreground py-4 text-center text-sm">
-                  No files were skipped
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {report.skipped_items.map(item => (
-                    <div
-                      key={item.file_path}
-                      className="rounded-md border border-warning/20 bg-warning/5 p-3"
-                    >
-                      <div className="flex items-start gap-3">
-                        <AlertCircle className="mt-0.5 size-5 shrink-0 text-warning" />
-                        <div className="flex-1">
-                          <p className="text-sm font-medium">
-                            {item.file_path}
-                          </p>
-                          <p className="text-muted-foreground mt-0.5 text-xs">
-                            {item.reason}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <FileMessageList
+                items={report.skipped_items.map(item => ({
+                  file_path: item.file_path,
+                  message: item.reason,
+                }))}
+                emptyText="No files were skipped"
+                icon={AlertCircle}
+                tone="warning"
+              />
             </ScrollArea>
           </TabsContent>
         </Tabs>

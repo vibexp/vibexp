@@ -467,17 +467,18 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	projectServiceInterface := providers.ProvideProjectService(projectRepository, authorizationServiceInterface, eventManager, logger)
 	projectMigrationServiceInterface := providers.ProvideProjectMigrationService(db, projectRepository, logger)
 	gitHubAppServiceDeps := services.GitHubAppServiceDeps{
-		InstallationRepo: gitHubInstallationRepository,
-		ProjectRepo:      projectRepository,
-		BlueprintRepo:    blueprintRepository,
-		Clients:          gitHubAppClientResolver,
-		EncryptionSvc:    encryptionServiceInterface,
-		AttachmentSvc:    attachmentServiceInterface,
-		EventManager:     eventManager,
-		Authz:            authorizationServiceInterface,
-		Overrides:        teamOverridePolicyServiceInterface,
-		Logger:           logger,
-		AuditRecorder:    recorder,
+		InstallationRepo:  gitHubInstallationRepository,
+		ProjectRepo:       projectRepository,
+		BlueprintRepo:     blueprintRepository,
+		Clients:           gitHubAppClientResolver,
+		EncryptionSvc:     encryptionServiceInterface,
+		AttachmentSvc:     attachmentServiceInterface,
+		ContentVersionSvc: contentVersionServiceInterface,
+		EventManager:      eventManager,
+		Authz:             authorizationServiceInterface,
+		Overrides:         teamOverridePolicyServiceInterface,
+		Logger:            logger,
+		AuditRecorder:     recorder,
 	}
 	gitHubAppServiceInterface := providers.ProvideGitHubAppService(gitHubAppServiceDeps)
 	feedServiceInterface := providers.ProvideFeedService(feedRepository, teamServiceInterface, authorizationServiceInterface, eventManager, logger)
