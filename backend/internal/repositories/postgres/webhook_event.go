@@ -53,7 +53,7 @@ func (r *WebhookEventRepository) MarkProcessed(ctx context.Context, eventID, eve
 	return nil
 }
 
-// GetByEventID retrieves a webhook event by its Stripe event ID
+// GetByEventID retrieves a webhook event by its event ID
 func (r *WebhookEventRepository) GetByEventID(ctx context.Context, eventID string) (*models.WebhookEvent, error) {
 	query := `
 		SELECT id, event_id, event_type, processed_at, team_id, created_at

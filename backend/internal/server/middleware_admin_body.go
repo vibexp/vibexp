@@ -179,7 +179,7 @@ var adminGuardedBodies = []adminGuardedBody{
 // guardedBodyFor returns the guarded-operation entry matching this request.
 func guardedBodyFor(r *http.Request) (adminGuardedBody, bool) {
 	for _, g := range adminGuardedBodies {
-		if r.Method == g.method && g.path.MatchString(r.URL.Path) {
+		if r.Method == g.method && g.path.MatchString(completeBodyPath(r)) {
 			return g, true
 		}
 	}
