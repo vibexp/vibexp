@@ -24,8 +24,8 @@ import (
 // provisioning — the "Private Workspace" personal team, the owner membership,
 // users.default_team_id, the default project — lives in ONE place,
 // events.TeamCreationListener, and that listener is a pure function of the
-// `user.created` payload. TeamService.CreateDefaultTeam has no other production
-// caller. So if the admin path drives the real listener through the real event
+// `user.created` payload. TeamService.CreateDefaultTeam has no other caller
+// on this path. So if the admin path drives the real listener through the real event
 // bus, provisioning is identical BY CONSTRUCTION rather than by coincidence, and
 // the only thing worth asserting is that the chain actually runs.
 //

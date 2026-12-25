@@ -539,6 +539,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 		Orgs:       organizationRepository,
 		Teams:      teamRepository,
 		Users:      userRepository,
+		Workspaces: teamServiceInterface,
 		Passwords:  passwordAuthServiceInterface,
 		Policy:     authPolicyResolver,
 		Allowlist:  accessAllowlistResolver,

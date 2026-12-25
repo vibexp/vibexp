@@ -32,6 +32,10 @@ func NewTeamRepository(db *database.DB) repositories.TeamRepository {
 // team's organization (migration 025).
 const teamMembersOrganizationMemberFK = "team_members_organization_member_fkey"
 
+// personalTeamUnique allows one private workspace per user and organization
+// (migration 028).
+const personalTeamUnique = "teams_organization_personal_unique"
+
 // Create implements repositories.TeamRepository: the team and its owner's
 // membership in ONE statement, so no team exists without its owner in it.
 func (r *TeamRepository) Create(ctx context.Context, team *models.Team) error {
@@ -70,6 +74,9 @@ func (r *TeamRepository) Create(ctx context.Context, team *models.Team) error {
 	}
 	if isTeamSlugTaken(err) {
 		return fmt.Errorf("failed to create team: %w", repositories.ErrTeamSlugTaken)
+	}
+	if pqErr := uniqueViolation(err); pqErr != nil && pqErr.Constraint == personalTeamUnique {
+		return fmt.Errorf("failed to create team: %w", repositories.ErrPersonalTeamExists)
 	}
 	if err != nil {
 		return fmt.Errorf("failed to create team: %w", err)
@@ -178,6 +185,23 @@ func (r *TeamRepository) GetByOwnerID(ctx context.Context, ownerID string) (*mod
 		return nil, mapNoRows(fmt.Errorf("failed to get team by owner ID: %w", err), repositories.ErrTeamNotFound)
 	}
 
+	return &team, nil
+}
+
+// GetPersonal implements repositories.TeamRepository.
+func (r *TeamRepository) GetPersonal(ctx context.Context, organizationID, ownerID string) (*models.Team, error) {
+	query := `
+		SELECT id, organization_id, owner_id, name, slug, description, is_personal, created_at, updated_at
+		FROM teams WHERE organization_id = $1 AND owner_id = $2 AND is_personal`
+
+	var team models.Team
+	err := r.db.QueryRowContext(ctx, query, organizationID, ownerID).Scan(
+		&team.ID, &team.OrganizationID, &team.OwnerID, &team.Name, &team.Slug,
+		&team.Description, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt,
+	)
+	if err != nil {
+		return nil, mapNoRows(fmt.Errorf("failed to get the private workspace: %w", err), repositories.ErrTeamNotFound)
+	}
 	return &team, nil
 }
 

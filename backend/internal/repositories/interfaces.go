@@ -487,6 +487,10 @@ var (
 	// another team that is not personal has the slug in the same organization.
 	ErrTeamSlugTaken = errors.New("team slug is already taken in the organization")
 
+	// ErrPersonalTeamExists is returned by TeamRepository.Create when the owner
+	// already has a private workspace in the organization.
+	ErrPersonalTeamExists = errors.New("the user already has a private workspace in the organization")
+
 	// ErrTeamMemberNotFound is returned by TeamMemberRepository lookups/updates/deletes
 	// when the user is not a member of the given team.
 	ErrTeamMemberNotFound = errors.New("team member not found")
@@ -1047,8 +1051,12 @@ type TeamRepository interface {
 	// Create inserts the team into team.OrganizationID, which must be set, and
 	// its owner as a team member with the owner role, in one statement. Returns
 	// ErrOrganizationMemberNotFound, writing nothing, when the owner is not a
-	// member of that organization, and ErrTeamSlugTaken.
+	// member of that organization, ErrTeamSlugTaken, and ErrPersonalTeamExists
+	// for a second private workspace.
 	Create(ctx context.Context, team *models.Team) error
+	// GetPersonal returns the user's private workspace in the organization, or
+	// ErrTeamNotFound.
+	GetPersonal(ctx context.Context, organizationID, ownerID string) (*models.Team, error)
 	GetByID(ctx context.Context, teamID string) (*models.Team, error)
 	GetByOwnerID(ctx context.Context, ownerID string) (*models.Team, error)
 	// ListByOrganization returns a page of the organization's teams, by name, and

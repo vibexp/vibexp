@@ -1292,6 +1292,7 @@ type InvitationRegistrationDeps struct {
 	Orgs       repositories.OrganizationRepository
 	Teams      repositories.TeamRepository
 	Users      repositories.UserRepository
+	Workspaces services.TeamServiceInterface
 	Passwords  services.PasswordAuthServiceInterface
 	Policy     services.AuthPolicyResolver
 	Allowlist  services.AccessAllowlistResolver
@@ -1303,9 +1304,9 @@ type InvitationRegistrationDeps struct {
 
 // ProvideInvitationRegistrationService creates the public side of invitations
 // (#1435). It hashes passwords with the password auth service's hasher, shares
-// the policy and allowlist resolvers with sign-in, and publishes user.created
-// for the account it creates, so that account gets its workspace like any
-// other.
+// the policy and allowlist resolvers with sign-in, creates the private
+// workspace of the account through the team service, and publishes user.created
+// for it.
 func ProvideInvitationRegistrationService(
 	deps InvitationRegistrationDeps,
 ) services.InvitationRegistrationServiceInterface {
@@ -1313,6 +1314,7 @@ func ProvideInvitationRegistrationService(
 		OrganizationInvitations: deps.OrgInvites, Organizations: deps.Orgs,
 		Teams:       deps.Teams,
 		Users:       deps.Users,
+		Workspaces:  deps.Workspaces,
 		Passwords:   deps.Passwords,
 		Policy:      deps.Policy,
 		Allowlist:   deps.Allowlist,

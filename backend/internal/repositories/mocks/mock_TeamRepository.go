@@ -355,6 +355,66 @@ func (_c *MockTeamRepository_GetNamesByIDs_Call) RunAndReturn(run func(context.C
 	return _c
 }
 
+// GetPersonal provides a mock function with given fields: ctx, organizationID, ownerID
+func (_m *MockTeamRepository) GetPersonal(ctx context.Context, organizationID string, ownerID string) (*models.Team, error) {
+	ret := _m.Called(ctx, organizationID, ownerID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetPersonal")
+	}
+
+	var r0 *models.Team
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.Team, error)); ok {
+		return rf(ctx, organizationID, ownerID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.Team); ok {
+		r0 = rf(ctx, organizationID, ownerID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.Team)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, organizationID, ownerID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockTeamRepository_GetPersonal_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetPersonal'
+type MockTeamRepository_GetPersonal_Call struct {
+	*mock.Call
+}
+
+// GetPersonal is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - ownerID string
+func (_e *MockTeamRepository_Expecter) GetPersonal(ctx interface{}, organizationID interface{}, ownerID interface{}) *MockTeamRepository_GetPersonal_Call {
+	return &MockTeamRepository_GetPersonal_Call{Call: _e.mock.On("GetPersonal", ctx, organizationID, ownerID)}
+}
+
+func (_c *MockTeamRepository_GetPersonal_Call) Run(run func(ctx context.Context, organizationID string, ownerID string)) *MockTeamRepository_GetPersonal_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockTeamRepository_GetPersonal_Call) Return(_a0 *models.Team, _a1 error) *MockTeamRepository_GetPersonal_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockTeamRepository_GetPersonal_Call) RunAndReturn(run func(context.Context, string, string) (*models.Team, error)) *MockTeamRepository_GetPersonal_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetTeamFeedCreationMetrics provides a mock function with given fields: ctx, teamID, since
 func (_m *MockTeamRepository) GetTeamFeedCreationMetrics(ctx context.Context, teamID string, since time.Time) ([]models.TeamFeedCreationCount, error) {
 	ret := _m.Called(ctx, teamID, since)

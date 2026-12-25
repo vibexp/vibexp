@@ -109,6 +109,12 @@ type InvitationPasswordHasher interface {
 	HashNewPassword(ctx context.Context, plaintext, email string) (string, error)
 }
 
+// PrivateWorkspaceCreator gives an account its private workspace, or returns
+// the one it has; TeamServiceInterface satisfies it.
+type PrivateWorkspaceCreator interface {
+	CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error)
+}
+
 // InvitationRegistrationDeps are the collaborators of the service.
 type InvitationRegistrationDeps struct {
 	OrganizationInvitations repositories.OrganizationInvitationRepository
@@ -121,8 +127,12 @@ type InvitationRegistrationDeps struct {
 	// IsRootAdmin reports whether an email is in auth.instance_admins
 	// (InstanceAdminResolver.IsRootAdmin). Registration is refused for one.
 	IsRootAdmin func(email string) bool
-	// Events publishes user.created, from which the account's private
-	// workspace and default project are provisioned.
+	// Workspaces creates the account's private workspace within the request: the
+	// answer names it when the invitation assigns no team, and the worker behind
+	// user.created may not have run by then (#1925).
+	Workspaces PrivateWorkspaceCreator
+	// Events publishes user.created. Its worker finds the workspace and adds the
+	// default project.
 	Events events.EventPublisher
 	Logger *slog.Logger
 	// Audit records the invitation accepted by a registration (#1515); nil
@@ -205,7 +215,7 @@ func (s *InvitationRegistrationService) Register(
 		return nil, err
 	}
 
-	created, err := s.createAccount(ctx, email, displayName(name, email), plaintext)
+	created, workspaceID, err := s.createAccount(ctx, email, displayName(name, email), plaintext)
 	if err != nil {
 		return nil, err
 	}
@@ -213,8 +223,8 @@ func (s *InvitationRegistrationService) Register(
 
 	acceptErr := link.accept(ctx, created.ID)
 
-	// The stored row, not the struct that was inserted: provisioning gave it a
-	// workspace, and the caller mints the session from its epoch.
+	// The stored row, not the struct that was inserted: it has the default team
+	// by now, and the caller mints the session from its epoch.
 	user, err := s.deps.Users.GetByID(ctx, created.ID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the registered account: %w", err)
@@ -236,8 +246,8 @@ func (s *InvitationRegistrationService) Register(
 	}
 
 	result := &InvitationRegistration{User: user, TeamID: link.teamID, OrganizationID: link.organizationID}
-	if result.TeamID == "" && user.DefaultTeamID != nil {
-		result.TeamID = *user.DefaultTeamID
+	if result.TeamID == "" {
+		result.TeamID = workspaceID
 	}
 	if acceptErr != nil {
 		// The account stands. Someone revoking the invitation at this moment,
@@ -282,8 +292,9 @@ func (s *InvitationRegistrationService) admit(ctx context.Context, email, plaint
 }
 
 // createAccount hashes the password, creates the user WITH its credential in
-// one statement and provisions it through user.created, removing the row again
-// when provisioning fails. A concurrent registration that won the email is
+// one statement, gives it its private workspace, whose id it returns, and
+// publishes user.created. When one of these fails, the account is removed
+// again. A concurrent registration that won the email is
 // ErrInvitationAccountExists.
 //
 // One statement, because the account must never be visible without its
@@ -293,28 +304,32 @@ func (s *InvitationRegistrationService) admit(ctx context.Context, email, plaint
 // belongs to someone else.
 func (s *InvitationRegistrationService) createAccount(
 	ctx context.Context, email, name, plaintext string,
-) (*models.User, error) {
+) (user *models.User, workspaceID string, err error) {
 	hash, err := s.deps.Passwords.HashNewPassword(ctx, plaintext, email)
 	if err != nil {
 		// A *password.PolicyError is unreachable after admit, and is passed on
 		// as it is if it happens.
-		return nil, err
+		return nil, "", err
 	}
 	now := s.now()
 	// EmailVerifiedAt stays nil: holding the link does not prove the mailbox.
-	user := &models.User{Email: email, Name: name, CreatedAt: now, UpdatedAt: now}
+	user = &models.User{Email: email, Name: name, CreatedAt: now, UpdatedAt: now}
 	if err = s.deps.Users.CreateWithCredential(ctx, user, hash); err != nil {
 		if errors.Is(err, repositories.ErrUserEmailTaken) {
-			return nil, ErrInvitationAccountExists
+			return nil, "", ErrInvitationAccountExists
 		}
-		return nil, fmt.Errorf("failed to create the account: %w", err)
+		return nil, "", fmt.Errorf("failed to create the account: %w", err)
 	}
 
+	workspace, err := s.deps.Workspaces.CreateDefaultTeam(ctx, user.ID)
+	if err != nil {
+		return nil, "", s.undo(ctx, user, fmt.Errorf("failed to create the account's private workspace: %w", err))
+	}
 	event := events.NewUserCreatedEvent(user.ID, user.Email, user.Name, user.CreatedAt)
 	if err = s.deps.Events.Publish(ctx, event); err != nil {
-		return nil, s.undo(ctx, user, fmt.Errorf("failed to provision the account: %w", err))
+		return nil, "", s.undo(ctx, user, fmt.Errorf("failed to provision the account: %w", err))
 	}
-	return user, nil
+	return user, workspace.ID, nil
 }
 
 // undo removes the half-made account and returns cause, joined with the

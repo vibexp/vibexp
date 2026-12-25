@@ -96,7 +96,10 @@ func privateWorkspaceDraft() models.Team {
 	return models.Team{Name: personalTeamName, Slug: models.PersonalTeamSlug, Description: personalTeamDescription}
 }
 
-// CreateDefaultTeam creates a default team for a user
+// CreateDefaultTeam creates the user's private workspace and makes it their
+// default team. Calling it again returns the existing workspace and changes
+// nothing: an invitation registration creates it itself, and the worker behind
+// user.created then runs for the same account.
 func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error) {
 	organizationID, err := s.organizationForPrivateWorkspace(ctx)
 	if err != nil {
@@ -115,7 +118,11 @@ func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*mo
 		UpdatedAt:      now,
 	}
 
-	if err := s.teamRepo.Create(ctx, team); err != nil {
+	err = s.teamRepo.Create(ctx, team)
+	if errors.Is(err, repositories.ErrPersonalTeamExists) {
+		return s.teamRepo.GetPersonal(ctx, organizationID, userID)
+	}
+	if err != nil {
 		s.logger.With(
 			"service", logServiceVibeXPAPI,
 			"component", logComponentTeamService,

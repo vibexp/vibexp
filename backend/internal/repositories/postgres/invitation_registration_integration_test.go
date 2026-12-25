@@ -93,10 +93,12 @@ func newInvitationRegistrationStack(t *testing.T, allowlist services.AccessAllow
 	})
 	stack := &invitationRegistrationStack{t: t, events: &countingEvents{}, passwords: passwords}
 	stack.teamID, stack.ownerID = gateTeam(t)
+	teams, organizations := NewTeamRepository(integrationDB), NewOrganizationRepository(integrationDB)
 	stack.svc = services.NewInvitationRegistrationService(services.InvitationRegistrationDeps{
-		Teams:                   NewTeamRepository(integrationDB),
+		Teams:                   teams,
+		Workspaces:              services.NewTeamService(organizations, teams, nil, users, nil, logger, nil),
 		OrganizationInvitations: NewOrganizationInvitationRepository(integrationDB),
-		Organizations:           NewOrganizationRepository(integrationDB),
+		Organizations:           organizations,
 		Users:                   users, Passwords: passwords, Policy: invitedOnlyPasswordPolicy{}, Allowlist: allowlist,
 		IsRootAdmin: func(email string) bool { return email == invitationRootAdmin },
 		Events:      stack.events, Logger: logger,
@@ -251,8 +253,10 @@ func TestIntegrationInvitationRegistration_SimultaneousRegistrationsCreateOneAcc
 		}
 		assert.Equal(t, 1, won, "round %d", round)
 		assert.Equal(t, 1, stack.count("SELECT count(*) FROM users WHERE email = $1", email))
-		assert.Equal(t, 1, stack.count(
-			"SELECT count(*) FROM team_members m JOIN users u ON u.id = m.user_id WHERE u.email = $1", email))
+		assert.Equal(t, 1, stack.count("SELECT count(*) FROM team_members m JOIN users u ON u.id = m.user_id "+
+			"WHERE u.email = $1 AND m.team_id = $2", email, stack.teamID), "in the invited team once")
+		assert.Equal(t, 1, stack.count("SELECT count(*) FROM teams t JOIN users u ON u.id = t.owner_id "+
+			"WHERE u.email = $1 AND t.is_personal", email), "one private workspace")
 		assert.Equal(t, models.InvitationStatusAccepted, stack.invitationStatus(token))
 	}
 }
