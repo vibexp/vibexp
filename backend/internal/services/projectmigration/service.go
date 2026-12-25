@@ -54,7 +54,7 @@ func (s *Service) GetInventory(
 	// Verify the user can access the project.
 	srcProject, err := s.projectRepo.GetByID(ctx, userID, projectID)
 	if err != nil {
-		return nil, fmt.Errorf("GetInventory: source project not accessible: %w", err)
+		return nil, fmt.Errorf("GetInventory: load source project: %w", err)
 	}
 
 	// Enforce that the URL team_id matches the project's actual team.
@@ -221,7 +221,7 @@ func (s *Service) validateMigrationProjects(
 ) (*models.Project, *models.Project, error) {
 	srcProject, err := s.projectRepo.GetByID(ctx, userID, sourceProjectID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("Migrate: source project not accessible: %w", err)
+		return nil, nil, fmt.Errorf("Migrate: load source project: %w", err)
 	}
 	if srcProject.TeamID != teamID {
 		return nil, nil, fmt.Errorf("Migrate: %w", ErrTeamMismatch)
@@ -229,7 +229,7 @@ func (s *Service) validateMigrationProjects(
 
 	dstProject, err := s.projectRepo.GetByID(ctx, userID, destProjectID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("Migrate: destination project not accessible: %w", err)
+		return nil, nil, fmt.Errorf("Migrate: load destination project: %w", err)
 	}
 	if srcProject.TeamID != dstProject.TeamID {
 		return nil, nil, fmt.Errorf("Migrate: cross-team migration not supported: %w", ErrTeamMismatch)

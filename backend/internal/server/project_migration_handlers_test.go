@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/config"
+	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/services/projectmigration"
 )
@@ -197,7 +198,7 @@ func TestHandleGetMigrationInventory_NotFound(t *testing.T) {
 
 	svc := new(mockProjectMigrationService)
 	svc.On("GetInventory", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-		Return(nil, errors.New("source project not accessible: project not found"))
+		Return(nil, fmt.Errorf("load source project: %w", repositories.ErrProjectNotFoundForRepo))
 
 	srv := newMigrationServer(t, svc)
 	req := buildMigrationRequest(t, http.MethodGet, migrationTestSrcProjID, nil)
@@ -213,7 +214,7 @@ func TestHandleGetMigrationInventory_ServiceError(t *testing.T) {
 
 	svc := new(mockProjectMigrationService)
 	svc.On("GetInventory", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-		Return(nil, errors.New("db connection failed"))
+		Return(nil, errors.New("load source project: database not found or not accessible"))
 
 	srv := newMigrationServer(t, svc)
 	req := buildMigrationRequest(t, http.MethodGet, migrationTestSrcProjID, nil)
@@ -323,7 +324,7 @@ func TestHandleMigrateProject_DestinationNotFound(t *testing.T) {
 
 	svc := new(mockProjectMigrationService)
 	svc.On("Migrate", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-		Return(nil, errors.New("Migrate: destination project not accessible: project not found"))
+		Return(nil, fmt.Errorf("load destination project: %w", repositories.ErrProjectNotFoundForRepo))
 
 	srv := newMigrationServer(t, svc)
 	body := projectmigration.MigrationRequest{
@@ -335,6 +336,49 @@ func TestHandleMigrateProject_DestinationNotFound(t *testing.T) {
 	srv.handleMigrateProject(rr, req)
 
 	assert.Equal(t, http.StatusNotFound, rr.Code)
+}
+
+func TestHandleMigrateProject_LookupFailure(t *testing.T) {
+	t.Parallel()
+
+	svc := new(mockProjectMigrationService)
+	svc.On("Migrate", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, errors.New("load destination project: database not found or not accessible"))
+
+	srv := newMigrationServer(t, svc)
+	req := buildMigrationRequest(t, http.MethodPost, migrationTestSrcProjID, projectmigration.MigrationRequest{
+		DestinationProjectID: "550e8400-e29b-41d4-a716-446655440001",
+		ConflictPolicy:       projectmigration.ConflictPolicySkip,
+	})
+	rr := httptest.NewRecorder()
+	srv.handleMigrateProject(rr, req)
+
+	assert.Equal(t, http.StatusInternalServerError, rr.Code)
+	assert.NotContains(t, rr.Body.String(), "database")
+}
+
+// uuid.Parse accepts more forms than the database.
+func TestMigrationHandlers_NormalizeProjectIDs(t *testing.T) {
+	t.Parallel()
+	const destination = "550e8400-e29b-41d4-a716-446655440001"
+
+	svc := new(mockProjectMigrationService)
+	svc.On("GetInventory", mock.Anything, mock.Anything, mock.Anything, migrationTestSrcProjID).
+		Return(&projectmigration.MigrationInventory{}, nil).Once()
+	svc.On("Migrate", mock.Anything, mock.Anything, mock.Anything, migrationTestSrcProjID,
+		mock.MatchedBy(func(req *projectmigration.MigrationRequest) bool { return req.DestinationProjectID == destination })).
+		Return(nil, repositories.ErrProjectNotFoundForRepo).Once()
+	srv := newMigrationServer(t, svc)
+
+	rr := httptest.NewRecorder()
+	srv.handleGetMigrationInventory(rr, buildMigrationRequest(t, http.MethodGet, "urn:uuid:"+migrationTestSrcProjID, nil))
+	assert.Equal(t, http.StatusOK, rr.Code)
+
+	rr = httptest.NewRecorder()
+	srv.handleMigrateProject(rr, buildMigrationRequest(t, http.MethodPost, "urn:uuid:"+migrationTestSrcProjID,
+		projectmigration.MigrationRequest{DestinationProjectID: "urn:uuid:" + destination}))
+	assert.Equal(t, http.StatusNotFound, rr.Code)
+	svc.AssertExpectations(t)
 }
 
 func TestHandleGetMigrationInventory_InvalidProjectIDUUID(t *testing.T) {

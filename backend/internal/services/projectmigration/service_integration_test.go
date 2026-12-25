@@ -120,14 +120,12 @@ func TestIntegrationGetInventory_Guards(t *testing.T) {
 
 	t.Run("nonexistent project", func(t *testing.T) {
 		_, err := svc.GetInventory(ctx, fx.userID, fx.teamID, uuid.New().String())
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "source project not accessible")
+		require.ErrorIs(t, err, repositories.ErrProjectNotFoundForRepo)
 	})
 
 	t.Run("user without team access", func(t *testing.T) {
 		_, err := svc.GetInventory(ctx, strangerID, fx.teamID, fx.srcID)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "source project not accessible")
+		require.ErrorIs(t, err, repositories.ErrProjectNotFoundForRepo)
 	})
 }
 
@@ -351,28 +349,32 @@ func TestIntegrationMigrate_Guards(t *testing.T) {
 			teamID:          fx.teamID,
 			sourceID:        uuid.New().String(),
 			destinationID:   fx.dstID,
-			wantErrContains: "source project not accessible",
+			wantErrIs:       repositories.ErrProjectNotFoundForRepo,
+			wantErrContains: "load source project",
 		},
 		{
 			name:            "nonexistent destination project",
 			teamID:          fx.teamID,
 			sourceID:        fx.srcID,
 			destinationID:   uuid.New().String(),
-			wantErrContains: "destination project not accessible",
+			wantErrIs:       repositories.ErrProjectNotFoundForRepo,
+			wantErrContains: "load destination project",
 		},
 		{
 			name:            "source project in an inaccessible team",
 			teamID:          strangerTeamID,
 			sourceID:        strangerProjectID,
 			destinationID:   fx.dstID,
-			wantErrContains: "source project not accessible",
+			wantErrIs:       repositories.ErrProjectNotFoundForRepo,
+			wantErrContains: "load source project",
 		},
 		{
 			name:            "destination project inaccessible to the user",
 			teamID:          fx.teamID,
 			sourceID:        fx.srcID,
 			destinationID:   strangerProjectID,
-			wantErrContains: "destination project not accessible",
+			wantErrIs:       repositories.ErrProjectNotFoundForRepo,
+			wantErrContains: "load destination project",
 		},
 	}
 

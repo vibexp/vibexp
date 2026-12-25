@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/repositories/mocks"
@@ -46,6 +47,15 @@ func TestOrganizationInvitationLink_ViewAndList(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	assert.Equal(t, "Acme", list[0].OrganizationName)
+
+	for organizationID, want := range map[string]int{"org": 1, "other": 0, "": 0} {
+		f.repo.EXPECT().ListUsableByEmail(mock.Anything, "ada@example.com").
+			Return([]models.OrganizationInvitation{*inv}, nil).Once()
+		bound := contextkeys.WithCredentialOrganization(ctx, organizationID)
+		list, err = f.svc.ListForInvitee(bound, &models.User{Email: "ada@example.com", EmailVerifiedAt: &verified})
+		require.NoError(t, err)
+		assert.Len(t, list, want, "with a credential for %q", organizationID)
+	}
 
 	// Anyone with a team invitation link for the address may hold such an account.
 	list, err = f.svc.ListForInvitee(ctx, &models.User{Email: "ada@example.com"})
