@@ -32,13 +32,6 @@ func (m *MockEmailServiceForSupportIntegration) SendSupportRequest(
 	return args.Error(0)
 }
 
-func (m *MockEmailServiceForSupportIntegration) SendTeamInvitation(
-	ctx context.Context, teamID string, invitation *models.TeamInvitation, teamName, inviterName string,
-) error {
-	args := m.Called(ctx, teamID, invitation, teamName, inviterName)
-	return args.Error(0)
-}
-
 func (m *MockEmailServiceForSupportIntegration) SendNotificationEmail(
 	ctx context.Context, teamID, to, subject, htmlBody string,
 ) error {

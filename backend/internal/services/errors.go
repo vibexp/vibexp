@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-
-	"github.com/vibexp/vibexp/internal/models"
 )
 
 // Team Authorization Errors
@@ -106,27 +104,7 @@ var ErrModelProviderKeyRequired = errors.New(
 // ErrLastModelProviderDelete is returned when trying to delete the last model provider
 var ErrLastModelProviderDelete = errors.New("cannot delete the last model provider")
 
-// DuplicateMembersError represents an error when trying to invite members who are already in the team
-type DuplicateMembersError struct {
-	DuplicateEmails []string
-}
-
-// Error implements the error interface
-func (e *DuplicateMembersError) Error() string {
-	if len(e.DuplicateEmails) == 1 {
-		return fmt.Sprintf("User %s is already in the team", e.DuplicateEmails[0])
-	}
-	return fmt.Sprintf("Users already in team: %s", fmt.Sprintf("%v", e.DuplicateEmails))
-}
-
-// NewDuplicateMembersError creates a new DuplicateMembersError
-func NewDuplicateMembersError(emails []string) *DuplicateMembersError {
-	return &DuplicateMembersError{
-		DuplicateEmails: emails,
-	}
-}
-
-// InviteesNotAllowedError is returned by InviteMembers when the access allowlist
+// InviteesNotAllowedError is returned by Invite when the access allowlist
 // is active and does not admit some of the invited addresses (#1434). Such an
 // invitation could never be accepted, so the whole request is refused before
 // anything is created and every rejected address is named.
@@ -186,62 +164,6 @@ func (e *CannotDeletePersonalWorkspaceError) Error() string {
 // NewCannotDeletePersonalWorkspaceError creates a new CannotDeletePersonalWorkspaceError
 func NewCannotDeletePersonalWorkspaceError(teamID string) *CannotDeletePersonalWorkspaceError {
 	return &CannotDeletePersonalWorkspaceError{TeamID: teamID}
-}
-
-// InvitationNotFoundError is returned when an invitation cannot be found by token.
-type InvitationNotFoundError struct {
-	Token string
-}
-
-// Error implements the error interface
-func (e *InvitationNotFoundError) Error() string {
-	return "invitation not found"
-}
-
-// NewInvitationNotFoundError creates a new InvitationNotFoundError
-func NewInvitationNotFoundError(token string) *InvitationNotFoundError {
-	return &InvitationNotFoundError{Token: token}
-}
-
-// InvitationExpiredError is returned when an invitation is past its expiry timestamp.
-type InvitationExpiredError struct {
-	ID string
-}
-
-// Error implements the error interface
-func (e *InvitationExpiredError) Error() string {
-	return "invitation has expired"
-}
-
-// NewInvitationExpiredError creates a new InvitationExpiredError
-func NewInvitationExpiredError(id string) *InvitationExpiredError {
-	return &InvitationExpiredError{ID: id}
-}
-
-// InvitationStateError is returned when an invitation is in a non-pending state
-// (accepted, rejected, or revoked) and therefore cannot be acted on.
-type InvitationStateError struct {
-	ID     string
-	Status models.InvitationStatus
-}
-
-// Error implements the error interface
-func (e *InvitationStateError) Error() string {
-	switch e.Status {
-	case models.InvitationStatusAccepted:
-		return "invitation has already been accepted"
-	case models.InvitationStatusRejected:
-		return "invitation has been rejected"
-	case models.InvitationStatusRevoked:
-		return "invitation has been revoked"
-	default:
-		return fmt.Sprintf("invitation is in state %q", string(e.Status))
-	}
-}
-
-// NewInvitationStateError creates a new InvitationStateError
-func NewInvitationStateError(id string, status models.InvitationStatus) *InvitationStateError {
-	return &InvitationStateError{ID: id, Status: status}
 }
 
 // CannotDeleteLastProjectError is returned when attempting to delete the last project in a team

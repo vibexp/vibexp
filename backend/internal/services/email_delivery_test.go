@@ -34,12 +34,6 @@ func everyEmail() map[string]func(es *EmailService) error {
 		LinkURL: "https://app.example.com/account/reset#token=EXAMPLE-LINK-TOKEN",
 	}
 	return map[string]func(es *EmailService) error{
-		"team invitation": func(es *EmailService) error {
-			return es.SendTeamInvitation(ctx, "team-1", &models.TeamInvitation{
-				InviteeEmail: "new@example.com", Token: "tok", Role: models.TeamMemberRoleMember,
-				ExpiresAt: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
-			}, markupTeam, markupName)
-		},
 		"organization invitation": func(es *EmailService) error {
 			return es.SendOrganizationInvitation(ctx, &models.OrganizationInvitation{
 				InviteeEmail: "new@example.com", Token: "tok", Role: models.OrganizationRoleAdmin,
@@ -78,7 +72,7 @@ func TestEmailsAreDeliveredWithTheirStyling(t *testing.T) {
 		})
 	}
 	// The button of an email that has one keeps its class.
-	for _, name := range []string{"team invitation", "organization invitation", "account setup", "password reset"} {
+	for _, name := range []string{"organization invitation", "account setup", "password reset"} {
 		got := sendWith(t, acmeSiteInfo(), everyEmail()[name])
 		assert.Contains(t, got.html, `class="button"`, name)
 	}
@@ -115,7 +109,7 @@ func TestEmailsDeliverHostileValuesInertInHTMLAndVerbatimInText(t *testing.T) {
 	}
 
 	t.Run("the values appear verbatim in the text part", func(t *testing.T) {
-		invitation := sendWith(t, brand, everyEmail()["team invitation"])
+		invitation := sendWith(t, brand, everyEmail()["organization invitation"])
 		assert.Contains(t, invitation.text, markupName)
 		assert.Contains(t, invitation.text, markupTeam)
 
@@ -137,10 +131,10 @@ func TestEmailsDeliverHostileValuesInertInHTMLAndVerbatimInText(t *testing.T) {
 // (gomail.BuildMimeMessage), which pins that one cleaned line yields one header.
 func TestEmailSubjectsCannotInjectAHeader(t *testing.T) {
 	got := sendWith(t, acmeSiteInfo(), func(es *EmailService) error {
-		return es.SendTeamInvitation(context.Background(), "team-1", &models.TeamInvitation{
-			InviteeEmail: "new@example.com", Token: "tok", Role: models.TeamMemberRoleMember,
+		return es.SendOrganizationInvitation(context.Background(), &models.OrganizationInvitation{
+			InviteeEmail: "new@example.com", Token: "tok", Role: models.OrganizationRoleMember,
 			ExpiresAt: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC),
-		}, "R&D\r\nBcc: x@evil.test\nX-Evil: 1", "Ada")
+		}, "R&D\r\nBcc: x@evil.test\nX-Evil: 1", "Ada", nil)
 	})
 
 	assert.Equal(t, "You have been invited to join R&D Bcc: x@evil.test X-Evil: 1 on Acme Inc.", got.subject)
@@ -170,7 +164,7 @@ func TestEmailSubjectsAreTextAndOneLine(t *testing.T) {
 	assert.NotContains(t, got.subject, "\n")
 	assert.NotContains(t, got.subject, "&amp;")
 
-	invitation := sendWith(t, acmeSiteInfo(), everyEmail()["team invitation"])
+	invitation := sendWith(t, acmeSiteInfo(), everyEmail()["organization invitation"])
 	assert.Contains(t, invitation.subject, markupTeam, "a team name is printed as typed")
 	invitation = sendWith(t, acmeSiteInfo(), everyEmail()["organization invitation"])
 	assert.Contains(t, invitation.subject, markupTeam, "and so is an organization name")

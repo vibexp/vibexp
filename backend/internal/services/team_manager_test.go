@@ -187,7 +187,7 @@ func TestTeamService_ManagerSeesTheTeamWithTheirPermissions(t *testing.T) {
 	assert.Equal(t, "manager", team.Role)
 	assert.Equal(t, []string{
 		"team.update", "team.delete", "team.settings.update",
-		"member.add", "member.invite", "member.remove", "member.role.update",
+		"member.add", "member.remove", "member.role.update",
 	}, []string(team.Permissions))
 }
 
@@ -261,42 +261,6 @@ func TestTeamService_ManagerCannotTransferOrTouchAPrivateWorkspace(t *testing.T)
 	})
 }
 
-// TestTeamInvitations_ManagerNeverReachesAPrivateWorkspace covers the routes
-// gated on member.invite, which a manager holds on every other team.
-func TestTeamInvitations_ManagerNeverReachesAPrivateWorkspace(t *testing.T) {
-	newService := func(t *testing.T, personal bool) (*TeamInvitationService, *mocks.MockOrganizationInvitationRepository) {
-		t.Helper()
-		f := newManagerFixture(t)
-		f.team(personal)
-		f.organizationRole(models.OrganizationRoleOwner)
-		f.organizationStatus(models.OrganizationStatusActive)
-		invitations := mocks.NewMockOrganizationInvitationRepository(t)
-		return NewTeamInvitationService(TeamInvitationServiceDeps{
-			InvitationRepo: mocks.NewMockTeamInvitationRepository(t), OrganizationInvitationRepo: invitations,
-			TeamRepo: f.teams, TeamMemberRepo: f.members, UserRepo: f.users, Authz: f.authz,
-		}), invitations
-	}
-	ctx := context.Background()
-
-	t.Run("private workspace", func(t *testing.T) {
-		service, _ := newService(t, true)
-
-		_, err := service.InviteMembers(
-			ctx, testAuthzUserID, testAuthzTeamID, []string{"a@example.com"}, models.TeamMemberRoleMember)
-		require.ErrorIs(t, err, ErrPermissionDenied)
-		_, err = service.GetTeamInvitations(ctx, testAuthzUserID, testAuthzTeamID)
-		require.ErrorIs(t, err, ErrPermissionDenied)
-		require.ErrorIs(t, service.RevokeInvitation(ctx, testAuthzUserID, testAuthzTeamID, "invitation-1"), ErrPermissionDenied)
-	})
-	t.Run("shared team", func(t *testing.T) {
-		service, invitations := newService(t, false)
-		invitations.EXPECT().ListPendingForTeam(mock.Anything, testAuthzOrgID, testAuthzTeamID).
-			Return([]models.OrganizationInvitation{}, nil).Once()
-		_, err := service.GetTeamInvitations(ctx, testAuthzUserID, testAuthzTeamID)
-		require.NoError(t, err)
-	})
-}
-
 // membershipAuthz answers IsMember and Allows separately, as they differ for a
 // manager.
 type membershipAuthz struct {
@@ -312,7 +276,7 @@ func (a membershipAuthz) Allows(context.Context, string, string, authz.Permissio
 	return a.allows, a.allowsErr
 }
 
-func TestAuthorizeCrossTeamCopy_MembershipOnly(t *testing.T) {
+func TestAuthorizeCrossTeamCopy(t *testing.T) {
 	errDB := stderrors.New("db down")
 	for name, tt := range map[string]struct {
 		authz membershipAuthz
@@ -326,7 +290,7 @@ func TestAuthorizeCrossTeamCopy_MembershipOnly(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := AuthorizeCrossTeamCopy(
-				context.Background(), tt.authz, testAuthzUserID, "team-a", "team-b", CrossTeamCopyMembershipOnly)
+				context.Background(), tt.authz, testAuthzUserID, "team-a", "team-b")
 			if tt.want == nil {
 				require.NoError(t, err)
 				return

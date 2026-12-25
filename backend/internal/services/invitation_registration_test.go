@@ -75,35 +75,38 @@ func (e *invRegEvents) Publish(_ context.Context, event events.Event) error {
 
 type invRegFixture struct {
 	svc *InvitationRegistrationService
-	// orgInvites finds nothing unless organizationInvite was called.
-	orgInvites  *repo_mocks.MockOrganizationInvitationRepository
-	orgInvite   *models.OrganizationInvitation
-	audit       *auditEvents
-	invitations *repo_mocks.MockTeamInvitationRepository
-	teams       *repo_mocks.MockTeamRepository
-	users       *repo_mocks.MockUserRepository
-	hasher      *invRegHasher
-	events      *invRegEvents
-	allowlist   *invRegAllowlist
-	now         time.Time
+	// orgInvites finds orgInvite, or nothing while that is nil; lookupErr fails
+	// the lookup.
+	orgInvites *repo_mocks.MockOrganizationInvitationRepository
+	orgInvite  *models.OrganizationInvitation
+	audit      *auditEvents
+	lookupErr  error
+	teams      *repo_mocks.MockTeamRepository
+	users      *repo_mocks.MockUserRepository
+	hasher     *invRegHasher
+	events     *invRegEvents
+	allowlist  *invRegAllowlist
+	now        time.Time
 }
 
 func newInvRegFixture(t *testing.T, policy AuthPolicyResolver) *invRegFixture {
 	t.Helper()
 	logger, _ := logtest.New()
 	f := &invRegFixture{
-		orgInvites:  repo_mocks.NewMockOrganizationInvitationRepository(t),
-		audit:       &auditEvents{},
-		invitations: repo_mocks.NewMockTeamInvitationRepository(t),
-		teams:       repo_mocks.NewMockTeamRepository(t),
-		users:       repo_mocks.NewMockUserRepository(t),
-		hasher:      &invRegHasher{},
-		events:      &invRegEvents{},
-		allowlist:   &invRegAllowlist{denied: map[string]bool{}},
-		now:         time.Date(2026, 10, 14, 10, 0, 0, 0, time.UTC),
+		orgInvites: repo_mocks.NewMockOrganizationInvitationRepository(t),
+		audit:      &auditEvents{},
+		teams:      repo_mocks.NewMockTeamRepository(t),
+		users:      repo_mocks.NewMockUserRepository(t),
+		hasher:     &invRegHasher{},
+		events:     &invRegEvents{},
+		allowlist:  &invRegAllowlist{denied: map[string]bool{}},
+		now:        time.Date(2026, 10, 14, 10, 0, 0, 0, time.UTC),
 	}
 	f.orgInvites.EXPECT().GetUsableByToken(mock.Anything, mock.Anything).RunAndReturn(
 		func(context.Context, string) (*models.OrganizationInvitation, error) {
+			if f.lookupErr != nil {
+				return nil, f.lookupErr
+			}
 			if f.orgInvite == nil {
 				return nil, repositories.ErrOrganizationInvitationNotFound
 			}
@@ -113,7 +116,7 @@ func newInvRegFixture(t *testing.T, policy AuthPolicyResolver) *invRegFixture {
 	organizations.EXPECT().GetByID(mock.Anything, "org").Return(&models.Organization{ID: "org", Name: "Acme Inc"}, nil).Maybe()
 	f.svc = NewInvitationRegistrationService(InvitationRegistrationDeps{
 		OrganizationInvitations: f.orgInvites, Organizations: organizations, Audit: f.audit,
-		Invitations: f.invitations, Teams: f.teams, Users: f.users, Passwords: f.hasher,
+		Teams: f.teams, Users: f.users, Passwords: f.hasher,
 		Policy: policy, Allowlist: f.allowlist, Events: f.events, Logger: logger,
 		IsRootAdmin: func(email string) bool { return email == invRegRootEmail },
 	})
@@ -121,38 +124,29 @@ func newInvRegFixture(t *testing.T, policy AuthPolicyResolver) *invRegFixture {
 	return f
 }
 
-// invitation is a pending invitation that expires tomorrow, changed by mutate.
-func (f *invRegFixture) invitation(mutate func(*models.TeamInvitation)) *models.TeamInvitation {
-	inv := &models.TeamInvitation{
-		ID: invRegInvID, TeamID: invRegTeamID, InviterID: invRegInviter, InviteeEmail: invRegEmail,
-		Role: models.TeamMemberRoleAdmin, Token: invRegToken, Status: models.InvitationStatusPending,
-		ExpiresAt: f.now.Add(24 * time.Hour),
+// pending makes invRegToken open a usable invitation that assigns invRegTeamID.
+func (f *invRegFixture) pending() {
+	f.orgInvite = &models.OrganizationInvitation{
+		ID: invRegInvID, OrganizationID: "org", InviterID: invRegInviter, InviteeEmail: invRegEmail,
+		Role: models.OrganizationRoleAdmin, Token: invRegToken, Status: models.InvitationStatusPending,
+		TeamAssignments: []models.OrganizationTeamAssignment{{TeamID: invRegTeamID, Role: models.TeamMemberRoleAdmin}},
+		ExpiresAt:       f.now.Add(24 * time.Hour),
 	}
-	if mutate != nil {
-		mutate(inv)
-	}
-	return inv
 }
 
-func (f *invRegFixture) pending() {
-	f.invitations.On("GetByToken", mock.Anything, invRegToken).Return(f.invitation(nil), nil)
+// accepts expects the new account to accept the invitation once.
+func (f *invRegFixture) accepts(err error) {
+	var acceptance *models.OrganizationInvitationAcceptance
+	if err == nil {
+		acceptance = &models.OrganizationInvitationAcceptance{
+			Teams: []models.OrganizationInvitationTeam{{ID: invRegTeamID, Name: "Acme"}},
+		}
+	}
+	f.orgInvites.EXPECT().Accept(mock.Anything, f.orgInvite, "user-new", mock.Anything).Return(acceptance, err).Once()
 }
 
 func (f *invRegFixture) noAccount() {
 	f.users.On("GetByEmail", mock.Anything, invRegEmail).Return(nil, repositories.ErrUserNotFound)
-}
-
-// unusableInvitations are the states one uniform error covers.
-func unusableInvitations() map[string]func(*models.TeamInvitation) {
-	return map[string]func(*models.TeamInvitation){
-		"accepted": func(i *models.TeamInvitation) { i.Status = models.InvitationStatusAccepted },
-		"rejected": func(i *models.TeamInvitation) { i.Status = models.InvitationStatusRejected },
-		"revoked":  func(i *models.TeamInvitation) { i.Status = models.InvitationStatusRevoked },
-		"expired":  func(i *models.TeamInvitation) { i.ExpiresAt = i.ExpiresAt.Add(-48 * time.Hour) },
-		"expiring this instant": func(i *models.TeamInvitation) {
-			i.ExpiresAt = time.Date(2026, 10, 14, 10, 0, 0, 0, time.UTC)
-		},
-	}
 }
 
 func TestInvitationRegistration_Preview(t *testing.T) {
@@ -162,7 +156,7 @@ func TestInvitationRegistration_Preview(t *testing.T) {
 		f := newInvRegFixture(t, passwordLoginOn)
 		f.pending()
 		f.noAccount()
-		f.teams.On("GetByID", mock.Anything, invRegTeamID).Return(&models.Team{ID: invRegTeamID, Name: "Acme"}, nil)
+		f.teams.On("GetByID", mock.Anything, invRegTeamID).Return(&models.Team{ID: invRegTeamID, Name: "Acme", OrganizationID: "org"}, nil)
 		f.users.On("GetByID", mock.Anything, invRegInviter).
 			Return(&models.User{ID: invRegInviter, Name: "Ada Lovelace", Email: "ada@example.com"}, nil)
 
@@ -170,7 +164,7 @@ func TestInvitationRegistration_Preview(t *testing.T) {
 
 		require.NoError(t, err)
 		assert.Equal(t, &InvitationPreview{
-			TeamName: "Acme", TeamNames: []string{"Acme"}, InviterName: "Ada Lovelace", Email: invRegEmail, Role: "admin",
+			TeamName: "Acme", TeamNames: []string{"Acme"}, OrganizationName: "Acme Inc", InviterName: "Ada Lovelace", Email: invRegEmail, Role: "admin",
 			ExpiresAt: f.now.Add(24 * time.Hour), PasswordRegistration: true,
 		}, preview)
 	})
@@ -190,7 +184,7 @@ func TestInvitationRegistration_Preview(t *testing.T) {
 			} else {
 				f.noAccount()
 			}
-			f.teams.On("GetByID", mock.Anything, invRegTeamID).Return(&models.Team{Name: "Acme"}, nil)
+			f.teams.On("GetByID", mock.Anything, invRegTeamID).Return(&models.Team{ID: invRegTeamID, Name: "Acme", OrganizationID: "org"}, nil)
 			// A deleted inviter does not make the invitation unreadable.
 			f.users.On("GetByID", mock.Anything, invRegInviter).Return(nil, repositories.ErrUserNotFound)
 
@@ -204,16 +198,9 @@ func TestInvitationRegistration_Preview(t *testing.T) {
 	})
 
 	t.Run("every unusable link is the same error", func(t *testing.T) {
-		for name, mutate := range unusableInvitations() {
-			f := newInvRegFixture(t, passwordLoginOn)
-			f.invitations.On("GetByToken", mock.Anything, invRegToken).Return(f.invitation(mutate), nil)
-
-			_, err := f.svc.Preview(ctx, invRegToken)
-
-			require.ErrorIs(t, err, ErrInvitationUnusable, name)
-		}
+		// The repository finds only pending, unexpired invitations, so an
+		// expired, accepted, rejected or revoked one looks like an unknown token.
 		f := newInvRegFixture(t, passwordLoginOn)
-		f.invitations.On("GetByToken", mock.Anything, "nope").Return(nil, repositories.ErrTeamInvitationNotFound)
 		_, err := f.svc.Preview(ctx, "nope")
 		require.ErrorIs(t, err, ErrInvitationUnusable, "unknown")
 		_, err = f.svc.Preview(ctx, "")
@@ -222,7 +209,7 @@ func TestInvitationRegistration_Preview(t *testing.T) {
 
 	t.Run("a storage failure is not reported as an unusable link", func(t *testing.T) {
 		f := newInvRegFixture(t, passwordLoginOn)
-		f.invitations.On("GetByToken", mock.Anything, invRegToken).Return(nil, errors.New("pq: down"))
+		f.lookupErr = errors.New("pq: down")
 
 		_, err := f.svc.Preview(ctx, invRegToken)
 
@@ -264,9 +251,7 @@ func TestInvitationRegistration_Register(t *testing.T) {
 
 	t.Run("creates the account with its password, provisions it and joins the team", func(t *testing.T) {
 		f := arrange(t, nil)
-		f.invitations.On("Accept", mock.Anything, invRegInvID, mock.MatchedBy(func(m *models.TeamMember) bool {
-			return m.TeamID == invRegTeamID && m.UserID == "user-new" && m.Role == models.TeamMemberRoleAdmin
-		})).Return(nil).Once()
+		f.accepts(nil)
 
 		result, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "  Grace Hopper ")
 
@@ -286,7 +271,7 @@ func TestInvitationRegistration_Register(t *testing.T) {
 
 	t.Run("with no name, the part of the email before the @ is used", func(t *testing.T) {
 		f := arrange(t, nil)
-		f.invitations.On("Accept", mock.Anything, invRegInvID, mock.Anything).Return(nil).Once()
+		f.accepts(nil)
 
 		result, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "   ")
 
@@ -296,11 +281,11 @@ func TestInvitationRegistration_Register(t *testing.T) {
 
 	t.Run("a failure to join the team leaves a complete account and says so", func(t *testing.T) {
 		for name, acceptErr := range map[string]error{
-			"revoked at that moment": repositories.ErrTeamInvitationNotPending,
+			"revoked at that moment": repositories.ErrOrganizationInvitationNotPending,
 			"storage failure":        errors.New("pq: down"),
 		} {
 			f := arrange(t, nil)
-			f.invitations.On("Accept", mock.Anything, invRegInvID, mock.Anything).Return(acceptErr).Once()
+			f.accepts(acceptErr)
 
 			result, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
 
@@ -318,7 +303,7 @@ func TestInvitationRegistration_Register(t *testing.T) {
 		verified := time.Date(2026, 10, 14, 10, 0, 1, 0, time.UTC)
 		claimed := &models.User{ID: "user-new", Email: invRegEmail, EmailVerifiedAt: &verified, SessionEpoch: 1}
 		f := arrange(t, claimed)
-		f.invitations.On("Accept", mock.Anything, invRegInvID, mock.Anything).Return(nil).Once()
+		f.accepts(nil)
 
 		result, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
 
@@ -334,7 +319,7 @@ func TestInvitationRegistration_Register(t *testing.T) {
 	t.Run("an account in the middle of being claimed is not handed over either", func(t *testing.T) {
 		midClaim := &models.User{ID: "user-new", Email: invRegEmail, SessionEpoch: 1}
 		f := arrange(t, midClaim)
-		f.invitations.On("Accept", mock.Anything, invRegInvID, mock.Anything).Return(nil).Once()
+		f.accepts(nil)
 
 		result, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
 
@@ -350,7 +335,7 @@ func TestInvitationRegistration_Register(t *testing.T) {
 		_, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
 
 		require.Error(t, err)
-		f.invitations.AssertNotCalled(t, "Accept", mock.Anything, mock.Anything, mock.Anything)
+		f.orgInvites.AssertNotCalled(t, "Accept", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("the removal runs even when the request is already cancelled", func(t *testing.T) {
@@ -385,14 +370,11 @@ func TestInvitationRegistration_RefusalsWriteNothing(t *testing.T) {
 	// expected, so any write fails the test.
 
 	t.Run("an unusable link", func(t *testing.T) {
-		for name, mutate := range unusableInvitations() {
-			f := newInvRegFixture(t, passwordLoginOn)
-			f.invitations.On("GetByToken", mock.Anything, invRegToken).Return(f.invitation(mutate), nil)
+		f := newInvRegFixture(t, passwordLoginOn)
 
-			_, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
+		_, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "")
 
-			require.ErrorIs(t, err, ErrInvitationUnusable, name)
-		}
+		require.ErrorIs(t, err, ErrInvitationUnusable)
 	})
 
 	t.Run("an account already has the email", func(t *testing.T) {
@@ -455,8 +437,8 @@ func TestInvitationRegistration_RefusalsWriteNothing(t *testing.T) {
 func TestInvitationRegistration_RootAdminAddressesCannotRegister(t *testing.T) {
 	ctx := context.Background()
 	rootInvitation := func(f *invRegFixture) {
-		f.invitations.On("GetByToken", mock.Anything, invRegToken).
-			Return(f.invitation(func(i *models.TeamInvitation) { i.InviteeEmail = "Root.Admin@Example.com" }), nil)
+		f.pending()
+		f.orgInvite.InviteeEmail = "Root.Admin@Example.com"
 		f.users.On("GetByEmail", mock.Anything, mock.Anything).Return(nil, repositories.ErrUserNotFound)
 	}
 
@@ -474,7 +456,7 @@ func TestInvitationRegistration_RootAdminAddressesCannotRegister(t *testing.T) {
 	t.Run("the preview does not offer password registration", func(t *testing.T) {
 		f := newInvRegFixture(t, passwordLoginOn)
 		rootInvitation(f)
-		f.teams.On("GetByID", mock.Anything, invRegTeamID).Return(&models.Team{Name: "Acme"}, nil)
+		f.teams.On("GetByID", mock.Anything, invRegTeamID).Return(&models.Team{ID: invRegTeamID, Name: "Acme", OrganizationID: "org"}, nil)
 		f.users.On("GetByID", mock.Anything, invRegInviter).Return(nil, repositories.ErrUserNotFound)
 
 		preview, err := f.svc.Preview(ctx, invRegToken)

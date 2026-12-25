@@ -25,10 +25,6 @@ type ModelProviderService struct {
 	// its own, and providers which ones it may use (#1754).
 	overrides TeamOverrideChecker
 	providers *ModelProviderResolver
-	// audit records the compensating trail for a cross-team copy (#828/#830):
-	// a credential arriving from another team is the one provider mutation the
-	// destination's own members did not author.
-	audit TeamSettingsAuditServiceInterface
 	teamSettingsAuditor
 }
 
@@ -49,7 +45,6 @@ func NewModelProviderService(
 	cfg *config.Config,
 	authz AuthorizationServiceInterface,
 	overrides TeamOverrideChecker,
-	audit TeamSettingsAuditServiceInterface,
 	opts ...ModelProviderServiceOption,
 ) *ModelProviderService {
 	mps := &ModelProviderService{
@@ -59,7 +54,6 @@ func NewModelProviderService(
 		authz:     authz,
 		overrides: overrides,
 		providers: NewModelProviderResolver(repo, overrides),
-		audit:     audit,
 	}
 	for _, opt := range opts {
 		opt(mps)

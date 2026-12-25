@@ -124,55 +124,6 @@ func TestIntegrationOrganization_OutsiderCannotJoinOrOwnATeam(t *testing.T) {
 	assert.ErrorIs(t, teams.Create(ctx, newTeam(outsider.ID, "y")), repositories.ErrOrganizationMemberNotFound)
 }
 
-// Accepting an invitation puts the user into the team's organization first,
-// restoring a removed membership, and leaves an existing role alone.
-func TestIntegrationOrganization_AcceptingAnInvitationJoinsTheOrganization(t *testing.T) {
-	for _, tc := range []struct {
-		name, prepare string
-		wantRole      models.OrganizationRole
-	}{
-		{"not a member", "DELETE FROM organization_members WHERE user_id = $1", models.OrganizationRoleMember},
-		{
-			"removed member",
-			"UPDATE organization_members SET role = 'admin', removed_at = now(), purge_after = now() WHERE user_id = $1",
-			models.OrganizationRoleMember,
-		},
-		{"existing admin", "UPDATE organization_members SET role = 'admin' WHERE user_id = $1", models.OrganizationRoleAdmin},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			resetIntegrationTables(t)
-			ctx := context.Background()
-			orgs := NewOrganizationRepository(integrationDB)
-			org, err := orgs.GetDefault(ctx)
-			require.NoError(t, err)
-			owner, invitee := createOrgTestUser(t, "owner"), createOrgTestUser(t, "invitee")
-			now := time.Now()
-			team := &models.Team{
-				OrganizationID: org.ID, OwnerID: owner.ID, Name: "T", Slug: "t", CreatedAt: now, UpdatedAt: now,
-			}
-			require.NoError(t, NewTeamRepository(integrationDB).Create(ctx, team))
-			_, err = integrationDB.ExecContext(ctx, tc.prepare, invitee.ID)
-			require.NoError(t, err)
-			var invitationID string
-			require.NoError(t, integrationDB.QueryRowContext(ctx, `
-				INSERT INTO team_invitations (team_id, inviter_id, invitee_email, role, token, status, expires_at)
-				VALUES ($1, $2, 'invitee@example.com', 'member', $3, 'pending', now() + interval '1 day') RETURNING id`,
-				team.ID, owner.ID, uuid.New().String()).Scan(&invitationID))
-
-			member := &models.TeamMember{
-				TeamID: team.ID, UserID: invitee.ID, Role: models.TeamMemberRoleMember, CreatedAt: now, UpdatedAt: now,
-			}
-			require.NoError(t, NewTeamInvitationRepository(integrationDB).Accept(ctx, invitationID, member))
-
-			assert.Equal(t, org.ID, member.OrganizationID)
-			joined, err := orgs.GetMember(ctx, org.ID, invitee.ID)
-			require.NoError(t, err)
-			assert.Equal(t, tc.wantRole, joined.Role)
-			assert.Nil(t, joined.PurgeAfter)
-		})
-	}
-}
-
 // orgRole reads a user's role in the default organization.
 func orgRole(t *testing.T, userID string) models.OrganizationRole {
 	t.Helper()

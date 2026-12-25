@@ -13,7 +13,7 @@ import (
 
 // --- per-provider batch size and request timeout (#1665) ---
 
-// The spec's minimum/maximum on every request schema agree with the bounds the
+// The spec's minimum/maximum on every schema agree with the bounds the
 // handlers enforce, so a client reading the spec and the server cannot disagree.
 func TestBatchSettingsSpecBoundsMatchModels(t *testing.T) {
 	raw, err := os.ReadFile("../../schemas/embedding-providers.yaml")
@@ -31,8 +31,7 @@ func TestBatchSettingsSpecBoundsMatchModels(t *testing.T) {
 		"request_timeout_seconds": {models.EmbeddingRequestTimeoutSecondsMin, models.EmbeddingRequestTimeoutSecondsMax},
 	}
 	for _, schema := range []string{
-		"EmbeddingProvider", "CreateEmbeddingProviderRequest", "UpdateEmbeddingProviderRequest",
-		"ValidateEmbeddingProviderRequest", "CopyEmbeddingProviderRequest",
+		"EmbeddingProvider", "ValidateEmbeddingProviderRequest",
 	} {
 		for field, bounds := range want {
 			prop, ok := schemas[schema].Properties[field]

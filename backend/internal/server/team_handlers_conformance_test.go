@@ -6,8 +6,8 @@ package server
 // failure paths live in team_handlers_integration_test.go (now asserting
 // specconformance); this file adds the missing member-list failure path and
 // the authz-matrix 403s for every mutating team endpoint, driven through a
-// REAL TeamService wired to a denying AuthorizationService mock (pattern:
-// TestHandleListTeamInvitations_MemberForbidden) — so the handler mapping of
+// REAL TeamService wired to a denying AuthorizationService mock,
+// so the handler mapping of
 // services.ErrPermissionDenied is proven end-to-end without re-testing the
 // matrix itself.
 

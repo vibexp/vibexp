@@ -203,7 +203,6 @@ type Container interface {
 	OrganizationSearchSettingsService() services.OrganizationSearchSettingsServiceInterface
 	OrganizationAISummarySettingsService() services.OrganizationAISummarySettingsServiceInterface
 	TeamService() services.TeamServiceInterface
-	TeamInvitationService() *services.TeamInvitationService
 	ProjectService() services.ProjectServiceInterface
 	ProjectMigrationService() services.ProjectMigrationServiceInterface
 	GitHubAppService() services.GitHubAppServiceInterface

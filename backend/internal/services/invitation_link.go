@@ -6,19 +6,16 @@ import (
 	"fmt"
 
 	"github.com/vibexp/vibexp/internal/models"
-	"github.com/vibexp/vibexp/internal/services/audit"
 )
 
-// invitationLink is a usable invitation of either kind, as registration needs
-// it: to a team, or to an organization (#1741).
+// invitationLink is a usable organization invitation, as registration needs it.
 type invitationLink struct {
-	id        string
-	inviterID string
-	email     string
-	// organizationID is set for an organization invitation.
+	id             string
+	inviterID      string
+	email          string
 	organizationID string
-	// teamID is the team the person joins first; accept sets it for an
-	// organization invitation, and leaves it empty when no team was joined.
+	// teamID is the team the person joins first. accept sets it, and leaves it
+	// empty when no team was joined.
 	teamID string
 	// preview fills in what the invitation itself says.
 	preview func(ctx context.Context) (*InvitationPreview, error)
@@ -29,43 +26,13 @@ type invitationLink struct {
 // open finds the invitation behind token, or returns ErrInvitationUnusable.
 func (s *InvitationRegistrationService) open(ctx context.Context, token string) (*invitationLink, error) {
 	organization, err := usableOrganizationInvitation(ctx, s.deps.OrganizationInvitations, token)
-	if err == nil {
-		return s.organizationLink(organization), nil
-	}
-	if !errors.Is(err, ErrInvitationUnusable) {
-		return nil, fmt.Errorf("failed to load the organization invitation: %w", err)
-	}
-	team, err := s.usable(ctx, token)
-	if err != nil {
+	if errors.Is(err, ErrInvitationUnusable) {
 		return nil, err
 	}
-	return s.teamLink(team), nil
-}
-
-func (s *InvitationRegistrationService) teamLink(invitation *models.TeamInvitation) *invitationLink {
-	return &invitationLink{
-		id: invitation.ID, inviterID: invitation.InviterID, email: invitation.InviteeEmail, teamID: invitation.TeamID,
-		preview: func(ctx context.Context) (*InvitationPreview, error) {
-			team, err := s.deps.Teams.GetByID(ctx, invitation.TeamID)
-			if err != nil {
-				return nil, fmt.Errorf("failed to load the invitation's team: %w", err)
-			}
-			return &InvitationPreview{
-				TeamName: team.Name, TeamNames: []string{team.Name}, Email: invitation.InviteeEmail,
-				Role: string(invitation.Role), ExpiresAt: invitation.ExpiresAt,
-			}, nil
-		},
-		accept: func(ctx context.Context, userID string) error {
-			now := s.now()
-			err := s.deps.Invitations.Accept(ctx, invitation.ID, &models.TeamMember{
-				TeamID: invitation.TeamID, UserID: userID, Role: invitation.Role, CreatedAt: now, UpdatedAt: now,
-			})
-			if err == nil {
-				audit.SafeRecord(ctx, s.deps.Audit, invitationEvent(userID, invitation, "", models.AuditOpTeamInviteAccepted))
-			}
-			return err
-		},
+	if err != nil {
+		return nil, fmt.Errorf("failed to load the organization invitation: %w", err)
 	}
+	return s.organizationLink(organization), nil
 }
 
 func (s *InvitationRegistrationService) organizationLink(invitation *models.OrganizationInvitation) *invitationLink {

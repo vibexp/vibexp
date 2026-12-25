@@ -766,7 +766,6 @@ func (e OrganizationSearchSettingsSource) Valid() bool {
 const (
 	FeedDeleteAny      OrganizationTeamPermissions = "feed.delete.any"
 	MemberAdd          OrganizationTeamPermissions = "member.add"
-	MemberInvite       OrganizationTeamPermissions = "member.invite"
 	MemberRemove       OrganizationTeamPermissions = "member.remove"
 	MemberRoleUpdate   OrganizationTeamPermissions = "member.role.update"
 	ProjectCreate      OrganizationTeamPermissions = "project.create"
@@ -789,8 +788,6 @@ func (e OrganizationTeamPermissions) Valid() bool {
 	case FeedDeleteAny:
 		return true
 	case MemberAdd:
-		return true
-	case MemberInvite:
 		return true
 	case MemberRemove:
 		return true

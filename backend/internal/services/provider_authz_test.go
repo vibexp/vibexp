@@ -25,7 +25,7 @@ func deniedModelService(t *testing.T) *ModelProviderService {
 	require.NoError(t, err)
 	return NewModelProviderService(
 		mocks.NewMockModelProviderRepository(t), enc,
-		localDevProviderConfig(), denyingProviderAuthz{}, stubOverrides(true), &recordingAuditService{},
+		localDevProviderConfig(), denyingProviderAuthz{}, stubOverrides(true),
 	)
 }
 
@@ -76,15 +76,8 @@ func TestProviderService_NilAuthzFailsClosed(t *testing.T) {
 	enc, err := NewEncryptionService(testEncryptionKey)
 	require.NoError(t, err)
 
-	eps := NewEmbeddingProviderService(
-		mocks.NewMockEmbeddingProviderRepository(t), enc, localDevProviderConfig(), nil, nil,
-	)
-	embErr := eps.RefuseTeamWrite(context.Background(), testProviderUserID, testProviderTeamID)
-	assert.True(t, errors.Is(embErr, ErrPermissionDenied), "got: %v", embErr)
-
 	mps := NewModelProviderService(
 		mocks.NewMockModelProviderRepository(t), enc, localDevProviderConfig(), nil, stubOverrides(true),
-		&recordingAuditService{},
 	)
 	_, modErr := mps.CreateModelProvider(
 		context.Background(), testProviderTeamID, testProviderUserID,
@@ -118,7 +111,6 @@ func TestResolveActiveProvider_StoredProviderIsGuarded(t *testing.T) {
 	svc := NewEmbeddingProviderService(
 		repo, enc,
 		&config.Config{Frontend: config.FrontendConfig{BaseURL: "https://app.example.com"}},
-		permissiveProviderAuthz{}, nil,
 	)
 
 	resolved, err := svc.ResolveActiveProvider(context.Background(), testProviderTeamID)

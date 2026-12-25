@@ -94,7 +94,7 @@ func newInvitationRegistrationStack(t *testing.T, allowlist services.AccessAllow
 	stack := &invitationRegistrationStack{t: t, events: &countingEvents{}, passwords: passwords}
 	stack.teamID, stack.ownerID = gateTeam(t)
 	stack.svc = services.NewInvitationRegistrationService(services.InvitationRegistrationDeps{
-		Invitations: NewTeamInvitationRepository(integrationDB), Teams: NewTeamRepository(integrationDB),
+		Teams:                   NewTeamRepository(integrationDB),
 		OrganizationInvitations: NewOrganizationInvitationRepository(integrationDB),
 		Organizations:           NewOrganizationRepository(integrationDB),
 		Users:                   users, Passwords: passwords, Policy: invitedOnlyPasswordPolicy{}, Allowlist: allowlist,
@@ -107,14 +107,7 @@ func newInvitationRegistrationStack(t *testing.T, allowlist services.AccessAllow
 // invite stores a pending invitation for email and returns its token.
 func (s *invitationRegistrationStack) invite(email string) string {
 	s.t.Helper()
-	now := time.Now()
-	inv := &models.TeamInvitation{
-		TeamID: s.teamID, InviterID: s.ownerID, InviteeEmail: email, Role: models.TeamMemberRoleAdmin,
-		Token: uuid.NewString(), Status: models.InvitationStatusPending,
-		ExpiresAt: now.Add(time.Hour), CreatedAt: now, UpdatedAt: now,
-	}
-	require.NoError(s.t, NewTeamInvitationRepository(integrationDB).Create(context.Background(), inv))
-	return inv.Token
+	return inviteToTeam(s.t, s.teamID, s.ownerID, email, models.TeamMemberRoleAdmin).Token
 }
 
 func (s *invitationRegistrationStack) count(query string, args ...any) int {
@@ -126,9 +119,10 @@ func (s *invitationRegistrationStack) count(query string, args ...any) int {
 
 func (s *invitationRegistrationStack) invitationStatus(token string) models.InvitationStatus {
 	s.t.Helper()
-	inv, err := NewTeamInvitationRepository(integrationDB).GetByToken(context.Background(), token)
-	require.NoError(s.t, err)
-	return inv.Status
+	var status models.InvitationStatus
+	require.NoError(s.t, integrationDB.QueryRowContext(context.Background(),
+		"SELECT status FROM organization_invitations WHERE token = $1", token).Scan(&status))
+	return status
 }
 
 const invitedPassphrase = "an invited person's passphrase"
@@ -381,7 +375,7 @@ func TestIntegrationInvitationRegistration_JoinsTheOrganizationAndTeams(t *testi
 	assert.True(t, preview.PasswordRegistration)
 
 	gate := services.NewRegistrationGate(services.RegistrationGateDeps{
-		Policy: invitedOnlyPasswordPolicy{}, Invitations: NewTeamInvitationRepository(integrationDB),
+		Policy:                  invitedOnlyPasswordPolicy{},
 		OrganizationInvitations: invites,
 		RootAdmins:              services.NewInstanceAdminService(nil, nil, nil, slog.New(slog.DiscardHandler)),
 		Logger:                  slog.New(slog.DiscardHandler),
@@ -405,22 +399,21 @@ func TestIntegrationInvitationRegistration_JoinsTheOrganizationAndTeams(t *testi
 	require.ErrorIs(t, gate.AllowNewAccount(ctx, "grace@integration.test", true), services.ErrRegistrationClosed)
 }
 
-// A team admin invites the address of a pending organization admin to their own
-// team, copies that link and registers with it. The account has the address but
-// never proved it, so it must not be shown the organization invitation.
-func TestIntegrationInvitationRegistration_TeamLinkDoesNotRevealOrganizationInvitation(t *testing.T) {
+// Whoever holds a link to an address can register with it without proving the
+// mailbox. Such an account must not be shown what the address is invited to next.
+func TestIntegrationInvitationRegistration_UnprovenAddressSeesNoInvitations(t *testing.T) {
 	ctx := context.Background()
 	stack := newInvitationRegistrationStack(t, openAllowlist{})
 	orgs, invites := NewOrganizationRepository(integrationDB), NewOrganizationInvitationRepository(integrationDB)
 	org, err := orgs.GetDefault(ctx)
 	require.NoError(t, err)
+	registered, err := stack.svc.Register(ctx, stack.invite("victim@integration.test"), invitedPassphrase, "Attacker")
+	require.NoError(t, err)
+
 	_, _, err = invites.CreateBatch(ctx, org.ID, []*models.OrganizationInvitation{{
 		InviterID: stack.ownerID, InviteeEmail: "victim@integration.test", Role: models.OrganizationRoleAdmin,
 		Token: uuid.NewString(), ExpiresAt: time.Now().Add(time.Hour),
 	}})
-	require.NoError(t, err)
-
-	registered, err := stack.svc.Register(ctx, stack.invite("victim@integration.test"), invitedPassphrase, "Attacker")
 	require.NoError(t, err)
 
 	links := services.NewOrganizationInvitationService(services.OrganizationInvitationServiceDeps{

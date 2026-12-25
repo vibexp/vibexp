@@ -265,8 +265,7 @@ owns is skipped, not failed, and Settings › Audit lists the copy with the acto
 and the source team, which spans several services, a migration and a page.
 
 Providers are not copied between teams any more: they belong to the
-organization (#1755, #1762). The deprecated API operation for model providers is
-covered by the backend tests, including that no response carries the key.
+organization (#1755, #1762), and the API operations are gone (#1775).
 
 It is deterministic without controlling time: the type-slug collision is seeded
 before the copy rather than discovered.
@@ -425,8 +424,7 @@ cover them.
 
 **Inviting in other specs.** Specs that need someone in a team invite them
 through `inviteToTeam` (`e2e/helpers/organization.ts`): an organization
-invitation with the team assigned, replacing the deprecated team invitation
-endpoint (`sendTeamInvitations`, #1742). The accept paths after it are
+invitation with the team assigned. The accept paths after it are
 unchanged.
 
 ## Organization settings (`organization-settings.journey.spec.ts`)

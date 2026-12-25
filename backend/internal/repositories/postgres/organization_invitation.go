@@ -42,10 +42,6 @@ const (
 	listPendingInvitationsQuery = `SELECT ` + organizationInvitationColumns + `
 		FROM organization_invitations WHERE organization_id = $1 AND status = $2
 		ORDER BY created_at DESC, id LIMIT $3 OFFSET $4`
-	listPendingTeamInvitationsQuery = `SELECT ` + organizationInvitationColumns + `
-		FROM organization_invitations
-		WHERE organization_id = $1 AND status = $2 AND team_assignments @> $3::jsonb
-		ORDER BY created_at DESC, id`
 	getOrganizationInvitationQuery = `SELECT ` + organizationInvitationColumns + `
 		FROM organization_invitations WHERE organization_id = $1 AND id = $2`
 	revokeInvitationQuery = `
@@ -71,60 +67,14 @@ func scanOrganizationInvitation(scan func(...any) error) (*models.OrganizationIn
 	return &inv, nil
 }
 
-// CreateBatch implements repositories.OrganizationInvitationRepository.
+// CreateBatch implements repositories.OrganizationInvitationRepository. It leaves
+// out addresses with a live invitation and any repeated in the batch.
 func (r *OrganizationInvitationRepository) CreateBatch(
 	ctx context.Context, organizationID string, invitations []*models.OrganizationInvitation,
 ) (created, replaced []*models.OrganizationInvitation, err error) {
-	created, err = r.createInvitations(ctx, organizationID, invitations,
-		func(ctx context.Context, tx *sql.Tx, emails []string) (map[string]bool, error) {
-			// Before looking for live invitations: a resend at the same moment
-			// either commits first and is found below, or finds its invitation
-			// revoked.
-			var revokeErr error
-			replaced, revokeErr = revokeExpiredInvitations(ctx, tx, organizationID, emails)
-			if revokeErr != nil {
-				return nil, revokeErr
-			}
-			return pendingInvitees(ctx, tx, organizationID, emails, nil)
-		})
-	if err != nil {
-		return nil, nil, err
-	}
-	return created, replaced, nil
-}
-
-// CreateForTeam implements repositories.OrganizationInvitationRepository.
-//
-// Unlike CreateBatch it leaves expired invitations alone, deliberately: one may
-// also assign other teams, and the deprecated team endpoint must not retire
-// access it does not manage. An expired invitation to the team does not block a
-// new one, as it never did for team invitations.
-func (r *OrganizationInvitationRepository) CreateForTeam(
-	ctx context.Context, organizationID, teamID string, invitations []*models.OrganizationInvitation,
-) ([]*models.OrganizationInvitation, error) {
-	filter, err := teamAssignmentFilter(teamID)
-	if err != nil {
-		return nil, err
-	}
-	return r.createInvitations(ctx, organizationID, invitations,
-		func(ctx context.Context, tx *sql.Tx, emails []string) (map[string]bool, error) {
-			return pendingInvitees(ctx, tx, organizationID, emails, &filter)
-		})
-}
-
-// liveInvitees returns which of emails already have an invitation that a new
-// one would duplicate. It runs inside the creating transaction, after the lock.
-type liveInvitees func(ctx context.Context, tx *sql.Tx, emails []string) (map[string]bool, error)
-
-// createInvitations stores the invitations in one transaction, leaving out the
-// addresses live reports and any address repeated in the batch, and returns
-// those it created.
-func (r *OrganizationInvitationRepository) createInvitations(
-	ctx context.Context, organizationID string, invitations []*models.OrganizationInvitation, live liveInvitees,
-) ([]*models.OrganizationInvitation, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to begin creating invitations: %w", err)
+		return nil, nil, fmt.Errorf("failed to begin creating invitations: %w", err)
 	}
 	defer func() {
 		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
@@ -138,7 +88,7 @@ func (r *OrganizationInvitationRepository) createInvitations(
 	err = tx.QueryRowContext(ctx, `SELECT id FROM organizations WHERE id = $1 FOR NO KEY UPDATE`, organizationID).
 		Scan(&locked)
 	if err != nil {
-		return nil, mapNoRows(fmt.Errorf("failed to lock organization: %w", err), repositories.ErrOrganizationNotFound)
+		return nil, nil, mapNoRows(fmt.Errorf("failed to lock organization: %w", err), repositories.ErrOrganizationNotFound)
 	}
 
 	emails := make([]string, 0, len(invitations))
@@ -146,80 +96,42 @@ func (r *OrganizationInvitationRepository) createInvitations(
 		inv.InviteeEmail = models.NormalizeEmail(inv.InviteeEmail)
 		emails = append(emails, inv.InviteeEmail)
 	}
-	pending, err := live(ctx, tx, emails)
+	// Before looking for live invitations: a resend at the same moment either
+	// commits first and is found below, or finds its invitation revoked.
+	replaced, err = revokeExpiredInvitations(ctx, tx, organizationID, emails)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	created := make([]*models.OrganizationInvitation, 0, len(invitations))
+	pending, err := pendingInvitees(ctx, tx, organizationID, emails)
+	if err != nil {
+		return nil, nil, err
+	}
+	created = make([]*models.OrganizationInvitation, 0, len(invitations))
 	for _, inv := range invitations {
 		if pending[inv.InviteeEmail] {
 			continue
 		}
 		if err = insertOrganizationInvitation(ctx, tx, organizationID, inv); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		pending[inv.InviteeEmail] = true
 		created = append(created, inv)
 	}
 	if err = tx.Commit(); err != nil {
-		return nil, fmt.Errorf("failed to commit invitations: %w", err)
+		return nil, nil, fmt.Errorf("failed to commit invitations: %w", err)
 	}
-	return created, nil
+	return created, replaced, nil
 }
 
-// teamAssignmentFilter is the jsonb containment operand that matches an
-// invitation assigning teamID, whatever the role.
-func teamAssignmentFilter(teamID string) (string, error) {
-	type teamOnly struct {
-		TeamID string `json:"team_id"`
-	}
-	filter, err := json.Marshal([]teamOnly{{TeamID: teamID}})
-	if err != nil {
-		return "", fmt.Errorf("failed to encode team filter: %w", err)
-	}
-	return string(filter), nil
-}
-
-// ListPendingForTeam implements repositories.OrganizationInvitationRepository.
-func (r *OrganizationInvitationRepository) ListPendingForTeam(
-	ctx context.Context, organizationID, teamID string,
-) ([]models.OrganizationInvitation, error) {
-	filter, err := teamAssignmentFilter(teamID)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := r.db.QueryContext(ctx, listPendingTeamInvitationsQuery,
-		organizationID, models.InvitationStatusPending, filter)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query team invitations: %w", err)
-	}
-	defer rows.Close() //nolint:errcheck
-
-	invitations := make([]models.OrganizationInvitation, 0)
-	for rows.Next() {
-		inv, err := scanOrganizationInvitation(rows.Scan)
-		if err != nil {
-			return nil, fmt.Errorf("failed to scan team invitation: %w", err)
-		}
-		invitations = append(invitations, *inv)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating team invitations: %w", err)
-	}
-	return invitations, nil
-}
-
-// pendingInvitees returns which of emails have a pending, unexpired invitation:
-// any of the organization when teamFilter is nil, otherwise one that contains
-// it (teamAssignmentFilter).
+// pendingInvitees returns which of emails have a pending, unexpired invitation
+// to the organization.
 func pendingInvitees(
-	ctx context.Context, tx *sql.Tx, organizationID string, emails []string, teamFilter *string,
+	ctx context.Context, tx *sql.Tx, organizationID string, emails []string,
 ) (map[string]bool, error) {
 	rows, err := tx.QueryContext(ctx, `
 		SELECT DISTINCT invitee_email FROM organization_invitations
-		WHERE organization_id = $1 AND invitee_email = ANY($2) AND status = $3 AND expires_at > now()
-			AND ($4::jsonb IS NULL OR team_assignments @> $4::jsonb)`,
-		organizationID, pq.Array(emails), models.InvitationStatusPending, teamFilter)
+		WHERE organization_id = $1 AND invitee_email = ANY($2) AND status = $3 AND expires_at > now()`,
+		organizationID, pq.Array(emails), models.InvitationStatusPending)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query pending invitations: %w", err)
 	}

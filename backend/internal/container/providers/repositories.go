@@ -411,11 +411,6 @@ func ProvideTeamMemberRepository(db *database.DB) repositories.TeamMemberReposit
 	return postgres.NewTeamMemberRepository(db)
 }
 
-// ProvideTeamInvitationRepository creates a new TeamInvitationRepository
-func ProvideTeamInvitationRepository(db *database.DB) repositories.TeamInvitationRepository {
-	return postgres.NewTeamInvitationRepository(db)
-}
-
 // ProvideProjectRepository creates a new ProjectRepository
 func ProvideProjectRepository(db *database.DB) repositories.ProjectRepository {
 	return postgres.NewProjectRepository(db)

@@ -54,7 +54,6 @@ type WireContainer struct {
 	teamRepo                repositories.TeamRepository
 	teamSettingsAuditRepo   repositories.TeamSettingsAuditRepository
 	teamMemberRepo          repositories.TeamMemberRepository
-	teamInvitationRepo      repositories.TeamInvitationRepository
 	projectRepo             repositories.ProjectRepository
 	webhookEventRepo        repositories.WebhookEventRepository
 	githubInstallationRepo  repositories.GitHubInstallationRepository
@@ -132,7 +131,6 @@ type WireContainer struct {
 	organizationTypeService   services.OrganizationTypeServiceInterface
 
 	teamService             services.TeamServiceInterface
-	teamInvitationService   *services.TeamInvitationService
 	projectService          services.ProjectServiceInterface
 	projectMigrationService services.ProjectMigrationServiceInterface
 	githubAppService        services.GitHubAppServiceInterface
@@ -782,10 +780,6 @@ func (c *WireContainer) OrganizationAISummarySettingsService() services.Organiza
 
 func (c *WireContainer) TeamService() services.TeamServiceInterface {
 	return c.teamService
-}
-
-func (c *WireContainer) TeamInvitationService() *services.TeamInvitationService {
-	return c.teamInvitationService
 }
 
 func (c *WireContainer) ProjectService() services.ProjectServiceInterface {

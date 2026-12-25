@@ -20,7 +20,6 @@ import (
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/services/mocks"
-	"github.com/vibexp/vibexp/internal/specconformance"
 )
 
 const (
@@ -375,52 +374,5 @@ func TestOrganizationEmbeddingProviderBodyMatchesTheSpec(t *testing.T) {
 		require.NotNil(t, property[field].Minimum, field)
 		require.NotNil(t, property[field].Maximum, field)
 		assert.Equal(t, want, [2]int{*property[field].Minimum, *property[field].Maximum}, field)
-	}
-}
-
-// Every write of a team's own provider is refused, whatever it asks for (#1755).
-func TestTeamEmbeddingProviderWritesAreRefused(t *testing.T) {
-	const team = "/api/v1/11111111-2222-4333-8444-555555555555"
-	const bare, settings = team + "/embedding-providers", team + "/settings/embedding-providers"
-	type write struct{ method, path string }
-	writes := []write{{http.MethodPost, settings + "/copy"}}
-	for _, mount := range []string{bare, settings} {
-		writes = append(writes,
-			write{http.MethodPost, mount}, write{http.MethodPut, mount + "/provider-1"},
-			write{http.MethodDelete, mount + "/provider-1"}, write{http.MethodPost, mount + "/validate"})
-	}
-	require.Len(t, writes, 9)
-
-	for _, w := range writes {
-		for _, tt := range []struct {
-			name string
-			err  error
-			want int
-			code string
-		}{
-			{"refused", &services.EmbeddingProviderOrganizationOnlyError{OrganizationID: orgTestID},
-				http.StatusForbidden, "EMBEDDING_PROVIDER_ORGANIZATION_ONLY"},
-			{"no team permission", services.ErrPermissionDenied, http.StatusForbidden, "FORBIDDEN"},
-			{"failure", errors.New("db down"), http.StatusInternalServerError, "INTERNAL"},
-			{"a nil error is still a refusal", nil, http.StatusInternalServerError, "INTERNAL"},
-		} {
-			t.Run(w.method+" "+strings.TrimPrefix(w.path, team)+": "+tt.name, func(t *testing.T) {
-				container := newMockEmbeddingProviderContainer(t)
-				container.embeddingProviderService.EXPECT().
-					RefuseTeamWrite(mock.Anything, "user-123", "11111111-2222-4333-8444-555555555555").Return(tt.err)
-				req := makeAuthenticatedEmbeddingProviderRequest(w.method, w.path, map[string]any{}, "user-123")
-				rec := httptest.NewRecorder()
-
-				createTestEmbeddingProviderServer(container).ServeHTTP(rec, req)
-
-				require.Equal(t, tt.want, rec.Code, rec.Body.String())
-				assert.Contains(t, rec.Body.String(), tt.code)
-				assert.NotContains(t, rec.Body.String(), "db down")
-				if tt.name == "refused" {
-					assert.Contains(t, rec.Body.String(), orgTestID)
-				}
-				specconformance.AssertConformsToSpec(t, req, rec)
-			})
-		}
 	}
 }

@@ -272,7 +272,6 @@ var adHocRequiredArrayAllowlist = map[string]string{
 var requestOnlyRequiredArraySchemas = map[string]struct{}{
 	"CreateAPIKeyRequest":                    {}, // integration_codes
 	"AddTeamMembersRequest":                  {}, // user_ids
-	"SendInvitationsRequest":                 {}, // emails
 	"CreateFreshnessRuleRequest":             {}, // resource_types
 	"UpdateFreshnessRuleRequest":             {}, // resource_types, mediums
 	"CreateOrganizationFreshnessRuleRequest": {}, // resource_types

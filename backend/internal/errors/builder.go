@@ -661,18 +661,6 @@ func NewTeamOverrideNotAllowedError(settingGroup, organizationID string) *APIErr
 	return err
 }
 
-// NewEmbeddingProviderOrganizationOnlyError refuses a team embedding provider
-// write (#1755). The organization is carried in the problem's metadata, so a
-// client can link to its setting.
-func NewEmbeddingProviderOrganizationOnlyError(organizationID string) *APIError {
-	err := NewAPIError(CodeEmbeddingProviderOrganizationOnly, GetErrorTitle(CodeEmbeddingProviderOrganizationOnly),
-		"Embedding providers are managed by the organization. An organization admin sets the provider in the "+
-			"organization's settings; a team can no longer add, change, test or delete one.",
-		http.StatusForbidden)
-	err.Metadata = map[string]any{metadataOrganizationID: organizationID}
-	return err
-}
-
 // Search summary errors (#1073)
 
 // NewAISummaryError builds one of the classified search summary errors. The

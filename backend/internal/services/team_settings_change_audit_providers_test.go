@@ -143,9 +143,19 @@ func TestTeamEmailProviderAudit_NothingOnFailureOrDenial(t *testing.T) {
 	assert.Empty(t, events.got)
 }
 
+func newAuditedModelProviderService(
+	t *testing.T, authorizer AuthorizationServiceInterface,
+) (*ModelProviderService, *repomocks.MockModelProviderRepository) {
+	t.Helper()
+	enc, err := NewEncryptionService(testEncryptionKey)
+	require.NoError(t, err)
+	repo := repomocks.NewMockModelProviderRepository(t)
+	return NewModelProviderService(repo, enc, localDevProviderConfig(), authorizer, stubOverrides(true)), repo
+}
+
 func newModelAuditService(t *testing.T) (*ModelProviderService, *repomocks.MockModelProviderRepository, *auditEvents) {
 	t.Helper()
-	svc, repo := newCopyProviderService(t, permissiveProviderAuthz{}, &recordingAuditService{})
+	svc, repo := newAuditedModelProviderService(t, permissiveProviderAuthz{})
 	events := &auditEvents{}
 	svc.recorder = events
 	return svc, repo, events
@@ -214,45 +224,10 @@ func TestModelProviderAudit_NothingOnFailureOrDenial(t *testing.T) {
 	require.ErrorIs(t, svc.DeleteModelProvider(ctx, testProviderTeamID, testProviderUserID, "mp-1"),
 		ErrLastModelProviderDelete)
 
-	denied, _ := newCopyProviderService(t, denyingProviderAuthz{}, &recordingAuditService{})
+	denied, _ := newAuditedModelProviderService(t, denyingProviderAuthz{})
 	denied.recorder = events
 	require.ErrorIs(t, denied.DeleteModelProvider(ctx, testProviderTeamID, testProviderUserID, "mp-1"),
 		ErrPermissionDenied)
 
-	assert.Empty(t, events.got)
-}
-
-func TestModelProviderAudit_CopyRecordsTheSourceAndNamesTheKey(t *testing.T) {
-	svc, repo, events := newModelAuditService(t)
-	source := sourceProviderRow()
-	repo.EXPECT().GetByID(mock.Anything, testCopyProviderSourceTeamID, testCopyProviderID).Return(source, nil)
-	repo.EXPECT().ListNames(mock.Anything, testProviderTeamID).Return(nil, nil)
-	repo.EXPECT().Create(mock.Anything, mock.Anything).
-		Run(func(_ context.Context, p *models.ModelProvider) { p.ID = "dst-provider-1" }).Return(nil)
-
-	_, err := svc.CopyFromTeam(context.Background(), copyProviderParams())
-
-	require.NoError(t, err)
-	metadata := requireTeamSettingsEvent(t, events, testProviderTeamID, teamSettingsSurfaceModelProvider,
-		teamSettingsActionCopy)
-	assert.Equal(t, testCopyProviderSourceTeamID, metadata["source_team_id"])
-	assert.Equal(t, testCopyProviderID, metadata["source_provider_id"])
-	assert.Equal(t, "dst-provider-1", metadata["provider_id"])
-	assert.Contains(t, changedFields(t, metadata), "api_key")
-	assertNoSecretLeak(t, events.only(t), *source.APIKeyEncrypted)
-}
-
-func TestModelProviderAudit_AFailedCopyRecordsNothing(t *testing.T) {
-	svc, repo := newCopyProviderService(t, permissiveProviderAuthz{}, &recordingAuditService{err: errSettingsStore})
-	events := &auditEvents{}
-	svc.recorder = events
-	repo.EXPECT().GetByID(mock.Anything, testCopyProviderSourceTeamID, testCopyProviderID).
-		Return(sourceProviderRow(), nil)
-	repo.EXPECT().ListNames(mock.Anything, testProviderTeamID).Return(nil, nil)
-	repo.EXPECT().Create(mock.Anything, mock.Anything).Return(nil)
-
-	_, err := svc.CopyFromTeam(context.Background(), copyProviderParams())
-
-	require.Error(t, err, "the fail-closed team history still fails the copy")
 	assert.Empty(t, events.got)
 }

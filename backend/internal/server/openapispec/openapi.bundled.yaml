@@ -130,7 +130,7 @@ tags:
   - name: Password Authentication
     description: Email and password sign-in and the public account operations around it. Available only while an instance admin has switched password login on. REST-only, no MCP.
   - name: Invitation Registration
-    description: What the holder of a team invitation link can do without an account — preview the invitation and create an account with a password through it. Public, REST-only, no MCP.
+    description: What the holder of an invitation link can do without an account — preview the invitation and create an account with a password through it. Public, REST-only, no MCP.
   - name: Account
     description: The signed-in user's own account — display name, password and connected sign-in methods. REST-only, no MCP.
   - name: Setup
@@ -140,7 +140,7 @@ tags:
   - name: User
     description: User account, onboarding, and device registration endpoints
   - name: Team Invitations
-    description: Endpoints for inspecting and acting on team invitations from invitation email links
+    description: Endpoints for inspecting and acting on organization invitations from invitation email links
 paths:
   /ping:
     get:
@@ -7499,17 +7499,12 @@ paths:
     get:
       summary: Get invitation details by token
       description: |
-        Returns enriched invitation details (team name, inviter info, role, status, expiry)
-        for the email-link landing page so the user can review the invitation before
+        Returns the invitation behind an emailed link (organization, assigned
+        teams, inviter, role, expiry), so that the user can review it before
         accepting or rejecting it.
 
-        The token may belong to a team or an organization invitation. An
-        organization invitation that cannot be used is a `404` like an unknown
-        token, whatever the reason. A team invitation has distinct statuses:
-        - `200` — valid pending invitation
-        - `404` — unknown / not found token
-        - `410 Gone` — invitation pending but past `expires_at`
-        - `409 Conflict` — invitation already accepted, rejected, or revoked
+        A link that cannot be used is a `404`, whether the token is unknown or the
+        invitation has expired or was accepted, rejected or revoked.
       operationId: getInvitationByToken
       security:
         - BearerAuth: []
@@ -7527,6 +7522,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/InvitationDetailsResponse'
+        '400':
+          description: The token in the path is not validly percent-encoded
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Authentication required
           content:
@@ -7535,18 +7536,6 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Invitation not found for the given token
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: Invitation has already been accepted, rejected, or revoked
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '410':
-          description: Invitation has expired
           content:
             application/problem+json:
               schema:
@@ -15245,226 +15234,6 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       tags:
         - Team Roles
-  /api/v1/teams/{id}/invitations:
-    post:
-      summary: Send team invitations
-      deprecated: true
-      description: |
-        **Deprecated** — use `createOrganizationInvitations`
-        (`POST /api/v1/organizations/{organization_id}/invitations`) with this team
-        as a `team_assignments` entry. This operation will be removed in a later
-        release.
-
-        Sends invitations to join the team to up to 50 email addresses with the given
-        role. Requires an eligible team (not a personal workspace). Team membership is
-        unlimited.
-
-        Each invitation is stored as an organization invitation with the
-        organization role `member` and this team, with the given role, as its only
-        team assignment, so it shows up among the organization's invitations too.
-        Someone who already belongs to the organization can be invited; accepting
-        never lowers their organization role. An address that already has a
-        pending, unexpired invitation to this team is skipped.
-
-        Inviting users who are already team members returns `409` with code
-        `DUPLICATE_MEMBERS` and a top-level `duplicate_emails` string array.
-
-        Addresses are stored trimmed and lower-cased, and a repeated address is
-        invited once.
-
-        When the instance has an active access allowlist, every address must be
-        admitted by it (root instance admins are exempt): such an invitation could
-        never be accepted. If any address is not admitted, the WHOLE request is
-        refused with `400`, code `VALIDATION_FAILED`, and one `validation_errors`
-        entry per rejected address (`field` `emails`, `code` `email_not_allowed`,
-        the address in `message`); no invitation is created or sent, including for
-        the addresses that were admitted.
-      operationId: sendTeamInvitations
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: Team identifier
-          schema:
-            type: string
-            format: uuid
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SendInvitationsRequest'
-      responses:
-        '201':
-          description: Invitations created successfully (the `token`, `team_name` and `invited_by` fields are not populated on this response)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InvitationResponseList'
-        '400':
-          description: |
-            Invalid request body, validation error, more than 50 emails, or invalid
-            role. Also returned, with `validation_errors` entries of code
-            `email_not_allowed`, when the access allowlist does not admit one or
-            more of the addresses; nothing is created in that case.
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: Forbidden — personal workspace (code `upgrade_required`) or no permission to invite (code `FORBIDDEN`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Team not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: Some invitees are already team members (code `DUPLICATE_MEMBERS`, includes `duplicate_emails` array)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/InvitationDuplicateMembersError'
-        '500':
-          description: Internal server error
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Team Invitations
-    get:
-      summary: List team invitations
-      deprecated: true
-      description: |
-        **Deprecated** — use `listOrganizationInvitations`
-        (`GET /api/v1/organizations/{organization_id}/invitations`). This operation
-        will be removed in a later release.
-
-        Returns the pending invitations to the team, newest first and expired ones
-        included: every pending organization invitation that assigns this team, with
-        `role` the team role it grants. Each has its `token` populated so an admin
-        or owner can copy the accept link and share it out of band. The
-        `team_name` and `invited_by` fields are not populated on this listing.
-      operationId: listTeamInvitations
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: Team identifier
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: Invitations retrieved successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/InvitationResponseList'
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: Forbidden — no permission to view this team's invitations
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Internal server error
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Team Invitations
-  /api/v1/teams/{id}/invitations/{invitationId}:
-    delete:
-      summary: Revoke a team invitation
-      deprecated: true
-      description: |
-        **Deprecated** — use `revokeOrganizationInvitation`
-        (`DELETE /api/v1/organizations/{organization_id}/invitations/{invitation_id}`).
-        This operation will be removed in a later release.
-
-        Revokes a pending invitation to the team so its token can no longer be
-        accepted. Only an invitation whose single team assignment is this team can
-        be revoked here: one that also assigns other teams returns `409`, naming
-        the organization endpoint to use. An invitation that does not assign this
-        team, or is no longer pending, returns `404`.
-      operationId: revokeTeamInvitation
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: Team identifier
-          schema:
-            type: string
-            format: uuid
-        - name: invitationId
-          in: path
-          required: true
-          description: Invitation identifier
-          schema:
-            type: string
-      responses:
-        '204':
-          description: Invitation revoked successfully
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: Forbidden — no permission to revoke invitations
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Invitation not found
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: The invitation also assigns other teams; revoke it through the organization endpoint
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Internal server error
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Team Invitations
   /api/v1/teams/{id}/stats:
     get:
       summary: Get team statistics
@@ -15762,12 +15531,12 @@ paths:
     get:
       summary: Get pending invitations for the current user
       description: |
-        Returns the current user's pending team and organization invitations (matched by the user's
+        Returns the current user's pending invitations (matched by the user's
         email), enriched with team name and inviter details where available. The
         response is not actually paginated: all pending invitations are returned and
         `page`/`page_size` are fixed at `1`/`20`.
 
-        Team and organization invitations are listed only for an account whose
+        Invitations are listed only for an account whose
         email is verified; any other account gets an empty list, and no
         invitation tokens. It accepts an invitation through the link in its
         email, which proves the mailbox.
@@ -15800,12 +15569,12 @@ paths:
     post:
       summary: Accept an invitation
       description: |
-        Accepts a pending invitation by token. A team invitation adds the current
-        user to the team. An organization invitation adds them to the organization
-        and every assigned team that still exists, all or nothing; someone who is
-        already a member keeps a higher organization role and the roles they have in
-        teams. An organization invitation that cannot be used is a `404`. The invitation must have been sent to the authenticated user's email
-        address. An API key reaches one organization and cannot accept an
+        Accepts a pending invitation by token. It adds the current user to the
+        organization and every assigned team that still exists, all or nothing;
+        someone who is already a member keeps a higher organization role and the
+        roles they have in teams. An invitation that cannot be used is a `404`. The
+        invitation must have been sent to the authenticated user's email address.
+        An API key reaches one organization and cannot accept an
         invitation: that is a `403` `cookie_session_required`.
       operationId: acceptInvitation
       security:
@@ -15825,7 +15594,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AcceptInvitationResponse'
         '400':
-          description: Invitation is not pending
+          description: The token in the path is not validly percent-encoded
           content:
             application/problem+json:
               schema:
@@ -15848,18 +15617,6 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: Already a member of this team
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '410':
-          description: Invitation has expired
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Internal server error (including invitation accepted but team details could not be fetched)
           content:
@@ -15872,7 +15629,7 @@ paths:
     post:
       summary: Reject an invitation
       description: |
-        Rejects a pending team or organization invitation by token. Only the
+        Rejects a pending invitation by token. Only the
         invited user can reject it. An API key cannot: that is a `403`
         `cookie_session_required`.
       operationId: rejectInvitation
@@ -15889,7 +15646,7 @@ paths:
         '204':
           description: Invitation rejected successfully
         '400':
-          description: Invitation is not pending
+          description: The token in the path is not validly percent-encoded
           content:
             application/problem+json:
               schema:
@@ -15925,7 +15682,7 @@ paths:
       summary: Preview an invitation without signing in
       description: |
         Tells the holder of an invitation link what the invitation is, before
-        they have signed in or have an account at all: the team or organization, who sent it,
+        they have signed in or have an account at all: the organization and its teams, who sent it,
         the invited email, the role, when it expires, whether an account already
         has that email, and whether an account can be created with a password
         through the link.
@@ -15984,8 +15741,8 @@ paths:
       description: |
         For a person who has an invitation link and no account. Creates the
         account for the invited email with the given password, provisions its
-        private workspace, joins the team, or the organization and its assigned
-        teams, with the invited role and signs the
+        private workspace, joins the organization and its assigned teams with
+        the invited role and signs the
         person in by setting the session cookie (`vx_session`), in one request.
 
         Available only while an instance admin has switched password login on;
@@ -23774,65 +23531,6 @@ paths:
         schema:
           type: string
           format: uuid
-    post:
-      summary: Create embedding provider
-      deprecated: true
-      description: |
-        **Deprecated** — embedding providers belong to the organization. This
-        operation always answers `403` with the code
-        `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
-        problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
-        the team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a
-        later release.
-      operationId: createEmbeddingProvider
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateEmbeddingProviderRequest'
-      responses:
-        '200':
-          description: Embedding provider created successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EmbeddingProviderResponse'
-        '400':
-          description: Malformed JSON body (`BAD_REQUEST`) or missing required fields (`PROVIDER_VALIDATION_FAILED` with `validation_errors`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: A provider with the same name already exists (`PROVIDER_ALREADY_EXISTS`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Provider creation failed (`PROVIDER_CREATE_FAILED`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Embedding Providers
     get:
       summary: List embedding providers
       description: |
@@ -23961,128 +23659,6 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       tags:
         - Embedding Providers
-    put:
-      summary: Update embedding provider
-      deprecated: true
-      description: |
-        **Deprecated** — embedding providers belong to the organization. This
-        operation always answers `403` with the code
-        `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
-        problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
-        the team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a
-        later release.
-      operationId: updateEmbeddingProvider
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: Embedding provider ID
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateEmbeddingProviderRequest'
-      responses:
-        '200':
-          description: Embedding provider updated successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EmbeddingProviderResponse'
-        '400':
-          description: Malformed JSON body (`BAD_REQUEST`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Embedding provider not found (`PROVIDER_NOT_FOUND`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Provider update failed (`PROVIDER_UPDATE_FAILED`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Embedding Providers
-    delete:
-      summary: Delete embedding provider
-      deprecated: true
-      description: |
-        **Deprecated** — embedding providers belong to the organization. This
-        operation always answers `403` with the code
-        `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
-        problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
-        the team's settings. Use `deleteOrganizationEmbeddingProvider` instead. This operation will be removed in a
-        later release.
-      operationId: deleteEmbeddingProvider
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: Embedding provider ID
-          schema:
-            type: string
-      responses:
-        '204':
-          description: Embedding provider deleted successfully (no body)
-        '400':
-          description: Cannot delete the last embedding provider (`PROVIDER_LAST_DELETE_BLOCKED`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Embedding provider not found (`PROVIDER_NOT_FOUND`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Provider deletion failed (`PROVIDER_DELETE_FAILED`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Embedding Providers
   /api/v1/{team_id}/embedding-providers/{id}/reprocess:
     parameters:
       - name: team_id
@@ -24145,68 +23721,6 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Failed to load the provider before reprocess (`DATABASE_ERROR`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Embedding Providers
-  /api/v1/{team_id}/embedding-providers/validate:
-    parameters:
-      - name: team_id
-        in: path
-        required: true
-        description: Team that owns the embedding provider(s).
-        schema:
-          type: string
-          format: uuid
-    post:
-      summary: Validate embedding provider configuration
-      deprecated: true
-      description: |
-        **Deprecated** — embedding providers belong to the organization. This
-        operation always answers `403` with the code
-        `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
-        problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
-        the team's settings. Use `validateOrganizationEmbeddingProvider` instead. This operation will be removed in a
-        later release.
-      operationId: validateEmbeddingProvider
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ValidateEmbeddingProviderRequest'
-      responses:
-        '200':
-          description: Validation completed (check `is_valid` for the outcome)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ValidateEmbeddingProviderResponse'
-        '400':
-          description: Malformed JSON body (`BAD_REQUEST`) or missing required fields (`PROVIDER_VALIDATION_FAILED` with `validation_errors`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Validation failed due to an internal service error (`INTERNAL_ERROR`)
           content:
             application/problem+json:
               schema:
@@ -25471,65 +24985,6 @@ paths:
         schema:
           type: string
           format: uuid
-    post:
-      summary: Create embedding provider
-      deprecated: true
-      description: |
-        **Deprecated** — embedding providers belong to the organization. This
-        operation always answers `403` with the code
-        `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
-        problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
-        the team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a
-        later release.
-      operationId: createEmbeddingProviderSettings
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateEmbeddingProviderRequest'
-      responses:
-        '200':
-          description: Embedding provider created successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EmbeddingProviderResponse'
-        '400':
-          description: Malformed JSON body (`BAD_REQUEST`) or missing required fields (`PROVIDER_VALIDATION_FAILED` with `validation_errors`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: A provider with the same name already exists (`PROVIDER_ALREADY_EXISTS`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Provider creation failed (`PROVIDER_CREATE_FAILED`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Embedding Providers
     get:
       summary: List embedding providers
       description: |
@@ -25658,128 +25113,6 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       tags:
         - Embedding Providers
-    put:
-      summary: Update embedding provider
-      deprecated: true
-      description: |
-        **Deprecated** — embedding providers belong to the organization. This
-        operation always answers `403` with the code
-        `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
-        problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
-        the team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a
-        later release.
-      operationId: updateEmbeddingProviderSettings
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: Embedding provider ID
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateEmbeddingProviderRequest'
-      responses:
-        '200':
-          description: Embedding provider updated successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EmbeddingProviderResponse'
-        '400':
-          description: Malformed JSON body (`BAD_REQUEST`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Embedding provider not found (`PROVIDER_NOT_FOUND`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Provider update failed (`PROVIDER_UPDATE_FAILED`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Embedding Providers
-    delete:
-      summary: Delete embedding provider
-      deprecated: true
-      description: |
-        **Deprecated** — embedding providers belong to the organization. This
-        operation always answers `403` with the code
-        `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
-        problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
-        the team's settings. Use `deleteOrganizationEmbeddingProvider` instead. This operation will be removed in a
-        later release.
-      operationId: deleteEmbeddingProviderSettings
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      parameters:
-        - name: id
-          in: path
-          required: true
-          description: Embedding provider ID
-          schema:
-            type: string
-      responses:
-        '204':
-          description: Embedding provider deleted successfully (no body)
-        '400':
-          description: Cannot delete the last embedding provider (`PROVIDER_LAST_DELETE_BLOCKED`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Embedding provider not found (`PROVIDER_NOT_FOUND`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Provider deletion failed (`PROVIDER_DELETE_FAILED`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Embedding Providers
   /api/v1/{team_id}/settings/embedding-providers/{id}/reprocess:
     parameters:
       - name: team_id
@@ -25848,68 +25181,6 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       tags:
         - Embedding Providers
-  /api/v1/{team_id}/settings/embedding-providers/validate:
-    parameters:
-      - name: team_id
-        in: path
-        required: true
-        description: Team that owns the embedding provider(s).
-        schema:
-          type: string
-          format: uuid
-    post:
-      summary: Validate embedding provider configuration
-      deprecated: true
-      description: |
-        **Deprecated** — embedding providers belong to the organization. This
-        operation always answers `403` with the code
-        `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
-        problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
-        the team's settings. Use `validateOrganizationEmbeddingProvider` instead. This operation will be removed in a
-        later release.
-      operationId: validateEmbeddingProviderSettings
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ValidateEmbeddingProviderRequest'
-      responses:
-        '200':
-          description: Validation completed (check `is_valid` for the outcome)
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ValidateEmbeddingProviderResponse'
-        '400':
-          description: Malformed JSON body (`BAD_REQUEST`) or missing required fields (`PROVIDER_VALIDATION_FAILED` with `validation_errors`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Validation failed due to an internal service error (`INTERNAL_ERROR`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Embedding Providers
   /api/v1/{team_id}/settings/embedding-providers/embeddings:
     parameters:
       - name: team_id
@@ -25961,80 +25232,6 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       tags:
         - Settings
-  /api/v1/{team_id}/settings/embedding-providers/copy:
-    post:
-      summary: Copy an embedding provider from another team
-      deprecated: true
-      description: |
-        **Deprecated** — embedding providers belong to the organization. This
-        operation always answers `403` with the code
-        `EMBEDDING_PROVIDER_ORGANIZATION_ONLY` and `organization_id` in the
-        problem's metadata, or `403` `FORBIDDEN` for a caller who may not manage
-        the team's settings. Use `updateOrganizationEmbeddingProvider` instead. This operation will be removed in a
-        later release.
-      operationId: copyEmbeddingProviderFromTeam
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      parameters:
-        - name: team_id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-          description: Destination team identifier
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CopyEmbeddingProviderRequest'
-      responses:
-        '200':
-          description: Provider copied into the destination team
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CopyEmbeddingProviderResponse'
-        '400':
-          description: Missing or malformed body, missing/malformed `source_team_id` or `source_provider_id`, source equal to destination (`BAD_REQUEST`), or an override sent empty or over-long (`PROVIDER_VALIDATION_FAILED` with `validation_errors`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: The organization owns the embedding provider (`EMBEDDING_PROVIDER_ORGANIZATION_ONLY`), or the caller may not manage the team's provider settings (`FORBIDDEN`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: No such provider in the source team (`PROVIDER_NOT_FOUND`). Only reachable once the caller is authorized on both teams, so it leaks nothing.
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: The destination team already holds the requested name (`PROVIDER_ALREADY_EXISTS`). Only reachable for a caller-supplied `name`; an inherited one is disambiguated instead.
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Copy failed (`INTERNAL_ERROR`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Embedding Providers
   /api/v1/{team_id}/integrations/github/app:
     parameters:
       - name: team_id
@@ -27789,83 +26986,6 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Listing failed due to an internal service error (`INTERNAL_ERROR`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      tags:
-        - Model Providers
-  /api/v1/{team_id}/settings/model-providers/copy:
-    post:
-      summary: Copy a model provider from another team into this team
-      deprecated: true
-      description: |-
-        **Deprecated**: teams inherit the organization's model providers instead, see `createOrganizationModelProvider`. This operation will be removed in a later release.
-
-        Copies the provider named by `source_provider_id` out of `source_team_id` and into the team named by `{team_id}`, credential included. The caller must be able to manage provider settings in BOTH teams — the same bar the destination's own create path sets — and the destination is checked first, so a caller entitled to neither learns nothing about either.
-
-        The copy carries the source row's ENCRYPTED API key across without ever decrypting it, which is the only way the credential can move: it is write-only over the API, and responses report `has_api_key` alone. A source provider stored without a key copies fine and reports `has_api_key: false`.
-
-        The copy is a snapshot. The destination fully owns the resulting row and may edit or delete it with no effect on the source. It always lands non-default (`is_default: false`) regardless of the source, so it can never displace the destination team's existing default.
-
-        Note the `version` caveat on `ModelProvider`: like the create response, this one reports 0 for a row that persists at 1.
-      operationId: copyModelProviderFromTeam
-      security:
-        - ApiKeyAuth: []
-        - CookieAuth: []
-      parameters:
-        - name: team_id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-          description: Destination team identifier
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CopyModelProviderRequest'
-      responses:
-        '200':
-          description: Provider copied into the destination team
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ModelProviderResponse'
-        '400':
-          description: Missing or malformed body, missing/malformed `source_team_id` or `source_provider_id`, source equal to destination (`BAD_REQUEST`), or an override sent empty (`MODEL_PROVIDER_VALIDATION_FAILED` with `validation_errors`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: Caller cannot manage provider settings in the destination team or in the source team (`FORBIDDEN`). The two are deliberately indistinguishable, so the response never reveals whether the source team exists. Also when the destination's organization does not let its teams override model providers (`TEAM_OVERRIDE_NOT_ALLOWED`).
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: No such provider in the source team (`MODEL_PROVIDER_NOT_FOUND`). Only reachable once the caller is authorized on both teams, so it leaks nothing.
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: The chosen name is already taken in the destination team (`MODEL_PROVIDER_ALREADY_EXISTS`). Normally that means a caller-supplied `name`, since an omitted one is disambiguated first — but a disambiguated name can still land here if another writer claims it in between, or if every generated variant is already taken.
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Failed to copy the model provider (`INTERNAL_ERROR`)
           content:
             application/problem+json:
               schema:
@@ -31215,131 +30335,6 @@ components:
               example: true
           required:
             - has_api_key
-    CreateEmbeddingProviderRequest:
-      type: object
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 255
-          example: OpenAI Embeddings
-        provider_type:
-          type: string
-          example: openai
-        model:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: Embedding model that must return 1024-dimensional vectors.
-          example: text-embedding-3-small
-        chunk_size:
-          type: integer
-          minimum: 1
-          description: Optional chunker size; defaults to 1000 when omitted.
-          example: 1000
-        chunk_overlap:
-          type: integer
-          minimum: 0
-          description: Optional chunk overlap; defaults to 200 when omitted.
-          example: 200
-        concurrency:
-          type: integer
-          minimum: 1
-          description: Optional max simultaneous embedding requests to this provider; defaults to 1 when omitted.
-          example: 1
-        batch_size:
-          type: integer
-          minimum: 1
-          maximum: 32
-          description: Optional number of document chunks per embeddings request; defaults to 32 when omitted. Lower it for slow or CPU-only providers.
-          example: 32
-        request_timeout_seconds:
-          type: integer
-          minimum: 5
-          maximum: 300
-          description: Optional timeout, in seconds, for one embeddings request; defaults to 30 when omitted. Raise it for slow or CPU-only providers.
-          example: 30
-        query_prefix:
-          type: string
-          nullable: true
-          maxLength: 256
-          description: Optional instruction prefix prepended to search queries before embedding. Defaults to empty (no prefix) when omitted.
-          example: 'Represent this sentence for searching relevant passages: '
-        document_prefix:
-          type: string
-          nullable: true
-          maxLength: 256
-          description: Optional instruction prefix prepended to document chunks before embedding. Defaults to empty (no prefix) when omitted.
-          example: 'passage: '
-        is_default:
-          type: boolean
-          example: false
-        base_url:
-          type: string
-          format: uri
-          example: https://api.openai.com/v1
-        api_key:
-          type: string
-          nullable: true
-        configuration:
-          type: object
-          additionalProperties: true
-      required:
-        - name
-        - provider_type
-        - model
-    UpdateEmbeddingProviderRequest:
-      type: object
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 255
-        provider_type:
-          type: string
-        model:
-          type: string
-          minLength: 1
-          maxLength: 255
-        chunk_size:
-          type: integer
-          minimum: 1
-        chunk_overlap:
-          type: integer
-          minimum: 0
-        concurrency:
-          type: integer
-          minimum: 1
-        batch_size:
-          type: integer
-          minimum: 1
-          maximum: 32
-          description: Number of document chunks per embeddings request.
-        request_timeout_seconds:
-          type: integer
-          minimum: 5
-          maximum: 300
-          description: Timeout, in seconds, for one embeddings request.
-        query_prefix:
-          type: string
-          nullable: true
-          maxLength: 256
-          description: Instruction prefix prepended to search queries before embedding. Send an empty string to clear a previously configured prefix.
-        document_prefix:
-          type: string
-          nullable: true
-          maxLength: 256
-          description: Instruction prefix prepended to document chunks before embedding. Changing it triggers a team re-embed. Send an empty string to clear.
-        is_default:
-          type: boolean
-        base_url:
-          type: string
-          format: uri
-        api_key:
-          type: string
-        configuration:
-          type: object
-          additionalProperties: true
     ValidateEmbeddingProviderRequest:
       type: object
       properties:
@@ -31513,168 +30508,6 @@ components:
           example: 157
       required:
         - deleted_count
-    CopyEmbeddingProviderRequest:
-      type: object
-      description: |
-        Request body for copying one embedding provider out of another team into this one (#831, epic #827). The destination is the `{team_id}` path parameter; only the source is carried here.
-
-        The API key is deliberately absent. Responses expose `has_api_key` and never the key itself, so a client cannot carry the credential across — the server re-reads the source row's stored ciphertext and writes it to the copy untouched, without ever decrypting it.
-
-        Every property other than the two source identifiers and `reprocess` is an OPTIONAL override of the value the source row already holds: omit one to copy the source value verbatim, or send it to change the copy without touching the source. An override that IS sent must be non-empty, the same bar the create path sets.
-
-        The copy is always written non-default. It can still become the team's ACTIVE embedding provider — see `EmbeddingProviderCopyActivation` on the response.
-      properties:
-        source_team_id:
-          type: string
-          format: uuid
-          description: |
-            Team to copy the provider from. The caller needs permission to manage provider settings in it, and it must differ from the destination team.
-          example: 770e8400-e29b-41d4-a716-446655440002
-        source_provider_id:
-          type: string
-          format: uuid
-          description: Provider to copy, as it exists in the source team.
-          example: 550e8400-e29b-41d4-a716-446655440000
-        name:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: |
-            Name for the copy. Sent, it is used verbatim, and a name the destination already holds fails the copy with 409. Omitted, the source name is used, disambiguated as "<name> (copy)", "<name> (copy 2)", … when the destination already holds it.
-          example: mxbai-embed-large (staging)
-        provider_type:
-          type: string
-          minLength: 1
-          description: Overrides the source provider's type.
-          example: openai_compatible
-        model:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: |
-            Overrides the source provider's embedding model. It must return the fixed vector width VibeXP stores (1024); this endpoint does not probe it, so validate the model first if you override it.
-          example: text-embedding-3-small
-        base_url:
-          type: string
-          format: uri
-          nullable: true
-          description: |
-            Overrides the source provider's base URL. Send null or an empty string to store no base URL on the copy.
-          example: https://api.openai.com/v1
-        chunk_size:
-          type: integer
-          minimum: 1
-          description: Overrides the source provider's chunk size.
-          example: 1000
-        chunk_overlap:
-          type: integer
-          minimum: 0
-          description: Overrides the source provider's chunk overlap.
-          example: 200
-        concurrency:
-          type: integer
-          minimum: 1
-          description: Overrides the source provider's embedding request concurrency.
-          example: 1
-        batch_size:
-          type: integer
-          minimum: 1
-          maximum: 32
-          description: Overrides the source provider's chunks per embeddings request.
-          example: 32
-        request_timeout_seconds:
-          type: integer
-          minimum: 5
-          maximum: 300
-          description: Overrides the source provider's embeddings request timeout, in seconds.
-          example: 30
-        query_prefix:
-          type: string
-          maxLength: 256
-          nullable: true
-          description: |
-            Overrides the source provider's query instruction prefix. Send null or an empty string to store no prefix on the copy.
-          example: 'Represent this sentence for searching relevant passages: '
-        document_prefix:
-          type: string
-          maxLength: 256
-          nullable: true
-          description: |
-            Overrides the source provider's document instruction prefix. Send null or an empty string to store no prefix on the copy.
-          example: 'passage: '
-        configuration:
-          type: object
-          additionalProperties: true
-          description: Overrides the source provider's stored configuration object.
-          example:
-            timeout: 30
-        reprocess:
-          type: boolean
-          default: false
-          description: |
-            Opt in to re-embedding the destination team's content after the copy.
-
-            Omitted or false, nothing is enqueued and the response's `activation.reprocess_enqueued` is false. Sent true, a background re-embed is enqueued for the destination team, and the response reports whether the team's existing vectors were WIPED first: they are, and only are, when the copy becomes the effective active provider AND its model differs from the model it displaces — the case where the stored vectors can no longer be compared against new queries. Any other case fills gaps only, leaving stored vectors intact.
-          example: true
-      required:
-        - source_team_id
-        - source_provider_id
-    EmbeddingProviderCopyActivation:
-      type: object
-      description: |
-        What the copy did to the destination team's SEARCH behaviour (#831).
-
-        A copy is always written `is_default: false`, but that is not the same as inert. The active provider is resolved as "the default-flagged one, else the most recently updated one", so a non-default copy silently becomes the team's active provider whenever the destination has no default set — and every resource already embedded with the previous model stops being comparable to new queries, with no error anywhere. This object reports that verdict so a client can warn before, or explain after.
-      properties:
-        becomes_active:
-          type: boolean
-          description: |
-            True when the copy is now the team's effective active embedding provider — the one that will generate every new document and query embedding.
-          example: true
-        displaced_model:
-          type: string
-          nullable: true
-          description: |
-            The embedding model that WAS active in the destination team before this copy, when the copy displaced it. Null when the copy did not become active, or when the team had no provider at all.
-
-            It may equal the copy's own model: copying a provider that only differs in credentials or base URL displaces nothing meaningful, and the stored vectors stay valid.
-          example: mxbai-embed-large
-        displaced_embedded_resources:
-          type: integer
-          format: int64
-          description: |
-            How many of the destination team's resources are embedded with `displaced_model`. These are the vectors that stop matching new queries unless the team re-embeds. 0 when nothing was displaced.
-          example: 412
-        reprocess_enqueued:
-          type: boolean
-          description: |
-            True when the request's `reprocess` flag actually started a background re-embed for the destination team.
-
-            It reports what happened, not what was asked for: a re-embed already in flight for the team makes this false (the running one covers the work), and so does a failed wipe, which abandons the run rather than regenerating on top of stale vectors.
-          example: false
-        embeddings_wiped:
-          type: boolean
-          description: |
-            True when the enqueued re-embed DELETED the team's stored vectors before regenerating them. Only ever true alongside `reprocess_enqueued`, and only when the copy became active with a different model from the one it displaced.
-          example: false
-      required:
-        - becomes_active
-        - displaced_model
-        - displaced_embedded_resources
-        - reprocess_enqueued
-        - embeddings_wiped
-    CopyEmbeddingProviderResponse:
-      type: object
-      description: |
-        The provider row created by a cross-team copy, plus the activation verdict that says what it did to the destination team's search (#831).
-      properties:
-        provider:
-          $ref: '#/components/schemas/EmbeddingProviderResponse'
-        activation:
-          $ref: '#/components/schemas/EmbeddingProviderCopyActivation'
-      required:
-        - provider
-        - activation
     ModelProvider:
       type: object
       properties:
@@ -31837,58 +30670,6 @@ components:
       type: array
       items:
         $ref: '#/components/schemas/ModelProviderResponse'
-    CopyModelProviderRequest:
-      type: object
-      description: |
-        Request body for copying one model provider out of another team into this one. The destination is the `{team_id}` path parameter; only the source is carried here.
-
-        The API key is deliberately absent. Responses expose `has_api_key` and never the key itself, so a client cannot carry the credential across — the server re-reads the source row's stored ciphertext and writes it to the copy untouched, without ever decrypting it.
-
-        Every property other than the two source identifiers is an OPTIONAL override of the value the source row already holds: omit one to copy the source value verbatim, or send it to change the copy without touching the source. An override that IS sent must be non-empty, the same bar the create path sets.
-      properties:
-        source_team_id:
-          type: string
-          format: uuid
-          description: |
-            Team to copy the provider from. The caller needs permission to manage provider settings in it, and it must differ from the destination team.
-          example: 770e8400-e29b-41d4-a716-446655440002
-        source_provider_id:
-          type: string
-          format: uuid
-          description: Provider to copy, as it exists in the source team.
-          example: 550e8400-e29b-41d4-a716-446655440000
-        name:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: |
-            Name for the copy. Sent, it is used verbatim, and a name the destination already holds fails the copy with 409. Omitted, the source name is used, disambiguated as "<name> (copy)", "<name> (copy 2)", … when the destination already holds it.
-          example: OpenAI GPT-4o (staging)
-        provider_type:
-          type: string
-          minLength: 1
-          description: Overrides the source provider's type.
-          example: openai_compatible
-        model:
-          type: string
-          minLength: 1
-          maxLength: 255
-          description: Overrides the source provider's chat/completion model.
-          example: gpt-4o-mini
-        base_url:
-          type: string
-          format: uri
-          nullable: true
-          description: |
-            Overrides the source provider's base URL. Send null or an empty string to store no base URL at all.
-          example: https://api.openai.com/v1
-        configuration:
-          type: object
-          additionalProperties: true
-          description: Overrides the source provider's configuration wholesale.
-      required:
-        - source_team_id
-        - source_provider_id
     ValidateModelProviderRequest:
       type: object
       properties:
@@ -35310,7 +34091,7 @@ components:
             $ref: '#/components/schemas/UserActivityRow'
     InviterInfo:
       type: object
-      description: Information about the user who sent a team invitation
+      description: Information about the user who sent an invitation
       properties:
         id:
           type: string
@@ -35325,9 +34106,8 @@ components:
     InvitationResponse:
       type: object
       description: |
-        An invitation to a team or to an organization, enriched with names and inviter
-        details. `organization_id` is set only for an organization invitation; its
-        `role` is then the role in the organization.
+        An invitation to an organization, enriched with names and inviter details.
+        `role` is the role in the organization.
       properties:
         id:
           type: string
@@ -35338,11 +34118,11 @@ components:
           example: abc123def456...
         team_id:
           type: string
-          description: The team. For an organization invitation, the first assigned team, or empty when it assigns none.
+          description: The first assigned team, or empty when the invitation assigns none.
           example: team_123
         team_name:
           type: string
-          description: Name of that team. For an organization invitation without teams, the organization's name.
+          description: Name of that team, or the organization's name when the invitation assigns none.
           example: Acme Corp
         invitee_email:
           type: string
@@ -35375,19 +34155,19 @@ components:
         organization_id:
           type: string
           format: uuid
-          description: The organization joined. Only set for an organization invitation.
+          description: The organization joined.
         organization_name:
           type: string
-          description: Name of the organization. Only set for an organization invitation.
+          description: Name of the organization.
           example: Acme
         teams:
           type: array
-          description: The teams an organization invitation assigns, in order. Omitted when there are none.
+          description: The teams the invitation assigns, in order. Omitted when there are none.
           items:
             $ref: '#/components/schemas/InvitationTeam'
     InvitationTeam:
       type: object
-      description: A team an organization invitation assigns.
+      description: A team the invitation assigns.
       properties:
         id:
           type: string
@@ -35398,11 +34178,6 @@ components:
       required:
         - id
         - name
-    InvitationResponseList:
-      type: array
-      description: Bare list of team invitations returned by the list endpoint.
-      items:
-        $ref: '#/components/schemas/InvitationResponse'
     InvitationDetailsResponse:
       type: object
       description: Wrapper response for the get-invitation-by-token endpoint
@@ -36074,7 +34849,6 @@ components:
               - team.transfer
               - team.settings.update
               - member.add
-              - member.invite
               - member.remove
               - member.role.update
               - project.create
@@ -36880,7 +35654,7 @@ components:
           description: |-
             Exactly what `role` permits the requesting user to do in this team, expanded server-side from the role matrix (epic #220). Clients MUST gate their UI on these strings rather than re-deriving them from `role` — the matrix lives on the server and may change without a client release.
             Computed at read time for the requesting user, alongside `role`, and always present (an empty array means the role grants nothing). The values are stable API surface: renaming one is a breaking change, and they are kept byte-identical to the `internal/authz` constants by a drift test. Meanings:
-            * `team.update` — change team name, slug or description. * `team.delete` — delete the team (owner and manager only). * `team.transfer` — transfer ownership to another member (owner only). * `team.settings.update` — change team-level configuration, such as search ranking. * `member.add` — add members of the organization to the team. * `member.invite` — invite new members by email (deprecated in favor of `member.add`). * `member.remove` — remove members from the team. * `member.role.update` — change a member's role. * `project.create` — create a project in the team. * `project.update` — update any project in the team. * `project.delete` — delete any project in the team. * `resource.create` — create a prompt, memory, artifact, blueprint or agent. * `resource.update.any` — update any resource, including other members'. * `resource.delete.own` — delete a resource the caller created. * `resource.delete.any` — delete a resource created by someone else. * `resource.unlock.any` — unlock a resource locked by someone else. * `feed.delete.any` — delete another member's feed post or reply (moderation).
+            * `team.update` — change team name, slug or description. * `team.delete` — delete the team (owner and manager only). * `team.transfer` — transfer ownership to another member (owner only). * `team.settings.update` — change team-level configuration, such as search ranking. * `member.add` — add members of the organization to the team. * `member.remove` — remove members from the team. * `member.role.update` — change a member's role. * `project.create` — create a project in the team. * `project.update` — update any project in the team. * `project.delete` — delete any project in the team. * `resource.create` — create a prompt, memory, artifact, blueprint or agent. * `resource.update.any` — update any resource, including other members'. * `resource.delete.own` — delete a resource the caller created. * `resource.delete.any` — delete a resource created by someone else. * `resource.unlock.any` — unlock a resource locked by someone else. * `feed.delete.any` — delete another member's feed post or reply (moderation).
           items:
             type: string
             enum:
@@ -36889,7 +35663,6 @@ components:
               - team.transfer
               - team.settings.update
               - member.add
-              - member.invite
               - member.remove
               - member.role.update
               - project.create
@@ -37135,33 +35908,9 @@ components:
         - total_count
         - page
         - page_size
-    SendInvitationsRequest:
-      type: object
-      description: Request body for sending team invitations (1–50 email addresses per request)
-      properties:
-        emails:
-          type: array
-          minItems: 1
-          maxItems: 50
-          items:
-            type: string
-            format: email
-          example:
-            - invitee1@example.com
-            - invitee2@example.com
-        role:
-          type: string
-          enum:
-            - member
-            - admin
-          description: Role granted to invitees when they accept
-          example: member
-      required:
-        - emails
-        - role
     AcceptInvitationResponse:
       type: object
-      description: Response after successfully accepting a team or organization invitation
+      description: Response after successfully accepting an invitation
       properties:
         team_id:
           type: string
@@ -37248,36 +35997,6 @@ components:
         - code
         - request_id
         - timestamp
-    InvitationDuplicateMembersError:
-      type: object
-      properties:
-        type:
-          type: string
-          example: about:blank
-        title:
-          type: string
-          example: Conflict
-        status:
-          type: integer
-          example: 409
-        detail:
-          type: string
-          example: Some invitees are already members of this team
-        code:
-          type: string
-          example: DUPLICATE_MEMBERS
-        duplicate_emails:
-          type: array
-          items:
-            type: string
-            format: email
-          description: The submitted emails that already belong to team members
-          example:
-            - dev@example.com
-      required:
-        - title
-        - status
-        - code
     TeamStatsResponse:
       type: object
       required:

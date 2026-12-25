@@ -214,7 +214,6 @@ packages:
       SignInMethodRepository:
       OrganizationEmailProviderRepository:
       TeamEmailProviderRepository:
-      TeamInvitationRepository:
       TeamFreshnessSettingsRepository:
       AccountPurgeRepository:
       OrganizationRepository:

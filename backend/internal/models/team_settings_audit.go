@@ -15,10 +15,10 @@ import (
 // migration.
 const (
 	// SettingsAuditSurfaceEmbeddingProvider is a copy of one embedding
-	// provider configuration.
+	// provider configuration. Only written before #1775.
 	SettingsAuditSurfaceEmbeddingProvider = "embedding_provider"
 	// SettingsAuditSurfaceModelProvider is a copy of one LLM model provider
-	// configuration.
+	// configuration. Only written before #1775.
 	SettingsAuditSurfaceModelProvider = "model_provider"
 	// SettingsAuditSurfaceCustomTypes is a copy of a team's custom artifact
 	// types. One action copies the whole set, so CreatedResourceID is nil and

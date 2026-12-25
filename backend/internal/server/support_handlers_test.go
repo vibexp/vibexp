@@ -38,13 +38,6 @@ func (m *MockEmailServiceForSupport) SendSupportRequest(
 	return args.Error(0)
 }
 
-func (m *MockEmailServiceForSupport) SendTeamInvitation(
-	ctx context.Context, teamID string, invitation *models.TeamInvitation, teamName, inviterName string,
-) error {
-	args := m.Called(ctx, teamID, invitation, teamName, inviterName)
-	return args.Error(0)
-}
-
 func (m *MockEmailServiceForSupport) SendNotificationEmail(
 	ctx context.Context, teamID, to, subject, htmlBody string,
 ) error {
@@ -144,9 +137,8 @@ func (m *MockContainerForSupport) TeamAccessResolver() services.TeamAccessResolv
 	return nil
 }
 
-func (m *MockContainerForSupport) TeamService() services.TeamServiceInterface             { return nil }
-func (m *MockContainerForSupport) TeamInvitationService() *services.TeamInvitationService { return nil }
-func (m *MockContainerForSupport) GitHubAppClient() external.GitHubAppClient              { return nil }
+func (m *MockContainerForSupport) TeamService() services.TeamServiceInterface { return nil }
+func (m *MockContainerForSupport) GitHubAppClient() external.GitHubAppClient  { return nil }
 func (m *MockContainerForSupport) GitHubAppService() services.GitHubAppServiceInterface {
 	return nil
 }

@@ -227,19 +227,13 @@ type providerWrite struct {
 	TeamID, ActorID, Surface, Action, ProviderID string
 	Before, After                                map[string]any
 	APIKeySet, ConfigurationSet                  bool
-	// Details are extra identifiers, such as the source of a copy.
-	Details map[string]any
 }
 
 // providerChange builds the change for a provider write.
 func providerChange(w providerWrite) teamSettingsChange {
-	details := map[string]any{"provider_id": w.ProviderID}
-	for key, value := range w.Details {
-		details[key] = value
-	}
 	change := teamSettingsChange{
 		TeamID: w.TeamID, ActorID: w.ActorID, Surface: w.Surface, Action: w.Action,
-		Before: w.Before, After: w.After, Details: details,
+		Before: w.Before, After: w.After, Details: map[string]any{"provider_id": w.ProviderID},
 	}
 	if w.APIKeySet {
 		change.Withheld = append(change.Withheld, "api_key")
@@ -248,12 +242,6 @@ func providerChange(w providerWrite) teamSettingsChange {
 		change.Withheld = append(change.Withheld, "configuration")
 	}
 	return change
-}
-
-// providerCopyDetails names the source of a cross-team provider copy
-// (#828/#831).
-func providerCopyDetails(sourceTeamID, sourceProviderID string) map[string]any {
-	return map[string]any{"source_team_id": sourceTeamID, "source_provider_id": sourceProviderID}
 }
 
 // nonEmpty reports whether p holds a non-empty string.

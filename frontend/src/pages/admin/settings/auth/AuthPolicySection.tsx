@@ -34,7 +34,7 @@ const REGISTRATION_MODES: readonly {
     value: 'invite_only',
     label: 'Invitation only',
     description:
-      'A new person gets an account only through a team invitation sent to their email, or when an administrator creates it. Accounts that already exist are not affected.',
+      'A new person gets an account only through an invitation sent to their email, or when an administrator creates it. Accounts that already exist are not affected.',
   },
 ]
 
@@ -220,7 +220,7 @@ export function AuthPolicySection({
           <SwitchSettingField
             id="policy-password-login"
             label="Password sign-in"
-            hint="People sign in with their email address and a password. A password is set through a team invitation or by an administrator; nobody can sign up on their own."
+            hint="People sign in with their email address and a password. A password is set through an invitation or by an administrator; nobody can sign up on their own."
             checked={form.passwordLogin}
             disabled={disabled}
             onChange={policy.setPasswordLogin}

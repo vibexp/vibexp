@@ -1,8 +1,6 @@
 package models
 
-import "time"
-
-// InvitationStatus represents the status of a team invitation
+// InvitationStatus represents the status of an organization invitation
 type InvitationStatus string
 
 const (
@@ -31,26 +29,6 @@ func (s InvitationStatus) String() string {
 	return string(s)
 }
 
-// TeamInvitation represents an invitation to join a team
-type TeamInvitation struct {
-	ID           string           `json:"id" db:"id"`
-	TeamID       string           `json:"team_id" db:"team_id"`
-	InviterID    string           `json:"inviter_id" db:"inviter_id"`
-	InviteeEmail string           `json:"invitee_email" db:"invitee_email"`
-	Role         TeamMemberRole   `json:"role" db:"role"`
-	Token        string           `json:"token" db:"token"`
-	Status       InvitationStatus `json:"status" db:"status"`
-	ExpiresAt    time.Time        `json:"expires_at" db:"expires_at"`
-	CreatedAt    time.Time        `json:"created_at" db:"created_at"`
-	UpdatedAt    time.Time        `json:"updated_at" db:"updated_at"`
-}
-
-// SendInvitationsRequest represents the request body for sending team invitations
-type SendInvitationsRequest struct {
-	Emails []string `json:"emails" validate:"required,min=1,max=50,dive,email"`
-	Role   string   `json:"role" validate:"required,oneof=member admin"`
-}
-
 // InviterInfo represents information about the user who sent the invitation
 type InviterInfo struct {
 	ID    string `json:"id"`
@@ -58,23 +36,21 @@ type InviterInfo struct {
 	Email string `json:"email"`
 }
 
-// InvitationResponse represents the response for a team invitation
+// InvitationResponse is an organization invitation as its invitee sees it. The
+// team fields repeat the first assigned team, for clients that only know those.
 type InvitationResponse struct {
 	ID string `json:"id"`
 	// Token is the opaque invitation token used to build the accept URL. It is
-	// populated only on the list, pending, and get-by-token responses; the
-	// create (POST) response omits it (hence omitempty), so admins share links
-	// via the listing rather than the create call.
-	Token        string       `json:"token,omitempty"`
-	TeamID       string       `json:"team_id"`
-	TeamName     string       `json:"team_name"`
-	InviteeEmail string       `json:"invitee_email"`
-	Role         string       `json:"role"`
-	Status       string       `json:"status"`
-	ExpiresAt    string       `json:"expires_at"`
-	CreatedAt    string       `json:"created_at"`
-	InvitedBy    *InviterInfo `json:"invited_by,omitempty"`
-	// The rest is set for an organization invitation only.
+	// populated on the pending and get-by-token responses.
+	Token            string           `json:"token,omitempty"`
+	TeamID           string           `json:"team_id"`
+	TeamName         string           `json:"team_name"`
+	InviteeEmail     string           `json:"invitee_email"`
+	Role             string           `json:"role"`
+	Status           string           `json:"status"`
+	ExpiresAt        string           `json:"expires_at"`
+	CreatedAt        string           `json:"created_at"`
+	InvitedBy        *InviterInfo     `json:"invited_by,omitempty"`
 	OrganizationID   string           `json:"organization_id,omitempty"`
 	OrganizationName string           `json:"organization_name,omitempty"`
 	Teams            []InvitationTeam `json:"teams,omitempty"`
@@ -101,10 +77,9 @@ type InvitationDetailsResponse struct {
 
 // AcceptInvitationResponse represents the response for accepting a team invitation
 type AcceptInvitationResponse struct {
-	TeamID   string `json:"team_id"`
-	TeamName string `json:"team_name"`
-	Message  string `json:"message"`
-	// The rest is set for an organization invitation only.
+	TeamID           string           `json:"team_id"`
+	TeamName         string           `json:"team_name"`
+	Message          string           `json:"message"`
 	OrganizationID   string           `json:"organization_id,omitempty"`
 	OrganizationName string           `json:"organization_name,omitempty"`
 	Teams            []InvitationTeam `json:"teams,omitempty"`

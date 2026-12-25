@@ -12,15 +12,10 @@ import { toast } from '@/lib/toast'
 import type {
   ChangeableTeamRole,
   Team,
-  TeamInvitation,
+  TeamMember,
 } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
-import { ApiError } from '@/types/errors'
 
-import {
-  mergeMembersAndInvitations,
-  type RosterMember,
-} from './teamMemberMerge'
 import { TeamMembersList } from './TeamMembersList'
 
 const formatDate = (dateString: string) =>
@@ -57,7 +52,7 @@ export function TeamDetailsPage({
 }: Readonly<{
   /**
    * Bumped by `TeamScopeLayout` when a header action changed the team or its
-   * roster (an invite sent, ownership transferred, the team renamed), so this
+   * roster (members added, ownership transferred, the team renamed), so this
    * tab refetches rather than showing what the header just superseded.
    */
   reloadToken?: number
@@ -67,7 +62,7 @@ export function TeamDetailsPage({
   const { user } = useAuth()
 
   const [team, setTeam] = useState<Team | null>(null)
-  const [members, setMembers] = useState<RosterMember[]>([])
+  const [members, setMembers] = useState<TeamMember[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -83,25 +78,13 @@ export function TeamDetailsPage({
       setIsLoading(true)
       setError(null)
 
-      // Only swallow 403 from /teams/{id}/invitations (non-owners legitimately
-      // can't see invitations) so the page still renders for them. Server/
-      // network failures are surfaced to a toast and logged; the page is still
-      // rendered without pending rows so members/details remain visible.
-      const [teamData, membersData, invitationsData] = await Promise.all([
+      const [teamData, membersData] = await Promise.all([
         teamService.getTeamDetails(id),
         teamService.getTeamMembers(id),
-        teamService
-          .getTeamInvitations(id)
-          .catch((err: unknown): TeamInvitation[] => {
-            if (err instanceof ApiError && err.status === 403) return []
-            console.error('Failed to load team invitations', err)
-            toast.error('Failed to load pending invitations')
-            return []
-          }),
       ])
 
       setTeam(teamData)
-      setMembers(mergeMembersAndInvitations(membersData, invitationsData))
+      setMembers(membersData)
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Failed to load team details'
@@ -114,7 +97,7 @@ export function TeamDetailsPage({
   useEffect(() => {
     void loadTeamDetails()
     // `reloadToken` is a signal, not data: it is in the dependency list purely
-    // so a header action (invite, transfer, rename) refetches this tab.
+    // so a header action (add members, transfer, rename) refetches this tab.
   }, [loadTeamDetails, reloadToken])
 
   const handleRemoveMember = async (userId: string) => {
@@ -190,13 +173,8 @@ export function TeamDetailsPage({
 
   // Gate on the permissions the server computed for THIS team (which may not be
   // the current team), never on `role` — the matrix lives on the backend (#224).
-  const canInvite = can('member.invite')
   const canRemoveMember = can('member.remove')
   const canManageRoles = can('member.role.update')
-
-  const acceptedMemberCount = members.filter(
-    member => member.invitation_status !== 'pending'
-  ).length
 
   return (
     <div className="space-y-6">
@@ -233,13 +211,7 @@ export function TeamDetailsPage({
         <Card className="bg-transparent">
           <CardContent className="p-4">
             <p className="text-muted-foreground text-sm">Total members</p>
-            {/* Accepted memberships only, which is what the server's
-                `member_count` counts and therefore what the scope header's meta
-                line says. Counting the whole roster here instead made the two
-                disagree on screen (header "1 member", card "2") whenever an
-                invitation was still pending — the pending rows are in the table
-                below, badged as such. */}
-            <p className="mt-2 text-2xl font-bold">{acceptedMemberCount}</p>
+            <p className="mt-2 text-2xl font-bold">{members.length}</p>
           </CardContent>
         </Card>
         <Card className="bg-transparent">
@@ -260,7 +232,6 @@ export function TeamDetailsPage({
         members={members}
         canManageRoles={canManageRoles}
         canRemoveMember={canRemoveMember}
-        canCopyInviteLink={canInvite}
         onRemoveMember={canRemoveMember ? handleRemoveMember : undefined}
         onChangeRole={canManageRoles ? handleChangeRole : undefined}
       />

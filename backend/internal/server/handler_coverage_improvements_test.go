@@ -104,7 +104,6 @@ func (c *CoverageTestContainer) EnvironmentService() *services.EnvironmentServic
 func (c *CoverageTestContainer) UserPreferencesService() services.UserPreferencesServiceInterface {
 	return nil
 }
-func (c *CoverageTestContainer) TeamInvitationService() *services.TeamInvitationService { return nil }
 func (c *CoverageTestContainer) PromptGalleryService() services.PromptGalleryServiceInterface {
 	return nil
 }

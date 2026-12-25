@@ -317,10 +317,6 @@ type EmbeddingProviderServiceInterface interface {
 	) ([]models.EmbeddingProviderResponse, error)
 	GetEmbeddingProvider(ctx context.Context, teamID, providerID string,
 	) (*models.EmbeddingProviderResponse, error)
-	// RefuseTeamWrite answers a team embedding provider write, and never returns
-	// nil: ErrPermissionDenied for a caller who may not manage the team's
-	// providers, otherwise an *EmbeddingProviderOrganizationOnlyError.
-	RefuseTeamWrite(ctx context.Context, userID, teamID string) error
 	// ResolveActiveProvider resolves the embedding provider the pipeline uses for a
 	// team (document + query embedding). Returns (nil, nil) when neither the team
 	// nor its organization has one, so embedding silently no-ops. See
@@ -396,40 +392,6 @@ type ModelProviderServiceInterface interface {
 	ListProviderModels(ctx context.Context, teamID, userID string,
 		req models.ListProviderModelsRequest,
 	) (*models.ProviderModelList, error)
-	// CopyFromTeam copies one provider out of another team into this one,
-	// credential included (#830, epic #827). The stored ciphertext is moved
-	// across without being decrypted, and exactly one team-settings audit entry
-	// is written.
-	//
-	// It returns ErrCopySourceRequired or ErrCopySourceIsDestination for a bad
-	// source, an ErrPermissionDenied-wrapped error — identical for either team —
-	// when the caller cannot manage provider settings in both,
-	// ErrModelProviderNotFound when the source team has no such provider, and
-	// ErrModelProviderAlreadyExists when a caller-supplied name is taken.
-	CopyFromTeam(ctx context.Context, params CopyModelProviderParams,
-	) (*models.ModelProvider, error)
-}
-
-// CopyModelProviderParams carries the inputs for a cross-team model-provider
-// copy. TeamID is the DESTINATION; SourceTeamID/SourceProviderID identify the
-// row being copied.
-//
-// Every field from Name down is an OPTIONAL override of the source row's value:
-// nil copies the source verbatim. NameGenerated is not a field — an omitted
-// Name is what licenses the service to disambiguate with a "(copy N)" suffix,
-// whereas a supplied one is used verbatim and collides as
-// ErrModelProviderAlreadyExists.
-type CopyModelProviderParams struct {
-	TeamID           string
-	SourceTeamID     string
-	SourceProviderID string
-	UserID           string
-
-	Name          *string
-	ProviderType  *string
-	Model         *string
-	BaseURL       *string
-	Configuration *map[string]interface{}
 }
 
 // InstanceEmailProviderServiceInterface defines the operations on the
@@ -497,9 +459,6 @@ type EmailServiceInterface interface {
 	// context, and support correspondence belongs to the operator, so it always
 	// sends from the instance provider and takes no team ID.
 	SendSupportRequest(ctx context.Context, userName, userEmail string, req *models.SupportRequest) error
-	// SendTeamInvitation sends as the inviting team, see EmailSenderResolver.
-	SendTeamInvitation(ctx context.Context, teamID string,
-		invitation *models.TeamInvitation, teamName, inviterName string) error
 	// SendOrganizationInvitation sends as invitation.OrganizationID: through its
 	// own provider or else the instance's, never a team's. teamNames are the teams the invitee joins.
 	SendOrganizationInvitation(ctx context.Context, invitation *models.OrganizationInvitation,

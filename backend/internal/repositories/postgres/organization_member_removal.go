@@ -122,28 +122,20 @@ func lockTeamsOf(ctx context.Context, tx *sql.Tx, removal repositories.Organizat
 	return nil
 }
 
-// revokeInvitationsOf revokes the pending invitations to the organization, its
-// teams and the person's private workspace, so only an invitation sent after
-// the removal lets anyone back in.
+// revokeInvitationsOf revokes the person's pending invitations to the
+// organization, so only an invitation sent after the removal lets them back in.
 func revokeInvitationsOf(
 	ctx context.Context, tx *sql.Tx, removal repositories.OrganizationMemberRemoval, email string,
 ) ([]string, error) {
 	var ids []string
 	err := tx.QueryRowContext(ctx, `
-		WITH organization_revoked AS (
-			UPDATE organization_invitations SET status = $4, updated_at = now()
-			WHERE organization_id = $1 AND lower(invitee_email) = $3 AND status = $5
+		WITH revoked AS (
+			UPDATE organization_invitations SET status = $3, updated_at = now()
+			WHERE organization_id = $1 AND lower(invitee_email) = $2 AND status = $4
 			RETURNING id
-		), team_revoked AS (
-			UPDATE team_invitations i SET status = $4, updated_at = now()
-			FROM teams t
-			WHERE t.id = i.team_id AND t.organization_id = $1 AND i.status = $5
-			  AND (lower(i.invitee_email) = $3 OR (t.is_personal AND t.owner_id = $2))
-			RETURNING i.id
 		)
-		SELECT COALESCE(array_agg(id::text ORDER BY id), '{}')
-		FROM (SELECT id FROM organization_revoked UNION ALL SELECT id FROM team_revoked) revoked`,
-		removal.OrganizationID, removal.UserID, models.NormalizeEmail(email),
+		SELECT COALESCE(array_agg(id::text ORDER BY id), '{}') FROM revoked`,
+		removal.OrganizationID, models.NormalizeEmail(email),
 		models.InvitationStatusRevoked, models.InvitationStatusPending).Scan(pq.Array(&ids))
 	if err != nil {
 		return nil, fmt.Errorf("failed to revoke the invitations of an organization member: %w", err)

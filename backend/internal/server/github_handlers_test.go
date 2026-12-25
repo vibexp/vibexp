@@ -195,9 +195,8 @@ func (c *GitHubTestContainer) TeamAccessResolver() services.TeamAccessResolver {
 	return nil
 }
 
-func (c *GitHubTestContainer) TeamService() services.TeamServiceInterface             { return nil }
-func (c *GitHubTestContainer) TeamInvitationService() *services.TeamInvitationService { return nil }
-func (c *GitHubTestContainer) ProjectService() services.ProjectServiceInterface       { return nil }
+func (c *GitHubTestContainer) TeamService() services.TeamServiceInterface       { return nil }
+func (c *GitHubTestContainer) ProjectService() services.ProjectServiceInterface { return nil }
 
 // Repository stubs
 func (c *GitHubTestContainer) UserRepository() repositories.UserRepository     { return nil }

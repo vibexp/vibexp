@@ -45,9 +45,8 @@ export type AddTeamMemberRole =
 // identity + lifecycle fields (as the previous hand-written type asserted), so
 // re-require them here to avoid scattering fallbacks across ~12 consumers.
 //
-// `token` stays optional: the pending-invitations and team-invitations lists
-// populate it, but the invite-members (POST) response omits it (#249), so the
-// shared type cannot require it (see PendingTeamInvitation).
+// `token` stays optional here, as the API documents it (see
+// PendingTeamInvitation).
 export type TeamInvitation = components['schemas']['InvitationResponse'] & {
   id: string
   team_id: string
@@ -56,12 +55,8 @@ export type TeamInvitation = components['schemas']['InvitationResponse'] & {
   created_at: string
   expires_at: string
 }
-// An invitation from GET /api/v1/invitations/pending. Both this and the
-// team-invitations list (GET /api/v1/teams/{id}/invitations) now carry the
-// accept token — `buildInvitationResponses` and the team-list builder populate
-// it (#249) — while `convertInvitationsToResponses` (the invite-members POST)
-// omits it. Requiring `token` on the shared TeamInvitation asserted a field the
-// invite-members wire never sends, so an accept driven off it posted "" (#251).
+// An invitation from GET /api/v1/invitations/pending, which always carries the
+// accept token.
 export type PendingTeamInvitation = TeamInvitation & { token: string }
 // The `{ invitation }` wrapper (generated InvitationDetailsResponse), re-typed
 // so the wrapped value is the domain TeamInvitation.
@@ -153,27 +148,10 @@ class TeamService {
   }
 
   /**
-   * Get all invitations for a team (any status). Owners and admins can call this.
-   *
-   * Unlike {@link getPendingInvitations}, this endpoint returns a raw JSON array
-   * (not a `{invitations: [...]}` envelope) — wire shape is fixed by
-   * `handleListTeamInvitations` in `team_invitation_handlers.go`.
-   */
-  async getTeamInvitations(teamId: string): Promise<TeamInvitation[]> {
-    // The backend always populates the invitation identity/lifecycle fields the
-    // domain TeamInvitation requires (see the type note above).
-    return (await unwrap(
-      generatedClient.GET('/api/v1/teams/{id}/invitations', {
-        params: { path: { id: teamId } },
-      })
-    )) as TeamInvitation[]
-  }
-
-  /**
    * Get all pending invitations for the current user.
    *
-   * The only invitation list that carries the accept/reject token — hence
-   * {@link PendingTeamInvitation} rather than {@link TeamInvitation}.
+   * Each carries the accept/reject token, hence {@link PendingTeamInvitation}
+   * rather than {@link TeamInvitation}.
    */
   async getPendingInvitations(): Promise<PendingTeamInvitation[]> {
     const response = (await unwrap(

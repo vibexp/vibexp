@@ -34,32 +34,8 @@ export const INVALID_LINK_ERROR: InvitationErrorView = {
 
 const NOT_FOUND_ERROR: InvitationErrorView = {
   title: 'Invitation not found',
-  description: 'Invitation not found.',
-}
-
-const EXPIRED_ERROR: InvitationErrorView = {
-  title: 'Invitation expired',
-  description: 'This invitation has expired.',
-}
-
-const REVOKED_ERROR: InvitationErrorView = {
-  title: 'Invitation revoked',
-  description: 'This invitation has been revoked.',
-}
-
-const ALREADY_ACCEPTED_ERROR: InvitationErrorView = {
-  title: 'Invitation no longer available',
-  description: 'This invitation has already been accepted.',
-}
-
-const ALREADY_REJECTED_ERROR: InvitationErrorView = {
-  title: 'Invitation no longer available',
-  description: 'This invitation has already been rejected.',
-}
-
-const NO_LONGER_VALID_ERROR: InvitationErrorView = {
-  title: 'Invitation no longer available',
-  description: 'This invitation is no longer valid.',
+  description:
+    'This invitation link does not work any more. It may have expired, been withdrawn or already been used.',
 }
 
 /**
@@ -110,12 +86,8 @@ function looksLikeEmailMismatch(error: ApiError): boolean {
  *
  * Mapping is status-driven (more robust than title/code strings):
  *   401 → session expired (cookie evicted between mount and the GET)
- *   404 → not found
- *   410 → expired pending invitation
- *   409 → revoked / already accepted / already rejected (disambiguated via
- *         metadata.status, falling back to a generic "no longer valid"
- *         message). 409 + email-mismatch heuristic → wrong-account view.
- *   403 → also surfaced as wrong-account when the heuristic matches; otherwise
+ *   404 → the link cannot be used; the server does not say why
+ *   403 → wrong account when the heuristic matches; otherwise
  *         falls through to the generic error.
  *   anything else (network, 5xx) → generic retry message
  */
@@ -132,42 +104,11 @@ export function mapInvitationError(err: unknown): InvitationErrorView {
     return NOT_FOUND_ERROR
   }
 
-  if (err.status === 410) {
-    return EXPIRED_ERROR
-  }
-
   if (err.status === 403 && looksLikeEmailMismatch(err)) {
     return buildEmailMismatchError(
       readStringMeta(err, 'invitee_email', 'expected_email'),
       readStringMeta(err, 'actor_email', 'current_email', 'authenticated_email')
     )
-  }
-
-  if (err.status === 409) {
-    if (looksLikeEmailMismatch(err)) {
-      return buildEmailMismatchError(
-        readStringMeta(err, 'invitee_email', 'expected_email'),
-        readStringMeta(
-          err,
-          'actor_email',
-          'current_email',
-          'authenticated_email'
-        )
-      )
-    }
-
-    const metadataStatus = readStringMeta(err, 'status')
-
-    if (metadataStatus === 'revoked') {
-      return REVOKED_ERROR
-    }
-    if (metadataStatus === 'accepted') {
-      return ALREADY_ACCEPTED_ERROR
-    }
-    if (metadataStatus === 'rejected') {
-      return ALREADY_REJECTED_ERROR
-    }
-    return NO_LONGER_VALID_ERROR
   }
 
   return GENERIC_LOAD_ERROR
