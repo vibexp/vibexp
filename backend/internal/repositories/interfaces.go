@@ -2389,7 +2389,7 @@ type WebhookEventRepository interface {
 	IsProcessed(ctx context.Context, eventID string) (bool, error)
 	// MarkProcessed records a webhook event as processed
 	MarkProcessed(ctx context.Context, eventID, eventType string, teamID *string) error
-	// GetByEventID retrieves a webhook event by its Stripe event ID
+	// GetByEventID retrieves a webhook event by its event ID
 	GetByEventID(ctx context.Context, eventID string) (*models.WebhookEvent, error)
 }
 

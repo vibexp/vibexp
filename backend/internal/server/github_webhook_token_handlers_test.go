@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -103,13 +104,13 @@ func TestWebhookByToken_ValidDeliveryIsProcessed(t *testing.T) {
 	c := newMockWebhookContainer(t)
 	c.appConfigSvc.EXPECT().ResolveWebhookToken(mock.Anything, webhookTestRoutingSegment).
 		Return(validTarget(), nil)
-	c.webhookRepo.EXPECT().IsProcessed(mock.Anything, "delivery-1").Return(false, nil)
+	c.webhookRepo.EXPECT().IsProcessed(mock.Anything, webhookTestAppCfg+":delivery-1").Return(false, nil)
 	// Dispatch must be scoped to the App the delivery arrived for.
 	c.githubSvc.EXPECT().
 		HandleWebhookEvent(mock.Anything, webhookTestAppCfg, "installation", int64(4242), "created").
 		Return(nil)
 	c.webhookRepo.EXPECT().
-		MarkProcessed(mock.Anything, "delivery-1", "installation", mock.Anything).Return(nil)
+		MarkProcessed(mock.Anything, webhookTestAppCfg+":delivery-1", "installation", mock.Anything).Return(nil)
 
 	req := webhookRequest(webhookTestRoutingSegment, webhookTestPayload,
 		signWebhook(webhookTestPayload, webhookTestSecret))
@@ -127,7 +128,7 @@ func TestWebhookByToken_EventWithoutInstallationIsAcknowledged(t *testing.T) {
 	c := newMockWebhookContainer(t)
 	c.appConfigSvc.EXPECT().ResolveWebhookToken(mock.Anything, webhookTestRoutingSegment).
 		Return(validTarget(), nil)
-	c.webhookRepo.EXPECT().IsProcessed(mock.Anything, "delivery-1").Return(false, nil)
+	c.webhookRepo.EXPECT().IsProcessed(mock.Anything, webhookTestAppCfg+":delivery-1").Return(false, nil)
 
 	req := webhookRequest(webhookTestRoutingSegment, body, signWebhook(body, webhookTestSecret))
 	req.Header.Set("X-GitHub-Event", "ping")
@@ -219,7 +220,7 @@ func TestWebhookByToken_DuplicateDeliveryIsDeduped(t *testing.T) {
 	c := newMockWebhookContainer(t)
 	c.appConfigSvc.EXPECT().ResolveWebhookToken(mock.Anything, webhookTestRoutingSegment).
 		Return(validTarget(), nil)
-	c.webhookRepo.EXPECT().IsProcessed(mock.Anything, "delivery-1").Return(true, nil)
+	c.webhookRepo.EXPECT().IsProcessed(mock.Anything, webhookTestAppCfg+":delivery-1").Return(true, nil)
 	// HandleWebhookEvent is never EXPECTed — a replayed delivery must not
 	// re-dispatch.
 
@@ -229,6 +230,40 @@ func TestWebhookByToken_DuplicateDeliveryIsDeduped(t *testing.T) {
 			signWebhook(webhookTestPayload, webhookTestSecret)))
 
 	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+// GitHub does not document whether two Apps get the same delivery id for one
+// event. If they do, the second App's delivery must still be processed (#1945).
+func TestWebhookByToken_SameDeliveryIDForTwoAppsIsProcessedForBoth(t *testing.T) {
+	c := newMockWebhookContainer(t)
+	seen := map[string]bool{}
+	c.webhookRepo.EXPECT().IsProcessed(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, id string) (bool, error) { return seen[id], nil })
+	c.webhookRepo.EXPECT().MarkProcessed(mock.Anything, mock.Anything, "installation", mock.Anything).
+		RunAndReturn(func(_ context.Context, id, _ string, _ *string) error {
+			seen[id] = true
+			return nil
+		})
+	srv := newWebhookTestServer(t, c)
+
+	for _, app := range []string{"cfg-team-a", "cfg-team-b"} {
+		c.appConfigSvc.EXPECT().ResolveWebhookToken(mock.Anything, "token-"+app).
+			Return(&services.WebhookDeliveryTarget{
+				AppConfigID: app, Owner: models.TeamGitHubAppOwner(app), WebhookSecret: webhookTestSecret,
+			}, nil)
+		c.githubSvc.EXPECT().
+			HandleWebhookEvent(mock.Anything, app, "installation", int64(4242), "created").
+			Return(nil).Once()
+
+		// The second delivery to the same App is a repeat and is not dispatched.
+		for range 2 {
+			w := httptest.NewRecorder()
+			srv.ServeHTTP(w, webhookRequest("token-"+app, webhookTestPayload,
+				signWebhook(webhookTestPayload, webhookTestSecret)))
+			assert.Equal(t, http.StatusOK, w.Code)
+		}
+	}
+	c.githubSvc.AssertNumberOfCalls(t, "HandleWebhookEvent", 2)
 }
 
 func TestWebhookByToken_OversizedBodyRejected(t *testing.T) {
@@ -255,14 +290,14 @@ func TestWebhookByToken_DeliveryIsScopedToTheOwningApp(t *testing.T) {
 			Owner:         models.TeamGitHubAppOwner("team-b"),
 			WebhookSecret: "team-b-secret",
 		}, nil)
-	c.webhookRepo.EXPECT().IsProcessed(mock.Anything, "delivery-1").Return(false, nil)
+	c.webhookRepo.EXPECT().IsProcessed(mock.Anything, "cfg-team-b:delivery-1").Return(false, nil)
 	// Same installation id as team A would use — only the App config id differs,
 	// and that is what must reach the service.
 	c.githubSvc.EXPECT().
 		HandleWebhookEvent(mock.Anything, "cfg-team-b", "installation", int64(4242), "created").
 		Return(nil)
 	c.webhookRepo.EXPECT().
-		MarkProcessed(mock.Anything, "delivery-1", "installation", mock.Anything).Return(nil)
+		MarkProcessed(mock.Anything, "cfg-team-b:delivery-1", "installation", mock.Anything).Return(nil)
 
 	w := httptest.NewRecorder()
 	newWebhookTestServer(t, c).ServeHTTP(w,

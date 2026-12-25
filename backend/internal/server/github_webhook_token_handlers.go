@@ -115,9 +115,11 @@ func (s *Server) processVerifiedWebhook(
 	eventType := r.Header.Get("X-GitHub-Event")
 	deliveryID := r.Header.Get("X-GitHub-Delivery")
 
-	// GitHub delivery ids are globally unique, so the shared webhook_events
-	// table still dedups correctly across per-team Apps.
-	processed, err := s.container.WebhookEventRepository().IsProcessed(r.Context(), deliveryID)
+	// Dedup per App: GitHub does not document whether two Apps that receive the
+	// same event get different delivery ids, and one App must never cause
+	// another App's delivery to be skipped (#1945).
+	eventID := appConfigID + ":" + deliveryID
+	processed, err := s.container.WebhookEventRepository().IsProcessed(r.Context(), eventID)
 	if err != nil {
 		s.logger.With("error", err).Error("Failed to check webhook event")
 		writeErrorResponse(w, r, "internal_error", "Failed to process webhook", http.StatusInternalServerError)
@@ -156,7 +158,7 @@ func (s *Server) processVerifiedWebhook(
 	}
 
 	if err := s.container.WebhookEventRepository().MarkProcessed(
-		r.Context(), deliveryID, eventType, nil,
+		r.Context(), eventID, eventType, nil,
 	); err != nil {
 		s.logger.With("error", err).Error("Failed to mark webhook as processed")
 	}
