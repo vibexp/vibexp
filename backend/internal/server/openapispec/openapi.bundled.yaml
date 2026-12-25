@@ -10323,6 +10323,1066 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       tags:
         - Organizations
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/search:
+    get:
+      summary: Get a team's search configuration
+      description: |
+        Returns the search ranking settings in effect for the team, and where they
+        come from.
+
+        Requires `org.team.manage`. A personal workspace and a team of another
+        organization answer 404, like one that does not exist.
+      operationId: getOrganizationTeamSearchConfig
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: team_id
+          in: path
+          required: true
+          description: Team identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The search settings in effect
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTeamSearchConfig'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such shared team in it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/ai-summary:
+    get:
+      summary: Get a team's AI summary configuration
+      description: |
+        Returns the AI summary settings in effect for the team, with the name of the
+        model provider they use.
+
+        Requires `org.team.manage`. A personal workspace and a team of another
+        organization answer 404, like one that does not exist.
+      operationId: getOrganizationTeamAISummaryConfig
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: team_id
+          in: path
+          required: true
+          description: Team identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The AI summary settings in effect
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTeamAISummaryConfig'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such shared team in it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/freshness:
+    get:
+      summary: Get a team's freshness configuration
+      description: |
+        Returns the freshness settings and rules in effect for the team.
+
+        Requires `org.team.manage`. A personal workspace and a team of another
+        organization answer 404, like one that does not exist.
+      operationId: getOrganizationTeamFreshnessConfig
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: team_id
+          in: path
+          required: true
+          description: Team identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The freshness settings and rules in effect
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTeamFreshnessConfig'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such shared team in it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/artifact-types:
+    get:
+      summary: Get a team's artifact types
+      description: |
+        Returns the artifact types the team sees: the system's, its organization's
+        and its own.
+
+        Requires `org.team.manage`. A personal workspace and a team of another
+        organization answer 404, like one that does not exist.
+      operationId: getOrganizationTeamArtifactTypes
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: team_id
+          in: path
+          required: true
+          description: Team identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The artifact types
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTeamArtifactTypes'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such shared team in it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/model-providers:
+    get:
+      summary: Get a team's model providers
+      description: |
+        Returns the team's own model providers. API keys and the values of the
+        provider configuration are never returned, and base URLs come without
+        credentials and query.
+
+        Requires `org.team.manage`. A personal workspace and a team of another
+        organization answer 404, like one that does not exist.
+      operationId: getOrganizationTeamModelProviders
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: team_id
+          in: path
+          required: true
+          description: Team identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The model providers, without credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTeamModelProvidersConfig'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such shared team in it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/embedding-providers:
+    get:
+      summary: Get a team's embedding providers
+      description: |
+        Returns the team's own embedding providers and how much of its content is
+        embedded. API keys and the values of the provider configuration are never
+        returned, and base URLs come without credentials and query.
+
+        Requires `org.team.manage`. A personal workspace and a team of another
+        organization answer 404, like one that does not exist.
+      operationId: getOrganizationTeamEmbeddingProviders
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: team_id
+          in: path
+          required: true
+          description: Team identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The embedding providers, without credentials, and the coverage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTeamEmbeddingProvidersConfig'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such shared team in it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/email-provider:
+    get:
+      summary: Get a team's email provider
+      description: |
+        Returns the email provider in effect for the team. Its credential, the SMTP
+        username and the text of the last error are never returned.
+
+        Requires `org.team.manage`. A personal workspace and a team of another
+        organization answer 404, like one that does not exist.
+      operationId: getOrganizationTeamEmailProvider
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: team_id
+          in: path
+          required: true
+          description: Team identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The email provider, without credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTeamEmailProviderConfig'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such shared team in it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/github:
+    get:
+      summary: Get a team's GitHub integration
+      description: |
+        Returns the team's GitHub App and its recorded installation, without a call to
+        GitHub. The app's secrets and its webhook URL are never returned.
+
+        Requires `org.team.manage`. A personal workspace and a team of another
+        organization answer 404, like one that does not exist.
+      operationId: getOrganizationTeamGitHubConfig
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: team_id
+          in: path
+          required: true
+          description: Team identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The GitHub integration, without credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTeamGitHubConfig'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such shared team in it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/teams/{team_id}/config/settings-audit:
+    get:
+      summary: List a team's settings audit log
+      description: |
+        Returns a page of the team's settings audit log, newest first. When an entry
+        was copied from a team that is not a shared team of this organization, or no
+        longer exists, `source_team_id`, `source_team_name` and `source_resource_id`
+        are null and `detail` has neither `source_name` nor `created_name`.
+
+        Requires `org.team.manage`. A personal workspace and a team of another
+        organization answer 404, like one that does not exist.
+      operationId: listOrganizationTeamSettingsAudit
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: team_id
+          in: path
+          required: true
+          description: Team identifier
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          description: Page number, from 1
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Items per page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: A page of settings audit entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTeamSettingsAuditListResponse'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such shared team in it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/projects:
+    get:
+      summary: List an organization's projects
+      description: |
+        Returns a page of the projects of the organization's shared teams with their
+        team, creator and resource counts. Projects of personal workspaces are left
+        out; `team_id` with a personal workspace or a team of another organization
+        gives an empty page.
+
+        Requires `org.team.manage`.
+      operationId: listOrganizationProjects
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          description: Page number, from 1
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          description: Items per page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: search
+          in: query
+          required: false
+          description: Part of the project name or slug, in any case
+          schema:
+            type: string
+            maxLength: 255
+        - name: team_id
+          in: query
+          required: false
+          description: Only projects of this team
+          schema:
+            type: string
+            format: uuid
+        - name: sort_by
+          in: query
+          required: false
+          description: Column to sort by; projects without resources come last for last_resource_created_at
+          schema:
+            type: string
+            enum:
+              - created_at
+              - name
+              - prompt_count
+              - memory_count
+              - artifact_count
+              - blueprint_count
+              - feed_item_count
+              - total_resource_count
+              - last_resource_created_at
+            default: created_at
+        - name: sort_order
+          in: query
+          required: false
+          description: Sort direction
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+            default: desc
+      responses:
+        '200':
+          description: A page of projects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminProjectListResponse'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, or the caller is not a member
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/projects/{project_id}:
+    get:
+      summary: Get a project of an organization
+      description: |
+        Returns the project with its team, creator and resource counts. Its
+        description, repository URL and homepage are the team's and not returned.
+
+        Requires `org.team.manage`. A project of a personal workspace or of another
+        organization answers 404, like one that does not exist.
+      operationId: getOrganizationProject
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: project_id
+          in: path
+          required: true
+          description: Project identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationProject'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such project in one of its shared teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/projects/{project_id}/config:
+    get:
+      summary: Get a project's configuration
+      description: |
+        Returns the freshness rules that apply to the project: its own and the
+        team-wide ones.
+
+        Requires `org.team.manage`. A project of a personal workspace or of another
+        organization answers 404, like one that does not exist.
+      operationId: getOrganizationProjectConfig
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: project_id
+          in: path
+          required: true
+          description: Project identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The freshness rules that apply
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminProjectConfig'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such project in one of its shared teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/projects/{project_id}/resource-creation-metrics:
+    get:
+      summary: Get a project's resource creation over time
+      description: |
+        Returns how many resources of each type were created in the project per bucket,
+        by default over the last 30 days.
+
+        Requires `org.team.manage`. A project of a personal workspace or of another
+        organization answers 404, like one that does not exist.
+      operationId: getOrganizationProjectResourceCreationMetrics
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: project_id
+          in: path
+          required: true
+          description: Project identifier
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: false
+          description: Start of the range, included
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: End of the range, not included
+          schema:
+            type: string
+            format: date-time
+        - name: granularity
+          in: query
+          required: false
+          description: Bucket size; by default it follows from the length of the range
+          schema:
+            type: string
+            enum:
+              - day
+              - week
+              - month
+      responses:
+        '200':
+          description: Resources created per bucket and type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminProjectResourceCreationMetrics'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such project in one of its shared teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/projects/{project_id}/resource-access-metrics:
+    get:
+      summary: Get a project's resource accesses over time
+      description: |
+        Returns the accesses to the project's resources per bucket and source, by
+        default over the last 30 days.
+
+        Requires `org.team.manage`. A project of a personal workspace or of another
+        organization answers 404, like one that does not exist.
+      operationId: getOrganizationProjectResourceAccessMetrics
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: project_id
+          in: path
+          required: true
+          description: Project identifier
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: false
+          description: Start of the range, included
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: End of the range, not included
+          schema:
+            type: string
+            format: date-time
+        - name: granularity
+          in: query
+          required: false
+          description: Bucket size; by default it follows from the length of the range
+          schema:
+            type: string
+            enum:
+              - day
+              - week
+              - month
+      responses:
+        '200':
+          description: Accesses per bucket and source
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminProjectAccessMetrics'
+        '400':
+          description: Invalid id or query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not manage teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the caller is not a member, or no such project in one of its shared teams
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
   /api/v1/organizations/{organization_id}/transfer-ownership:
     post:
       summary: Transfer ownership of an organization
@@ -16315,7 +17375,13 @@ paths:
   /api/v1/admin/teams:
     get:
       summary: List instance teams
+      deprecated: true
       description: |
+        **Deprecated**: use `listOrganizationTeams`
+        (`GET /api/v1/organizations/{organization_id}/teams`), which
+        has no resource counts and no `configuration` flags.
+        This operation will be removed in a later release.
+
         Returns a paginated, instance-wide listing of teams with each team's owner,
         member/owner/admin/project counts, per-type resource counts and which
         settings the team has configured itself (instance-level fallback never
@@ -16708,7 +17774,13 @@ paths:
   /api/v1/admin/teams/{id}:
     get:
       summary: Get an instance team
+      deprecated: true
       description: |
+        **Deprecated**: use `listOrganizationTeams`
+        (`GET /api/v1/organizations/{organization_id}/teams`) for the team and
+        `GET /api/v1/teams/{id}/members` for its members. The resource counts have no
+        replacement. This operation will be removed in a later release.
+
         Returns one team with its owner and member list (each member's user
         id/email/name, role, and join time). Instance-admin only; non-admin and
         unauthenticated requests receive 404, as does an unknown team id.
@@ -16748,7 +17820,12 @@ paths:
   /api/v1/admin/teams/{id}/config/search:
     get:
       summary: Get a team's search ranking settings
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationTeamSearchConfig`
+        (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/search`).
+        This operation will be removed in a later release.
+
         Returns the team's effective search ranking settings, where they came from
         (`team`, `organization` or `instance`), the instance defaults and the
         instance-owned candidate cap. Read-only. Instance-admin only; non-admin
@@ -16795,7 +17872,12 @@ paths:
   /api/v1/admin/teams/{id}/config/ai-summary:
     get:
       summary: Get a team's AI summary settings
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationTeamAISummaryConfig`
+        (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/ai-summary`).
+        This operation will be removed in a later release.
+
         Returns the team's effective AI summary settings, their source, the instance
         defaults and caps, whether a model provider exists, and the selected
         provider's name. No provider credential is ever included.
@@ -16843,7 +17925,12 @@ paths:
   /api/v1/admin/teams/{id}/config/freshness:
     get:
       summary: Get a team's freshness settings and rules
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationTeamFreshnessConfig`
+        (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/freshness`).
+        This operation will be removed in a later release.
+
         Returns the team's freshness settings (with source and defaults) and every
         freshness rule, including each rule's optional project scope.
         Read-only. Instance-admin only; non-admin and unauthenticated requests
@@ -16890,7 +17977,12 @@ paths:
   /api/v1/admin/teams/{id}/config/artifact-types:
     get:
       summary: Get a team's artifact types
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationTeamArtifactTypes`
+        (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/artifact-types`).
+        This operation will be removed in a later release.
+
         Returns the artifact types the team sees: the global system types and the
         team's own custom types.
         Read-only. Instance-admin only; non-admin and unauthenticated requests
@@ -16937,7 +18029,12 @@ paths:
   /api/v1/admin/teams/{id}/config/settings-audit:
     get:
       summary: List a team's settings audit log
+      deprecated: true
       description: |
+        **Deprecated**: use `listOrganizationTeamSettingsAudit`
+        (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/settings-audit`).
+        This operation will be removed in a later release.
+
         Returns one page of the team's settings audit log (cross-team copies and
         custom status changes), newest first, with
         actor and source-team names resolved. Each entry's `detail` is filtered to
@@ -17004,7 +18101,12 @@ paths:
   /api/v1/admin/teams/{id}/config/model-providers:
     get:
       summary: Get a team's model providers
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationTeamModelProviders`
+        (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/model-providers`).
+        This operation will be removed in a later release.
+
         Returns the team's model (LLM) providers. No API key or configuration value
         is ever included: a stored key surfaces only as `has_api_key`, the
         provider `configuration` only as its sorted top-level key names, and
@@ -17053,7 +18155,12 @@ paths:
   /api/v1/admin/teams/{id}/config/embedding-providers:
     get:
       summary: Get a team's embedding providers and coverage
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationTeamEmbeddingProviders`
+        (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/embedding-providers`).
+        This operation will be removed in a later release.
+
         Returns the team's embedding providers, redacted exactly like the model
         providers, plus per-entity-type embedding coverage counts under the active
         provider's model.
@@ -17101,7 +18208,12 @@ paths:
   /api/v1/admin/teams/{id}/config/email-provider:
     get:
       summary: Get a team's email provider
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationTeamEmailProvider`
+        (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/email-provider`).
+        This operation will be removed in a later release.
+
         Returns the team's email provider and which one sends its mail: its own
         (`source: team`), its organization's (`source: organization`) or the
         instance's (`source: instance`). A provider of its own is described even
@@ -17154,7 +18266,12 @@ paths:
   /api/v1/admin/teams/{id}/config/github:
     get:
       summary: Get a team's GitHub integration
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationTeamGitHubConfig`
+        (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/github`).
+        This operation will be removed in a later release.
+
         Returns the team's GitHub App registration (secrets as `has_*` booleans, no
         webhook URL or routing token; `null` when none is registered) and its
         installation status as last recorded. Makes no call to GitHub.
@@ -17656,7 +18773,12 @@ paths:
   /api/v1/admin/projects:
     get:
       summary: List instance projects
+      deprecated: true
       description: |
+        **Deprecated**: use `listOrganizationProjects`
+        (`GET /api/v1/organizations/{organization_id}/projects`).
+        This operation will be removed in a later release.
+
         Returns a paginated, instance-wide listing of projects with each project's
         owning team and its creator. Supports case-insensitive search, typed
         filters, and allowlisted sorting; filters combine with AND and the
@@ -17906,7 +19028,12 @@ paths:
   /api/v1/admin/projects/{id}:
     get:
       summary: Get an instance project
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationProject`
+        (`GET /api/v1/organizations/{organization_id}/projects/{project_id}`).
+        This operation will be removed in a later release.
+
         Returns one project with its owning team, its creator, and how many of each
         PROJECT-SCOPED resource type it contains (prompts, artifacts, memories,
         blueprints, feed items) plus their total. Agents and feeds are not included
@@ -18396,7 +19523,12 @@ paths:
   /api/v1/admin/projects/{id}/resource-creation-metrics:
     get:
       summary: Get a project's resource creation series
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationProjectResourceCreationMetrics`
+        (`GET /api/v1/organizations/{organization_id}/projects/{project_id}/resource-creation-metrics`).
+        This operation will be removed in a later release.
+
         Returns how many resources of each PROJECT-SCOPED type (prompts, memories,
         artifacts, blueprints, feed items) were created in the project per bucket
         over a time range. Only resources that currently belong to the project are
@@ -18477,7 +19609,12 @@ paths:
   /api/v1/admin/projects/{id}/resource-access-metrics:
     get:
       summary: Get a project's resource access series by source
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationProjectResourceAccessMetrics`
+        (`GET /api/v1/organizations/{organization_id}/projects/{project_id}/resource-access-metrics`).
+        This operation will be removed in a later release.
+
         Returns how many times the project's resources (prompts, artifacts,
         blueprints, memories) and the project itself were accessed (opened) per
         bucket and per access source (web, cli, mcp, api). Omitting the parameters
@@ -18563,7 +19700,12 @@ paths:
   /api/v1/admin/projects/{id}/top-accessed-resources:
     get:
       summary: Get a project's most-accessed resources
+      deprecated: true
       description: |
+        **Deprecated**, with no replacement: it lists single resources of a team,
+        which organization administrators should not see. This operation will be
+        removed in a later release.
+
         Returns the project's resources (prompts, artifacts, blueprints, memories)
         accessed most often in a time range, ranked by access count (ties broken
         by resource id). Rows are OPAQUE: resource type, team, project and the
@@ -18646,7 +19788,12 @@ paths:
   /api/v1/admin/projects/{id}/config:
     get:
       summary: Get a project's configuration
+      deprecated: true
       description: |
+        **Deprecated**: use `getOrganizationProjectConfig`
+        (`GET /api/v1/organizations/{organization_id}/projects/{project_id}/config`).
+        This operation will be removed in a later release.
+
         Returns the configuration that applies to the project. Projects have no
         settings of their own, so today this is the freshness rules that govern
         it, split in two: the rules scoped to this project, and the team-wide
@@ -34776,6 +35923,41 @@ components:
           description: The teams the member created resources in, by name.
           items:
             $ref: '#/components/schemas/OrganizationMemberTeamResourceCounts'
+    OrganizationProject:
+      type: object
+      description: A project of one of the organization's shared teams, as its administrators see it.
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - slug
+        - team
+        - owner
+        - resource_counts
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        team:
+          $ref: '#/components/schemas/AdminProjectTeam'
+        owner:
+          allOf:
+            - $ref: '#/components/schemas/AdminTeamOwner'
+          description: The project's creator, not necessarily the team's owner.
+        resource_counts:
+          $ref: '#/components/schemas/AdminProjectResourceCounts'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
     OrganizationMemberTeamResourceCounts:
       type: object
       description: How many resources the member created in one team.
@@ -39418,7 +40600,7 @@ components:
           example: acme-engineering
     AdminProjectListItem:
       type: object
-      description: One project in the instance-wide admin project listing.
+      description: One project in an admin project listing.
       required:
         - id
         - name
@@ -39466,7 +40648,7 @@ components:
             none.
     AdminProjectListResponse:
       type: object
-      description: A page of the instance-wide project listing.
+      description: A page of an admin project listing, of the instance or of one organization.
       required:
         - projects
         - total_count
@@ -40000,7 +41182,7 @@ components:
           format: double
     AdminTeamSearchConfig:
       type: object
-      description: A team's effective search ranking settings (GET /api/v1/admin/teams/{id}/config/search).
+      description: A team's effective search ranking settings.
       additionalProperties: false
       required:
         - source
@@ -40047,7 +41229,7 @@ components:
           type: integer
     AdminTeamAISummaryConfig:
       type: object
-      description: A team's effective AI summary settings (GET /api/v1/admin/teams/{id}/config/ai-summary).
+      description: A team's effective AI summary settings.
       additionalProperties: false
       required:
         - source
@@ -40141,7 +41323,7 @@ components:
           format: date-time
     AdminTeamFreshnessConfig:
       type: object
-      description: A team's freshness settings and rules (GET /api/v1/admin/teams/{id}/config/freshness).
+      description: A team's freshness settings and rules.
       additionalProperties: false
       required:
         - source
@@ -40197,7 +41379,7 @@ components:
           format: date-time
     AdminTeamArtifactTypes:
       type: object
-      description: The artifact types a team sees (GET /api/v1/admin/teams/{id}/config/artifact-types).
+      description: The artifact types a team sees.
       additionalProperties: false
       required:
         - types
@@ -40346,7 +41528,7 @@ components:
           format: date-time
     AdminTeamModelProvidersConfig:
       type: object
-      description: A team's model providers (GET /api/v1/admin/teams/{id}/config/model-providers).
+      description: A team's model providers.
       additionalProperties: false
       required:
         - providers
@@ -40480,8 +41662,7 @@ components:
     AdminTeamEmbeddingProvidersConfig:
       type: object
       description: |
-        A team's embedding providers and embedding coverage
-        (GET /api/v1/admin/teams/{id}/config/embedding-providers).
+        A team's embedding providers and embedding coverage.
       additionalProperties: false
       required:
         - providers
@@ -40548,7 +41729,7 @@ components:
     AdminTeamEmailProviderConfig:
       type: object
       description: |
-        A team's effective email provider (GET /api/v1/admin/teams/{id}/config/email-provider).
+        A team's effective email provider.
         The provider's secret, its last error text and the SMTP username are never
         returned.
       additionalProperties: false
@@ -40690,7 +41871,7 @@ components:
           description: '`null` when not installed.'
     AdminTeamGitHubConfig:
       type: object
-      description: A team's GitHub integration (GET /api/v1/admin/teams/{id}/config/github).
+      description: A team's GitHub integration.
       additionalProperties: false
       required:
         - app_config
@@ -40745,8 +41926,7 @@ components:
     AdminProjectResourceCreationMetrics:
       type: object
       description: |
-        Resources created in the project per bucket, stacked by type
-        (GET /api/v1/admin/projects/{id}/resource-creation-metrics). Every bucket in
+        Resources created in the project per bucket, stacked by type. Every bucket in
         the range is present with an explicit 0 for every type.
       required:
         - from
@@ -40780,7 +41960,7 @@ components:
       type: object
       description: |
         Accesses to the project's resources and to the project itself per bucket and
-        source (GET /api/v1/admin/projects/{id}/resource-access-metrics). An event
+        source. An event
         is attributed to the project its resource belongs to now, so accesses to a
         deleted resource drop out and a migrated resource brings its history with
         it. Every bucket in the range is present with an explicit 0 for each source
@@ -40823,8 +42003,7 @@ components:
     AdminProjectConfig:
       type: object
       description: |
-        The configuration that applies to a project
-        (GET /api/v1/admin/projects/{id}/config): the freshness rules scoped to it
+        The configuration that applies to a project: the freshness rules scoped to it
         and the team-wide rules that also apply, among them the rules the team
         inherits from its organization. Both lists are oldest first and
         include disabled rules.

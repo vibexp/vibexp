@@ -29,6 +29,9 @@ import (
 // in the service layer — TeamSettingsAuditService.ListAudit role-checks — so
 // the audit op reads the repository directly and shares the extracted name
 // resolver instead of bypassing or weakening that check.
+//
+// The organization's views (handlers_organization_team_views.go) call the
+// team* reads below after their own check, so both redact the same way.
 
 // adminArtifactResourceType is the only resource type TypeService supports.
 const adminArtifactResourceType = "artifacts"
@@ -54,7 +57,7 @@ func (a *adminStrictServer) adminConfigInternalError(handler, teamID string, err
 		"handler", handler,
 		"team_id", teamID,
 		"error", err,
-	).Error("Failed to read admin team configuration")
+	).Error("Failed to read team configuration")
 	return apierrors.NewInternalError(adminMsgInternalError)
 }
 
@@ -67,18 +70,29 @@ func (a *adminStrictServer) GetAdminTeamSearchConfig(
 	if err := a.requireAdminTeam(ctx, handler, teamID); err != nil {
 		return nil, err
 	}
+	config, err := a.teamSearchConfig(ctx, handler, teamID)
+	if err != nil {
+		return nil, err
+	}
+	return admingen.GetAdminTeamSearchConfig200JSONResponse(config), nil
+}
 
+// teamSearchConfig reads the response of GetAdminTeamSearchConfig. The
+// caller has checked that the team may be read.
+func (a *adminStrictServer) teamSearchConfig(
+	ctx context.Context, handler, teamID string,
+) (admingen.AdminTeamSearchConfig, error) {
 	view, err := a.s.container.TeamSearchSettingsService().Get(ctx, teamID)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamSearchConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 
-	return admingen.GetAdminTeamSearchConfig200JSONResponse(admingen.AdminTeamSearchConfig{
+	return admingen.AdminTeamSearchConfig{
 		Source:           admingen.AdminTeamConfigSource(view.Source),
 		Values:           toGenAdminSearchValues(view.Values),
 		InstanceDefaults: toGenAdminSearchValues(view.InstanceDefaults),
 		RankCandidateCap: view.RankCandidateCap,
-	}), nil
+	}, nil
 }
 
 func toGenAdminSearchValues(v models.TeamSearchSettingsValues) admingen.AdminSearchValues {
@@ -101,27 +115,38 @@ func (a *adminStrictServer) GetAdminTeamAISummaryConfig(
 	if err := a.requireAdminTeam(ctx, handler, teamID); err != nil {
 		return nil, err
 	}
+	config, err := a.teamAISummaryConfig(ctx, handler, teamID)
+	if err != nil {
+		return nil, err
+	}
+	return admingen.GetAdminTeamAISummaryConfig200JSONResponse(config), nil
+}
 
+// teamAISummaryConfig reads the response of GetAdminTeamAISummaryConfig. The
+// caller has checked that the team may be read.
+func (a *adminStrictServer) teamAISummaryConfig(
+	ctx context.Context, handler, teamID string,
+) (admingen.AdminTeamAISummaryConfig, error) {
 	view, err := a.s.container.TeamAISummarySettingsService().Get(ctx, teamID)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamAISummaryConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 
 	values, err := toGenAdminAISummaryValues(view.Values)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamAISummaryConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 	defaults, err := toGenAdminAISummaryValues(view.InstanceDefaults)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamAISummaryConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 
 	providerName, err := a.adminModelProviderName(ctx, teamID, view.Values.ModelProviderID)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamAISummaryConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 
-	return admingen.GetAdminTeamAISummaryConfig200JSONResponse(admingen.AdminTeamAISummaryConfig{
+	return admingen.AdminTeamAISummaryConfig{
 		Source:                 admingen.AdminTeamConfigSource(view.Source),
 		Values:                 values,
 		InstanceDefaults:       defaults,
@@ -129,7 +154,7 @@ func (a *adminStrictServer) GetAdminTeamAISummaryConfig(
 		MaxTopN:                view.MaxTopN,
 		MaxOutputTokensCeiling: view.MaxOutputTokensCeiling,
 		Available:              view.Available,
-	}), nil
+	}, nil
 }
 
 // adminModelProviderName resolves the selected provider's display name. Only
@@ -176,29 +201,40 @@ func (a *adminStrictServer) GetAdminTeamFreshnessConfig(
 	if err := a.requireAdminTeam(ctx, handler, teamID); err != nil {
 		return nil, err
 	}
+	config, err := a.teamFreshnessConfig(ctx, handler, teamID)
+	if err != nil {
+		return nil, err
+	}
+	return admingen.GetAdminTeamFreshnessConfig200JSONResponse(config), nil
+}
 
+// teamFreshnessConfig reads the response of GetAdminTeamFreshnessConfig. The
+// caller has checked that the team may be read.
+func (a *adminStrictServer) teamFreshnessConfig(
+	ctx context.Context, handler, teamID string,
+) (admingen.AdminTeamFreshnessConfig, error) {
 	freshness := a.s.container.FreshnessService()
 	view, err := freshness.GetSettings(ctx, teamID)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamFreshnessConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 	rules, err := freshness.ListRules(ctx, teamID)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamFreshnessConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 
 	genRules, err := toGenAdminFreshnessRules(rules.InEffect())
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamFreshnessConfig{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 
-	return admingen.GetAdminTeamFreshnessConfig200JSONResponse(admingen.AdminTeamFreshnessConfig{
+	return admingen.AdminTeamFreshnessConfig{
 		Source:      admingen.AdminTeamConfigSource(view.Source),
 		Values:      toGenAdminFreshnessValues(view.Values),
 		Defaults:    toGenAdminFreshnessValues(view.Defaults),
 		Rules:       genRules,
 		RulesSource: admingen.AdminTeamConfigSource(rules.Source),
-	}), nil
+	}, nil
 }
 
 func toGenAdminFreshnessValues(v models.FreshnessSettingsValues) admingen.AdminFreshnessValues {
@@ -254,10 +290,21 @@ func (a *adminStrictServer) GetAdminTeamArtifactTypes(
 	if err := a.requireAdminTeam(ctx, handler, teamID); err != nil {
 		return nil, err
 	}
+	config, err := a.teamArtifactTypes(ctx, handler, teamID)
+	if err != nil {
+		return nil, err
+	}
+	return admingen.GetAdminTeamArtifactTypes200JSONResponse(config), nil
+}
 
+// teamArtifactTypes reads the response of GetAdminTeamArtifactTypes. The
+// caller has checked that the team may be read.
+func (a *adminStrictServer) teamArtifactTypes(
+	ctx context.Context, handler, teamID string,
+) (admingen.AdminTeamArtifactTypes, error) {
 	types, err := a.s.container.TypeService().List(ctx, teamID, adminArtifactResourceType)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamArtifactTypes{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 
 	// make(...,0,...): `types` is a required array on a generated type.
@@ -266,7 +313,7 @@ func (a *adminStrictServer) GetAdminTeamArtifactTypes(
 		t := &types[i]
 		id, perr := parseAdminUUID("type", t.ID)
 		if perr != nil {
-			return nil, a.adminConfigInternalError(handler, teamID, perr)
+			return admingen.AdminTeamArtifactTypes{}, a.adminConfigInternalError(handler, teamID, perr)
 		}
 		genTypes = append(genTypes, admingen.AdminArtifactType{
 			Id:        id,
@@ -279,9 +326,9 @@ func (a *adminStrictServer) GetAdminTeamArtifactTypes(
 		})
 	}
 
-	return admingen.GetAdminTeamArtifactTypes200JSONResponse(admingen.AdminTeamArtifactTypes{
+	return admingen.AdminTeamArtifactTypes{
 		Types: genTypes,
-	}), nil
+	}, nil
 }
 
 // settingsAuditDetailAllowlist is the closed set of `detail` keys each surface
@@ -336,10 +383,22 @@ func (a *adminStrictServer) ListAdminTeamSettingsAudit(
 		return nil, guardErr
 	}
 
+	audit, err := a.teamSettingsAudit(ctx, handler, teamID, page, limit)
+	if err != nil {
+		return nil, err
+	}
+	return admingen.ListAdminTeamSettingsAudit200JSONResponse(audit), nil
+}
+
+// teamSettingsAudit reads the response of ListAdminTeamSettingsAudit. The caller
+// has checked that the team may be read.
+func (a *adminStrictServer) teamSettingsAudit(
+	ctx context.Context, handler, teamID string, page, limit int,
+) (admingen.AdminTeamSettingsAuditListResponse, error) {
 	rows, total, err := a.s.container.TeamSettingsAuditRepository().
 		ListByTeam(ctx, teamID, limit, (page-1)*limit)
 	if err != nil {
-		return nil, a.adminConfigInternalError(handler, teamID, err)
+		return admingen.AdminTeamSettingsAuditListResponse{}, a.adminConfigInternalError(handler, teamID, err)
 	}
 	views := services.ResolveSettingsAuditNames(ctx,
 		a.s.container.UserRepository(), a.s.container.TeamRepository(),
@@ -350,18 +409,18 @@ func (a *adminStrictServer) ListAdminTeamSettingsAudit(
 	for _, view := range views {
 		converted, cerr := toGenAdminTeamSettingsAuditEntry(view)
 		if cerr != nil {
-			return nil, a.adminConfigInternalError(handler, teamID, cerr)
+			return admingen.AdminTeamSettingsAuditListResponse{}, a.adminConfigInternalError(handler, teamID, cerr)
 		}
 		entries = append(entries, converted)
 	}
 
-	return admingen.ListAdminTeamSettingsAudit200JSONResponse(admingen.AdminTeamSettingsAuditListResponse{
+	return admingen.AdminTeamSettingsAuditListResponse{
 		Entries:    entries,
 		TotalCount: total,
 		Page:       page,
 		PerPage:    limit,
 		TotalPages: totalPagesFor(total, limit),
-	}), nil
+	}, nil
 }
 
 func toGenAdminTeamSettingsAuditEntry(

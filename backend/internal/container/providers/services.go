@@ -1533,6 +1533,14 @@ func ProvideOrganizationMemberAccountService(
 	return services.NewOrganizationMemberAccountService(deps)
 }
 
+// ProvideOrganizationTeamViewService creates the service behind what
+// organization administrators see of the organization's teams and projects (#1773)
+func ProvideOrganizationTeamViewService(
+	deps services.OrganizationTeamViewDeps,
+) services.OrganizationTeamViewServiceInterface {
+	return services.NewOrganizationTeamViewService(deps)
+}
+
 // ProvideTeamOverridePolicyService creates the service behind an organization's
 // team override policy (#1753).
 func ProvideTeamOverridePolicyService(

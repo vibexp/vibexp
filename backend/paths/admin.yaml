@@ -646,7 +646,13 @@ api-v1-admin-users-id:
 api-v1-admin-teams:
   get:
     summary: List instance teams
+    deprecated: true
     description: |
+      **Deprecated**: use `listOrganizationTeams`
+      (`GET /api/v1/organizations/{organization_id}/teams`), which
+      has no resource counts and no `configuration` flags.
+      This operation will be removed in a later release.
+
       Returns a paginated, instance-wide listing of teams with each team's owner,
       member/owner/admin/project counts, per-type resource counts and which
       settings the team has configured itself (instance-level fallback never
@@ -1040,7 +1046,13 @@ api-v1-admin-teams:
 api-v1-admin-teams-id:
   get:
     summary: Get an instance team
+    deprecated: true
     description: |
+      **Deprecated**: use `listOrganizationTeams`
+      (`GET /api/v1/organizations/{organization_id}/teams`) for the team and
+      `GET /api/v1/teams/{id}/members` for its members. The resource counts have no
+      replacement. This operation will be removed in a later release.
+
       Returns one team with its owner and member list (each member's user
       id/email/name, role, and join time). Instance-admin only; non-admin and
       unauthenticated requests receive 404, as does an unknown team id.
@@ -1544,7 +1556,12 @@ api-v1-admin-users-id-reactivate:
 api-v1-admin-projects:
   get:
     summary: List instance projects
+    deprecated: true
     description: |
+      **Deprecated**: use `listOrganizationProjects`
+      (`GET /api/v1/organizations/{organization_id}/projects`).
+      This operation will be removed in a later release.
+
       Returns a paginated, instance-wide listing of projects with each project's
       owning team and its creator. Supports case-insensitive search, typed
       filters, and allowlisted sorting; filters combine with AND and the
@@ -1795,7 +1812,12 @@ api-v1-admin-projects:
 api-v1-admin-projects-id:
   get:
     summary: Get an instance project
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationProject`
+      (`GET /api/v1/organizations/{organization_id}/projects/{project_id}`).
+      This operation will be removed in a later release.
+
       Returns one project with its owning team, its creator, and how many of each
       PROJECT-SCOPED resource type it contains (prompts, artifacts, memories,
       blueprints, feed items) plus their total. Agents and feeds are not included
@@ -2294,7 +2316,12 @@ api-v1-admin-users-id-notification-preferences:
 api-v1-admin-teams-id-config-search:
   get:
     summary: Get a team's search ranking settings
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationTeamSearchConfig`
+      (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/search`).
+      This operation will be removed in a later release.
+
       Returns the team's effective search ranking settings, where they came from
       (`team`, `organization` or `instance`), the instance defaults and the
       instance-owned candidate cap. Read-only. Instance-admin only; non-admin
@@ -2342,7 +2369,12 @@ api-v1-admin-teams-id-config-search:
 api-v1-admin-teams-id-config-ai-summary:
   get:
     summary: Get a team's AI summary settings
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationTeamAISummaryConfig`
+      (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/ai-summary`).
+      This operation will be removed in a later release.
+
       Returns the team's effective AI summary settings, their source, the instance
       defaults and caps, whether a model provider exists, and the selected
       provider's name. No provider credential is ever included.
@@ -2391,7 +2423,12 @@ api-v1-admin-teams-id-config-ai-summary:
 api-v1-admin-teams-id-config-freshness:
   get:
     summary: Get a team's freshness settings and rules
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationTeamFreshnessConfig`
+      (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/freshness`).
+      This operation will be removed in a later release.
+
       Returns the team's freshness settings (with source and defaults) and every
       freshness rule, including each rule's optional project scope.
       Read-only. Instance-admin only; non-admin and unauthenticated requests
@@ -2439,7 +2476,12 @@ api-v1-admin-teams-id-config-freshness:
 api-v1-admin-teams-id-config-artifact-types:
   get:
     summary: Get a team's artifact types
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationTeamArtifactTypes`
+      (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/artifact-types`).
+      This operation will be removed in a later release.
+
       Returns the artifact types the team sees: the global system types and the
       team's own custom types.
       Read-only. Instance-admin only; non-admin and unauthenticated requests
@@ -2487,7 +2529,12 @@ api-v1-admin-teams-id-config-artifact-types:
 api-v1-admin-teams-id-config-settings-audit:
   get:
     summary: List a team's settings audit log
+    deprecated: true
     description: |
+      **Deprecated**: use `listOrganizationTeamSettingsAudit`
+      (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/settings-audit`).
+      This operation will be removed in a later release.
+
       Returns one page of the team's settings audit log (cross-team copies and
       custom status changes), newest first, with
       actor and source-team names resolved. Each entry's `detail` is filtered to
@@ -2557,7 +2604,12 @@ api-v1-admin-teams-id-config-settings-audit:
 api-v1-admin-teams-id-config-model-providers:
   get:
     summary: Get a team's model providers
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationTeamModelProviders`
+      (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/model-providers`).
+      This operation will be removed in a later release.
+
       Returns the team's model (LLM) providers. No API key or configuration value
       is ever included: a stored key surfaces only as `has_api_key`, the
       provider `configuration` only as its sorted top-level key names, and
@@ -2607,7 +2659,12 @@ api-v1-admin-teams-id-config-model-providers:
 api-v1-admin-teams-id-config-embedding-providers:
   get:
     summary: Get a team's embedding providers and coverage
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationTeamEmbeddingProviders`
+      (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/embedding-providers`).
+      This operation will be removed in a later release.
+
       Returns the team's embedding providers, redacted exactly like the model
       providers, plus per-entity-type embedding coverage counts under the active
       provider's model.
@@ -2656,7 +2713,12 @@ api-v1-admin-teams-id-config-embedding-providers:
 api-v1-admin-teams-id-config-email-provider:
   get:
     summary: Get a team's email provider
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationTeamEmailProvider`
+      (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/email-provider`).
+      This operation will be removed in a later release.
+
       Returns the team's email provider and which one sends its mail: its own
       (`source: team`), its organization's (`source: organization`) or the
       instance's (`source: instance`). A provider of its own is described even
@@ -2710,7 +2772,12 @@ api-v1-admin-teams-id-config-email-provider:
 api-v1-admin-teams-id-config-github:
   get:
     summary: Get a team's GitHub integration
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationTeamGitHubConfig`
+      (`GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/github`).
+      This operation will be removed in a later release.
+
       Returns the team's GitHub App registration (secrets as `has_*` booleans, no
       webhook URL or routing token; `null` when none is registered) and its
       installation status as last recorded. Makes no call to GitHub.
@@ -2759,7 +2826,12 @@ api-v1-admin-teams-id-config-github:
 api-v1-admin-projects-id-resource-creation-metrics:
   get:
     summary: Get a project's resource creation series
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationProjectResourceCreationMetrics`
+      (`GET /api/v1/organizations/{organization_id}/projects/{project_id}/resource-creation-metrics`).
+      This operation will be removed in a later release.
+
       Returns how many resources of each PROJECT-SCOPED type (prompts, memories,
       artifacts, blueprints, feed items) were created in the project per bucket
       over a time range. Only resources that currently belong to the project are
@@ -2841,7 +2913,12 @@ api-v1-admin-projects-id-resource-creation-metrics:
 api-v1-admin-projects-id-resource-access-metrics:
   get:
     summary: Get a project's resource access series by source
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationProjectResourceAccessMetrics`
+      (`GET /api/v1/organizations/{organization_id}/projects/{project_id}/resource-access-metrics`).
+      This operation will be removed in a later release.
+
       Returns how many times the project's resources (prompts, artifacts,
       blueprints, memories) and the project itself were accessed (opened) per
       bucket and per access source (web, cli, mcp, api). Omitting the parameters
@@ -2928,7 +3005,12 @@ api-v1-admin-projects-id-resource-access-metrics:
 api-v1-admin-projects-id-top-accessed-resources:
   get:
     summary: Get a project's most-accessed resources
+    deprecated: true
     description: |
+      **Deprecated**, with no replacement: it lists single resources of a team,
+      which organization administrators should not see. This operation will be
+      removed in a later release.
+
       Returns the project's resources (prompts, artifacts, blueprints, memories)
       accessed most often in a time range, ranked by access count (ties broken
       by resource id). Rows are OPAQUE: resource type, team, project and the
@@ -3012,7 +3094,12 @@ api-v1-admin-projects-id-top-accessed-resources:
 api-v1-admin-projects-id-config:
   get:
     summary: Get a project's configuration
+    deprecated: true
     description: |
+      **Deprecated**: use `getOrganizationProjectConfig`
+      (`GET /api/v1/organizations/{organization_id}/projects/{project_id}/config`).
+      This operation will be removed in a later release.
+
       Returns the configuration that applies to the project. Projects have no
       settings of their own, so today this is the freshness rules that govern
       it, split in two: the rules scoped to this project, and the team-wide

@@ -34,13 +34,15 @@ func adminConfigTeamRepo(t *testing.T, teamID string) *repomocks.MockTeamReposit
 	return teams
 }
 
-// serveAdminConfig runs one request through the strict admin router.
+// serveAdminConfig runs one request through the strict admin router, and checks
+// that the organization's view of the same team answers the same.
 func serveAdminConfig(t *testing.T, c *adminMockContainer, path string) (*http.Request, *httptest.ResponseRecorder) {
 	t.Helper()
 	srv := newAdminTestServer(&config.Config{}, c)
 	req := httptest.NewRequest("GET", path, nil)
 	rr := httptest.NewRecorder()
 	mountAdminStrictRouter(srv).ServeHTTP(rr, req)
+	assertOrganizationViewMatches(t, c, path, rr)
 	return req, rr
 }
 
