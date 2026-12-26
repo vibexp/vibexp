@@ -179,6 +179,9 @@ func (a *adminStrictServer) adminOrganizationError(handler string, err error) er
 	case errors.Is(err, repositories.ErrOrganizationNotFound):
 		return apierrors.NewResourceNotFoundError("organization", "Organization not found")
 	}
+	if refused := teamMoveError(err); refused != nil {
+		return refused
+	}
 	a.s.logger.With("service", serverLogServiceName, "handler", handler, "error", err).
 		Error("Admin organization request failed")
 	return apierrors.NewInternalError(adminMsgInternalError)

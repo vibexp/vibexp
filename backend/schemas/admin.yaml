@@ -2744,6 +2744,8 @@ AdminAuditOperation:
     - team.member.role_changed
     - team.member.removed
     - team.ownership.transferred
+    - team.moved_out
+    - team.moved_in
     - team.settings.updated
     - organization.member.role_changed
     - organization.member.removed
@@ -2772,6 +2774,7 @@ AdminAuditOperation:
     - admin.organization.deletion_scheduled
     - admin.organization.deletion_cancelled
     - admin.organization.owner_appointed
+    - admin.team.moved
     - instance.organization.purged
     - organization.suspended
     - organization.reactivated
@@ -2849,6 +2852,8 @@ AdminAuditOperation:
     - AdminAuditOperationTeamMemberRoleChanged
     - AdminAuditOperationTeamMemberRemoved
     - AdminAuditOperationTeamOwnershipTransferred
+    - AdminAuditOperationTeamMovedOut
+    - AdminAuditOperationTeamMovedIn
     - AdminAuditOperationTeamSettingsUpdated
     - AdminAuditOperationOrganizationMemberRoleChanged
     - AdminAuditOperationOrganizationMemberRemoved
@@ -2877,6 +2882,7 @@ AdminAuditOperation:
     - AdminAuditOperationAdminOrganizationDeletionScheduled
     - AdminAuditOperationAdminOrganizationDeletionCancelled
     - AdminAuditOperationAdminOrganizationOwnerAppointed
+    - AdminAuditOperationAdminTeamMoved
     - AdminAuditOperationInstanceOrganizationPurged
     - AdminAuditOperationOrganizationSuspended
     - AdminAuditOperationOrganizationReactivated

@@ -491,6 +491,11 @@ var (
 	// another team that is not personal has the slug in the same organization.
 	ErrTeamSlugTaken = errors.New("team slug is already taken in the organization")
 
+	// Refusals of AdminOrganizationRepository.MoveTeam (#1784).
+	ErrTeamMoveDestinationNotFound   = errors.New("the destination organization does not exist")
+	ErrTeamMoveOrganizationSuspended = errors.New("a team cannot be moved from or to a suspended organization")
+	ErrTeamMovePrivateWorkspace      = errors.New("a private workspace cannot be moved")
+
 	// ErrPersonalTeamExists is returned by TeamRepository.Create when the owner
 	// already has a private workspace in the organization.
 	ErrPersonalTeamExists = errors.New("the user already has a private workspace in the organization")
@@ -953,6 +958,16 @@ type AdminOrganizationRepository interface {
 	CreateOwnerInvitation(
 		ctx context.Context, organizationID string, owner *models.OrganizationInvitation,
 	) (replaced []*models.OrganizationInvitation, err error)
+	// MoveTeam moves a shared team with everything in it to another organization,
+	// in one transaction. chooseOwner gets the members, those who joined first
+	// first, and returns the owner; its error is returned as is and nothing is
+	// moved. A dry run does the same and rolls it back. Returns
+	// ErrOrganizationNotFound, ErrTeamNotFound, ErrTeamSlugTaken or an
+	// ErrTeamMove error.
+	MoveTeam(
+		ctx context.Context, req models.TeamMoveRequest,
+		chooseOwner func(members []models.TeamMoveMember) (ownerID string, err error),
+	) (*models.TeamMove, error)
 }
 
 // OrganizationPurgeRepository deletes the organizations whose scheduled deletion

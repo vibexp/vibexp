@@ -66,14 +66,16 @@ func (r *TeamMemberRepository) CreateAll(ctx context.Context, members []*models.
 
 // insertTeamMember takes the organization from the team, and only for a user who
 // is an active member of it: otherwise the SELECT yields no row and nothing is
-// inserted.
+// inserted. It locks the team first, which waits for a move of the team to
+// another organization (#1784) and then reads the new one.
 func insertTeamMember(ctx context.Context, db rowQuerier, member *models.TeamMember) error {
 	query := `
+		WITH t AS MATERIALIZED (SELECT id, organization_id FROM teams WHERE id = $1 FOR KEY SHARE)
 		INSERT INTO team_members (team_id, organization_id, user_id, role, created_at, updated_at)
 		SELECT t.id, t.organization_id, om.user_id, $3, $4, $5
-		FROM teams t
+		FROM t
 		JOIN organization_members om ON om.organization_id = t.organization_id
-		WHERE t.id = $1 AND om.user_id = $2 AND om.removed_at IS NULL
+		WHERE om.user_id = $2 AND om.removed_at IS NULL
 		-- Waits for a removal of the user that is under way (#1746).
 		FOR SHARE OF om
 		RETURNING id, organization_id, created_at, updated_at

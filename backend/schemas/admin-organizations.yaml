@@ -246,3 +246,162 @@ AdminOrganizationOwnerAppointed:
       description: |
         Present when the address was invited, absent when it belongs to a member,
         who is an owner now.
+
+AdminTeamMoveRequest:
+  type: object
+  additionalProperties: false
+  required: [destination_organization_id]
+  properties:
+    destination_organization_id:
+      type: string
+      format: uuid
+    dry_run:
+      type: boolean
+      default: false
+      description: Reports what the move would do and changes nothing.
+    owner_user_id:
+      type: string
+      format: uuid
+      description: |
+        The new owner, for a team whose owner is not in the destination. Has to be
+        a member of the team who stays.
+    slug:
+      type: string
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      maxLength: 50
+      description: Replaces the slug of the team, for one that is taken in the destination.
+      example: "platform-2"
+
+AdminTeamMovePerson:
+  type: object
+  additionalProperties: false
+  required: [user_id, email, name, role]
+  properties:
+    user_id:
+      type: string
+      format: uuid
+    email:
+      type: string
+      format: email
+      example: "member@example.com"
+    name:
+      type: string
+      example: "Ada Lovelace"
+    role:
+      type: string
+      enum: [owner, admin, member]
+      x-enum-varnames:
+        - AdminTeamMovePersonRoleOwner
+        - AdminTeamMovePersonRoleAdmin
+        - AdminTeamMovePersonRoleMember
+      description: The role in the team after the move, or the one that was lost.
+
+AdminTeamMoveDefinition:
+  type: object
+  additionalProperties: false
+  required: [resource_type, slug, name]
+  properties:
+    resource_type:
+      type: string
+      example: "artifact"
+    slug:
+      type: string
+      example: "in-review"
+    name:
+      type: string
+      example: "In review"
+
+AdminTeamMoveReport:
+  type: object
+  additionalProperties: false
+  description: What a move did or, for a dry run, would do.
+  required:
+    - dry_run
+    - team_id
+    - team_name
+    - team_slug
+    - organization_id
+    - owner_user_id
+    - owner_changed
+    - members
+    - members_losing_access
+    - copied_statuses
+    - copied_types
+    - inactive_settings
+    - ai_summary_provider_cleared
+    - invitations_changed
+    - members_needing_new_credentials
+    - search
+  properties:
+    dry_run:
+      type: boolean
+    team_id:
+      type: string
+      format: uuid
+    team_name:
+      type: string
+      example: "Platform"
+    team_slug:
+      type: string
+      example: "platform"
+    organization_id:
+      type: string
+      format: uuid
+      description: The destination.
+    owner_user_id:
+      type: string
+      format: uuid
+    owner_changed:
+      type: boolean
+    members:
+      type: array
+      description: Everyone who stays in the team.
+      items:
+        $ref: '#/AdminTeamMovePerson'
+    members_losing_access:
+      type: array
+      description: |
+        The members who are not in the destination. Their comments and what they
+        wrote stay in the team.
+      items:
+        $ref: '#/AdminTeamMovePerson'
+    copied_statuses:
+      type: array
+      description: Custom statuses of the old organization that the team uses and the destination lacks.
+      items:
+        $ref: '#/AdminTeamMoveDefinition'
+    copied_types:
+      type: array
+      description: Custom types of the old organization that the team uses and the destination lacks.
+      items:
+        $ref: '#/AdminTeamMoveDefinition'
+    inactive_settings:
+      type: array
+      description: |
+        Setting groups in which the team's own settings applied and the destination
+        does not let teams override its settings. They are kept.
+      items:
+        type: string
+        example: "search"
+    ai_summary_provider_cleared:
+      type: boolean
+      description: The team's AI summaries used a model provider of the old organization and need another one.
+    invitations_changed:
+      type: integer
+      description: Pending invitations to the old organization that no longer add anybody to the team.
+    members_needing_new_credentials:
+      type: integer
+      description: |
+        How many members who stay hold an API key or an MCP connection of the old
+        organization. Those do not reach the team any more.
+    search:
+      type: string
+      enum: [unchanged, re_embedding, keyword_only]
+      x-enum-varnames:
+        - AdminTeamMoveReportSearchUnchanged
+        - AdminTeamMoveReportSearchReEmbedding
+        - AdminTeamMoveReportSearchKeywordOnly
+      description: |
+        `re_embedding`: the destination uses another embedding model, search finds
+        keywords only until the team is embedded again. `keyword_only`: the
+        destination has no embedding provider.

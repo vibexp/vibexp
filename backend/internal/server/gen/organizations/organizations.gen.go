@@ -54,6 +54,7 @@ const (
 	AdminAuditOperationAdminOrganizationReactivated         AdminAuditOperation = "admin.organization.reactivated"
 	AdminAuditOperationAdminOrganizationSuspended           AdminAuditOperation = "admin.organization.suspended"
 	AdminAuditOperationAdminOrganizationUpdated             AdminAuditOperation = "admin.organization.updated"
+	AdminAuditOperationAdminTeamMoved                       AdminAuditOperation = "admin.team.moved"
 	AdminAuditOperationAdminUserCreated                     AdminAuditOperation = "admin.user.created"
 	AdminAuditOperationAdminUserDeleted                     AdminAuditOperation = "admin.user.deleted"
 	AdminAuditOperationAdminUserSuspended                   AdminAuditOperation = "admin.user.suspended"
@@ -146,6 +147,8 @@ const (
 	AdminAuditOperationTeamMemberAdded                      AdminAuditOperation = "team.member.added"
 	AdminAuditOperationTeamMemberRemoved                    AdminAuditOperation = "team.member.removed"
 	AdminAuditOperationTeamMemberRoleChanged                AdminAuditOperation = "team.member.role_changed"
+	AdminAuditOperationTeamMovedIn                          AdminAuditOperation = "team.moved_in"
+	AdminAuditOperationTeamMovedOut                         AdminAuditOperation = "team.moved_out"
 	AdminAuditOperationTeamOwnershipTransferred             AdminAuditOperation = "team.ownership.transferred"
 	AdminAuditOperationTeamSettingsUpdated                  AdminAuditOperation = "team.settings.updated"
 	AdminAuditOperationTeamUpdated                          AdminAuditOperation = "team.updated"
@@ -167,6 +170,8 @@ func (e AdminAuditOperation) Valid() bool {
 	case AdminAuditOperationAdminOrganizationSuspended:
 		return true
 	case AdminAuditOperationAdminOrganizationUpdated:
+		return true
+	case AdminAuditOperationAdminTeamMoved:
 		return true
 	case AdminAuditOperationAdminUserCreated:
 		return true
@@ -351,6 +356,10 @@ func (e AdminAuditOperation) Valid() bool {
 	case AdminAuditOperationTeamMemberRemoved:
 		return true
 	case AdminAuditOperationTeamMemberRoleChanged:
+		return true
+	case AdminAuditOperationTeamMovedIn:
+		return true
+	case AdminAuditOperationTeamMovedOut:
 		return true
 	case AdminAuditOperationTeamOwnershipTransferred:
 		return true
