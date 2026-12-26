@@ -381,7 +381,7 @@ func TestIntegrationAdminDeleteUser_RecordsAnUnlockPerLockHeld(t *testing.T) {
 	}
 }
 
-// A refused account delete -- the user still owns a shared team --
+// A refused account delete -- the user owns a shared team nobody can take --
 // writes no unlock event and releases nothing.
 func TestIntegrationAdminDeleteUser_RefusedDeleteRecordsNothing(t *testing.T) {
 	ctx := context.Background()
@@ -393,10 +393,9 @@ func TestIntegrationAdminDeleteUser_RefusedDeleteRecordsNothing(t *testing.T) {
 	row := target.insert(t, s)
 	require.NoError(t, target.setLock(ctx, s.teamID, row.id, s.userID, "freeze"))
 
-	blockers, found, err := admin.DeleteUserIfUnblocked(ctx, s.userID, nil)
-	require.NoError(t, err)
-	require.True(t, found)
-	require.NotEmpty(t, blockers, "fixture: the delete must be refused")
+	// The user owns the team, and nobody else administers the organization.
+	_, _, err := admin.DeleteUserIfUnblocked(ctx, s.userID, nil)
+	require.ErrorIs(t, err, repositories.ErrNoOrganizationTeamOwner, "fixture: the delete must be refused")
 
 	assert.True(t, lockIsHeld(t, target.table, row.id))
 	assert.Empty(t, lockEventsOf(t, row.id))

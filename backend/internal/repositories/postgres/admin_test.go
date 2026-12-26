@@ -321,7 +321,8 @@ func expectUserToDelete(mock sqlmock.Sqlmock) {
 	expectNoOwnedOrganization(mock)
 	mock.ExpectQuery(`SELECT status FROM users WHERE id = \$1 FOR UPDATE`).
 		WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow(models.UserStatusActive))
-	mock.ExpectQuery(`FROM teams t`).WillReturnRows(sqlmock.NewRows([]string{"id", "name", "count"}))
+	mock.ExpectQuery(`SELECT DISTINCT organization_id FROM teams`).
+		WillReturnRows(sqlmock.NewRows([]string{"organization_id"}))
 }
 
 // Every failure must roll back rather than leave a half-ended account. What a
@@ -347,12 +348,47 @@ func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
 			m.ExpectQuery(`SELECT status FROM users`).WillReturnError(boom)
 			m.ExpectRollback()
 		},
-		"blocker query fails": func(m sqlmock.Sqlmock) {
+		"locking the owned teams fails": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			for _, lock := range []string{
+				`SELECT 1 FROM organizations`, `SELECT 1 FROM teams`, `SELECT 1 FROM teams`, `LOCK TABLE instance_admins`,
+				`SELECT 1 FROM organizations`,
+			} {
+				m.ExpectExec(lock).WillReturnResult(sqlmock.NewResult(0, 0))
+			}
+			m.ExpectExec(`SELECT 1 FROM teams WHERE owner_id = \$1 AND NOT is_personal`).WillReturnError(boom)
+			m.ExpectRollback()
+		},
+		"listing the organizations of the owned teams fails": func(m sqlmock.Sqlmock) {
 			m.ExpectBegin()
 			expectNoOwnedOrganization(m)
 			m.ExpectQuery(`SELECT status FROM users`).
 				WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow(models.UserStatusActive))
-			m.ExpectQuery(`FROM teams t`).WillReturnError(boom)
+			m.ExpectQuery(`SELECT DISTINCT organization_id FROM teams`).WillReturnError(boom)
+			m.ExpectRollback()
+		},
+		"finding who takes the teams fails": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			expectNoOwnedOrganization(m)
+			m.ExpectQuery(`SELECT status FROM users`).
+				WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow(models.UserStatusActive))
+			m.ExpectQuery(`SELECT DISTINCT organization_id FROM teams`).
+				WillReturnRows(sqlmock.NewRows([]string{"organization_id"}).AddRow("org"))
+			m.ExpectQuery(`FROM organization_members om\s+JOIN users u`).WillReturnError(boom)
+			m.ExpectRollback()
+		},
+		"passing the teams on fails": func(m sqlmock.Sqlmock) {
+			m.ExpectBegin()
+			expectNoOwnedOrganization(m)
+			m.ExpectQuery(`SELECT status FROM users`).
+				WillReturnRows(sqlmock.NewRows([]string{"status"}).AddRow(models.UserStatusActive))
+			m.ExpectQuery(`SELECT DISTINCT organization_id FROM teams`).
+				WillReturnRows(sqlmock.NewRows([]string{"organization_id"}).AddRow("org"))
+			m.ExpectQuery(`FROM organization_members om\s+JOIN users u`).
+				WithArgs("org", "u1", models.UserStatusActive).
+				WillReturnRows(sqlmock.NewRows([]string{"user_id", "role"}).AddRow("u2", "admin").AddRow("u3", "owner"))
+			m.ExpectQuery(`UPDATE teams SET owner_id = \$3`).
+				WithArgs("org", "u1", "u3", models.TeamMemberRoleOwner).WillReturnError(boom)
 			m.ExpectRollback()
 		},
 		// A lock must not be released unrecorded.
@@ -419,9 +455,13 @@ func TestAdminRepository_UpdateUserName(t *testing.T) {
 }
 
 // expectAccountSurroundings expects the locks taken before the user row.
+// expectAccountSurroundings expects the locks taken before the user row: the
+// account's surroundings, then the shared teams it owns with their
+// organizations.
 func expectAccountSurroundings(mock sqlmock.Sqlmock) {
 	for _, lock := range []string{
 		`SELECT 1 FROM organizations`, `SELECT 1 FROM teams`, `SELECT 1 FROM teams`, `LOCK TABLE instance_admins`,
+		`SELECT 1 FROM organizations`, `SELECT 1 FROM teams WHERE owner_id = \$1 AND NOT is_personal`,
 	} {
 		mock.ExpectExec(lock).WillReturnResult(sqlmock.NewResult(0, 0))
 	}

@@ -334,41 +334,27 @@ func (r *AdminRepository) UpdateUserStatus(ctx context.Context, id, status strin
 	return affected > 0, nil
 }
 
-// adminUserDeleteBlockersQuery lists the shared teams a user owns, also those
-// without another member: a team never ends as a side effect of deleting an
-// account (#1912). It needs a new owner or has to be deleted on purpose first.
-// Private workspaces are left out, they go with the account.
-//
-// Ownership predicate only; no role predicate (decision D3).
-const adminUserDeleteBlockersQuery = `
-SELECT t.id, t.name, (SELECT COUNT(*) FROM team_members tm WHERE tm.team_id = t.id)
-FROM teams t
-WHERE t.owner_id = $1
-  AND t.is_personal = false
-ORDER BY t.name, t.id
-`
-
 // DeleteUserIfUnblocked implements repositories.AdminRepository.
 //
-// The checks and the retirement share one transaction, and its locks make them
-// hold: with the user row locked, no team can be given to the user until this
-// commits, and afterwards a transfer or a new team finds no membership. The
-// organizations and teams are locked before the user row, as other paths do. It
-// runs at READ COMMITTED on purpose, so that each check reads what was committed
-// while it waited for a lock.
+// The checks, the hand-over of the user's shared teams and the retirement share
+// one transaction, and its locks make them hold: with the user row locked, no
+// team can be given to the user until this commits, and afterwards a transfer or
+// a new team finds no membership. The organizations and teams are locked before
+// the user row, as other paths do. It runs at READ COMMITTED on purpose, so that
+// each check reads what was committed while it waited for a lock.
 func (r *AdminRepository) DeleteUserIfUnblocked(
 	ctx context.Context, id string, deleteObjects func(keys []string) error,
-) (blockers []models.AdminDeleteBlocker, found bool, err error) {
+) (handovers []models.AccountTeamHandover, found bool, err error) {
 	err = retryOnDeadlock(func() error {
-		blockers, found, err = r.deleteUserIfUnblocked(ctx, id, deleteObjects)
+		handovers, found, err = r.deleteUserIfUnblocked(ctx, id, deleteObjects)
 		return err
 	})
-	return blockers, found, err
+	return handovers, found, err
 }
 
 func (r *AdminRepository) deleteUserIfUnblocked(
 	ctx context.Context, id string, deleteObjects func(keys []string) error,
-) ([]models.AdminDeleteBlocker, bool, error) {
+) ([]models.AccountTeamHandover, bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to begin delete transaction: %w", err)
@@ -379,9 +365,15 @@ func (r *AdminRepository) deleteUserIfUnblocked(
 		}
 	}()
 
-	blockers, found, err := lockAndCheckUserToDelete(ctx, tx, id)
-	if err != nil || !found || len(blockers) > 0 {
-		return blockers, found, err
+	found, err := lockAndCheckUserToDelete(ctx, tx, id)
+	if err != nil || !found {
+		return nil, found, err
+	}
+	// Before the memberships go: the new owner is found among the members, and
+	// the user's own team memberships end with their organization memberships.
+	handovers, err := passTeamsOfEndedAccount(ctx, tx, id)
+	if err != nil {
+		return nil, false, err
 	}
 	err = retireAccount(ctx, tx, id, accountRetirement{
 		memberships: true, ownHistory: true, workspaces: true, deleteObjects: deleteObjects,
@@ -392,41 +384,35 @@ func (r *AdminRepository) deleteUserIfUnblocked(
 	if err := tx.Commit(); err != nil {
 		return nil, false, fmt.Errorf("failed to commit user delete: %w", err)
 	}
-	return nil, true, nil
+	return handovers, true, nil
 }
 
-// lockAndCheckUserToDelete takes the locks of a delete and reports what stands
-// in its way: blocking teams, an error, or found=false for an unknown id.
-func lockAndCheckUserToDelete(ctx context.Context, tx *sql.Tx, id string) ([]models.AdminDeleteBlocker, bool, error) {
+// lockAndCheckUserToDelete takes the locks of a delete and reports whether the
+// account may end: an error when it may not, found=false for an unknown id.
+func lockAndCheckUserToDelete(ctx context.Context, tx *sql.Tx, id string) (bool, error) {
 	if err := lockAccountSurroundings(ctx, tx, id); err != nil {
-		return nil, false, err
+		return false, err
 	}
-	// Reported only when no team blocks the delete: the teams come with a list.
-	ownerErr := guardOnlyOrganizationOwner(ctx, tx, id)
-	if ownerErr != nil && !errors.Is(ownerErr, repositories.ErrOnlyOrganizationOwner) {
-		return nil, false, ownerErr
+	if err := lockOwnedSharedTeams(ctx, tx, id); err != nil {
+		return false, err
+	}
+	// An unknown or an ended account has no membership, so this passes for it.
+	if err := guardOnlyOrganizationOwner(ctx, tx, id); err != nil {
+		return false, err
 	}
 
 	var status string
 	err := tx.QueryRowContext(ctx, `SELECT status FROM users WHERE id = $1 FOR UPDATE`, id).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, false, nil
+		return false, nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("failed to lock the user to delete: %w", err)
+		return false, fmt.Errorf("failed to lock the user to delete: %w", err)
 	}
 	if status == models.UserStatusDeleted {
-		return nil, true, repositories.ErrUserAlreadyDeleted
+		return true, repositories.ErrUserAlreadyDeleted
 	}
-
-	blockers, err := scanDeleteBlockers(ctx, tx, id)
-	if err != nil {
-		return nil, false, err
-	}
-	if len(blockers) == 0 && ownerErr != nil {
-		return nil, false, ownerErr
-	}
-	return blockers, true, nil
+	return true, nil
 }
 
 // The three statements that write the lock history of an account deletion
@@ -461,34 +447,6 @@ func recordUnlocksForDeletedUser(ctx context.Context, tx *sql.Tx, userID string)
 		}
 	}
 	return nil
-}
-
-// scanDeleteBlockers runs the blocker query on the supplied executor.
-func scanDeleteBlockers(
-	ctx context.Context, tx *sql.Tx, userID string,
-) ([]models.AdminDeleteBlocker, error) {
-	rows, err := tx.QueryContext(ctx, adminUserDeleteBlockersQuery, userID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to query delete blockers: %w", err)
-	}
-	defer func() {
-		if closeErr := rows.Close(); closeErr != nil {
-			slog.Error("Failed to close delete blocker rows", "error", closeErr)
-		}
-	}()
-
-	blockers := make([]models.AdminDeleteBlocker, 0)
-	for rows.Next() {
-		var b models.AdminDeleteBlocker
-		if scanErr := rows.Scan(&b.TeamID, &b.TeamName, &b.MemberCount); scanErr != nil {
-			return nil, fmt.Errorf("failed to scan delete blocker: %w", scanErr)
-		}
-		blockers = append(blockers, b)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to iterate delete blockers: %w", err)
-	}
-	return blockers, nil
 }
 
 // UpdateUserName updates the only user field an instance admin may edit. The

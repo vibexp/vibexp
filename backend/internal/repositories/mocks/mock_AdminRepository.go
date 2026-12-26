@@ -139,24 +139,24 @@ func (_c *MockAdminRepository_CountTeamsWithSearchSettingsOverride_Call) RunAndR
 }
 
 // DeleteUserIfUnblocked provides a mock function with given fields: ctx, id, deleteObjects
-func (_m *MockAdminRepository) DeleteUserIfUnblocked(ctx context.Context, id string, deleteObjects func([]string) error) ([]models.AdminDeleteBlocker, bool, error) {
+func (_m *MockAdminRepository) DeleteUserIfUnblocked(ctx context.Context, id string, deleteObjects func([]string) error) ([]models.AccountTeamHandover, bool, error) {
 	ret := _m.Called(ctx, id, deleteObjects)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteUserIfUnblocked")
 	}
 
-	var r0 []models.AdminDeleteBlocker
+	var r0 []models.AccountTeamHandover
 	var r1 bool
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, func([]string) error) ([]models.AdminDeleteBlocker, bool, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string, func([]string) error) ([]models.AccountTeamHandover, bool, error)); ok {
 		return rf(ctx, id, deleteObjects)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, func([]string) error) []models.AdminDeleteBlocker); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string, func([]string) error) []models.AccountTeamHandover); ok {
 		r0 = rf(ctx, id, deleteObjects)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]models.AdminDeleteBlocker)
+			r0 = ret.Get(0).([]models.AccountTeamHandover)
 		}
 	}
 
@@ -195,12 +195,12 @@ func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) Run(run func(ctx conte
 	return _c
 }
 
-func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) Return(_a0 []models.AdminDeleteBlocker, _a1 bool, _a2 error) *MockAdminRepository_DeleteUserIfUnblocked_Call {
+func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) Return(_a0 []models.AccountTeamHandover, _a1 bool, _a2 error) *MockAdminRepository_DeleteUserIfUnblocked_Call {
 	_c.Call.Return(_a0, _a1, _a2)
 	return _c
 }
 
-func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) RunAndReturn(run func(context.Context, string, func([]string) error) ([]models.AdminDeleteBlocker, bool, error)) *MockAdminRepository_DeleteUserIfUnblocked_Call {
+func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) RunAndReturn(run func(context.Context, string, func([]string) error) ([]models.AccountTeamHandover, bool, error)) *MockAdminRepository_DeleteUserIfUnblocked_Call {
 	_c.Call.Return(run)
 	return _c
 }

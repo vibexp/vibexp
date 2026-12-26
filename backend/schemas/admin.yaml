@@ -583,47 +583,6 @@ AdminUserUpdateRequest:
       description: The user's display name.
       example: "Jane Doe"
 
-AdminDeleteBlocker:
-  type: object
-  description: |
-    One reason a user cannot be deleted: a shared team they own. It needs a new
-    owner, or has to be deleted, before the account can be deleted.
-  required:
-    - team_id
-    - team_name
-    - member_count
-  properties:
-    team_id:
-      type: string
-      format: uuid
-    team_name:
-      type: string
-      example: "Acme Engineering"
-    member_count:
-      type: integer
-      format: int64
-      description: How many members the team has, including the owner.
-      example: 4
-
-AdminUserDeleteBlockedResponse:
-  type: object
-  description: |
-    Returned with 409 when a delete is refused. Nothing changed: the user and
-    every listed team still exist.
-  required:
-    - message
-    - blockers
-  properties:
-    message:
-      type: string
-      description: Human-readable summary of why the delete was refused.
-      example: "user owns shared team(s) (Acme Engineering); give each a new owner or delete it before deleting the user"
-    blockers:
-      type: array
-      description: Every shared team blocking the delete.
-      items:
-        $ref: '#/AdminDeleteBlocker'
-
 # ---------------------------------------------------------------------------
 # Admin user creation (#462)
 # ---------------------------------------------------------------------------

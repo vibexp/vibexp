@@ -24,6 +24,30 @@ func (s *Server) auditAdminUserEvent(
 	})
 }
 
+// auditAccountTeamHandovers records, in the audit log of each organization, the
+// shared teams that got a new owner because an instance admin deleted their
+// owner's account (#1783): one team.ownership.transferred event per team, as a
+// transfer between members writes. The instance's own admin.user.deleted event
+// names none of them, since the instance audit log is read by people who do not
+// read what an organization holds.
+func (s *Server) auditAccountTeamHandovers(
+	ctx context.Context, deletedUserID string, handovers []models.AccountTeamHandover,
+) {
+	for _, handover := range handovers {
+		for _, team := range handover.Teams {
+			s.recordAudit(ctx, audit.Event{
+				Operation: models.AuditOpTeamOwnershipTransferred, OrganizationID: handover.OrganizationID,
+				TeamID: team.ID, TeamName: team.Name,
+				ResourceType: models.AuditResourceTypeTeam, ResourceID: team.ID, ResourceName: team.Name,
+				Metadata: map[string]any{
+					"from_user_id": deletedUserID, "to_user_id": handover.NewOwnerID,
+					"trigger": "account_deleted",
+				},
+			})
+		}
+	}
+}
+
 // auditAdminUserCreated records an admin creating a user and, for each team
 // the user was put in, the membership it gained. Recorded only after the
 // creation fully succeeded, so a creation the service rolled back records

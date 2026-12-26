@@ -537,6 +537,12 @@ var (
 	// when an organization would be left without an owner.
 	ErrOnlyOrganizationOwner = errors.New("user is the only owner of an organization")
 
+	// ErrNoOrganizationTeamOwner is returned by
+	// AdminRepository.DeleteUserIfUnblocked when the user owns a shared team in
+	// an organization that has no other owner or admin with an active account
+	// to take it. Nothing was changed.
+	ErrNoOrganizationTeamOwner = errors.New("no other owner or admin of the organization can take the user's teams")
+
 	// ErrWebhookEventNotFound is returned by WebhookEventRepository.GetByID when no
 	// webhook event row matches the given identifier.
 	ErrWebhookEventNotFound = errors.New("webhook event not found")
@@ -2044,20 +2050,28 @@ type AdminRepository interface {
 	// resource counts, or (nil, nil) when no project with that id exists.
 	GetProjectDetail(ctx context.Context, id string) (*models.AdminProjectDetail, error)
 
-	// DeleteUserIfUnblocked ends a user's account, unless they own a shared team,
-	// with or without other members. The user row stays, as RetireAccount leaves
-	// it, so that what they created in shared teams stays with a valid author.
-	// Besides what RetireAccount removes, their memberships, the invitations they
-	// sent or still had open, their own activity list and agent runs, and their
-	// private workspaces with everything in them go; deleteObjects is called
-	// with the storage keys of the attachments in those, before the commit.
-	// Returns (blockers, true, nil) when refused (nothing changed),
-	// (nil, true, nil) when deleted, (nil, false, nil) for an unknown id,
-	// ErrUserAlreadyDeleted for an account that has ended before, and
-	// ErrOnlyOrganizationOwner when an organization would lose its only owner.
+	// DeleteUserIfUnblocked ends a user's account. The user row stays, as
+	// RetireAccount leaves it, so that what they created in shared teams stays
+	// with a valid author. Besides what RetireAccount removes, their memberships,
+	// the invitations they sent or still had open, their own activity list and
+	// agent runs, and their private workspaces with everything in them go;
+	// deleteObjects is called with the storage keys of the attachments in those,
+	// before the commit.
+	//
+	// The shared teams they own do not end and do not stand in the way: as when
+	// an organization removes a member, each passes to another member of its
+	// organization, the longest-standing other owner with an active account, or
+	// else the longest-standing such admin. The teams that changed owner are
+	// returned per organization.
+	//
+	// Returns (handovers, true, nil) when deleted and (nil, false, nil) for an
+	// unknown id. Refused, with nothing changed: ErrUserAlreadyDeleted for an
+	// account that has ended before, ErrOnlyOrganizationOwner when an
+	// organization would lose its only owner, and ErrNoOrganizationTeamOwner when
+	// a team has nobody to pass to.
 	DeleteUserIfUnblocked(
 		ctx context.Context, id string, deleteObjects func(keys []string) error,
-	) ([]models.AdminDeleteBlocker, bool, error)
+	) ([]models.AccountTeamHandover, bool, error)
 
 	// ProjectTeamID returns a project's team; found is false for an unknown
 	// project (#1145).

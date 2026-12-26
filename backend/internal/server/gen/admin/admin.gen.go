@@ -1595,15 +1595,6 @@ type AdminDataWindow struct {
 	SignInsEarliestRetainedAt time.Time `json:"sign_ins_earliest_retained_at"`
 }
 
-// AdminDeleteBlocker One reason a user cannot be deleted: a shared team they own. It needs a new
-// owner, or has to be deleted, before the account can be deleted.
-type AdminDeleteBlocker struct {
-	// MemberCount How many members the team has, including the owner.
-	MemberCount int64              `json:"member_count"`
-	TeamId      openapi_types.UUID `json:"team_id"`
-	TeamName    string             `json:"team_name"`
-}
-
 // AdminEntityBreakdown A GROUP BY over one status/type column of one entity table.
 type AdminEntityBreakdown struct {
 	// Buckets One entry per distinct value, most frequent first.
@@ -2678,16 +2669,6 @@ type AdminUserCreated struct {
 // refused like a suspended one, and it stays only so the content it wrote
 // keeps its author.
 type AdminUserCreatedStatus string
-
-// AdminUserDeleteBlockedResponse Returned with 409 when a delete is refused. Nothing changed: the user and
-// every listed team still exist.
-type AdminUserDeleteBlockedResponse struct {
-	// Blockers Every shared team blocking the delete.
-	Blockers []AdminDeleteBlocker `json:"blockers"`
-
-	// Message Human-readable summary of why the delete was refused.
-	Message string `json:"message"`
-}
 
 // AdminUserDetail An account, as an instance admin sees it (GET /api/v1/admin/users/{id},
 // POST /api/v1/admin/users/lookup): its status, its sign-in methods and the
@@ -10020,15 +10001,15 @@ func (response DeleteAdminUser404ApplicationProblemPlusJSONResponse) VisitDelete
 	return err
 }
 
-type DeleteAdminUser409JSONResponse AdminUserDeleteBlockedResponse
+type DeleteAdminUser409ApplicationProblemPlusJSONResponse ErrorResponse
 
-func (response DeleteAdminUser409JSONResponse) VisitDeleteAdminUserResponse(w http.ResponseWriter) error {
+func (response DeleteAdminUser409ApplicationProblemPlusJSONResponse) VisitDeleteAdminUserResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
 		return err
 	}
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err

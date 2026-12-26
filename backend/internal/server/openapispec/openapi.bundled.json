@@ -25261,7 +25261,7 @@
       },
       "delete": {
         "summary": "Delete an instance user",
-        "description": "Ends a user's account. **This cannot be undone.**\n\nThe account loses its personal data and every way to sign in. It stays in\nthe instance as \"Deleted user\" with the status `deleted`, so afterwards\n`GET /admin/users/{id}` returns it with that status instead of a 404.\nEverything the user created in shared teams stays and keeps pointing to\nit. The email address can be used for a new account, which is not linked\nto this one.\n\nRemoved with the account: sign-in methods, sessions, API keys and tokens,\npreferences, notifications, organization and team memberships,\ninvitations the user sent, their activity list and agent runs, the share\nlinks to their prompts, and their private workspace with everything in\nit, whoever wrote it. Their agents in shared teams stay, without the\nstored credentials.\n\n**Suspension (`POST /admin/users/{id}/suspend`) is the reversible\nalternative.**\n\nThe delete is REFUSED with 409, and nothing changes, when the user owns a\nshared (non-personal) team, with or without other members. The response\nlists every such team: give each a new owner or delete it first.\n\nAlso refused with 409 when the user is the only owner of an organization,\nwhen the account is already deleted, when the acting admin targets\nthemselves, or when the target's email is listed in the\n`auth.instance_admins` config allowlist.\n\nInstance-admin only; non-admin and unauthenticated requests receive 404.\n",
+        "description": "Ends a user's account. **This cannot be undone.**\n\nThe account loses its personal data and every way to sign in. It stays in\nthe instance as \"Deleted user\" with the status `deleted`, so afterwards\n`GET /admin/users/{id}` returns it with that status instead of a 404.\nEverything the user created in shared teams stays and keeps pointing to\nit. The email address can be used for a new account, which is not linked\nto this one, and no longer finds this one\n(`POST /api/v1/admin/users/lookup`).\n\nRemoved with the account: sign-in methods, sessions, API keys and tokens,\npreferences, notifications, organization and team memberships,\ninvitations the user sent, their activity list and agent runs, the share\nlinks to their prompts, and their private workspace with everything in\nit, whoever wrote it. Their agents in shared teams stay, without the\nstored credentials.\n\n**Suspension (`POST /admin/users/{id}/suspend`) is the reversible\nalternative.**\n\nThe shared (non-personal) teams the user owns are not a reason to refuse\nand do not end with the account: as when an organization removes a\nmember, each passes to another member of its organization, who becomes\nits owner. That is the organization's longest-standing other owner whose\naccount is active, or its longest-standing such administrator when it has\nno other owner. Each organization's audit log records which of its teams\nchanged owner; this response and the instance audit log name none of\nthem.\n\nThe delete is REFUSED with 409, and nothing changes, when the user is the\nonly owner of an organization, when the user owns a shared team in an\norganization that has no other owner or administrator to take it, when\nthe account is already deleted, when the acting admin targets themselves,\nor when the target's email is listed in the `auth.instance_admins` config\nallowlist.\n\nInstance-admin only; non-admin and unauthenticated requests receive 404.\n",
         "operationId": "deleteAdminUser",
         "tags": [
           "Admin"
@@ -25311,11 +25311,11 @@
             }
           },
           "409": {
-            "description": "Conflict — the delete was refused and nothing changed. Either the user\nowns shared teams (see `blockers`), or the target is the acting admin,\na config-listed instance admin, the only owner of an organization or\nalready deleted.\n",
+            "description": "Conflict — the delete was refused and nothing changed. The target is\nthe acting admin, a config-listed instance admin, the only owner of\nan organization, the owner of a shared team nobody else in its\norganization can take, or already deleted. The problem names no team.\n",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdminUserDeleteBlockedResponse"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -51847,53 +51847,6 @@
             "maxLength": 255,
             "description": "The user's display name.",
             "example": "Jane Doe"
-          }
-        }
-      },
-      "AdminDeleteBlocker": {
-        "type": "object",
-        "description": "One reason a user cannot be deleted: a shared team they own. It needs a new\nowner, or has to be deleted, before the account can be deleted.\n",
-        "required": [
-          "team_id",
-          "team_name",
-          "member_count"
-        ],
-        "properties": {
-          "team_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "team_name": {
-            "type": "string",
-            "example": "Acme Engineering"
-          },
-          "member_count": {
-            "type": "integer",
-            "format": "int64",
-            "description": "How many members the team has, including the owner.",
-            "example": 4
-          }
-        }
-      },
-      "AdminUserDeleteBlockedResponse": {
-        "type": "object",
-        "description": "Returned with 409 when a delete is refused. Nothing changed: the user and\nevery listed team still exist.\n",
-        "required": [
-          "message",
-          "blockers"
-        ],
-        "properties": {
-          "message": {
-            "type": "string",
-            "description": "Human-readable summary of why the delete was refused.",
-            "example": "user owns shared team(s) (Acme Engineering); give each a new owner or delete it before deleting the user"
-          },
-          "blockers": {
-            "type": "array",
-            "description": "Every shared team blocking the delete.",
-            "items": {
-              "$ref": "#/components/schemas/AdminDeleteBlocker"
-            }
           }
         }
       },

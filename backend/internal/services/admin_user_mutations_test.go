@@ -73,14 +73,14 @@ func TestDeleteUser_Success(t *testing.T) {
 		Return(deleteTargetDetail("target@example.com"), nil)
 	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).Return(nil, true, nil)
 
-	email, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
+	deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 		context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
 	)
 	require.NoError(t, err)
-	assert.True(t, deleted)
+	require.NotNil(t, deleted)
 	// The email must come back so the caller can name the account in its audit
 	// row — after the delete the account no longer has it.
-	assert.Equal(t, "target@example.com", email)
+	assert.Equal(t, "target@example.com", deleted.Email)
 }
 
 // The stored attachments of the private workspace go with it, and a store that
@@ -100,7 +100,7 @@ func TestDeleteUser_DeletesTheStoredAttachments(t *testing.T) {
 			store := &purgeObjectStore{fail: map[string]bool{"key-1": fails}}
 			svc := NewAdminService(repo, nil, nil, nil, WithAdminObjectStore(store))
 
-			_, _, err := svc.DeleteUser(context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins)
+			_, err := svc.DeleteUser(context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins)
 
 			require.NoError(t, err)
 			if fails {
@@ -120,11 +120,11 @@ func TestDeleteUser_AlreadyDeleted(t *testing.T) {
 	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).
 		Return(nil, true, repositories.ErrUserAlreadyDeleted)
 
-	_, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
+	deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 		context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
 	)
 
-	assert.False(t, deleted)
+	assert.Nil(t, deleted)
 	var deletedErr *ErrAdminDeleteAlreadyDeleted
 	require.ErrorAs(t, err, &deletedErr)
 }
@@ -172,42 +172,55 @@ func TestDeleteUser_LockoutGuardsNeverReachTheRepository(t *testing.T) {
 			repo := repomocks.NewMockAdminRepository(t)
 			repo.On("GetUserDetail", mock.Anything, deleteTarget).Return(tc.target, nil)
 
-			_, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
+			deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 				context.Background(), tc.actingID, deleteTarget, tc.predicate,
 			)
-			assert.False(t, deleted)
+			assert.Nil(t, deleted)
 			tc.assertErr(t, err)
 		})
 	}
 }
 
-// TestDeleteUser_BlockedByOwnedSharedTeams: the repository refuses inside its
-// transaction, and the service surfaces the blocker list unchanged so the client
-// can name the teams needing an ownership transfer.
-func TestDeleteUser_BlockedByOwnedSharedTeams(t *testing.T) {
-	blockers := []models.AdminDeleteBlocker{
-		{TeamID: "t1", TeamName: "Acme Engineering", MemberCount: 4},
-		{TeamID: "t2", TeamName: "Beta Squad", MemberCount: 2},
-	}
-
+// The shared teams the user owned are no reason to refuse (#1783): the
+// repository passes them on, and the service hands the list to the caller for
+// the audit log of each organization.
+func TestDeleteUser_ReturnsTheTeamsThatChangedOwner(t *testing.T) {
+	handovers := []models.AccountTeamHandover{{
+		OrganizationID: "org-1", NewOwnerID: "owner-2",
+		Teams: []models.TransferredTeam{{ID: "t1", Name: "Acme Engineering"}, {ID: "t2", Name: "Beta Squad"}},
+	}}
 	repo := repomocks.NewMockAdminRepository(t)
 	repo.On("GetUserDetail", mock.Anything, deleteTarget).
 		Return(deleteTargetDetail("target@example.com"), nil)
-	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).Return(blockers, true, nil)
+	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).Return(handovers, true, nil)
 
-	email, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
+	deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 		context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
 	)
-	assert.False(t, deleted, "a blocked delete must report that nothing was deleted")
-	assert.Empty(t, email, "a refusal returns no email — there is nothing to audit as deleted")
 
-	var blockedErr *ErrAdminDeleteBlocked
-	require.ErrorAs(t, err, &blockedErr)
-	assert.Equal(t, blockers, blockedErr.Blockers)
-	// The message names the teams, so an operator reading a log knows what to fix.
-	assert.Contains(t, blockedErr.Error(), "Acme Engineering")
-	assert.Contains(t, blockedErr.Error(), "Beta Squad")
-	assert.Contains(t, blockedErr.Error(), "a new owner")
+	require.NoError(t, err)
+	require.NotNil(t, deleted)
+	assert.Equal(t, "target@example.com", deleted.Email)
+	assert.Equal(t, handovers, deleted.Handovers)
+}
+
+// A team nobody else of its organization can take stops the delete, and the
+// refusal names neither the team nor the organization.
+func TestDeleteUser_NobodyToTakeATeam(t *testing.T) {
+	repo := repomocks.NewMockAdminRepository(t)
+	repo.On("GetUserDetail", mock.Anything, deleteTarget).
+		Return(deleteTargetDetail("target@example.com"), nil)
+	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).
+		Return(nil, false, repositories.ErrNoOrganizationTeamOwner)
+
+	deleted, err := newReadOnlyAdminService(repo).DeleteUser(
+		context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
+	)
+
+	assert.Nil(t, deleted, "a refused delete reports that nothing was deleted")
+	var teamErr *ErrAdminDeleteNoTeamOwner
+	require.ErrorAs(t, err, &teamErr)
+	assert.Contains(t, teamErr.Error(), "no other owner or admin")
 }
 
 func TestDeleteUser_OnlyOrganizationOwner(t *testing.T) {
@@ -217,10 +230,10 @@ func TestDeleteUser_OnlyOrganizationOwner(t *testing.T) {
 	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).
 		Return(nil, false, repositories.ErrOnlyOrganizationOwner)
 
-	_, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
+	deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 		context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
 	)
-	assert.False(t, deleted)
+	assert.Nil(t, deleted)
 	var ownerErr *ErrAdminDeleteOrganizationOwner
 	require.ErrorAs(t, err, &ownerErr)
 }
@@ -233,12 +246,12 @@ func TestDeleteUser_UnverifiedRootAddressIsNotProtected(t *testing.T) {
 		Return(deleteTargetDetail("root@example.com"), nil)
 	repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).Return(nil, true, nil)
 
-	email, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
+	deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 		context.Background(), deleteActingAdmin, deleteTarget, rootAdminPredicate(),
 	)
 	require.NoError(t, err)
-	assert.True(t, deleted)
-	assert.Equal(t, "root@example.com", email)
+	require.NotNil(t, deleted)
+	assert.Equal(t, "root@example.com", deleted.Email)
 }
 
 // TestDeleteUser_UnknownTarget returns (false, nil) so the handler 404s, both
@@ -248,11 +261,11 @@ func TestDeleteUser_UnknownTarget(t *testing.T) {
 		repo := repomocks.NewMockAdminRepository(t)
 		repo.On("GetUserDetail", mock.Anything, deleteTarget).Return(nil, nil)
 
-		_, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
+		deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 			context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
 		)
 		require.NoError(t, err)
-		assert.False(t, deleted)
+		assert.Nil(t, deleted)
 	})
 
 	t.Run("vanished before the delete", func(t *testing.T) {
@@ -261,11 +274,11 @@ func TestDeleteUser_UnknownTarget(t *testing.T) {
 			Return(deleteTargetDetail("t@example.com"), nil)
 		repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).Return(nil, false, nil)
 
-		_, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
+		deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 			context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
 		)
 		require.NoError(t, err)
-		assert.False(t, deleted)
+		assert.Nil(t, deleted)
 	})
 }
 
@@ -277,7 +290,7 @@ func TestDeleteUser_NilPredicateStillGuardsSelf(t *testing.T) {
 	repo.On("GetUserDetail", mock.Anything, deleteTarget).
 		Return(deleteTargetDetail("me@example.com"), nil)
 
-	_, _, err := newReadOnlyAdminService(repo).DeleteUser(
+	_, err := newReadOnlyAdminService(repo).DeleteUser(
 		context.Background(), deleteTarget, deleteTarget, nil,
 	)
 	var e *ErrAdminDeleteSelf
@@ -291,11 +304,11 @@ func TestDeleteUser_RepositoryErrors(t *testing.T) {
 		repo := repomocks.NewMockAdminRepository(t)
 		repo.On("GetUserDetail", mock.Anything, deleteTarget).Return(nil, errors.New("boom"))
 
-		_, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
+		deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 			context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
 		)
 		require.Error(t, err)
-		assert.False(t, deleted)
+		assert.Nil(t, deleted)
 	})
 
 	t.Run("delete fails", func(t *testing.T) {
@@ -305,17 +318,16 @@ func TestDeleteUser_RepositoryErrors(t *testing.T) {
 		repo.On("DeleteUserIfUnblocked", mock.Anything, deleteTarget, mock.Anything).
 			Return(nil, false, errors.New("serialization failure"))
 
-		_, deleted, err := newReadOnlyAdminService(repo).DeleteUser(
+		deleted, err := newReadOnlyAdminService(repo).DeleteUser(
 			context.Background(), deleteActingAdmin, deleteTarget, noInstanceAdmins,
 		)
 		require.Error(t, err)
-		assert.False(t, deleted)
+		assert.Nil(t, deleted)
 	})
 }
 
 // TestDeleteGuardErrorMessages pins the refusal messages: each becomes the 409
-// detail an operator reads, so they must say WHY the delete was refused and —
-// for the blocked case — WHICH teams need transferring.
+// detail an operator reads, so they must say WHY the delete was refused.
 func TestDeleteGuardErrorMessages(t *testing.T) {
 	selfErr := &ErrAdminDeleteSelf{}
 	assert.Contains(t, selfErr.Error(), "cannot delete their own account")
@@ -324,13 +336,8 @@ func TestDeleteGuardErrorMessages(t *testing.T) {
 	assert.Contains(t, adminErr.Error(), "root@example.com")
 	assert.Contains(t, adminErr.Error(), "configured instance admin")
 
-	blockedErr := &ErrAdminDeleteBlocked{Blockers: []models.AdminDeleteBlocker{
-		{TeamID: "t1", TeamName: "Acme Engineering", MemberCount: 4},
-	}}
-	assert.Contains(t, blockedErr.Error(), "Acme Engineering")
-	assert.Contains(t, blockedErr.Error(), "a new owner")
-
-	// With no blockers the message must still be intelligible rather than
-	// trailing an empty list.
-	assert.NotEmpty(t, (&ErrAdminDeleteBlocked{}).Error())
+	// What an organization holds is not for whoever administers the instance:
+	// these two say what stands in the way without a name.
+	assert.Contains(t, (&ErrAdminDeleteOrganizationOwner{}).Error(), "only owner of an organization")
+	assert.Contains(t, (&ErrAdminDeleteNoTeamOwner{}).Error(), "no other owner or admin")
 }

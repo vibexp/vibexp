@@ -1145,10 +1145,6 @@ components:
     # Admin user mutations (#455)
     AdminUserUpdateRequest:
       $ref: "./schemas/admin.yaml#/AdminUserUpdateRequest"
-    AdminDeleteBlocker:
-      $ref: "./schemas/admin.yaml#/AdminDeleteBlocker"
-    AdminUserDeleteBlockedResponse:
-      $ref: "./schemas/admin.yaml#/AdminUserDeleteBlockedResponse"
     # Admin user creation (#462)
     AdminUserCreateRequest:
       $ref: "./schemas/admin.yaml#/AdminUserCreateRequest"

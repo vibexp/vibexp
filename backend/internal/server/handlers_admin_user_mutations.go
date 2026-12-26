@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/google/uuid"
-
 	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
 	admingen "github.com/vibexp/vibexp/internal/server/gen/admin"
@@ -62,53 +60,37 @@ func (a *adminStrictServer) DeleteAdminUser(
 	// The service returns the deleted user's email: it already loaded the row for
 	// its guards, and after the delete the row no longer has it, so the audit row
 	// would otherwise name nobody.
-	targetEmail, deleted, err := a.s.container.AdminService().DeleteUser(
+	deleted, err := a.s.container.AdminService().DeleteUser(
 		ctx, a.actingAdminID(ctx), targetID, a.s.container.InstanceAdminResolver().IsVerifiedRootAdmin,
 	)
 	if err != nil {
 		return nil, a.mapDeleteError(err)
 	}
-	if !deleted {
+	if deleted == nil {
 		return nil, apierrors.NewResourceNotFoundError("user", "User not found")
 	}
 
-	a.recordUserMutationActivity(ctx, activities.ActivityTypeAdminUserDeleted, targetID, targetEmail, nil)
-	a.s.auditAdminUserEvent(ctx, models.AuditOpAdminUserDeleted, targetID, targetEmail, nil)
+	a.recordUserMutationActivity(ctx, activities.ActivityTypeAdminUserDeleted, targetID, deleted.Email, nil)
+	a.s.auditAdminUserEvent(ctx, models.AuditOpAdminUserDeleted, targetID, deleted.Email, nil)
+	a.s.auditAccountTeamHandovers(ctx, targetID, deleted.Handovers)
 
 	return admingen.DeleteAdminUser204Response{}, nil
 }
 
-// mapDeleteError turns the refusal kinds into the operation's SINGLE documented
-// 409 body.
-//
-// All of them must share that shape. The spec declares one 409 content type
-// (AdminUserDeleteBlockedResponse), so returning an RFC 9457 problem document
-// for the self / config-admin cases — as an earlier revision did — is spec
-// drift: #459's SPA parses the documented shape and would break on exactly the
-// refusals an admin hits by accident. `blockers` is simply empty when the
-// refusal is not about team ownership.
+// mapDeleteError turns every refusal into the operation's one documented 409, a
+// problem document, and anything else into a logged 500. None of the refusals
+// names a team: until #1783 the 409 listed the shared teams the user owned.
 func (a *adminStrictServer) mapDeleteError(err error) error {
-	var blockedErr *services.ErrAdminDeleteBlocked
-	if errors.As(err, &blockedErr) {
-		return &adminDeleteBlockedError{blockers: blockedErr.Blockers, detail: blockedErr.Error()}
-	}
-
-	var selfErr *services.ErrAdminDeleteSelf
-	if errors.As(err, &selfErr) {
-		return &adminDeleteBlockedError{detail: selfErr.Error()}
-	}
-	var adminErr *services.ErrAdminDeleteInstanceAdmin
-	if errors.As(err, &adminErr) {
-		return &adminDeleteBlockedError{detail: adminErr.Error()}
-	}
-	var ownerErr *services.ErrAdminDeleteOrganizationOwner
-	if errors.As(err, &ownerErr) {
-		return &adminDeleteBlockedError{detail: ownerErr.Error()}
-	}
-
-	var deletedErr *services.ErrAdminDeleteAlreadyDeleted
-	if errors.As(err, &deletedErr) {
-		return &adminDeleteBlockedError{detail: deletedErr.Error()}
+	var (
+		selfErr    *services.ErrAdminDeleteSelf
+		adminErr   *services.ErrAdminDeleteInstanceAdmin
+		ownerErr   *services.ErrAdminDeleteOrganizationOwner
+		teamErr    *services.ErrAdminDeleteNoTeamOwner
+		deletedErr *services.ErrAdminDeleteAlreadyDeleted
+	)
+	if errors.As(err, &selfErr) || errors.As(err, &adminErr) || errors.As(err, &ownerErr) ||
+		errors.As(err, &teamErr) || errors.As(err, &deletedErr) {
+		return adminConflictError(err.Error())
 	}
 
 	a.s.logger.With(
@@ -153,41 +135,5 @@ func (a *adminStrictServer) recordUserMutationActivity(
 			"target_user_id", targetUserID,
 			"error", err,
 		).Error("Failed to record admin user mutation activity")
-	}
-}
-
-// adminDeleteBlockedError carries a blocked delete through the strict server's
-// error path while still rendering the documented 409 body. The generated
-// response objects cannot be returned as errors, and returning it as a normal
-// response would bypass adminResponseErrorHandler, so this implements error and
-// is unwrapped by that handler.
-type adminDeleteBlockedError struct {
-	blockers []models.AdminDeleteBlocker
-	detail   string
-}
-
-func (e *adminDeleteBlockedError) Error() string { return e.detail }
-
-// toGenDeleteBlockedResponse renders the documented 409 body. The blockers array
-// is built with make(..., 0) so it serializes as [] rather than null (#125).
-func toGenDeleteBlockedResponse(e *adminDeleteBlockedError) admingen.AdminUserDeleteBlockedResponse {
-	blockers := make([]admingen.AdminDeleteBlocker, 0, len(e.blockers))
-	for _, b := range e.blockers {
-		teamID, err := uuid.Parse(b.TeamID)
-		if err != nil {
-			// A non-UUID team id cannot be rendered, but dropping the whole
-			// response would turn a safe refusal into a 500 that looks like the
-			// delete might have happened. Skip the row; the refusal still stands.
-			continue
-		}
-		blockers = append(blockers, admingen.AdminDeleteBlocker{
-			TeamId:      teamID,
-			TeamName:    b.TeamName,
-			MemberCount: b.MemberCount,
-		})
-	}
-	return admingen.AdminUserDeleteBlockedResponse{
-		Message:  e.detail,
-		Blockers: blockers,
 	}
 }

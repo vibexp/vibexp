@@ -58,14 +58,16 @@ type AdminServiceInterface interface {
 	// refreshed detail. (nil, nil) for an unknown id (handler: 404) and
 	// *ErrAdminAccountRetired for a deleted account (handler: 409).
 	UpdateUserName(ctx context.Context, targetID, name string) (*models.AdminUserDetail, error)
-	// DeleteUser hard-deletes a user after the self / root-admin / owned-shared-
-	// team guards. Returns (false, nil) for an unknown id (handler: 404), and
-	// *ErrAdminDeleteSelf, *ErrAdminDeleteInstanceAdmin, *ErrAdminDeleteBlocked
-	// or *ErrAdminDeleteOrganizationOwner
-	// (handler: 409) when refused — in every refusal case nothing is deleted.
+	// DeleteUser ends a user's account after the self, root-admin and
+	// organization-owner guards. The shared teams the user owns pass to another
+	// member of their organization and are listed in the result. Returns
+	// (nil, nil) for an unknown id (handler: 404), and *ErrAdminDeleteSelf,
+	// *ErrAdminDeleteInstanceAdmin, *ErrAdminDeleteOrganizationOwner,
+	// *ErrAdminDeleteNoTeamOwner or *ErrAdminDeleteAlreadyDeleted (handler: 409)
+	// when refused — in every refusal case nothing is deleted.
 	DeleteUser(
 		ctx context.Context, actingAdminID, targetID string, isInstanceAdmin InstanceAdminPredicate,
-	) (deletedEmail string, deleted bool, err error)
+	) (*AdminDeletedUser, error)
 	// CreateUser creates a user and publishes `user.created` so the personal
 	// workspace and default project are provisioned by the same listener
 	// self-signup uses. Returns *ErrAdminUserEmailTaken (handler: 409) when the

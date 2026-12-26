@@ -97,7 +97,7 @@ func TestDeleteAdminUser_Success(t *testing.T) {
 	id := uuid.NewString()
 	mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
 	mockAdmin.On("DeleteUser", mock.Anything, mock.Anything, id, mock.Anything).
-		Return("target@example.com", true, nil)
+		Return(&services.AdminDeletedUser{Email: "target@example.com"}, nil)
 	srv := newAdminTestServer(&config.Config{}, &adminMockContainer{adminService: mockAdmin})
 
 	req := httptest.NewRequest("DELETE", "/api/v1/admin/users/"+id, nil)
@@ -109,62 +109,9 @@ func TestDeleteAdminUser_Success(t *testing.T) {
 	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
-// TestDeleteAdminUser_BlockedReturnsStructuredBlockers is the acceptance
-// criterion that matters most. A refused delete must return the documented
-// blocker payload — team id, name and member count — because the SPA renders it
-// so the admin knows exactly which teams to transfer. A bare problem document
-// would leave them guessing.
-func TestDeleteAdminUser_BlockedReturnsStructuredBlockers(t *testing.T) {
-	id := uuid.NewString()
-	teamA, teamB := uuid.NewString(), uuid.NewString()
-
-	mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
-	mockAdmin.On("DeleteUser", mock.Anything, mock.Anything, id, mock.Anything).
-		Return("", false, &services.ErrAdminDeleteBlocked{Blockers: []models.AdminDeleteBlocker{
-			{TeamID: teamA, TeamName: "Acme Engineering", MemberCount: 4},
-			{TeamID: teamB, TeamName: "Beta Squad", MemberCount: 2},
-		}})
-	srv := newAdminTestServer(&config.Config{}, &adminMockContainer{adminService: mockAdmin})
-
-	req := httptest.NewRequest("DELETE", "/api/v1/admin/users/"+id, nil)
-	rr := httptest.NewRecorder()
-	mountAdminStrictRouter(srv).ServeHTTP(rr, req)
-
-	require.Equal(t, http.StatusConflict, rr.Code)
-
-	var resp admingen.AdminUserDeleteBlockedResponse
-	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
-	require.Len(t, resp.Blockers, 2)
-	assert.Equal(t, teamA, resp.Blockers[0].TeamId.String())
-	assert.Equal(t, "Acme Engineering", resp.Blockers[0].TeamName)
-	assert.Equal(t, int64(4), resp.Blockers[0].MemberCount)
-	assert.Equal(t, "Beta Squad", resp.Blockers[1].TeamName)
-	assert.NotEmpty(t, resp.Message)
-
-	specconformance.AssertConformsToSpec(t, req, rr)
-}
-
-// TestDeleteAdminUser_BlockedEmptyBlockersSerializeAsArray covers #125 for the
-// new required array.
-func TestDeleteAdminUser_BlockedEmptyBlockersSerializeAsArray(t *testing.T) {
-	id := uuid.NewString()
-	mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
-	mockAdmin.On("DeleteUser", mock.Anything, mock.Anything, id, mock.Anything).
-		Return("", false, &services.ErrAdminDeleteBlocked{})
-	srv := newAdminTestServer(&config.Config{}, &adminMockContainer{adminService: mockAdmin})
-
-	req := httptest.NewRequest("DELETE", "/api/v1/admin/users/"+id, nil)
-	rr := httptest.NewRecorder()
-	mountAdminStrictRouter(srv).ServeHTTP(rr, req)
-
-	require.Equal(t, http.StatusConflict, rr.Code)
-	assert.Contains(t, rr.Body.String(), `"blockers":[]`)
-	assert.NotContains(t, rr.Body.String(), `"blockers":null`)
-}
-
-// TestDeleteAdminUser_LockoutGuardsReturn409 covers the self and config-admin
-// refusals, which are problem documents rather than blocker payloads.
-func TestDeleteAdminUser_LockoutGuardsReturn409(t *testing.T) {
+// TestDeleteAdminUser_RefusalsReturn409 covers every refusal: each is the one
+// documented 409, a problem document that says why and names no team.
+func TestDeleteAdminUser_RefusalsReturn409(t *testing.T) {
 	tests := []struct {
 		name    string
 		err     error
@@ -176,7 +123,8 @@ func TestDeleteAdminUser_LockoutGuardsReturn409(t *testing.T) {
 			&services.ErrAdminDeleteInstanceAdmin{Email: "root@example.com"},
 			"configured instance admin",
 		},
-		{"only organization owner", &services.ErrAdminDeleteOrganizationOwner{}, "only owner of the organization"},
+		{"only organization owner", &services.ErrAdminDeleteOrganizationOwner{}, "only owner of an organization"},
+		{"nobody to take a team", &services.ErrAdminDeleteNoTeamOwner{}, "no other owner or admin to take it"},
 		{"already deleted", &services.ErrAdminDeleteAlreadyDeleted{}, "already deleted"},
 	}
 
@@ -185,7 +133,7 @@ func TestDeleteAdminUser_LockoutGuardsReturn409(t *testing.T) {
 			id := uuid.NewString()
 			mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
 			mockAdmin.On("DeleteUser", mock.Anything, mock.Anything, id, mock.Anything).
-				Return("", false, tc.err)
+				Return(nil, tc.err)
 			srv := newAdminTestServer(&config.Config{}, &adminMockContainer{adminService: mockAdmin})
 
 			req := httptest.NewRequest("DELETE", "/api/v1/admin/users/"+id, nil)
@@ -193,7 +141,9 @@ func TestDeleteAdminUser_LockoutGuardsReturn409(t *testing.T) {
 			mountAdminStrictRouter(srv).ServeHTTP(rr, req)
 
 			require.Equal(t, http.StatusConflict, rr.Code)
+			assert.Equal(t, "application/problem+json", rr.Header().Get("Content-Type"))
 			assert.Contains(t, rr.Body.String(), tc.wantMsg)
+			assert.NotContains(t, rr.Body.String(), "blockers")
 			specconformance.AssertConformsToSpec(t, req, rr)
 		})
 	}
@@ -202,7 +152,7 @@ func TestDeleteAdminUser_LockoutGuardsReturn409(t *testing.T) {
 func TestDeleteAdminUser_UnknownIDReturns404(t *testing.T) {
 	id := uuid.NewString()
 	mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
-	mockAdmin.On("DeleteUser", mock.Anything, mock.Anything, id, mock.Anything).Return("", false, nil)
+	mockAdmin.On("DeleteUser", mock.Anything, mock.Anything, id, mock.Anything).Return(nil, nil)
 	srv := newAdminTestServer(&config.Config{}, &adminMockContainer{adminService: mockAdmin})
 
 	req := httptest.NewRequest("DELETE", "/api/v1/admin/users/"+id, nil)
@@ -217,7 +167,7 @@ func TestDeleteAdminUser_ServiceErrorReturns500(t *testing.T) {
 	id := uuid.NewString()
 	mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
 	mockAdmin.On("DeleteUser", mock.Anything, mock.Anything, id, mock.Anything).
-		Return("", false, errors.New("db down"))
+		Return(nil, errors.New("db down"))
 	srv := newAdminTestServer(&config.Config{}, &adminMockContainer{adminService: mockAdmin})
 
 	req := httptest.NewRequest("DELETE", "/api/v1/admin/users/"+id, nil)
@@ -251,7 +201,7 @@ func TestAdminUserMutations_RecordActivity(t *testing.T) {
 			wantType: activities.ActivityTypeAdminUserDeleted,
 			run: func(t *testing.T, m *servicesmocks.MockAdminServiceInterface, id string) *http.Request {
 				m.On("DeleteUser", mock.Anything, mock.Anything, id, mock.Anything).
-					Return("target@example.com", true, nil)
+					Return(&services.AdminDeletedUser{Email: "target@example.com"}, nil)
 				return httptest.NewRequest("DELETE", "/api/v1/admin/users/"+id, nil)
 			},
 		},
@@ -315,7 +265,7 @@ func TestDeleteAdminUser_PassesActingAdminAndPredicate(t *testing.T) {
 		mock.MatchedBy(func(p services.InstanceAdminPredicate) bool {
 			return isVerifiedRootPredicate(p, "root@example.com", "someone@example.com")
 		}),
-	).Return("target@example.com", true, nil)
+	).Return(&services.AdminDeletedUser{Email: "target@example.com"}, nil)
 
 	srv := newAdminTestServer(cfg, &adminMockContainer{adminService: mockAdmin})
 
@@ -325,31 +275,4 @@ func TestDeleteAdminUser_PassesActingAdminAndPredicate(t *testing.T) {
 	mountAdminStrictRouter(srv).ServeHTTP(rr, req)
 
 	require.Equal(t, http.StatusNoContent, rr.Code)
-}
-
-// TestAdminDeleteBlockedError_Message: the wrapper carries the service's detail
-// through the strict server's error path unchanged, so the 409 body's `message`
-// is the same explanation the service produced.
-func TestAdminDeleteBlockedError_Message(t *testing.T) {
-	err := &adminDeleteBlockedError{detail: "owns shared teams"}
-	assert.Equal(t, "owns shared teams", err.Error())
-}
-
-// TestToGenDeleteBlockedResponse_SkipsUnparseableTeamID covers the defensive
-// branch: a non-UUID team id cannot be rendered, but dropping the whole response
-// would turn a SAFE refusal into a 500 that looks like the delete might have
-// happened. The refusal must stand.
-func TestToGenDeleteBlockedResponse_SkipsUnparseableTeamID(t *testing.T) {
-	good := uuid.NewString()
-	got := toGenDeleteBlockedResponse(&adminDeleteBlockedError{
-		detail: "blocked",
-		blockers: []models.AdminDeleteBlocker{
-			{TeamID: "not-a-uuid", TeamName: "Broken", MemberCount: 2},
-			{TeamID: good, TeamName: "Acme", MemberCount: 3},
-		},
-	})
-
-	require.Len(t, got.Blockers, 1, "the unparseable row is skipped, not fatal")
-	assert.Equal(t, good, got.Blockers[0].TeamId.String())
-	assert.Equal(t, "blocked", got.Message)
 }
