@@ -250,26 +250,6 @@ func scanAdminProjectListItem(rows *sql.Rows) (models.AdminProjectListItem, erro
 	return p, err
 }
 
-// CountProjects returns the size of the filtered project set, from the same
-// count query the listing's pagination envelope uses.
-func (r *AdminRepository) CountProjects(ctx context.Context, filters repositories.AdminProjectFilters) (int, error) {
-	return r.countAdminProjects(ctx, buildAdminProjectWhere(filters))
-}
-
-// StreamProjects calls fn for each project matching the filters, in the
-// listing's order, up to limit rows (#1149).
-func (r *AdminRepository) StreamProjects(
-	ctx context.Context, filters repositories.AdminProjectFilters, limit int,
-	fn func(models.AdminProjectListItem) error,
-) error {
-	sb := applyAdminWhere(
-		adminProjectListFrom(psql.Select(adminProjectListSelectColumns...)), buildAdminProjectWhere(filters),
-	).
-		OrderBy(buildAdminProjectOrderBy(filters)).
-		Limit(adminStreamLimit(limit))
-	return eachAdminListRow(ctx, r, sb, "project", scanAdminProjectListItem, fn)
-}
-
 // adminProjectDetailQuery reads one project with its team and owner. Nullable
 // text columns carry a DEFAULT ” in the schema, but COALESCE keeps the scan safe
 // against a row written before those defaults existed.

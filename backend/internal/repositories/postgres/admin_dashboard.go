@@ -317,11 +317,3 @@ func scanAdminSourcePoint(rows *sql.Rows) (models.AdminSourcePoint, error) {
 	err := rows.Scan(&p.Bucket, &p.Source, &p.Count)
 	return p, err
 }
-
-// scanAdminTopAccessedResource scans one opaque top-accessed row.
-func scanAdminTopAccessedResource(rows *sql.Rows) (models.AdminTopAccessedResource, error) {
-	var it models.AdminTopAccessedResource
-	err := rows.Scan(&it.ResourceType, &it.ResourceID, &it.TeamID, &it.TeamName,
-		&it.ProjectID, &it.ProjectName, &it.ResourceDeleted, &it.AccessCount)
-	return it, err
-}

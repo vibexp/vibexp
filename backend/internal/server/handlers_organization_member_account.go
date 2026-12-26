@@ -73,12 +73,12 @@ func (o *organizationsStrictServer) GetOrganizationMemberInsights(
 		}
 		teams = append(teams, organizationsgen.OrganizationMemberTeamResourceCounts{
 			TeamId: id, TeamName: t.TeamName, IsMember: t.IsMember,
-			Counts: organizationsgen.AdminResourceCounts(toGenAdminResourceCounts(t.Counts)),
+			Counts: toGenAdminResourceCounts(t.Counts),
 		})
 	}
 	return organizationsgen.GetOrganizationMemberInsights200JSONResponse{
 		UserId: request.UserId, Teams: teams,
-		Totals: organizationsgen.AdminResourceCounts(toGenAdminResourceCounts(insights.Totals)),
+		Totals: toGenAdminResourceCounts(insights.Totals),
 	}, nil
 }
 
@@ -104,8 +104,12 @@ func (o *organizationsStrictServer) GetOrganizationMemberResourceCreationMetrics
 	}
 	// Required array: never null.
 	series := make([]organizationsgen.AdminUserCreationPoint, 0, len(metrics.Series))
-	for _, p := range toGenAdminUserCreationMetrics(metrics).Series {
-		series = append(series, organizationsgen.AdminUserCreationPoint(p))
+	for _, p := range metrics.Series {
+		series = append(series, organizationsgen.AdminUserCreationPoint{
+			Bucket: p.Bucket, Prompts: p.Prompts, Memories: p.Memories, Artifacts: p.Artifacts,
+			Blueprints: p.Blueprints, Agents: p.Agents, Feeds: p.Feeds, FeedItems: p.FeedItems,
+			Comments: p.Comments, Attachments: p.Attachments,
+		})
 	}
 	return organizationsgen.GetOrganizationMemberResourceCreationMetrics200JSONResponse{
 		From: metrics.From, To: metrics.To,
@@ -135,14 +139,10 @@ func (o *organizationsStrictServer) GetOrganizationMemberResourceAccessMetrics(
 		return nil, organizationMemberAccountError(err)
 	}
 	// Required array: never null.
-	points := make([]organizationsgen.AdminSourcePoint, 0, len(metrics.AccessBySource))
-	for _, p := range metrics.AccessBySource {
-		points = append(points, organizationsgen.AdminSourcePoint{Bucket: p.Bucket, Source: p.Source, Count: p.Count})
-	}
 	return organizationsgen.GetOrganizationMemberResourceAccessMetrics200JSONResponse{
 		From: metrics.From, To: metrics.To,
 		Granularity:        organizationsgen.AdminUserAccessMetricsGranularity(metrics.Granularity),
-		AccessBySource:     points,
+		AccessBySource:     toGenAdminSourcePoints(metrics.AccessBySource),
 		EarliestRetainedAt: o.s.accessEventsEarliestRetainedAt(),
 	}, nil
 }

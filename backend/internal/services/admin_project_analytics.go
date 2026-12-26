@@ -9,9 +9,9 @@ import (
 )
 
 // Project detail analytics and configuration (#1145): the range handling,
-// gap-fill and rule partitioning behind /admin/projects/{id}/*. The ranges are
-// resolved before the existence lookup, as for the per-user ops, so a bad range
-// is a 400 even for an unknown project.
+// gap-fill and rule partitioning behind the organization's project views
+// (OrganizationTeamViewService). The ranges are resolved before the existence
+// lookup, so a bad range is a 400 even for an unknown project.
 
 // GetProjectCreationMetrics returns the gap-filled per-type creation series for
 // a project. The range rules are the dashboard's (resolveAdminRange), so an
@@ -113,29 +113,6 @@ func (s *AdminService) GetProjectAccessMetrics(
 		Granularity:    resolved.granularity,
 		AccessBySource: fillSources(adminBuckets(resolved), rows),
 	}, nil
-}
-
-// GetProjectTopAccessedResources returns a project's most-accessed resources in
-// a window, with GetUserTopAccessedResources' window and limit rules. (nil, nil)
-// for an unknown project.
-func (s *AdminService) GetProjectTopAccessedResources(
-	ctx context.Context, id string, q AdminTopResourcesQuery,
-) (*models.AdminTopAccessedResources, error) {
-	from, to, limit, err := resolveAdminTopResourcesQuery(q, time.Now())
-	if err != nil {
-		return nil, err
-	}
-
-	teamID, found, err := s.adminRepo.ProjectTeamID(ctx, id)
-	if err != nil || !found {
-		return nil, err
-	}
-
-	items, err := s.adminRepo.GetProjectTopAccessedResources(ctx, id, teamID, from, to, limit)
-	if err != nil {
-		return nil, err
-	}
-	return &models.AdminTopAccessedResources{From: from, To: to, Items: items}, nil
 }
 
 // errAdminFreshnessUnwired reports a wiring without the freshness service.

@@ -150,17 +150,19 @@ func TestIntegrationProjectTeam_FiguresCountTheTeamsOwnRecords(t *testing.T) {
 	assert.Equal(t, 1, bySource[0].Count)
 }
 
-// The views about a person name a project only when it belongs to the record's
-// team: an organization's admin sees them too.
+// The view about a person names a project only when it belongs to the record's
+// team: an organization's admin sees it.
 func TestIntegrationProjectTeam_PersonViewsNameOnlyProjectsOfTheTeam(t *testing.T) {
 	ctx := context.Background()
 	resetIntegrationTables(t)
 	s := newTwoTeams(t)
 	records := s.theirRecords(t)
 	s.misplace(t, map[string]string{"memories": records["memories"], "artifacts": records["artifacts"]})
-	repo := NewAdminRepository(integrationDB)
+	var organizationID string
+	require.NoError(t, integrationDB.QueryRowContext(ctx,
+		`SELECT organization_id FROM teams WHERE id = $1`, s.theirTeam).Scan(&organizationID))
 
-	counts, err := repo.GetUserResourceCounts(ctx, s.theirs)
+	counts, err := NewOrganizationMemberInsightsRepository(integrationDB).GetResourceCounts(ctx, organizationID, s.theirs)
 	require.NoError(t, err)
 	named := map[string]bool{}
 	for _, c := range counts {
@@ -168,15 +170,6 @@ func TestIntegrationProjectTeam_PersonViewsNameOnlyProjectsOfTheTeam(t *testing.
 	}
 	assert.False(t, named["memory"] || named["artifact"], "a project of another team is named")
 	assert.True(t, named["prompt"] && named["blueprint"], "a project of the record's team is not named")
-
-	events, err := repo.ListUserTimeline(ctx, s.theirs, nil, 100)
-	require.NoError(t, err)
-	require.NotEmpty(t, events)
-	for _, e := range events {
-		if e.ResourceID == records["memories"] || e.ResourceID == records["artifacts"] {
-			assert.Nil(t, e.ProjectName, e.ResourceType)
-		}
-	}
 }
 
 // Search names the project of a result only when it belongs to the result's

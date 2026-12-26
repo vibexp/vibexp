@@ -42,14 +42,7 @@ test.describe('Admin portal — non-admin negative path', () => {
   }) => {
     await devLogin(page, NON_ADMIN_EMAIL, 'Non Admin E2E')
 
-    // A team that EXISTS — the user's own. The admin team-config endpoints 404
-    // an unknown id even for an admin, so a made-up id could not tell the admin
-    // guard apart from "no such team" and the check below could never fail.
-    const teamsRes = await page.request.get('/api/v1/teams')
-    expect(teamsRes.ok()).toBe(true)
-    const { teams } = (await teamsRes.json()) as { teams: { id: string }[] }
-    const ownTeamId = teams[0]?.id
-    expect(ownTeamId, 'the non-admin has no team to probe with').toBeTruthy()
+    const ownTeamId = '11111111-1111-4111-8111-111111111111'
 
     // The v3 list pages and a detail URL (#1131) redirect home without chrome.
     for (const path of [
@@ -67,14 +60,19 @@ test.describe('Admin portal — non-admin negative path', () => {
       )
     }
 
-    // Presets, export and team configuration 404 like the rest of /admin.
+    // Presets and the audit export 404 like the rest of /admin, and so does
+    // the account lookup (#1783).
     for (const url of [
-      '/api/v1/admin/saved-filters/users',
-      '/api/v1/admin/users/export',
-      `/api/v1/admin/teams/${ownTeamId}/config/search`,
+      '/api/v1/admin/saved-filters/audit',
+      '/api/v1/admin/audit-events/export',
+      '/api/v1/admin/dashboard/overview',
     ]) {
       const res = await page.request.get(url)
       expect(res.status(), `GET ${url}`).toBe(404)
     }
+    const lookup = await page.request.post('/api/v1/admin/users/lookup', {
+      data: { email: NON_ADMIN_EMAIL },
+    })
+    expect(lookup.status(), 'POST /api/v1/admin/users/lookup').toBe(404)
   })
 })

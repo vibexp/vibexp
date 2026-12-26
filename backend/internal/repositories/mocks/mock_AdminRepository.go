@@ -26,120 +26,6 @@ func (_m *MockAdminRepository) EXPECT() *MockAdminRepository_Expecter {
 	return &MockAdminRepository_Expecter{mock: &_m.Mock}
 }
 
-// CountProjects provides a mock function with given fields: ctx, filters
-func (_m *MockAdminRepository) CountProjects(ctx context.Context, filters repositories.AdminProjectFilters) (int, error) {
-	ret := _m.Called(ctx, filters)
-
-	if len(ret) == 0 {
-		panic("no return value specified for CountProjects")
-	}
-
-	var r0 int
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminProjectFilters) (int, error)); ok {
-		return rf(ctx, filters)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminProjectFilters) int); ok {
-		r0 = rf(ctx, filters)
-	} else {
-		r0 = ret.Get(0).(int)
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, repositories.AdminProjectFilters) error); ok {
-		r1 = rf(ctx, filters)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockAdminRepository_CountProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountProjects'
-type MockAdminRepository_CountProjects_Call struct {
-	*mock.Call
-}
-
-// CountProjects is a helper method to define mock.On call
-//   - ctx context.Context
-//   - filters repositories.AdminProjectFilters
-func (_e *MockAdminRepository_Expecter) CountProjects(ctx interface{}, filters interface{}) *MockAdminRepository_CountProjects_Call {
-	return &MockAdminRepository_CountProjects_Call{Call: _e.mock.On("CountProjects", ctx, filters)}
-}
-
-func (_c *MockAdminRepository_CountProjects_Call) Run(run func(ctx context.Context, filters repositories.AdminProjectFilters)) *MockAdminRepository_CountProjects_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(repositories.AdminProjectFilters))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_CountProjects_Call) Return(_a0 int, _a1 error) *MockAdminRepository_CountProjects_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockAdminRepository_CountProjects_Call) RunAndReturn(run func(context.Context, repositories.AdminProjectFilters) (int, error)) *MockAdminRepository_CountProjects_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// CountTeams provides a mock function with given fields: ctx, filters
-func (_m *MockAdminRepository) CountTeams(ctx context.Context, filters repositories.AdminTeamFilters) (int, error) {
-	ret := _m.Called(ctx, filters)
-
-	if len(ret) == 0 {
-		panic("no return value specified for CountTeams")
-	}
-
-	var r0 int
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminTeamFilters) (int, error)); ok {
-		return rf(ctx, filters)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminTeamFilters) int); ok {
-		r0 = rf(ctx, filters)
-	} else {
-		r0 = ret.Get(0).(int)
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, repositories.AdminTeamFilters) error); ok {
-		r1 = rf(ctx, filters)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockAdminRepository_CountTeams_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountTeams'
-type MockAdminRepository_CountTeams_Call struct {
-	*mock.Call
-}
-
-// CountTeams is a helper method to define mock.On call
-//   - ctx context.Context
-//   - filters repositories.AdminTeamFilters
-func (_e *MockAdminRepository_Expecter) CountTeams(ctx interface{}, filters interface{}) *MockAdminRepository_CountTeams_Call {
-	return &MockAdminRepository_CountTeams_Call{Call: _e.mock.On("CountTeams", ctx, filters)}
-}
-
-func (_c *MockAdminRepository_CountTeams_Call) Run(run func(ctx context.Context, filters repositories.AdminTeamFilters)) *MockAdminRepository_CountTeams_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(repositories.AdminTeamFilters))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_CountTeams_Call) Return(_a0 int, _a1 error) *MockAdminRepository_CountTeams_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockAdminRepository_CountTeams_Call) RunAndReturn(run func(context.Context, repositories.AdminTeamFilters) (int, error)) *MockAdminRepository_CountTeams_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // CountTeamsWithAISummarySettingsOverride provides a mock function with given fields: ctx
 func (_m *MockAdminRepository) CountTeamsWithAISummarySettingsOverride(ctx context.Context) (int, error) {
 	ret := _m.Called(ctx)
@@ -252,82 +138,25 @@ func (_c *MockAdminRepository_CountTeamsWithSearchSettingsOverride_Call) RunAndR
 	return _c
 }
 
-// CountUsers provides a mock function with given fields: ctx, filters
-func (_m *MockAdminRepository) CountUsers(ctx context.Context, filters repositories.AdminUserFilters) (int, error) {
-	ret := _m.Called(ctx, filters)
-
-	if len(ret) == 0 {
-		panic("no return value specified for CountUsers")
-	}
-
-	var r0 int
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminUserFilters) (int, error)); ok {
-		return rf(ctx, filters)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminUserFilters) int); ok {
-		r0 = rf(ctx, filters)
-	} else {
-		r0 = ret.Get(0).(int)
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, repositories.AdminUserFilters) error); ok {
-		r1 = rf(ctx, filters)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockAdminRepository_CountUsers_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountUsers'
-type MockAdminRepository_CountUsers_Call struct {
-	*mock.Call
-}
-
-// CountUsers is a helper method to define mock.On call
-//   - ctx context.Context
-//   - filters repositories.AdminUserFilters
-func (_e *MockAdminRepository_Expecter) CountUsers(ctx interface{}, filters interface{}) *MockAdminRepository_CountUsers_Call {
-	return &MockAdminRepository_CountUsers_Call{Call: _e.mock.On("CountUsers", ctx, filters)}
-}
-
-func (_c *MockAdminRepository_CountUsers_Call) Run(run func(ctx context.Context, filters repositories.AdminUserFilters)) *MockAdminRepository_CountUsers_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(repositories.AdminUserFilters))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_CountUsers_Call) Return(_a0 int, _a1 error) *MockAdminRepository_CountUsers_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockAdminRepository_CountUsers_Call) RunAndReturn(run func(context.Context, repositories.AdminUserFilters) (int, error)) *MockAdminRepository_CountUsers_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // DeleteUserIfUnblocked provides a mock function with given fields: ctx, id, deleteObjects
-func (_m *MockAdminRepository) DeleteUserIfUnblocked(ctx context.Context, id string, deleteObjects func([]string) error) ([]models.AdminDeleteBlocker, bool, error) {
+func (_m *MockAdminRepository) DeleteUserIfUnblocked(ctx context.Context, id string, deleteObjects func([]string) error) ([]models.AccountTeamHandover, bool, error) {
 	ret := _m.Called(ctx, id, deleteObjects)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteUserIfUnblocked")
 	}
 
-	var r0 []models.AdminDeleteBlocker
+	var r0 []models.AccountTeamHandover
 	var r1 bool
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, func([]string) error) ([]models.AdminDeleteBlocker, bool, error)); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string, func([]string) error) ([]models.AccountTeamHandover, bool, error)); ok {
 		return rf(ctx, id, deleteObjects)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, func([]string) error) []models.AdminDeleteBlocker); ok {
+	if rf, ok := ret.Get(0).(func(context.Context, string, func([]string) error) []models.AccountTeamHandover); ok {
 		r0 = rf(ctx, id, deleteObjects)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]models.AdminDeleteBlocker)
+			r0 = ret.Get(0).([]models.AccountTeamHandover)
 		}
 	}
 
@@ -366,12 +195,12 @@ func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) Run(run func(ctx conte
 	return _c
 }
 
-func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) Return(_a0 []models.AdminDeleteBlocker, _a1 bool, _a2 error) *MockAdminRepository_DeleteUserIfUnblocked_Call {
+func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) Return(_a0 []models.AccountTeamHandover, _a1 bool, _a2 error) *MockAdminRepository_DeleteUserIfUnblocked_Call {
 	_c.Call.Return(_a0, _a1, _a2)
 	return _c
 }
 
-func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) RunAndReturn(run func(context.Context, string, func([]string) error) ([]models.AdminDeleteBlocker, bool, error)) *MockAdminRepository_DeleteUserIfUnblocked_Call {
+func (_c *MockAdminRepository_DeleteUserIfUnblocked_Call) RunAndReturn(run func(context.Context, string, func([]string) error) ([]models.AccountTeamHandover, bool, error)) *MockAdminRepository_DeleteUserIfUnblocked_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -852,69 +681,6 @@ func (_c *MockAdminRepository_GetProjectDetail_Call) RunAndReturn(run func(conte
 	return _c
 }
 
-// GetProjectTopAccessedResources provides a mock function with given fields: ctx, projectID, teamID, from, to, limit
-func (_m *MockAdminRepository) GetProjectTopAccessedResources(ctx context.Context, projectID string, teamID string, from time.Time, to time.Time, limit int) ([]models.AdminTopAccessedResource, error) {
-	ret := _m.Called(ctx, projectID, teamID, from, to, limit)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetProjectTopAccessedResources")
-	}
-
-	var r0 []models.AdminTopAccessedResource
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, time.Time, time.Time, int) ([]models.AdminTopAccessedResource, error)); ok {
-		return rf(ctx, projectID, teamID, from, to, limit)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, time.Time, time.Time, int) []models.AdminTopAccessedResource); ok {
-		r0 = rf(ctx, projectID, teamID, from, to, limit)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]models.AdminTopAccessedResource)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, time.Time, time.Time, int) error); ok {
-		r1 = rf(ctx, projectID, teamID, from, to, limit)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockAdminRepository_GetProjectTopAccessedResources_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetProjectTopAccessedResources'
-type MockAdminRepository_GetProjectTopAccessedResources_Call struct {
-	*mock.Call
-}
-
-// GetProjectTopAccessedResources is a helper method to define mock.On call
-//   - ctx context.Context
-//   - projectID string
-//   - teamID string
-//   - from time.Time
-//   - to time.Time
-//   - limit int
-func (_e *MockAdminRepository_Expecter) GetProjectTopAccessedResources(ctx interface{}, projectID interface{}, teamID interface{}, from interface{}, to interface{}, limit interface{}) *MockAdminRepository_GetProjectTopAccessedResources_Call {
-	return &MockAdminRepository_GetProjectTopAccessedResources_Call{Call: _e.mock.On("GetProjectTopAccessedResources", ctx, projectID, teamID, from, to, limit)}
-}
-
-func (_c *MockAdminRepository_GetProjectTopAccessedResources_Call) Run(run func(ctx context.Context, projectID string, teamID string, from time.Time, to time.Time, limit int)) *MockAdminRepository_GetProjectTopAccessedResources_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(time.Time), args[4].(time.Time), args[5].(int))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_GetProjectTopAccessedResources_Call) Return(_a0 []models.AdminTopAccessedResource, _a1 error) *MockAdminRepository_GetProjectTopAccessedResources_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockAdminRepository_GetProjectTopAccessedResources_Call) RunAndReturn(run func(context.Context, string, string, time.Time, time.Time, int) ([]models.AdminTopAccessedResource, error)) *MockAdminRepository_GetProjectTopAccessedResources_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // GetSignInSeries provides a mock function with given fields: ctx, from, to, granularity
 func (_m *MockAdminRepository) GetSignInSeries(ctx context.Context, from time.Time, to time.Time, granularity string) ([]models.AdminCountPoint, error) {
 	ret := _m.Called(ctx, from, to, granularity)
@@ -1032,189 +798,6 @@ func (_c *MockAdminRepository_GetSystemHealth_Call) RunAndReturn(run func(contex
 	return _c
 }
 
-// GetTeamDetail provides a mock function with given fields: ctx, id
-func (_m *MockAdminRepository) GetTeamDetail(ctx context.Context, id string) (*models.AdminTeamDetail, error) {
-	ret := _m.Called(ctx, id)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetTeamDetail")
-	}
-
-	var r0 *models.AdminTeamDetail
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.AdminTeamDetail, error)); ok {
-		return rf(ctx, id)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) *models.AdminTeamDetail); ok {
-		r0 = rf(ctx, id)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*models.AdminTeamDetail)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, id)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockAdminRepository_GetTeamDetail_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetTeamDetail'
-type MockAdminRepository_GetTeamDetail_Call struct {
-	*mock.Call
-}
-
-// GetTeamDetail is a helper method to define mock.On call
-//   - ctx context.Context
-//   - id string
-func (_e *MockAdminRepository_Expecter) GetTeamDetail(ctx interface{}, id interface{}) *MockAdminRepository_GetTeamDetail_Call {
-	return &MockAdminRepository_GetTeamDetail_Call{Call: _e.mock.On("GetTeamDetail", ctx, id)}
-}
-
-func (_c *MockAdminRepository_GetTeamDetail_Call) Run(run func(ctx context.Context, id string)) *MockAdminRepository_GetTeamDetail_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_GetTeamDetail_Call) Return(_a0 *models.AdminTeamDetail, _a1 error) *MockAdminRepository_GetTeamDetail_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockAdminRepository_GetTeamDetail_Call) RunAndReturn(run func(context.Context, string) (*models.AdminTeamDetail, error)) *MockAdminRepository_GetTeamDetail_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// GetUserAccessBySourceSeries provides a mock function with given fields: ctx, userID, from, to, granularity
-func (_m *MockAdminRepository) GetUserAccessBySourceSeries(ctx context.Context, userID string, from time.Time, to time.Time, granularity string) ([]models.AdminSourcePoint, error) {
-	ret := _m.Called(ctx, userID, from, to, granularity)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetUserAccessBySourceSeries")
-	}
-
-	var r0 []models.AdminSourcePoint
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, string) ([]models.AdminSourcePoint, error)); ok {
-		return rf(ctx, userID, from, to, granularity)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, string) []models.AdminSourcePoint); ok {
-		r0 = rf(ctx, userID, from, to, granularity)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]models.AdminSourcePoint)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, time.Time, time.Time, string) error); ok {
-		r1 = rf(ctx, userID, from, to, granularity)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockAdminRepository_GetUserAccessBySourceSeries_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetUserAccessBySourceSeries'
-type MockAdminRepository_GetUserAccessBySourceSeries_Call struct {
-	*mock.Call
-}
-
-// GetUserAccessBySourceSeries is a helper method to define mock.On call
-//   - ctx context.Context
-//   - userID string
-//   - from time.Time
-//   - to time.Time
-//   - granularity string
-func (_e *MockAdminRepository_Expecter) GetUserAccessBySourceSeries(ctx interface{}, userID interface{}, from interface{}, to interface{}, granularity interface{}) *MockAdminRepository_GetUserAccessBySourceSeries_Call {
-	return &MockAdminRepository_GetUserAccessBySourceSeries_Call{Call: _e.mock.On("GetUserAccessBySourceSeries", ctx, userID, from, to, granularity)}
-}
-
-func (_c *MockAdminRepository_GetUserAccessBySourceSeries_Call) Run(run func(ctx context.Context, userID string, from time.Time, to time.Time, granularity string)) *MockAdminRepository_GetUserAccessBySourceSeries_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(time.Time), args[3].(time.Time), args[4].(string))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_GetUserAccessBySourceSeries_Call) Return(_a0 []models.AdminSourcePoint, _a1 error) *MockAdminRepository_GetUserAccessBySourceSeries_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockAdminRepository_GetUserAccessBySourceSeries_Call) RunAndReturn(run func(context.Context, string, time.Time, time.Time, string) ([]models.AdminSourcePoint, error)) *MockAdminRepository_GetUserAccessBySourceSeries_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// GetUserCreationSeries provides a mock function with given fields: ctx, userID, from, to, granularity
-func (_m *MockAdminRepository) GetUserCreationSeries(ctx context.Context, userID string, from time.Time, to time.Time, granularity string) ([]models.AdminGrowthCount, error) {
-	ret := _m.Called(ctx, userID, from, to, granularity)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetUserCreationSeries")
-	}
-
-	var r0 []models.AdminGrowthCount
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, string) ([]models.AdminGrowthCount, error)); ok {
-		return rf(ctx, userID, from, to, granularity)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, string) []models.AdminGrowthCount); ok {
-		r0 = rf(ctx, userID, from, to, granularity)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]models.AdminGrowthCount)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, time.Time, time.Time, string) error); ok {
-		r1 = rf(ctx, userID, from, to, granularity)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockAdminRepository_GetUserCreationSeries_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetUserCreationSeries'
-type MockAdminRepository_GetUserCreationSeries_Call struct {
-	*mock.Call
-}
-
-// GetUserCreationSeries is a helper method to define mock.On call
-//   - ctx context.Context
-//   - userID string
-//   - from time.Time
-//   - to time.Time
-//   - granularity string
-func (_e *MockAdminRepository_Expecter) GetUserCreationSeries(ctx interface{}, userID interface{}, from interface{}, to interface{}, granularity interface{}) *MockAdminRepository_GetUserCreationSeries_Call {
-	return &MockAdminRepository_GetUserCreationSeries_Call{Call: _e.mock.On("GetUserCreationSeries", ctx, userID, from, to, granularity)}
-}
-
-func (_c *MockAdminRepository_GetUserCreationSeries_Call) Run(run func(ctx context.Context, userID string, from time.Time, to time.Time, granularity string)) *MockAdminRepository_GetUserCreationSeries_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(time.Time), args[3].(time.Time), args[4].(string))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_GetUserCreationSeries_Call) Return(_a0 []models.AdminGrowthCount, _a1 error) *MockAdminRepository_GetUserCreationSeries_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockAdminRepository_GetUserCreationSeries_Call) RunAndReturn(run func(context.Context, string, time.Time, time.Time, string) ([]models.AdminGrowthCount, error)) *MockAdminRepository_GetUserCreationSeries_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // GetUserDetail provides a mock function with given fields: ctx, id
 func (_m *MockAdminRepository) GetUserDetail(ctx context.Context, id string) (*models.AdminUserDetail, error) {
 	ret := _m.Called(ctx, id)
@@ -1274,29 +857,29 @@ func (_c *MockAdminRepository_GetUserDetail_Call) RunAndReturn(run func(context.
 	return _c
 }
 
-// GetUserResourceCounts provides a mock function with given fields: ctx, userID
-func (_m *MockAdminRepository) GetUserResourceCounts(ctx context.Context, userID string) ([]models.AdminUserResourceCountRow, error) {
-	ret := _m.Called(ctx, userID)
+// GetUserDetailByEmail provides a mock function with given fields: ctx, email
+func (_m *MockAdminRepository) GetUserDetailByEmail(ctx context.Context, email string) (*models.AdminUserDetail, error) {
+	ret := _m.Called(ctx, email)
 
 	if len(ret) == 0 {
-		panic("no return value specified for GetUserResourceCounts")
+		panic("no return value specified for GetUserDetailByEmail")
 	}
 
-	var r0 []models.AdminUserResourceCountRow
+	var r0 *models.AdminUserDetail
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) ([]models.AdminUserResourceCountRow, error)); ok {
-		return rf(ctx, userID)
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.AdminUserDetail, error)); ok {
+		return rf(ctx, email)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) []models.AdminUserResourceCountRow); ok {
-		r0 = rf(ctx, userID)
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.AdminUserDetail); ok {
+		r0 = rf(ctx, email)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]models.AdminUserResourceCountRow)
+			r0 = ret.Get(0).(*models.AdminUserDetail)
 		}
 	}
 
 	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, userID)
+		r1 = rf(ctx, email)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1304,93 +887,31 @@ func (_m *MockAdminRepository) GetUserResourceCounts(ctx context.Context, userID
 	return r0, r1
 }
 
-// MockAdminRepository_GetUserResourceCounts_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetUserResourceCounts'
-type MockAdminRepository_GetUserResourceCounts_Call struct {
+// MockAdminRepository_GetUserDetailByEmail_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetUserDetailByEmail'
+type MockAdminRepository_GetUserDetailByEmail_Call struct {
 	*mock.Call
 }
 
-// GetUserResourceCounts is a helper method to define mock.On call
+// GetUserDetailByEmail is a helper method to define mock.On call
 //   - ctx context.Context
-//   - userID string
-func (_e *MockAdminRepository_Expecter) GetUserResourceCounts(ctx interface{}, userID interface{}) *MockAdminRepository_GetUserResourceCounts_Call {
-	return &MockAdminRepository_GetUserResourceCounts_Call{Call: _e.mock.On("GetUserResourceCounts", ctx, userID)}
+//   - email string
+func (_e *MockAdminRepository_Expecter) GetUserDetailByEmail(ctx interface{}, email interface{}) *MockAdminRepository_GetUserDetailByEmail_Call {
+	return &MockAdminRepository_GetUserDetailByEmail_Call{Call: _e.mock.On("GetUserDetailByEmail", ctx, email)}
 }
 
-func (_c *MockAdminRepository_GetUserResourceCounts_Call) Run(run func(ctx context.Context, userID string)) *MockAdminRepository_GetUserResourceCounts_Call {
+func (_c *MockAdminRepository_GetUserDetailByEmail_Call) Run(run func(ctx context.Context, email string)) *MockAdminRepository_GetUserDetailByEmail_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		run(args[0].(context.Context), args[1].(string))
 	})
 	return _c
 }
 
-func (_c *MockAdminRepository_GetUserResourceCounts_Call) Return(_a0 []models.AdminUserResourceCountRow, _a1 error) *MockAdminRepository_GetUserResourceCounts_Call {
+func (_c *MockAdminRepository_GetUserDetailByEmail_Call) Return(_a0 *models.AdminUserDetail, _a1 error) *MockAdminRepository_GetUserDetailByEmail_Call {
 	_c.Call.Return(_a0, _a1)
 	return _c
 }
 
-func (_c *MockAdminRepository_GetUserResourceCounts_Call) RunAndReturn(run func(context.Context, string) ([]models.AdminUserResourceCountRow, error)) *MockAdminRepository_GetUserResourceCounts_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// GetUserTopAccessedResources provides a mock function with given fields: ctx, userID, from, to, limit
-func (_m *MockAdminRepository) GetUserTopAccessedResources(ctx context.Context, userID string, from time.Time, to time.Time, limit int) ([]models.AdminTopAccessedResource, error) {
-	ret := _m.Called(ctx, userID, from, to, limit)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetUserTopAccessedResources")
-	}
-
-	var r0 []models.AdminTopAccessedResource
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, int) ([]models.AdminTopAccessedResource, error)); ok {
-		return rf(ctx, userID, from, to, limit)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, time.Time, time.Time, int) []models.AdminTopAccessedResource); ok {
-		r0 = rf(ctx, userID, from, to, limit)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]models.AdminTopAccessedResource)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, time.Time, time.Time, int) error); ok {
-		r1 = rf(ctx, userID, from, to, limit)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockAdminRepository_GetUserTopAccessedResources_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetUserTopAccessedResources'
-type MockAdminRepository_GetUserTopAccessedResources_Call struct {
-	*mock.Call
-}
-
-// GetUserTopAccessedResources is a helper method to define mock.On call
-//   - ctx context.Context
-//   - userID string
-//   - from time.Time
-//   - to time.Time
-//   - limit int
-func (_e *MockAdminRepository_Expecter) GetUserTopAccessedResources(ctx interface{}, userID interface{}, from interface{}, to interface{}, limit interface{}) *MockAdminRepository_GetUserTopAccessedResources_Call {
-	return &MockAdminRepository_GetUserTopAccessedResources_Call{Call: _e.mock.On("GetUserTopAccessedResources", ctx, userID, from, to, limit)}
-}
-
-func (_c *MockAdminRepository_GetUserTopAccessedResources_Call) Run(run func(ctx context.Context, userID string, from time.Time, to time.Time, limit int)) *MockAdminRepository_GetUserTopAccessedResources_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(time.Time), args[3].(time.Time), args[4].(int))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_GetUserTopAccessedResources_Call) Return(_a0 []models.AdminTopAccessedResource, _a1 error) *MockAdminRepository_GetUserTopAccessedResources_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockAdminRepository_GetUserTopAccessedResources_Call) RunAndReturn(run func(context.Context, string, time.Time, time.Time, int) ([]models.AdminTopAccessedResource, error)) *MockAdminRepository_GetUserTopAccessedResources_Call {
+func (_c *MockAdminRepository_GetUserDetailByEmail_Call) RunAndReturn(run func(context.Context, string) (*models.AdminUserDetail, error)) *MockAdminRepository_GetUserDetailByEmail_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1461,199 +982,6 @@ func (_c *MockAdminRepository_ListProjects_Call) RunAndReturn(run func(context.C
 	return _c
 }
 
-// ListTeams provides a mock function with given fields: ctx, filters
-func (_m *MockAdminRepository) ListTeams(ctx context.Context, filters repositories.AdminTeamFilters) ([]models.AdminTeamListItem, int, error) {
-	ret := _m.Called(ctx, filters)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ListTeams")
-	}
-
-	var r0 []models.AdminTeamListItem
-	var r1 int
-	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminTeamFilters) ([]models.AdminTeamListItem, int, error)); ok {
-		return rf(ctx, filters)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminTeamFilters) []models.AdminTeamListItem); ok {
-		r0 = rf(ctx, filters)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]models.AdminTeamListItem)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, repositories.AdminTeamFilters) int); ok {
-		r1 = rf(ctx, filters)
-	} else {
-		r1 = ret.Get(1).(int)
-	}
-
-	if rf, ok := ret.Get(2).(func(context.Context, repositories.AdminTeamFilters) error); ok {
-		r2 = rf(ctx, filters)
-	} else {
-		r2 = ret.Error(2)
-	}
-
-	return r0, r1, r2
-}
-
-// MockAdminRepository_ListTeams_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListTeams'
-type MockAdminRepository_ListTeams_Call struct {
-	*mock.Call
-}
-
-// ListTeams is a helper method to define mock.On call
-//   - ctx context.Context
-//   - filters repositories.AdminTeamFilters
-func (_e *MockAdminRepository_Expecter) ListTeams(ctx interface{}, filters interface{}) *MockAdminRepository_ListTeams_Call {
-	return &MockAdminRepository_ListTeams_Call{Call: _e.mock.On("ListTeams", ctx, filters)}
-}
-
-func (_c *MockAdminRepository_ListTeams_Call) Run(run func(ctx context.Context, filters repositories.AdminTeamFilters)) *MockAdminRepository_ListTeams_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(repositories.AdminTeamFilters))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_ListTeams_Call) Return(_a0 []models.AdminTeamListItem, _a1 int, _a2 error) *MockAdminRepository_ListTeams_Call {
-	_c.Call.Return(_a0, _a1, _a2)
-	return _c
-}
-
-func (_c *MockAdminRepository_ListTeams_Call) RunAndReturn(run func(context.Context, repositories.AdminTeamFilters) ([]models.AdminTeamListItem, int, error)) *MockAdminRepository_ListTeams_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// ListUserTimeline provides a mock function with given fields: ctx, userID, cursor, limit
-func (_m *MockAdminRepository) ListUserTimeline(ctx context.Context, userID string, cursor *models.AdminTimelineCursor, limit int) ([]models.AdminUserTimelineEvent, error) {
-	ret := _m.Called(ctx, userID, cursor, limit)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ListUserTimeline")
-	}
-
-	var r0 []models.AdminUserTimelineEvent
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, *models.AdminTimelineCursor, int) ([]models.AdminUserTimelineEvent, error)); ok {
-		return rf(ctx, userID, cursor, limit)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, *models.AdminTimelineCursor, int) []models.AdminUserTimelineEvent); ok {
-		r0 = rf(ctx, userID, cursor, limit)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]models.AdminUserTimelineEvent)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, *models.AdminTimelineCursor, int) error); ok {
-		r1 = rf(ctx, userID, cursor, limit)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockAdminRepository_ListUserTimeline_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListUserTimeline'
-type MockAdminRepository_ListUserTimeline_Call struct {
-	*mock.Call
-}
-
-// ListUserTimeline is a helper method to define mock.On call
-//   - ctx context.Context
-//   - userID string
-//   - cursor *models.AdminTimelineCursor
-//   - limit int
-func (_e *MockAdminRepository_Expecter) ListUserTimeline(ctx interface{}, userID interface{}, cursor interface{}, limit interface{}) *MockAdminRepository_ListUserTimeline_Call {
-	return &MockAdminRepository_ListUserTimeline_Call{Call: _e.mock.On("ListUserTimeline", ctx, userID, cursor, limit)}
-}
-
-func (_c *MockAdminRepository_ListUserTimeline_Call) Run(run func(ctx context.Context, userID string, cursor *models.AdminTimelineCursor, limit int)) *MockAdminRepository_ListUserTimeline_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(*models.AdminTimelineCursor), args[3].(int))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_ListUserTimeline_Call) Return(_a0 []models.AdminUserTimelineEvent, _a1 error) *MockAdminRepository_ListUserTimeline_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockAdminRepository_ListUserTimeline_Call) RunAndReturn(run func(context.Context, string, *models.AdminTimelineCursor, int) ([]models.AdminUserTimelineEvent, error)) *MockAdminRepository_ListUserTimeline_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// ListUsers provides a mock function with given fields: ctx, filters
-func (_m *MockAdminRepository) ListUsers(ctx context.Context, filters repositories.AdminUserFilters) ([]models.AdminUserListItem, int, error) {
-	ret := _m.Called(ctx, filters)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ListUsers")
-	}
-
-	var r0 []models.AdminUserListItem
-	var r1 int
-	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminUserFilters) ([]models.AdminUserListItem, int, error)); ok {
-		return rf(ctx, filters)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminUserFilters) []models.AdminUserListItem); ok {
-		r0 = rf(ctx, filters)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]models.AdminUserListItem)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, repositories.AdminUserFilters) int); ok {
-		r1 = rf(ctx, filters)
-	} else {
-		r1 = ret.Get(1).(int)
-	}
-
-	if rf, ok := ret.Get(2).(func(context.Context, repositories.AdminUserFilters) error); ok {
-		r2 = rf(ctx, filters)
-	} else {
-		r2 = ret.Error(2)
-	}
-
-	return r0, r1, r2
-}
-
-// MockAdminRepository_ListUsers_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListUsers'
-type MockAdminRepository_ListUsers_Call struct {
-	*mock.Call
-}
-
-// ListUsers is a helper method to define mock.On call
-//   - ctx context.Context
-//   - filters repositories.AdminUserFilters
-func (_e *MockAdminRepository_Expecter) ListUsers(ctx interface{}, filters interface{}) *MockAdminRepository_ListUsers_Call {
-	return &MockAdminRepository_ListUsers_Call{Call: _e.mock.On("ListUsers", ctx, filters)}
-}
-
-func (_c *MockAdminRepository_ListUsers_Call) Run(run func(ctx context.Context, filters repositories.AdminUserFilters)) *MockAdminRepository_ListUsers_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(repositories.AdminUserFilters))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_ListUsers_Call) Return(_a0 []models.AdminUserListItem, _a1 int, _a2 error) *MockAdminRepository_ListUsers_Call {
-	_c.Call.Return(_a0, _a1, _a2)
-	return _c
-}
-
-func (_c *MockAdminRepository_ListUsers_Call) RunAndReturn(run func(context.Context, repositories.AdminUserFilters) ([]models.AdminUserListItem, int, error)) *MockAdminRepository_ListUsers_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // ProjectTeamID provides a mock function with given fields: ctx, id
 func (_m *MockAdminRepository) ProjectTeamID(ctx context.Context, id string) (string, bool, error) {
 	ret := _m.Called(ctx, id)
@@ -1714,153 +1042,6 @@ func (_c *MockAdminRepository_ProjectTeamID_Call) Return(teamID string, found bo
 }
 
 func (_c *MockAdminRepository_ProjectTeamID_Call) RunAndReturn(run func(context.Context, string) (string, bool, error)) *MockAdminRepository_ProjectTeamID_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// StreamProjects provides a mock function with given fields: ctx, filters, limit, fn
-func (_m *MockAdminRepository) StreamProjects(ctx context.Context, filters repositories.AdminProjectFilters, limit int, fn func(models.AdminProjectListItem) error) error {
-	ret := _m.Called(ctx, filters, limit, fn)
-
-	if len(ret) == 0 {
-		panic("no return value specified for StreamProjects")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminProjectFilters, int, func(models.AdminProjectListItem) error) error); ok {
-		r0 = rf(ctx, filters, limit, fn)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockAdminRepository_StreamProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StreamProjects'
-type MockAdminRepository_StreamProjects_Call struct {
-	*mock.Call
-}
-
-// StreamProjects is a helper method to define mock.On call
-//   - ctx context.Context
-//   - filters repositories.AdminProjectFilters
-//   - limit int
-//   - fn func(models.AdminProjectListItem) error
-func (_e *MockAdminRepository_Expecter) StreamProjects(ctx interface{}, filters interface{}, limit interface{}, fn interface{}) *MockAdminRepository_StreamProjects_Call {
-	return &MockAdminRepository_StreamProjects_Call{Call: _e.mock.On("StreamProjects", ctx, filters, limit, fn)}
-}
-
-func (_c *MockAdminRepository_StreamProjects_Call) Run(run func(ctx context.Context, filters repositories.AdminProjectFilters, limit int, fn func(models.AdminProjectListItem) error)) *MockAdminRepository_StreamProjects_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(repositories.AdminProjectFilters), args[2].(int), args[3].(func(models.AdminProjectListItem) error))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_StreamProjects_Call) Return(_a0 error) *MockAdminRepository_StreamProjects_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockAdminRepository_StreamProjects_Call) RunAndReturn(run func(context.Context, repositories.AdminProjectFilters, int, func(models.AdminProjectListItem) error) error) *MockAdminRepository_StreamProjects_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// StreamTeams provides a mock function with given fields: ctx, filters, limit, fn
-func (_m *MockAdminRepository) StreamTeams(ctx context.Context, filters repositories.AdminTeamFilters, limit int, fn func(models.AdminTeamListItem) error) error {
-	ret := _m.Called(ctx, filters, limit, fn)
-
-	if len(ret) == 0 {
-		panic("no return value specified for StreamTeams")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminTeamFilters, int, func(models.AdminTeamListItem) error) error); ok {
-		r0 = rf(ctx, filters, limit, fn)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockAdminRepository_StreamTeams_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StreamTeams'
-type MockAdminRepository_StreamTeams_Call struct {
-	*mock.Call
-}
-
-// StreamTeams is a helper method to define mock.On call
-//   - ctx context.Context
-//   - filters repositories.AdminTeamFilters
-//   - limit int
-//   - fn func(models.AdminTeamListItem) error
-func (_e *MockAdminRepository_Expecter) StreamTeams(ctx interface{}, filters interface{}, limit interface{}, fn interface{}) *MockAdminRepository_StreamTeams_Call {
-	return &MockAdminRepository_StreamTeams_Call{Call: _e.mock.On("StreamTeams", ctx, filters, limit, fn)}
-}
-
-func (_c *MockAdminRepository_StreamTeams_Call) Run(run func(ctx context.Context, filters repositories.AdminTeamFilters, limit int, fn func(models.AdminTeamListItem) error)) *MockAdminRepository_StreamTeams_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(repositories.AdminTeamFilters), args[2].(int), args[3].(func(models.AdminTeamListItem) error))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_StreamTeams_Call) Return(_a0 error) *MockAdminRepository_StreamTeams_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockAdminRepository_StreamTeams_Call) RunAndReturn(run func(context.Context, repositories.AdminTeamFilters, int, func(models.AdminTeamListItem) error) error) *MockAdminRepository_StreamTeams_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// StreamUsers provides a mock function with given fields: ctx, filters, limit, fn
-func (_m *MockAdminRepository) StreamUsers(ctx context.Context, filters repositories.AdminUserFilters, limit int, fn func(models.AdminUserListItem) error) error {
-	ret := _m.Called(ctx, filters, limit, fn)
-
-	if len(ret) == 0 {
-		panic("no return value specified for StreamUsers")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, repositories.AdminUserFilters, int, func(models.AdminUserListItem) error) error); ok {
-		r0 = rf(ctx, filters, limit, fn)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockAdminRepository_StreamUsers_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StreamUsers'
-type MockAdminRepository_StreamUsers_Call struct {
-	*mock.Call
-}
-
-// StreamUsers is a helper method to define mock.On call
-//   - ctx context.Context
-//   - filters repositories.AdminUserFilters
-//   - limit int
-//   - fn func(models.AdminUserListItem) error
-func (_e *MockAdminRepository_Expecter) StreamUsers(ctx interface{}, filters interface{}, limit interface{}, fn interface{}) *MockAdminRepository_StreamUsers_Call {
-	return &MockAdminRepository_StreamUsers_Call{Call: _e.mock.On("StreamUsers", ctx, filters, limit, fn)}
-}
-
-func (_c *MockAdminRepository_StreamUsers_Call) Run(run func(ctx context.Context, filters repositories.AdminUserFilters, limit int, fn func(models.AdminUserListItem) error)) *MockAdminRepository_StreamUsers_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(repositories.AdminUserFilters), args[2].(int), args[3].(func(models.AdminUserListItem) error))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_StreamUsers_Call) Return(_a0 error) *MockAdminRepository_StreamUsers_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockAdminRepository_StreamUsers_Call) RunAndReturn(run func(context.Context, repositories.AdminUserFilters, int, func(models.AdminUserListItem) error) error) *MockAdminRepository_StreamUsers_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1977,63 +1158,6 @@ func (_c *MockAdminRepository_UpdateUserStatus_Call) Return(_a0 bool, _a1 error)
 }
 
 func (_c *MockAdminRepository_UpdateUserStatus_Call) RunAndReturn(run func(context.Context, string, string) (bool, error)) *MockAdminRepository_UpdateUserStatus_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// UserExists provides a mock function with given fields: ctx, id
-func (_m *MockAdminRepository) UserExists(ctx context.Context, id string) (bool, error) {
-	ret := _m.Called(ctx, id)
-
-	if len(ret) == 0 {
-		panic("no return value specified for UserExists")
-	}
-
-	var r0 bool
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string) (bool, error)); ok {
-		return rf(ctx, id)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string) bool); ok {
-		r0 = rf(ctx, id)
-	} else {
-		r0 = ret.Get(0).(bool)
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = rf(ctx, id)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockAdminRepository_UserExists_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UserExists'
-type MockAdminRepository_UserExists_Call struct {
-	*mock.Call
-}
-
-// UserExists is a helper method to define mock.On call
-//   - ctx context.Context
-//   - id string
-func (_e *MockAdminRepository_Expecter) UserExists(ctx interface{}, id interface{}) *MockAdminRepository_UserExists_Call {
-	return &MockAdminRepository_UserExists_Call{Call: _e.mock.On("UserExists", ctx, id)}
-}
-
-func (_c *MockAdminRepository_UserExists_Call) Run(run func(ctx context.Context, id string)) *MockAdminRepository_UserExists_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string))
-	})
-	return _c
-}
-
-func (_c *MockAdminRepository_UserExists_Call) Return(_a0 bool, _a1 error) *MockAdminRepository_UserExists_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockAdminRepository_UserExists_Call) RunAndReturn(run func(context.Context, string) (bool, error)) *MockAdminRepository_UserExists_Call {
 	_c.Call.Return(run)
 	return _c
 }

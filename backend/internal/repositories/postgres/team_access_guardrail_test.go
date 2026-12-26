@@ -467,16 +467,15 @@ func rolePredicateViolations(fset *token.FileSet, file *ast.File) []stringLitera
 	return out
 }
 
-// roleAsDataFiles hold cross-tenant admin REPORTING SQL that reads the role
-// column as data — counting owners/admins per team for the instance-admin team
-// listing (#1138) — and never authorizes anything: the admin surface is gated by
-// instance-admin middleware, not by team role. The exemption is file-scoped and
+// roleAsDataFiles are files whose SQL reads the role column as data, for
+// reporting, and never authorizes anything. The exemption is file-scoped and
 // TestRoleAsDataFilesStayNarrow pins each file to exactly one SQL constant, so it
-// cannot grow into a home for authorization predicates. Approved by the
-// maintainer (2026-09-25) on #1138; do not add files here to silence the rule.
-var roleAsDataFiles = map[string]bool{
-	"admin_team_role_counts.go": true,
-}
+// cannot grow into a home for authorization predicates.
+//
+// It is empty: its one file counted owners and admins per team for the
+// instance-wide team list (#1138, approved by the maintainer on 2026-09-25),
+// which is gone (#1783). Do not add a file here to silence the rule.
+var roleAsDataFiles = map[string]bool{}
 
 // TestRoleAsDataFilesStayNarrow keeps the roleAsDataFiles exemption from growing:
 // each exempt file must exist and declare exactly one string constant (its one

@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -31,8 +30,8 @@ const (
 	orgViewSentinel  = "SENTINEL-TEAM-TEXT"
 )
 
-// teamViewContainer adds the organization's check to the container of the admin
-// configuration tests.
+// teamViewContainer adds the organization's check to the container the team
+// configuration tests fill with their reads.
 type teamViewContainer struct {
 	*adminMockContainer
 	views services.OrganizationTeamViewServiceInterface
@@ -60,30 +59,6 @@ func serveTeamView(
 	srv.ServeHTTP(rec, req)
 	specconformance.AssertConformsToSpec(t, req, rec)
 	return rec
-}
-
-// assertOrganizationViewMatches requires the organization's view of a team's
-// configuration to answer exactly what the admin one did. serveAdminConfig calls
-// it, so every key set and every planted secret the admin tests pin holds for
-// the organization's views as well. The settings audit differs on purpose:
-// TestListOrganizationTeamSettingsAudit.
-func assertOrganizationViewMatches(
-	t *testing.T, c *adminMockContainer, path string, admin *httptest.ResponseRecorder,
-) {
-	t.Helper()
-	const prefix = "/api/v1/admin/teams/"
-	if admin.Code != http.StatusOK || !strings.HasPrefix(path, prefix) || strings.Contains(path, "/settings-audit") {
-		return
-	}
-	suffix := strings.TrimPrefix(path, prefix)
-	teamID, _, _ := strings.Cut(suffix, "/")
-	views := mocks.NewMockOrganizationTeamViewServiceInterface(t)
-	views.EXPECT().AuthorizeTeam(mock.Anything, orgTestUserID, orgTestID, teamID).Return(nil).Once()
-
-	rec := serveTeamView(t, c, views, "/teams/"+suffix)
-
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, admin.Body.String(), rec.Body.String(), "the organization's view differs from the admin one")
 }
 
 func TestListOrganizationTeamSettingsAudit(t *testing.T) {
@@ -284,8 +259,8 @@ func TestOrganizationTeamViews_Refusals(t *testing.T) {
 	for _, suffix := range []string{"", "/config", "/resource-creation-metrics", "/resource-access-metrics"} {
 		paths["project"+suffix] = "/projects/" + orgViewProjectID + suffix
 	}
-	for name, path := range adminConfigPaths(memberAccountTeamID) {
-		paths[name] = strings.TrimPrefix(path, "/api/v1/admin")
+	for name, path := range teamConfigPaths(memberAccountTeamID) {
+		paths[name] = path
 	}
 	require.Len(t, paths, 14)
 	for name, tc := range map[string]struct {

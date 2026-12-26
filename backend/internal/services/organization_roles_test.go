@@ -210,6 +210,20 @@ func TestOrganizationRoles_RootAdminAccountBecomesOwnerOnce(t *testing.T) {
 	assert.Equal(t, models.OrganizationRoleAdmin, f.orgs.roles[iaRootID], "a demotion stands")
 }
 
+// With a second organization, a root admin's account that signs in gets no role
+// in any of them (#1783): the root admin of the instance is not thereby an
+// owner of the default organization.
+func TestOrganizationRoles_RootAdminAccountGetsNoRoleWithSeveralOrganizations(t *testing.T) {
+	f := newOrgRolesFixture(t)
+	f.orgs.count = 2
+
+	f.roles.AssignRootAdminOwner(context.Background(), f.user(iaRootID))
+
+	assert.Empty(t, f.changes(t))
+	assert.Equal(t, models.OrganizationRoleMember, f.orgs.roles[iaRootID])
+	assert.False(t, f.orgs.assigned[iaRootID], "and it is not marked as assigned: nothing was")
+}
+
 func TestOrganizationRoles_BecomingInstanceAdminMakesAnOrganizationAdmin(t *testing.T) {
 	ctx := context.Background()
 
@@ -254,6 +268,13 @@ func TestOrganizationRoles_BecomingInstanceAdminMakesAnOrganizationAdmin(t *test
 		f.orgs.count = 2
 		_, err := f.svc.GrantInstanceAdmin(ctx, iaRootID, iaPlainID)
 		require.NoError(t, err)
+		assert.Empty(t, f.changes(t))
+		assert.Equal(t, models.OrganizationRoleMember, f.orgs.roles[iaPlainID])
+	})
+	t.Run("several organizations, provider role mapping", func(t *testing.T) {
+		f := newOrgRolesFixture(t)
+		f.orgs.count = 2
+		f.promote(t, iaPlainID)
 		assert.Empty(t, f.changes(t))
 		assert.Equal(t, models.OrganizationRoleMember, f.orgs.roles[iaPlainID])
 	})

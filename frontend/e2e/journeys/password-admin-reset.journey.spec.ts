@@ -69,11 +69,11 @@ test.describe
     ).toContainText('Ask your administrator', { timeout: UI_TIMEOUT })
 
     // --- The administrator resets, disabling the old password now --------
-    const found = await page.request.get(
-      `/api/v1/admin/users?search=${encodeURIComponent(email)}`
-    )
-    const userId = ((await found.json()) as { users: { id: string }[] })
-      .users[0].id
+    const found = await page.request.post('/api/v1/admin/users/lookup', {
+      data: { email },
+    })
+    expect(found.status()).toBe(200)
+    const userId = ((await found.json()) as { id: string }).id
     await page.goto(`/organization/members/${userId}?tab=account`)
     await page.getByRole('button', { name: 'Reset password' }).click()
     const dialog = page.getByTestId('reset-password-dialog')

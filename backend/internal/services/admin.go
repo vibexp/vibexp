@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"math"
 
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
@@ -28,21 +27,13 @@ type AdminServiceInterface interface {
 	// CountTeamsWithAISummarySettingsOverride returns how many teams store AI
 	// summary settings of their own, in effect or not.
 	CountTeamsWithAISummarySettingsOverride(ctx context.Context) (int, error)
-	// ListUsers returns a page of users matching the filters with team counts and
-	// pagination metadata over the filtered set. filters.Page/Limit are clamped
-	// (page>=1, limit in [1, 100], default 20); every other filter is passed
-	// through to the repository unchanged.
-	ListUsers(ctx context.Context, filters repositories.AdminUserFilters) (models.AdminUserList, error)
-	// GetUserDetail returns one user with team memberships, or (nil, nil) when no
-	// user with that id exists (the handler maps that to 404).
+	// GetUserDetail returns one account with the organizations it belongs to, or
+	// (nil, nil) when no user with that id exists (the handler maps that to 404).
 	GetUserDetail(ctx context.Context, id string) (*models.AdminUserDetail, error)
-	// ListTeams returns a page of teams matching the filters with owner and member
-	// count plus pagination metadata over the filtered set. filters.Page/Limit are
-	// clamped (page>=1, limit in [1,100], default 20).
-	ListTeams(ctx context.Context, filters repositories.AdminTeamFilters) (models.AdminTeamList, error)
-	// GetTeamDetail returns one team with owner and member list, or (nil, nil)
-	// when no team with that id exists (the handler maps that to 404).
-	GetTeamDetail(ctx context.Context, id string) (*models.AdminTeamDetail, error)
+	// LookupUser returns the account whose email address is exactly email, after
+	// the normalisation sign-in applies, or (nil, nil) when no account has it:
+	// there is no partial match.
+	LookupUser(ctx context.Context, email string) (*models.AdminUserDetail, error)
 	// GetDashboardOverview returns instance-wide totals, status/type breakdowns
 	// and system health, stamped with the supplied app version.
 	GetDashboardOverview(ctx context.Context, version string) (models.AdminDashboardOverview, error)
@@ -67,14 +58,16 @@ type AdminServiceInterface interface {
 	// refreshed detail. (nil, nil) for an unknown id (handler: 404) and
 	// *ErrAdminAccountRetired for a deleted account (handler: 409).
 	UpdateUserName(ctx context.Context, targetID, name string) (*models.AdminUserDetail, error)
-	// DeleteUser hard-deletes a user after the self / root-admin / owned-shared-
-	// team guards. Returns (false, nil) for an unknown id (handler: 404), and
-	// *ErrAdminDeleteSelf, *ErrAdminDeleteInstanceAdmin, *ErrAdminDeleteBlocked
-	// or *ErrAdminDeleteOrganizationOwner
-	// (handler: 409) when refused — in every refusal case nothing is deleted.
+	// DeleteUser ends a user's account after the self, root-admin and
+	// organization-owner guards. The shared teams the user owns pass to another
+	// member of their organization and are listed in the result. Returns
+	// (nil, nil) for an unknown id (handler: 404), and *ErrAdminDeleteSelf,
+	// *ErrAdminDeleteInstanceAdmin, *ErrAdminDeleteOrganizationOwner,
+	// *ErrAdminDeleteNoTeamOwner or *ErrAdminDeleteAlreadyDeleted (handler: 409)
+	// when refused — in every refusal case nothing is deleted.
 	DeleteUser(
 		ctx context.Context, actingAdminID, targetID string, isInstanceAdmin InstanceAdminPredicate,
-	) (deletedEmail string, deleted bool, err error)
+	) (*AdminDeletedUser, error)
 	// CreateUser creates a user and publishes `user.created` so the personal
 	// workspace and default project are provisioned by the same listener
 	// self-signup uses. Returns *ErrAdminUserEmailTaken (handler: 409) when the
@@ -88,33 +81,6 @@ type AdminServiceInterface interface {
 	// GetProjectDetail returns one project with its team, owner and resource
 	// counts, or (nil, nil) when no project with that id exists (handler: 404).
 	GetProjectDetail(ctx context.Context, id string) (*models.AdminProjectDetail, error)
-	// UserExists reports whether a user with that id exists.
-	UserExists(ctx context.Context, id string) (bool, error)
-	// GetUserInsights returns per-type counts of the resources a user authored,
-	// in total, per team and per project; (nil, nil) for an unknown user.
-	GetUserInsights(ctx context.Context, id string) (*models.AdminUserInsights, error)
-	// GetUserCreationMetrics returns the gap-filled per-type creation series for
-	// a user; *ErrAdminTimeseriesRange for an invalid range (handler: 400) and
-	// (nil, nil) for an unknown user.
-	GetUserCreationMetrics(
-		ctx context.Context, id string, q AdminTimeseriesQuery,
-	) (*models.AdminUserCreationMetrics, error)
-	// GetUserTimeline returns one page of a user's opaque resource timeline;
-	// *ErrAdminInvalidCursor for a malformed cursor (handler: 400) and
-	// (nil, nil) for an unknown user.
-	GetUserTimeline(ctx context.Context, id, cursor string, limit int) (*models.AdminUserTimelinePage, error)
-	// GetUserAccessMetrics returns the gap-filled per-source access series for a
-	// user; *ErrAdminTimeseriesRange for an invalid range (handler: 400) and
-	// (nil, nil) for an unknown user.
-	GetUserAccessMetrics(
-		ctx context.Context, id string, q AdminTimeseriesQuery,
-	) (*models.AdminUserAccessMetrics, error)
-	// GetUserTopAccessedResources returns a user's most-accessed resources as
-	// opaque rows; *ErrAdminTimeseriesRange for an invalid range or limit
-	// (handler: 400) and (nil, nil) for an unknown user.
-	GetUserTopAccessedResources(
-		ctx context.Context, id string, q AdminTopResourcesQuery,
-	) (*models.AdminTopAccessedResources, error)
 	// GetProjectCreationMetrics returns the gap-filled per-type creation series
 	// for a project; *ErrAdminTimeseriesRange for an invalid range (handler:
 	// 400) and (nil, nil) for an unknown project.
@@ -127,22 +93,10 @@ type AdminServiceInterface interface {
 	GetProjectAccessMetrics(
 		ctx context.Context, id string, q AdminTimeseriesQuery,
 	) (*models.AdminProjectAccessMetrics, error)
-	// GetProjectTopAccessedResources returns a project's most-accessed
-	// resources as opaque rows; *ErrAdminTimeseriesRange for an invalid range
-	// or limit (handler: 400) and (nil, nil) for an unknown project.
-	GetProjectTopAccessedResources(
-		ctx context.Context, id string, q AdminTopResourcesQuery,
-	) (*models.AdminTopAccessedResources, error)
 	// GetProjectConfig returns the freshness rules that apply to a project,
 	// split into its own and the team-wide ones; (nil, nil) for an unknown
 	// project.
 	GetProjectConfig(ctx context.Context, id string) (*models.AdminProjectConfig, error)
-	// ExportUsers, ExportTeams and ExportProjects count a listing's filtered set
-	// and return its streaming CSV export, capped at 50,000 rows (#1149). The
-	// filters are the listing's own; Page/Limit are ignored.
-	ExportUsers(ctx context.Context, filters repositories.AdminUserFilters) (AdminExport, error)
-	ExportTeams(ctx context.Context, filters repositories.AdminTeamFilters) (AdminExport, error)
-	ExportProjects(ctx context.Context, filters repositories.AdminProjectFilters) (AdminExport, error)
 }
 
 // AdminService implements AdminServiceInterface.
@@ -174,9 +128,6 @@ type AdminService struct {
 	// store holds the attachments of a deleted user's private workspace. Nil
 	// means no attachment store is configured: then there is nothing to delete.
 	store storage.ObjectStore
-
-	// exportCap overrides adminExportRowCap when positive; tests only.
-	exportCap int
 }
 
 // NewAdminService creates a new AdminService.
@@ -258,56 +209,19 @@ func clampAdminPage(page, limit int) (int, int) {
 	return page, limit
 }
 
-// ListUsers returns a page of filtered users with team counts and pagination
-// metadata computed over the filtered total.
-func (s *AdminService) ListUsers(
-	ctx context.Context, filters repositories.AdminUserFilters,
-) (models.AdminUserList, error) {
-	filters.Page, filters.Limit = clampAdminPage(filters.Page, filters.Limit)
-
-	users, totalCount, err := s.adminRepo.ListUsers(ctx, filters)
-	if err != nil {
-		return models.AdminUserList{}, err
-	}
-
-	return models.AdminUserList{
-		Users:      users,
-		TotalCount: totalCount,
-		Page:       filters.Page,
-		PerPage:    filters.Limit,
-		TotalPages: int(math.Ceil(float64(totalCount) / float64(filters.Limit))),
-	}, nil
-}
-
-// GetUserDetail returns one user with team memberships, or (nil, nil) when the
-// user does not exist.
+// GetUserDetail returns one account with the organizations it belongs to, or
+// (nil, nil) when the user does not exist.
 func (s *AdminService) GetUserDetail(ctx context.Context, id string) (*models.AdminUserDetail, error) {
 	return s.adminRepo.GetUserDetail(ctx, id)
 }
 
-// ListTeams returns a page of filtered teams with owner and member count plus
-// pagination metadata computed over the filtered total.
-func (s *AdminService) ListTeams(
-	ctx context.Context, filters repositories.AdminTeamFilters,
-) (models.AdminTeamList, error) {
-	filters.Page, filters.Limit = clampAdminPage(filters.Page, filters.Limit)
-
-	teams, totalCount, err := s.adminRepo.ListTeams(ctx, filters)
-	if err != nil {
-		return models.AdminTeamList{}, err
+// LookupUser implements AdminServiceInterface. The address is normalised as at
+// sign-in and compared whole: nothing here matches a part of an address, so
+// the lookup cannot be used to list accounts. An empty address finds nobody.
+func (s *AdminService) LookupUser(ctx context.Context, email string) (*models.AdminUserDetail, error) {
+	email = models.NormalizeEmail(email)
+	if email == "" {
+		return nil, nil
 	}
-
-	return models.AdminTeamList{
-		Teams:      teams,
-		TotalCount: totalCount,
-		Page:       filters.Page,
-		PerPage:    filters.Limit,
-		TotalPages: int(math.Ceil(float64(totalCount) / float64(filters.Limit))),
-	}, nil
-}
-
-// GetTeamDetail returns one team with owner and member list, or (nil, nil) when
-// the team does not exist.
-func (s *AdminService) GetTeamDetail(ctx context.Context, id string) (*models.AdminTeamDetail, error) {
-	return s.adminRepo.GetTeamDetail(ctx, id)
+	return s.adminRepo.GetUserDetailByEmail(ctx, email)
 }

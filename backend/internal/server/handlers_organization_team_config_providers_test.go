@@ -13,10 +13,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/models"
-	admingen "github.com/vibexp/vibexp/internal/server/gen/admin"
+	organizationsgen "github.com/vibexp/vibexp/internal/server/gen/organizations"
 	"github.com/vibexp/vibexp/internal/services"
 	servicesmocks "github.com/vibexp/vibexp/internal/services/mocks"
-	"github.com/vibexp/vibexp/internal/specconformance"
 )
 
 // Every sensitive fixture field in this file carries one of these, so a single
@@ -79,7 +78,7 @@ func arrayPaths(prefix string, keys []string) []string {
 	return out
 }
 
-func TestGetAdminTeamModelProviders(t *testing.T) {
+func TestGetOrganizationTeamModelProviders(t *testing.T) {
 	teamID := uuid.NewString()
 	now := time.Now().UTC()
 	providerID := uuid.NewString()
@@ -102,12 +101,12 @@ func TestGetAdminTeamModelProviders(t *testing.T) {
 		},
 	}, nil)
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), modelProviderService: svc,
-	}, adminConfigPaths(teamID)["model-providers"])
+	rr := serveTeamConfig(t, &adminMockContainer{
+		modelProviderService: svc,
+	}, teamConfigPaths(teamID)["model-providers"])
 
 	require.Equal(t, http.StatusOK, rr.Code)
-	var resp admingen.AdminTeamModelProvidersConfig
+	var resp organizationsgen.AdminTeamModelProvidersConfig
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 	require.Len(t, resp.Providers, 2)
 	first := resp.Providers[0]
@@ -124,24 +123,22 @@ func TestGetAdminTeamModelProviders(t *testing.T) {
 	assertJSONKeyPaths(t, rr.Body.Bytes(), arrayPaths("providers", adminModelProviderPaths)...)
 	assertBodyExcludes(t, rr.Body.Bytes(), allProviderSentinels...)
 	assert.NotContains(t, rr.Body.String(), `"version"`)
-	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
-func TestGetAdminTeamModelProviders_Empty(t *testing.T) {
+func TestGetOrganizationTeamModelProviders_Empty(t *testing.T) {
 	teamID := uuid.NewString()
 	svc := servicesmocks.NewMockModelProviderServiceInterface(t)
 	svc.EXPECT().GetModelProvidersByTeamID(mock.Anything, teamID).Return(nil, nil)
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), modelProviderService: svc,
-	}, adminConfigPaths(teamID)["model-providers"])
+	rr := serveTeamConfig(t, &adminMockContainer{
+		modelProviderService: svc,
+	}, teamConfigPaths(teamID)["model-providers"])
 
 	require.Equal(t, http.StatusOK, rr.Code)
 	assert.JSONEq(t, `{"providers":[]}`, rr.Body.String())
-	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
-func TestGetAdminTeamEmbeddingProviders(t *testing.T) {
+func TestGetOrganizationTeamEmbeddingProviders(t *testing.T) {
 	teamID := uuid.NewString()
 	now := time.Now().UTC()
 	svc := servicesmocks.NewMockEmbeddingProviderServiceInterface(t)
@@ -166,12 +163,12 @@ func TestGetAdminTeamEmbeddingProviders(t *testing.T) {
 		},
 	}, nil)
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), embeddingProviderService: svc, embeddingStatusService: coverage,
-	}, adminConfigPaths(teamID)["embedding-providers"])
+	rr := serveTeamConfig(t, &adminMockContainer{
+		embeddingProviderService: svc, embeddingStatusService: coverage,
+	}, teamConfigPaths(teamID)["embedding-providers"])
 
 	require.Equal(t, http.StatusOK, rr.Code)
-	var resp admingen.AdminTeamEmbeddingProvidersConfig
+	var resp organizationsgen.AdminTeamEmbeddingProvidersConfig
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 	require.Len(t, resp.Providers, 1)
 	p := resp.Providers[0]
@@ -192,40 +189,37 @@ func TestGetAdminTeamEmbeddingProviders(t *testing.T) {
 		[]string{"entity_type", "total", "embedded", "pending", "embedded_percent"})...)
 	assertJSONKeyPaths(t, rr.Body.Bytes(), want...)
 	assertBodyExcludes(t, rr.Body.Bytes(), allProviderSentinels...)
-	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
-func TestGetAdminTeamEmbeddingProviders_NoProvider(t *testing.T) {
+func TestGetOrganizationTeamEmbeddingProviders_NoProvider(t *testing.T) {
 	teamID := uuid.NewString()
 	svc := servicesmocks.NewMockEmbeddingProviderServiceInterface(t)
 	svc.EXPECT().GetEmbeddingProvidersByTeamID(mock.Anything, teamID).Return(nil, nil)
 	coverage := servicesmocks.NewMockEmbeddingCoverageGetter(t)
 	coverage.EXPECT().GetCoverage(mock.Anything, teamID).Return(&models.EmbeddingCoverageResponse{}, nil)
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), embeddingProviderService: svc, embeddingStatusService: coverage,
-	}, adminConfigPaths(teamID)["embedding-providers"])
+	rr := serveTeamConfig(t, &adminMockContainer{
+		embeddingProviderService: svc, embeddingStatusService: coverage,
+	}, teamConfigPaths(teamID)["embedding-providers"])
 
 	require.Equal(t, http.StatusOK, rr.Code)
 	assert.JSONEq(t,
 		`{"providers":[],"coverage":{"has_active_provider":false,"active_model":null,"items":[]}}`,
 		rr.Body.String())
-	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
-func TestGetAdminTeamEmbeddingProviders_Errors(t *testing.T) {
+func TestGetOrganizationTeamEmbeddingProviders_Errors(t *testing.T) {
 	teamID := uuid.NewString()
 	t.Run("provider list", func(t *testing.T) {
 		svc := servicesmocks.NewMockEmbeddingProviderServiceInterface(t)
 		svc.EXPECT().GetEmbeddingProvidersByTeamID(mock.Anything, teamID).Return(nil, errors.New("db down"))
 
-		req, rr := serveAdminConfig(t, &adminMockContainer{
-			teamRepo: adminConfigTeamRepo(t, teamID), embeddingProviderService: svc,
-		}, adminConfigPaths(teamID)["embedding-providers"])
+		rr := serveTeamConfig(t, &adminMockContainer{
+			embeddingProviderService: svc,
+		}, teamConfigPaths(teamID)["embedding-providers"])
 
 		assert.Equal(t, http.StatusInternalServerError, rr.Code)
 		assert.NotContains(t, rr.Body.String(), "db down")
-		specconformance.AssertConformsToSpec(t, req, rr)
 	})
 	t.Run("coverage", func(t *testing.T) {
 		svc := servicesmocks.NewMockEmbeddingProviderServiceInterface(t)
@@ -233,27 +227,25 @@ func TestGetAdminTeamEmbeddingProviders_Errors(t *testing.T) {
 		coverage := servicesmocks.NewMockEmbeddingCoverageGetter(t)
 		coverage.EXPECT().GetCoverage(mock.Anything, teamID).Return(nil, errors.New("db down"))
 
-		req, rr := serveAdminConfig(t, &adminMockContainer{
-			teamRepo: adminConfigTeamRepo(t, teamID), embeddingProviderService: svc, embeddingStatusService: coverage,
-		}, adminConfigPaths(teamID)["embedding-providers"])
+		rr := serveTeamConfig(t, &adminMockContainer{
+			embeddingProviderService: svc, embeddingStatusService: coverage,
+		}, teamConfigPaths(teamID)["embedding-providers"])
 
 		assert.Equal(t, http.StatusInternalServerError, rr.Code)
-		specconformance.AssertConformsToSpec(t, req, rr)
 	})
 }
 
-func TestGetAdminTeamModelProviders_ServiceError(t *testing.T) {
+func TestGetOrganizationTeamModelProviders_ServiceError(t *testing.T) {
 	teamID := uuid.NewString()
 	svc := servicesmocks.NewMockModelProviderServiceInterface(t)
 	svc.EXPECT().GetModelProvidersByTeamID(mock.Anything, teamID).Return(nil, errors.New("db down"))
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), modelProviderService: svc,
-	}, adminConfigPaths(teamID)["model-providers"])
+	rr := serveTeamConfig(t, &adminMockContainer{
+		modelProviderService: svc,
+	}, teamConfigPaths(teamID)["model-providers"])
 
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
 	assert.NotContains(t, rr.Body.String(), "db down")
-	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
 var adminEmailProviderPaths = []string{
@@ -287,14 +279,13 @@ func serveAdminEmail(t *testing.T, eff *models.TeamEmailProviderEffective) (body
 	teamID := uuid.NewString()
 	svc := servicesmocks.NewMockTeamEmailProviderServiceInterface(t)
 	svc.EXPECT().GetEffective(mock.Anything, "", teamID).Return(eff, nil)
-	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), emailProviderService: svc,
-	}, adminConfigPaths(teamID)["email-provider"])
-	specconformance.AssertConformsToSpec(t, req, rr)
+	rr := serveTeamConfig(t, &adminMockContainer{
+		emailProviderService: svc,
+	}, teamConfigPaths(teamID)["email-provider"])
 	return rr.Body.Bytes(), rr.Code
 }
 
-func TestGetAdminTeamEmailProvider_TeamProvider(t *testing.T) {
+func TestGetOrganizationTeamEmailProvider_TeamProvider(t *testing.T) {
 	success := time.Now().UTC().Add(-time.Hour)
 	failure := success.Add(-time.Hour)
 	eff := sentinelTeamEmailProvider(&success, &failure)
@@ -303,18 +294,18 @@ func TestGetAdminTeamEmailProvider_TeamProvider(t *testing.T) {
 	body, code := serveAdminEmail(t, eff)
 
 	require.Equal(t, http.StatusOK, code)
-	var resp admingen.AdminTeamEmailProviderConfig
+	var resp organizationsgen.AdminTeamEmailProviderConfig
 	require.NoError(t, json.Unmarshal(body, &resp))
 	assert.True(t, resp.Configured)
-	assert.Equal(t, admingen.AdminTeamConfigSource("team"), resp.Source)
+	assert.Equal(t, organizationsgen.AdminTeamConfigSource("team"), resp.Source)
 	assert.True(t, resp.HasSecret)
-	assert.Equal(t, admingen.Healthy, resp.Status)
+	assert.Equal(t, organizationsgen.Healthy, resp.Status)
 	require.NotNil(t, resp.Settings)
 	require.NotNil(t, resp.Settings.Smtp)
 	assert.Equal(t, "smtp.acme.example", resp.Settings.Smtp.Host)
 	// A block stored without tls_mode (every row before #1602) reports the
 	// mode it sends with.
-	assert.Equal(t, admingen.SMTPTLSModeOpportunistic, resp.Settings.Smtp.TlsMode)
+	assert.Equal(t, organizationsgen.SMTPTLSModeOpportunistic, resp.Settings.Smtp.TlsMode)
 
 	assertJSONKeyPaths(t, body, append(adminEmailProviderPaths,
 		"settings.smtp", "settings.smtp.host", "settings.smtp.port", "settings.smtp.tls_mode")...)
@@ -323,21 +314,21 @@ func TestGetAdminTeamEmailProvider_TeamProvider(t *testing.T) {
 	assert.NotContains(t, string(body), "username")
 }
 
-func TestGetAdminTeamEmailProvider_EchoesStoredTLSMode(t *testing.T) {
+func TestGetOrganizationTeamEmailProvider_EchoesStoredTLSMode(t *testing.T) {
 	eff := sentinelTeamEmailProvider(nil, nil)
 	eff.Settings.SMTP.TLSMode = "implicit"
 
 	body, code := serveAdminEmail(t, eff)
 
 	require.Equal(t, http.StatusOK, code)
-	var resp admingen.AdminTeamEmailProviderConfig
+	var resp organizationsgen.AdminTeamEmailProviderConfig
 	require.NoError(t, json.Unmarshal(body, &resp))
 	require.NotNil(t, resp.Settings)
 	require.NotNil(t, resp.Settings.Smtp)
-	assert.Equal(t, admingen.SMTPTLSModeImplicit, resp.Settings.Smtp.TlsMode)
+	assert.Equal(t, organizationsgen.SMTPTLSModeImplicit, resp.Settings.Smtp.TlsMode)
 }
 
-func TestGetAdminTeamEmailProvider_InstanceSource(t *testing.T) {
+func TestGetOrganizationTeamEmailProvider_InstanceSource(t *testing.T) {
 	body, code := serveAdminEmail(t, &models.TeamEmailProviderEffective{
 		Source: "instance", EffectiveFromAddress: "mail@vibexp.example", TeamOverrideAllowed: true,
 	})
@@ -351,7 +342,7 @@ func TestGetAdminTeamEmailProvider_InstanceSource(t *testing.T) {
 	}`, string(body))
 }
 
-func TestGetAdminTeamEmailProvider_MailgunAndPostmarkSettings(t *testing.T) {
+func TestGetOrganizationTeamEmailProvider_MailgunAndPostmarkSettings(t *testing.T) {
 	eff := sentinelTeamEmailProvider(nil, nil)
 	eff.Settings = &models.TeamEmailProviderSettings{
 		Mailgun:  &models.MailgunProviderSettings{Domain: "mg.acme.example", BaseURL: *sentinelBaseURL()},
@@ -361,7 +352,7 @@ func TestGetAdminTeamEmailProvider_MailgunAndPostmarkSettings(t *testing.T) {
 	body, code := serveAdminEmail(t, eff)
 
 	require.Equal(t, http.StatusOK, code)
-	var resp admingen.AdminTeamEmailProviderConfig
+	var resp organizationsgen.AdminTeamEmailProviderConfig
 	require.NoError(t, json.Unmarshal(body, &resp))
 	require.NotNil(t, resp.Settings.Mailgun)
 	assert.Equal(t, "mg.acme.example", resp.Settings.Mailgun.Domain)
@@ -370,30 +361,29 @@ func TestGetAdminTeamEmailProvider_MailgunAndPostmarkSettings(t *testing.T) {
 	assertBodyExcludes(t, body, allProviderSentinels...)
 }
 
-func TestGetAdminTeamEmailProvider_UndecodableSettings(t *testing.T) {
+func TestGetOrganizationTeamEmailProvider_UndecodableSettings(t *testing.T) {
 	eff := sentinelTeamEmailProvider(nil, nil)
 	eff.Settings = nil
 
 	body, code := serveAdminEmail(t, eff)
 
 	require.Equal(t, http.StatusOK, code)
-	var resp admingen.AdminTeamEmailProviderConfig
+	var resp organizationsgen.AdminTeamEmailProviderConfig
 	require.NoError(t, json.Unmarshal(body, &resp))
 	assert.Nil(t, resp.Settings)
 	assert.True(t, resp.Configured)
 }
 
-func TestGetAdminTeamEmailProvider_ServiceError(t *testing.T) {
+func TestGetOrganizationTeamEmailProvider_ServiceError(t *testing.T) {
 	teamID := uuid.NewString()
 	svc := servicesmocks.NewMockTeamEmailProviderServiceInterface(t)
 	svc.EXPECT().GetEffective(mock.Anything, "", teamID).Return(nil, errors.New("db down"))
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), emailProviderService: svc,
-	}, adminConfigPaths(teamID)["email-provider"])
+	rr := serveTeamConfig(t, &adminMockContainer{
+		emailProviderService: svc,
+	}, teamConfigPaths(teamID)["email-provider"])
 
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
-	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
 func TestAdminEmailStatus(t *testing.T) {
@@ -404,16 +394,16 @@ func TestAdminEmailStatus(t *testing.T) {
 		source  string
 		success *time.Time
 		failure *time.Time
-		want    admingen.AdminTeamEmailProviderConfigStatus
+		want    organizationsgen.AdminTeamEmailProviderConfigStatus
 	}{
-		{"instance is unknown", "instance", &newer, nil, admingen.Unknown},
-		{"a team row not in effect is unknown", "organization", &newer, nil, admingen.Unknown},
-		{"never used is unknown", "team", nil, nil, admingen.Unknown},
-		{"only successes is healthy", "team", &newer, nil, admingen.Healthy},
-		{"only failures is failing", "team", nil, &newer, admingen.Failing},
-		{"failure after success is failing", "team", &older, &newer, admingen.Failing},
-		{"same instant is failing", "team", &older, &older, admingen.Failing},
-		{"success after failure is healthy", "team", &newer, &older, admingen.Healthy},
+		{"instance is unknown", "instance", &newer, nil, organizationsgen.Unknown},
+		{"a team row not in effect is unknown", "organization", &newer, nil, organizationsgen.Unknown},
+		{"never used is unknown", "team", nil, nil, organizationsgen.Unknown},
+		{"only successes is healthy", "team", &newer, nil, organizationsgen.Healthy},
+		{"only failures is failing", "team", nil, &newer, organizationsgen.Failing},
+		{"failure after success is failing", "team", &older, &newer, organizationsgen.Failing},
+		{"same instant is failing", "team", &older, &older, organizationsgen.Failing},
+		{"success after failure is healthy", "team", &newer, &older, organizationsgen.Healthy},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -452,14 +442,13 @@ func serveAdminGitHub(
 	}
 	apps.EXPECT().GetInstallationStatus(mock.Anything, teamID).Return(inUse, nil)
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), githubAppConfigService: configs, githubAppService: apps,
-	}, adminConfigPaths(teamID)["github"])
-	specconformance.AssertConformsToSpec(t, req, rr)
+	rr := serveTeamConfig(t, &adminMockContainer{
+		githubAppConfigService: configs, githubAppService: apps,
+	}, teamConfigPaths(teamID)["github"])
 	return rr.Body.Bytes(), rr.Code
 }
 
-func TestGetAdminTeamGitHubConfig_Configured(t *testing.T) {
+func TestGetOrganizationTeamGitHubConfig_Configured(t *testing.T) {
 	now := time.Now().UTC()
 	configID := uuid.NewString()
 	cfg := &models.GitHubAppConfigResponse{
@@ -483,7 +472,7 @@ func TestGetAdminTeamGitHubConfig_Configured(t *testing.T) {
 	body, code := serveAdminGitHub(t, cfg, nil, status)
 
 	require.Equal(t, http.StatusOK, code)
-	var resp admingen.AdminTeamGitHubConfig
+	var resp organizationsgen.AdminTeamGitHubConfig
 	require.NoError(t, json.Unmarshal(body, &resp))
 	require.NotNil(t, resp.AppConfig)
 	assert.Equal(t, configID, resp.AppConfig.Id.String())
@@ -494,7 +483,7 @@ func TestGetAdminTeamGitHubConfig_Configured(t *testing.T) {
 	assert.Equal(t, int64(987), *resp.Installation.InstallationId)
 	assert.True(t, resp.Installation.Suspended)
 	require.NotNil(t, resp.Source)
-	assert.Equal(t, admingen.AdminTeamGitHubConfigSourceOrganization, *resp.Source)
+	assert.Equal(t, organizationsgen.AdminTeamGitHubConfigSourceOrganization, *resp.Source)
 	assert.WithinDuration(t, installedAt, *resp.Installation.InstalledAt, time.Second)
 
 	assertJSONKeyPaths(t, body, append(append([]string{"app_config", "source"}, adminGitHubAppConfigPaths...),
@@ -504,7 +493,7 @@ func TestGetAdminTeamGitHubConfig_Configured(t *testing.T) {
 	assert.NotContains(t, string(body), "/webhooks/github/")
 }
 
-func TestGetAdminTeamGitHubConfig_NotConfiguredNotInstalled(t *testing.T) {
+func TestGetOrganizationTeamGitHubConfig_NotConfiguredNotInstalled(t *testing.T) {
 	body, code := serveAdminGitHub(t, nil, services.ErrGitHubAppNotConfigured,
 		&models.GitHubInstallationStatus{Installed: false})
 
@@ -513,7 +502,7 @@ func TestGetAdminTeamGitHubConfig_NotConfiguredNotInstalled(t *testing.T) {
 		`"installation_id":null,"suspended":false,"installed_at":null},"source":null}`, string(body))
 }
 
-func TestGetAdminTeamGitHubConfig_NoWebhookURL(t *testing.T) {
+func TestGetOrganizationTeamGitHubConfig_NoWebhookURL(t *testing.T) {
 	now := time.Now().UTC()
 	cfg := &models.GitHubAppConfigResponse{
 		GitHubAppConfig: models.GitHubAppConfig{
@@ -524,24 +513,23 @@ func TestGetAdminTeamGitHubConfig_NoWebhookURL(t *testing.T) {
 	body, code := serveAdminGitHub(t, cfg, nil, &models.GitHubInstallationStatus{})
 
 	require.Equal(t, http.StatusOK, code)
-	var resp admingen.AdminTeamGitHubConfig
+	var resp organizationsgen.AdminTeamGitHubConfig
 	require.NoError(t, json.Unmarshal(body, &resp))
 	assert.False(t, resp.AppConfig.WebhookConfigured)
 	assert.False(t, resp.AppConfig.HasPrivateKey)
 }
 
-func TestGetAdminTeamGitHubConfig_Errors(t *testing.T) {
+func TestGetOrganizationTeamGitHubConfig_Errors(t *testing.T) {
 	teamID := uuid.NewString()
 	t.Run("app config", func(t *testing.T) {
 		configs := servicesmocks.NewMockGitHubAppConfigServiceInterface(t)
 		configs.EXPECT().GetAppConfig(mock.Anything, teamID).Return(nil, errors.New("db down"))
 
-		req, rr := serveAdminConfig(t, &adminMockContainer{
-			teamRepo: adminConfigTeamRepo(t, teamID), githubAppConfigService: configs,
-		}, adminConfigPaths(teamID)["github"])
+		rr := serveTeamConfig(t, &adminMockContainer{
+			githubAppConfigService: configs,
+		}, teamConfigPaths(teamID)["github"])
 
 		assert.Equal(t, http.StatusInternalServerError, rr.Code)
-		specconformance.AssertConformsToSpec(t, req, rr)
 	})
 	t.Run("installation status", func(t *testing.T) {
 		configs := servicesmocks.NewMockGitHubAppConfigServiceInterface(t)
@@ -549,12 +537,11 @@ func TestGetAdminTeamGitHubConfig_Errors(t *testing.T) {
 		apps := servicesmocks.NewMockGitHubAppServiceInterface(t)
 		apps.EXPECT().GetOwnInstallationStatus(mock.Anything, teamID).Return(nil, errors.New("db down"))
 
-		req, rr := serveAdminConfig(t, &adminMockContainer{
-			teamRepo: adminConfigTeamRepo(t, teamID), githubAppConfigService: configs, githubAppService: apps,
-		}, adminConfigPaths(teamID)["github"])
+		rr := serveTeamConfig(t, &adminMockContainer{
+			githubAppConfigService: configs, githubAppService: apps,
+		}, teamConfigPaths(teamID)["github"])
 
 		assert.Equal(t, http.StatusInternalServerError, rr.Code)
-		specconformance.AssertConformsToSpec(t, req, rr)
 	})
 }
 

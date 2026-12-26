@@ -162,6 +162,16 @@ type TransferredTeam struct {
 	Name string `json:"name"`
 }
 
+// AccountTeamHandover is the shared teams of one organization that got a new
+// owner because their owner's account was deleted (#1783). It goes to that
+// organization's audit log, and to nobody who administers only the instance.
+type AccountTeamHandover struct {
+	OrganizationID string
+	// NewOwnerID is the member of the organization the teams passed to.
+	NewOwnerID string
+	Teams      []TransferredTeam
+}
+
 // RestoredOrganizationMember is what restoring a removed member did (#1747).
 type RestoredOrganizationMember struct {
 	Email string

@@ -8,8 +8,8 @@ import (
 	"github.com/vibexp/vibexp/internal/repositories"
 )
 
-// Instance-wide project reads for the admin surface (#453). Same shape as
-// ListUsers/ListTeams: the service clamps pagination and computes the envelope
+// Project reads across teams (#453), which OrganizationTeamViewService narrows
+// to one organization. The service clamps pagination and computes the envelope
 // from the FILTERED total; every other filter passes through untouched.
 
 // ListProjects returns a page of filtered projects with pagination metadata

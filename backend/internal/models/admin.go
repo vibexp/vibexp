@@ -14,28 +14,6 @@ type InstanceCounts struct {
 	Memories  int64
 }
 
-// AdminUserListItem is one row of the instance-wide admin user listing
-// (GET /api/v1/admin/users): identity fields plus the number of teams the user
-// belongs to.
-type AdminUserListItem struct {
-	ID          string
-	Email       string
-	Name        string
-	IDPProvider *string
-	Status      string
-	CreatedAt   time.Time
-	TeamCount   int64
-	// ProjectCount is the number of projects the user created.
-	ProjectCount int64
-	// ResourceCounts are the per-type counts of resources the user authored.
-	ResourceCounts AdminResourceCounts
-	// LastResourceCreatedAt is when the user's most recent resource was
-	// created; nil when they have authored none.
-	LastResourceCreatedAt *time.Time
-	// SignIn is how the user can sign in (#1436).
-	SignIn AdminUserSignIn
-}
-
 // LocalSignInMethod is how AdminUserSignIn.Methods names a password. It is
 // the value password sign-in reports as its provider elsewhere
 // (services.LocalSignInProvider).
@@ -75,25 +53,18 @@ type AdminResourceCounts struct {
 	Total       int64
 }
 
-// AdminUserList is a page of the admin user listing plus pagination metadata.
-type AdminUserList struct {
-	Users      []AdminUserListItem
-	TotalCount int
-	Page       int
-	PerPage    int
-	TotalPages int
+// AdminUserOrganization is an organization an account is an active member of,
+// as an instance admin sees it: by name, without the account's role in it or
+// anything the organization holds (#1783).
+type AdminUserOrganization struct {
+	ID   string
+	Name string
 }
 
-// AdminTeamMembership is one team a user belongs to, with the user's role in
-// that team (returned as a plain column — no role predicate in SQL, per D3).
-type AdminTeamMembership struct {
-	TeamID   string
-	TeamName string
-	Role     string
-}
-
-// AdminUserDetail is the per-user admin view (GET /api/v1/admin/users/{id}):
-// identity fields plus the user's team memberships.
+// AdminUserDetail is an account as an instance admin sees it
+// (GET /api/v1/admin/users/{id}, POST /api/v1/admin/users/lookup): identity
+// fields, sign-in state and the organizations it belongs to. It names no team,
+// no project and no other member of those organizations.
 type AdminUserDetail struct {
 	ID          string
 	Email       string
@@ -104,7 +75,9 @@ type AdminUserDetail struct {
 	// EmailVerifiedAt is users.email_verified_at: root admin power, and with it
 	// the protection from suspension and deletion, needs it set (#1467).
 	EmailVerifiedAt *time.Time
-	Memberships     []AdminTeamMembership
+	// Organizations are the organizations of the account's active memberships,
+	// by name; never nil.
+	Organizations []AdminUserOrganization
 	// SignIn is how the user can sign in (#1436).
 	SignIn AdminUserSignIn
 }
@@ -114,71 +87,6 @@ type AdminTeamOwner struct {
 	ID    string
 	Email string
 	Name  string
-}
-
-// AdminTeamListItem is one row of the instance-wide admin team listing
-// (GET /api/v1/admin/teams): identity, owner, member/role/project/resource
-// counts and the team's own configuration state.
-type AdminTeamListItem struct {
-	ID             string
-	Name           string
-	Slug           string
-	IsPersonal     bool
-	Owner          AdminTeamOwner
-	MemberCount    int64
-	OwnerCount     int64
-	AdminCount     int64
-	ProjectCount   int64
-	ResourceCounts AdminResourceCounts
-	Configuration  AdminTeamConfiguration
-	CreatedAt      time.Time
-}
-
-// AdminTeamConfiguration reports which settings a team configured itself
-// (#1138). Each flag reflects the team's OWN rows; instance-level fallback
-// configuration never counts (epic #1131 decision 11). FreshnessEnabled and
-// AISummaryEnabled are the exceptions: they report what is in effect, which can
-// be the organization's rules (#1850) or the organization's or instance's
-// settings (#1959).
-type AdminTeamConfiguration struct {
-	EmbeddingConfigured      bool
-	LLMConfigured            bool
-	AISummaryEnabled         bool
-	EmailConfigured          bool
-	GitHubConfigured         bool
-	SearchSettingsCustomized bool
-	FreshnessEnabled         bool
-}
-
-// AdminTeamList is a page of the admin team listing plus pagination metadata.
-type AdminTeamList struct {
-	Teams      []AdminTeamListItem
-	TotalCount int
-	Page       int
-	PerPage    int
-	TotalPages int
-}
-
-// AdminTeamMember is one member of a team, with the member's role and join time
-// (role returned as a plain column — no role predicate in SQL, per D3).
-type AdminTeamMember struct {
-	UserID   string
-	Email    string
-	Name     string
-	Role     string
-	JoinedAt time.Time
-}
-
-// AdminTeamDetail is the per-team admin view (GET /api/v1/admin/teams/{id}):
-// identity, owner, and the member list.
-type AdminTeamDetail struct {
-	ID         string
-	Name       string
-	Slug       string
-	IsPersonal bool
-	Owner      AdminTeamOwner
-	CreatedAt  time.Time
-	Members    []AdminTeamMember
 }
 
 // AdminExtendedCounts holds instance-wide totals for every top-level entity, as
@@ -289,16 +197,6 @@ type AdminTimeseries struct {
 	DataWindow     AdminDataWindow
 }
 
-// AdminDeleteBlocker is one reason a user cannot be hard-deleted: a SHARED team
-// they own that still has other members. Deleting the user would cascade through
-// teams_owner_id_fkey and destroy that team along with every member's data in
-// it, so the delete is refused and this list is returned instead.
-type AdminDeleteBlocker struct {
-	TeamID      string
-	TeamName    string
-	MemberCount int64
-}
-
 // AdminProjectTeam is the team a project belongs to, as shown in the admin
 // project views.
 type AdminProjectTeam struct {
@@ -307,8 +205,8 @@ type AdminProjectTeam struct {
 	Slug string
 }
 
-// AdminProjectListItem is one row of the instance-wide admin project listing
-// (GET /api/v1/admin/projects).
+// AdminProjectListItem is one row of a project listing for administrators
+// (GET /api/v1/organizations/{organization_id}/projects).
 //
 // Owner is the project's own user_id (its creator), NOT the owning team's
 // owner_id — projects carries both team_id and user_id and the two can differ.
@@ -354,8 +252,9 @@ type AdminProjectResourceCounts struct {
 	Total int64
 }
 
-// AdminProjectDetail is the per-project admin view
-// (GET /api/v1/admin/projects/{id}).
+// AdminProjectDetail is a project as its administrators read it. The
+// organization's view (GET /api/v1/organizations/{organization_id}/projects/{project_id})
+// leaves the description, the repository and the homepage out.
 type AdminProjectDetail struct {
 	ID             string
 	Name           string
@@ -385,12 +284,6 @@ const (
 	AdminResourceTypeFeedItem   = "feed_item"
 	AdminResourceTypeComment    = "comment"
 	AdminResourceTypeAttachment = "attachment"
-)
-
-// Timeline actions.
-const (
-	AdminTimelineActionCreated = "created"
-	AdminTimelineActionUpdated = "updated"
 )
 
 // AdminUserResourceCountRow is one sparse (type, team, project) count of the
@@ -423,7 +316,7 @@ type AdminUserTeamResourceCounts struct {
 }
 
 // AdminUserInsights is the per-type count breakdown for one user
-// (GET /api/v1/admin/users/{id}/insights).
+// (GET /api/v1/organizations/{organization_id}/members/{user_id}/insights).
 type AdminUserInsights struct {
 	UserID string
 	Totals AdminResourceCounts
@@ -453,36 +346,6 @@ type AdminUserCreationMetrics struct {
 	Series      []AdminUserCreationPoint
 }
 
-// AdminTimelineCursor is the keyset position after the last event of a
-// timeline page. The tuple is the timeline's full sort key, so paging is
-// stable even when several events share one occurred_at.
-type AdminTimelineCursor struct {
-	OccurredAt   time.Time
-	ResourceType string
-	Action       string
-	ResourceID   string
-}
-
-// AdminUserTimelineEvent is one opaque timeline row. ResourceID is the full id,
-// used only for the cursor; the API exposes just its first 8 characters.
-type AdminUserTimelineEvent struct {
-	ResourceType string
-	Action       string
-	ResourceID   string
-	TeamID       string
-	TeamName     string
-	ProjectID    *string
-	ProjectName  *string
-	OccurredAt   time.Time
-}
-
-// AdminUserTimelinePage is one page of a user's timeline, newest first.
-// NextCursor is nil on the last page.
-type AdminUserTimelinePage struct {
-	Items      []AdminUserTimelineEvent
-	NextCursor *string
-}
-
 // AdminUserAccessMetrics is the gap-filled per-source access series for one
 // user (#1136).
 type AdminUserAccessMetrics struct {
@@ -490,27 +353,6 @@ type AdminUserAccessMetrics struct {
 	To             time.Time
 	Granularity    string
 	AccessBySource []AdminSourcePoint
-}
-
-// AdminTopAccessedResource is one opaque most-accessed row. ResourceID is the
-// full id; the API exposes just its first 8 characters. There is deliberately
-// no title, slug or content field.
-type AdminTopAccessedResource struct {
-	ResourceType    string
-	ResourceID      string
-	TeamID          string
-	TeamName        string
-	ProjectID       *string
-	ProjectName     *string
-	ResourceDeleted bool
-	AccessCount     int64
-}
-
-// AdminTopAccessedResources is the ranked list for one user and range.
-type AdminTopAccessedResources struct {
-	From  time.Time
-	To    time.Time
-	Items []AdminTopAccessedResource
 }
 
 // AdminProjectCreationPoint counts the resources of each project-scoped type

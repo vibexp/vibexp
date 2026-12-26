@@ -51,100 +51,6 @@ AdminStatsResponse:
       description: The running backend application version (config server.service_version; "dev" when unset).
       example: "1.2.3"
 
-AdminUserListItem:
-  type: object
-  description: One user in the instance-wide admin user listing.
-  required:
-    - id
-    - email
-    - name
-    - status
-    - created_at
-    - team_count
-    - project_count
-    - resource_counts
-    - sign_in_methods
-    - has_password
-    - password_disabled
-    - pending_setup
-  properties:
-    sign_in_methods:
-      type: array
-      description: |
-        The account's sign-in methods: `password` when it has a password
-        (disabled or not), then each identity provider it is linked to, sorted.
-        Internal bookkeeping identities are not listed.
-      items:
-        type: string
-      example: ["password", "google"]
-    has_password:
-      type: boolean
-      description: Whether the account has a password.
-    password_disabled:
-      type: boolean
-      description: Whether an administrator disabled the account's password.
-    pending_setup:
-      type: boolean
-      description: |
-        The account has no way to sign in yet: no password and no linked
-        identity. Derived from the account's sign-in methods, not a status.
-        Always false for a retired account (`status: deleted`), which has
-        neither but is not waiting to be set up.
-    id:
-      type: string
-      format: uuid
-      example: "user_123"
-    email:
-      type: string
-      format: email
-      example: "user@example.com"
-    name:
-      type: string
-      example: "John Doe"
-    idp_provider:
-      type: string
-      nullable: true
-      description: Identity provider name (e.g. "google", "oidc"); null for accounts without one.
-      example: "oidc"
-    status:
-      type: string
-      enum:
-        - active
-        - suspended
-        - deleted
-      description: |
-        Account lifecycle. A suspended account is rejected at every
-        authentication entry point — existing sessions, API keys and MCP/OAuth
-        tokens stop working immediately, not at expiry. Instance-local: it does
-        not disable the account at the upstream identity provider. A deleted
-        account was deleted by an instance admin, or retired after 30 days
-        without an organization membership: its personal data is gone, it is
-        refused like a suspended one, and it stays only so the content it wrote
-        keeps its author.
-      example: "active"
-    created_at:
-      type: string
-      format: date-time
-    team_count:
-      type: integer
-      format: int64
-      description: Number of teams the user belongs to.
-      example: 3
-    project_count:
-      type: integer
-      format: int64
-      description: Number of projects the user created.
-      example: 2
-    resource_counts:
-      $ref: '#/AdminResourceCounts'
-    last_resource_created_at:
-      type: string
-      format: date-time
-      nullable: true
-      description: |
-        When the user's most recent resource (any of the nine types counted in
-        resource_counts) was created; null for a user who has authored none.
-
 AdminResourceCounts:
   type: object
   description: |
@@ -207,68 +113,54 @@ AdminResourceCounts:
       description: Sum of the nine per-type counts.
       example: 92
 
-AdminUserListResponse:
+AdminUserOrganization:
   type: object
-  description: A page of the instance-wide user listing, newest first.
+  description: |
+    An organization an account is an active member of, by name. Deliberately
+    nothing more: not the account's role in it, and none of its teams, projects
+    or other members.
   required:
-    - users
-    - total_count
-    - page
-    - per_page
-    - total_pages
+    - id
+    - name
   properties:
-    users:
-      type: array
-      description: Users on this page, newest first.
-      items:
-        $ref: '#/AdminUserListItem'
-    total_count:
-      type: integer
-      description: Total number of users across the instance.
-      example: 128
-    page:
-      type: integer
-      description: Current page number.
-      example: 1
-    per_page:
-      type: integer
-      description: Number of items per page.
-      example: 20
-    total_pages:
-      type: integer
-      description: Total number of pages.
-      example: 7
-
-AdminTeamMembership:
-  type: object
-  description: A team the user belongs to, with the user's role in that team.
-  required:
-    - team_id
-    - team_name
-    - role
-  properties:
-    team_id:
+    id:
       type: string
       format: uuid
-      example: "team_abc123"
-    team_name:
+    name:
       type: string
-      example: "Acme Engineering"
-    role:
+      example: "Acme"
+
+AdminUserLookupRequest:
+  type: object
+  description: The email address to look an account up by (POST /api/v1/admin/users/lookup).
+  additionalProperties: false
+  required:
+    - email
+  properties:
+    email:
       type: string
-      description: The user's role in the team (owner, admin, or member).
-      example: "member"
+      minLength: 1
+      maxLength: 320
+      description: |
+        The account's whole email address. It is matched exactly, after
+        surrounding whitespace is removed and it is lower-cased, as at sign-in.
+        Deliberately not `format: email`: a value that is no email address is
+        answered like an address no account has, with 404.
+      example: "user@example.com"
 
 AdminUserDetail:
   type: object
-  description: A single user with their team memberships (GET /api/v1/admin/users/{id}).
+  description: |
+    An account, as an instance admin sees it (GET /api/v1/admin/users/{id},
+    POST /api/v1/admin/users/lookup): its status, its sign-in methods and the
+    organizations it belongs to, by name. It has no team and no project.
   required:
     - id
     - email
     - name
     - status
     - created_at
-    - memberships
+    - organizations
     - sign_in_methods
     - has_password
     - password_disabled
@@ -331,11 +223,13 @@ AdminUserDetail:
     created_at:
       type: string
       format: date-time
-    memberships:
+    organizations:
       type: array
-      description: Teams the user belongs to.
+      description: |
+        The organizations the account is an active member of, by name. One the
+        account was removed from is not listed.
       items:
-        $ref: '#/AdminTeamMembership'
+        $ref: '#/AdminUserOrganization'
 
 AdminTeamOwner:
   type: object
@@ -359,212 +253,6 @@ AdminTeamOwner:
     name:
       type: string
       example: "Jane Owner"
-
-AdminTeamListItem:
-  type: object
-  description: One team in the instance-wide admin team listing.
-  required:
-    - id
-    - name
-    - slug
-    - is_personal
-    - owner
-    - member_count
-    - owner_count
-    - admin_count
-    - project_count
-    - resource_counts
-    - configuration
-    - created_at
-  properties:
-    id:
-      type: string
-      format: uuid
-      example: "team_abc123"
-    name:
-      type: string
-      example: "Acme Engineering"
-    slug:
-      type: string
-      description: URL-safe team identifier.
-      example: "acme-engineering"
-    is_personal:
-      type: boolean
-      description: True for a user's default personal workspace, false for a shared team workspace.
-      example: false
-    owner:
-      $ref: '#/AdminTeamOwner'
-    member_count:
-      type: integer
-      format: int64
-      description: Number of members in the team.
-      example: 8
-    owner_count:
-      type: integer
-      format: int64
-      description: Number of members holding the owner role. Always 1 by application invariant; any other value signals integrity drift.
-      example: 1
-    admin_count:
-      type: integer
-      format: int64
-      description: Number of members holding the admin role.
-      example: 2
-    project_count:
-      type: integer
-      format: int64
-      description: Number of projects in the team.
-      example: 3
-    resource_counts:
-      $ref: '#/AdminResourceCounts'
-    configuration:
-      $ref: '#/AdminTeamConfiguration'
-    created_at:
-      type: string
-      format: date-time
-
-AdminTeamConfiguration:
-  type: object
-  description: |
-    Which settings a team has configured itself. Each flag reflects the team's
-    OWN rows only; instance-level fallback configuration (config.yaml) never
-    counts as configured. `freshness_enabled` and `ai_summary_enabled` are the
-    exceptions: they report what is in effect for the team, which can be
-    inherited.
-  required:
-    - embedding_configured
-    - llm_configured
-    - ai_summary_enabled
-    - email_configured
-    - github_configured
-    - search_settings_customized
-    - freshness_enabled
-  properties:
-    embedding_configured:
-      type: boolean
-      description: The team has at least one embedding provider of its own.
-    llm_configured:
-      type: boolean
-      description: The team has at least one LLM model provider of its own.
-    ai_summary_enabled:
-      type: boolean
-      description: >-
-        AI summaries are enabled in the settings in effect for the team. The
-        team's own settings are in effect if its organization lets teams override
-        them and the team has stored some; otherwise the organization's are, or
-        else the instance's. A summary also needs a model provider the team can
-        use, which this flag does not check.
-    email_configured:
-      type: boolean
-      description: The team has its own email provider, regardless of its delivery health.
-    github_configured:
-      type: boolean
-      description: The team has its own GitHub App configuration or at least one GitHub App installation (suspended installations included).
-    search_settings_customized:
-      type: boolean
-      description: The team has its own search settings.
-    freshness_enabled:
-      type: boolean
-      description: >-
-        At least one enabled freshness rule is in effect for the team. The
-        team's own rules are in effect if its organization lets teams override
-        freshness and the team has any, enabled or not; otherwise the
-        organization's are.
-
-AdminTeamListResponse:
-  type: object
-  description: A page of the instance-wide team listing, newest first.
-  required:
-    - teams
-    - total_count
-    - page
-    - per_page
-    - total_pages
-  properties:
-    teams:
-      type: array
-      description: Teams on this page, newest first.
-      items:
-        $ref: '#/AdminTeamListItem'
-    total_count:
-      type: integer
-      description: Total number of teams across the instance.
-      example: 12
-    page:
-      type: integer
-      example: 1
-    per_page:
-      type: integer
-      example: 20
-    total_pages:
-      type: integer
-      example: 1
-
-AdminTeamMember:
-  type: object
-  description: One member of a team, with the member's role and join time.
-  required:
-    - user_id
-    - email
-    - name
-    - role
-    - joined_at
-  properties:
-    user_id:
-      type: string
-      format: uuid
-      example: "user_123"
-    email:
-      type: string
-      format: email
-      example: "member@example.com"
-    name:
-      type: string
-      example: "John Member"
-    role:
-      type: string
-      description: The member's role in the team (owner, admin, or member).
-      example: "member"
-    joined_at:
-      type: string
-      format: date-time
-
-AdminTeamDetail:
-  type: object
-  description: A single team with its owner and member list (GET /api/v1/admin/teams/{id}).
-  required:
-    - id
-    - name
-    - slug
-    - is_personal
-    - owner
-    - created_at
-    - members
-  properties:
-    id:
-      type: string
-      format: uuid
-      example: "team_abc123"
-    name:
-      type: string
-      example: "Acme Engineering"
-    slug:
-      type: string
-      description: URL-safe team identifier.
-      example: "acme-engineering"
-    is_personal:
-      type: boolean
-      description: True for a user's default personal workspace, false for a shared team workspace.
-      example: false
-    owner:
-      $ref: '#/AdminTeamOwner'
-    created_at:
-      type: string
-      format: date-time
-    members:
-      type: array
-      description: The team's members.
-      items:
-        $ref: '#/AdminTeamMember'
 
 # ---------------------------------------------------------------------------
 # Dashboard metrics (#451). Computed on demand — no rollup/snapshot tables.
@@ -894,47 +582,6 @@ AdminUserUpdateRequest:
       maxLength: 255
       description: The user's display name.
       example: "Jane Doe"
-
-AdminDeleteBlocker:
-  type: object
-  description: |
-    One reason a user cannot be deleted: a shared team they own. It needs a new
-    owner, or has to be deleted, before the account can be deleted.
-  required:
-    - team_id
-    - team_name
-    - member_count
-  properties:
-    team_id:
-      type: string
-      format: uuid
-    team_name:
-      type: string
-      example: "Acme Engineering"
-    member_count:
-      type: integer
-      format: int64
-      description: How many members the team has, including the owner.
-      example: 4
-
-AdminUserDeleteBlockedResponse:
-  type: object
-  description: |
-    Returned with 409 when a delete is refused. Nothing changed: the user and
-    every listed team still exist.
-  required:
-    - message
-    - blockers
-  properties:
-    message:
-      type: string
-      description: Human-readable summary of why the delete was refused.
-      example: "user owns shared team(s) (Acme Engineering); give each a new owner or delete it before deleting the user"
-    blockers:
-      type: array
-      description: Every shared team blocking the delete.
-      items:
-        $ref: '#/AdminDeleteBlocker'
 
 # ---------------------------------------------------------------------------
 # Admin user creation (#462)
@@ -1297,134 +944,11 @@ AdminProjectResourceCounts:
       description: Sum of the five project-scoped counts.
       example: 55
 
-AdminProjectDetail:
-  type: object
-  description: A single project with its team, owner and resource counts (GET /api/v1/admin/projects/{id}).
-  required:
-    - id
-    - name
-    - slug
-    - description
-    - git_url
-    - homepage
-    - team
-    - owner
-    - resource_counts
-    - created_at
-    - updated_at
-  properties:
-    id:
-      type: string
-      format: uuid
-    name:
-      type: string
-      example: "Platform"
-    slug:
-      type: string
-      example: "platform"
-    description:
-      type: string
-      description: Empty string when unset (the column defaults to '').
-      example: "Core platform work"
-    git_url:
-      type: string
-      description: Empty string when unset.
-      example: "https://github.com/acme/platform"
-    homepage:
-      type: string
-      description: Empty string when unset.
-      example: "https://platform.acme.dev"
-    team:
-      $ref: '#/AdminProjectTeam'
-    owner:
-      allOf:
-        - $ref: '#/AdminTeamOwner'
-      description: The project's creator (projects.user_id); see AdminProjectListItem.owner.
-    resource_counts:
-      $ref: '#/AdminProjectResourceCounts'
-    created_at:
-      type: string
-      format: date-time
-    updated_at:
-      type: string
-      format: date-time
-
 # ---------------------------------------------------------------------------
-# Admin user detail insights (#1135). Counts, buckets and opaque ids only:
+# Member insights (#1135), returned by the organization's member operations
+# since the instance-wide ones were removed (#1783). Counts and buckets only:
 # no response here carries a resource title, slug or body.
 # ---------------------------------------------------------------------------
-
-AdminUserProjectResourceCounts:
-  type: object
-  description: |
-    How many PROJECT-SCOPED resources the user authored in one project. Only the
-    four types with a NOT NULL project_id are attributed to a project; every
-    other type is counted at the team level only.
-  required:
-    - project_id
-    - project_name
-    - counts
-  properties:
-    project_id:
-      type: string
-      format: uuid
-    project_name:
-      type: string
-      example: "Platform"
-    counts:
-      $ref: '#/AdminProjectResourceCounts'
-
-AdminUserTeamResourceCounts:
-  type: object
-  description: How many resources the user authored in one team, with the per-project breakdown.
-  required:
-    - team_id
-    - team_name
-    - is_member
-    - counts
-    - projects
-  properties:
-    team_id:
-      type: string
-      format: uuid
-    team_name:
-      type: string
-      example: "Acme"
-    is_member:
-      type: boolean
-      description: |
-        Whether the user is still a member of the team. A former member's
-        authored resources stay in the team and are still counted here.
-    counts:
-      $ref: '#/AdminResourceCounts'
-    projects:
-      type: array
-      description: Per-project counts, ordered by project name.
-      items:
-        $ref: '#/AdminUserProjectResourceCounts'
-
-AdminUserInsights:
-  type: object
-  description: |
-    Per-type counts of the resources one user authored, instance-wide, per team
-    and per project (GET /api/v1/admin/users/{id}/insights). For every type the
-    per-team counts sum to `totals`. An attachment whose author was deleted
-    (user_id set to NULL) counts for nobody.
-  required:
-    - user_id
-    - totals
-    - teams
-  properties:
-    user_id:
-      type: string
-      format: uuid
-    totals:
-      $ref: '#/AdminResourceCounts'
-    teams:
-      type: array
-      description: Teams the user authored at least one resource in, ordered by team name.
-      items:
-        $ref: '#/AdminUserTeamResourceCounts'
 
 AdminUserCreationPoint:
   type: object
@@ -1509,102 +1033,6 @@ AdminUserResourceCreationMetrics:
       items:
         $ref: '#/AdminUserCreationPoint'
 
-AdminUserTimelineEvent:
-  type: object
-  description: |
-    One opaque timeline entry: which kind of resource the user created or last
-    updated, where, and when. Deliberately carries no title, slug or content —
-    only the first 8 characters of the resource id.
-  required:
-    - resource_type
-    - action
-    - team_id
-    - team_name
-    - project_id
-    - project_name
-    - resource_short_id
-    - occurred_at
-  properties:
-    resource_type:
-      type: string
-      enum:
-        - prompt
-        - memory
-        - artifact
-        - blueprint
-        - agent
-        - feed
-        - feed_item
-        - comment
-        - attachment
-    action:
-      type: string
-      enum:
-        - created
-        - updated
-    team_id:
-      type: string
-      format: uuid
-    team_name:
-      type: string
-    project_id:
-      type: string
-      format: uuid
-      nullable: true
-      description: Null for team-scoped resources and for feed items posted without a project.
-    project_name:
-      type: string
-      nullable: true
-    resource_short_id:
-      type: string
-      description: First 8 characters of the resource id.
-      example: "3f2a9c1e"
-    occurred_at:
-      type: string
-      format: date-time
-
-AdminUserTimelinePage:
-  type: object
-  description: One page of a user's resource timeline, newest first.
-  required:
-    - items
-    - next_cursor
-  properties:
-    items:
-      type: array
-      items:
-        $ref: '#/AdminUserTimelineEvent'
-    next_cursor:
-      type: string
-      nullable: true
-      description: Opaque cursor for the next page; null on the last page.
-
-AdminUserNotificationPreferences:
-  type: object
-  description: |
-    A user's notification preferences, read-only
-    (GET /api/v1/admin/users/{id}/notification-preferences). When the user has
-    never saved preferences, the defaults are returned with `is_default: true`
-    and `updated_at: null`.
-  required:
-    - email_notification
-    - notifications
-    - updated_at
-    - is_default
-  properties:
-    email_notification:
-      $ref: '../openapi.yaml#/components/schemas/EmailNotificationPreferences'
-    notifications:
-      $ref: '../openapi.yaml#/components/schemas/NotificationPreferences'
-    updated_at:
-      type: string
-      format: date-time
-      nullable: true
-      description: When the user last saved their preferences; null when defaults are returned.
-    is_default:
-      type: boolean
-      description: True when the user has no stored preferences and the defaults are shown.
-
 AdminUserAccessMetrics:
   type: object
   description: |
@@ -1648,102 +1076,14 @@ AdminUserAccessMetrics:
         Oldest access event still retained (now minus
         `retention.access_event_days`); buckets before it read as zeros.
 
-AdminTopAccessedResource:
-  type: object
-  description: |
-    One opaque most-accessed resource: its type, where it lives and how often
-    the user accessed it (or, for a project, how often it was accessed).
-    Deliberately carries no title, slug or content — only
-    the first 8 characters of the resource id. The identity fields share their
-    names with AdminUserTimelineEvent.
-  required:
-    - resource_type
-    - resource_short_id
-    - team_id
-    - team_name
-    - project_id
-    - project_name
-    - resource_deleted
-    - access_count
-  properties:
-    resource_type:
-      type: string
-      enum:
-        - prompt
-        - artifact
-        - blueprint
-        - memory
-        - project
-        - agent
-    resource_short_id:
-      type: string
-      description: First 8 characters of the resource id.
-      example: "3f2a9c1e"
-    team_id:
-      type: string
-      format: uuid
-    team_name:
-      type: string
-    project_id:
-      type: string
-      format: uuid
-      nullable: true
-      description: |
-        The resource's project (for a `project` row, the project itself). Null
-        for agents and for deleted resources.
-    project_name:
-      type: string
-      nullable: true
-    resource_deleted:
-      type: boolean
-      description: |
-        True when the resource no longer exists (access events outlive their
-        resource until pruned). Always `false` for a project's top resources
-        (GET /api/v1/admin/projects/{id}/top-accessed-resources), where a
-        deleted resource has no current project and drops out.
-    access_count:
-      type: integer
-      format: int64
-
-AdminTopAccessedResourcesResponse:
-  type: object
-  description: |
-    The resources a user accessed most in a range
-    (GET /api/v1/admin/users/{id}/top-accessed-resources), or a project's
-    most-accessed resources (GET /api/v1/admin/projects/{id}/top-accessed-resources).
-  required:
-    - from
-    - to
-    - items
-    - earliest_retained_at
-  properties:
-    from:
-      type: string
-      format: date-time
-      description: Inclusive start of the range actually used (after defaulting); not snapped.
-    to:
-      type: string
-      format: date-time
-      description: Exclusive end of the range actually used (after defaulting).
-    items:
-      type: array
-      description: Most accessed first; ties broken by resource id.
-      items:
-        $ref: '#/AdminTopAccessedResource'
-    earliest_retained_at:
-      type: string
-      format: date-time
-      description: |
-        Oldest access event still retained (now minus
-        `retention.access_event_days`); accesses before it are not counted.
-
 # --- Team configuration, read-only (#1140, epic #1131 decision 9) ---
 #
-# Every section below is an ADMIN-ONLY allowlisted DTO. None of them $ref a
-# team-scoped schema (team-settings.yaml, freshness.yaml, types.yaml): a field
-# added to a team response must not appear on the admin surface until it is
-# deliberately added here too. The handler maps each field explicitly and a
-# key-set test pins every response's exact shape.
+# Returned by the organization's team operations since the instance-wide ones
+# were removed (#1783). Every section below is an allowlisted DTO. None of them
+# $ref a team-scoped schema (team-settings.yaml, freshness.yaml, types.yaml): a
+# field added to a team response must not appear here until it is deliberately
+# added too. The handler maps each field explicitly and a key-set test pins
+# every response's exact shape.
 
 AdminTeamConfigSource:
   type: string
@@ -3091,11 +2431,10 @@ AdminAuditEventPage:
 
 AdminSavedFilterListName:
   type: string
-  description: The admin list a set of saved filter presets belongs to.
+  description: |
+    The admin list a set of saved filter presets belongs to. The instance audit
+    log is the only list the instance administration has.
   enum:
-    - users
-    - teams
-    - projects
     - audit
 
 AdminSavedFilterQuery:

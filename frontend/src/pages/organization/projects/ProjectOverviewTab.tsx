@@ -23,7 +23,7 @@ import type { Slot } from '@/pages/organization/slot'
 import { LOADING, settle } from '@/pages/organization/slot'
 import type {
   AdminProjectAccessMetrics,
-  AdminProjectDetail,
+  AdminProjectResourceCounts,
   AdminProjectResourceCreationMetrics,
 } from '@/services/adminService'
 
@@ -41,7 +41,7 @@ export function ProjectOverviewTab({
 }: Readonly<{
   organizationId: string
   projectId: string
-  resourceCounts: AdminProjectDetail['resource_counts']
+  resourceCounts: AdminProjectResourceCounts
 }>) {
   const [range, setRange] = useState<DateRangeValue>({})
   const [granularity, setGranularity] = useState<Granularity>('day')

@@ -107,10 +107,10 @@ func DefaultPreferences() Preferences {
 // preferences document under admin.saved_filters.<list>, outside the typed
 // Preferences struct, so the user-facing /preferences payload never shows them.
 const (
-	AdminSavedFilterListUsers    = "users"
-	AdminSavedFilterListTeams    = "teams"
-	AdminSavedFilterListProjects = "projects"
-	// AdminSavedFilterListAudit is the instance audit log (#1516).
+	// AdminSavedFilterListAudit is the instance audit log (#1516), the only
+	// list the instance administration has since the users, teams and projects
+	// lists were removed (#1783). Presets stored for those stay in the document
+	// and are no longer read.
 	AdminSavedFilterListAudit = "audit"
 
 	// MaxAdminSavedFilterPresets caps the presets one admin may keep per list.

@@ -12,7 +12,7 @@ import {
 } from '@/pages/organization/members/memberInsightsChartData'
 import type {
   AdminProjectCreationPoint,
-  AdminProjectDetail,
+  AdminProjectResourceCounts,
 } from '@/services/adminService'
 
 /**
@@ -56,7 +56,7 @@ export function projectCreationToChartData(
  * still shows, labelled from its key.
  */
 export function countsToBreakdown(
-  counts: AdminProjectDetail['resource_counts']
+  counts: AdminProjectResourceCounts
 ): CategoryDatum[] {
   return Object.entries(counts)
     .filter(([key]) => key !== 'total')

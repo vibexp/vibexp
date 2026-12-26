@@ -1,4 +1,4 @@
-import { AlertTriangle, Users } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -10,21 +10,18 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import type {
-  AdminUserDeleteBlockedResponse,
-  AdminUserDetail,
-} from '@/services/adminService'
+import type { AdminUserDetail } from '@/services/adminService'
 
 export interface DeleteUserDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   user: AdminUserDetail
   /**
-   * The server's refusal, when the delete came back 409. Its presence switches
-   * the dialog from "confirm" to "blocked" — the 409 body is documented data, not
-   * an error string, so it is rendered rather than toasted.
+   * Why the server refused, when the delete came back 409. Its presence
+   * switches the dialog from "confirm" to "blocked": the reason stays on screen
+   * instead of passing by in a toast.
    */
-  refusal: AdminUserDeleteBlockedResponse | null
+  refusal: string | null
   deleting: boolean
   onConfirm: () => void
   /** Offered as the reversible alternative from the confirm state. */
@@ -40,10 +37,9 @@ export interface DeleteUserDialogProps {
  *   (#1912), and offers
  *   suspension as the reversible alternative. The destructive button is not the
  *   default focus, so Enter cannot delete an account.
- * - **blocked** — the server refused (409) and *nothing was deleted*. The teams
- *   that blocked it are listed with their member counts, and there is no
- *   destructive button at all: the way forward is a new owner for each team, or
- *   deleting it, which this dialog cannot do for you.
+ * - **blocked** — the server refused (409) and *nothing was deleted*. Its reason
+ *   is shown, and there is no destructive button at all. The shared teams the
+ *   user owns are no reason: they pass to an owner of their organization.
  */
 export function DeleteUserDialog({
   open,
@@ -67,50 +63,17 @@ export function DeleteUserDialog({
           </DialogTitle>
           <DialogDescription>
             {blocked
-              ? 'Nothing was deleted. The account and every team below still exist.'
+              ? 'Nothing was deleted. The account still exists.'
               : 'This deletes the account on the whole instance, not only in this organization. The account is removed and shown as Deleted user. It cannot be undone.'}
           </DialogDescription>
         </DialogHeader>
 
         {blocked ? (
-          <div className="space-y-3">
-            <Alert>
-              <AlertTriangle className="size-4" />
-              <AlertTitle>
-                {refusal.blockers.length > 0
-                  ? 'These teams need a new owner first'
-                  : 'The delete was refused'}
-              </AlertTitle>
-              <AlertDescription>{refusal.message}</AlertDescription>
-            </Alert>
-            {refusal.blockers.length > 0 && (
-              <div className="space-y-1.5">
-                <p className="text-sm font-medium">
-                  Shared teams owned by {label}
-                </p>
-                <ul className="divide-y rounded-md border">
-                  {refusal.blockers.map(blocker => (
-                    <li
-                      key={blocker.team_id}
-                      className="flex items-center justify-between px-3 py-2 text-sm"
-                    >
-                      <span>{blocker.team_name}</span>
-                      <span className="text-muted-foreground flex items-center gap-1 text-xs tabular-nums">
-                        <Users className="size-3.5" aria-hidden />
-                        {blocker.member_count === 1
-                          ? '1 member'
-                          : `${String(blocker.member_count)} members`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="text-muted-foreground text-xs">
-                  Give each team another owner or delete it, then delete the
-                  account.
-                </p>
-              </div>
-            )}
-          </div>
+          <Alert>
+            <AlertTriangle className="size-4" />
+            <AlertTitle>The delete was refused</AlertTitle>
+            <AlertDescription>{refusal}</AlertDescription>
+          </Alert>
         ) : (
           <div className="space-y-3 text-sm">
             <div>
@@ -124,7 +87,10 @@ export function DeleteUserDialog({
                   their private workspace and everything in it: prompts,
                   memories, artifacts and blueprints
                 </li>
-                <li>their team memberships (shared teams themselves stay)</li>
+                <li>
+                  their team memberships (the shared teams they own pass to an
+                  owner of their organization)
+                </li>
                 <li>the share links to their prompts</li>
               </ul>
             </div>

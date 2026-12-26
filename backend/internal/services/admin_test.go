@@ -47,99 +47,9 @@ func TestAdminService_CountTeamsWithSettingsOverride(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestAdminService_ListUsers_ClampsAndComputesPages(t *testing.T) {
-	repo := repomocks.NewMockAdminRepository(t)
-	// page 0 -> 1, limit 0 -> default 20.
-	repo.On("ListUsers", mock.Anything, repositories.AdminUserFilters{Page: 1, Limit: 20}).
-		Return([]models.AdminUserListItem{{ID: "u1"}}, 45, nil)
-
-	got, err := newReadOnlyAdminService(repo).ListUsers(context.Background(), repositories.AdminUserFilters{})
-	require.NoError(t, err)
-	assert.Equal(t, 1, got.Page)
-	assert.Equal(t, 20, got.PerPage)
-	assert.Equal(t, 45, got.TotalCount)
-	assert.Equal(t, 3, got.TotalPages) // ceil(45/20)
-	assert.Len(t, got.Users, 1)
-}
-
-// TestAdminService_ListUsers_ForwardsFiltersAndPagesFilteredTotal pins the two
-// service-layer responsibilities: everything except page/limit reaches the
-// repository untouched, and the envelope is computed from the FILTERED total.
-func TestAdminService_ListUsers_ForwardsFiltersAndPagesFilteredTotal(t *testing.T) {
-	search := "alice"
-	idp := "google"
-	from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	to := time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC)
-	lower, upper := int64(2), int64(9)
-	promptRange := repositories.AdminCountRange{Min: &lower, Max: &upper}
-
-	// Only Page/Limit are clamped; the filter fields must arrive unchanged.
-	want := repositories.AdminUserFilters{
-		Search: &search, IDPProvider: &idp, CreatedFrom: &from, CreatedTo: &to,
-		PromptCount: promptRange, LastResourceCreatedFrom: &from,
-		SortBy: "total_resource_count", SortOrder: "asc", Page: 1, Limit: 20,
-	}
-	repo := repomocks.NewMockAdminRepository(t)
-	repo.On("ListUsers", mock.Anything, want).
-		Return([]models.AdminUserListItem{{ID: "u1"}}, 3, nil)
-
-	got, err := newReadOnlyAdminService(repo).ListUsers(context.Background(), repositories.AdminUserFilters{
-		Search: &search, IDPProvider: &idp, CreatedFrom: &from, CreatedTo: &to,
-		PromptCount: promptRange, LastResourceCreatedFrom: &from,
-		SortBy: "total_resource_count", SortOrder: "asc", Page: 0, Limit: 0,
-	})
-	require.NoError(t, err)
-	// 3 filtered matches, not the instance-wide user count.
-	assert.Equal(t, 3, got.TotalCount)
-	assert.Equal(t, 1, got.TotalPages)
-}
-
-// TestAdminService_ListTeams_ForwardsFilters mirrors the user case for teams.
-func TestAdminService_ListTeams_ForwardsFilters(t *testing.T) {
-	search := "acme"
-	isPersonal := false
-
-	want := repositories.AdminTeamFilters{
-		Search: &search, IsPersonal: &isPersonal,
-		SortBy: "member_count", SortOrder: "desc", Page: 1, Limit: 20,
-	}
-	repo := repomocks.NewMockAdminRepository(t)
-	repo.On("ListTeams", mock.Anything, want).
-		Return([]models.AdminTeamListItem{{ID: "t1"}}, 1, nil)
-
-	got, err := newReadOnlyAdminService(repo).ListTeams(context.Background(), repositories.AdminTeamFilters{
-		Search: &search, IsPersonal: &isPersonal,
-		SortBy: "member_count", SortOrder: "desc",
-	})
-	require.NoError(t, err)
-	assert.Equal(t, 1, got.TotalCount)
-	assert.Equal(t, 1, got.TotalPages)
-}
-
-func TestAdminService_ListUsers_LimitCapped(t *testing.T) {
-	repo := repomocks.NewMockAdminRepository(t)
-	// limit 500 -> capped to 100; empty result -> 0 pages.
-	repo.On("ListUsers", mock.Anything, repositories.AdminUserFilters{Page: 2, Limit: 100}).
-		Return([]models.AdminUserListItem{}, 0, nil)
-
-	got, err := newReadOnlyAdminService(repo).ListUsers(context.Background(), repositories.AdminUserFilters{Page: 2, Limit: 500})
-	require.NoError(t, err)
-	assert.Equal(t, 100, got.PerPage)
-	assert.Equal(t, 0, got.TotalPages)
-}
-
-func TestAdminService_ListUsers_Error(t *testing.T) {
-	repo := repomocks.NewMockAdminRepository(t)
-	repo.On("ListUsers", mock.Anything, repositories.AdminUserFilters{Page: 1, Limit: 20}).
-		Return(nil, 0, errors.New("boom"))
-
-	_, err := newReadOnlyAdminService(repo).ListUsers(context.Background(), repositories.AdminUserFilters{Page: 1, Limit: 20})
-	require.Error(t, err)
-}
-
 func TestAdminService_GetUserDetail(t *testing.T) {
 	repo := repomocks.NewMockAdminRepository(t)
-	want := &models.AdminUserDetail{ID: "u1", Memberships: []models.AdminTeamMembership{}}
+	want := &models.AdminUserDetail{ID: "u1", Organizations: []models.AdminUserOrganization{}}
 	repo.On("GetUserDetail", mock.Anything, "u1").Return(want, nil)
 
 	got, err := newReadOnlyAdminService(repo).GetUserDetail(context.Background(), "u1")
@@ -147,37 +57,42 @@ func TestAdminService_GetUserDetail(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
-func TestAdminService_ListTeams_ClampsAndComputesPages(t *testing.T) {
-	repo := repomocks.NewMockAdminRepository(t)
-	repo.On("ListTeams", mock.Anything, repositories.AdminTeamFilters{Page: 1, Limit: 20}).
-		Return([]models.AdminTeamListItem{{ID: "t1"}}, 21, nil)
+// The lookup normalises the address as sign-in does and asks for it whole.
+func TestAdminService_LookupUser(t *testing.T) {
+	t.Run("case and surrounding whitespace do not matter", func(t *testing.T) {
+		repo := repomocks.NewMockAdminRepository(t)
+		want := &models.AdminUserDetail{ID: "u1", Email: "ada@example.com"}
+		repo.On("GetUserDetailByEmail", mock.Anything, "ada@example.com").Return(want, nil).Once()
 
-	got, err := newReadOnlyAdminService(repo).ListTeams(context.Background(), repositories.AdminTeamFilters{})
-	require.NoError(t, err)
-	assert.Equal(t, 1, got.Page)
-	assert.Equal(t, 20, got.PerPage)
-	assert.Equal(t, 21, got.TotalCount)
-	assert.Equal(t, 2, got.TotalPages) // ceil(21/20)
-	assert.Len(t, got.Teams, 1)
-}
+		got, err := newReadOnlyAdminService(repo).LookupUser(context.Background(), "  Ada@Example.COM\t")
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+	})
 
-func TestAdminService_ListTeams_Error(t *testing.T) {
-	repo := repomocks.NewMockAdminRepository(t)
-	repo.On("ListTeams", mock.Anything, repositories.AdminTeamFilters{Page: 1, Limit: 20}).
-		Return(nil, 0, errors.New("boom"))
+	t.Run("a part of an address, or a pattern, is asked for as it is", func(t *testing.T) {
+		for _, email := range []string{"ada", "@example.com", "ada@example.com%", "a_a@example.com", "*"} {
+			repo := repomocks.NewMockAdminRepository(t)
+			repo.On("GetUserDetailByEmail", mock.Anything, email).Return(nil, nil).Once()
 
-	_, err := newReadOnlyAdminService(repo).ListTeams(context.Background(), repositories.AdminTeamFilters{Page: 1, Limit: 20})
-	require.Error(t, err)
-}
+			got, err := newReadOnlyAdminService(repo).LookupUser(context.Background(), email)
+			require.NoError(t, err)
+			assert.Nil(t, got, email)
+		}
+	})
 
-func TestAdminService_GetTeamDetail(t *testing.T) {
-	repo := repomocks.NewMockAdminRepository(t)
-	want := &models.AdminTeamDetail{ID: "t1", Members: []models.AdminTeamMember{}}
-	repo.On("GetTeamDetail", mock.Anything, "t1").Return(want, nil)
+	t.Run("an empty address finds nobody without a query", func(t *testing.T) {
+		got, err := newReadOnlyAdminService(repomocks.NewMockAdminRepository(t)).LookupUser(context.Background(), " \n")
+		require.NoError(t, err)
+		assert.Nil(t, got)
+	})
 
-	got, err := newReadOnlyAdminService(repo).GetTeamDetail(context.Background(), "t1")
-	require.NoError(t, err)
-	assert.Equal(t, want, got)
+	t.Run("a failure is returned", func(t *testing.T) {
+		repo := repomocks.NewMockAdminRepository(t)
+		repo.On("GetUserDetailByEmail", mock.Anything, mock.Anything).Return(nil, errors.New("boom"))
+
+		_, err := newReadOnlyAdminService(repo).LookupUser(context.Background(), "ada@example.com")
+		require.ErrorContains(t, err, "boom")
+	})
 }
 
 // newReadOnlyAdminService builds an AdminService for the read paths, which need

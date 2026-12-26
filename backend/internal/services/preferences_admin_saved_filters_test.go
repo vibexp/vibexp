@@ -35,10 +35,10 @@ func TestGetAdminSavedFilters_ValidatesList(t *testing.T) {
 func TestGetAdminSavedFilters_PassesThrough(t *testing.T) {
 	repo := new(MockUserPreferencesRepository)
 	want := []models.AdminSavedFilterPreset{{ID: uuid.NewString(), Name: "A"}}
-	repo.On("GetAdminSavedFilters", mock.Anything, "u1", "teams").Return(want, int64(7), nil)
+	repo.On("GetAdminSavedFilters", mock.Anything, "u1", "audit").Return(want, int64(7), nil)
 	svc := NewUserPreferencesService(repo)
 
-	got, version, err := svc.GetAdminSavedFilters(context.Background(), "u1", "teams")
+	got, version, err := svc.GetAdminSavedFilters(context.Background(), "u1", "audit")
 
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
@@ -51,7 +51,7 @@ func TestReplaceAdminSavedFilters_Normalizes(t *testing.T) {
 	keptID := uuid.New()
 	repo := new(MockUserPreferencesRepository)
 	var stored []models.AdminSavedFilterPreset
-	repo.On("ReplaceAdminSavedFilters", mock.Anything, "u1", "users", mock.Anything,
+	repo.On("ReplaceAdminSavedFilters", mock.Anything, "u1", "audit", mock.Anything,
 		models.DefaultPreferences(), int64(0)).
 		Run(func(args mock.Arguments) { stored = args.Get(3).([]models.AdminSavedFilterPreset) }).
 		Return(int64(1), nil)
@@ -61,7 +61,7 @@ func TestReplaceAdminSavedFilters_Normalizes(t *testing.T) {
 		{ID: strings.ToUpper(keptID.String()), Name: "  Kept ", Query: nil},
 		savedPreset("Fresh"),
 	}
-	got, version, err := svc.ReplaceAdminSavedFilters(context.Background(), "u1", "users", in, 0)
+	got, version, err := svc.ReplaceAdminSavedFilters(context.Background(), "u1", "audit", in, 0)
 
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, version)
@@ -77,11 +77,11 @@ func TestReplaceAdminSavedFilters_Normalizes(t *testing.T) {
 
 func TestReplaceAdminSavedFilters_EmptyListIsAllowed(t *testing.T) {
 	repo := new(MockUserPreferencesRepository)
-	repo.On("ReplaceAdminSavedFilters", mock.Anything, "u1", "projects",
+	repo.On("ReplaceAdminSavedFilters", mock.Anything, "u1", "audit",
 		[]models.AdminSavedFilterPreset{}, mock.Anything, int64(3)).Return(int64(4), nil)
 	svc := NewUserPreferencesService(repo)
 
-	got, version, err := svc.ReplaceAdminSavedFilters(context.Background(), "u1", "projects", nil, 3)
+	got, version, err := svc.ReplaceAdminSavedFilters(context.Background(), "u1", "audit", nil, 3)
 
 	require.NoError(t, err)
 	assert.Empty(t, got)
@@ -90,11 +90,11 @@ func TestReplaceAdminSavedFilters_EmptyListIsAllowed(t *testing.T) {
 
 func TestReplaceAdminSavedFilters_ConflictPassesThrough(t *testing.T) {
 	repo := new(MockUserPreferencesRepository)
-	repo.On("ReplaceAdminSavedFilters", mock.Anything, "u1", "users", mock.Anything, mock.Anything, int64(2)).
+	repo.On("ReplaceAdminSavedFilters", mock.Anything, "u1", "audit", mock.Anything, mock.Anything, int64(2)).
 		Return(int64(0), repositories.ErrUserPreferencesVersionConflict)
 	svc := NewUserPreferencesService(repo)
 
-	_, _, err := svc.ReplaceAdminSavedFilters(context.Background(), "u1", "users",
+	_, _, err := svc.ReplaceAdminSavedFilters(context.Background(), "u1", "audit",
 		[]models.AdminSavedFilterPreset{savedPreset("A")}, 2)
 
 	require.ErrorIs(t, err, repositories.ErrUserPreferencesVersionConflict)
@@ -121,26 +121,26 @@ func TestReplaceAdminSavedFilters_Rejects(t *testing.T) {
 		wantMsg string
 	}{
 		{"unknown list", "widgets", 0, nil, "unknown saved-filter list"},
-		{"negative version", "users", -1, nil, "version"},
-		{"21 presets", "users", 0, tooMany, "too many presets"},
-		{"case-insensitive duplicate", "users", 0,
+		{"negative version", "audit", -1, nil, "version"},
+		{"21 presets", "audit", 0, tooMany, "too many presets"},
+		{"case-insensitive duplicate", "audit", 0,
 			[]models.AdminSavedFilterPreset{savedPreset("Power users"), savedPreset(" POWER users")}, "used more than once"},
-		{"empty name", "users", 0, []models.AdminSavedFilterPreset{savedPreset(" \t ")}, "name must be"},
-		{"81-rune name", "users", 0, []models.AdminSavedFilterPreset{savedPreset(strings.Repeat("ü", 81))}, "name must be"},
-		{"duplicate id", "users", 0, []models.AdminSavedFilterPreset{
+		{"empty name", "audit", 0, []models.AdminSavedFilterPreset{savedPreset(" \t ")}, "name must be"},
+		{"81-rune name", "audit", 0, []models.AdminSavedFilterPreset{savedPreset(strings.Repeat("ü", 81))}, "name must be"},
+		{"duplicate id", "audit", 0, []models.AdminSavedFilterPreset{
 			{ID: dup, Name: "A"}, {ID: dup, Name: "B"},
 		}, "used more than once"},
-		{"malformed id", "users", 0, []models.AdminSavedFilterPreset{{ID: "nope", Name: "A"}}, "not a UUID"},
-		{"bad query key", "users", 0, []models.AdminSavedFilterPreset{
+		{"malformed id", "audit", 0, []models.AdminSavedFilterPreset{{ID: "nope", Name: "A"}}, "not a UUID"},
+		{"bad query key", "audit", 0, []models.AdminSavedFilterPreset{
 			{Name: "A", Query: map[string]string{"UPPER": "x"}},
 		}, "query key"},
-		{"long query key", "users", 0, []models.AdminSavedFilterPreset{
+		{"long query key", "audit", 0, []models.AdminSavedFilterPreset{
 			{Name: "A", Query: map[string]string{strings.Repeat("a", 65): "x"}},
 		}, "query key"},
-		{"oversize query value", "users", 0, []models.AdminSavedFilterPreset{
+		{"oversize query value", "audit", 0, []models.AdminSavedFilterPreset{
 			{Name: "A", Query: map[string]string{"q": strings.Repeat("é", 513)}},
 		}, "exceeds 512"},
-		{"too many query keys", "users", 0, []models.AdminSavedFilterPreset{{Name: "A", Query: bigQuery}}, "at most 40"},
+		{"too many query keys", "audit", 0, []models.AdminSavedFilterPreset{{Name: "A", Query: bigQuery}}, "at most 40"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -170,11 +170,11 @@ func TestReplaceAdminSavedFilters_LimitsAreInclusive(t *testing.T) {
 		presets = append(presets, savedPreset(fmt.Sprintf("P%d", i)))
 	}
 	repo := new(MockUserPreferencesRepository)
-	repo.On("ReplaceAdminSavedFilters", mock.Anything, "u1", "teams", mock.Anything, mock.Anything, int64(0)).
+	repo.On("ReplaceAdminSavedFilters", mock.Anything, "u1", "audit", mock.Anything, mock.Anything, int64(0)).
 		Return(int64(1), nil)
 	svc := NewUserPreferencesService(repo)
 
-	got, _, err := svc.ReplaceAdminSavedFilters(context.Background(), "u1", "teams", presets, 0)
+	got, _, err := svc.ReplaceAdminSavedFilters(context.Background(), "u1", "audit", presets, 0)
 
 	require.NoError(t, err)
 	assert.Len(t, got, 20)
@@ -186,18 +186,16 @@ func TestReplaceAdminSavedFilters_RepoErrorPassesThrough(t *testing.T) {
 		mock.Anything).Return(int64(0), errors.New("db down"))
 	svc := NewUserPreferencesService(repo)
 
-	_, _, err := svc.ReplaceAdminSavedFilters(context.Background(), "u1", "users", nil, 0)
+	_, _, err := svc.ReplaceAdminSavedFilters(context.Background(), "u1", "audit", nil, 0)
 
 	require.EqualError(t, err, "db down")
 }
 
-// Every admin list, including the audit log (#1516), is a valid saved-filter
-// list.
-func TestValidateAdminSavedFilterList_AcceptsEveryAdminList(t *testing.T) {
-	for _, list := range []string{
-		models.AdminSavedFilterListUsers, models.AdminSavedFilterListTeams,
-		models.AdminSavedFilterListProjects, models.AdminSavedFilterListAudit,
-	} {
-		assert.NoError(t, validateAdminSavedFilterList(list), list)
+// The audit log (#1516) is the only saved-filter list; the lists that were
+// removed (#1783) are unknown ones now.
+func TestValidateAdminSavedFilterList(t *testing.T) {
+	assert.NoError(t, validateAdminSavedFilterList(models.AdminSavedFilterListAudit))
+	for _, list := range []string{"users", "teams", "projects", ""} {
+		assert.Error(t, validateAdminSavedFilterList(list), list)
 	}
 }

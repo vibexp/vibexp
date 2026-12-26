@@ -73,10 +73,10 @@ func (f *removalFixture) join(t *testing.T, teamID, userID string) {
 func (f *removalFixture) requireDeleted(t *testing.T) []string {
 	t.Helper()
 	var keys []string
-	blockers, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member,
+	handovers, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member,
 		func(k []string) error { keys = k; return nil })
 	require.NoError(t, err)
-	require.Empty(t, blockers)
+	require.Empty(t, handovers, "the fixture's member owns no shared team")
 	require.True(t, found)
 	return keys
 }
@@ -214,22 +214,136 @@ func TestIntegrationAdminDeleteUser_RemovesPersonalData(t *testing.T) {
 	}
 }
 
-// A shared team the user owns stops the delete, also when nobody else is in it,
-// and nothing has changed then.
-func TestIntegrationAdminDeleteUser_RefusedForAnOwnedTeam(t *testing.T) {
+// The shared teams the user owns do not stop the delete and do not end with it
+// (#1783): they pass to an owner of their organization, with what is in them,
+// also a team nobody else was in.
+func TestIntegrationAdminDeleteUser_PassesOwnedTeamsOn(t *testing.T) {
 	f := newRemovalFixture(t)
-	alone := f.teamOf(t, f.member, "alone", false)
-	setOrgRole(t, f.inviter, models.OrganizationRoleMember)
+	ctx := context.Background()
+	alone, busy := f.teamOf(t, f.member, "alone", false), f.teamOf(t, f.member, "busy", false)
+	other := createOrgTestUser(t, "colleague").ID
+	f.join(t, busy, other)
+	prompt := f.writeEverywhere(t, f.member, busy)
+
+	handovers, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member, nil)
+
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, []models.AccountTeamHandover{{
+		OrganizationID: f.orgID, NewOwnerID: f.inviter,
+		Teams: []models.TransferredTeam{{ID: alone, Name: "alone"}, {ID: busy, Name: "busy"}},
+	}}, handovers)
+	for _, team := range []string{alone, busy} {
+		assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE id = $1 AND owner_id = $2`, team, f.inviter))
+		assert.Equal(t, 1, f.count(t,
+			`SELECT count(*) FROM team_members WHERE team_id = $1 AND user_id = $2 AND role = 'owner'`, team, f.inviter),
+			"the new owner is a member of the team, as its owner")
+		assert.Zero(t, f.count(t, `SELECT count(*) FROM team_members WHERE team_id = $1 AND user_id = $2`,
+			team, f.member))
+	}
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM team_members WHERE team_id = $1 AND user_id = $2`, busy, other),
+		"the other members stay")
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM prompts WHERE id = $1 AND user_id = $2`, prompt, f.member),
+		"what the user wrote in the team stays, with its author")
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users WHERE id = $1 AND status = 'deleted'`, f.member))
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM teams WHERE id = $1`, f.workspace),
+		"the private workspace goes with the account, as before")
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM teams t JOIN users u ON u.id = t.owner_id WHERE u.status = 'deleted'`))
+}
+
+// The teams go to the organization's longest-standing other owner whose account
+// is active, or else to its longest-standing such admin; a member never gets
+// them. With neither, the delete is refused and nothing changes.
+func TestIntegrationAdminDeleteUser_WhoTakesTheTeams(t *testing.T) {
+	type candidate struct {
+		name   string
+		role   models.OrganizationRole
+		age    int // days in the organization
+		status string
+	}
+	active := models.UserStatusActive
+	for name, tc := range map[string]struct {
+		others []candidate
+		want   string
+	}{
+		"the longest-standing owner, before an older admin": {
+			[]candidate{
+				{"admin-old", models.OrganizationRoleAdmin, 90, active},
+				{"owner-new", models.OrganizationRoleOwner, 10, active},
+				{"owner-old", models.OrganizationRoleOwner, 50, active},
+			}, "owner-old",
+		},
+		"an owner whose account is suspended is passed over": {
+			[]candidate{
+				{"owner-suspended", models.OrganizationRoleOwner, 90, models.UserStatusSuspended},
+				{"admin", models.OrganizationRoleAdmin, 10, active},
+			}, "admin",
+		},
+		"without another owner, the longest-standing admin": {
+			[]candidate{
+				{"member-old", models.OrganizationRoleMember, 90, active},
+				{"admin-new", models.OrganizationRoleAdmin, 10, active},
+				{"admin-old", models.OrganizationRoleAdmin, 50, active},
+			}, "admin-old",
+		},
+		"members only: nobody": {
+			[]candidate{{"member", models.OrganizationRoleMember, 90, active}}, "",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newRemovalFixture(t)
+			ctx := context.Background()
+			// The fixture's own owner leaves the organization: the cases name everyone.
+			f.exec(t, `DELETE FROM organization_members WHERE user_id = $1`, f.inviter)
+			ids := map[string]string{}
+			for _, c := range tc.others {
+				id := createOrgTestUser(t, c.name).ID
+				ids[c.name] = id
+				setOrgRole(t, id, c.role)
+				f.exec(t, `UPDATE organization_members SET created_at = now() - make_interval(days => $2) WHERE user_id = $1`,
+					id, c.age)
+				f.exec(t, `UPDATE users SET status = $2 WHERE id = $1`, id, c.status)
+			}
+			team := f.teamOf(t, f.member, "shared", false)
+
+			handovers, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member,
+				func([]string) error { return nil })
+
+			if tc.want == "" {
+				require.ErrorIs(t, err, repositories.ErrNoOrganizationTeamOwner)
+				assert.False(t, found)
+				assert.Empty(t, handovers)
+				assert.Equal(t, 1, f.count(t,
+					`SELECT count(*) FROM users WHERE id = $1 AND status = 'active' AND email = $2`, f.member, leaverEmail))
+				assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE id = $1 AND owner_id = $2`, team, f.member))
+				assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE id = $1`, f.workspace))
+				return
+			}
+			require.NoError(t, err)
+			require.True(t, found)
+			require.Len(t, handovers, 1)
+			assert.Equal(t, ids[tc.want], handovers[0].NewOwnerID)
+			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE id = $1 AND owner_id = $2`, team, ids[tc.want]))
+		})
+	}
+}
+
+// The only owner of an organization cannot be deleted, with or without a team
+// of their own, and nothing has changed then.
+func TestIntegrationAdminDeleteUser_RefusedForTheOnlyOrganizationOwner(t *testing.T) {
+	f := newRemovalFixture(t)
+	team := f.teamOf(t, f.member, "alone", false)
+	setOrgRole(t, f.inviter, models.OrganizationRoleAdmin)
 	setOrgRole(t, f.member, models.OrganizationRoleOwner)
 	fail := func([]string) error { return errors.New("must not be called") }
 
-	blockers, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member, fail)
+	handovers, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member, fail)
 
-	require.NoError(t, err, "the teams are reported before the organization")
-	assert.True(t, found)
-	assert.Equal(t, []models.AdminDeleteBlocker{{TeamID: alone, TeamName: "alone", MemberCount: 1}}, blockers)
+	require.ErrorIs(t, err, repositories.ErrOnlyOrganizationOwner)
+	assert.Empty(t, handovers)
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users WHERE id = $1 AND status = 'active' AND email = $2`,
 		f.member, leaverEmail))
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE id = $1 AND owner_id = $2`, team, f.member))
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE id = $1`, f.workspace))
 }
 
@@ -288,7 +402,7 @@ func TestIntegrationAdminDeleteUser_ConcurrentTransfer(t *testing.T) {
 }
 
 // The transfer has the team but has not committed when the delete starts: the
-// delete waits for it and then refuses.
+// delete waits for it and then passes the team on.
 func TestIntegrationAdminDeleteUser_SeesATransferItWaitedFor(t *testing.T) {
 	f := newRemovalFixture(t)
 	ctx := context.Background()
@@ -301,13 +415,13 @@ func TestIntegrationAdminDeleteUser_SeesATransferItWaitedFor(t *testing.T) {
 	require.NoError(t, err)
 
 	type result struct {
-		blockers []models.AdminDeleteBlocker
-		err      error
+		handovers []models.AccountTeamHandover
+		err       error
 	}
 	done := make(chan result, 1)
 	go func() {
-		blockers, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member, nil)
-		done <- result{blockers, err}
+		handovers, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member, nil)
+		done <- result{handovers, err}
 	}()
 	require.Eventually(t, func() bool {
 		return f.count(t, `SELECT count(*) FROM pg_stat_activity
@@ -317,8 +431,9 @@ func TestIntegrationAdminDeleteUser_SeesATransferItWaitedFor(t *testing.T) {
 
 	got := <-done
 	require.NoError(t, got.err)
-	require.Len(t, got.blockers, 1)
-	assert.Equal(t, team, got.blockers[0].TeamID)
+	require.Len(t, got.handovers, 1)
+	assert.Equal(t, []models.TransferredTeam{{ID: team, Name: "shared"}}, got.handovers[0].Teams)
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE id = $1 AND owner_id = $2`, team, f.inviter))
 }
 
 // The database itself refuses to delete a user row that shared content or a

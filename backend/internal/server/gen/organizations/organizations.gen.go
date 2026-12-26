@@ -16,13 +16,33 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
-	admingen "github.com/vibexp/vibexp/internal/server/gen/admin"
 )
 
 const (
 	ApiKeyAuthScopes apiKeyAuthContextKey = "ApiKeyAuth.Scopes"
 	CookieAuthScopes cookieAuthContextKey = "CookieAuth.Scopes"
 )
+
+// Defines values for AdminAISummaryValuesStyle.
+const (
+	AdminAISummaryValuesStyleBalanced AdminAISummaryValuesStyle = "balanced"
+	AdminAISummaryValuesStyleConcise  AdminAISummaryValuesStyle = "concise"
+	AdminAISummaryValuesStyleDetailed AdminAISummaryValuesStyle = "detailed"
+)
+
+// Valid indicates whether the value is a known member of the AdminAISummaryValuesStyle enum.
+func (e AdminAISummaryValuesStyle) Valid() bool {
+	switch e {
+	case AdminAISummaryValuesStyleBalanced:
+		return true
+	case AdminAISummaryValuesStyleConcise:
+		return true
+	case AdminAISummaryValuesStyleDetailed:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for AdminAuditActorType.
 const (
@@ -414,6 +434,135 @@ func (e AdminAuditSource) Valid() bool {
 	case AdminAuditSourceSystem:
 		return true
 	case AdminAuditSourceWeb:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminProjectAccessMetricsGranularity.
+const (
+	AdminProjectAccessMetricsGranularityDay   AdminProjectAccessMetricsGranularity = "day"
+	AdminProjectAccessMetricsGranularityMonth AdminProjectAccessMetricsGranularity = "month"
+	AdminProjectAccessMetricsGranularityWeek  AdminProjectAccessMetricsGranularity = "week"
+)
+
+// Valid indicates whether the value is a known member of the AdminProjectAccessMetricsGranularity enum.
+func (e AdminProjectAccessMetricsGranularity) Valid() bool {
+	switch e {
+	case AdminProjectAccessMetricsGranularityDay:
+		return true
+	case AdminProjectAccessMetricsGranularityMonth:
+		return true
+	case AdminProjectAccessMetricsGranularityWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminProjectResourceCreationMetricsGranularity.
+const (
+	AdminProjectResourceCreationMetricsGranularityDay   AdminProjectResourceCreationMetricsGranularity = "day"
+	AdminProjectResourceCreationMetricsGranularityMonth AdminProjectResourceCreationMetricsGranularity = "month"
+	AdminProjectResourceCreationMetricsGranularityWeek  AdminProjectResourceCreationMetricsGranularity = "week"
+)
+
+// Valid indicates whether the value is a known member of the AdminProjectResourceCreationMetricsGranularity enum.
+func (e AdminProjectResourceCreationMetricsGranularity) Valid() bool {
+	switch e {
+	case AdminProjectResourceCreationMetricsGranularityDay:
+		return true
+	case AdminProjectResourceCreationMetricsGranularityMonth:
+		return true
+	case AdminProjectResourceCreationMetricsGranularityWeek:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminTeamConfigSource.
+const (
+	AdminTeamConfigSourceInstance     AdminTeamConfigSource = "instance"
+	AdminTeamConfigSourceOrganization AdminTeamConfigSource = "organization"
+	AdminTeamConfigSourceTeam         AdminTeamConfigSource = "team"
+)
+
+// Valid indicates whether the value is a known member of the AdminTeamConfigSource enum.
+func (e AdminTeamConfigSource) Valid() bool {
+	switch e {
+	case AdminTeamConfigSourceInstance:
+		return true
+	case AdminTeamConfigSourceOrganization:
+		return true
+	case AdminTeamConfigSourceTeam:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminTeamEmailProviderConfigStatus.
+const (
+	Failing AdminTeamEmailProviderConfigStatus = "failing"
+	Healthy AdminTeamEmailProviderConfigStatus = "healthy"
+	Unknown AdminTeamEmailProviderConfigStatus = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the AdminTeamEmailProviderConfigStatus enum.
+func (e AdminTeamEmailProviderConfigStatus) Valid() bool {
+	switch e {
+	case Failing:
+		return true
+	case Healthy:
+		return true
+	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminTeamGitHubConfigSource.
+const (
+	AdminTeamGitHubConfigSourceLessThannil  AdminTeamGitHubConfigSource = "<nil>"
+	AdminTeamGitHubConfigSourceOrganization AdminTeamGitHubConfigSource = "organization"
+	AdminTeamGitHubConfigSourceTeam         AdminTeamGitHubConfigSource = "team"
+)
+
+// Valid indicates whether the value is a known member of the AdminTeamGitHubConfigSource enum.
+func (e AdminTeamGitHubConfigSource) Valid() bool {
+	switch e {
+	case AdminTeamGitHubConfigSourceLessThannil:
+		return true
+	case AdminTeamGitHubConfigSourceOrganization:
+		return true
+	case AdminTeamGitHubConfigSourceTeam:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminTeamSettingsAuditEntrySurface.
+const (
+	AdminTeamSettingsAuditEntrySurfaceCustomStatuses    AdminTeamSettingsAuditEntrySurface = "custom_statuses"
+	AdminTeamSettingsAuditEntrySurfaceCustomTypes       AdminTeamSettingsAuditEntrySurface = "custom_types"
+	AdminTeamSettingsAuditEntrySurfaceEmbeddingProvider AdminTeamSettingsAuditEntrySurface = "embedding_provider"
+	AdminTeamSettingsAuditEntrySurfaceModelProvider     AdminTeamSettingsAuditEntrySurface = "model_provider"
+)
+
+// Valid indicates whether the value is a known member of the AdminTeamSettingsAuditEntrySurface enum.
+func (e AdminTeamSettingsAuditEntrySurface) Valid() bool {
+	switch e {
+	case AdminTeamSettingsAuditEntrySurfaceCustomStatuses:
+		return true
+	case AdminTeamSettingsAuditEntrySurfaceCustomTypes:
+		return true
+	case AdminTeamSettingsAuditEntrySurfaceEmbeddingProvider:
+		return true
+	case AdminTeamSettingsAuditEntrySurfaceModelProvider:
 		return true
 	default:
 		return false
@@ -995,19 +1144,19 @@ func (e TeamEmailProviderTestDetailsErrorDetails) Valid() bool {
 
 // Defines values for UpdateTeamAISummarySettingsRequestStyle.
 const (
-	UpdateTeamAISummarySettingsRequestStyleBalanced UpdateTeamAISummarySettingsRequestStyle = "balanced"
-	UpdateTeamAISummarySettingsRequestStyleConcise  UpdateTeamAISummarySettingsRequestStyle = "concise"
-	UpdateTeamAISummarySettingsRequestStyleDetailed UpdateTeamAISummarySettingsRequestStyle = "detailed"
+	Balanced UpdateTeamAISummarySettingsRequestStyle = "balanced"
+	Concise  UpdateTeamAISummarySettingsRequestStyle = "concise"
+	Detailed UpdateTeamAISummarySettingsRequestStyle = "detailed"
 )
 
 // Valid indicates whether the value is a known member of the UpdateTeamAISummarySettingsRequestStyle enum.
 func (e UpdateTeamAISummarySettingsRequestStyle) Valid() bool {
 	switch e {
-	case UpdateTeamAISummarySettingsRequestStyleBalanced:
+	case Balanced:
 		return true
-	case UpdateTeamAISummarySettingsRequestStyleConcise:
+	case Concise:
 		return true
-	case UpdateTeamAISummarySettingsRequestStyleDetailed:
+	case Detailed:
 		return true
 	default:
 		return false
@@ -1207,10 +1356,33 @@ func (e GetOrganizationProjectResourceCreationMetricsParamsGranularity) Valid() 
 }
 
 // AdminAISummaryValues A complete AI summary profile.
-type AdminAISummaryValues = admingen.AdminAISummaryValues
+type AdminAISummaryValues struct {
+	Enabled         bool `json:"enabled"`
+	MaxOutputTokens int  `json:"max_output_tokens"`
+
+	// ModelProviderId The selected model provider; `null` means the default provider, the team's or else its organization's.
+	ModelProviderId *openapi_types.UUID       `json:"model_provider_id"`
+	Style           AdminAISummaryValuesStyle `json:"style"`
+	TopN            int                       `json:"top_n"`
+}
+
+// AdminAISummaryValuesStyle defines model for AdminAISummaryValues.Style.
+type AdminAISummaryValuesStyle string
 
 // AdminArtifactType One artifact type visible to the team.
-type AdminArtifactType = admingen.AdminArtifactType
+type AdminArtifactType struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// IsSystem True for a global system default, false for a custom type.
+	IsSystem bool   `json:"is_system"`
+	Name     string `json:"name"`
+	Slug     string `json:"slug"`
+
+	// Source Who defined a status or a type a team can use: `system` for the ones built into VibeXP, `organization` for the ones the team's organization defines for all of its teams, `team` for the team's own. A team can only change its own.
+	Source    DefinitionSource `json:"source"`
+	UpdatedAt time.Time        `json:"updated_at"`
+}
 
 // AdminAuditActorType Who performed the operation: a signed-in `user` (including an AI tool acting
 // for them), the server itself (`system`), or an unauthenticated request
@@ -1318,38 +1490,158 @@ type AdminAuditOutcome string
 type AdminAuditSource string
 
 // AdminEmailSettings The team provider's non-secret settings; only the block matching its type is present.
-type AdminEmailSettings = admingen.AdminEmailSettings
+type AdminEmailSettings struct {
+	// Mailgun Non-secret Mailgun settings.
+	Mailgun *AdminMailgunSettings `json:"mailgun,omitempty"`
+
+	// Postmark Non-secret Postmark settings.
+	Postmark *AdminPostmarkSettings `json:"postmark,omitempty"`
+
+	// Smtp Non-secret SMTP settings. The SMTP username is deliberately omitted.
+	Smtp *AdminSMTPSettings `json:"smtp,omitempty"`
+}
 
 // AdminEmbeddingCoverage How much of the team's embeddable content has an embedding under its active
 // provider's model.
-type AdminEmbeddingCoverage = admingen.AdminEmbeddingCoverage
+type AdminEmbeddingCoverage struct {
+	// ActiveModel The active provider's model; `null` when the team has no provider.
+	ActiveModel       *string `json:"active_model"`
+	HasActiveProvider bool    `json:"has_active_provider"`
+
+	// Items One entry per entity type. Serializes as `[]`, never `null`.
+	Items []AdminEmbeddingCoverageItem `json:"items"`
+}
 
 // AdminEmbeddingCoverageItem Embedding coverage for one entity type (counts only).
-type AdminEmbeddingCoverageItem = admingen.AdminEmbeddingCoverageItem
+type AdminEmbeddingCoverageItem struct {
+	Embedded        int64  `json:"embedded"`
+	EmbeddedPercent int    `json:"embedded_percent"`
+	EntityType      string `json:"entity_type"`
+	Pending         int64  `json:"pending"`
+	Total           int64  `json:"total"`
+}
 
 // AdminEmbeddingProvider One embedding provider, credentials redacted.
-type AdminEmbeddingProvider = admingen.AdminEmbeddingProvider
+type AdminEmbeddingProvider struct {
+	// BaseUrl The provider's base URL with any userinfo, query string and fragment
+	// removed. `null` when unset or not an absolute URL.
+	BaseUrl *string `json:"base_url"`
+
+	// BatchSize Document chunks sent in one embeddings request.
+	BatchSize    int `json:"batch_size"`
+	ChunkOverlap int `json:"chunk_overlap"`
+	ChunkSize    int `json:"chunk_size"`
+	Concurrency  int `json:"concurrency"`
+
+	// ConfigurationKeys Sorted top-level key names of the provider's `configuration` object. The
+	// values are never returned. `[]` when the configuration is empty or not a
+	// JSON object.
+	ConfigurationKeys []string  `json:"configuration_keys"`
+	CreatedAt         time.Time `json:"created_at"`
+	DocumentPrefix    *string   `json:"document_prefix"`
+
+	// HasApiKey Whether an API key is stored. The key itself is never returned.
+	HasApiKey    bool               `json:"has_api_key"`
+	Id           openapi_types.UUID `json:"id"`
+	IsDefault    bool               `json:"is_default"`
+	Model        string             `json:"model"`
+	Name         string             `json:"name"`
+	ProviderType string             `json:"provider_type"`
+	QueryPrefix  *string            `json:"query_prefix"`
+
+	// RequestTimeoutSeconds Timeout, in seconds, for one embeddings request.
+	RequestTimeoutSeconds int       `json:"request_timeout_seconds"`
+	UpdatedAt             time.Time `json:"updated_at"`
+}
 
 // AdminFreshnessRule One freshness rule.
-type AdminFreshnessRule = admingen.AdminFreshnessRule
+type AdminFreshnessRule struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Enabled   bool               `json:"enabled"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Mediums Access mediums that count as "accessed". Empty means any medium.
+	Mediums []string `json:"mediums"`
+
+	// ProjectId The project the rule is scoped to; `null` for a team-wide rule.
+	ProjectId     *openapi_types.UUID `json:"project_id"`
+	ResourceTypes []string            `json:"resource_types"`
+	ThresholdDays int                 `json:"threshold_days"`
+	UpdatedAt     time.Time           `json:"updated_at"`
+}
 
 // AdminFreshnessValues A team's freshness evaluation settings.
-type AdminFreshnessValues = admingen.AdminFreshnessValues
+type AdminFreshnessValues struct {
+	IntervalSeconds      int  `json:"interval_seconds"`
+	ReversibilityEnabled bool `json:"reversibility_enabled"`
+}
 
 // AdminGitHubAppConfig A team's GitHub App registration, secrets redacted.
-type AdminGitHubAppConfig = admingen.AdminGitHubAppConfig
+type AdminGitHubAppConfig struct {
+	AppId            string             `json:"app_id"`
+	AppSlug          string             `json:"app_slug"`
+	ClientId         string             `json:"client_id"`
+	CreatedAt        time.Time          `json:"created_at"`
+	HasClientSecret  bool               `json:"has_client_secret"`
+	HasPrivateKey    bool               `json:"has_private_key"`
+	HasWebhookSecret bool               `json:"has_webhook_secret"`
+	Id               openapi_types.UUID `json:"id"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+
+	// WebhookConfigured Whether VibeXP can give GitHub a webhook delivery URL for this App (a
+	// routing token exists and the instance has a public base URL). It does
+	// NOT mean GitHub is delivering. The URL itself is never returned.
+	WebhookConfigured bool `json:"webhook_configured"`
+}
 
 // AdminGitHubInstallation The team's GitHub App installation, as last recorded (no live GitHub call).
-type AdminGitHubInstallation = admingen.AdminGitHubInstallation
+type AdminGitHubInstallation struct {
+	// AccountLogin The GitHub account the App is installed on; `null` when not installed.
+	AccountLogin *string `json:"account_login"`
+
+	// InstallationId `null` when not installed.
+	InstallationId *int64 `json:"installation_id"`
+	Installed      bool   `json:"installed"`
+
+	// InstalledAt `null` when not installed.
+	InstalledAt *time.Time `json:"installed_at"`
+	Suspended   bool       `json:"suspended"`
+}
 
 // AdminMailgunSettings Non-secret Mailgun settings.
-type AdminMailgunSettings = admingen.AdminMailgunSettings
+type AdminMailgunSettings struct {
+	// BaseUrl The Mailgun API base URL with any userinfo, query string and fragment
+	// removed. `null` when unset or not an absolute URL.
+	BaseUrl *string `json:"base_url"`
+	Domain  string  `json:"domain"`
+}
 
 // AdminModelProvider One model (LLM) provider, credentials redacted.
-type AdminModelProvider = admingen.AdminModelProvider
+type AdminModelProvider struct {
+	// BaseUrl The provider's base URL with any userinfo, query string and fragment
+	// removed. `null` when unset or not an absolute URL.
+	BaseUrl *string `json:"base_url"`
+
+	// ConfigurationKeys Sorted top-level key names of the provider's `configuration` object. The
+	// values are never returned. `[]` when the configuration is empty or not a
+	// JSON object.
+	ConfigurationKeys []string  `json:"configuration_keys"`
+	CreatedAt         time.Time `json:"created_at"`
+
+	// HasApiKey Whether an API key is stored. The key itself is never returned.
+	HasApiKey    bool               `json:"has_api_key"`
+	Id           openapi_types.UUID `json:"id"`
+	IsDefault    bool               `json:"is_default"`
+	Model        string             `json:"model"`
+	Name         string             `json:"name"`
+	ProviderType string             `json:"provider_type"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+}
 
 // AdminPostmarkSettings Non-secret Postmark settings.
-type AdminPostmarkSettings = admingen.AdminPostmarkSettings
+type AdminPostmarkSettings struct {
+	MessageStream string `json:"message_stream"`
+}
 
 // AdminProjectAccessMetrics Accesses to the project's resources and to the project itself per bucket and
 // source. An event
@@ -1357,22 +1649,99 @@ type AdminPostmarkSettings = admingen.AdminPostmarkSettings
 // deleted resource drop out and a migrated resource brings its history with
 // it. Every bucket in the range is present with an explicit 0 for each source
 // that appears.
-type AdminProjectAccessMetrics = admingen.AdminProjectAccessMetrics
+type AdminProjectAccessMetrics struct {
+	// AccessBySource One point per (bucket, source), ascending by bucket then source.
+	AccessBySource []AdminSourcePoint `json:"access_by_source"`
+
+	// EarliestRetainedAt Oldest access event still retained (now minus
+	// `retention.access_event_days`); buckets before it read as zeros.
+	EarliestRetainedAt time.Time `json:"earliest_retained_at"`
+
+	// From Inclusive start of the range actually used, snapped DOWN to the start of
+	// its bucket (same rule as AdminTimeseriesResponse.from).
+	From time.Time `json:"from"`
+
+	// Granularity Bucket size actually used.
+	Granularity AdminProjectAccessMetricsGranularity `json:"granularity"`
+
+	// To Exclusive end of the range actually used (after defaulting); not snapped.
+	To time.Time `json:"to"`
+}
+
+// AdminProjectAccessMetricsGranularity Bucket size actually used.
+type AdminProjectAccessMetricsGranularity string
 
 // AdminProjectConfig The configuration that applies to a project: the freshness rules scoped to it
 // and the team-wide rules that also apply, among them the rules the team
 // inherits from its organization. Both lists are oldest first and
 // include disabled rules.
-type AdminProjectConfig = admingen.AdminProjectConfig
+type AdminProjectConfig struct {
+	// ProjectRules Rules scoped to this project. `[]` when there are none.
+	ProjectRules []AdminFreshnessRule `json:"project_rules"`
+
+	// TeamWideRules Rules with no project scope, which apply to every project of the team. `[]` when there are none.
+	TeamWideRules []AdminFreshnessRule `json:"team_wide_rules"`
+}
 
 // AdminProjectCreationPoint How many resources of each project-scoped type were created in the project within one time bucket.
-type AdminProjectCreationPoint = admingen.AdminProjectCreationPoint
+type AdminProjectCreationPoint struct {
+	Artifacts  int64 `json:"artifacts"`
+	Blueprints int64 `json:"blueprints"`
+
+	// Bucket Start of the bucket, in UTC.
+	Bucket    time.Time `json:"bucket"`
+	FeedItems int64     `json:"feed_items"`
+	Memories  int64     `json:"memories"`
+	Prompts   int64     `json:"prompts"`
+}
 
 // AdminProjectListItem One project in an admin project listing.
-type AdminProjectListItem = admingen.AdminProjectListItem
+type AdminProjectListItem struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// LastResourceCreatedAt When the project's most recent project-scoped resource (any of the five
+	// types counted in resource_counts) was created; null for a project with
+	// none.
+	LastResourceCreatedAt *time.Time `json:"last_resource_created_at"`
+	Name                  string     `json:"name"`
+
+	// Owner The project's creator (projects.user_id). This is NOT necessarily the
+	// owning team's owner — a project carries both a team and a creating user,
+	// and the two can differ.
+	Owner AdminTeamOwner `json:"owner"`
+
+	// ResourceCounts How many of each PROJECT-SCOPED resource type the project contains, plus
+	// their total. Shared by the project listing and the project detail, which
+	// always agree.
+	//
+	// Only the five tables with a direct project_id belong to a project: prompts,
+	// artifacts, memories, blueprints and feed items (a feed item posted without
+	// a project counts for none). Agents and feeds are deliberately absent: both
+	// are team-scoped and have no project_id, so reporting zero for them would
+	// read as "this project has no agents" rather than "agents do not belong to
+	// projects". Comments and attachments are absent too: they reach a project
+	// only indirectly, through the resource they are attached to.
+	ResourceCounts AdminProjectResourceCounts `json:"resource_counts"`
+	Slug           string                     `json:"slug"`
+
+	// Team The team a project belongs to.
+	Team      AdminProjectTeam `json:"team"`
+	UpdatedAt time.Time        `json:"updated_at"`
+}
 
 // AdminProjectListResponse A page of an admin project listing, of the instance or of one organization.
-type AdminProjectListResponse = admingen.AdminProjectListResponse
+type AdminProjectListResponse struct {
+	Page    int `json:"page"`
+	PerPage int `json:"per_page"`
+
+	// Projects Projects on this page.
+	Projects []AdminProjectListItem `json:"projects"`
+
+	// TotalCount Total number of projects matching the filters.
+	TotalCount int `json:"total_count"`
+	TotalPages int `json:"total_pages"`
+}
 
 // AdminProjectResourceCounts How many of each PROJECT-SCOPED resource type the project contains, plus
 // their total. Shared by the project listing and the project detail, which
@@ -1385,14 +1754,43 @@ type AdminProjectListResponse = admingen.AdminProjectListResponse
 // read as "this project has no agents" rather than "agents do not belong to
 // projects". Comments and attachments are absent too: they reach a project
 // only indirectly, through the resource they are attached to.
-type AdminProjectResourceCounts = admingen.AdminProjectResourceCounts
+type AdminProjectResourceCounts struct {
+	Artifacts  int64 `json:"artifacts"`
+	Blueprints int64 `json:"blueprints"`
+	FeedItems  int64 `json:"feed_items"`
+	Memories   int64 `json:"memories"`
+	Prompts    int64 `json:"prompts"`
+
+	// Total Sum of the five project-scoped counts.
+	Total int64 `json:"total"`
+}
 
 // AdminProjectResourceCreationMetrics Resources created in the project per bucket, stacked by type. Every bucket in
 // the range is present with an explicit 0 for every type.
-type AdminProjectResourceCreationMetrics = admingen.AdminProjectResourceCreationMetrics
+type AdminProjectResourceCreationMetrics struct {
+	// From Inclusive start of the range actually used, snapped DOWN to the start of
+	// its bucket (same rule as AdminTimeseriesResponse.from).
+	From time.Time `json:"from"`
+
+	// Granularity Bucket size actually used.
+	Granularity AdminProjectResourceCreationMetricsGranularity `json:"granularity"`
+
+	// Series One point per bucket, ascending by bucket.
+	Series []AdminProjectCreationPoint `json:"series"`
+
+	// To Exclusive end of the range actually used (after defaulting); not snapped.
+	To time.Time `json:"to"`
+}
+
+// AdminProjectResourceCreationMetricsGranularity Bucket size actually used.
+type AdminProjectResourceCreationMetricsGranularity string
 
 // AdminProjectTeam The team a project belongs to.
-type AdminProjectTeam = admingen.AdminProjectTeam
+type AdminProjectTeam struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+	Slug string             `json:"slug"`
+}
 
 // AdminResourceCounts How many resources of each type belong to the listed row. On a user row
 // these are the resources the user authored, counted by the author column of
@@ -1415,10 +1813,22 @@ type AdminResourceCounts struct {
 }
 
 // AdminSMTPSettings Non-secret SMTP settings. The SMTP username is deliberately omitted.
-type AdminSMTPSettings = admingen.AdminSMTPSettings
+type AdminSMTPSettings struct {
+	Host string `json:"host"`
+	Port string `json:"port"`
+
+	// TlsMode How the SMTP connection is secured. `opportunistic` upgrades with STARTTLS when the server offers it and otherwise sends in clear text; `starttls` requires the STARTTLS upgrade and fails the send when the server does not offer it; `implicit` speaks TLS from the first byte (SMTPS, usually port 465). The certificate is verified and TLS 1.2 is the minimum. Absent means `opportunistic`.
+	TlsMode SMTPTLSMode `json:"tls_mode"`
+}
 
 // AdminSearchValues A complete search ranking profile.
-type AdminSearchValues = admingen.AdminSearchValues
+type AdminSearchValues struct {
+	RankHalfLifeDays      float64 `json:"rank_half_life_days"`
+	RankWeightCreated     float64 `json:"rank_weight_created"`
+	RankWeightRelevance   float64 `json:"rank_weight_relevance"`
+	RankWeightUpdated     float64 `json:"rank_weight_updated"`
+	RecencyRankingEnabled bool    `json:"recency_ranking_enabled"`
+}
 
 // AdminSourcePoint A count for one access source within one time bucket.
 type AdminSourcePoint struct {
@@ -1431,46 +1841,202 @@ type AdminSourcePoint struct {
 }
 
 // AdminTeamAISummaryConfig A team's effective AI summary settings.
-type AdminTeamAISummaryConfig = admingen.AdminTeamAISummaryConfig
+type AdminTeamAISummaryConfig struct {
+	// Available Whether the team has at least one model provider it can use, its own or its organization's (existence, not health).
+	Available bool `json:"available"`
+
+	// InstanceDefaults A complete AI summary profile.
+	InstanceDefaults AdminAISummaryValues `json:"instance_defaults"`
+
+	// MaxOutputTokensCeiling The hard code limit on `max_output_tokens` (always 32768); kept for client compatibility, to be removed in a later minor.
+	// Deprecated: Reports the hard code limit; kept for client compatibility until a later minor removes it (#1199).
+	MaxOutputTokensCeiling int `json:"max_output_tokens_ceiling"`
+
+	// MaxTopN The hard code limit on `top_n` (always 10); kept for client compatibility, to be removed in a later minor.
+	// Deprecated: Reports the hard code limit; kept for client compatibility until a later minor removes it (#1199).
+	MaxTopN int `json:"max_top_n"`
+
+	// ModelProviderName Name of the provider `values.model_provider_id` selects. `null` when no
+	// provider is selected or the id no longer resolves to one of the team's
+	// providers.
+	ModelProviderName *string `json:"model_provider_name"`
+
+	// Source Where the values in effect came from: `team` when the team stored its own
+	// profile and it applies, `organization` when it inherits the values of its
+	// organization, `instance` when it inherits the deployment defaults.
+	Source AdminTeamConfigSource `json:"source"`
+
+	// Values A complete AI summary profile.
+	Values AdminAISummaryValues `json:"values"`
+}
 
 // AdminTeamArtifactTypes The artifact types a team sees.
-type AdminTeamArtifactTypes = admingen.AdminTeamArtifactTypes
+type AdminTeamArtifactTypes struct {
+	// Types System types first, then the organization's, then the team's own, each by name.
+	Types []AdminArtifactType `json:"types"`
+}
 
 // AdminTeamConfigSource Where the values in effect came from: `team` when the team stored its own
 // profile and it applies, `organization` when it inherits the values of its
 // organization, `instance` when it inherits the deployment defaults.
-type AdminTeamConfigSource = admingen.AdminTeamConfigSource
+type AdminTeamConfigSource string
 
 // AdminTeamEmailProviderConfig A team's effective email provider.
 // The provider's secret, its last error text and the SMTP username are never
 // returned.
-type AdminTeamEmailProviderConfig = admingen.AdminTeamEmailProviderConfig
+type AdminTeamEmailProviderConfig struct {
+	// Configured Whether the team has its own provider.
+	Configured bool `json:"configured"`
+
+	// EffectiveFromAddress The address the team's mail is actually sent from.
+	EffectiveFromAddress string  `json:"effective_from_address"`
+	FromAddress          *string `json:"from_address"`
+	FromName             *string `json:"from_name"`
+
+	// HasSecret Whether a provider credential is stored. The credential itself is never returned.
+	HasSecret     bool       `json:"has_secret"`
+	LastErrorAt   *time.Time `json:"last_error_at"`
+	LastSuccessAt *time.Time `json:"last_success_at"`
+
+	// ProviderType The team provider's type; `null` when the team has no provider of its own.
+	ProviderType *string `json:"provider_type"`
+	ReplyTo      *string `json:"reply_to"`
+
+	// Settings `null` when the team has no provider of its own, or when the stored settings
+	// could not be decoded.
+	Settings *AdminEmailSettings `json:"settings"`
+
+	// Source Where the values in effect came from: `team` when the team stored its own
+	// profile and it applies, `organization` when it inherits the values of its
+	// organization, `instance` when it inherits the deployment defaults.
+	Source AdminTeamConfigSource `json:"source"`
+
+	// Status Derived from the two timestamps: `unknown` when the team's own provider is
+	// not in use or never sent,
+	// `healthy` when the last send succeeded (or none failed), `failing` when
+	// the last recorded send failed.
+	Status AdminTeamEmailProviderConfigStatus `json:"status"`
+}
+
+// AdminTeamEmailProviderConfigStatus Derived from the two timestamps: `unknown` when the team's own provider is
+// not in use or never sent,
+// `healthy` when the last send succeeded (or none failed), `failing` when
+// the last recorded send failed.
+type AdminTeamEmailProviderConfigStatus string
 
 // AdminTeamEmbeddingProvidersConfig A team's embedding providers and embedding coverage.
-type AdminTeamEmbeddingProvidersConfig = admingen.AdminTeamEmbeddingProvidersConfig
+type AdminTeamEmbeddingProvidersConfig struct {
+	// Coverage How much of the team's embeddable content has an embedding under its active
+	// provider's model.
+	Coverage AdminEmbeddingCoverage `json:"coverage"`
+
+	// Providers Serializes as `[]` when the team has none, never `null`.
+	Providers []AdminEmbeddingProvider `json:"providers"`
+}
 
 // AdminTeamFreshnessConfig A team's freshness settings and rules.
-type AdminTeamFreshnessConfig = admingen.AdminTeamFreshnessConfig
+type AdminTeamFreshnessConfig struct {
+	// Defaults A team's freshness evaluation settings.
+	Defaults AdminFreshnessValues `json:"defaults"`
+
+	// Rules The rules that apply to the team, disabled ones included, oldest first: its own or those of its organization. `[]` when there are none.
+	Rules []AdminFreshnessRule `json:"rules"`
+
+	// RulesSource Where the values in effect came from: `team` when the team stored its own
+	// profile and it applies, `organization` when it inherits the values of its
+	// organization, `instance` when it inherits the deployment defaults.
+	RulesSource AdminTeamConfigSource `json:"rules_source"`
+
+	// Source Where the values in effect came from: `team` when the team stored its own
+	// profile and it applies, `organization` when it inherits the values of its
+	// organization, `instance` when it inherits the deployment defaults.
+	Source AdminTeamConfigSource `json:"source"`
+
+	// Values A team's freshness evaluation settings.
+	Values AdminFreshnessValues `json:"values"`
+}
 
 // AdminTeamGitHubConfig A team's GitHub integration.
-type AdminTeamGitHubConfig = admingen.AdminTeamGitHubConfig
+type AdminTeamGitHubConfig struct {
+	// AppConfig `null` when the team has not registered a GitHub App.
+	AppConfig *AdminGitHubAppConfig `json:"app_config"`
+
+	// Installation The team's GitHub App installation, as last recorded (no live GitHub call).
+	Installation AdminGitHubInstallation `json:"installation"`
+
+	// Source Whose GitHub App the team uses; `null` when it has none to use. `app_config` and `installation` are always the team's own, also when its organization's App is the one in use.
+	Source *AdminTeamGitHubConfigSource `json:"source"`
+}
+
+// AdminTeamGitHubConfigSource Whose GitHub App the team uses; `null` when it has none to use. `app_config` and `installation` are always the team's own, also when its organization's App is the one in use.
+type AdminTeamGitHubConfigSource string
 
 // AdminTeamModelProvidersConfig A team's model providers.
-type AdminTeamModelProvidersConfig = admingen.AdminTeamModelProvidersConfig
+type AdminTeamModelProvidersConfig struct {
+	// Providers Serializes as `[]` when the team has none, never `null`.
+	Providers []AdminModelProvider `json:"providers"`
+}
 
 // AdminTeamOwner A user shown as the responsible party for a resource: the owner of a team, or
 // the creator of a project (#453). The shape is id/email/name in both cases;
 // which relationship it represents is stated on the referencing property.
-type AdminTeamOwner = admingen.AdminTeamOwner
+type AdminTeamOwner struct {
+	Email openapi_types.Email `json:"email"`
+	Id    openapi_types.UUID  `json:"id"`
+	Name  string              `json:"name"`
+}
 
 // AdminTeamSearchConfig A team's effective search ranking settings.
-type AdminTeamSearchConfig = admingen.AdminTeamSearchConfig
+type AdminTeamSearchConfig struct {
+	// InstanceDefaults A complete search ranking profile.
+	InstanceDefaults AdminSearchValues `json:"instance_defaults"`
+
+	// RankCandidateCap Instance-owned cap on rows re-ranked per search; never team-configurable.
+	RankCandidateCap int `json:"rank_candidate_cap"`
+
+	// Source Where the values in effect came from: `team` when the team stored its own
+	// profile and it applies, `organization` when it inherits the values of its
+	// organization, `instance` when it inherits the deployment defaults.
+	Source AdminTeamConfigSource `json:"source"`
+
+	// Values A complete search ranking profile.
+	Values AdminSearchValues `json:"values"`
+}
 
 // AdminTeamSettingsAuditEntry One recorded change to the team's settings: a configuration copied in from another team, or (`custom_statuses`) a custom status created, renamed or deleted.
-type AdminTeamSettingsAuditEntry = admingen.AdminTeamSettingsAuditEntry
+type AdminTeamSettingsAuditEntry struct {
+	ActorName         *string             `json:"actor_name"`
+	ActorUserId       *openapi_types.UUID `json:"actor_user_id"`
+	CreatedAt         time.Time           `json:"created_at"`
+	CreatedResourceId *openapi_types.UUID `json:"created_resource_id"`
+
+	// Detail Surface-specific facts, filtered to a per-surface key allowlist
+	// (model_provider: source_name, created_name, provider_type, model,
+	// has_api_key; embedding_provider: the same plus becomes_active,
+	// displaced_model, displaced_embedded_resources; custom_types: added_ids,
+	// added_slugs, skipped_slugs; custom_statuses: action, resource_type,
+	// slug, name, previous_name, reassigned_count, reassigned_to). Any other
+	// stored key is dropped. Always an object, never null.
+	Detail           map[string]interface{}             `json:"detail"`
+	Id               openapi_types.UUID                 `json:"id"`
+	SourceResourceId *openapi_types.UUID                `json:"source_resource_id"`
+	SourceTeamId     *openapi_types.UUID                `json:"source_team_id"`
+	SourceTeamName   *string                            `json:"source_team_name"`
+	Surface          AdminTeamSettingsAuditEntrySurface `json:"surface"`
+}
+
+// AdminTeamSettingsAuditEntrySurface defines model for AdminTeamSettingsAuditEntry.Surface.
+type AdminTeamSettingsAuditEntrySurface string
 
 // AdminTeamSettingsAuditListResponse A page of the team's settings audit log, newest first.
-type AdminTeamSettingsAuditListResponse = admingen.AdminTeamSettingsAuditListResponse
+type AdminTeamSettingsAuditListResponse struct {
+	// Entries Serializes as `[]` when the page is empty, never `null`.
+	Entries    []AdminTeamSettingsAuditEntry `json:"entries"`
+	Page       int                           `json:"page"`
+	PerPage    int                           `json:"per_page"`
+	TotalCount int                           `json:"total_count"`
+	TotalPages int                           `json:"total_pages"`
+}
 
 // AdminUserAccessMetrics Resource accesses by the user per bucket and source. Every bucket in the
 // range is present with an explicit 0 for each source that appears. The

@@ -154,7 +154,7 @@ func TestCORSAllowsAllRegisteredMethods(t *testing.T) {
 // CORS middleware writes the header before the route's auth rejects the call.
 func TestCORSExposesAdminExportHeaders(t *testing.T) {
 	srv := newCORSTestServer(t)
-	const exportPath = "/api/v1/admin/users/export"
+	const exportPath = "/api/v1/admin/audit-events/export"
 
 	t.Run("allowed origin", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, exportPath, nil)

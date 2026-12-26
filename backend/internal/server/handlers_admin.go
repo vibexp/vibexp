@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
-	"github.com/vibexp/vibexp/internal/repositories"
 	admingen "github.com/vibexp/vibexp/internal/server/gen/admin"
 )
 
@@ -70,107 +70,41 @@ func validateAdminSortEnum(name, value string, valid bool) error {
 	return nil
 }
 
-// toAdminUserFilters maps the generated query params onto the repository filter
-// struct, validating the sort enums and clamping page/limit.
-func toAdminUserFilters(p admingen.ListAdminUsersParams) (repositories.AdminUserFilters, error) {
-	page, limit := derefPageLimit(p.Page, p.Limit)
-	filters := repositories.AdminUserFilters{
-		Search:       p.Search,
-		IDPProvider:  p.IdpProvider,
-		CreatedFrom:  p.CreatedFrom,
-		CreatedTo:    p.CreatedTo,
-		PendingSetup: p.PendingSetup,
-		Page:         page,
-		Limit:        limit,
+// adminLookupEmailMaxLen is the longest address a lookup takes: the spec's
+// maxLength, which the generated binder does not enforce.
+const adminLookupEmailMaxLen = 320
+
+// LookupAdminUser returns the account whose email address is exactly the one in
+// the body (#1783). An address no account has, and a value that is no address
+// at all, are the same 404: the answer says only that no account has it.
+func (a *adminStrictServer) LookupAdminUser(
+	ctx context.Context, request admingen.LookupAdminUserRequestObject,
+) (admingen.LookupAdminUserResponseObject, error) {
+	if request.Body == nil || strings.TrimSpace(request.Body.Email) == "" {
+		return nil, apierrors.NewBadRequestError("email is required")
+	}
+	if len(request.Body.Email) > adminLookupEmailMaxLen {
+		return nil, apierrors.NewBadRequestError(
+			fmt.Sprintf("email must be at most %d characters", adminLookupEmailMaxLen))
 	}
 
-	if p.Status != nil {
-		if err := validateAdminSortEnum("status", string(*p.Status), p.Status.Valid()); err != nil {
-			return repositories.AdminUserFilters{}, err
-		}
-		status := string(*p.Status)
-		filters.Status = &status
-	}
-
-	if p.SortBy != nil {
-		if err := validateAdminSortEnum("sort_by", string(*p.SortBy), p.SortBy.Valid()); err != nil {
-			return repositories.AdminUserFilters{}, err
-		}
-		filters.SortBy = string(*p.SortBy)
-	}
-	if p.SortOrder != nil {
-		if err := validateAdminSortEnum("sort_order", string(*p.SortOrder), p.SortOrder.Valid()); err != nil {
-			return repositories.AdminUserFilters{}, err
-		}
-		filters.SortOrder = string(*p.SortOrder)
-	}
-
-	if err := applyAdminUserAggregateFilters(&filters, p); err != nil {
-		return repositories.AdminUserFilters{}, err
-	}
-
-	return filters, nil
-}
-
-// applyAdminUserAggregateFilters validates the count ranges and the
-// last-resource-created range (#1133) and sets them on filters.
-func applyAdminUserAggregateFilters(filters *repositories.AdminUserFilters, p admingen.ListAdminUsersParams) error {
-	if err := applyAdminCountRanges([]adminCountRangeParam{
-		{"team_count", p.TeamCountMin, p.TeamCountMax, &filters.TeamCount},
-		{"project_count", p.ProjectCountMin, p.ProjectCountMax, &filters.ProjectCount},
-		{"prompt_count", p.PromptCountMin, p.PromptCountMax, &filters.PromptCount},
-		{"memory_count", p.MemoryCountMin, p.MemoryCountMax, &filters.MemoryCount},
-		{"artifact_count", p.ArtifactCountMin, p.ArtifactCountMax, &filters.ArtifactCount},
-		{"blueprint_count", p.BlueprintCountMin, p.BlueprintCountMax, &filters.BlueprintCount},
-		{"agent_count", p.AgentCountMin, p.AgentCountMax, &filters.AgentCount},
-		{"feed_count", p.FeedCountMin, p.FeedCountMax, &filters.FeedCount},
-		{"feed_item_count", p.FeedItemCountMin, p.FeedItemCountMax, &filters.FeedItemCount},
-		{"comment_count", p.CommentCountMin, p.CommentCountMax, &filters.CommentCount},
-		{"attachment_count", p.AttachmentCountMin, p.AttachmentCountMax, &filters.AttachmentCount},
-		{"total_resource_count", p.TotalResourceCountMin, p.TotalResourceCountMax, &filters.TotalResourceCount},
-	}); err != nil {
-		return err
-	}
-
-	if err := validateAdminTimeRange(
-		"last_resource_created", p.LastResourceCreatedFrom, p.LastResourceCreatedTo,
-	); err != nil {
-		return err
-	}
-	filters.LastResourceCreatedFrom = p.LastResourceCreatedFrom
-	filters.LastResourceCreatedTo = p.LastResourceCreatedTo
-	return nil
-}
-
-// ListAdminUsers returns a paginated, filtered, instance-wide user listing with
-// team, project and per-type resource counts.
-func (a *adminStrictServer) ListAdminUsers(
-	ctx context.Context, request admingen.ListAdminUsersRequestObject,
-) (admingen.ListAdminUsersResponseObject, error) {
-	filters, err := toAdminUserFilters(request.Params)
+	detail, err := a.s.container.AdminService().LookupUser(ctx, request.Body.Email)
 	if err != nil {
-		return nil, err
+		return nil, a.adminInternalError("LookupAdminUser", err)
+	}
+	if detail == nil {
+		return nil, apierrors.NewResourceNotFoundError("user", "User not found")
 	}
 
-	list, err := a.s.container.AdminService().ListUsers(ctx, filters)
-	if err != nil {
-		a.s.logger.With(
-			"service", serverLogServiceName, "handler", "ListAdminUsers", "error", err,
-		).Error("Failed to list admin users")
-		return nil, apierrors.NewInternalError(adminMsgInternalError)
-	}
-
-	genResp, convErr := toGenAdminUserList(list)
+	genDetail, convErr := toGenAdminUserDetail(detail)
 	if convErr != nil {
-		a.s.logger.With(
-			"service", serverLogServiceName, "handler", "ListAdminUsers", "error", convErr,
-		).Error("Failed to convert admin user list")
-		return nil, apierrors.NewInternalError(adminMsgInternalError)
+		return nil, a.adminInternalError("LookupAdminUser", convErr)
 	}
-	return admingen.ListAdminUsers200JSONResponse(genResp), nil
+	return admingen.LookupAdminUser200JSONResponse(genDetail), nil
 }
 
-// GetAdminUser returns one user with their team memberships; an unknown id 404s.
+// GetAdminUser returns one account with the organizations it belongs to; an
+// unknown id 404s.
 func (a *adminStrictServer) GetAdminUser(
 	ctx context.Context, request admingen.GetAdminUserRequestObject,
 ) (admingen.GetAdminUserResponseObject, error) {
@@ -195,95 +129,32 @@ func (a *adminStrictServer) GetAdminUser(
 	return admingen.GetAdminUser200JSONResponse(genDetail), nil
 }
 
-// toGenAdminUserListItem converts a domain user-list row to the generated type,
-// parsing the string id into a UUID.
-func toGenAdminUserListItem(u models.AdminUserListItem) (admingen.AdminUserListItem, error) {
-	id, err := uuid.Parse(u.ID)
-	if err != nil {
-		return admingen.AdminUserListItem{}, fmt.Errorf("user id %q is not a UUID: %w", u.ID, err)
-	}
-	return admingen.AdminUserListItem{
-		Id:                    id,
-		Email:                 openapi_types.Email(u.Email),
-		Name:                  u.Name,
-		IdpProvider:           u.IDPProvider,
-		Status:                admingen.AdminUserListItemStatus(u.Status),
-		CreatedAt:             u.CreatedAt,
-		TeamCount:             u.TeamCount,
-		ProjectCount:          u.ProjectCount,
-		ResourceCounts:        toGenAdminResourceCounts(u.ResourceCounts),
-		LastResourceCreatedAt: u.LastResourceCreatedAt,
-		SignInMethods:         nonNilStrings(u.SignIn.Methods),
-		HasPassword:           u.SignIn.HasPassword,
-		PasswordDisabled:      u.SignIn.PasswordDisabled,
-		PendingSetup:          u.SignIn.PendingSetup,
-	}, nil
-}
-
-// toGenAdminResourceCounts converts per-type authored-resource counts to the
-// generated shared AdminResourceCounts schema.
-func toGenAdminResourceCounts(c models.AdminResourceCounts) admingen.AdminResourceCounts {
-	return admingen.AdminResourceCounts{
-		Prompts:     c.Prompts,
-		Memories:    c.Memories,
-		Artifacts:   c.Artifacts,
-		Blueprints:  c.Blueprints,
-		Agents:      c.Agents,
-		Feeds:       c.Feeds,
-		FeedItems:   c.FeedItems,
-		Comments:    c.Comments,
-		Attachments: c.Attachments,
-		Total:       c.Total,
-	}
-}
-
-// toGenAdminUserList converts a domain user page to the generated response. The
-// users slice is always non-nil so the required array serializes as [], not null.
-func toGenAdminUserList(l models.AdminUserList) (admingen.AdminUserListResponse, error) {
-	users := make([]admingen.AdminUserListItem, 0, len(l.Users))
-	for _, u := range l.Users {
-		gu, err := toGenAdminUserListItem(u)
-		if err != nil {
-			return admingen.AdminUserListResponse{}, err
-		}
-		users = append(users, gu)
-	}
-	return admingen.AdminUserListResponse{
-		Users:      users,
-		TotalCount: l.TotalCount,
-		Page:       l.Page,
-		PerPage:    l.PerPage,
-		TotalPages: l.TotalPages,
-	}, nil
-}
-
 // toGenAdminUserDetail converts a domain user detail to the generated type. The
-// memberships slice is always non-nil so the required array serializes as [].
+// organizations slice is always non-nil so the required array serializes as [].
+// It is the whole of what an instance admin reads of an account: every field is
+// copied here by name, so nothing of an organization but its id and name can
+// reach the response.
 func toGenAdminUserDetail(d *models.AdminUserDetail) (admingen.AdminUserDetail, error) {
 	id, err := uuid.Parse(d.ID)
 	if err != nil {
 		return admingen.AdminUserDetail{}, fmt.Errorf("user id %q is not a UUID: %w", d.ID, err)
 	}
-	memberships := make([]admingen.AdminTeamMembership, 0, len(d.Memberships))
-	for _, m := range d.Memberships {
-		teamID, parseErr := uuid.Parse(m.TeamID)
+	organizations := make([]admingen.AdminUserOrganization, 0, len(d.Organizations))
+	for _, o := range d.Organizations {
+		organizationID, parseErr := uuid.Parse(o.ID)
 		if parseErr != nil {
-			return admingen.AdminUserDetail{}, fmt.Errorf("team id %q is not a UUID: %w", m.TeamID, parseErr)
+			return admingen.AdminUserDetail{}, fmt.Errorf("organization id %q is not a UUID: %w", o.ID, parseErr)
 		}
-		memberships = append(memberships, admingen.AdminTeamMembership{
-			TeamId:   teamID,
-			TeamName: m.TeamName,
-			Role:     m.Role,
-		})
+		organizations = append(organizations, admingen.AdminUserOrganization{Id: organizationID, Name: o.Name})
 	}
 	return admingen.AdminUserDetail{
-		Id:          id,
-		Email:       openapi_types.Email(d.Email),
-		Name:        d.Name,
-		IdpProvider: d.IDPProvider,
-		Status:      admingen.AdminUserDetailStatus(d.Status),
-		CreatedAt:   d.CreatedAt,
-		Memberships: memberships,
+		Id:            id,
+		Email:         openapi_types.Email(d.Email),
+		Name:          d.Name,
+		IdpProvider:   d.IDPProvider,
+		Status:        admingen.AdminUserDetailStatus(d.Status),
+		CreatedAt:     d.CreatedAt,
+		Organizations: organizations,
 
 		SignInMethods:    nonNilStrings(d.SignIn.Methods),
 		HasPassword:      d.SignIn.HasPassword,
@@ -292,242 +163,21 @@ func toGenAdminUserDetail(d *models.AdminUserDetail) (admingen.AdminUserDetail, 
 	}, nil
 }
 
-// toAdminTeamFilters maps the generated query params onto the repository filter
-// struct, validating the sort enums and clamping page/limit.
-func toAdminTeamFilters(p admingen.ListAdminTeamsParams) (repositories.AdminTeamFilters, error) {
-	page, limit := derefPageLimit(p.Page, p.Limit)
-	filters := repositories.AdminTeamFilters{
-		Search:      p.Search,
-		IsPersonal:  p.IsPersonal,
-		CreatedFrom: p.CreatedFrom,
-		CreatedTo:   p.CreatedTo,
-		Page:        page,
-		Limit:       limit,
-	}
-
-	if p.SortBy != nil {
-		if err := validateAdminSortEnum("sort_by", string(*p.SortBy), p.SortBy.Valid()); err != nil {
-			return repositories.AdminTeamFilters{}, err
-		}
-		filters.SortBy = string(*p.SortBy)
-	}
-	if p.SortOrder != nil {
-		if err := validateAdminSortEnum("sort_order", string(*p.SortOrder), p.SortOrder.Valid()); err != nil {
-			return repositories.AdminTeamFilters{}, err
-		}
-		filters.SortOrder = string(*p.SortOrder)
-	}
-
-	if err := applyAdminTeamAggregateFilters(&filters, p); err != nil {
-		return repositories.AdminTeamFilters{}, err
-	}
-
-	return filters, nil
+// adminInternalError logs an unexpected failure and returns the generic 500.
+func (a *adminStrictServer) adminInternalError(handler string, err error) error {
+	a.s.logger.With(
+		"service", serverLogServiceName, "handler", handler, "error", err,
+	).Error("Admin request failed")
+	return apierrors.NewInternalError(adminMsgInternalError)
 }
 
-// applyAdminTeamAggregateFilters validates the count ranges (#1138) and sets
-// them, the owner-email match and the configured tri-states on filters.
-func applyAdminTeamAggregateFilters(filters *repositories.AdminTeamFilters, p admingen.ListAdminTeamsParams) error {
-	if err := applyAdminCountRanges([]adminCountRangeParam{
-		{"member_count", p.MemberCountMin, p.MemberCountMax, &filters.MemberCount},
-		{"owner_count", p.OwnerCountMin, p.OwnerCountMax, &filters.OwnerCount},
-		{"admin_count", p.AdminCountMin, p.AdminCountMax, &filters.AdminCount},
-		{"project_count", p.ProjectCountMin, p.ProjectCountMax, &filters.ProjectCount},
-		{"prompt_count", p.PromptCountMin, p.PromptCountMax, &filters.PromptCount},
-		{"memory_count", p.MemoryCountMin, p.MemoryCountMax, &filters.MemoryCount},
-		{"artifact_count", p.ArtifactCountMin, p.ArtifactCountMax, &filters.ArtifactCount},
-		{"blueprint_count", p.BlueprintCountMin, p.BlueprintCountMax, &filters.BlueprintCount},
-		{"agent_count", p.AgentCountMin, p.AgentCountMax, &filters.AgentCount},
-		{"feed_count", p.FeedCountMin, p.FeedCountMax, &filters.FeedCount},
-		{"feed_item_count", p.FeedItemCountMin, p.FeedItemCountMax, &filters.FeedItemCount},
-		{"comment_count", p.CommentCountMin, p.CommentCountMax, &filters.CommentCount},
-		{"attachment_count", p.AttachmentCountMin, p.AttachmentCountMax, &filters.AttachmentCount},
-		{"total_resource_count", p.TotalResourceCountMin, p.TotalResourceCountMax, &filters.TotalResourceCount},
-	}); err != nil {
-		return err
-	}
-
-	ownerEmail, err := adminEmailFilterParam("owner_email", p.OwnerEmail)
+// parseAdminUUID parses an id the database handed back.
+func parseAdminUUID(what, id string) (openapi_types.UUID, error) {
+	parsed, err := uuid.Parse(id)
 	if err != nil {
-		return err
+		return openapi_types.UUID{}, fmt.Errorf("%s id %q is not a UUID: %w", what, id, err)
 	}
-	filters.OwnerEmail = ownerEmail
-
-	filters.EmbeddingConfigured = p.EmbeddingConfigured
-	filters.LLMConfigured = p.LlmConfigured
-	filters.AISummaryEnabled = p.AiSummaryEnabled
-	filters.EmailConfigured = p.EmailConfigured
-	filters.GitHubConfigured = p.GithubConfigured
-	filters.SearchSettingsCustomized = p.SearchSettingsCustomized
-	filters.FreshnessEnabled = p.FreshnessEnabled
-	return nil
-}
-
-// ListAdminTeams returns a paginated, filtered, instance-wide team listing with
-// owner, member/role/project/resource counts and own-configuration state.
-func (a *adminStrictServer) ListAdminTeams(
-	ctx context.Context, request admingen.ListAdminTeamsRequestObject,
-) (admingen.ListAdminTeamsResponseObject, error) {
-	filters, err := toAdminTeamFilters(request.Params)
-	if err != nil {
-		return nil, err
-	}
-
-	list, err := a.s.container.AdminService().ListTeams(ctx, filters)
-	if err != nil {
-		a.s.logger.With(
-			"service", serverLogServiceName, "handler", "ListAdminTeams", "error", err,
-		).Error("Failed to list admin teams")
-		return nil, apierrors.NewInternalError(adminMsgInternalError)
-	}
-
-	genResp, convErr := toGenAdminTeamList(list)
-	if convErr != nil {
-		a.s.logger.With(
-			"service", serverLogServiceName, "handler", "ListAdminTeams", "error", convErr,
-		).Error("Failed to convert admin team list")
-		return nil, apierrors.NewInternalError(adminMsgInternalError)
-	}
-	return admingen.ListAdminTeams200JSONResponse(genResp), nil
-}
-
-// GetAdminTeam returns one team with owner and member list; an unknown id 404s.
-func (a *adminStrictServer) GetAdminTeam(
-	ctx context.Context, request admingen.GetAdminTeamRequestObject,
-) (admingen.GetAdminTeamResponseObject, error) {
-	detail, err := a.s.container.AdminService().GetTeamDetail(ctx, request.Id.String())
-	if err != nil {
-		a.s.logger.With(
-			"service", serverLogServiceName, "handler", "GetAdminTeam", "error", err,
-		).Error("Failed to get admin team")
-		return nil, apierrors.NewInternalError(adminMsgInternalError)
-	}
-	if detail == nil {
-		return nil, apierrors.NewResourceNotFoundError("team", "Team not found")
-	}
-
-	genDetail, convErr := toGenAdminTeamDetail(detail)
-	if convErr != nil {
-		a.s.logger.With(
-			"service", serverLogServiceName, "handler", "GetAdminTeam", "error", convErr,
-		).Error("Failed to convert admin team detail")
-		return nil, apierrors.NewInternalError(adminMsgInternalError)
-	}
-	return admingen.GetAdminTeam200JSONResponse(genDetail), nil
-}
-
-// toGenAdminTeamOwner converts a domain team owner to the generated type.
-func toGenAdminTeamOwner(o models.AdminTeamOwner) (admingen.AdminTeamOwner, error) {
-	id, err := uuid.Parse(o.ID)
-	if err != nil {
-		return admingen.AdminTeamOwner{}, fmt.Errorf("team owner id %q is not a UUID: %w", o.ID, err)
-	}
-	return admingen.AdminTeamOwner{Id: id, Email: openapi_types.Email(o.Email), Name: o.Name}, nil
-}
-
-// toGenAdminTeamListItem converts a domain team-list row to the generated type.
-func toGenAdminTeamListItem(t models.AdminTeamListItem) (admingen.AdminTeamListItem, error) {
-	id, err := uuid.Parse(t.ID)
-	if err != nil {
-		return admingen.AdminTeamListItem{}, fmt.Errorf("team id %q is not a UUID: %w", t.ID, err)
-	}
-	owner, err := toGenAdminTeamOwner(t.Owner)
-	if err != nil {
-		return admingen.AdminTeamListItem{}, err
-	}
-	return admingen.AdminTeamListItem{
-		Id:             id,
-		Name:           t.Name,
-		Slug:           t.Slug,
-		IsPersonal:     t.IsPersonal,
-		Owner:          owner,
-		MemberCount:    t.MemberCount,
-		OwnerCount:     t.OwnerCount,
-		AdminCount:     t.AdminCount,
-		ProjectCount:   t.ProjectCount,
-		ResourceCounts: toGenAdminResourceCounts(t.ResourceCounts),
-		Configuration:  toGenAdminTeamConfiguration(t.Configuration),
-		CreatedAt:      t.CreatedAt,
-	}, nil
-}
-
-// toGenAdminTeamConfiguration converts a team's own-configuration flags to the
-// generated type.
-func toGenAdminTeamConfiguration(c models.AdminTeamConfiguration) admingen.AdminTeamConfiguration {
-	return admingen.AdminTeamConfiguration{
-		EmbeddingConfigured:      c.EmbeddingConfigured,
-		LlmConfigured:            c.LLMConfigured,
-		AiSummaryEnabled:         c.AISummaryEnabled,
-		EmailConfigured:          c.EmailConfigured,
-		GithubConfigured:         c.GitHubConfigured,
-		SearchSettingsCustomized: c.SearchSettingsCustomized,
-		FreshnessEnabled:         c.FreshnessEnabled,
-	}
-}
-
-// toGenAdminTeamList converts a domain team page to the generated response. The
-// teams slice is always non-nil so the required array serializes as [], not null.
-func toGenAdminTeamList(l models.AdminTeamList) (admingen.AdminTeamListResponse, error) {
-	teams := make([]admingen.AdminTeamListItem, 0, len(l.Teams))
-	for _, t := range l.Teams {
-		gt, err := toGenAdminTeamListItem(t)
-		if err != nil {
-			return admingen.AdminTeamListResponse{}, err
-		}
-		teams = append(teams, gt)
-	}
-	return admingen.AdminTeamListResponse{
-		Teams:      teams,
-		TotalCount: l.TotalCount,
-		Page:       l.Page,
-		PerPage:    l.PerPage,
-		TotalPages: l.TotalPages,
-	}, nil
-}
-
-// toGenAdminTeamMember converts a domain team member to the generated type.
-func toGenAdminTeamMember(m models.AdminTeamMember) (admingen.AdminTeamMember, error) {
-	uid, err := uuid.Parse(m.UserID)
-	if err != nil {
-		return admingen.AdminTeamMember{}, fmt.Errorf("team member user id %q is not a UUID: %w", m.UserID, err)
-	}
-	return admingen.AdminTeamMember{
-		UserId:   uid,
-		Email:    openapi_types.Email(m.Email),
-		Name:     m.Name,
-		Role:     m.Role,
-		JoinedAt: m.JoinedAt,
-	}, nil
-}
-
-// toGenAdminTeamDetail converts a domain team detail to the generated type. The
-// members slice is always non-nil so the required array serializes as [].
-func toGenAdminTeamDetail(d *models.AdminTeamDetail) (admingen.AdminTeamDetail, error) {
-	id, err := uuid.Parse(d.ID)
-	if err != nil {
-		return admingen.AdminTeamDetail{}, fmt.Errorf("team id %q is not a UUID: %w", d.ID, err)
-	}
-	owner, err := toGenAdminTeamOwner(d.Owner)
-	if err != nil {
-		return admingen.AdminTeamDetail{}, err
-	}
-	members := make([]admingen.AdminTeamMember, 0, len(d.Members))
-	for _, m := range d.Members {
-		gm, memErr := toGenAdminTeamMember(m)
-		if memErr != nil {
-			return admingen.AdminTeamDetail{}, memErr
-		}
-		members = append(members, gm)
-	}
-	return admingen.AdminTeamDetail{
-		Id:         id,
-		Name:       d.Name,
-		Slug:       d.Slug,
-		IsPersonal: d.IsPersonal,
-		Owner:      owner,
-		CreatedAt:  d.CreatedAt,
-		Members:    members,
-	}, nil
+	return parsed, nil
 }
 
 // adminBindErrorHandler translates parameter-binding failures from the generated
@@ -566,16 +216,6 @@ func (s *Server) abortStartedExport(w http.ResponseWriter, err error) {
 // anything else is defensive and maps to a generic 500.
 func (s *Server) adminResponseErrorHandler(w http.ResponseWriter, r *http.Request, err error) {
 	s.abortStartedExport(w, err)
-
-	// A blocked hard delete is a documented 409 payload, not a problem document:
-	// the SPA renders the blocker list so the admin knows which teams to transfer
-	// (#455). It travels as an error because the strict server's handler
-	// signature only carries a response object OR an error.
-	var blockedErr *adminDeleteBlockedError
-	if errors.As(err, &blockedErr) {
-		writeJSON(w, http.StatusConflict, toGenDeleteBlockedResponse(blockedErr), s.logger)
-		return
-	}
 
 	var apiErr *apierrors.APIError
 	if errors.As(err, &apiErr) {

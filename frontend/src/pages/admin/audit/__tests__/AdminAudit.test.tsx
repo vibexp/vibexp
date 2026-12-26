@@ -28,12 +28,6 @@ vi.mock('@/services/adminService', async () => ({
     '@/services/adminService'
   )),
   adminService: {
-    listUsers: vi.fn(),
-    listTeams: vi.fn(),
-    listProjects: vi.fn(),
-    getUser: vi.fn(),
-    getTeam: vi.fn(),
-    getProject: vi.fn(),
     getSavedFilters: vi.fn(),
     replaceSavedFilters: vi.fn(),
   },
@@ -123,27 +117,6 @@ const lastQuery = () => {
 beforeEach(() => {
   vi.clearAllMocks()
   mockAudit.listEvents.mockResolvedValue(eventPage([auditEvent()]))
-  mockAdmin.listUsers.mockResolvedValue({
-    users: [],
-    total_count: 0,
-    page: 1,
-    per_page: 25,
-    total_pages: 0,
-  })
-  mockAdmin.listTeams.mockResolvedValue({
-    teams: [],
-    total_count: 0,
-    page: 1,
-    per_page: 25,
-    total_pages: 0,
-  })
-  mockAdmin.listProjects.mockResolvedValue({
-    projects: [],
-    total_count: 0,
-    page: 1,
-    per_page: 25,
-    total_pages: 0,
-  })
   mockAdmin.getSavedFilters.mockResolvedValue({
     list: 'audit',
     presets: [],
@@ -230,18 +203,19 @@ it('round-trips every filter from the URL into the request (a reload keeps them)
   })
 })
 
-it('shows the picked user by name when a shared link carries only the id', async () => {
-  mockAdmin.getUser.mockResolvedValue({
-    id: 'u-1',
-    name: 'Grace Hopper',
-    email: 'grace@example.com',
-  } as Awaited<ReturnType<typeof adminService.getUser>>)
+it('offers no user, team or project picker: the instance lists none of them', async () => {
   renderAudit('/admin/audit?actor_user_id=u-1')
 
-  expect(
-    await screen.findByRole('combobox', { name: 'Filter by user' })
-  ).toHaveTextContent('Grace Hopper')
-  expect(mockAdmin.getUser).toHaveBeenCalledWith('u-1')
+  await screen.findByRole('combobox', { name: 'Filter by operation' })
+  for (const name of [
+    'Filter by user',
+    'Filter by team',
+    'Filter by project',
+  ]) {
+    expect(screen.queryByRole('combobox', { name })).not.toBeInTheDocument()
+  }
+  // A shared link's filter still reaches the query.
+  expect(lastQuery()).toMatchObject({ actor_user_id: 'u-1' })
 })
 
 it('writes a chosen operation to the URL and resends the query', async () => {

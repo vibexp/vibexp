@@ -120,7 +120,7 @@ func TestAuditAdmin_SuspendAndReactivate(t *testing.T) {
 func TestAuditAdmin_UserDeleted(t *testing.T) {
 	f := newAdminAuditFixture(t)
 	f.svc.EXPECT().DeleteUser(mock.Anything, "admin-1", f.userID.String(), mock.Anything).
-		Return("grace@example.com", true, nil)
+		Return(&services.AdminDeletedUser{Email: "grace@example.com"}, nil)
 
 	_, err := f.admin.DeleteAdminUser(f.ctx, admingen.DeleteAdminUserRequestObject{Id: f.userID})
 
@@ -130,9 +130,50 @@ func TestAuditAdmin_UserDeleted(t *testing.T) {
 	assert.Equal(t, "grace@example.com", got.event.ResourceName, "the email the service returns, the row being gone")
 }
 
+// The teams that changed owner are recorded in their organization's log, one
+// event per team. The instance's own event names none of them: whoever reads
+// the instance audit log does not read what an organization holds (#1783).
+func TestAuditAdmin_UserDeletedRecordsTheHandoverInTheOrganization(t *testing.T) {
+	f := newAdminAuditFixture(t)
+	f.svc.EXPECT().DeleteUser(mock.Anything, "admin-1", f.userID.String(), mock.Anything).
+		Return(&services.AdminDeletedUser{Email: "grace@example.com", Handovers: []models.AccountTeamHandover{
+			{OrganizationID: "org-1", NewOwnerID: "owner-2", Teams: []models.TransferredTeam{
+				{ID: "team-1", Name: "Acme Engineering"}, {ID: "team-2", Name: "Beta Squad"},
+			}},
+			{OrganizationID: "org-2", NewOwnerID: "owner-3", Teams: []models.TransferredTeam{{ID: "team-3", Name: "Core"}}},
+		}}, nil)
+
+	_, err := f.admin.DeleteAdminUser(f.ctx, admingen.DeleteAdminUserRequestObject{Id: f.userID})
+
+	require.NoError(t, err)
+	got := f.rec.events()
+	require.Len(t, got, 4)
+
+	deleted := got[0].event
+	assert.Equal(t, models.AuditOpAdminUserDeleted, deleted.Operation)
+	assert.Empty(t, deleted.OrganizationID, "the deletion is an event of the instance")
+	assert.Empty(t, deleted.TeamID)
+	assert.Empty(t, deleted.Metadata, "and it names no team")
+
+	for i, want := range []struct{ organization, team, name, owner string }{
+		{"org-1", "team-1", "Acme Engineering", "owner-2"},
+		{"org-1", "team-2", "Beta Squad", "owner-2"},
+		{"org-2", "team-3", "Core", "owner-3"},
+	} {
+		e := got[i+1].event
+		assert.Equal(t, models.AuditOpTeamOwnershipTransferred, e.Operation)
+		assert.Equal(t, want.organization, e.OrganizationID, "in the log of the team's organization")
+		assert.Equal(t, want.team, e.TeamID)
+		assert.Equal(t, want.name, e.ResourceName)
+		assert.Equal(t, map[string]any{
+			"from_user_id": f.userID.String(), "to_user_id": want.owner, "trigger": "account_deleted",
+		}, e.Metadata)
+	}
+}
+
 func TestAuditAdmin_RefusedActionRecordsNothing(t *testing.T) {
 	f := newAdminAuditFixture(t)
-	f.svc.EXPECT().DeleteUser(mock.Anything, "admin-1", f.userID.String(), mock.Anything).Return("", false, nil)
+	f.svc.EXPECT().DeleteUser(mock.Anything, "admin-1", f.userID.String(), mock.Anything).Return(nil, nil)
 
 	_, err := f.admin.DeleteAdminUser(f.ctx, admingen.DeleteAdminUserRequestObject{Id: f.userID})
 

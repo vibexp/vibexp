@@ -27,12 +27,12 @@ import (
 // adminUserDetailWithStatus is the fixture both operations return.
 func adminUserDetailWithStatus(id, status string) *models.AdminUserDetail {
 	return &models.AdminUserDetail{
-		ID:          id,
-		Email:       "target@example.com",
-		Name:        "Target",
-		Status:      status,
-		CreatedAt:   time.Now(),
-		Memberships: []models.AdminTeamMembership{},
+		ID:            id,
+		Email:         "target@example.com",
+		Name:          "Target",
+		Status:        status,
+		CreatedAt:     time.Now(),
+		Organizations: []models.AdminUserOrganization{},
 	}
 }
 

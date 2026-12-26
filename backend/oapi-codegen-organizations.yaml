@@ -11,7 +11,5 @@ generate:
   strict-server: true
   models: true
 output-options:
-  overlay:
-    path: oapi-codegen-organizations-overlay.yaml
   include-tags:
     - Organizations
