@@ -183,6 +183,7 @@ func (s *Server) apiKeyForAudit(ctx context.Context, userID, keyID string) model
 const (
 	auditLinkPurposeSetup = "setup"
 	auditLinkPurposeReset = "reset"
+	auditMetaDelivery     = "delivery"
 )
 
 // auditLink is one setup or reset link an admin asked for.
@@ -214,7 +215,7 @@ func (s *Server) auditLinkIssued(ctx context.Context, l auditLink) {
 			OrganizationID: organizationID,
 			ResourceType:   models.AuditResourceTypeUser, ResourceID: l.userID, ResourceName: l.email,
 			Metadata: map[string]any{
-				"purpose": l.purpose, "delivery": l.delivery, "invalidated": l.invalidated, "issued": l.issued,
+				"purpose": l.purpose, auditMetaDelivery: l.delivery, "invalidated": l.invalidated, "issued": l.issued,
 				auditMetaBy: auditByAdmin, auditMetaTarget: l.userID,
 			},
 		}

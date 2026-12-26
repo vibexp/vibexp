@@ -120,6 +120,10 @@ func TestIntegrationInstanceAuthAllowlist_CountUsersOutsideByOrganization(t *tes
 		`INSERT INTO organizations (id, name, slug, is_default) VALUES ($1, $2, $3, false)`,
 		secondOrgID, "Beta Corp", "beta-"+secondOrgID[:8])
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = integrationDB.ExecContext(context.Background(),
+			`DELETE FROM organizations WHERE id = $1`, secondOrgID)
+	})
 
 	insertUser := func(email, status string, orgIDs ...string) string {
 		uid := uuid.New().String()
