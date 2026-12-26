@@ -407,9 +407,9 @@ func TestSetupSession_IsAnonymousEverywhereElse(t *testing.T) {
 		want         int
 	}{
 		// Instance-admin routes do not advertise themselves: 404.
-		{http.MethodGet, "/api/v1/admin/users", http.StatusNotFound},
-		{http.MethodGet, "/api/v1/admin/teams", http.StatusNotFound},
-		{http.MethodGet, "/api/v1/admin/projects", http.StatusNotFound},
+		{http.MethodPost, "/api/v1/admin/users", http.StatusNotFound},
+		{http.MethodGet, "/api/v1/admin/users/11111111-1111-4111-8111-111111111111", http.StatusNotFound},
+		{http.MethodGet, "/api/v1/admin/audit-events", http.StatusNotFound},
 		{http.MethodGet, "/api/v1/admin/dashboard/stats", http.StatusNotFound},
 		{http.MethodGet, "/api/v1/admin/settings/email", http.StatusNotFound},
 		{http.MethodPut, "/api/v1/admin/settings/search", http.StatusNotFound},

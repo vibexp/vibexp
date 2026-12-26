@@ -12,23 +12,23 @@ import (
 
 	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
-	admingen "github.com/vibexp/vibexp/internal/server/gen/admin"
 	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/services/activities"
 	"github.com/vibexp/vibexp/internal/services/audit"
 )
 
-// Admin CSV exports (#1149). Each export binds its params onto the SAME
-// generated list params, through the SAME toAdmin*Filters validator, onto the
-// SAME repository WHERE/ORDER BY as its listing, so an export can never
-// disagree with the list. The CSV is streamed through an io.Pipe whose reader
-// is the generated text/csv response body: the set is never buffered.
+// Admin CSV exports (#1149). An export binds its params onto the SAME
+// generated list params, through the SAME filter validator, onto the SAME
+// repository WHERE/ORDER BY as its listing, so an export can never disagree
+// with the list. The CSV is streamed through an io.Pipe whose reader is the
+// generated text/csv response body: the set is never buffered. The audit logs
+// are the only lists exported: the instance-wide users, teams and projects
+// lists went with their exports (#1783).
 
-// Default sort of every admin listing (the spec's defaults, and the repository
-// fallback), recorded in the export activity when the query did not set one.
+// The order of an exported audit log, recorded in the export activity.
 const (
-	adminExportDefaultSortBy    = "created_at"
-	adminExportDefaultSortOrder = "desc"
+	adminExportSortBy    = "created_at"
+	adminExportSortOrder = "desc"
 )
 
 // adminExportContentType is the media type the generated export visitors set
@@ -91,13 +91,11 @@ func adminExportFilename(list string, now time.Time) string {
 
 // adminExportRequest is what an export handler hands to startAdminExport.
 type adminExportRequest struct {
-	list string // users | teams | projects | audit
+	list string // audit
 	// activityType is empty for an organization's export, which is recorded in
 	// its audit log only.
 	activityType string
 	params       any
-	sortBy       string
-	sortOrder    string
 	// organizationID is the organization whose data went out; empty for the
 	// instance's.
 	organizationID string
@@ -161,13 +159,8 @@ func (a *adminStrictServer) recordExportActivity(
 		return
 	}
 
-	sortBy, sortOrder := req.sortBy, req.sortOrder
-	if sortBy == "" {
-		sortBy = adminExportDefaultSortBy
-	}
-	if sortOrder == "" {
-		sortOrder = adminExportDefaultSortOrder
-	}
+	// An audit log has one order.
+	sortBy, sortOrder := adminExportSortBy, adminExportSortOrder
 
 	err := activityService.RecordResourceActivity(
 		ctx,
@@ -223,103 +216,4 @@ func (a *adminStrictServer) logExportFailure(handler string, err error) error {
 		"service", serverLogServiceName, "handler", handler, "error", err,
 	).Error("Failed to prepare admin export")
 	return apierrors.NewInternalError(adminMsgInternalError)
-}
-
-// ExportAdminUsers streams the filtered admin user listing as CSV.
-func (a *adminStrictServer) ExportAdminUsers(
-	ctx context.Context, request admingen.ExportAdminUsersRequestObject,
-) (admingen.ExportAdminUsersResponseObject, error) {
-	params, err := adminExportParamsToList[admingen.ExportAdminUsersParams, admingen.ListAdminUsersParams](
-		request.Params)
-	if err != nil {
-		return nil, a.logExportFailure("ExportAdminUsers", err)
-	}
-	filters, err := toAdminUserFilters(params)
-	if err != nil {
-		return nil, err
-	}
-
-	exp, err := a.s.container.AdminService().ExportUsers(ctx, filters)
-	if err != nil {
-		return nil, a.logExportFailure("ExportAdminUsers", err)
-	}
-
-	body := a.startAdminExport(ctx, adminExportRequest{
-		list: "users", activityType: activities.ActivityTypeAdminUsersExported,
-		params: request.Params, sortBy: filters.SortBy, sortOrder: filters.SortOrder,
-	}, exp)
-	return admingen.ExportAdminUsers200TextcsvResponse{
-		Body: body,
-		Headers: admingen.ExportAdminUsers200ResponseHeaders{
-			ContentDisposition: adminExportFilename("users", time.Now()),
-			XExportTotalCount:  int64(exp.TotalCount),
-			XExportTruncated:   exp.Truncated,
-		},
-	}, nil
-}
-
-// ExportAdminTeams streams the filtered admin team listing as CSV.
-func (a *adminStrictServer) ExportAdminTeams(
-	ctx context.Context, request admingen.ExportAdminTeamsRequestObject,
-) (admingen.ExportAdminTeamsResponseObject, error) {
-	params, err := adminExportParamsToList[admingen.ExportAdminTeamsParams, admingen.ListAdminTeamsParams](
-		request.Params)
-	if err != nil {
-		return nil, a.logExportFailure("ExportAdminTeams", err)
-	}
-	filters, err := toAdminTeamFilters(params)
-	if err != nil {
-		return nil, err
-	}
-
-	exp, err := a.s.container.AdminService().ExportTeams(ctx, filters)
-	if err != nil {
-		return nil, a.logExportFailure("ExportAdminTeams", err)
-	}
-
-	body := a.startAdminExport(ctx, adminExportRequest{
-		list: "teams", activityType: activities.ActivityTypeAdminTeamsExported,
-		params: request.Params, sortBy: filters.SortBy, sortOrder: filters.SortOrder,
-	}, exp)
-	return admingen.ExportAdminTeams200TextcsvResponse{
-		Body: body,
-		Headers: admingen.ExportAdminTeams200ResponseHeaders{
-			ContentDisposition: adminExportFilename("teams", time.Now()),
-			XExportTotalCount:  int64(exp.TotalCount),
-			XExportTruncated:   exp.Truncated,
-		},
-	}, nil
-}
-
-// ExportAdminProjects streams the filtered admin project listing as CSV.
-func (a *adminStrictServer) ExportAdminProjects(
-	ctx context.Context, request admingen.ExportAdminProjectsRequestObject,
-) (admingen.ExportAdminProjectsResponseObject, error) {
-	params, err := adminExportParamsToList[admingen.ExportAdminProjectsParams, admingen.ListAdminProjectsParams](
-		request.Params)
-	if err != nil {
-		return nil, a.logExportFailure("ExportAdminProjects", err)
-	}
-	filters, err := toAdminProjectFilters(params)
-	if err != nil {
-		return nil, err
-	}
-
-	exp, err := a.s.container.AdminService().ExportProjects(ctx, filters)
-	if err != nil {
-		return nil, a.logExportFailure("ExportAdminProjects", err)
-	}
-
-	body := a.startAdminExport(ctx, adminExportRequest{
-		list: "projects", activityType: activities.ActivityTypeAdminProjectsExported,
-		params: request.Params, sortBy: filters.SortBy, sortOrder: filters.SortOrder,
-	}, exp)
-	return admingen.ExportAdminProjects200TextcsvResponse{
-		Body: body,
-		Headers: admingen.ExportAdminProjects200ResponseHeaders{
-			ContentDisposition: adminExportFilename("projects", time.Now()),
-			XExportTotalCount:  int64(exp.TotalCount),
-			XExportTruncated:   exp.Truncated,
-		},
-	}, nil
 }

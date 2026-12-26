@@ -165,8 +165,8 @@ func (w *world) checkAdministration(t *testing.T, g grants) {
 			assert.Empty(t, w.effectsOnB(changes))
 		}
 	}
-	got, _ := w.send(t, g.root, http.MethodGet, "/api/v1/admin/teams")
-	assert.Truef(t, isFromB(got.body), "the control does not show the teams of B: %s", got.body)
+	got, _ := w.send(t, g.root, http.MethodGet, "/api/v1/admin/users/"+w.b.ids[userID])
+	assert.Truef(t, isFromB(got.body), "the control does not show an account of B: %s", got.body)
 }
 
 // checkDefaultTeam requires that a credential for A does not learn which team of B

@@ -16,39 +16,43 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
-	admingen "github.com/vibexp/vibexp/internal/server/gen/admin"
+	organizationsgen "github.com/vibexp/vibexp/internal/server/gen/organizations"
 	"github.com/vibexp/vibexp/internal/services"
 	servicesmocks "github.com/vibexp/vibexp/internal/services/mocks"
-	"github.com/vibexp/vibexp/internal/specconformance"
 )
 
-// adminConfigTeamRepo returns a TeamRepository mock that knows exactly one team.
-func adminConfigTeamRepo(t *testing.T, teamID string) *repomocks.MockTeamRepository {
-	t.Helper()
-	teams := repomocks.NewMockTeamRepository(t)
-	teams.EXPECT().GetByID(mock.Anything, teamID).Return(&models.Team{ID: teamID, Name: "Acme"}, nil).Maybe()
-	return teams
+// allowingTeamViews lets the caller read every team and treats every source
+// team as one of the organization's shared teams. The refusals are
+// TestOrganizationTeamViews_Refusals.
+type allowingTeamViews struct {
+	services.OrganizationTeamViewServiceInterface
 }
 
-// serveAdminConfig runs one request through the strict admin router, and checks
-// that the organization's view of the same team answers the same.
-func serveAdminConfig(t *testing.T, c *adminMockContainer, path string) (*http.Request, *httptest.ResponseRecorder) {
-	t.Helper()
-	srv := newAdminTestServer(&config.Config{}, c)
-	req := httptest.NewRequest("GET", path, nil)
-	rr := httptest.NewRecorder()
-	mountAdminStrictRouter(srv).ServeHTTP(rr, req)
-	assertOrganizationViewMatches(t, c, path, rr)
-	return req, rr
+func (allowingTeamViews) AuthorizeTeam(context.Context, string, string, string) error { return nil }
+
+func (allowingTeamViews) SharedTeams(_ context.Context, _ string, teamIDs []string) (map[string]bool, error) {
+	shared := make(map[string]bool, len(teamIDs))
+	for _, id := range teamIDs {
+		shared[id] = true
+	}
+	return shared, nil
 }
 
-// adminConfigPaths lists every config op, for the shared 404/500 guard tests.
-func adminConfigPaths(teamID string) map[string]string {
-	base := "/api/v1/admin/teams/" + teamID + "/config/"
+// serveTeamConfig sends one GET to a view of a team's configuration, below the
+// organization's path, as an administrator the organization lets through. The
+// response is checked against the spec.
+func serveTeamConfig(t *testing.T, c *adminMockContainer, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	return serveTeamView(t, c, allowingTeamViews{}, path)
+}
+
+// teamConfigPaths lists every view of a team's configuration, below the
+// organization's path.
+func teamConfigPaths(teamID string) map[string]string {
+	base := "/teams/" + teamID + "/config/"
 	return map[string]string{
 		"search":         base + "search",
 		"ai-summary":     base + "ai-summary",
@@ -63,94 +67,15 @@ func adminConfigPaths(teamID string) map[string]string {
 	}
 }
 
-// TestAdminTeamConfig_TeamGuard asserts every config op answers a malformed id
-// with 400, an unknown team with 404 and a team lookup failure with 500 — without touching the settings
-// getters, which would otherwise report `source: instance` for a bogus id.
-func TestAdminTeamConfig_TeamGuard(t *testing.T) {
-	teamID := uuid.NewString()
-	malformed := adminConfigPaths("not-a-uuid")
-	for name, path := range adminConfigPaths(teamID) {
-		t.Run(name+" malformed team id is 400", func(t *testing.T) {
-			// Rejected by the binder before the handler: no team lookup at all.
-			req, rr := serveAdminConfig(t, &adminMockContainer{}, malformed[name])
+// A malformed team id is rejected by the binder, before any check or read.
+func TestOrganizationTeamConfig_MalformedTeamIDIs400(t *testing.T) {
+	for name, path := range teamConfigPaths("not-a-uuid") {
+		t.Run(name, func(t *testing.T) {
+			rr := serveTeamView(t, &adminMockContainer{}, refusingTeamViews{err: assert.AnError}, path)
 
 			assert.Equal(t, http.StatusBadRequest, rr.Code)
-			specconformance.AssertConformsToSpec(t, req, rr)
-		})
-		t.Run(name+" unknown team is 404", func(t *testing.T) {
-			teams := repomocks.NewMockTeamRepository(t)
-			teams.EXPECT().GetByID(mock.Anything, teamID).Return(nil, repositories.ErrTeamNotFound)
-
-			req, rr := serveAdminConfig(t, &adminMockContainer{teamRepo: teams}, path)
-
-			assert.Equal(t, http.StatusNotFound, rr.Code)
-			specconformance.AssertConformsToSpec(t, req, rr)
-		})
-		t.Run(name+" team lookup failure is 500", func(t *testing.T) {
-			teams := repomocks.NewMockTeamRepository(t)
-			teams.EXPECT().GetByID(mock.Anything, teamID).Return(nil, errors.New("db down"))
-
-			req, rr := serveAdminConfig(t, &adminMockContainer{teamRepo: teams}, path)
-
-			assert.Equal(t, http.StatusInternalServerError, rr.Code)
-			assert.NotContains(t, rr.Body.String(), "db down")
-			specconformance.AssertConformsToSpec(t, req, rr)
 		})
 	}
-}
-
-// TestAdminTeamConfigRoutes_UnauthenticatedGets404 exercises the FULL router
-// (setupAdminRoutes: optionalAuthMiddleware + instanceAdminMiddleware) for every
-// config op: an unauthenticated request is answered 404 and never reaches a
-// handler — the settings mocks carry no expectations, so any call fails.
-func TestAdminTeamConfigRoutes_UnauthenticatedGets404(t *testing.T) {
-	for name, path := range adminConfigPaths(uuid.NewString()) {
-		t.Run(name, func(t *testing.T) {
-			srv := newAdminTestServer(&config.Config{}, &adminMockContainer{
-				authService:           servicesmocks.NewMockAuthServiceInterface(t),
-				teamRepo:              repomocks.NewMockTeamRepository(t),
-				searchSettingsService: servicesmocks.NewMockTeamSearchSettingsServiceInterface(t),
-				aiSummaryService:      servicesmocks.NewMockTeamAISummarySettingsServiceInterface(t),
-				freshnessService:      servicesmocks.NewMockFreshnessServiceInterface(t),
-				typeService:           servicesmocks.NewMockTypeServiceInterface(t),
-				settingsAuditRepo:     repomocks.NewMockTeamSettingsAuditRepository(t),
-
-				modelProviderService:     servicesmocks.NewMockModelProviderServiceInterface(t),
-				embeddingProviderService: servicesmocks.NewMockEmbeddingProviderServiceInterface(t),
-				embeddingStatusService:   servicesmocks.NewMockEmbeddingCoverageGetter(t),
-				emailProviderService:     servicesmocks.NewMockTeamEmailProviderServiceInterface(t),
-				githubAppConfigService:   servicesmocks.NewMockGitHubAppConfigServiceInterface(t),
-				githubAppService:         servicesmocks.NewMockGitHubAppServiceInterface(t),
-			})
-
-			rr := httptest.NewRecorder()
-			srv.router.ServeHTTP(rr, httptest.NewRequest("GET", path, nil))
-
-			require.Equal(t, http.StatusNotFound, rr.Code)
-		})
-	}
-}
-
-// TestAdminTeamConfig_NonAdminIs404 covers the other half of the gate: an
-// authenticated NON-admin is stopped by instanceAdminMiddleware on a config
-// path. It drives the middleware directly (the full router's auth needs a real
-// session), so route mounting is pinned by the unauthenticated test above.
-func TestAdminTeamConfig_NonAdminIs404(t *testing.T) {
-	cfg := &config.Config{Auth: config.AuthConfig{InstanceAdmins: config.EnvStringSlice{"admin@example.com"}}}
-	mockAuth := servicesmocks.NewMockAuthServiceInterface(t)
-	mockAuth.On("GetUserByID", mock.Anything, "user-2").
-		Return(&models.User{ID: "user-2", Email: "user@example.com"}, nil)
-	srv := newAdminTestServer(cfg, &adminMockContainer{authService: mockAuth})
-
-	req := httptest.NewRequest("GET", "/api/v1/admin/teams/"+uuid.NewString()+"/config/search", nil)
-	req = req.WithContext(context.WithValue(req.Context(), contextKeyUserID, "user-2"))
-	rr := httptest.NewRecorder()
-	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		t.Fatal("non-admin reached the config handler")
-	})
-	srv.instanceAdminMiddleware(next).ServeHTTP(rr, req)
-
-	assert.Equal(t, http.StatusNotFound, rr.Code)
 }
 
 var adminSearchValuesPaths = []string{
@@ -167,7 +92,7 @@ func prefixed(prefix string, keys []string) []string {
 	return out
 }
 
-func TestGetAdminTeamSearchConfig(t *testing.T) {
+func TestGetOrganizationTeamSearchConfig(t *testing.T) {
 	teamID := uuid.NewString()
 	defaults := models.TeamSearchSettingsValues{
 		RecencyRankingEnabled: true, RankWeightRelevance: 0.5, RankWeightCreated: 0.3,
@@ -196,12 +121,12 @@ func TestGetAdminTeamSearchConfig(t *testing.T) {
 			search := servicesmocks.NewMockTeamSearchSettingsServiceInterface(t)
 			search.EXPECT().Get(mock.Anything, teamID).Return(&tc.view, nil)
 
-			req, rr := serveAdminConfig(t, &adminMockContainer{
-				teamRepo: adminConfigTeamRepo(t, teamID), searchSettingsService: search,
-			}, adminConfigPaths(teamID)["search"])
+			rr := serveTeamConfig(t, &adminMockContainer{
+				searchSettingsService: search,
+			}, teamConfigPaths(teamID)["search"])
 
 			require.Equal(t, http.StatusOK, rr.Code)
-			var resp admingen.AdminTeamSearchConfig
+			var resp organizationsgen.AdminTeamSearchConfig
 			require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 			assert.Equal(t, tc.source, string(resp.Source))
 			assert.InDelta(t, tc.values.RankHalfLifeDays, resp.Values.RankHalfLifeDays, 1e-9)
@@ -211,27 +136,25 @@ func TestGetAdminTeamSearchConfig(t *testing.T) {
 			want := append([]string{"source", "rank_candidate_cap"}, prefixed("values", adminSearchValuesPaths)...)
 			want = append(want, prefixed("instance_defaults", adminSearchValuesPaths)...)
 			assertJSONKeyPaths(t, rr.Body.Bytes(), want...)
-			specconformance.AssertConformsToSpec(t, req, rr)
 		})
 	}
 }
 
-func TestGetAdminTeamSearchConfig_ServiceError(t *testing.T) {
+func TestGetOrganizationTeamSearchConfig_ServiceError(t *testing.T) {
 	teamID := uuid.NewString()
 	search := servicesmocks.NewMockTeamSearchSettingsServiceInterface(t)
 	search.EXPECT().Get(mock.Anything, teamID).Return(nil, errors.New("boom"))
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), searchSettingsService: search,
-	}, adminConfigPaths(teamID)["search"])
+	rr := serveTeamConfig(t, &adminMockContainer{
+		searchSettingsService: search,
+	}, teamConfigPaths(teamID)["search"])
 
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
-	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
 var adminAISummaryValuesPaths = []string{"enabled", "model_provider_id", "top_n", "style", "max_output_tokens"}
 
-func TestGetAdminTeamAISummaryConfig(t *testing.T) {
+func TestGetOrganizationTeamAISummaryConfig(t *testing.T) {
 	teamID := uuid.NewString()
 	providerID := uuid.NewString()
 	defaults := models.TeamAISummarySettingsValues{
@@ -296,12 +219,12 @@ func TestGetAdminTeamAISummaryConfig(t *testing.T) {
 			providers := servicesmocks.NewMockModelProviderServiceInterface(t)
 			tc.setup(providers)
 
-			req, rr := serveAdminConfig(t, &adminMockContainer{
-				teamRepo: adminConfigTeamRepo(t, teamID), aiSummaryService: ai, modelProviderService: providers,
-			}, adminConfigPaths(teamID)["ai-summary"])
+			rr := serveTeamConfig(t, &adminMockContainer{
+				aiSummaryService: ai, modelProviderService: providers,
+			}, teamConfigPaths(teamID)["ai-summary"])
 
 			require.Equal(t, http.StatusOK, rr.Code)
-			var resp admingen.AdminTeamAISummaryConfig
+			var resp organizationsgen.AdminTeamAISummaryConfig
 			require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 			assert.Equal(t, tc.source, string(resp.Source))
 			assert.Equal(t, tc.providerName, resp.ModelProviderName)
@@ -318,12 +241,11 @@ func TestGetAdminTeamAISummaryConfig(t *testing.T) {
 			want = append(want, prefixed("instance_defaults", adminAISummaryValuesPaths)...)
 			assertJSONKeyPaths(t, rr.Body.Bytes(), want...)
 			assertBodyExcludes(t, rr.Body.Bytes(), apiKey)
-			specconformance.AssertConformsToSpec(t, req, rr)
 		})
 	}
 }
 
-func TestGetAdminTeamAISummaryConfig_ProviderLookupError(t *testing.T) {
+func TestGetOrganizationTeamAISummaryConfig_ProviderLookupError(t *testing.T) {
 	teamID, providerID := uuid.NewString(), uuid.NewString()
 	ai := servicesmocks.NewMockTeamAISummarySettingsServiceInterface(t)
 	ai.EXPECT().Get(mock.Anything, teamID).Return(&models.TeamAISummarySettingsView{
@@ -334,12 +256,11 @@ func TestGetAdminTeamAISummaryConfig_ProviderLookupError(t *testing.T) {
 	providers.EXPECT().GetModelProvider(mock.Anything, teamID, providerID).Return(nil,
 		fmt.Errorf("%w: %w", services.ErrModelProviderNotFound, errors.New("db down")))
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), aiSummaryService: ai, modelProviderService: providers,
-	}, adminConfigPaths(teamID)["ai-summary"])
+	rr := serveTeamConfig(t, &adminMockContainer{
+		aiSummaryService: ai, modelProviderService: providers,
+	}, teamConfigPaths(teamID)["ai-summary"])
 
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
-	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
 var adminFreshnessRulePaths = []string{
@@ -347,7 +268,7 @@ var adminFreshnessRulePaths = []string{
 	"rules[].threshold_days", "rules[].enabled", "rules[].created_at", "rules[].updated_at",
 }
 
-func TestGetAdminTeamFreshnessConfig(t *testing.T) {
+func TestGetOrganizationTeamFreshnessConfig(t *testing.T) {
 	teamID, projectID := uuid.NewString(), uuid.NewString()
 	defaults := models.FreshnessSettingsValues{IntervalSeconds: 86400, ReversibilityEnabled: true}
 	now := time.Now().UTC()
@@ -393,12 +314,12 @@ func TestGetAdminTeamFreshnessConfig(t *testing.T) {
 			fresh.EXPECT().ListRules(mock.Anything, teamID).Return(
 				&models.TeamFreshnessRulesView{Source: tc.view.Source, Rules: tc.rules}, nil)
 
-			req, rr := serveAdminConfig(t, &adminMockContainer{
-				teamRepo: adminConfigTeamRepo(t, teamID), freshnessService: fresh,
-			}, adminConfigPaths(teamID)["freshness"])
+			rr := serveTeamConfig(t, &adminMockContainer{
+				freshnessService: fresh,
+			}, teamConfigPaths(teamID)["freshness"])
 
 			require.Equal(t, http.StatusOK, rr.Code)
-			var resp admingen.AdminTeamFreshnessConfig
+			var resp organizationsgen.AdminTeamFreshnessConfig
 			require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 			assert.Equal(t, tc.source, string(resp.Source))
 			assert.Equal(t, tc.source, string(resp.RulesSource))
@@ -419,37 +340,34 @@ func TestGetAdminTeamFreshnessConfig(t *testing.T) {
 				"rules_source",
 			}, tc.want...)
 			assertJSONKeyPaths(t, rr.Body.Bytes(), want...)
-			specconformance.AssertConformsToSpec(t, req, rr)
 		})
 	}
 }
 
-func TestGetAdminTeamFreshnessConfig_ServiceErrors(t *testing.T) {
+func TestGetOrganizationTeamFreshnessConfig_ServiceErrors(t *testing.T) {
 	teamID := uuid.NewString()
 	view := &models.TeamFreshnessSettingsView{Source: models.SettingSourceInstance}
 
 	t.Run("settings", func(t *testing.T) {
 		fresh := servicesmocks.NewMockFreshnessServiceInterface(t)
 		fresh.EXPECT().GetSettings(mock.Anything, teamID).Return(nil, errors.New("boom"))
-		req, rr := serveAdminConfig(t, &adminMockContainer{
-			teamRepo: adminConfigTeamRepo(t, teamID), freshnessService: fresh,
-		}, adminConfigPaths(teamID)["freshness"])
+		rr := serveTeamConfig(t, &adminMockContainer{
+			freshnessService: fresh,
+		}, teamConfigPaths(teamID)["freshness"])
 		assert.Equal(t, http.StatusInternalServerError, rr.Code)
-		specconformance.AssertConformsToSpec(t, req, rr)
 	})
 	t.Run("rules", func(t *testing.T) {
 		fresh := servicesmocks.NewMockFreshnessServiceInterface(t)
 		fresh.EXPECT().GetSettings(mock.Anything, teamID).Return(view, nil)
 		fresh.EXPECT().ListRules(mock.Anything, teamID).Return(nil, errors.New("boom"))
-		req, rr := serveAdminConfig(t, &adminMockContainer{
-			teamRepo: adminConfigTeamRepo(t, teamID), freshnessService: fresh,
-		}, adminConfigPaths(teamID)["freshness"])
+		rr := serveTeamConfig(t, &adminMockContainer{
+			freshnessService: fresh,
+		}, teamConfigPaths(teamID)["freshness"])
 		assert.Equal(t, http.StatusInternalServerError, rr.Code)
-		specconformance.AssertConformsToSpec(t, req, rr)
 	})
 }
 
-func TestGetAdminTeamArtifactTypes(t *testing.T) {
+func TestGetOrganizationTeamArtifactTypes(t *testing.T) {
 	teamID := uuid.NewString()
 	now := time.Now().UTC()
 	types := []models.Type{
@@ -476,12 +394,12 @@ func TestGetAdminTeamArtifactTypes(t *testing.T) {
 			typeSvc := servicesmocks.NewMockTypeServiceInterface(t)
 			typeSvc.EXPECT().List(mock.Anything, teamID, "artifacts").Return(tc.types, nil)
 
-			req, rr := serveAdminConfig(t, &adminMockContainer{
-				teamRepo: adminConfigTeamRepo(t, teamID), typeService: typeSvc,
-			}, adminConfigPaths(teamID)["artifact-types"])
+			rr := serveTeamConfig(t, &adminMockContainer{
+				typeService: typeSvc,
+			}, teamConfigPaths(teamID)["artifact-types"])
 
 			require.Equal(t, http.StatusOK, rr.Code)
-			var resp admingen.AdminTeamArtifactTypes
+			var resp organizationsgen.AdminTeamArtifactTypes
 			require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 			require.Len(t, resp.Types, len(tc.types))
 			assert.NotContains(t, rr.Body.String(), `"types":null`)
@@ -493,22 +411,20 @@ func TestGetAdminTeamArtifactTypes(t *testing.T) {
 
 			assertJSONKeyPaths(t, rr.Body.Bytes(), append([]string{"types"}, tc.want...)...)
 			assertBodyExcludes(t, rr.Body.Bytes(), "creator-SENTINEL", teamID)
-			specconformance.AssertConformsToSpec(t, req, rr)
 		})
 	}
 }
 
-func TestGetAdminTeamArtifactTypes_ServiceError(t *testing.T) {
+func TestGetOrganizationTeamArtifactTypes_ServiceError(t *testing.T) {
 	teamID := uuid.NewString()
 	typeSvc := servicesmocks.NewMockTypeServiceInterface(t)
 	typeSvc.EXPECT().List(mock.Anything, teamID, "artifacts").Return(nil, errors.New("boom"))
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), typeService: typeSvc,
-	}, adminConfigPaths(teamID)["artifact-types"])
+	rr := serveTeamConfig(t, &adminMockContainer{
+		typeService: typeSvc,
+	}, teamConfigPaths(teamID)["artifact-types"])
 
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
-	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
 var adminAuditEntryPaths = []string{
@@ -528,7 +444,7 @@ func mustAuditDetail(t *testing.T, detail map[string]any) json.RawMessage {
 	return raw
 }
 
-func TestListAdminTeamSettingsAudit(t *testing.T) {
+func TestListOrganizationTeamSettingsAudit_Detail(t *testing.T) {
 	teamID := uuid.NewString()
 	actorID, sourceTeamID := uuid.NewString(), uuid.NewString()
 	srcResource, newResource := uuid.NewString(), uuid.NewString()
@@ -563,16 +479,16 @@ func TestListAdminTeamSettingsAudit(t *testing.T) {
 	audit.EXPECT().ListByTeam(mock.Anything, teamID, 3, 3).Return(entries, 9, nil)
 	users := repomocks.NewMockUserRepository(t)
 	users.EXPECT().GetNamesByIDs(mock.Anything, []string{actorID}).Return(map[string]string{actorID: "Ada"}, nil)
-	teams := adminConfigTeamRepo(t, teamID)
+	teams := repomocks.NewMockTeamRepository(t)
 	teams.EXPECT().GetNamesByIDs(mock.Anything, []string{sourceTeamID}).
 		Return(map[string]string{sourceTeamID: "Platform"}, nil)
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
+	rr := serveTeamConfig(t, &adminMockContainer{
 		teamRepo: teams, userRepo: users, settingsAuditRepo: audit,
-	}, adminConfigPaths(teamID)["settings-audit"]+"?page=2&limit=3")
+	}, teamConfigPaths(teamID)["settings-audit"]+"?page=2&limit=3")
 
 	require.Equal(t, http.StatusOK, rr.Code)
-	var resp admingen.AdminTeamSettingsAuditListResponse
+	var resp organizationsgen.AdminTeamSettingsAuditListResponse
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 	require.Len(t, resp.Entries, 3)
 	assert.Equal(t, 9, resp.TotalCount)
@@ -595,53 +511,49 @@ func TestListAdminTeamSettingsAudit(t *testing.T) {
 	assertBodyExcludes(t, rr.Body.Bytes(), auditLeakSentinel, "internal-SENTINEL", "tok-SENTINEL")
 	assert.Len(t, resp.Entries[0].Detail, 5)
 	assert.Len(t, resp.Entries[2].Detail, 3)
-	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
-func TestListAdminTeamSettingsAudit_EmptyPage(t *testing.T) {
+func TestListOrganizationTeamSettingsAudit_EmptyPage(t *testing.T) {
 	teamID := uuid.NewString()
 	audit := repomocks.NewMockTeamSettingsAuditRepository(t)
 	audit.EXPECT().ListByTeam(mock.Anything, teamID, 20, 0).Return([]*models.TeamSettingsAudit{}, 0, nil)
 	users := repomocks.NewMockUserRepository(t)
 	users.EXPECT().GetNamesByIDs(mock.Anything, []string{}).Return(map[string]string{}, nil)
-	teams := adminConfigTeamRepo(t, teamID)
+	teams := repomocks.NewMockTeamRepository(t)
 	teams.EXPECT().GetNamesByIDs(mock.Anything, []string{}).Return(map[string]string{}, nil)
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
+	rr := serveTeamConfig(t, &adminMockContainer{
 		teamRepo: teams, userRepo: users, settingsAuditRepo: audit,
-	}, adminConfigPaths(teamID)["settings-audit"])
+	}, teamConfigPaths(teamID)["settings-audit"])
 
 	require.Equal(t, http.StatusOK, rr.Code)
 	assert.Contains(t, rr.Body.String(), `"entries":[]`)
 	assertJSONKeyPaths(t, rr.Body.Bytes(), "entries", "total_count", "page", "per_page", "total_pages")
-	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
-func TestListAdminTeamSettingsAudit_Paging400(t *testing.T) {
+func TestListOrganizationTeamSettingsAudit_Paging400(t *testing.T) {
 	teamID := uuid.NewString()
 	for _, query := range []string{"?limit=0", "?limit=101", "?page=0"} {
 		t.Run(query, func(t *testing.T) {
 			// No team lookup and no repository read: bounds are checked first.
-			req, rr := serveAdminConfig(t, &adminMockContainer{},
-				adminConfigPaths(teamID)["settings-audit"]+query)
+			rr := serveTeamConfig(t, &adminMockContainer{},
+				teamConfigPaths(teamID)["settings-audit"]+query)
 
 			assert.Equal(t, http.StatusBadRequest, rr.Code)
-			specconformance.AssertConformsToSpec(t, req, rr)
 		})
 	}
 }
 
-func TestListAdminTeamSettingsAudit_RepositoryError(t *testing.T) {
+func TestListOrganizationTeamSettingsAudit_RepositoryError(t *testing.T) {
 	teamID := uuid.NewString()
 	audit := repomocks.NewMockTeamSettingsAuditRepository(t)
 	audit.EXPECT().ListByTeam(mock.Anything, teamID, 20, 0).Return(nil, 0, errors.New("boom"))
 
-	req, rr := serveAdminConfig(t, &adminMockContainer{
-		teamRepo: adminConfigTeamRepo(t, teamID), settingsAuditRepo: audit,
-	}, adminConfigPaths(teamID)["settings-audit"])
+	rr := serveTeamConfig(t, &adminMockContainer{
+		settingsAuditRepo: audit,
+	}, teamConfigPaths(teamID)["settings-audit"])
 
 	assert.Equal(t, http.StatusInternalServerError, rr.Code)
-	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
 // TestFilterSettingsAuditDetail pins the fail-closed allowlist: an unknown

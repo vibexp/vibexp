@@ -9,24 +9,17 @@ import (
 
 	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/repositories"
-	admingen "github.com/vibexp/vibexp/internal/server/gen/admin"
 	organizationsgen "github.com/vibexp/vibexp/internal/server/gen/organizations"
 	"github.com/vibexp/vibexp/internal/services"
 )
 
 // What an organization's administrators see of its shared teams and their
-// projects (#1773): the organization's counterpart of
-// /api/v1/admin/teams/{id}/config/* and /api/v1/admin/projects.
+// projects (#1773). The instance-wide views these replaced are gone (#1783).
 //
-// The reads and their redaction are the admin handlers' own; the response types
-// are the same Go types (oapi-codegen-organizations-overlay.yaml). What differs
-// is the check in front, OrganizationTeamViewService, and that nothing about a
-// team outside the organization is shown.
-
-// adminReads gives access to the reads shared with the instance's admin views.
-func (o *organizationsStrictServer) adminReads() *adminStrictServer {
-	return &adminStrictServer{s: o.s}
-}
+// The reads and their redaction are in handlers_organization_team_config*.go
+// and handlers_organization_project*.go. In front of each is the check of
+// OrganizationTeamViewService, and nothing about a team outside the
+// organization is shown.
 
 // readTeamConfig checks that the caller may read the team's configuration, then
 // reads it.
@@ -52,7 +45,7 @@ func (o *organizationsStrictServer) GetOrganizationTeamSearchConfig(
 	ctx context.Context, request organizationsgen.GetOrganizationTeamSearchConfigRequestObject,
 ) (organizationsgen.GetOrganizationTeamSearchConfigResponseObject, error) {
 	config, err := readTeamConfig(ctx, o, request.OrganizationId, request.TeamId,
-		"GetOrganizationTeamSearchConfig", o.adminReads().teamSearchConfig)
+		"GetOrganizationTeamSearchConfig", o.teamSearchConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +58,7 @@ func (o *organizationsStrictServer) GetOrganizationTeamAISummaryConfig(
 	ctx context.Context, request organizationsgen.GetOrganizationTeamAISummaryConfigRequestObject,
 ) (organizationsgen.GetOrganizationTeamAISummaryConfigResponseObject, error) {
 	config, err := readTeamConfig(ctx, o, request.OrganizationId, request.TeamId,
-		"GetOrganizationTeamAISummaryConfig", o.adminReads().teamAISummaryConfig)
+		"GetOrganizationTeamAISummaryConfig", o.teamAISummaryConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -78,7 +71,7 @@ func (o *organizationsStrictServer) GetOrganizationTeamFreshnessConfig(
 	ctx context.Context, request organizationsgen.GetOrganizationTeamFreshnessConfigRequestObject,
 ) (organizationsgen.GetOrganizationTeamFreshnessConfigResponseObject, error) {
 	config, err := readTeamConfig(ctx, o, request.OrganizationId, request.TeamId,
-		"GetOrganizationTeamFreshnessConfig", o.adminReads().teamFreshnessConfig)
+		"GetOrganizationTeamFreshnessConfig", o.teamFreshnessConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +84,7 @@ func (o *organizationsStrictServer) GetOrganizationTeamArtifactTypes(
 	ctx context.Context, request organizationsgen.GetOrganizationTeamArtifactTypesRequestObject,
 ) (organizationsgen.GetOrganizationTeamArtifactTypesResponseObject, error) {
 	config, err := readTeamConfig(ctx, o, request.OrganizationId, request.TeamId,
-		"GetOrganizationTeamArtifactTypes", o.adminReads().teamArtifactTypes)
+		"GetOrganizationTeamArtifactTypes", o.teamArtifactTypes)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +97,7 @@ func (o *organizationsStrictServer) GetOrganizationTeamModelProviders(
 	ctx context.Context, request organizationsgen.GetOrganizationTeamModelProvidersRequestObject,
 ) (organizationsgen.GetOrganizationTeamModelProvidersResponseObject, error) {
 	config, err := readTeamConfig(ctx, o, request.OrganizationId, request.TeamId,
-		"GetOrganizationTeamModelProviders", o.adminReads().teamModelProviders)
+		"GetOrganizationTeamModelProviders", o.teamModelProviders)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +110,7 @@ func (o *organizationsStrictServer) GetOrganizationTeamEmbeddingProviders(
 	ctx context.Context, request organizationsgen.GetOrganizationTeamEmbeddingProvidersRequestObject,
 ) (organizationsgen.GetOrganizationTeamEmbeddingProvidersResponseObject, error) {
 	config, err := readTeamConfig(ctx, o, request.OrganizationId, request.TeamId,
-		"GetOrganizationTeamEmbeddingProviders", o.adminReads().teamEmbeddingProviders)
+		"GetOrganizationTeamEmbeddingProviders", o.teamEmbeddingProviders)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +123,7 @@ func (o *organizationsStrictServer) GetOrganizationTeamEmailProvider(
 	ctx context.Context, request organizationsgen.GetOrganizationTeamEmailProviderRequestObject,
 ) (organizationsgen.GetOrganizationTeamEmailProviderResponseObject, error) {
 	config, err := readTeamConfig(ctx, o, request.OrganizationId, request.TeamId,
-		"GetOrganizationTeamEmailProvider", o.adminReads().teamEmailProvider)
+		"GetOrganizationTeamEmailProvider", o.teamEmailProvider)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +136,7 @@ func (o *organizationsStrictServer) GetOrganizationTeamGitHubConfig(
 	ctx context.Context, request organizationsgen.GetOrganizationTeamGitHubConfigRequestObject,
 ) (organizationsgen.GetOrganizationTeamGitHubConfigResponseObject, error) {
 	config, err := readTeamConfig(ctx, o, request.OrganizationId, request.TeamId,
-		"GetOrganizationTeamGitHubConfig", o.adminReads().teamGitHubConfig)
+		"GetOrganizationTeamGitHubConfig", o.teamGitHubConfig)
 	if err != nil {
 		return nil, err
 	}
@@ -160,8 +153,8 @@ func (o *organizationsStrictServer) ListOrganizationTeamSettingsAudit(
 		return nil, err
 	}
 	audit, err := readTeamConfig(ctx, o, request.OrganizationId, request.TeamId, "ListOrganizationTeamSettingsAudit",
-		func(ctx context.Context, handler, teamID string) (admingen.AdminTeamSettingsAuditListResponse, error) {
-			return o.adminReads().teamSettingsAudit(ctx, handler, teamID, page, limit)
+		func(ctx context.Context, handler, teamID string) (organizationsgen.AdminTeamSettingsAuditListResponse, error) {
+			return o.teamSettingsAudit(ctx, handler, teamID, page, limit)
 		})
 	if err != nil {
 		return nil, err
@@ -176,7 +169,7 @@ func (o *organizationsStrictServer) ListOrganizationTeamSettingsAudit(
 // unless it came from a shared team of the organization: anything else could
 // name a private workspace or another organization's team.
 func (o *organizationsStrictServer) hideForeignSources(
-	ctx context.Context, organizationID string, entries []admingen.AdminTeamSettingsAuditEntry,
+	ctx context.Context, organizationID string, entries []organizationsgen.AdminTeamSettingsAuditEntry,
 ) error {
 	sources := make([]string, 0, len(entries))
 	for i := range entries {
@@ -194,9 +187,9 @@ func (o *organizationsStrictServer) hideForeignSources(
 			continue
 		}
 		entry.SourceTeamId, entry.SourceTeamName, entry.SourceResourceId = nil, nil, nil
-		delete(entry.Detail, "source_name")
+		delete(entry.Detail, auditDetailSourceName)
 		// A copy keeps its source's name unless it was given another.
-		delete(entry.Detail, "created_name")
+		delete(entry.Detail, auditDetailCreatedName)
 	}
 	return nil
 }
@@ -275,14 +268,11 @@ func (o *organizationsStrictServer) GetOrganizationProject(
 	if err != nil {
 		return nil, organizationTeamViewError(err)
 	}
-	project, err := toGenAdminProjectDetail(detail)
+	project, err := toGenOrganizationProject(detail)
 	if err != nil {
 		return nil, err
 	}
-	return organizationsgen.GetOrganizationProject200JSONResponse{
-		Id: project.Id, Name: project.Name, Slug: project.Slug, Team: project.Team, Owner: project.Owner,
-		ResourceCounts: project.ResourceCounts, CreatedAt: project.CreatedAt, UpdatedAt: project.UpdatedAt,
-	}, nil
+	return organizationsgen.GetOrganizationProject200JSONResponse(project), nil
 }
 
 // GetOrganizationProjectConfig handles
@@ -352,7 +342,7 @@ func (o *organizationsStrictServer) GetOrganizationProjectResourceAccessMetrics(
 		return nil, organizationTeamViewError(err)
 	}
 	return organizationsgen.GetOrganizationProjectResourceAccessMetrics200JSONResponse(
-		o.adminReads().toGenAdminProjectAccessMetrics(metrics),
+		o.toGenAdminProjectAccessMetrics(metrics),
 	), nil
 }
 

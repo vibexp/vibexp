@@ -1579,7 +1579,8 @@ func same(status int) int { return status }
 func TestAdminRouteGuard_SetupSessionReachesNothingElse(t *testing.T) {
 	routes := append([]struct{ method, path string }{
 		{http.MethodGet, "/api/v1/admin/stats"},
-		{http.MethodGet, "/api/v1/admin/users"},
+		{http.MethodPost, "/api/v1/admin/users"},
+		{http.MethodGet, "/api/v1/admin/users/11111111-1111-4111-8111-111111111111"},
 		{http.MethodGet, authSettingsPath},
 		{http.MethodGet, authSettingsPath + "/providers/x/y"},
 		{http.MethodGet, authSettingsPath + "/allowlists"},
