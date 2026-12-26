@@ -2,11 +2,13 @@ package events
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
 	"github.com/vibexp/vibexp/internal/logging"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 )
 
 // Structured-logging field values for this listener's log lines.
@@ -86,6 +88,16 @@ func (l *TeamCreationListener) Handle(ctx context.Context, event Event) error {
 	).Info("Creating default team for new user")
 
 	team, err := l.teamService.CreateDefaultTeam(ctx, payload.UserID)
+	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
+		// With several organizations a new account starts in none. Accepting an
+		// invitation creates the workspace and its project (#1782).
+		l.logger.With(
+			"service", logServiceName,
+			"component", logComponentTeamCreation,
+			"user_id", payload.UserID,
+		).Info("No default team: the new user is not in the default organization")
+		return nil
+	}
 	if err != nil {
 		l.logger.With(
 			"service", logServiceName,

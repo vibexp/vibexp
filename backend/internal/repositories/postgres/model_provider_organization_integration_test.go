@@ -33,6 +33,8 @@ func TestIntegrationModelProvider_OrganizationOwned(t *testing.T) {
 		_, err := integrationDB.Exec(`DELETE FROM model_providers WHERE organization_id IS NOT NULL`)
 		assert.NoError(t, err)
 	})
+	// Before the second organization: after it, a new user joins none (#1782).
+	owner := createOrgTestUser(t, "owner")
 	var otherOrgID string
 	require.NoError(t, integrationDB.QueryRow(
 		`INSERT INTO organizations (name, slug) VALUES ('Other', $1) RETURNING id`, uuid.NewString()).Scan(&otherOrgID))
@@ -40,7 +42,6 @@ func TestIntegrationModelProvider_OrganizationOwned(t *testing.T) {
 		_, err := integrationDB.Exec(`DELETE FROM organizations WHERE id = $1`, otherOrgID)
 		assert.NoError(t, err)
 	})
-	owner := createOrgTestUser(t, "owner")
 	now := time.Now()
 	team := &models.Team{OrganizationID: org.ID, OwnerID: owner.ID, Name: "T", Slug: "t", CreatedAt: now, UpdatedAt: now}
 	require.NoError(t, NewTeamRepository(integrationDB).Create(ctx, team))

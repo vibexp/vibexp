@@ -78,6 +78,10 @@ func (m *mockUserRepository) Create(ctx context.Context, user *models.User) erro
 	return nil
 }
 
+func (m *mockUserRepository) CreateInDefaultOrganization(context.Context, *models.User) error {
+	return nil
+}
+
 func (m *mockUserRepository) CreateWithCredential(context.Context, *models.User, string) error {
 	return nil
 }

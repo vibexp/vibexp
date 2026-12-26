@@ -60563,7 +60563,7 @@
       },
       "AdminAuthRegistrationMode": {
         "type": "string",
-        "description": "Who may get an account on this instance. `open`: anyone the access\nallowlist admits gets an account by signing in through a provider (the\nbehaviour before this setting existed). `invite_only`: only people invited\nto a team or created by an administrator, whatever sign-in method they use.\n",
+        "description": "Who may get an account on this instance. `open`: anyone the access\nallowlist admits gets an account by signing in through a provider (the\nbehaviour before this setting existed). `invite_only`: only people invited\nto an organization or created by an administrator, whatever sign-in method\nthey use. On an instance with several organizations a new account always\nneeds an invitation, also with `open`.\n",
         "enum": [
           "open",
           "invite_only"

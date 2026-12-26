@@ -71,12 +71,13 @@ func ProvideAuthService(deps AuthServiceDeps) services.AuthServiceInterface {
 // registration mode when a sign-in would create a new account (#1434).
 func ProvideRegistrationGate(
 	policy services.AuthPolicyResolver,
+	organizations repositories.OrganizationRepository,
 	organizationInvitations repositories.OrganizationInvitationRepository,
 	rootAdmins services.InstanceAdminResolver,
 	logger *slog.Logger,
 ) services.RegistrationGate {
 	return services.NewRegistrationGate(services.RegistrationGateDeps{
-		Policy: policy, OrganizationInvitations: organizationInvitations,
+		Policy: policy, Organizations: organizations, OrganizationInvitations: organizationInvitations,
 		RootAdmins: rootAdmins, Logger: logger,
 	})
 }

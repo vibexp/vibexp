@@ -40,22 +40,29 @@ type gateFixture struct {
 	gate        RegistrationGate
 	invitations *repo_mocks.MockOrganizationInvitationRepository
 	logs        *logtest.Recorder
+	// organizations is how many organizations the instance has; countErr fails
+	// reading it.
+	organizations int
+	countErr      error
 }
 
 func newGateFixture(t *testing.T, policy stubAuthPolicy) *gateFixture {
 	t.Helper()
 	logger, recorder := logtest.New()
 	invitations := repo_mocks.NewMockOrganizationInvitationRepository(t)
-	return &gateFixture{
-		gate: NewRegistrationGate(RegistrationGateDeps{
-			Policy:                  policy,
-			OrganizationInvitations: invitations,
-			RootAdmins:              NewInstanceAdminService([]string{gateRootAdmin}, nil, nil, logger),
-			Logger:                  logger,
-		}),
-		invitations: invitations,
-		logs:        recorder,
-	}
+	f := &gateFixture{invitations: invitations, logs: recorder, organizations: 1}
+	organizations := repo_mocks.NewMockOrganizationRepository(t)
+	organizations.EXPECT().Count(mock.Anything).RunAndReturn(func(context.Context) (int, error) {
+		return f.organizations, f.countErr
+	}).Maybe()
+	f.gate = NewRegistrationGate(RegistrationGateDeps{
+		Policy:                  policy,
+		Organizations:           organizations,
+		OrganizationInvitations: invitations,
+		RootAdmins:              NewInstanceAdminService([]string{gateRootAdmin}, nil, nil, logger),
+		Logger:                  logger,
+	})
+	return f
 }
 
 // closedReason returns the `reason` of the sign-up refusal that was logged.
@@ -152,6 +159,54 @@ func TestRegistrationGate_InviteOnly(t *testing.T) {
 		f := newGateFixture(t, stubAuthPolicy{mode: models.RegistrationModeInviteOnly})
 
 		require.ErrorIs(t, f.gate.AllowNewAccount(ctx, gateRootAdmin, false), ErrRegistrationClosed)
+	})
+}
+
+// With several organizations a new account needs an invitation in every mode
+// (#1782): there is no organization it could join by default.
+func TestRegistrationGate_SeveralOrganizationsNeedAnInvitation(t *testing.T) {
+	ctx := context.Background()
+	severalOrganizations := func(t *testing.T) *gateFixture {
+		f := newGateFixture(t, stubAuthPolicy{mode: models.RegistrationModeOpen})
+		f.organizations = 2
+		return f
+	}
+
+	t.Run("without an invitation nobody gets an account", func(t *testing.T) {
+		f := severalOrganizations(t)
+		f.invitations.On("ListUsableByEmail", ctx, "stranger@example.com").Return([]models.OrganizationInvitation{}, nil)
+
+		require.ErrorIs(t, f.gate.AllowNewAccount(ctx, "stranger@example.com", true), ErrRegistrationClosed)
+		assert.Equal(t, "not_invited", f.closedReason(t))
+	})
+
+	t.Run("an invited address must be verified", func(t *testing.T) {
+		f := severalOrganizations(t)
+
+		require.ErrorIs(t, f.gate.AllowNewAccount(ctx, "ada@example.com", false), ErrRegistrationClosed)
+		assert.Equal(t, "unverified_email", f.closedReason(t))
+	})
+
+	t.Run("an invited address is admitted", func(t *testing.T) {
+		f := severalOrganizations(t)
+		f.invitations.On("ListUsableByEmail", ctx, "ada@example.com").
+			Return([]models.OrganizationInvitation{{ID: "inv-1"}}, nil)
+
+		require.NoError(t, f.gate.AllowNewAccount(ctx, "ada@example.com", true))
+	})
+
+	t.Run("a verified root admin is admitted", func(t *testing.T) {
+		require.NoError(t, severalOrganizations(t).gate.AllowNewAccount(ctx, gateRootAdmin, true))
+	})
+
+	t.Run("an unreadable count refuses without calling it closed", func(t *testing.T) {
+		f := severalOrganizations(t)
+		f.countErr = errors.New("db down")
+
+		err := f.gate.AllowNewAccount(ctx, "ada@example.com", true)
+
+		require.ErrorIs(t, err, f.countErr)
+		assert.NotErrorIs(t, err, ErrRegistrationClosed)
 	})
 }
 

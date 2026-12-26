@@ -74,8 +74,7 @@ func WithTeamCommentRepository(commentRepo repositories.CommentRepository) TeamS
 }
 
 // organizationForPrivateWorkspace returns the ID of the default organization,
-// which is where every account gets its private workspace. The repository rejects
-// a user who is not a member of it.
+// which a new account joins while the instance has no other.
 func (s *TeamService) organizationForPrivateWorkspace(ctx context.Context) (string, error) {
 	org, err := s.orgRepo.GetDefault(ctx)
 	if err != nil {
@@ -96,8 +95,11 @@ func privateWorkspaceDraft() models.Team {
 	return models.Team{Name: personalTeamName, Slug: models.PersonalTeamSlug, Description: personalTeamDescription}
 }
 
-// CreateDefaultTeam gives the user their private workspace in the default
-// organization, which every new account joins. See EnsurePrivateWorkspace.
+// CreateDefaultTeam gives a new account its private workspace in the default
+// organization. Returns repositories.ErrOrganizationMemberNotFound for one that
+// is not a member of it: with several organizations a new account starts in none,
+// and accepting an invitation creates the workspace (#1782). See
+// EnsurePrivateWorkspace.
 func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error) {
 	organizationID, err := s.organizationForPrivateWorkspace(ctx)
 	if err != nil {
@@ -129,6 +131,9 @@ func (s *TeamService) EnsurePrivateWorkspace(
 	err := s.teamRepo.Create(ctx, team)
 	if errors.Is(err, repositories.ErrPersonalTeamExists) {
 		return s.existingDefaultTeam(ctx, organizationID, userID)
+	}
+	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
+		return nil, err
 	}
 	if err != nil {
 		s.logger.With(

@@ -913,7 +913,8 @@ func (as *AuthService) createDevUser(ctx context.Context, email, name string) (*
 		UpdatedAt:       now,
 	}
 
-	if err := as.userRepo.Create(ctx, newUser); err != nil {
+	// Not a sign-up: it runs on localhost only and skips the registration gate.
+	if err := as.userRepo.CreateInDefaultOrganization(ctx, newUser); err != nil {
 		as.logger.With("error", err).With("email", email).Error("Failed to create dev user")
 		return nil, fmt.Errorf("failed to create user: %w", err)
 	}

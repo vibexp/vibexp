@@ -23,6 +23,7 @@ import (
 	sesslib "github.com/vibexp/vibexp/internal/auth/session"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
+	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/specconformance"
 	"github.com/vibexp/vibexp/internal/testutils/fakeoidc"
@@ -442,10 +443,13 @@ func TestResolverAuth_CallbackRefusesAnUnverifiedRootAdminClaim(t *testing.T) {
 	setup := func(t *testing.T) (*resolverAuthHarness, *fakeoidc.Issuer) {
 		t.Helper()
 		logger := slog.New(slog.DiscardHandler)
+		organizations := repomocks.NewMockOrganizationRepository(t)
+		organizations.EXPECT().Count(mock.Anything).Return(1, nil).Maybe()
 		gate := services.NewRegistrationGate(services.RegistrationGateDeps{
-			Policy:     staticAuthPolicy{policy: models.DefaultInstanceAuthPolicy()}, // open
-			RootAdmins: services.NewInstanceAdminService([]string{"newcomer@example.com"}, nil, nil, logger),
-			Logger:     logger,
+			Policy:        staticAuthPolicy{policy: models.DefaultInstanceAuthPolicy()}, // open
+			Organizations: organizations,
+			RootAdmins:    services.NewInstanceAdminService([]string{"newcomer@example.com"}, nil, nil, logger),
+			Logger:        logger,
 		})
 		h := newResolverAuthHarnessWithGate(t, gate)
 		iss := fakeoidc.New(t, rtClientID, rtClientSecret, rtSubject, "Newcomer@Example.com")

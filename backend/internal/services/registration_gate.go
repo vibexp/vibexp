@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 )
 
 // ErrRegistrationClosed is returned by the provider sign-in entry points when
 // the sign-in would create an account, the instance's registration mode is
-// invite_only, and the person was not invited. Nothing is written. It is also
-// returned in every mode for an unverified claim to a root instance admin's
+// invite_only or the instance has several organizations, and the person was not
+// invited. Nothing is written. It is also returned in every mode for an unverified claim to a root instance admin's
 // address (#1467).
 var ErrRegistrationClosed = errors.New("registration is closed to this sign-in")
 
@@ -44,6 +45,7 @@ func (openRegistrationGate) AllowNewAccount(context.Context, string, bool) error
 // RegistrationGateDeps are the collaborators of the policy-backed gate.
 type RegistrationGateDeps struct {
 	Policy                  AuthPolicyResolver
+	Organizations           repositories.OrganizationRepository
 	OrganizationInvitations repositories.OrganizationInvitationRepository
 	RootAdmins              InstanceAdminResolver
 	Logger                  *slog.Logger
@@ -51,6 +53,7 @@ type RegistrationGateDeps struct {
 
 type registrationGate struct {
 	policy                  AuthPolicyResolver
+	organizations           repositories.OrganizationRepository
 	organizationInvitations repositories.OrganizationInvitationRepository
 	rootAdmins              InstanceAdminResolver
 	logger                  *slog.Logger
@@ -69,11 +72,16 @@ type registrationGate struct {
 //     (auth.instance_admins). The root exemption keeps an instance from locking
 //     out its own operator.
 //
+// With several organizations the rule of invite_only applies in every mode
+// (#1782): a new account belongs to the organization that invited it, and there
+// is none it could join by default.
+//
 // The invitation is not consumed: it admits the account, and the person still
 // accepts or declines it in the app.
 func NewRegistrationGate(deps RegistrationGateDeps) RegistrationGate {
 	return &registrationGate{
 		policy:                  deps.Policy,
+		organizations:           deps.Organizations,
 		organizationInvitations: deps.OrganizationInvitations,
 		rootAdmins:              deps.RootAdmins,
 		logger:                  deps.Logger,
@@ -89,7 +97,11 @@ func (g *registrationGate) AllowNewAccount(ctx context.Context, email string, em
 	if !emailVerified && g.rootAdmins.IsRootAdmin(email) {
 		return g.closed(email, "unverified_root_admin")
 	}
-	if !policy.InviteOnly() {
+	required, err := g.invitationRequired(ctx, policy)
+	if err != nil {
+		return err
+	}
+	if !required {
 		return nil
 	}
 	if !emailVerified {
@@ -106,6 +118,19 @@ func (g *registrationGate) AllowNewAccount(ctx context.Context, email string, em
 		return g.closed(email, "not_invited")
 	}
 	return nil
+}
+
+// invitationRequired reports whether a new account needs an invitation: by the
+// registration mode, or because the instance has several organizations.
+func (g *registrationGate) invitationRequired(ctx context.Context, policy models.InstanceAuthPolicy) (bool, error) {
+	if policy.InviteOnly() {
+		return true, nil
+	}
+	count, err := g.organizations.Count(ctx)
+	if err != nil {
+		return false, fmt.Errorf("count the organizations: %w", err)
+	}
+	return count > 1, nil
 }
 
 // closed logs the refusal, which looks the same to the person signing in

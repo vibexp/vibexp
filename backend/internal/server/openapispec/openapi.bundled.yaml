@@ -43830,7 +43830,9 @@ components:
         Who may get an account on this instance. `open`: anyone the access
         allowlist admits gets an account by signing in through a provider (the
         behaviour before this setting existed). `invite_only`: only people invited
-        to a team or created by an administrator, whatever sign-in method they use.
+        to an organization or created by an administrator, whatever sign-in method
+        they use. On an instance with several organizations a new account always
+        needs an invitation, also with `open`.
       enum:
         - open
         - invite_only

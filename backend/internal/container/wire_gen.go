@@ -117,7 +117,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	instanceAdminResolver := providers.ProvideInstanceAdminResolver(cfg, instanceAdminRepository, instanceProviderAdminRepository, userRepository, recorder, organizationRoleService, logger)
 	accessAllowlistResolver := providers.ProvideAccessAllowlistResolver(instanceAuthAllowlistRepository, instanceAuthSettingsVersionRepository, instanceAdminResolver, logger)
 	organizationInvitationRepository := providers.ProvideOrganizationInvitationRepository(db)
-	registrationGate := providers.ProvideRegistrationGate(authPolicyResolver, organizationInvitationRepository, instanceAdminResolver, logger)
+	registrationGate := providers.ProvideRegistrationGate(authPolicyResolver, organizationRepository, organizationInvitationRepository, instanceAdminResolver, logger)
 	signInMethodRepository := providers.ProvideSignInMethodRepository(db)
 	authServiceDeps := providers.AuthServiceDeps{
 		UserRepo:      userRepository,
