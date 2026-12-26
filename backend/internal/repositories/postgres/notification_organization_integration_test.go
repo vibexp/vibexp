@@ -71,11 +71,9 @@ func TestIntegrationNotificationOrganization(t *testing.T) {
 	require.NoError(t, repo.MarkAllRead(ctx, userID, nil))
 	assert.Empty(t, unread(nil))
 
-	// Removing membership from otherOrg hides its notifications from both
-	// ListForUser and GetByIDsForUser (used by digests).
-	_, err = integrationDB.Exec(
-		`UPDATE organization_members SET removed_at = NOW() WHERE organization_id = $1 AND user_id = $2`,
-		otherOrg, userID)
+	// Suspending otherOrg (non-default; default org cannot be suspended) hides
+	// its notifications from GetByIDsForUser (used by digests) until reactivated.
+	_, err = integrationDB.Exec(`UPDATE organizations SET status = 'suspended' WHERE id = $1`, otherOrg)
 	require.NoError(t, err)
 
 	byIDs, err := repo.GetByIDsForUser(ctx, userID, []string{ids["home"], ids["other"], ids["no team"]})
@@ -86,15 +84,21 @@ func TestIntegrationNotificationOrganization(t *testing.T) {
 	}
 	assert.ElementsMatch(t, []string{"home", "no team"}, gotTitles)
 
-	// Suspending homeOrg hides its notifications from GetByIDsForUser too.
-	_, err = integrationDB.Exec(`UPDATE organizations SET status = 'suspended' WHERE id = $1`, homeOrg)
+	_, err = integrationDB.Exec(`UPDATE organizations SET status = 'active' WHERE id = $1`, otherOrg)
 	require.NoError(t, err)
-	t.Cleanup(func() {
-		_, _ = integrationDB.Exec(`UPDATE organizations SET status = 'active' WHERE id = $1`, homeOrg)
-	})
+
+	// Removing membership from otherOrg hides its notifications from
+	// GetByIDsForUser even while the organization is active.
+	_, err = integrationDB.Exec(
+		`UPDATE organization_members SET removed_at = NOW() WHERE organization_id = $1 AND user_id = $2`,
+		otherOrg, userID)
+	require.NoError(t, err)
 
 	byIDs, err = repo.GetByIDsForUser(ctx, userID, []string{ids["home"], ids["other"], ids["no team"]})
 	require.NoError(t, err)
-	require.Len(t, byIDs, 1)
-	assert.Equal(t, "no team", byIDs[0].Title)
+	gotTitles = gotTitles[:0]
+	for _, n := range byIDs {
+		gotTitles = append(gotTitles, n.Title)
+	}
+	assert.ElementsMatch(t, []string{"home", "no team"}, gotTitles)
 }
