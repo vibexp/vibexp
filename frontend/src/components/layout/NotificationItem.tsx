@@ -13,14 +13,20 @@ import type { Notification } from '@/services/notificationService'
 export function safeHref(url: string | null | undefined): string | null {
   if (!url) return null
 
-  // Allow same-origin relative paths starting with / (reject protocol-relative //).
-  if (url.startsWith('/') && !url.startsWith('//')) return url
+  // Browsers strip tab/newline/CR before parsing URLs (WHATWG URL spec), so
+  // strip them first and reject protocol-relative (//host) and backslash
+  // (/\host) paths before accepting a same-origin relative path.
+  const cleaned = url.replace(/[\t\n\r]/g, '')
+  if (cleaned.startsWith('/')) {
+    if (cleaned.startsWith('//') || cleaned.startsWith('/\\')) return null
+    return cleaned
+  }
 
   // Allow only http: and https: absolute URLs
   try {
-    const parsed = new URL(url)
+    const parsed = new URL(cleaned)
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return url
+      return cleaned
     }
     return null
   } catch {
@@ -64,11 +70,13 @@ function isPlainLeftClick(event: MouseEvent<HTMLAnchorElement>): boolean {
 interface NotificationItemProps {
   notification: Notification
   onRead: (id: string) => void
+  onNavigate?: () => void
 }
 
 export function NotificationItem({
   notification,
   onRead,
+  onNavigate,
 }: Readonly<NotificationItemProps>) {
   const navigate = useNavigate()
   const isUnread = !notification.read_at
@@ -87,6 +95,7 @@ export function NotificationItem({
     handleRead()
     if (internalPath !== null && isPlainLeftClick(event)) {
       event.preventDefault()
+      onNavigate?.()
       void navigate(internalPath)
     }
   }

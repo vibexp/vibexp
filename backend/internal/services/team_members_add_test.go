@@ -50,7 +50,9 @@ func newAddMembersFixture(t *testing.T, role models.TeamMemberRole, personal boo
 		Return(&models.TeamMember{Role: role, OrganizationStatus: models.OrganizationStatusActive}, nil).Maybe()
 	teams := mocks.NewMockTeamRepository(t)
 	teams.EXPECT().GetByID(mock.Anything, testAuthzTeamID).
-		Return(&models.Team{ID: testAuthzTeamID, Name: "Acme", IsPersonal: personal}, nil).Maybe()
+		Return(&models.Team{
+			ID: testAuthzTeamID, OrganizationID: "org-acme", Name: "Acme", IsPersonal: personal,
+		}, nil).Maybe()
 	logger, _ := logtest.New()
 	f.service = NewTeamService(nil, teams, f.members, f.users,
 		NewAuthorizationService(NewTeamAccessResolver(f.members), logger), logger,
@@ -105,7 +107,9 @@ func TestAddTeamMembers_AddsRecordsAndNotifies(t *testing.T) {
 				sent := f.sent.requests[i]
 				assert.Equal(t, id, sent.RecipientUserID)
 				assert.Equal(t, "You were added to the team Acme", sent.Title)
-				assert.Equal(t, "https://vibexp.example.com/teams/"+testAuthzTeamID, sent.ActionURL)
+				assert.Equal(t,
+					"https://vibexp.example.com/teams/"+testAuthzTeamID+"?organization=org-acme",
+					sent.ActionURL)
 				assert.Equal(t, "team.membership.created:membership-"+id, sent.DedupeKey)
 			}
 			assert.Len(t, f.sent.requests, 2)

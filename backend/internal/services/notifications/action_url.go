@@ -10,9 +10,10 @@ import (
 // if the user is currently viewing another one.
 const OrganizationQueryParam = "organization"
 
-// AppendOrganizationParam attaches ?organization=<organizationID> to rawURL
-// when both are non-empty and the URL does not already specify an organization.
-// Unparseable URLs are returned unchanged.
+// AppendOrganizationParam sets ?organization=<organizationID> on rawURL when
+// both are non-empty, replacing any existing organization parameter so links
+// always point to the current owning organization. Unparseable URLs are
+// returned unchanged.
 func AppendOrganizationParam(rawURL, organizationID string) string {
 	rawURL = strings.TrimSpace(rawURL)
 	organizationID = strings.TrimSpace(organizationID)
@@ -26,9 +27,6 @@ func AppendOrganizationParam(rawURL, organizationID string) string {
 	}
 
 	q := parsed.Query()
-	if q.Get(OrganizationQueryParam) != "" {
-		return rawURL
-	}
 	q.Set(OrganizationQueryParam, organizationID)
 	parsed.RawQuery = q.Encode()
 	return parsed.String()

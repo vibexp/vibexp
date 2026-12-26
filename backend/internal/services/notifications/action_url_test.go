@@ -28,10 +28,10 @@ func TestAppendOrganizationParam(t *testing.T) {
 			want:           "https://app.example.com/teams/t-1?organization=org-123&tab=members#top",
 		},
 		{
-			name:           "does not overwrite existing organization param",
-			rawURL:         "https://app.example.com/feed-items/item-1?organization=org-existing",
-			organizationID: "org-new",
-			want:           "https://app.example.com/feed-items/item-1?organization=org-existing",
+			name:           "replaces stale organization param with authoritative organization",
+			rawURL:         "https://app.example.com/feed-items/item-1?organization=org-stale",
+			organizationID: "org-current",
+			want:           "https://app.example.com/feed-items/item-1?organization=org-current",
 		},
 		{
 			name:           "empty organizationID leaves URL unchanged",

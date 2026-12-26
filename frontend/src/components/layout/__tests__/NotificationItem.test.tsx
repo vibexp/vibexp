@@ -47,6 +47,12 @@ describe('safeHref', () => {
   it('returns null for undefined', () => {
     expect(safeHref(undefined)).toBeNull()
   })
+
+  it('rejects protocol-relative and backslash bypass paths', () => {
+    expect(safeHref('//evil.example.com')).toBeNull()
+    expect(safeHref('/\\evil.example.com')).toBeNull()
+    expect(safeHref('/\t/\tevil.example.com')).toBeNull()
+  })
 })
 
 // ---------------------------------------------------------------------------
