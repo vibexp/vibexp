@@ -6,7 +6,7 @@ AdminOrganization:
   type: object
   additionalProperties: false
   description: An organization of the instance, its owners and what it holds.
-  required: [id, name, slug, status, is_default, owners, usage, created_at, updated_at]
+  required: [id, name, slug, status, is_default, owners, pending_owner_invitations, usage, created_at, updated_at]
   properties:
     id:
       type: string
@@ -33,6 +33,13 @@ AdminOrganization:
         the invitation.
       items:
         $ref: '#/AdminOrganizationOwner'
+    pending_owner_invitations:
+      type: array
+      description: |
+        The owner invitations nobody has answered yet, oldest first. An expired
+        one stays in the list; compare `expires_at` with the current time.
+      items:
+        $ref: '#/AdminOrganizationPendingOwnerInvitation'
     usage:
       $ref: '#/AdminOrganizationUsage'
     created_at:
@@ -58,6 +65,20 @@ AdminOrganizationOwner:
     name:
       type: string
       example: "Jane Doe"
+
+AdminOrganizationPendingOwnerInvitation:
+  type: object
+  additionalProperties: false
+  description: An unanswered owner invitation, without its token.
+  required: [email, expires_at]
+  properties:
+    email:
+      type: string
+      format: email
+      example: "owner@example.com"
+    expires_at:
+      type: string
+      format: date-time
 
 AdminOrganizationUsage:
   type: object

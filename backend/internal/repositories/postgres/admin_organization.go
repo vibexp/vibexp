@@ -52,6 +52,11 @@ const (
 		JOIN users u ON u.id = om.user_id
 		WHERE om.organization_id = ANY($1) AND om.removed_at IS NULL
 		ORDER BY om.created_at, om.user_id`
+	adminOrganizationInvitationsQuery = `
+		SELECT organization_id, role, invitee_email, expires_at
+		FROM organization_invitations
+		WHERE organization_id = ANY($1) AND status = $2
+		ORDER BY created_at, id`
 )
 
 // AdminOrganizationRepository implements repositories.AdminOrganizationRepository
@@ -123,7 +128,7 @@ func (r *AdminOrganizationRepository) List(
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := r.addMembers(ctx, organizations); err != nil {
+	if err := r.addPeople(ctx, organizations); err != nil {
 		return nil, 0, err
 	}
 	return organizations, total, nil
@@ -139,14 +144,14 @@ func (r *AdminOrganizationRepository) Get(
 	if err != nil {
 		return nil, mapNoRows(fmt.Errorf("failed to get organization: %w", err), repositories.ErrOrganizationNotFound)
 	}
-	if err := r.addMembers(ctx, found); err != nil {
+	if err := r.addPeople(ctx, found); err != nil {
 		return nil, err
 	}
 	return &found[0], nil
 }
 
-// addMembers fills in the member counts and the owners.
-func (r *AdminOrganizationRepository) addMembers(
+// addPeople fills in the member counts, the owners and the invited owners.
+func (r *AdminOrganizationRepository) addPeople(
 	ctx context.Context, organizations []models.AdminOrganization,
 ) error {
 	ids := make([]string, 0, len(organizations))
@@ -155,6 +160,43 @@ func (r *AdminOrganizationRepository) addMembers(
 		ids = append(ids, organizations[i].ID)
 		byID[organizations[i].ID] = &organizations[i]
 	}
+	if err := r.addMembers(ctx, ids, byID); err != nil {
+		return err
+	}
+	return r.addPendingOwners(ctx, ids, byID)
+}
+
+func (r *AdminOrganizationRepository) addPendingOwners(
+	ctx context.Context, ids []string, byID map[string]*models.AdminOrganization,
+) error {
+	rows, err := r.db.QueryContext(ctx, adminOrganizationInvitationsQuery,
+		pq.Array(ids), models.InvitationStatusPending)
+	if err != nil {
+		return fmt.Errorf("failed to query organization invitations: %w", err)
+	}
+	defer closeAdminRows(rows, "organization invitations")
+
+	for rows.Next() {
+		var organizationID string
+		var role models.OrganizationRole
+		var pending models.AdminOrganizationPendingOwner
+		if err := rows.Scan(&organizationID, &role, &pending.Email, &pending.ExpiresAt); err != nil {
+			return fmt.Errorf("failed to scan organization invitation: %w", err)
+		}
+		if role == models.OrganizationRoleOwner {
+			org := byID[organizationID]
+			org.PendingOwnerInvitations = append(org.PendingOwnerInvitations, pending)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("error iterating organization invitations: %w", err)
+	}
+	return nil
+}
+
+func (r *AdminOrganizationRepository) addMembers(
+	ctx context.Context, ids []string, byID map[string]*models.AdminOrganization,
+) error {
 	rows, err := r.db.QueryContext(ctx, adminOrganizationMembersQuery, pq.Array(ids))
 	if err != nil {
 		return fmt.Errorf("failed to query organization members: %w", err)

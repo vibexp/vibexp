@@ -54930,6 +54930,7 @@
           "status",
           "is_default",
           "owners",
+          "pending_owner_invitations",
           "usage",
           "created_at",
           "updated_at"
@@ -54966,6 +54967,13 @@
             "description": "The members with the owner role. Empty until the first owner accepts\nthe invitation.\n",
             "items": {
               "$ref": "#/components/schemas/AdminOrganizationOwner"
+            }
+          },
+          "pending_owner_invitations": {
+            "type": "array",
+            "description": "The owner invitations nobody has answered yet, oldest first. An expired\none stays in the list; compare `expires_at` with the current time.\n",
+            "items": {
+              "$ref": "#/components/schemas/AdminOrganizationPendingOwnerInvitation"
             }
           },
           "usage": {
@@ -61380,6 +61388,26 @@
             "items": {
               "$ref": "#/components/schemas/TopAccessedResourceItem"
             }
+          }
+        }
+      },
+      "AdminOrganizationPendingOwnerInvitation": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "An unanswered owner invitation, without its token.",
+        "required": [
+          "email",
+          "expires_at"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "example": "owner@example.com"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

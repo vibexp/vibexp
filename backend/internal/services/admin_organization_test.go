@@ -65,6 +65,9 @@ func TestAdminOrganization_Create(t *testing.T) {
 			assert.Equal(t, "root", *got.Organization.CreatedBy)
 			assert.Equal(t, "owner@example.com", got.Invitation.InviteeEmail)
 			assert.Equal(t, roleOwner, got.Invitation.Role)
+			assert.Equal(t, []models.AdminOrganizationPendingOwner{
+				{Email: "owner@example.com", ExpiresAt: got.Invitation.ExpiresAt},
+			}, got.Organization.PendingOwnerInvitations)
 			assert.NotEmpty(t, got.Invitation.Token, "the link can be passed on, also when the email failed")
 			assert.WithinDuration(t, time.Now().Add(7*24*time.Hour), got.Invitation.ExpiresAt, time.Minute)
 			failures := slices.DeleteFunc(f.logs.AllEntries(), func(e *logtest.Entry) bool { return e.Level != slog.LevelError })

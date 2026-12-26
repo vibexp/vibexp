@@ -56,6 +56,9 @@ func TestIntegrationAdminOrganization_Create(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got.Owners)
 	assert.Zero(t, got.Usage, "whoever creates it is not a member")
+	require.Len(t, got.PendingOwnerInvitations, 1)
+	assert.Equal(t, "owner@example.com", got.PendingOwnerInvitations[0].Email)
+	assert.WithinDuration(t, invitation.ExpiresAt, got.PendingOwnerInvitations[0].ExpiresAt, time.Second)
 
 	// The owner's account is an ordinary member of the default organization.
 	owner := createOrgTestUser(t, "owner")
@@ -68,6 +71,7 @@ func TestIntegrationAdminOrganization_Create(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []models.AdminOrganizationOwner{{UserID: owner.ID, Email: owner.Email, Name: owner.Name}}, got.Owners)
 	assert.EqualValues(t, 1, got.Usage.Members)
+	assert.Empty(t, got.PendingOwnerInvitations, "answered")
 
 	again, second := newOrganizationDraft("Other", "acme", admin)
 	require.ErrorIs(t, repo.Create(ctx, again, second), repositories.ErrOrganizationSlugTaken)
@@ -89,6 +93,13 @@ func TestIntegrationAdminOrganization_ListCountsEachOrganizationAlone(t *testing
 	require.NoError(t, repo.Create(ctx, acme, invitation))
 	mustExec(t, `INSERT INTO organization_members (organization_id, user_id, role, removed_at) VALUES
 		($1, $2, 'owner', NULL), ($1, $3, 'member', NULL), ($1, $4, 'owner', now())`, acme.ID, owner, member, removed)
+	// Next to the pending owner invitation of its creation: one that expired,
+	// and two that do not belong in the list.
+	mustExec(t, `INSERT INTO organization_invitations
+		(organization_id, inviter_id, invitee_email, role, token, status, expires_at, created_at) VALUES
+		($1, $2, 'late@example.com', 'owner', 'a', 'pending', now() - interval '1 day', now() - interval '8 days'),
+		($1, $2, 'gone@example.com', 'owner', 'b', 'revoked', now() + interval '1 day', now()),
+		($1, $2, 'admin@example.com', 'admin', 'c', 'pending', now() + interval '1 day', now())`, acme.ID, owner)
 	newTeam := func(slug string, personal bool) string {
 		team := &models.Team{
 			OrganizationID: acme.ID, OwnerID: owner, Name: slug, Slug: slug, IsPersonal: personal,
@@ -119,6 +130,12 @@ func TestIntegrationAdminOrganization_ListCountsEachOrganizationAlone(t *testing
 		// 12 in the shared team, a prompt and an attachment in the private one.
 		Members: 2, Teams: 1, Projects: 3, Resources: 14, AttachmentBytes: 755,
 	}, list[1].Usage)
+	assert.Empty(t, list[0].PendingOwnerInvitations)
+	require.Len(t, list[1].PendingOwnerInvitations, 2)
+	assert.Equal(t, "late@example.com", list[1].PendingOwnerInvitations[0].Email)
+	assert.True(t, list[1].PendingOwnerInvitations[0].ExpiresAt.Before(time.Now()))
+	assert.Equal(t, "owner@example.com", list[1].PendingOwnerInvitations[1].Email)
+	assert.Len(t, list[2].PendingOwnerInvitations, 1)
 	assert.Equal(t, "Zeta", list[2].Name)
 	assert.Zero(t, list[2].Usage)
 

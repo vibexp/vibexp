@@ -3135,10 +3135,14 @@ type AdminOrganization struct {
 
 	// Owners The members with the owner role. Empty until the first owner accepts
 	// the invitation.
-	Owners    []AdminOrganizationOwner `json:"owners"`
-	Slug      string                   `json:"slug"`
-	Status    AdminOrganizationStatus  `json:"status"`
-	UpdatedAt time.Time                `json:"updated_at"`
+	Owners []AdminOrganizationOwner `json:"owners"`
+
+	// PendingOwnerInvitations The owner invitations nobody has answered yet, oldest first. An expired
+	// one stays in the list; compare `expires_at` with the current time.
+	PendingOwnerInvitations []AdminOrganizationPendingOwnerInvitation `json:"pending_owner_invitations"`
+	Slug                    string                                    `json:"slug"`
+	Status                  AdminOrganizationStatus                   `json:"status"`
+	UpdatedAt               time.Time                                 `json:"updated_at"`
 
 	// Usage What an organization holds, as counts only.
 	Usage AdminOrganizationUsage `json:"usage"`
@@ -3195,6 +3199,12 @@ type AdminOrganizationOwnerInvitation struct {
 	// link can be passed on when the email does not arrive or the instance
 	// sends none. Only an account with the invited address can accept it.
 	Token string `json:"token"`
+}
+
+// AdminOrganizationPendingOwnerInvitation An unanswered owner invitation, without its token.
+type AdminOrganizationPendingOwnerInvitation struct {
+	Email     openapi_types.Email `json:"email"`
+	ExpiresAt time.Time           `json:"expires_at"`
 }
 
 // AdminOrganizationUpdateRequest defines model for AdminOrganizationUpdateRequest.

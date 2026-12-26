@@ -51,7 +51,7 @@ func adminOrg(owners ...models.AdminOrganizationOwner) models.AdminOrganization 
 func adminOrgKeyPaths(prefix string) []string {
 	var paths []string
 	for _, key := range []string{
-		"id", "name", "slug", "status", "is_default", "owners", "usage", "created_at", "updated_at",
+		"id", "name", "slug", "status", "is_default", "owners", "pending_owner_invitations", "usage", "created_at", "updated_at",
 		"usage.members", "usage.teams", "usage.projects", "usage.resources", "usage.attachment_bytes",
 	} {
 		paths = append(paths, prefix+key)
@@ -60,24 +60,30 @@ func adminOrgKeyPaths(prefix string) []string {
 }
 
 func TestListAdminOrganizations(t *testing.T) {
+	withOwner := adminOrg(models.AdminOrganizationOwner{UserID: adminOrgOwner, Email: "o@example.com", Name: "O"})
+	withOwner.PendingOwnerInvitations = []models.AdminOrganizationPendingOwner{
+		{Email: "p@example.com", ExpiresAt: time.Now()},
+	}
 	svc := servicesmocks.NewMockAdminOrganizationServiceInterface(t)
 	svc.EXPECT().List(mock.Anything, 2, 1).Return(models.AdminOrganizationList{
 		Organizations: []models.AdminOrganization{
-			adminOrg(models.AdminOrganizationOwner{UserID: adminOrgOwner, Email: "o@example.com", Name: "O"}), adminOrg(),
+			withOwner, adminOrg(),
 		}, TotalCount: 3, Page: 2, PerPage: 2,
 	}, nil).Once()
 
 	rr := serveAdminOrgs(t, svc, http.MethodGet, adminOrgsPath+"?page=2&limit=1", nil)
 
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-	// The complete key set: no member list and no team names.
+	// The complete key set: no member list, no team names and no invitation token.
 	assertJSONKeyPaths(t, rr.Body.Bytes(), append(adminOrgKeyPaths("organizations[]."),
 		"organizations", "total_count", "page", "per_page", "total_pages",
-		"organizations[].owners[].user_id", "organizations[].owners[].email", "organizations[].owners[].name")...)
+		"organizations[].owners[].user_id", "organizations[].owners[].email", "organizations[].owners[].name",
+		"organizations[].pending_owner_invitations[].email", "organizations[].pending_owner_invitations[].expires_at")...)
 	got := decodeJSONMap(t, rr)
 	assert.EqualValues(t, 2, got["total_pages"])
 	second := got["organizations"].([]any)[1].(map[string]any)
 	assert.Equal(t, []any{}, second["owners"], "never null")
+	assert.Equal(t, []any{}, second["pending_owner_invitations"], "never null")
 	assert.Equal(t, map[string]any{
 		"members": 2.0, "teams": 3.0, "projects": 4.0, "resources": 5.0, "attachment_bytes": 6.0,
 	}, second["usage"])

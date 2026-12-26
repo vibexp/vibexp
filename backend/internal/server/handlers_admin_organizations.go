@@ -162,7 +162,7 @@ func toGenAdminOrganization(o *models.AdminOrganization) (admingen.AdminOrganiza
 	if err != nil {
 		return admingen.AdminOrganization{}, err
 	}
-	// Required array: never null.
+	// Required arrays: never null.
 	owners := make([]admingen.AdminOrganizationOwner, 0, len(o.Owners))
 	for _, owner := range o.Owners {
 		userID, err := uuid.Parse(owner.UserID)
@@ -173,9 +173,15 @@ func toGenAdminOrganization(o *models.AdminOrganization) (admingen.AdminOrganiza
 			UserId: userID, Email: openapi_types.Email(owner.Email), Name: owner.Name,
 		})
 	}
+	pending := make([]admingen.AdminOrganizationPendingOwnerInvitation, 0, len(o.PendingOwnerInvitations))
+	for _, invitation := range o.PendingOwnerInvitations {
+		pending = append(pending, admingen.AdminOrganizationPendingOwnerInvitation{
+			Email: openapi_types.Email(invitation.Email), ExpiresAt: invitation.ExpiresAt,
+		})
+	}
 	return admingen.AdminOrganization{
 		Id: id, Name: o.Name, Slug: o.Slug, Status: admingen.AdminOrganizationStatus(o.Status),
-		IsDefault: o.IsDefault, Owners: owners,
+		IsDefault: o.IsDefault, Owners: owners, PendingOwnerInvitations: pending,
 		Usage: admingen.AdminOrganizationUsage{
 			Members: o.Usage.Members, Teams: o.Usage.Teams, Projects: o.Usage.Projects,
 			Resources: o.Usage.Resources, AttachmentBytes: o.Usage.AttachmentBytes,

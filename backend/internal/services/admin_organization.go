@@ -93,6 +93,9 @@ func (s *AdminOrganizationService) Create(
 	if err = s.deps.Organizations.Create(ctx, organization, invitation); err != nil {
 		return nil, err
 	}
+	created.Organization.PendingOwnerInvitations = []models.AdminOrganizationPendingOwner{
+		{Email: invitation.InviteeEmail, ExpiresAt: invitation.ExpiresAt},
+	}
 
 	s.record(ctx, adminID, models.AuditOpAdminOrganizationCreated, organization.ID, organization.Name,
 		map[string]any{"slug": organization.Slug, auditMetaOwnerEmail: email})

@@ -1,11 +1,21 @@
 package models
 
+import "time"
+
 // AdminOrganization is an organization as instance admins see it (#1779): who
 // owns it and how much it holds, but no member list and no team names.
 type AdminOrganization struct {
 	Organization
 	Owners []AdminOrganizationOwner
-	Usage  AdminOrganizationUsage
+	// PendingOwnerInvitations are the unanswered ones, expired ones included.
+	PendingOwnerInvitations []AdminOrganizationPendingOwner
+	Usage                   AdminOrganizationUsage
+}
+
+// AdminOrganizationPendingOwner is an address invited as an owner.
+type AdminOrganizationPendingOwner struct {
+	Email     string
+	ExpiresAt time.Time
 }
 
 // AdminOrganizationOwner is an active member with the owner role.
