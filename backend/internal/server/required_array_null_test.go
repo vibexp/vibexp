@@ -218,6 +218,7 @@ var adHocRequiredArrayAllowlist = map[string]string{
 	"AdminUserListItem":                     "generated strict-server type (internal/server/gen/admin); handler sets sign_in_methods via nonNilStrings — handlers_admin.go toGenAdminUserListItem",
 	"AdminOrganizationListResponse":         "generated strict-server type (internal/server/gen/admin); organizations built via make(...,0) — handlers_admin_organizations.go ListAdminOrganizations",
 	"AdminOrganization":                     "generated strict-server type (internal/server/gen/admin); owners and pending_owner_invitations built via make(...,0) — handlers_admin_organizations.go toGenAdminOrganization",
+	"AdminTeamMoveReport":                   "generated strict-server type (internal/server/gen/admin); every array built via make(...,0) or a literal — handlers_admin_team_move.go toGenTeamMoveReport",
 	"AdminTeamListResponse":                 "generated strict-server type (internal/server/gen/admin); handler builds teams via make(...,0) — handlers_admin.go toGenAdminTeamList",
 	"AdminTeamDetail":                       "generated strict-server type (internal/server/gen/admin); handler builds members via make(...,0) — handlers_admin.go toGenAdminTeamDetail",
 	"AdminDashboardOverview":                "generated strict-server type (internal/server/gen/admin); handler builds breakdowns via make(...,0) — handlers_admin_dashboard.go toGenAdminOverview",

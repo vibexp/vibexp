@@ -264,6 +264,66 @@ func (_c *MockAdminOrganizationServiceInterface_List_Call) RunAndReturn(run func
 	return _c
 }
 
+// MoveTeam provides a mock function with given fields: ctx, adminID, move
+func (_m *MockAdminOrganizationServiceInterface) MoveTeam(ctx context.Context, adminID string, move services.AdminTeamMove) (*models.TeamMove, error) {
+	ret := _m.Called(ctx, adminID, move)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MoveTeam")
+	}
+
+	var r0 *models.TeamMove
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, services.AdminTeamMove) (*models.TeamMove, error)); ok {
+		return rf(ctx, adminID, move)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, services.AdminTeamMove) *models.TeamMove); ok {
+		r0 = rf(ctx, adminID, move)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.TeamMove)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, services.AdminTeamMove) error); ok {
+		r1 = rf(ctx, adminID, move)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminOrganizationServiceInterface_MoveTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MoveTeam'
+type MockAdminOrganizationServiceInterface_MoveTeam_Call struct {
+	*mock.Call
+}
+
+// MoveTeam is a helper method to define mock.On call
+//   - ctx context.Context
+//   - adminID string
+//   - move services.AdminTeamMove
+func (_e *MockAdminOrganizationServiceInterface_Expecter) MoveTeam(ctx interface{}, adminID interface{}, move interface{}) *MockAdminOrganizationServiceInterface_MoveTeam_Call {
+	return &MockAdminOrganizationServiceInterface_MoveTeam_Call{Call: _e.mock.On("MoveTeam", ctx, adminID, move)}
+}
+
+func (_c *MockAdminOrganizationServiceInterface_MoveTeam_Call) Run(run func(ctx context.Context, adminID string, move services.AdminTeamMove)) *MockAdminOrganizationServiceInterface_MoveTeam_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(services.AdminTeamMove))
+	})
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_MoveTeam_Call) Return(_a0 *models.TeamMove, _a1 error) *MockAdminOrganizationServiceInterface_MoveTeam_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_MoveTeam_Call) RunAndReturn(run func(context.Context, string, services.AdminTeamMove) (*models.TeamMove, error)) *MockAdminOrganizationServiceInterface_MoveTeam_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Reactivate provides a mock function with given fields: ctx, adminID, organizationID
 func (_m *MockAdminOrganizationServiceInterface) Reactivate(ctx context.Context, adminID string, organizationID string) (*models.AdminOrganization, error) {
 	ret := _m.Called(ctx, adminID, organizationID)

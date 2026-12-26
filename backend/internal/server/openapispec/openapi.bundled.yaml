@@ -17727,6 +17727,85 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/admin/organizations/{organization_id}/teams/{team_id}/move:
+    post:
+      summary: Move a team to another organization
+      description: |
+        Moves a team with everything in it. The members who are active members of the
+        destination stay with their role; the others lose access. An owner who loses
+        access is replaced by `owner_user_id` or, without one, by the admin of the
+        team who joined first.
+
+        Statuses and types of the old organization that the team uses are copied to
+        the team when the destination lacks them. Past activities and audit events
+        stay with the old organization.
+
+        With `dry_run` nothing is changed and the response reports what a move at
+        this moment would do.
+
+        Returns 409 for a private workspace, for the organization the team is in
+        already, when either organization is suspended, when the slug is taken in the
+        destination, when no member of the team is in the destination, and when an
+        owner has to be named or the named one is not a member who stays.
+        Instance-admin only; everyone else receives 404.
+      operationId: moveAdminOrganizationTeam
+      tags:
+        - Admin
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Id of the organization the team is in (UUID)
+          schema:
+            type: string
+            format: uuid
+        - name: team_id
+          in: path
+          required: true
+          description: Team id (UUID)
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminTeamMoveRequest'
+      responses:
+        '200':
+          description: What the move did or would do
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminTeamMoveReport'
+        '400':
+          description: Bad request, a malformed id or slug, or an unknown field
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found, unknown team or organization, or the caller is not an instance admin
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict, the team cannot be moved
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/admin/teams:
     get:
       summary: List instance teams
@@ -39477,6 +39556,175 @@ components:
           description: |
             Present when the address was invited, absent when it belongs to a member,
             who is an owner now.
+    AdminTeamMoveRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - destination_organization_id
+      properties:
+        destination_organization_id:
+          type: string
+          format: uuid
+        dry_run:
+          type: boolean
+          default: false
+          description: Reports what the move would do and changes nothing.
+        owner_user_id:
+          type: string
+          format: uuid
+          description: |
+            The new owner, for a team whose owner is not in the destination. Has to be
+            a member of the team who stays.
+        slug:
+          type: string
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          maxLength: 50
+          description: Replaces the slug of the team, for one that is taken in the destination.
+          example: platform-2
+    AdminTeamMovePerson:
+      type: object
+      additionalProperties: false
+      required:
+        - user_id
+        - email
+        - name
+        - role
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          example: member@example.com
+        name:
+          type: string
+          example: Ada Lovelace
+        role:
+          type: string
+          enum:
+            - owner
+            - admin
+            - member
+          x-enum-varnames:
+            - AdminTeamMovePersonRoleOwner
+            - AdminTeamMovePersonRoleAdmin
+            - AdminTeamMovePersonRoleMember
+          description: The role in the team after the move, or the one that was lost.
+    AdminTeamMoveDefinition:
+      type: object
+      additionalProperties: false
+      required:
+        - resource_type
+        - slug
+        - name
+      properties:
+        resource_type:
+          type: string
+          example: artifact
+        slug:
+          type: string
+          example: in-review
+        name:
+          type: string
+          example: In review
+    AdminTeamMoveReport:
+      type: object
+      additionalProperties: false
+      description: What a move did or, for a dry run, would do.
+      required:
+        - dry_run
+        - team_id
+        - team_name
+        - team_slug
+        - organization_id
+        - owner_user_id
+        - owner_changed
+        - members
+        - members_losing_access
+        - copied_statuses
+        - copied_types
+        - inactive_settings
+        - ai_summary_provider_cleared
+        - invitations_changed
+        - members_needing_new_credentials
+        - search
+      properties:
+        dry_run:
+          type: boolean
+        team_id:
+          type: string
+          format: uuid
+        team_name:
+          type: string
+          example: Platform
+        team_slug:
+          type: string
+          example: platform
+        organization_id:
+          type: string
+          format: uuid
+          description: The destination.
+        owner_user_id:
+          type: string
+          format: uuid
+        owner_changed:
+          type: boolean
+        members:
+          type: array
+          description: Everyone who stays in the team.
+          items:
+            $ref: '#/components/schemas/AdminTeamMovePerson'
+        members_losing_access:
+          type: array
+          description: |
+            The members who are not in the destination. Their comments and what they
+            wrote stay in the team.
+          items:
+            $ref: '#/components/schemas/AdminTeamMovePerson'
+        copied_statuses:
+          type: array
+          description: Custom statuses of the old organization that the team uses and the destination lacks.
+          items:
+            $ref: '#/components/schemas/AdminTeamMoveDefinition'
+        copied_types:
+          type: array
+          description: Custom types of the old organization that the team uses and the destination lacks.
+          items:
+            $ref: '#/components/schemas/AdminTeamMoveDefinition'
+        inactive_settings:
+          type: array
+          description: |
+            Setting groups in which the team's own settings applied and the destination
+            does not let teams override its settings. They are kept.
+          items:
+            type: string
+            example: search
+        ai_summary_provider_cleared:
+          type: boolean
+          description: The team's AI summaries used a model provider of the old organization and need another one.
+        invitations_changed:
+          type: integer
+          description: Pending invitations to the old organization that no longer add anybody to the team.
+        members_needing_new_credentials:
+          type: integer
+          description: |
+            How many members who stay hold an API key or an MCP connection of the old
+            organization. Those do not reach the team any more.
+        search:
+          type: string
+          enum:
+            - unchanged
+            - re_embedding
+            - keyword_only
+          x-enum-varnames:
+            - AdminTeamMoveReportSearchUnchanged
+            - AdminTeamMoveReportSearchReEmbedding
+            - AdminTeamMoveReportSearchKeywordOnly
+          description: |
+            `re_embedding`: the destination uses another embedding model, search finds
+            keywords only until the team is embedded again. `keyword_only`: the
+            destination has no embedding provider.
     AdminTeamListItem:
       type: object
       description: One team in the instance-wide admin team listing.
@@ -41731,6 +41979,8 @@ components:
         - team.member.role_changed
         - team.member.removed
         - team.ownership.transferred
+        - team.moved_out
+        - team.moved_in
         - team.settings.updated
         - organization.member.role_changed
         - organization.member.removed
@@ -41759,6 +42009,7 @@ components:
         - admin.organization.deletion_scheduled
         - admin.organization.deletion_cancelled
         - admin.organization.owner_appointed
+        - admin.team.moved
         - instance.organization.purged
         - organization.suspended
         - organization.reactivated
@@ -41834,6 +42085,8 @@ components:
         - AdminAuditOperationTeamMemberRoleChanged
         - AdminAuditOperationTeamMemberRemoved
         - AdminAuditOperationTeamOwnershipTransferred
+        - AdminAuditOperationTeamMovedOut
+        - AdminAuditOperationTeamMovedIn
         - AdminAuditOperationTeamSettingsUpdated
         - AdminAuditOperationOrganizationMemberRoleChanged
         - AdminAuditOperationOrganizationMemberRemoved
@@ -41862,6 +42115,7 @@ components:
         - AdminAuditOperationAdminOrganizationDeletionScheduled
         - AdminAuditOperationAdminOrganizationDeletionCancelled
         - AdminAuditOperationAdminOrganizationOwnerAppointed
+        - AdminAuditOperationAdminTeamMoved
         - AdminAuditOperationInstanceOrganizationPurged
         - AdminAuditOperationOrganizationSuspended
         - AdminAuditOperationOrganizationReactivated

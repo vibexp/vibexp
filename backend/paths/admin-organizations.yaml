@@ -462,3 +462,83 @@ api-v1-admin-organizations-organization_id-owners:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+
+api-v1-admin-organizations-organization_id-teams-team_id-move:
+  post:
+    summary: Move a team to another organization
+    description: |
+      Moves a team with everything in it. The members who are active members of the
+      destination stay with their role; the others lose access. An owner who loses
+      access is replaced by `owner_user_id` or, without one, by the admin of the
+      team who joined first.
+
+      Statuses and types of the old organization that the team uses are copied to
+      the team when the destination lacks them. Past activities and audit events
+      stay with the old organization.
+
+      With `dry_run` nothing is changed and the response reports what a move at
+      this moment would do.
+
+      Returns 409 for a private workspace, for the organization the team is in
+      already, when either organization is suspended, when the slug is taken in the
+      destination, when no member of the team is in the destination, and when an
+      owner has to be named or the named one is not a member who stays.
+      Instance-admin only; everyone else receives 404.
+    operationId: moveAdminOrganizationTeam
+    tags:
+      - Admin
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Id of the organization the team is in (UUID)
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: path
+        required: true
+        description: Team id (UUID)
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/AdminTeamMoveRequest'
+    responses:
+      '200':
+        description: What the move did or would do
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminTeamMoveReport'
+      '400':
+        description: Bad request, a malformed id or slug, or an unknown field
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Not found, unknown team or organization, or the caller is not an instance admin
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Conflict, the team cannot be moved
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'

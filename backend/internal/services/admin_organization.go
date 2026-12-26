@@ -27,6 +27,7 @@ type AdminOrganizationServiceInterface interface {
 	// Rename changes the name. Returns repositories.ErrOrganizationNotFound.
 	Rename(ctx context.Context, adminID, organizationID, name string) (*models.AdminOrganization, error)
 	AdminOrganizationLifecycle
+	AdminTeamMover
 }
 
 // AdminOrganizationCreateRequest describes a new organization. The caller has

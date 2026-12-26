@@ -74,6 +74,7 @@ const (
 	AdminAuditOperationAdminOrganizationReactivated         AdminAuditOperation = "admin.organization.reactivated"
 	AdminAuditOperationAdminOrganizationSuspended           AdminAuditOperation = "admin.organization.suspended"
 	AdminAuditOperationAdminOrganizationUpdated             AdminAuditOperation = "admin.organization.updated"
+	AdminAuditOperationAdminTeamMoved                       AdminAuditOperation = "admin.team.moved"
 	AdminAuditOperationAdminUserCreated                     AdminAuditOperation = "admin.user.created"
 	AdminAuditOperationAdminUserDeleted                     AdminAuditOperation = "admin.user.deleted"
 	AdminAuditOperationAdminUserSuspended                   AdminAuditOperation = "admin.user.suspended"
@@ -166,6 +167,8 @@ const (
 	AdminAuditOperationTeamMemberAdded                      AdminAuditOperation = "team.member.added"
 	AdminAuditOperationTeamMemberRemoved                    AdminAuditOperation = "team.member.removed"
 	AdminAuditOperationTeamMemberRoleChanged                AdminAuditOperation = "team.member.role_changed"
+	AdminAuditOperationTeamMovedIn                          AdminAuditOperation = "team.moved_in"
+	AdminAuditOperationTeamMovedOut                         AdminAuditOperation = "team.moved_out"
 	AdminAuditOperationTeamOwnershipTransferred             AdminAuditOperation = "team.ownership.transferred"
 	AdminAuditOperationTeamSettingsUpdated                  AdminAuditOperation = "team.settings.updated"
 	AdminAuditOperationTeamUpdated                          AdminAuditOperation = "team.updated"
@@ -187,6 +190,8 @@ func (e AdminAuditOperation) Valid() bool {
 	case AdminAuditOperationAdminOrganizationSuspended:
 		return true
 	case AdminAuditOperationAdminOrganizationUpdated:
+		return true
+	case AdminAuditOperationAdminTeamMoved:
 		return true
 	case AdminAuditOperationAdminUserCreated:
 		return true
@@ -371,6 +376,10 @@ func (e AdminAuditOperation) Valid() bool {
 	case AdminAuditOperationTeamMemberRemoved:
 		return true
 	case AdminAuditOperationTeamMemberRoleChanged:
+		return true
+	case AdminAuditOperationTeamMovedIn:
+		return true
+	case AdminAuditOperationTeamMovedOut:
 		return true
 	case AdminAuditOperationTeamOwnershipTransferred:
 		return true
@@ -815,6 +824,48 @@ func (e AdminTeamGitHubConfigSource) Valid() bool {
 	case AdminTeamGitHubConfigSourceOrganization:
 		return true
 	case AdminTeamGitHubConfigSourceTeam:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminTeamMovePersonRole.
+const (
+	AdminTeamMovePersonRoleAdmin  AdminTeamMovePersonRole = "admin"
+	AdminTeamMovePersonRoleMember AdminTeamMovePersonRole = "member"
+	AdminTeamMovePersonRoleOwner  AdminTeamMovePersonRole = "owner"
+)
+
+// Valid indicates whether the value is a known member of the AdminTeamMovePersonRole enum.
+func (e AdminTeamMovePersonRole) Valid() bool {
+	switch e {
+	case AdminTeamMovePersonRoleAdmin:
+		return true
+	case AdminTeamMovePersonRoleMember:
+		return true
+	case AdminTeamMovePersonRoleOwner:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminTeamMoveReportSearch.
+const (
+	AdminTeamMoveReportSearchKeywordOnly AdminTeamMoveReportSearch = "keyword_only"
+	AdminTeamMoveReportSearchReEmbedding AdminTeamMoveReportSearch = "re_embedding"
+	AdminTeamMoveReportSearchUnchanged   AdminTeamMoveReportSearch = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the AdminTeamMoveReportSearch enum.
+func (e AdminTeamMoveReportSearch) Valid() bool {
+	switch e {
+	case AdminTeamMoveReportSearchKeywordOnly:
+		return true
+	case AdminTeamMoveReportSearchReEmbedding:
+		return true
+	case AdminTeamMoveReportSearchUnchanged:
 		return true
 	default:
 		return false
@@ -3996,6 +4047,90 @@ type AdminTeamModelProvidersConfig struct {
 	Providers []AdminModelProvider `json:"providers"`
 }
 
+// AdminTeamMoveDefinition defines model for AdminTeamMoveDefinition.
+type AdminTeamMoveDefinition struct {
+	Name         string `json:"name"`
+	ResourceType string `json:"resource_type"`
+	Slug         string `json:"slug"`
+}
+
+// AdminTeamMovePerson defines model for AdminTeamMovePerson.
+type AdminTeamMovePerson struct {
+	Email openapi_types.Email `json:"email"`
+	Name  string              `json:"name"`
+
+	// Role The role in the team after the move, or the one that was lost.
+	Role   AdminTeamMovePersonRole `json:"role"`
+	UserId openapi_types.UUID      `json:"user_id"`
+}
+
+// AdminTeamMovePersonRole The role in the team after the move, or the one that was lost.
+type AdminTeamMovePersonRole string
+
+// AdminTeamMoveReport What a move did or, for a dry run, would do.
+type AdminTeamMoveReport struct {
+	// AiSummaryProviderCleared The team's AI summaries used a model provider of the old organization and need another one.
+	AiSummaryProviderCleared bool `json:"ai_summary_provider_cleared"`
+
+	// CopiedStatuses Custom statuses of the old organization that the team uses and the destination lacks.
+	CopiedStatuses []AdminTeamMoveDefinition `json:"copied_statuses"`
+
+	// CopiedTypes Custom types of the old organization that the team uses and the destination lacks.
+	CopiedTypes []AdminTeamMoveDefinition `json:"copied_types"`
+	DryRun      bool                      `json:"dry_run"`
+
+	// InactiveSettings Setting groups in which the team's own settings applied and the destination
+	// does not let teams override its settings. They are kept.
+	InactiveSettings []string `json:"inactive_settings"`
+
+	// InvitationsChanged Pending invitations to the old organization that no longer add anybody to the team.
+	InvitationsChanged int `json:"invitations_changed"`
+
+	// Members Everyone who stays in the team.
+	Members []AdminTeamMovePerson `json:"members"`
+
+	// MembersLosingAccess The members who are not in the destination. Their comments and what they
+	// wrote stay in the team.
+	MembersLosingAccess []AdminTeamMovePerson `json:"members_losing_access"`
+
+	// MembersNeedingNewCredentials How many members who stay hold an API key or an MCP connection of the old
+	// organization. Those do not reach the team any more.
+	MembersNeedingNewCredentials int `json:"members_needing_new_credentials"`
+
+	// OrganizationId The destination.
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	OwnerChanged   bool               `json:"owner_changed"`
+	OwnerUserId    openapi_types.UUID `json:"owner_user_id"`
+
+	// Search `re_embedding`: the destination uses another embedding model, search finds
+	// keywords only until the team is embedded again. `keyword_only`: the
+	// destination has no embedding provider.
+	Search   AdminTeamMoveReportSearch `json:"search"`
+	TeamId   openapi_types.UUID        `json:"team_id"`
+	TeamName string                    `json:"team_name"`
+	TeamSlug string                    `json:"team_slug"`
+}
+
+// AdminTeamMoveReportSearch `re_embedding`: the destination uses another embedding model, search finds
+// keywords only until the team is embedded again. `keyword_only`: the
+// destination has no embedding provider.
+type AdminTeamMoveReportSearch string
+
+// AdminTeamMoveRequest defines model for AdminTeamMoveRequest.
+type AdminTeamMoveRequest struct {
+	DestinationOrganizationId openapi_types.UUID `json:"destination_organization_id"`
+
+	// DryRun Reports what the move would do and changes nothing.
+	DryRun *bool `json:"dry_run,omitempty"`
+
+	// OwnerUserId The new owner, for a team whose owner is not in the destination. Has to be
+	// a member of the team who stays.
+	OwnerUserId *openapi_types.UUID `json:"owner_user_id,omitempty"`
+
+	// Slug Replaces the slug of the team, for one that is taken in the destination.
+	Slug *string `json:"slug,omitempty"`
+}
+
 // AdminTeamOwner A user shown as the responsible party for a resource: the owner of a team, or
 // the creator of a project (#453). The shape is id/email/name in both cases;
 // which relationship it represents is stated on the referencing property.
@@ -5785,6 +5920,9 @@ type UpdateAdminOrganizationJSONRequestBody = AdminOrganizationUpdateRequest
 // AppointAdminOrganizationOwnerJSONRequestBody defines body for AppointAdminOrganizationOwner for application/json ContentType.
 type AppointAdminOrganizationOwnerJSONRequestBody = AdminOrganizationAppointOwnerRequest
 
+// MoveAdminOrganizationTeamJSONRequestBody defines body for MoveAdminOrganizationTeam for application/json ContentType.
+type MoveAdminOrganizationTeamJSONRequestBody = AdminTeamMoveRequest
+
 // ReplaceAdminSavedFiltersJSONRequestBody defines body for ReplaceAdminSavedFilters for application/json ContentType.
 type ReplaceAdminSavedFiltersJSONRequestBody = AdminSavedFiltersReplaceRequest
 
@@ -5880,6 +6018,9 @@ type ServerInterface interface {
 	// Suspend an organization
 	// (POST /api/v1/admin/organizations/{organization_id}/suspend)
 	SuspendAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Move a team to another organization
+	// (POST /api/v1/admin/organizations/{organization_id}/teams/{team_id}/move)
+	MoveAdminOrganizationTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, teamId openapi_types.UUID)
 	// List instance projects
 	// (GET /api/v1/admin/projects)
 	ListAdminProjects(w http.ResponseWriter, r *http.Request, params ListAdminProjectsParams)
@@ -6183,6 +6324,12 @@ func (_ Unimplemented) ReactivateAdminOrganization(w http.ResponseWriter, r *htt
 // Suspend an organization
 // (POST /api/v1/admin/organizations/{organization_id}/suspend)
 func (_ Unimplemented) SuspendAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Move a team to another organization
+// (POST /api/v1/admin/organizations/{organization_id}/teams/{team_id}/move)
+func (_ Unimplemented) MoveAdminOrganizationTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, teamId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7353,6 +7500,49 @@ func (siw *ServerInterfaceWrapper) SuspendAdminOrganization(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SuspendAdminOrganization(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MoveAdminOrganizationTeam operation middleware
+func (siw *ServerInterfaceWrapper) MoveAdminOrganizationTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "team_id" -------------
+	var teamId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "team_id", chi.URLParam(r, "team_id"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MoveAdminOrganizationTeam(w, r, organizationId, teamId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12786,6 +12976,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/admin/organizations/{organization_id}/suspend", wrapper.SuspendAdminOrganization)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/organizations/{organization_id}/teams/{team_id}/move", wrapper.MoveAdminOrganizationTeam)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/admin/projects", wrapper.ListAdminProjects)
 	})
 	r.Group(func(r chi.Router) {
@@ -13861,6 +14054,86 @@ func (response SuspendAdminOrganization409ApplicationProblemPlusJSONResponse) Vi
 type SuspendAdminOrganization500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response SuspendAdminOrganization500ApplicationProblemPlusJSONResponse) VisitSuspendAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveAdminOrganizationTeamRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	TeamId         openapi_types.UUID `json:"team_id"`
+	Body           *MoveAdminOrganizationTeamJSONRequestBody
+}
+
+type MoveAdminOrganizationTeamResponseObject interface {
+	VisitMoveAdminOrganizationTeamResponse(w http.ResponseWriter) error
+}
+
+type MoveAdminOrganizationTeam200JSONResponse AdminTeamMoveReport
+
+func (response MoveAdminOrganizationTeam200JSONResponse) VisitMoveAdminOrganizationTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveAdminOrganizationTeam400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response MoveAdminOrganizationTeam400ApplicationProblemPlusJSONResponse) VisitMoveAdminOrganizationTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveAdminOrganizationTeam404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response MoveAdminOrganizationTeam404ApplicationProblemPlusJSONResponse) VisitMoveAdminOrganizationTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveAdminOrganizationTeam409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response MoveAdminOrganizationTeam409ApplicationProblemPlusJSONResponse) VisitMoveAdminOrganizationTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveAdminOrganizationTeam500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response MoveAdminOrganizationTeam500ApplicationProblemPlusJSONResponse) VisitMoveAdminOrganizationTeamResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -18853,6 +19126,9 @@ type StrictServerInterface interface {
 	// Suspend an organization
 	// (POST /api/v1/admin/organizations/{organization_id}/suspend)
 	SuspendAdminOrganization(ctx context.Context, request SuspendAdminOrganizationRequestObject) (SuspendAdminOrganizationResponseObject, error)
+	// Move a team to another organization
+	// (POST /api/v1/admin/organizations/{organization_id}/teams/{team_id}/move)
+	MoveAdminOrganizationTeam(ctx context.Context, request MoveAdminOrganizationTeamRequestObject) (MoveAdminOrganizationTeamResponseObject, error)
 	// List instance projects
 	// (GET /api/v1/admin/projects)
 	ListAdminProjects(ctx context.Context, request ListAdminProjectsRequestObject) (ListAdminProjectsResponseObject, error)
@@ -19434,6 +19710,40 @@ func (sh *strictHandler) SuspendAdminOrganization(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SuspendAdminOrganizationResponseObject); ok {
 		if err := validResponse.VisitSuspendAdminOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MoveAdminOrganizationTeam operation middleware
+func (sh *strictHandler) MoveAdminOrganizationTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, teamId openapi_types.UUID) {
+	var request MoveAdminOrganizationTeamRequestObject
+
+	request.OrganizationId = organizationId
+	request.TeamId = teamId
+
+	var body MoveAdminOrganizationTeamJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.MoveAdminOrganizationTeam(ctx, request.(MoveAdminOrganizationTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MoveAdminOrganizationTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MoveAdminOrganizationTeamResponseObject); ok {
+		if err := validResponse.VisitMoveAdminOrganizationTeamResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

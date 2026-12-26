@@ -316,6 +316,66 @@ func (_c *MockAdminOrganizationRepository_List_Call) RunAndReturn(run func(conte
 	return _c
 }
 
+// MoveTeam provides a mock function with given fields: ctx, req, chooseOwner
+func (_m *MockAdminOrganizationRepository) MoveTeam(ctx context.Context, req models.TeamMoveRequest, chooseOwner func([]models.TeamMoveMember) (string, error)) (*models.TeamMove, error) {
+	ret := _m.Called(ctx, req, chooseOwner)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MoveTeam")
+	}
+
+	var r0 *models.TeamMove
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, models.TeamMoveRequest, func([]models.TeamMoveMember) (string, error)) (*models.TeamMove, error)); ok {
+		return rf(ctx, req, chooseOwner)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, models.TeamMoveRequest, func([]models.TeamMoveMember) (string, error)) *models.TeamMove); ok {
+		r0 = rf(ctx, req, chooseOwner)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.TeamMove)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, models.TeamMoveRequest, func([]models.TeamMoveMember) (string, error)) error); ok {
+		r1 = rf(ctx, req, chooseOwner)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminOrganizationRepository_MoveTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MoveTeam'
+type MockAdminOrganizationRepository_MoveTeam_Call struct {
+	*mock.Call
+}
+
+// MoveTeam is a helper method to define mock.On call
+//   - ctx context.Context
+//   - req models.TeamMoveRequest
+//   - chooseOwner func([]models.TeamMoveMember)(string , error)
+func (_e *MockAdminOrganizationRepository_Expecter) MoveTeam(ctx interface{}, req interface{}, chooseOwner interface{}) *MockAdminOrganizationRepository_MoveTeam_Call {
+	return &MockAdminOrganizationRepository_MoveTeam_Call{Call: _e.mock.On("MoveTeam", ctx, req, chooseOwner)}
+}
+
+func (_c *MockAdminOrganizationRepository_MoveTeam_Call) Run(run func(ctx context.Context, req models.TeamMoveRequest, chooseOwner func([]models.TeamMoveMember) (string, error))) *MockAdminOrganizationRepository_MoveTeam_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(models.TeamMoveRequest), args[2].(func([]models.TeamMoveMember) (string, error)))
+	})
+	return _c
+}
+
+func (_c *MockAdminOrganizationRepository_MoveTeam_Call) Return(_a0 *models.TeamMove, _a1 error) *MockAdminOrganizationRepository_MoveTeam_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminOrganizationRepository_MoveTeam_Call) RunAndReturn(run func(context.Context, models.TeamMoveRequest, func([]models.TeamMoveMember) (string, error)) (*models.TeamMove, error)) *MockAdminOrganizationRepository_MoveTeam_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Rename provides a mock function with given fields: ctx, organizationID, name
 func (_m *MockAdminOrganizationRepository) Rename(ctx context.Context, organizationID string, name string) (string, error) {
 	ret := _m.Called(ctx, organizationID, name)

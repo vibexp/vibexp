@@ -152,6 +152,9 @@ const (
 	AuditOpTeamMemberRoleChanged    AuditOperation = "team.member.role_changed"
 	AuditOpTeamMemberRemoved        AuditOperation = "team.member.removed"
 	AuditOpTeamOwnershipTransferred AuditOperation = "team.ownership.transferred"
+	// A team left for another organization, or came from one (#1784).
+	AuditOpTeamMovedOut AuditOperation = "team.moved_out"
+	AuditOpTeamMovedIn  AuditOperation = "team.moved_in"
 	// AuditOpTeamSettingsUpdated is any team-scoped settings change (#1520):
 	// search, AI summary, email/model/embedding providers, freshness, the
 	// GitHub App, custom types and statuses. Its metadata names the surface.
@@ -215,6 +218,7 @@ const (
 	AuditOpAdminOrganizationDeletionScheduled AuditOperation = "admin.organization.deletion_scheduled"
 	AuditOpAdminOrganizationDeletionCancelled AuditOperation = "admin.organization.deletion_cancelled"
 	AuditOpAdminOrganizationOwnerAppointed    AuditOperation = "admin.organization.owner_appointed"
+	AuditOpAdminTeamMoved                     AuditOperation = "admin.team.moved"
 	// AuditOpInstanceOrganizationPurged is an organization deleted for good. The
 	// system does it: no actor. The organization's own events are gone with it.
 	AuditOpInstanceOrganizationPurged AuditOperation = "instance.organization.purged"
@@ -258,7 +262,7 @@ var allAuditOperations = []AuditOperation{
 	AuditOpTeamCreated, AuditOpTeamUpdated, AuditOpTeamDeleted,
 	AuditOpTeamInviteSent, AuditOpTeamInviteAccepted, AuditOpTeamInviteRejected, AuditOpTeamInviteRevoked,
 	AuditOpTeamMemberAdded, AuditOpTeamMemberRoleChanged, AuditOpTeamMemberRemoved,
-	AuditOpTeamOwnershipTransferred, AuditOpTeamSettingsUpdated,
+	AuditOpTeamOwnershipTransferred, AuditOpTeamMovedOut, AuditOpTeamMovedIn, AuditOpTeamSettingsUpdated,
 
 	AuditOpOrganizationMemberRoleChanged, AuditOpOrganizationMemberRemoved,
 	AuditOpOrganizationInviteSent, AuditOpOrganizationInviteRevoked,
@@ -274,7 +278,7 @@ var allAuditOperations = []AuditOperation{
 	AuditOpAdminOrganizationCreated, AuditOpAdminOrganizationUpdated,
 	AuditOpAdminOrganizationSuspended, AuditOpAdminOrganizationReactivated,
 	AuditOpAdminOrganizationDeletionScheduled, AuditOpAdminOrganizationDeletionCancelled,
-	AuditOpAdminOrganizationOwnerAppointed, AuditOpInstanceOrganizationPurged,
+	AuditOpAdminOrganizationOwnerAppointed, AuditOpAdminTeamMoved, AuditOpInstanceOrganizationPurged,
 	AuditOpOrganizationSuspended, AuditOpOrganizationReactivated,
 	AuditOpOrganizationDeletionScheduled, AuditOpOrganizationDeletionCancelled,
 
