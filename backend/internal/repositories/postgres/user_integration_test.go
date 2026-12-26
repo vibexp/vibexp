@@ -88,7 +88,7 @@ func assertUserRoundTrip(t *testing.T, want, got *models.User, googleID, avatarU
 	assert.Equal(t, "Round Trip User", got.Name)
 	require.NotNil(t, got.AvatarURL)
 	assert.Equal(t, avatarURL, *got.AvatarURL)
-	assert.Nil(t, got.DefaultTeamID)
+	assert.Nil(t, got.LastOrganizationID)
 	assert.Equal(t, "active", got.Status, "status must come from the column default, not a shifted value")
 	assert.False(t, got.OnboardingCompleted)
 	assert.Nil(t, got.OnboardingCompletedAt)

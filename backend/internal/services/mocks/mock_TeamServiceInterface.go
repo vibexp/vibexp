@@ -255,6 +255,66 @@ func (_c *MockTeamServiceInterface_DeleteTeam_Call) RunAndReturn(run func(contex
 	return _c
 }
 
+// EnsurePrivateWorkspace provides a mock function with given fields: ctx, organizationID, userID
+func (_m *MockTeamServiceInterface) EnsurePrivateWorkspace(ctx context.Context, organizationID string, userID string) (*models.Team, error) {
+	ret := _m.Called(ctx, organizationID, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for EnsurePrivateWorkspace")
+	}
+
+	var r0 *models.Team
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.Team, error)); ok {
+		return rf(ctx, organizationID, userID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.Team); ok {
+		r0 = rf(ctx, organizationID, userID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.Team)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, organizationID, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockTeamServiceInterface_EnsurePrivateWorkspace_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EnsurePrivateWorkspace'
+type MockTeamServiceInterface_EnsurePrivateWorkspace_Call struct {
+	*mock.Call
+}
+
+// EnsurePrivateWorkspace is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - userID string
+func (_e *MockTeamServiceInterface_Expecter) EnsurePrivateWorkspace(ctx interface{}, organizationID interface{}, userID interface{}) *MockTeamServiceInterface_EnsurePrivateWorkspace_Call {
+	return &MockTeamServiceInterface_EnsurePrivateWorkspace_Call{Call: _e.mock.On("EnsurePrivateWorkspace", ctx, organizationID, userID)}
+}
+
+func (_c *MockTeamServiceInterface_EnsurePrivateWorkspace_Call) Run(run func(ctx context.Context, organizationID string, userID string)) *MockTeamServiceInterface_EnsurePrivateWorkspace_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockTeamServiceInterface_EnsurePrivateWorkspace_Call) Return(_a0 *models.Team, _a1 error) *MockTeamServiceInterface_EnsurePrivateWorkspace_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockTeamServiceInterface_EnsurePrivateWorkspace_Call) RunAndReturn(run func(context.Context, string, string) (*models.Team, error)) *MockTeamServiceInterface_EnsurePrivateWorkspace_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetTeam provides a mock function with given fields: ctx, userID, teamID
 func (_m *MockTeamServiceInterface) GetTeam(ctx context.Context, userID string, teamID string) (*models.Team, error) {
 	ret := _m.Called(ctx, userID, teamID)

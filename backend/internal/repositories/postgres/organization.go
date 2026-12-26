@@ -64,7 +64,7 @@ func (r *OrganizationRepository) getOne(ctx context.Context, query string, args 
 
 // ListForUser implements repositories.OrganizationRepository.
 func (r *OrganizationRepository) ListForUser(ctx context.Context, userID string) ([]models.UserOrganization, error) {
-	query := `SELECT ` + organizationColumns + `, om.role
+	query := `SELECT ` + organizationColumns + `, om.role, om.default_team_id
 		FROM organizations o
 		JOIN organization_members om ON om.organization_id = o.id
 		WHERE om.user_id = $1 AND om.removed_at IS NULL
@@ -79,7 +79,7 @@ func (r *OrganizationRepository) ListForUser(ctx context.Context, userID string)
 	organizations := []models.UserOrganization{}
 	for rows.Next() {
 		var org models.UserOrganization
-		if err := rows.Scan(append(organizationFields(&org.Organization), &org.Role)...); err != nil {
+		if err := rows.Scan(append(organizationFields(&org.Organization), &org.Role, &org.DefaultTeamID)...); err != nil {
 			return nil, fmt.Errorf("failed to scan organization: %w", err)
 		}
 		organizations = append(organizations, org)
@@ -105,6 +105,49 @@ func (r *OrganizationRepository) GetMember(
 			fmt.Errorf("failed to get organization member: %w", err), repositories.ErrOrganizationMemberNotFound)
 	}
 	return &member, nil
+}
+
+// SetMissingDefaultTeam implements repositories.OrganizationRepository.
+func (r *OrganizationRepository) SetMissingDefaultTeam(
+	ctx context.Context, organizationID, userID, teamID string,
+) error {
+	return setMissingDefaultTeam(ctx, r.db, organizationID, userID, teamID)
+}
+
+func setMissingDefaultTeam(ctx context.Context, db sqlExecer, organizationID, userID, teamID string) error {
+	_, err := db.ExecContext(ctx, `
+		UPDATE organization_members SET default_team_id = $3, updated_at = now()
+		WHERE organization_id = $1 AND user_id = $2 AND default_team_id IS NULL`,
+		organizationID, userID, teamID)
+	if err != nil {
+		return fmt.Errorf("failed to set the default team of an organization member: %w", err)
+	}
+	return nil
+}
+
+// SetLastOrganization implements repositories.OrganizationRepository.
+func (r *OrganizationRepository) SetLastOrganization(ctx context.Context, organizationID, userID string) error {
+	return setLastOrganization(ctx, r.db, organizationID, userID)
+}
+
+func setLastOrganization(ctx context.Context, db sqlExecer, organizationID, userID string) error {
+	result, err := db.ExecContext(ctx, `
+		UPDATE users u SET last_organization_id = o.id
+		FROM organizations o
+		JOIN organization_members om ON om.organization_id = o.id
+		WHERE u.id = $2 AND om.user_id = u.id AND o.id = $1
+		  AND om.removed_at IS NULL AND o.status = 'active' AND u.status <> 'deleted'`, organizationID, userID)
+	if err != nil {
+		return fmt.Errorf("failed to set the last organization of a user: %w", err)
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to set the last organization of a user: %w", err)
+	}
+	if updated == 0 {
+		return repositories.ErrOrganizationMemberNotFound
+	}
+	return nil
 }
 
 // ListMembers implements repositories.OrganizationRepository.

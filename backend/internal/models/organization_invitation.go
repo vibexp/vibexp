@@ -33,9 +33,9 @@ type OrganizationInvitationAcceptance struct {
 	Teams []OrganizationInvitationTeam
 	// RoleChange is set when an existing member's organization role was raised.
 	RoleChange *OrganizationRoleChange
-	// Workspace is the private workspace given back to someone who was removed
-	// from the organization and joined it again, nil otherwise. WorkspaceCreated
-	// is true when it is a new one because theirs had been transferred.
+	// Workspace is the private workspace of someone who was not a member before,
+	// nil otherwise. WorkspaceCreated is false when it is the one they had before
+	// they were removed.
 	Workspace        *OrganizationInvitationTeam
 	WorkspaceCreated bool
 }

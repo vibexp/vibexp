@@ -111,7 +111,7 @@ func (h *passwordAuthStrictServer) CompleteAccountSetup(
 		return nil, err
 	}
 	return passwordauthgen.CompleteAccountSetup200JSONResponse{
-		Body:    toGenPasswordAuthUser(user),
+		Body:    toGenPasswordAuthUser(h.s.withDefaultTeam(ctx, user)),
 		Headers: passwordauthgen.CompleteAccountSetup200ResponseHeaders{SetCookie: &setCookie},
 	}, nil
 }
@@ -139,7 +139,7 @@ func (h *passwordAuthStrictServer) CompleteAccountReset(
 		return nil, err
 	}
 	return passwordauthgen.CompleteAccountReset200JSONResponse{
-		Body:    toGenPasswordAuthUser(user),
+		Body:    toGenPasswordAuthUser(h.s.withDefaultTeam(ctx, user)),
 		Headers: passwordauthgen.CompleteAccountReset200ResponseHeaders{SetCookie: &setCookie},
 	}, nil
 }

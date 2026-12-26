@@ -211,24 +211,14 @@ func passOwnedTeams(
 	return teams, nil
 }
 
-// markMemberRemoved ends the membership. A default team they can no longer open
-// is replaced with their private workspace, which they get back when they are
-// invited again.
+// markMemberRemoved ends the membership. Its default team, which they may no
+// longer be able to open, becomes their private workspace, which they get back
+// when they are invited again.
 func markMemberRemoved(
 	ctx context.Context, tx *sql.Tx, removal repositories.OrganizationMemberRemoval,
 	removed *models.RemovedOrganizationMember,
 ) error {
-	_, err := tx.ExecContext(ctx, `
-		UPDATE users SET default_team_id = workspace.id, updated_at = now()
-		FROM teams workspace, teams current
-		WHERE users.id = $2 AND current.id = users.default_team_id
-		  AND current.organization_id = $1 AND NOT current.is_personal
-		  AND workspace.organization_id = $1 AND workspace.owner_id = $2 AND workspace.is_personal`,
-		removal.OrganizationID, removal.UserID)
-	if err != nil {
-		return fmt.Errorf("failed to reset the default team of an organization member: %w", err)
-	}
-	err = tx.QueryRowContext(ctx, `
+	err := tx.QueryRowContext(ctx, `
 		UPDATE organization_members
 		SET removed_at = now(), purge_after = now() + make_interval(days => $3), updated_at = now(),
 			default_team_id = (

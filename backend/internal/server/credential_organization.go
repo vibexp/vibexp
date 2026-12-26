@@ -80,15 +80,24 @@ func credentialOrganization(ctx context.Context) (string, error) {
 	return organizationID, nil
 }
 
-// withReachableDefaultTeam returns user without a default team that the
-// request's credential cannot reach.
-func (s *Server) withReachableDefaultTeam(ctx context.Context, user *models.User) *models.User {
-	if user.DefaultTeamID == nil || s.credentialAllowsTeam(ctx, *user.DefaultTeamID) {
-		return user
+// withDefaultTeam returns user with the default team they have in the organization
+// the request is about: the one its credential is bound to, else the user's last
+// one. It fills the deprecated default_team_id of the User schema.
+func (s *Server) withDefaultTeam(ctx context.Context, user *models.User) *models.User {
+	return userInOrganization(user, s.lastOrganization(ctx, user))
+}
+
+func userInOrganization(user *models.User, organization *models.UserOrganization) *models.User {
+	filled := *user
+	filled.DefaultTeamID = nil
+	if organization != nil {
+		filled.DefaultTeamID = organization.DefaultTeamID
 	}
-	limited := *user
-	limited.DefaultTeamID = nil
-	return &limited
+	return &filled
+}
+
+func (s *Server) lastOrganization(ctx context.Context, user *models.User) *models.UserOrganization {
+	return models.LastOrganization(s.organizationsOfUser(ctx, user.ID), user.LastOrganizationID)
 }
 
 // authenticateToken is authenticateUser for a bearer token: it also binds the

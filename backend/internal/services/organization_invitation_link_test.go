@@ -126,7 +126,6 @@ func TestOrganizationInvitationLink_Accept(t *testing.T) {
 			Description: "Your personal workspace for individual projects and resources",
 		}).Return(&models.OrganizationInvitationAcceptance{Workspace: &workspace, WorkspaceCreated: true}, nil).Once()
 
-		// The account was read before accepting: it has no default team yet.
 		got, err := f.svc.Accept(ctx, "ada", "tok")
 
 		require.NoError(t, err)
@@ -148,42 +147,42 @@ func TestOrganizationInvitationLink_Accept(t *testing.T) {
 
 func TestLandingTeam_WithoutAssignedTeams(t *testing.T) {
 	f := newOrgInvites(t, nil)
-	teams := mocks.NewMockTeamRepository(t)
+	teams, organizations := mocks.NewMockTeamRepository(t), mocks.NewMockOrganizationRepository(t)
 	teams.EXPECT().GetByID(mock.Anything, "home").Return(&models.Team{ID: "home", Name: "Private Workspace"}, nil)
 	teams.EXPECT().GetByID(mock.Anything, "broken").Return(nil, errors.New("db down"))
 	home, broken := "home", "broken"
-	f.svc.deps.Teams = teams
-	land := func(defaultTeam *string) models.OrganizationInvitationTeam {
-		return f.svc.landingTeam(context.Background(),
-			&models.OrganizationInvitationAcceptance{}, &models.User{ID: "ada", DefaultTeamID: defaultTeam})
+	f.svc.deps.Teams, f.svc.deps.Organizations = teams, organizations
+	land := func(defaultTeam *string, err error) models.OrganizationInvitationTeam {
+		organizations.EXPECT().GetMember(mock.Anything, "org", "ada").
+			Return(&models.OrganizationMember{DefaultTeamID: defaultTeam}, err).Once()
+		return f.svc.landingTeam(context.Background(), &models.OrganizationInvitationAcceptance{}, "org", "ada")
 	}
-	assert.Equal(t, models.OrganizationInvitationTeam{ID: "home", Name: "Private Workspace"}, land(&home))
-	assert.Empty(t, land(&broken))
+	assert.Equal(t, models.OrganizationInvitationTeam{ID: "home", Name: "Private Workspace"}, land(&home, nil))
+	assert.Empty(t, land(&broken, nil))
+	assert.Empty(t, land(&home, errors.New("db down")))
 
 	workspaces := &MockTeamService{}
-	workspaces.On("CreateDefaultTeam", mock.Anything, "ada").
+	workspaces.On("EnsurePrivateWorkspace", mock.Anything, "org", "ada").
 		Return(&models.Team{ID: "new", Name: "Private Workspace"}, nil).Once()
 	f.svc.deps.Workspaces = workspaces
-	assert.Equal(t, models.OrganizationInvitationTeam{ID: "new", Name: "Private Workspace"}, land(nil),
+	assert.Equal(t, models.OrganizationInvitationTeam{ID: "new", Name: "Private Workspace"}, land(nil, nil),
 		"a new account the worker has not reached yet")
 }
 
 func TestLandingTeam_Order(t *testing.T) {
 	f := newOrgInvites(t, nil)
-	teams := mocks.NewMockTeamRepository(t) // no lookups expected: the default team is the last resort
+	// No lookups expected: the default team is the last resort.
+	f.svc.deps.Organizations = mocks.NewMockOrganizationRepository(t)
 	assigned := models.OrganizationInvitationTeam{ID: "t1", Name: "One"}
 	workspace := models.OrganizationInvitationTeam{ID: "ws", Name: "Private Workspace"}
-	home := "home"
-	user := &models.User{DefaultTeamID: &home}
 	land := func(acceptance *models.OrganizationInvitationAcceptance) models.OrganizationInvitationTeam {
-		f.svc.deps.Teams = teams
-		return f.svc.landingTeam(context.Background(), acceptance, user)
+		return f.svc.landingTeam(context.Background(), acceptance, "org", "ada")
 	}
 	assert.Equal(t, assigned, land(&models.OrganizationInvitationAcceptance{
 		Teams: []models.OrganizationInvitationTeam{assigned}, Workspace: &workspace,
 	}), "an assigned team comes first")
 	assert.Equal(t, workspace, land(&models.OrganizationInvitationAcceptance{Workspace: &workspace}),
-		"then the workspace the acceptance gave back, not the stale default team")
+		"then the workspace the acceptance gave them")
 }
 
 func TestOrganizationInvitationLink_Reject(t *testing.T) {

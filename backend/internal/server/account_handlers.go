@@ -104,16 +104,21 @@ func (s *Server) setupAccountRoutes(r chi.Router) {
 	})
 }
 
-// accountBodyFields lists, per method, the fields the two account request
-// bodies accept. It is derived from the generated request types, so it follows
-// the spec.
+// lastOrganizationPathSuffix ends the path of SetLastOrganization, the second PUT.
+const lastOrganizationPathSuffix = "/last-organization"
+
+// accountBodyFields lists, per method, the fields the account request bodies
+// accept; lastOrganizationBodyFields are those of SetLastOrganization. They are
+// derived from the generated request types, so both follow the spec.
 var accountBodyFields = map[string]map[string]struct{}{
 	http.MethodPatch: allowedJSONFields(accountgen.AccountUpdateRequest{}),
 	http.MethodPut:   allowedJSONFields(accountgen.AccountPasswordRequest{}),
 }
 
+var lastOrganizationBodyFields = allowedJSONFields(accountgen.LastOrganizationRequest{})
+
 // rejectUnknownAccountBodyFields enforces the `additionalProperties: false`
-// the spec declares on both account request bodies, which oapi-codegen does
+// the spec declares on the account request bodies, which oapi-codegen does
 // not. It matters most for a password change: a misspelt `revoke_api_access`
 // would otherwise be dropped and answered 204, and the person would believe
 // their API keys were revoked. Only field NAMES are reported, never values.
@@ -125,6 +130,9 @@ func rejectUnknownAccountBodyFields(next http.Handler) http.Handler {
 		if !guarded || r.Body == nil {
 			next.ServeHTTP(w, r)
 			return
+		}
+		if strings.HasSuffix(r.URL.Path, lastOrganizationPathSuffix) {
+			allowed = lastOrganizationBodyFields
 		}
 		fields, ok := peekJSONObjectBody(w, r)
 		if !ok {
@@ -264,6 +272,29 @@ func (h *accountStrictServer) UpdateAccount(
 		return nil, h.accountError("UpdateAccount", caller.userID, err)
 	}
 	return accountgen.UpdateAccount200JSONResponse(account), nil
+}
+
+// SetLastOrganization handles PUT /api/v1/account/last-organization. A key or
+// token is refused: it is bound to one organization, and what it does says
+// nothing about where its owner wants to be in the browser.
+func (h *accountStrictServer) SetLastOrganization(
+	ctx context.Context, request accountgen.SetLastOrganizationRequestObject,
+) (accountgen.SetLastOrganizationResponseObject, error) {
+	caller, err := h.browserCaller(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil || request.Body.OrganizationId == uuid.Nil {
+		return nil, apierrors.NewBadRequestError("organization_id is required")
+	}
+	err = h.s.container.OrganizationService().SetLast(ctx, caller.userID, request.Body.OrganizationId.String())
+	if errors.Is(err, services.ErrOrganizationNotFound) {
+		return nil, apierrors.NewResourceNotFoundError("organization", "Organization not found")
+	}
+	if err != nil {
+		return nil, h.accountError("SetLastOrganization", caller.userID, err)
+	}
+	return accountgen.SetLastOrganization204Response{}, nil
 }
 
 // SetAccountPassword handles PUT /api/v1/account/password.

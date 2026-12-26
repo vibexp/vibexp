@@ -75,7 +75,7 @@ type OrganizationMemberServiceInterface interface {
 	// less than 30 days ago into a team named name, owned by ownerID or, when it
 	// is empty, the caller (#1747). Besides the errors of RestoreMember it
 	// returns ErrInvalidTeamOwner and the repository's
-	// ErrOrganizationWorkspaceTransferred and ErrOrganizationMemberHasNoWorkspace.
+	// ErrOrganizationWorkspaceTransferred.
 	TransferMemberWorkspace(
 		ctx context.Context, userID, organizationID, targetUserID, ownerID, name string,
 	) (*models.OrganizationTeam, error)

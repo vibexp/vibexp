@@ -60,7 +60,7 @@ type OrganizationInvitationJoin struct {
 	OrganizationName string
 	Teams            []models.OrganizationInvitationTeam
 	// LandingTeam is where to take the person: the first assigned team, or
-	// their own default team when none was assigned. Its ID is empty when
+	// their default team in the organization when none was assigned. Its ID is empty when
 	// neither exists.
 	LandingTeam models.OrganizationInvitationTeam
 }
@@ -171,30 +171,30 @@ func (s *OrganizationInvitationService) describe(
 	return details, nil
 }
 
-// forInvitee returns the usable invitation behind token and the account, which
-// must have the invited address.
+// forInvitee returns the usable invitation behind token. The account must have
+// the invited address.
 func (s *OrganizationInvitationService) forInvitee(
 	ctx context.Context, userID, token string,
-) (*models.OrganizationInvitation, *models.User, error) {
+) (*models.OrganizationInvitation, error) {
 	invitation, err := usableOrganizationInvitation(ctx, s.deps.Invitations, token)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	user, err := s.deps.Users.GetByID(ctx, userID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to load the invitee's account: %w", err)
+		return nil, fmt.Errorf("failed to load the invitee's account: %w", err)
 	}
 	if models.NormalizeEmail(user.Email) != invitation.InviteeEmail {
-		return nil, nil, ErrInvitationForOtherEmail
+		return nil, ErrInvitationForOtherEmail
 	}
-	return invitation, user, nil
+	return invitation, nil
 }
 
 // Accept implements OrganizationInvitationLinks.
 func (s *OrganizationInvitationService) Accept(
 	ctx context.Context, userID, token string,
 ) (*OrganizationInvitationJoin, error) {
-	invitation, user, err := s.forInvitee(ctx, userID, token)
+	invitation, err := s.forInvitee(ctx, userID, token)
 	if err != nil {
 		return nil, err
 	}
@@ -210,17 +210,16 @@ func (s *OrganizationInvitationService) Accept(
 	}
 	return &OrganizationInvitationJoin{
 		OrganizationID: organization.ID, OrganizationName: organization.Name, Teams: acceptance.Teams,
-		LandingTeam: s.landingTeam(ctx, acceptance, user),
+		LandingTeam: s.landingTeam(ctx, acceptance, organization.ID, userID),
 	}, nil
 }
 
-// landingTeam is the first joined team, else the private workspace the
-// acceptance gave back, else the user's default team, else their private
-// workspace, which a new account may not have yet (#1925). user was read before
-// accepting, so a default team set by the acceptance is in acceptance.Workspace,
-// not in user. The person has joined by now, so a failed lookup is only logged.
+// landingTeam is the first joined team, else the private workspace the person got
+// by joining, else the default team they already had in the organization. A new
+// account may not have one yet (#1925), so that creates it. The person has joined
+// by now, so a failed lookup is only logged.
 func (s *OrganizationInvitationService) landingTeam(
-	ctx context.Context, acceptance *models.OrganizationInvitationAcceptance, user *models.User,
+	ctx context.Context, acceptance *models.OrganizationInvitationAcceptance, organizationID, userID string,
 ) models.OrganizationInvitationTeam {
 	if len(acceptance.Teams) > 0 {
 		return acceptance.Teams[0]
@@ -228,24 +227,31 @@ func (s *OrganizationInvitationService) landingTeam(
 	if acceptance.Workspace != nil {
 		return *acceptance.Workspace
 	}
-	var team *models.Team
-	var err error
-	if user.DefaultTeamID == nil {
-		team, err = s.deps.Workspaces.CreateDefaultTeam(ctx, user.ID)
-	} else {
-		team, err = s.deps.Teams.GetByID(ctx, *user.DefaultTeamID)
-	}
+	team, err := s.memberDefaultTeam(ctx, organizationID, userID)
 	if err != nil {
 		s.deps.Logger.Error("Joined an organization, but the default team could not be read",
-			"user_id", user.ID, "error", err)
+			"user_id", userID, "error", err)
 		return models.OrganizationInvitationTeam{}
 	}
 	return models.OrganizationInvitationTeam{ID: team.ID, Name: team.Name}
 }
 
+func (s *OrganizationInvitationService) memberDefaultTeam(
+	ctx context.Context, organizationID, userID string,
+) (*models.Team, error) {
+	membership, err := s.deps.Organizations.GetMember(ctx, organizationID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if membership.DefaultTeamID == nil {
+		return s.deps.Workspaces.EnsurePrivateWorkspace(ctx, organizationID, userID)
+	}
+	return s.deps.Teams.GetByID(ctx, *membership.DefaultTeamID)
+}
+
 // Reject implements OrganizationInvitationLinks.
 func (s *OrganizationInvitationService) Reject(ctx context.Context, userID, token string) error {
-	invitation, _, err := s.forInvitee(ctx, userID, token)
+	invitation, err := s.forInvitee(ctx, userID, token)
 	if err != nil {
 		return err
 	}

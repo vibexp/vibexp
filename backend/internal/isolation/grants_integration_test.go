@@ -170,19 +170,14 @@ func (w *world) checkAdministration(t *testing.T, g grants) {
 }
 
 // checkDefaultTeam requires that a credential for A does not learn which team of B
-// is its owner's default one. The browser may show it.
+// is its owner's default one, nor that they were last in B. The browser may show it.
 func (w *world) checkDefaultTeam(t *testing.T, g grants) {
-	setDefault := func(id string) {
-		inBothCopies(t, `UPDATE %s.users SET default_team_id = '`+id+`' WHERE id = '`+w.both.id+`'`)
-	}
-	before := queryStrings(t, `SELECT default_team_id FROM users WHERE id = $1`, w.both.id)[0]
-	setDefault(w.b.ids[teamID])
-	defer setDefault(before)
+	defer w.lastInB(t)()
 	const target = "/api/v1/user/onboarding/complete"
 	for _, cred := range g.forA {
 		got, changes := w.send(t, cred, http.MethodPost, target)
 		require.Equal(t, http.StatusOK, got.status, got.body)
-		// The user's own row names the team, whoever changes it.
+		// The user's own row names B, whoever changes it.
 		changes = slices.DeleteFunc(changes, func(c change) bool { return c.table == "users" && strings.Contains(c.after, w.both.id) })
 		assert.Empty(t, w.effectsOnB(changes))
 		assert.Falsef(t, isFromB(got.body), "%s: %s", cred.name, got.body)

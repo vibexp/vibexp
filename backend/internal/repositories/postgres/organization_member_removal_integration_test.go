@@ -108,7 +108,7 @@ func TestIntegrationOrganizationRemoval_EndsAccessAndPassesTeamsOn(t *testing.T)
 	addMember(joined, f.member, models.TeamMemberRoleAdmin)
 	addMember(owned, other, models.TeamMemberRoleMember)
 	addMember(f.workspace, other, models.TeamMemberRoleMember)
-	require.NoError(t, NewUserRepository(integrationDB).UpdateDefaultTeamID(ctx, f.member, owned))
+	setDefaultTeam(t, f.member, owned)
 	f.exec(t, `INSERT INTO api_keys (user_id, name, key_hash, key_prefix, organization_id) VALUES ($1, 'k', 'h', 'p', $2)`,
 		f.member, f.orgID)
 	f.requireWorkspaceOpen(t, true)
@@ -149,7 +149,8 @@ func TestIntegrationOrganizationRemoval_EndsAccessAndPassesTeamsOn(t *testing.T)
 
 	assert.Zero(t, f.count(t, `SELECT count(*) FROM api_keys WHERE user_id = $1`, f.member))
 	assert.Equal(t, 1, f.count(t,
-		`SELECT count(*) FROM users WHERE id = $1 AND api_tokens_valid_after IS NOT NULL AND default_team_id = $2`,
+		`SELECT count(*) FROM users u JOIN organization_members om ON om.user_id = u.id
+			WHERE u.id = $1 AND u.api_tokens_valid_after IS NOT NULL AND om.default_team_id = $2`,
 		f.member, f.workspace), "the default team is one they get back")
 	_, err = f.orgs.GetMember(ctx, f.orgID, f.member)
 	assert.ErrorIs(t, err, repositories.ErrOrganizationMemberNotFound)
@@ -407,7 +408,7 @@ func TestIntegrationOrganizationRemoval_ConcurrentDefaultTeamDeletion(t *testing
 		require.NoError(t, NewTeamMemberRepository(integrationDB).Create(ctx, &models.TeamMember{
 			TeamID: team, UserID: f.member, Role: models.TeamMemberRoleMember, CreatedAt: now, UpdatedAt: now,
 		}))
-		require.NoError(t, NewUserRepository(integrationDB).UpdateDefaultTeamID(ctx, f.member, team))
+		setDefaultTeam(t, f.member, team)
 		require.NoError(t, f.whileRemoving(t, func() error {
 			return NewTeamRepository(integrationDB).Delete(ctx, f.inviter, team)
 		}))

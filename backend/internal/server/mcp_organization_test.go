@@ -73,24 +73,23 @@ func (c getUserContainer) OrganizationService() services.OrganizationServiceInte
 func TestGetUserWithUser_NamesTheOrganization(t *testing.T) {
 	ctx := contextkeys.WithCredentialOrganization(context.Background(), secondTestOrgID)
 	user := buildFixtureUser()
+	team := testTeamUUID
 	for name, tc := range map[string]struct {
-		teamOrganization string
-		lookupErr        error
-		wantDefaultTeam  bool
+		defaultTeam *string
+		lookupErr   error
 	}{
-		"default team inside":  {teamOrganization: secondTestOrgID, wantDefaultTeam: true},
-		"default team outside": {teamOrganization: defaultTestOrgID},
-		"lookup fails":         {teamOrganization: secondTestOrgID, lookupErr: assert.AnError},
+		"with a default team":    {defaultTeam: &team},
+		"without a default team": {},
+		"lookup fails":           {lookupErr: assert.AnError},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv, m := newWorkspaceTestServer(t)
 			auth := mocks.NewMockAuthServiceInterface(t)
 			auth.On("GetUserByID", mock.Anything, user.ID).Return(user, nil)
-			m.teams.On("GetByID", mock.Anything, *user.DefaultTeamID).
-				Return(&models.Team{ID: *user.DefaultTeamID, OrganizationID: tc.teamOrganization}, nil)
 			organizations := mocks.NewMockOrganizationServiceInterface(t)
 			organizations.On("GetForUser", mock.Anything, user.ID, secondTestOrgID).Return(&models.UserOrganization{
-				Organization: models.Organization{ID: secondTestOrgID, Name: "Second", Slug: "second"},
+				Organization:  models.Organization{ID: secondTestOrgID, Name: "Second", Slug: "second"},
+				DefaultTeamID: tc.defaultTeam,
 			}, tc.lookupErr)
 			srv.container = getUserContainer{
 				&TestContainer{AuthServiceMock: auth, TeamRepositoryMock: m.teams}, organizations,
@@ -106,7 +105,7 @@ func TestGetUserWithUser_NamesTheOrganization(t *testing.T) {
 			info, ok := structured.(*models.UserBasicInfo)
 			require.True(t, ok)
 			assert.Equal(t, &models.UserBasicOrganization{ID: secondTestOrgID, Name: "Second", Slug: "second"}, info.Organization)
-			assert.Equal(t, tc.wantDefaultTeam, info.DefaultTeamID != nil)
+			assert.Equal(t, tc.defaultTeam, info.DefaultTeamID)
 		})
 	}
 }

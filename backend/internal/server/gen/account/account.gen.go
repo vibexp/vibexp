@@ -160,6 +160,12 @@ type ErrorResponse struct {
 	ValidationErrors *[]ValidationError `json:"validation_errors,omitempty"`
 }
 
+// LastOrganizationRequest The organization the user is working in.
+type LastOrganizationRequest struct {
+	// OrganizationId One of the user's organizations.
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
 // ValidationError Field-level validation error details
 type ValidationError struct {
 	// Code Validation error code
@@ -190,6 +196,9 @@ type cookieAuthContextKey string
 // UpdateAccountJSONRequestBody defines body for UpdateAccount for application/json ContentType.
 type UpdateAccountJSONRequestBody = AccountUpdateRequest
 
+// SetLastOrganizationJSONRequestBody defines body for SetLastOrganization for application/json ContentType.
+type SetLastOrganizationJSONRequestBody = LastOrganizationRequest
+
 // SetAccountPasswordJSONRequestBody defines body for SetAccountPassword for application/json ContentType.
 type SetAccountPasswordJSONRequestBody = AccountPasswordRequest
 
@@ -207,6 +216,9 @@ type ServerInterface interface {
 	// Disconnect a sign-in identity
 	// (DELETE /api/v1/account/identities/{id})
 	DeleteAccountIdentity(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// Remember my last organization
+	// (PUT /api/v1/account/last-organization)
+	SetLastOrganization(w http.ResponseWriter, r *http.Request)
 	// Remove my password
 	// (DELETE /api/v1/account/password)
 	DeleteAccountPassword(w http.ResponseWriter, r *http.Request)
@@ -240,6 +252,12 @@ func (_ Unimplemented) DeleteAccountDisconnectedIdentity(w http.ResponseWriter, 
 // Disconnect a sign-in identity
 // (DELETE /api/v1/account/identities/{id})
 func (_ Unimplemented) DeleteAccountIdentity(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Remember my last organization
+// (PUT /api/v1/account/last-organization)
+func (_ Unimplemented) SetLastOrganization(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -367,6 +385,26 @@ func (siw *ServerInterfaceWrapper) DeleteAccountIdentity(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteAccountIdentity(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetLastOrganization operation middleware
+func (siw *ServerInterfaceWrapper) SetLastOrganization(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetLastOrganization(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -540,6 +578,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/account/identities/{id}", wrapper.DeleteAccountIdentity)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/account/last-organization", wrapper.SetLastOrganization)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/account/password", wrapper.DeleteAccountPassword)
@@ -858,6 +899,92 @@ func (response DeleteAccountIdentity500ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type SetLastOrganizationRequestObject struct {
+	Body *SetLastOrganizationJSONRequestBody
+}
+
+type SetLastOrganizationResponseObject interface {
+	VisitSetLastOrganizationResponse(w http.ResponseWriter) error
+}
+
+type SetLastOrganization204Response struct {
+}
+
+func (response SetLastOrganization204Response) VisitSetLastOrganizationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetLastOrganization400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response SetLastOrganization400ApplicationProblemPlusJSONResponse) VisitSetLastOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetLastOrganization401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response SetLastOrganization401ApplicationProblemPlusJSONResponse) VisitSetLastOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetLastOrganization403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response SetLastOrganization403ApplicationProblemPlusJSONResponse) VisitSetLastOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetLastOrganization404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response SetLastOrganization404ApplicationProblemPlusJSONResponse) VisitSetLastOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetLastOrganization500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response SetLastOrganization500ApplicationProblemPlusJSONResponse) VisitSetLastOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteAccountPasswordRequestObject struct {
 }
 
@@ -1083,6 +1210,9 @@ type StrictServerInterface interface {
 	// Disconnect a sign-in identity
 	// (DELETE /api/v1/account/identities/{id})
 	DeleteAccountIdentity(ctx context.Context, request DeleteAccountIdentityRequestObject) (DeleteAccountIdentityResponseObject, error)
+	// Remember my last organization
+	// (PUT /api/v1/account/last-organization)
+	SetLastOrganization(ctx context.Context, request SetLastOrganizationRequestObject) (SetLastOrganizationResponseObject, error)
 	// Remove my password
 	// (DELETE /api/v1/account/password)
 	DeleteAccountPassword(ctx context.Context, request DeleteAccountPasswordRequestObject) (DeleteAccountPasswordResponseObject, error)
@@ -1220,6 +1350,37 @@ func (sh *strictHandler) DeleteAccountIdentity(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteAccountIdentityResponseObject); ok {
 		if err := validResponse.VisitDeleteAccountIdentityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetLastOrganization operation middleware
+func (sh *strictHandler) SetLastOrganization(w http.ResponseWriter, r *http.Request) {
+	var request SetLastOrganizationRequestObject
+
+	var body SetLastOrganizationJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetLastOrganization(ctx, request.(SetLastOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetLastOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetLastOrganizationResponseObject); ok {
+		if err := validResponse.VisitSetLastOrganizationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

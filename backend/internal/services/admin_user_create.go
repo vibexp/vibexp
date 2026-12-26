@@ -18,7 +18,7 @@ import (
 //
 // A new user is not just a `users` row. TeamCreationListener consumes
 // `user.created` and provisions the "Private Workspace" personal team, the owner
-// row in team_members, users.default_team_id, and a default project.
+// row in team_members, their default team, and a default project.
 // Only an invitation registration calls TeamService.CreateDefaultTeam itself; here
 // that listener is the only route. So an admin create path that writes the user row directly
 // produces an account with no workspace and no project: broken from its first

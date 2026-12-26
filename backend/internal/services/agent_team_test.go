@@ -77,6 +77,12 @@ func (m *MockTeamService) CreateDefaultTeam(ctx context.Context, userID string) 
 	return mockPtrCall[models.Team](&m.Mock, "CreateDefaultTeam", ctx, userID)
 }
 
+func (m *MockTeamService) EnsurePrivateWorkspace(
+	ctx context.Context, organizationID, userID string,
+) (*models.Team, error) {
+	return mockPtrCall[models.Team](&m.Mock, "EnsurePrivateWorkspace", ctx, organizationID, userID)
+}
+
 func (m *MockTeamService) GetTeamByOwnerID(ctx context.Context, ownerID string) (*models.Team, error) {
 	args := m.Called(ctx, ownerID)
 	if args.Get(0) == nil {

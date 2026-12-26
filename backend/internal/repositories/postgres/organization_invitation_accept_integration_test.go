@@ -271,10 +271,6 @@ func TestIntegrationOrganizationInvitationAccept_AfterTransferGivesANewWorkspace
 			owner, err := NewTeamMemberRepository(integrationDB).GetByTeamAndUser(ctx, team.ID, f.member)
 			require.NoError(t, err)
 			assert.Equal(t, models.TeamMemberRoleOwner, owner.Role)
-			user, err := NewUserRepository(integrationDB).GetByID(ctx, f.member)
-			require.NoError(t, err)
-			require.NotNil(t, user.DefaultTeamID)
-			assert.Equal(t, team.ID, *user.DefaultTeamID)
 			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM organization_members
 				WHERE organization_id = $1 AND user_id = $2 AND default_team_id = $3 AND removed_at IS NULL`,
 				f.orgID, f.member, team.ID))
@@ -296,19 +292,49 @@ func TestIntegrationOrganizationInvitationAccept_WorkspaceNotTransferred(t *test
 	f.requireWorkspaceOpen(t, true)
 }
 
-func TestIntegrationOrganizationInvitationAccept_OutsideTheDefaultOrganization(t *testing.T) {
+// Someone with an account joins a second organization: they get a private
+// workspace, a default project and a default team there, keep those of the first
+// one, and are taken to the second one at their next sign-in (#1781).
+func TestIntegrationOrganizationInvitationAccept_JoiningASecondOrganization(t *testing.T) {
 	f := newRemovalFixture(t)
-	f.exec(t, `DELETE FROM teams WHERE id = $1`, f.workspace)
-	f.remove(t)
-	inv := f.offer(t, models.OrganizationRoleMember)
-	f.exec(t, `UPDATE organizations SET is_default = false WHERE id = $1`, f.orgID)
-	t.Cleanup(func() { f.exec(t, `UPDATE organizations SET is_default = true WHERE id = $1`, f.orgID) })
+	ctx := context.Background()
+	setDefaultTeam(t, f.member, f.workspace)
+	second := uuid.NewString()
+	f.exec(t, `INSERT INTO organizations (id, name, slug) VALUES ($1, 'Second', 'second')`, second)
+	t.Cleanup(func() {
+		f.exec(t, `DELETE FROM teams WHERE organization_id = $1`, second)
+		f.exec(t, `DELETE FROM organizations WHERE id = $1`, second)
+	})
+	inv := f.invitation(leaverEmail)
+	inv.OrganizationID = second
+	created, _, err := f.repo.CreateBatch(ctx, second, []*models.OrganizationInvitation{inv})
+	require.NoError(t, err)
 
-	got, err := f.repo.Accept(context.Background(), inv, f.member, testWorkspace)
+	got, err := f.repo.Accept(ctx, created[0], f.member, testWorkspace)
 
 	require.NoError(t, err)
-	assert.Nil(t, got.Workspace)
-	assert.Zero(t, f.count(t, `SELECT count(*) FROM teams WHERE owner_id = $1 AND is_personal`, f.member))
+	require.NotNil(t, got.Workspace)
+	assert.True(t, got.WorkspaceCreated)
+	assert.NotEqual(t, f.workspace, got.Workspace.ID)
+	workspace, err := NewTeamRepository(integrationDB).GetPersonal(ctx, second, f.member)
+	require.NoError(t, err)
+	assert.Equal(t, got.Workspace.ID, workspace.ID)
+	owner, err := NewTeamMemberRepository(integrationDB).GetByTeamAndUser(ctx, workspace.ID, f.member)
+	require.NoError(t, err)
+	assert.Equal(t, models.TeamMemberRoleOwner, owner.Role)
+	project := models.DefaultProjectRequest()
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM projects WHERE team_id = $1 AND user_id = $2 AND slug = $3`,
+		workspace.ID, f.member, project.Slug))
+
+	organizations, err := f.orgs.ListForUser(ctx, f.member)
+	require.NoError(t, err)
+	require.Len(t, organizations, 2)
+	assert.Equal(t, &f.workspace, organizations[0].DefaultTeamID, "the first organization is as it was")
+	assert.Equal(t, second, organizations[1].ID)
+	assert.Equal(t, &workspace.ID, organizations[1].DefaultTeamID)
+	user, err := NewUserRepository(integrationDB).GetByID(ctx, f.member)
+	require.NoError(t, err)
+	assert.Equal(t, &second, user.LastOrganizationID)
 }
 
 // A restore and an accept of the same person at the same moment take turns on

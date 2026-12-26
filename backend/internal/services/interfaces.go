@@ -597,7 +597,12 @@ type UserPreferencesServiceInterface interface {
 
 // TeamServiceInterface defines the interface for team operations
 type TeamServiceInterface interface {
+	// CreateDefaultTeam is EnsurePrivateWorkspace in the default organization.
 	CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error)
+	// EnsurePrivateWorkspace gives a member of the organization their private
+	// workspace, or returns the one they have, and makes it their default team
+	// there when they have none.
+	EnsurePrivateWorkspace(ctx context.Context, organizationID, userID string) (*models.Team, error)
 	GetTeamByOwnerID(ctx context.Context, ownerID string) (*models.Team, error)
 	// CreateTeam creates a team in an organization where the user holds
 	// org.team.create. It returns ErrOrganizationRequired when the request has to

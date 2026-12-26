@@ -23,6 +23,10 @@ type OrganizationServiceInterface interface {
 	// GetForUser returns one of the user's organizations, or
 	// ErrOrganizationNotFound when the user is not a member of it.
 	GetForUser(ctx context.Context, userID, organizationID string) (*models.UserOrganization, error)
+	// SetLast remembers the organization as the one the user was last in, where
+	// their next sign-in takes them. Returns ErrOrganizationNotFound when the user
+	// is not a member of it or it is suspended.
+	SetLast(ctx context.Context, userID, organizationID string) error
 }
 
 // OrganizationService implements OrganizationServiceInterface.
@@ -69,5 +73,17 @@ func (s *OrganizationService) GetForUser(
 	if err != nil {
 		return nil, fmt.Errorf("get organization: %w", err)
 	}
-	return &models.UserOrganization{Organization: *org, Role: member.Role}, nil
+	return &models.UserOrganization{Organization: *org, Role: member.Role, DefaultTeamID: member.DefaultTeamID}, nil
+}
+
+// SetLast implements OrganizationServiceInterface.
+func (s *OrganizationService) SetLast(ctx context.Context, userID, organizationID string) error {
+	if !contextkeys.CredentialAllowsOrganization(ctx, organizationID) {
+		return ErrOrganizationNotFound
+	}
+	err := s.organizations.SetLastOrganization(ctx, organizationID, userID)
+	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
+		return ErrOrganizationNotFound
+	}
+	return err
 }

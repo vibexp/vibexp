@@ -187,6 +187,8 @@ components:
       $ref: "./schemas/account.yaml#/AccountIdentity"
     AccountDisconnectedIdentity:
       $ref: "./schemas/account.yaml#/AccountDisconnectedIdentity"
+    LastOrganizationRequest:
+      $ref: "./schemas/account.yaml#/LastOrganizationRequest"
     AccountUpdateRequest:
       $ref: "./schemas/account.yaml#/AccountUpdateRequest"
     AccountPasswordRequest:
@@ -1449,6 +1451,8 @@ paths:
     $ref: "./paths/auth.yaml#/api-v1-auth-me"
   /api/v1/account:
     $ref: "./paths/account.yaml#/api-v1-account"
+  /api/v1/account/last-organization:
+    $ref: "./paths/account.yaml#/api-v1-account-last-organization"
   /api/v1/account/password:
     $ref: "./paths/account.yaml#/api-v1-account-password"
   /api/v1/account/identities/{id}:

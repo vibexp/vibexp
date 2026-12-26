@@ -149,7 +149,7 @@ func TestIntegrationAdminDeleteUser_RemovesPersonalData(t *testing.T) {
 	f.join(t, shared, f.member)
 	mine, theirs := f.writeEverywhere(t, f.member, shared), f.writeEverywhere(t, f.inviter, shared)
 	f.exec(t, `UPDATE users SET idp_provider = 'oidc', idp_subject = 'sub-1', google_id = 'g-1',
-		avatar_url = 'https://a/b.png', email_verified_at = now(), default_team_id = $2 WHERE id = $1`, f.member, shared)
+		avatar_url = 'https://a/b.png', email_verified_at = now(), last_organization_id = $2 WHERE id = $1`, f.member, f.orgID)
 	for _, q := range []string{
 		`INSERT INTO user_identities (user_id, provider, subject) VALUES ($1, 'oidc', 'sub-1')`,
 		`INSERT INTO user_credentials (user_id, password_hash) VALUES ($1, 'hash')`,
@@ -188,7 +188,7 @@ func TestIntegrationAdminDeleteUser_RemovesPersonalData(t *testing.T) {
 	assert.Empty(t, f.columnsContaining(t, leaverEmail), "copies of the email")
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users WHERE id = $1 AND status = 'deleted' AND name = 'Deleted user'
 		AND avatar_url IS NULL AND google_id IS NULL AND idp_provider IS NULL AND idp_subject IS NULL
-		AND email_verified_at IS NULL AND default_team_id IS NULL AND api_tokens_valid_after IS NOT NULL`, f.member))
+		AND email_verified_at IS NULL AND last_organization_id IS NULL AND api_tokens_valid_after IS NOT NULL`, f.member))
 	for table, column := range map[string]string{
 		"user_identities": "user_id", "user_credentials": "user_id", "user_preferences": "user_id",
 		"notifications": "recipient_user_id", "instance_admins": "user_id", "activities": "user_id",
@@ -383,11 +383,16 @@ func TestIntegrationAdminDeleteUser_RefusesLateWrites(t *testing.T) {
 		"own name": func(ctx context.Context, id string) error {
 			return NewUserRepository(integrationDB).UpdateName(ctx, id, "Jane Leaver")
 		},
-		"default team": func(ctx context.Context, id string) error {
-			if err := NewUserRepository(integrationDB).UpdateDefaultTeamID(ctx, id, id); err != nil {
+		"last organization": func(ctx context.Context, id string) error {
+			orgs := NewOrganizationRepository(integrationDB)
+			org, err := orgs.GetDefault(ctx)
+			if err != nil {
 				return err
 			}
-			return repositories.ErrUserNotFound // it does not report a missing user
+			if err = orgs.SetLastOrganization(ctx, org.ID, id); errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
+				return repositories.ErrUserNotFound
+			}
+			return err
 		},
 		"reactivation": func(ctx context.Context, id string) error {
 			updated, err := NewAdminRepository(integrationDB).UpdateUserStatus(ctx, id, models.UserStatusActive)
@@ -403,7 +408,7 @@ func TestIntegrationAdminDeleteUser_RefusesLateWrites(t *testing.T) {
 			err := f.during(t, func(ctx context.Context) error { return write(ctx, f.member) })
 			require.ErrorIs(t, err, repositories.ErrUserNotFound)
 			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users
-				WHERE id = $1 AND status = 'deleted' AND name = 'Deleted user' AND default_team_id IS NULL`, f.member))
+				WHERE id = $1 AND status = 'deleted' AND name = 'Deleted user' AND last_organization_id IS NULL`, f.member))
 		})
 	}
 
@@ -498,7 +503,7 @@ func TestIntegrationAdminDeleteUser_NoDeadlock(t *testing.T) {
 			shared := f.team(t, "shared", false)
 			f.join(t, shared, f.member)
 			f.writeEverywhere(t, f.member, shared)
-			require.NoError(t, NewUserRepository(integrationDB).UpdateDefaultTeamID(ctx, f.member, shared))
+			setDefaultTeam(t, f.member, shared)
 			return func() error { return NewTeamRepository(integrationDB).Delete(ctx, f.inviter, shared) }
 		},
 		"write in the workspace": func(t *testing.T, f *removalFixture) func() error {
@@ -531,7 +536,7 @@ func TestIntegrationAdminDeleteUser_NoDeadlock(t *testing.T) {
 					require.NotContains(t, raceErr.Error(), "deadlock")
 				}
 				require.Equal(t, 1, f.count(t, `SELECT count(*) FROM users u WHERE id = $1 AND status = 'deleted'
-					AND default_team_id IS NULL
+					AND last_organization_id IS NULL
 					AND NOT EXISTS (SELECT 1 FROM teams WHERE owner_id = u.id)
 					AND NOT EXISTS (SELECT 1 FROM instance_admins WHERE user_id = u.id)
 					AND NOT EXISTS (SELECT 1 FROM organization_members WHERE user_id = u.id)

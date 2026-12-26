@@ -138,7 +138,7 @@ const anonymiseUserSQL = `
 	UPDATE users SET
 		email = 'deleted-' || id::text || '@deleted.invalid',
 		name = $2, avatar_url = NULL, google_id = NULL, idp_provider = NULL, idp_subject = NULL,
-		email_verified_at = NULL, default_team_id = NULL, status = $3,
+		email_verified_at = NULL, last_organization_id = NULL, status = $3,
 		session_epoch = session_epoch + 1, version = version + 1, updated_at = now()
 	WHERE id = $1`
 
@@ -307,7 +307,7 @@ var accountSurroundings = []accountStatement{
 	{"joined teams", `
 		SELECT 1 FROM teams
 		WHERE id IN (SELECT team_id FROM team_members WHERE user_id = $1
-			UNION SELECT default_team_id FROM users WHERE id = $1)
+			UNION SELECT default_team_id FROM organization_members WHERE user_id = $1)
 		ORDER BY id FOR KEY SHARE`},
 }
 

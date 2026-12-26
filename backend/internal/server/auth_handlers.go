@@ -747,12 +747,19 @@ func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {
 		).Warn("Failed to resolve instance admin; reporting is_instance_admin=false")
 	}
 
+	organizations := s.organizationsOfUser(r.Context(), userID)
+	last := models.LastOrganization(organizations, user.LastOrganizationID)
+	var lastID *string
+	if last != nil {
+		lastID = &last.ID
+	}
 	writeOK(w, &models.CurrentUserResponse{
-		User:                s.withReachableDefaultTeam(r.Context(), user),
+		User:                userInOrganization(user, last),
 		IsInstanceAdmin:     isAdmin,
 		IsRootInstanceAdmin: resolver.IsVerifiedRootAdmin(user),
 		KnowledgeLoop:       s.knowledgeLoop(r.Context(), userID),
-		Organizations:       s.currentUserOrganizations(r.Context(), userID),
+		LastOrganizationID:  lastID,
+		Organizations:       currentUserOrganizations(organizations),
 	}, s.logger)
 }
 
@@ -900,7 +907,7 @@ func (s *Server) handleDevLoginSuccess(w http.ResponseWriter, r *http.Request, u
 		http.SetCookie(w, cookie)
 	}
 
-	writeOK(w, user, s.logger)
+	writeOK(w, s.withDefaultTeam(r.Context(), user), s.logger)
 }
 
 func generateRandomState() (string, error) {
@@ -1066,5 +1073,5 @@ func (s *Server) handleMarkOnboardingCompleted(w http.ResponseWriter, r *http.Re
 	).
 		Info("Onboarding marked as completed successfully")
 
-	writeOK(w, s.withReachableDefaultTeam(r.Context(), user), s.logger)
+	writeOK(w, s.withDefaultTeam(r.Context(), user), s.logger)
 }

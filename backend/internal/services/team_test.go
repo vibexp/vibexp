@@ -37,8 +37,17 @@ func createTestTeamService(
 	teamMemberRepo *mocks.MockTeamMemberRepository,
 	userRepo *mocks.MockUserRepository,
 ) *TeamService {
+	return createTestTeamServiceIn(defaultOrganizationRepo(), teamRepo, teamMemberRepo, userRepo)
+}
+
+func createTestTeamServiceIn(
+	orgRepo *mocks.MockOrganizationRepository,
+	teamRepo *mocks.MockTeamRepository,
+	teamMemberRepo *mocks.MockTeamMemberRepository,
+	userRepo *mocks.MockUserRepository,
+) *TeamService {
 	logger, _ := logtest.New()
-	return NewTeamService(defaultOrganizationRepo(), teamRepo, teamMemberRepo, userRepo, NewAuthorizationService(NewTeamAccessResolver(teamMemberRepo), logger), logger,
+	return NewTeamService(orgRepo, teamRepo, teamMemberRepo, userRepo, NewAuthorizationService(NewTeamAccessResolver(teamMemberRepo), logger), logger,
 		WithOrganizationAuthorizer(NewOrganizationAuthorizationService(defaultOrganizationRepo(), nil)))
 }
 
@@ -47,7 +56,7 @@ func TestTeamService_CreateDefaultTeam(t *testing.T) {
 	tests := []struct {
 		name       string
 		userID     string
-		setupMock  func(*mocks.MockTeamRepository, *mocks.MockTeamMemberRepository, *mocks.MockUserRepository)
+		setupMock  func(*mocks.MockTeamRepository, *mocks.MockTeamMemberRepository, *mocks.MockOrganizationRepository)
 		expectErr  bool
 		errMessage string
 	}{
@@ -57,7 +66,7 @@ func TestTeamService_CreateDefaultTeam(t *testing.T) {
 			setupMock: func(
 				mockTeamRepo *mocks.MockTeamRepository,
 				mockTeamMemberRepo *mocks.MockTeamMemberRepository,
-				mockUserRepo *mocks.MockUserRepository,
+				orgRepo *mocks.MockOrganizationRepository,
 			) {
 				mockTeamRepo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(team *models.Team) bool {
 					return team.OrganizationID == testOrganizationID &&
@@ -71,8 +80,8 @@ func TestTeamService_CreateDefaultTeam(t *testing.T) {
 					team.ID = "team-456"
 				}).Return(nil).Once()
 
-				mockUserRepo.EXPECT().UpdateDefaultTeamID(
-					mock.Anything, "user-123", "team-456",
+				orgRepo.EXPECT().SetMissingDefaultTeam(
+					mock.Anything, testOrganizationID, "user-123", "team-456",
 				).Return(nil).Once()
 			},
 			expectErr: false,
@@ -83,7 +92,7 @@ func TestTeamService_CreateDefaultTeam(t *testing.T) {
 			setupMock: func(
 				mockTeamRepo *mocks.MockTeamRepository,
 				mockTeamMemberRepo *mocks.MockTeamMemberRepository,
-				mockUserRepo *mocks.MockUserRepository,
+				orgRepo *mocks.MockOrganizationRepository,
 			) {
 				mockTeamRepo.EXPECT().Create(mock.Anything, mock.Anything).Return(
 					fmt.Errorf("database error"),
@@ -93,22 +102,22 @@ func TestTeamService_CreateDefaultTeam(t *testing.T) {
 			errMessage: "failed to create default team",
 		},
 		{
-			name:   "team created but user update fails - still returns team",
+			name:   "team created but default team update fails - still returns team",
 			userID: "user-123",
 			setupMock: func(
 				mockTeamRepo *mocks.MockTeamRepository,
 				mockTeamMemberRepo *mocks.MockTeamMemberRepository,
-				mockUserRepo *mocks.MockUserRepository,
+				orgRepo *mocks.MockOrganizationRepository,
 			) {
 				mockTeamRepo.EXPECT().Create(mock.Anything, mock.Anything).Run(func(_ context.Context, team *models.Team) {
 					team.ID = "team-789"
 				}).Return(nil).Once()
 
-				mockUserRepo.EXPECT().UpdateDefaultTeamID(
-					mock.Anything, "user-123", "team-789",
-				).Return(fmt.Errorf("user update failed")).Once()
+				orgRepo.EXPECT().SetMissingDefaultTeam(
+					mock.Anything, testOrganizationID, "user-123", "team-789",
+				).Return(fmt.Errorf("default team update failed")).Once()
 			},
-			expectErr: false, // Team creation succeeded, user update failure is logged but not returned
+			expectErr: false, // Team creation succeeded, default team update failure is logged but not returned
 		},
 	}
 
@@ -116,10 +125,11 @@ func TestTeamService_CreateDefaultTeam(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockTeamRepo := mocks.NewMockTeamRepository(t)
 			mockTeamMemberRepo := mocks.NewMockTeamMemberRepository(t)
-			mockUserRepo := mocks.NewMockUserRepository(t)
-			tt.setupMock(mockTeamRepo, mockTeamMemberRepo, mockUserRepo)
+			orgRepo := mocks.NewMockOrganizationRepository(t)
+			orgRepo.EXPECT().GetDefault(mock.Anything).Return(&models.Organization{ID: testOrganizationID}, nil)
+			tt.setupMock(mockTeamRepo, mockTeamMemberRepo, orgRepo)
 
-			service := createTestTeamService(mockTeamRepo, mockTeamMemberRepo, mockUserRepo)
+			service := createTestTeamServiceIn(orgRepo, mockTeamRepo, mockTeamMemberRepo, nil)
 			result, err := service.CreateDefaultTeam(context.Background(), tt.userID)
 
 			if tt.expectErr {
@@ -624,7 +634,7 @@ func TestTeamService_DeleteTeam(t *testing.T) {
 		name       string
 		userID     string
 		teamID     string
-		setupMock  func(*mocks.MockTeamRepository, *mocks.MockTeamMemberRepository, *mocks.MockUserRepository)
+		setupMock  func(*mocks.MockTeamRepository, *mocks.MockTeamMemberRepository, *mocks.MockOrganizationRepository)
 		expectErr  bool
 		errMessage string
 	}{
@@ -637,10 +647,10 @@ func TestTeamService_DeleteTeam(t *testing.T) {
 			setupMock: func(
 				mockTeamRepo *mocks.MockTeamRepository,
 				mockTeamMemberRepo *mocks.MockTeamMemberRepository,
-				mockUserRepo *mocks.MockUserRepository,
+				orgRepo *mocks.MockOrganizationRepository,
 			) {
 				mockTeamRepo.EXPECT().GetByID(mock.Anything, "team-456").Return(&models.Team{
-					ID:         "team-456",
+					ID: "team-456", OrganizationID: testOrganizationID,
 					OwnerID:    "user-123",
 					IsPersonal: false,
 				}, nil).Once()
@@ -652,8 +662,7 @@ func TestTeamService_DeleteTeam(t *testing.T) {
 					Role:   models.TeamMemberRoleOwner,
 				}, nil).Once()
 
-				mockUserRepo.EXPECT().GetByID(mock.Anything, "user-123").Return(&models.User{
-					ID:            "user-123",
+				orgRepo.EXPECT().GetMember(mock.Anything, testOrganizationID, "user-123").Return(&models.OrganizationMember{
 					DefaultTeamID: &defaultTeamID, // Different team is default
 				}, nil).Once()
 
@@ -672,11 +681,11 @@ func TestTeamService_DeleteTeam(t *testing.T) {
 			setupMock: func(
 				mockTeamRepo *mocks.MockTeamRepository,
 				mockTeamMemberRepo *mocks.MockTeamMemberRepository,
-				mockUserRepo *mocks.MockUserRepository,
+				orgRepo *mocks.MockOrganizationRepository,
 			) {
 				teamID := "team-456"
 				mockTeamRepo.EXPECT().GetByID(mock.Anything, "team-456").Return(&models.Team{
-					ID:      "team-456",
+					ID: "team-456", OrganizationID: testOrganizationID,
 					OwnerID: "user-123",
 				}, nil).Once()
 
@@ -687,8 +696,7 @@ func TestTeamService_DeleteTeam(t *testing.T) {
 					Role:   models.TeamMemberRoleOwner,
 				}, nil).Once()
 
-				mockUserRepo.EXPECT().GetByID(mock.Anything, "user-123").Return(&models.User{
-					ID:            "user-123",
+				orgRepo.EXPECT().GetMember(mock.Anything, testOrganizationID, "user-123").Return(&models.OrganizationMember{
 					DefaultTeamID: &teamID, // This team is default
 				}, nil).Once()
 			},
@@ -702,7 +710,7 @@ func TestTeamService_DeleteTeam(t *testing.T) {
 			setupMock: func(
 				mockTeamRepo *mocks.MockTeamRepository,
 				mockTeamMemberRepo *mocks.MockTeamMemberRepository,
-				mockUserRepo *mocks.MockUserRepository,
+				orgRepo *mocks.MockOrganizationRepository,
 			) {
 				mockTeamRepo.EXPECT().GetByID(mock.Anything, "team-nonexistent").Return(
 					nil, fmt.Errorf("team not found"),
@@ -717,12 +725,12 @@ func TestTeamService_DeleteTeam(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			mockTeamRepo := mocks.NewMockTeamRepository(t)
 			mockTeamMemberRepo := mocks.NewMockTeamMemberRepository(t)
-			mockUserRepo := mocks.NewMockUserRepository(t)
-			tt.setupMock(mockTeamRepo, mockTeamMemberRepo, mockUserRepo)
+			orgRepo := mocks.NewMockOrganizationRepository(t)
+			tt.setupMock(mockTeamRepo, mockTeamMemberRepo, orgRepo)
 
 			logger, _ := logtest.New()
 			service := NewTeamService(
-				defaultOrganizationRepo(), mockTeamRepo, mockTeamMemberRepo, mockUserRepo,
+				orgRepo, mockTeamRepo, mockTeamMemberRepo, nil,
 				NewAuthorizationService(NewTeamAccessResolver(mockTeamMemberRepo), logger), logger)
 			err := service.DeleteTeam(context.Background(), tt.userID, tt.teamID)
 
@@ -886,8 +894,9 @@ func TestTeamService_CreateDefaultTeam_IsPersonalFlag(t *testing.T) {
 	mockTeamRepo := &mocks.MockTeamRepository{}
 	mockTeamMemberRepo := &mocks.MockTeamMemberRepository{}
 	mockUserRepo := &mocks.MockUserRepository{}
+	orgRepo := defaultOrganizationRepo()
 
-	service := createTestTeamService(mockTeamRepo, mockTeamMemberRepo, mockUserRepo)
+	service := createTestTeamServiceIn(orgRepo, mockTeamRepo, mockTeamMemberRepo, mockUserRepo)
 
 	userID := "user-123"
 
@@ -901,8 +910,8 @@ func TestTeamService_CreateDefaultTeam_IsPersonalFlag(t *testing.T) {
 
 	// Mock: Create team member
 
-	// Mock: Update user's default team ID
-	mockUserRepo.EXPECT().UpdateDefaultTeamID(mock.Anything, userID, "team-456").Return(nil).Once()
+	// Mock: Set the member's default team
+	orgRepo.EXPECT().SetMissingDefaultTeam(mock.Anything, testOrganizationID, userID, "team-456").Return(nil).Once()
 
 	// Execute
 	team, err := service.CreateDefaultTeam(context.Background(), userID)
@@ -968,16 +977,17 @@ func TestTeamService_DeleteTeam_FailureKeepsTheOwnersMembership(t *testing.T) {
 	ctx := context.Background()
 	teamRepo := mocks.NewMockTeamRepository(t)
 	memberRepo := mocks.NewMockTeamMemberRepository(t)
-	userRepo := mocks.NewMockUserRepository(t)
+	orgRepo := mocks.NewMockOrganizationRepository(t)
 	logger, _ := logtest.New()
 	service := NewTeamService(
-		defaultOrganizationRepo(), teamRepo, memberRepo, userRepo,
+		orgRepo, teamRepo, memberRepo, nil,
 		NewAuthorizationService(NewTeamAccessResolver(memberRepo), logger), logger)
 
 	owner := models.TeamMember{TeamID: teamID, UserID: userID, Role: models.TeamMemberRoleOwner}
-	teamRepo.EXPECT().GetByID(ctx, teamID).Return(&models.Team{ID: teamID, OwnerID: userID}, nil)
+	teamRepo.EXPECT().GetByID(ctx, teamID).Return(
+		&models.Team{ID: teamID, OwnerID: userID, OrganizationID: testOrganizationID}, nil)
 	memberRepo.EXPECT().GetByTeamAndUser(ctx, teamID, userID).Return(&owner, nil)
-	userRepo.EXPECT().GetByID(ctx, userID).Return(&models.User{ID: userID}, nil)
+	orgRepo.EXPECT().GetMember(ctx, testOrganizationID, userID).Return(&models.OrganizationMember{}, nil)
 	memberRepo.EXPECT().GetByTeamID(ctx, teamID).Return([]models.TeamMember{owner}, nil)
 	teamRepo.EXPECT().Delete(ctx, userID, teamID).Return(sql.ErrConnDone)
 
@@ -1002,10 +1012,12 @@ func TestTeamService_DeleteTeam_WithMultipleMembers(t *testing.T) {
 	teamID := "team-456"
 
 	team := &models.Team{
-		ID:         teamID,
-		OwnerID:    userID,
-		Name:       "Test Team",
-		IsPersonal: false,
+		ID: teamID,
+		// The member of defaultOrganizationRepo has no default team.
+		OrganizationID: testOrganizationID,
+		OwnerID:        userID,
+		Name:           "Test Team",
+		IsPersonal:     false,
 	}
 
 	members := []models.TeamMember{
@@ -1017,11 +1029,6 @@ func TestTeamService_DeleteTeam_WithMultipleMembers(t *testing.T) {
 	// Mock: GetTeam
 	mockTeamRepo.EXPECT().GetByID(ctx, teamID).Return(team, nil)
 	mockTeamMemberRepo.EXPECT().GetByTeamAndUser(ctx, teamID, userID).Return(&members[0], nil)
-
-	// Mock: GetByID for user
-	mockUserRepo.EXPECT().GetByID(ctx, userID).Return(&models.User{
-		ID: userID,
-	}, nil)
 
 	// Mock: GetByTeamID returns multiple members
 	mockTeamMemberRepo.EXPECT().GetByTeamID(ctx, teamID).Return(members, nil)
@@ -1090,10 +1097,12 @@ func TestTeamService_DeleteTeam_Success(t *testing.T) {
 	teamID := "team-456"
 
 	team := &models.Team{
-		ID:         teamID,
-		OwnerID:    userID,
-		Name:       "Test Team",
-		IsPersonal: false,
+		ID: teamID,
+		// The member of defaultOrganizationRepo has no default team.
+		OrganizationID: testOrganizationID,
+		OwnerID:        userID,
+		Name:           "Test Team",
+		IsPersonal:     false,
 	}
 
 	members := []models.TeamMember{
@@ -1103,11 +1112,6 @@ func TestTeamService_DeleteTeam_Success(t *testing.T) {
 	// Mock: GetTeam
 	mockTeamRepo.EXPECT().GetByID(ctx, teamID).Return(team, nil)
 	mockTeamMemberRepo.EXPECT().GetByTeamAndUser(ctx, teamID, userID).Return(&members[0], nil)
-
-	// Mock: GetByID for user
-	mockUserRepo.EXPECT().GetByID(ctx, userID).Return(&models.User{
-		ID: userID,
-	}, nil)
 
 	// Mock: GetByTeamID returns only owner
 	mockTeamMemberRepo.EXPECT().GetByTeamID(ctx, teamID).Return(members, nil)
@@ -1126,43 +1130,35 @@ func TestTeamService_DeleteTeam_Success(t *testing.T) {
 // already when the person registered through an invitation (#1925).
 func TestTeamService_CreateDefaultTeam_ReturnsTheExistingWorkspace(t *testing.T) {
 	existing := &models.Team{ID: "workspace", OwnerID: "user-123", IsPersonal: true}
-	other := "other"
-	for name, current := range map[string]*string{"keeps the default team": &other, "sets a missing one": nil} {
-		t.Run(name, func(t *testing.T) {
-			teamRepo, users := mocks.NewMockTeamRepository(t), mocks.NewMockUserRepository(t)
-			teamRepo.EXPECT().Create(mock.Anything, mock.Anything).
-				Return(fmt.Errorf("failed to create team: %w", repositories.ErrPersonalTeamExists)).Once()
-			teamRepo.EXPECT().GetPersonal(mock.Anything, testOrganizationID, "user-123").Return(existing, nil).Once()
-			users.EXPECT().GetByID(mock.Anything, "user-123").Return(&models.User{DefaultTeamID: current}, nil).Once()
-			if current == nil {
-				users.EXPECT().UpdateDefaultTeamID(mock.Anything, "user-123", "workspace").Return(nil).Once()
-			}
-			service := createTestTeamService(teamRepo, mocks.NewMockTeamMemberRepository(t), users)
+	teamRepo, orgRepo := mocks.NewMockTeamRepository(t), defaultOrganizationRepo()
+	teamRepo.EXPECT().Create(mock.Anything, mock.Anything).
+		Return(fmt.Errorf("failed to create team: %w", repositories.ErrPersonalTeamExists)).Once()
+	teamRepo.EXPECT().GetPersonal(mock.Anything, testOrganizationID, "user-123").Return(existing, nil).Once()
+	orgRepo.EXPECT().SetMissingDefaultTeam(mock.Anything, testOrganizationID, "user-123", "workspace").Return(nil).Once()
+	service := createTestTeamServiceIn(orgRepo, teamRepo, mocks.NewMockTeamMemberRepository(t), nil)
 
-			team, err := service.CreateDefaultTeam(context.Background(), "user-123")
+	team, err := service.CreateDefaultTeam(context.Background(), "user-123")
 
-			require.NoError(t, err)
-			assert.Same(t, existing, team)
-		})
-	}
+	require.NoError(t, err)
+	assert.Same(t, existing, team)
+	orgRepo.AssertCalled(t, "SetMissingDefaultTeam", mock.Anything, testOrganizationID, "user-123", "workspace")
 }
 
 // Any failure is reported, so that a registration can take the account back.
 func TestTeamService_CreateDefaultTeam_ExistingWorkspaceFailures(t *testing.T) {
 	boom := errors.New("db down")
-	for name, fails := range map[string]struct{ team, user, update error }{
+	for name, fails := range map[string]struct{ team, update error }{
 		"reading the workspace":    {team: boom},
-		"reading the owner":        {user: boom},
 		"setting the default team": {update: boom},
 	} {
 		t.Run(name, func(t *testing.T) {
-			teamRepo, users := mocks.NewMockTeamRepository(t), mocks.NewMockUserRepository(t)
+			teamRepo, orgRepo := mocks.NewMockTeamRepository(t), defaultOrganizationRepo()
 			teamRepo.EXPECT().Create(mock.Anything, mock.Anything).Return(repositories.ErrPersonalTeamExists)
 			teamRepo.EXPECT().GetPersonal(mock.Anything, testOrganizationID, "user-123").
 				Return(&models.Team{ID: "workspace"}, fails.team)
-			users.EXPECT().GetByID(mock.Anything, "user-123").Return(&models.User{}, fails.user).Maybe()
-			users.EXPECT().UpdateDefaultTeamID(mock.Anything, "user-123", "workspace").Return(fails.update).Maybe()
-			service := createTestTeamService(teamRepo, mocks.NewMockTeamMemberRepository(t), users)
+			orgRepo.EXPECT().SetMissingDefaultTeam(mock.Anything, testOrganizationID, "user-123", "workspace").
+				Return(fails.update).Maybe()
+			service := createTestTeamServiceIn(orgRepo, teamRepo, mocks.NewMockTeamMemberRepository(t), nil)
 
 			team, err := service.CreateDefaultTeam(context.Background(), "user-123")
 

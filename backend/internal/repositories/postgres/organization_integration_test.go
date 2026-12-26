@@ -23,6 +23,18 @@ func createOrgTestUser(t *testing.T, name string) *models.User {
 	return user
 }
 
+// setDefaultTeam makes the team the user's default one in its organization.
+func setDefaultTeam(t *testing.T, userID, teamID string) {
+	t.Helper()
+	result, err := integrationDB.ExecContext(context.Background(), `
+		UPDATE organization_members om SET default_team_id = t.id
+		FROM teams t WHERE t.id = $2 AND om.organization_id = t.organization_id AND om.user_id = $1`, userID, teamID)
+	require.NoError(t, err)
+	updated, err := result.RowsAffected()
+	require.NoError(t, err)
+	require.EqualValues(t, 1, updated)
+}
+
 func TestIntegrationOrganization_UserCreationJoinsTheDefaultOrganization(t *testing.T) {
 	resetIntegrationTables(t)
 	ctx := context.Background()
@@ -81,11 +93,62 @@ func TestIntegrationOrganization_TeamCreationWritesOwnerAndDefaultTeam(t *testin
 	assert.Equal(t, models.TeamMemberRoleOwner, owner.Role)
 	assert.Equal(t, org.ID, owner.OrganizationID)
 
-	require.NoError(t, NewUserRepository(integrationDB).UpdateDefaultTeamID(ctx, user.ID, team.ID))
+	require.NoError(t, orgs.SetMissingDefaultTeam(ctx, org.ID, user.ID, team.ID))
+	other := *team
+	other.Name, other.Slug = "Other", "other"
+	require.NoError(t, teams.Create(ctx, &other))
+	require.NoError(t, orgs.SetMissingDefaultTeam(ctx, org.ID, user.ID, other.ID), "one that is set stays")
 	member, err := orgs.GetMember(ctx, org.ID, user.ID)
 	require.NoError(t, err)
 	require.NotNil(t, member.DefaultTeamID)
 	assert.Equal(t, team.ID, *member.DefaultTeamID)
+	list, err := orgs.ListForUser(ctx, user.ID)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, &team.ID, list[0].DefaultTeamID)
+}
+
+func TestIntegrationOrganization_SetLastOrganization(t *testing.T) {
+	resetIntegrationTables(t)
+	ctx := context.Background()
+	orgs, users := NewOrganizationRepository(integrationDB), NewUserRepository(integrationDB)
+	user := createOrgTestUser(t, "traveller").ID
+	exec := func(query string, args ...any) {
+		t.Helper()
+		_, err := integrationDB.ExecContext(ctx, query, args...)
+		require.NoError(t, err)
+	}
+	organization := func(slug string, member bool) string {
+		id := uuid.NewString()
+		exec(`INSERT INTO organizations (id, name, slug) VALUES ($1, $2, $2)`, id, slug)
+		t.Cleanup(func() { exec(`DELETE FROM organizations WHERE id = $1`, id) })
+		if member {
+			exec(`INSERT INTO organization_members (organization_id, user_id) VALUES ($1, $2)`, id, user)
+		}
+		return id
+	}
+	last := func() *string {
+		t.Helper()
+		got, err := users.GetByID(ctx, user)
+		require.NoError(t, err)
+		return got.LastOrganizationID
+	}
+	joined, foreign := organization("joined", true), organization("foreign", false)
+	left, suspended := organization("left", true), organization("suspended", true)
+	exec(`UPDATE organization_members SET removed_at = now() WHERE organization_id = $1`, left)
+	exec(`UPDATE organizations SET status = 'suspended' WHERE id = $1`, suspended)
+	assert.Nil(t, last())
+
+	require.NoError(t, orgs.SetLastOrganization(ctx, joined, user))
+	assert.Equal(t, &joined, last())
+	for name, id := range map[string]string{
+		"not a member": foreign, "removed": left, "suspended": suspended, "unknown": uuid.NewString(),
+	} {
+		require.ErrorIs(t, orgs.SetLastOrganization(ctx, id, user), repositories.ErrOrganizationMemberNotFound, name)
+		assert.Equal(t, &joined, last(), name)
+	}
+	exec(`DELETE FROM organizations WHERE id = $1`, joined)
+	assert.Nil(t, last(), "a deleted organization is forgotten")
 }
 
 func TestIntegrationOrganization_OutsiderCannotJoinOrOwnATeam(t *testing.T) {

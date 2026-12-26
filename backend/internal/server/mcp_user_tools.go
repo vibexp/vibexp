@@ -35,7 +35,7 @@ func (s *Server) getUserWithUser(
 		}, nil, nil
 	}
 
-	info := models.NewUserBasicInfo(s.withReachableDefaultTeam(ctx, user))
+	info := models.NewUserBasicInfo(user)
 	if organizationID, bound := contextkeys.GetCredentialOrganization(ctx); bound {
 		organization, orgErr := s.container.OrganizationService().GetForUser(ctx, userID, organizationID)
 		if orgErr != nil {
@@ -46,6 +46,7 @@ func (s *Server) getUserWithUser(
 			).Error("Failed to get the organization of the connection via MCP")
 			return mcpTextError("Failed to get user. Please try again later."), nil, nil
 		}
+		info.DefaultTeamID = organization.DefaultTeamID
 		info.Organization = &models.UserBasicOrganization{
 			ID: organization.ID, Name: organization.Name, Slug: organization.Slug,
 		}

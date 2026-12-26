@@ -90,23 +90,30 @@ const (
 	personalTeamDescription = "Your personal workspace for individual projects and resources"
 )
 
-// privateWorkspaceDraft is the private workspace given to a member who comes
-// back to the organization after theirs was transferred.
+// privateWorkspaceDraft is the private workspace given to someone who joins an
+// organization, or comes back to it after theirs was transferred.
 func privateWorkspaceDraft() models.Team {
 	return models.Team{Name: personalTeamName, Slug: models.PersonalTeamSlug, Description: personalTeamDescription}
 }
 
-// CreateDefaultTeam creates the user's private workspace and makes it their
-// default team. Calling it again returns the existing workspace, and only sets
-// the default team when there is none: an invitation registration creates the
-// workspace itself, and the worker behind user.created then runs for the same
-// account.
+// CreateDefaultTeam gives the user their private workspace in the default
+// organization, which every new account joins. See EnsurePrivateWorkspace.
 func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error) {
 	organizationID, err := s.organizationForPrivateWorkspace(ctx)
 	if err != nil {
 		return nil, err
 	}
+	return s.EnsurePrivateWorkspace(ctx, organizationID, userID)
+}
 
+// EnsurePrivateWorkspace creates the member's private workspace in the
+// organization, or returns the one they have, and makes it their default team
+// there when they have none. It is called twice for one account: an invitation
+// registration creates the workspace itself, and the worker behind user.created
+// then runs too.
+func (s *TeamService) EnsurePrivateWorkspace(
+	ctx context.Context, organizationID, userID string,
+) (*models.Team, error) {
 	now := time.Now()
 	team := &models.Team{
 		OrganizationID: organizationID,
@@ -119,7 +126,7 @@ func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*mo
 		UpdatedAt:      now,
 	}
 
-	err = s.teamRepo.Create(ctx, team)
+	err := s.teamRepo.Create(ctx, team)
 	if errors.Is(err, repositories.ErrPersonalTeamExists) {
 		return s.existingDefaultTeam(ctx, organizationID, userID)
 	}
@@ -133,8 +140,7 @@ func (s *TeamService) CreateDefaultTeam(ctx context.Context, userID string) (*mo
 		return nil, fmt.Errorf("failed to create default team: %w", err)
 	}
 
-	// Update user's default_team_id
-	if err := s.userRepo.UpdateDefaultTeamID(ctx, userID, team.ID); err != nil {
+	if err := s.orgRepo.SetMissingDefaultTeam(ctx, organizationID, userID, team.ID); err != nil {
 		s.logger.With(
 			"service", logServiceVibeXPAPI,
 			"component", logComponentTeamService,
@@ -164,14 +170,8 @@ func (s *TeamService) existingDefaultTeam(ctx context.Context, organizationID, u
 	if err != nil {
 		return nil, err
 	}
-	user, err := s.userRepo.GetByID(ctx, userID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read the owner of a private workspace: %w", err)
-	}
-	if user.DefaultTeamID == nil {
-		if err := s.userRepo.UpdateDefaultTeamID(ctx, userID, team.ID); err != nil {
-			return nil, err
-		}
+	if err := s.orgRepo.SetMissingDefaultTeam(ctx, organizationID, userID, team.ID); err != nil {
+		return nil, err
 	}
 	return team, nil
 }
@@ -394,7 +394,7 @@ func (s *TeamService) DeleteTeam(ctx context.Context, userID, teamID string) err
 	// The owner has to remove the other members first. A manager does not: the
 	// database removes the memberships together with the team.
 	if team.Role != string(authz.RoleManager) {
-		if err := s.checkTeamDeletable(ctx, userID, teamID); err != nil {
+		if err := s.checkTeamDeletable(ctx, userID, team); err != nil {
 			return err
 		}
 	}
@@ -424,22 +424,23 @@ func (s *TeamService) DeleteTeam(ctx context.Context, userID, teamID string) err
 	return nil
 }
 
-// checkTeamDeletable checks that the team is not its owner's default team and
-// has no other members. The owner's own membership goes with the team, not
-// before it: the delete can still fail.
-func (s *TeamService) checkTeamDeletable(ctx context.Context, ownerID, teamID string) error {
-	user, err := s.userRepo.GetByID(ctx, ownerID)
+// checkTeamDeletable checks that the team is not its owner's default team in its
+// organization and has no other members. The owner's own membership goes with
+// the team, not before it: the delete can still fail.
+func (s *TeamService) checkTeamDeletable(ctx context.Context, ownerID string, team *models.Team) error {
+	teamID := team.ID
+	membership, err := s.orgRepo.GetMember(ctx, team.OrganizationID, ownerID)
 	if err != nil {
 		s.logger.With(
 			"service", logServiceVibeXPAPI,
 			"component", logComponentTeamService,
 			"user_id", ownerID,
 			"error", fmt.Sprintf("%+v", err),
-		).Error("Failed to get user")
+		).Error("Failed to get organization member")
 		return fmt.Errorf("failed to verify default team: %w", err)
 	}
 
-	if user.DefaultTeamID != nil && *user.DefaultTeamID == teamID {
+	if membership.DefaultTeamID != nil && *membership.DefaultTeamID == teamID {
 		return fmt.Errorf("cannot delete default team")
 	}
 

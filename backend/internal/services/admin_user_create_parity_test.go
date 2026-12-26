@@ -22,7 +22,7 @@ import (
 //
 // It does so WITHOUT a database, and the reason it can is the point. All of the
 // provisioning — the "Private Workspace" personal team, the owner membership,
-// users.default_team_id, the default project — lives in ONE place,
+// the default team, the default project — lives in ONE place,
 // events.TeamCreationListener, and that listener is a pure function of the
 // `user.created` payload. TeamService.CreateDefaultTeam has no other caller
 // on this path. So if the admin path drives the real listener through the real event
