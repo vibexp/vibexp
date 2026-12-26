@@ -115,7 +115,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	instanceProviderAdminRepository := providers.ProvideInstanceProviderAdminRepository(db)
 	organizationRoleService := providers.ProvideOrganizationRoleService(organizationRepository, recorder, logger)
 	instanceAdminResolver := providers.ProvideInstanceAdminResolver(cfg, instanceAdminRepository, instanceProviderAdminRepository, userRepository, recorder, organizationRoleService, logger)
-	accessAllowlistResolver := providers.ProvideAccessAllowlistResolver(instanceAuthAllowlistRepository, instanceAuthSettingsVersionRepository, instanceAdminResolver, logger)
+	accessAllowlistResolver := providers.ProvideAccessAllowlistResolver(instanceAuthAllowlistRepository, instanceAuthSettingsVersionRepository, organizationRepository, instanceAdminResolver, logger)
 	organizationInvitationRepository := providers.ProvideOrganizationInvitationRepository(db)
 	registrationGate := providers.ProvideRegistrationGate(authPolicyResolver, organizationRepository, organizationInvitationRepository, instanceAdminResolver, logger)
 	signInMethodRepository := providers.ProvideSignInMethodRepository(db)
@@ -571,16 +571,17 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	userSessionRepository := providers.ProvideUserSessionRepository(db)
 	sessionStoreInterface := providers.ProvideSessionStore(userSessionRepository, encryptionServiceInterface)
 	adminAccountServiceDeps := providers.AdminAccountServiceDeps{
-		Admin:      adminRepository,
-		Users:      userRepository,
-		Policy:     authPolicyResolver,
-		Tokens:     accountTokenServiceInterface,
-		Mailer:     accountLinkMailerInterface,
-		Store:      accountTokenRepository,
-		Accounts:   accountServiceInterface,
-		Notifier:   accountNotifier,
-		RootAdmins: instanceAdminResolver,
-		Logger:     logger,
+		Admin:         adminRepository,
+		Users:         userRepository,
+		Policy:        authPolicyResolver,
+		Tokens:        accountTokenServiceInterface,
+		Mailer:        accountLinkMailerInterface,
+		Store:         accountTokenRepository,
+		Accounts:      accountServiceInterface,
+		Notifier:      accountNotifier,
+		RootAdmins:    instanceAdminResolver,
+		Organizations: organizationRepository,
+		Logger:        logger,
 	}
 	adminAccountServiceInterface := providers.ProvideAdminAccountService(adminAccountServiceDeps)
 	instanceAuthSetupRepository := providers.ProvideInstanceAuthSetupRepository(db)

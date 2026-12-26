@@ -1759,3 +1759,45 @@ func TestAdminAuthSettings_UnparseableStoredIDsAre500(t *testing.T) {
 		})
 	}
 }
+
+func TestPreviewAdminAuthAllowlist_ByOrganizationConformsToSpec(t *testing.T) {
+	orgA := uuid.NewString()
+	orgB := uuid.NewString()
+	svc := servicesmocks.NewMockInstanceAuthSettingsServiceInterface(t)
+	svc.On("PreviewAllowlist", mock.Anything, []string{"example.com"}, []string{}).Return(&services.AllowlistImpact{
+		Count:           3,
+		Sample:          []string{},
+		SampleTruncated: false,
+		ByOrganization: []models.AllowlistOrganizationImpact{
+			{OrganizationID: orgA, OrganizationName: "Acme", Count: 2},
+			{OrganizationID: orgB, OrganizationName: "Beta", Count: 1},
+		},
+	}, nil)
+	router := mountAdminStrictRouter(newAdminTestServer(&config.Config{},
+		&adminMockContainer{instanceAuthSettingsService: svc}))
+
+	req := instanceEmailRequest(t, http.MethodPost, authAllowlistPath+"/preview",
+		map[string]any{"domains": []string{"example.com"}, "emails": []string{}})
+	rr := serveInstanceEmail(t, router, req)
+
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	specconformance.AssertConformsToSpec(t, req, rr)
+	var body struct {
+		Count           int      `json:"count"`
+		Sample          []string `json:"sample"`
+		SampleTruncated bool     `json:"sample_truncated"`
+		ByOrganization  []struct {
+			OrganizationID   string `json:"organization_id"`
+			OrganizationName string `json:"organization_name"`
+			Count            int    `json:"count"`
+		} `json:"by_organization"`
+	}
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &body))
+	assert.Equal(t, 3, body.Count)
+	assert.Empty(t, body.Sample)
+	assert.False(t, body.SampleTruncated)
+	require.Len(t, body.ByOrganization, 2)
+	assert.Equal(t, orgA, body.ByOrganization[0].OrganizationID)
+	assert.Equal(t, "Acme", body.ByOrganization[0].OrganizationName)
+	assert.Equal(t, 2, body.ByOrganization[0].Count)
+}

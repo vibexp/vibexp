@@ -91,6 +91,74 @@ func (_c *MockInstanceAuthAllowlistRepository_CountUsersOutside_Call) RunAndRetu
 	return _c
 }
 
+// CountUsersOutsideByOrganization provides a mock function with given fields: ctx, domains, emails, exemptEmails
+func (_m *MockInstanceAuthAllowlistRepository) CountUsersOutsideByOrganization(ctx context.Context, domains []string, emails []string, exemptEmails []string) (int, []models.AllowlistOrganizationImpact, error) {
+	ret := _m.Called(ctx, domains, emails, exemptEmails)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CountUsersOutsideByOrganization")
+	}
+
+	var r0 int
+	var r1 []models.AllowlistOrganizationImpact
+	var r2 error
+	if rf, ok := ret.Get(0).(func(context.Context, []string, []string, []string) (int, []models.AllowlistOrganizationImpact, error)); ok {
+		return rf(ctx, domains, emails, exemptEmails)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, []string, []string, []string) int); ok {
+		r0 = rf(ctx, domains, emails, exemptEmails)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, []string, []string, []string) []models.AllowlistOrganizationImpact); ok {
+		r1 = rf(ctx, domains, emails, exemptEmails)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).([]models.AllowlistOrganizationImpact)
+		}
+	}
+
+	if rf, ok := ret.Get(2).(func(context.Context, []string, []string, []string) error); ok {
+		r2 = rf(ctx, domains, emails, exemptEmails)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
+}
+
+// MockInstanceAuthAllowlistRepository_CountUsersOutsideByOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountUsersOutsideByOrganization'
+type MockInstanceAuthAllowlistRepository_CountUsersOutsideByOrganization_Call struct {
+	*mock.Call
+}
+
+// CountUsersOutsideByOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - domains []string
+//   - emails []string
+//   - exemptEmails []string
+func (_e *MockInstanceAuthAllowlistRepository_Expecter) CountUsersOutsideByOrganization(ctx interface{}, domains interface{}, emails interface{}, exemptEmails interface{}) *MockInstanceAuthAllowlistRepository_CountUsersOutsideByOrganization_Call {
+	return &MockInstanceAuthAllowlistRepository_CountUsersOutsideByOrganization_Call{Call: _e.mock.On("CountUsersOutsideByOrganization", ctx, domains, emails, exemptEmails)}
+}
+
+func (_c *MockInstanceAuthAllowlistRepository_CountUsersOutsideByOrganization_Call) Run(run func(ctx context.Context, domains []string, emails []string, exemptEmails []string)) *MockInstanceAuthAllowlistRepository_CountUsersOutsideByOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].([]string), args[2].([]string), args[3].([]string))
+	})
+	return _c
+}
+
+func (_c *MockInstanceAuthAllowlistRepository_CountUsersOutsideByOrganization_Call) Return(total int, byOrg []models.AllowlistOrganizationImpact, err error) *MockInstanceAuthAllowlistRepository_CountUsersOutsideByOrganization_Call {
+	_c.Call.Return(total, byOrg, err)
+	return _c
+}
+
+func (_c *MockInstanceAuthAllowlistRepository_CountUsersOutsideByOrganization_Call) RunAndReturn(run func(context.Context, []string, []string, []string) (int, []models.AllowlistOrganizationImpact, error)) *MockInstanceAuthAllowlistRepository_CountUsersOutsideByOrganization_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // DeleteAudited provides a mock function with given fields: ctx, actorUserID
 func (_m *MockInstanceAuthAllowlistRepository) DeleteAudited(ctx context.Context, actorUserID *string) (bool, error) {
 	ret := _m.Called(ctx, actorUserID)

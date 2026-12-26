@@ -1202,14 +1202,27 @@ type AdminAuthAllowlist struct {
 // (non-suspended) users who would stop matching it. Root instance admins are
 // exempt and never counted. An open-access candidate affects nobody.
 type AdminAuthAllowlistImpact struct {
+	// ByOrganization Affected active member count per organization, populated instead of
+	// `sample` when the instance has more than one organization.
+	ByOrganization *[]AdminAuthAllowlistOrganizationImpact `json:"by_organization,omitempty"`
+
 	// Count How many active users match neither list of the candidate.
 	Count int `json:"count"`
 
-	// Sample Up to 20 of their emails, in alphabetical order.
+	// Sample Up to 20 of their emails, in alphabetical order. Empty when the
+	// instance has more than one organization (`by_organization` is returned
+	// instead).
 	Sample []string `json:"sample"`
 
 	// SampleTruncated Whether `count` exceeds the number of emails in `sample`.
 	SampleTruncated bool `json:"sample_truncated"`
+}
+
+// AdminAuthAllowlistOrganizationImpact Active members of one organization who would stop matching a candidate allowlist.
+type AdminAuthAllowlistOrganizationImpact struct {
+	Count            int                `json:"count"`
+	OrganizationId   openapi_types.UUID `json:"organization_id"`
+	OrganizationName string             `json:"organization_name"`
 }
 
 // AdminAuthAllowlistPreviewRequest A candidate allowlist to preview. Both lists are required (send `[]` for none).

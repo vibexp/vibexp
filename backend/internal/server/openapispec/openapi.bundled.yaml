@@ -40120,6 +40120,24 @@ components:
           items:
             type: string
           example: []
+    AdminAuthAllowlistOrganizationImpact:
+      type: object
+      description: Active members of one organization who would stop matching a candidate allowlist.
+      additionalProperties: false
+      required:
+        - organization_id
+        - organization_name
+        - count
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+        organization_name:
+          type: string
+          example: Acme Corp
+        count:
+          type: integer
+          example: 2
     AdminAuthAllowlistImpact:
       type: object
       description: |
@@ -40138,7 +40156,10 @@ components:
           example: 2
         sample:
           type: array
-          description: Up to 20 of their emails, in alphabetical order.
+          description: |
+            Up to 20 of their emails, in alphabetical order. Empty when the
+            instance has more than one organization (`by_organization` is returned
+            instead).
           items:
             type: string
           example:
@@ -40147,6 +40168,13 @@ components:
         sample_truncated:
           type: boolean
           description: Whether `count` exceeds the number of emails in `sample`.
+        by_organization:
+          type: array
+          description: |
+            Affected active member count per organization, populated instead of
+            `sample` when the instance has more than one organization.
+          items:
+            $ref: '#/components/schemas/AdminAuthAllowlistOrganizationImpact'
     AdminInstanceAdmin:
       type: object
       description: One instance admin granted in the database.

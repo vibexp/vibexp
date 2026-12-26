@@ -36,6 +36,8 @@ type Store struct {
 
 	// Outside answers the allowlist's CountUsersOutside; nil counts nobody.
 	Outside func(domains, emails, exempt []string) (count int, sample []string)
+	// OutsideByOrg answers CountUsersOutsideByOrganization; nil counts nobody.
+	OutsideByOrg func(domains, emails, exempt []string) (total int, byOrg []models.AllowlistOrganizationImpact)
 	// Err, when set, fails every repository call.
 	Err error
 }
@@ -409,6 +411,21 @@ func (r allowlistRepo) CountUsersOutside(
 		sample = sample[:sampleLimit]
 	}
 	return count, sample, nil
+}
+
+func (r allowlistRepo) CountUsersOutsideByOrganization(
+	_ context.Context, domains, emails, exempt []string,
+) (int, []models.AllowlistOrganizationImpact, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	if r.s.Err != nil {
+		return 0, nil, r.s.Err
+	}
+	if r.s.OutsideByOrg == nil {
+		return 0, []models.AllowlistOrganizationImpact{}, nil
+	}
+	total, byOrg := r.s.OutsideByOrg(domains, emails, exempt)
+	return total, byOrg, nil
 }
 
 // --- policy -------------------------------------------------------------------

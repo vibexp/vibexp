@@ -293,6 +293,29 @@ describe('AllowlistSection', () => {
     expect(onSaved).not.toHaveBeenCalled()
   })
 
+  it('shows per-organization counts when preview returns by_organization without emails (#1969)', async () => {
+    service.previewAllowlist.mockResolvedValue({
+      count: 3,
+      sample: [],
+      sample_truncated: false,
+      by_organization: [
+        { organization_id: 'org-1', organization_name: 'Acme', count: 2 },
+        { organization_id: 'org-2', organization_name: 'Beta', count: 1 },
+      ],
+    } as never)
+    const user = await renderSection(stored)
+    await user.type(
+      screen.getByLabelText('Allowed domains'),
+      'corp.example{Enter}'
+    )
+    await user.click(screen.getByRole('button', { name: 'Save allowlist' }))
+
+    const dialog = await screen.findByRole('alertdialog')
+    const impact = within(dialog).getByTestId('allowlist-impact')
+    expect(impact).toHaveTextContent('Acme: 2, Beta: 1')
+    expect(impact).not.toHaveTextContent('@')
+  })
+
   it('shows a load failure', async () => {
     service.getAllowlist.mockRejectedValue(new Error('boom'))
     render(<AllowlistSection />)

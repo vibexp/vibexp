@@ -104,3 +104,60 @@ func TestIntegrationInstanceAuthAllowlist_CountUsersOutside(t *testing.T) {
 		assert.Error(t, err, "no allowlist row was written")
 	})
 }
+
+func TestIntegrationInstanceAuthAllowlist_CountUsersOutsideByOrganization(t *testing.T) {
+	resetInstanceAuthSettings(t)
+	ctx := context.Background()
+	repo := NewInstanceAuthAllowlistRepository(integrationDB)
+
+	var defaultOrgID, defaultOrgName string
+	require.NoError(t, integrationDB.QueryRowContext(ctx,
+		`SELECT id, name FROM organizations WHERE is_default`,
+	).Scan(&defaultOrgID, &defaultOrgName))
+
+	secondOrgID := uuid.New().String()
+	_, err := integrationDB.ExecContext(ctx,
+		`INSERT INTO organizations (id, name, slug, is_default) VALUES ($1, $2, $3, false)`,
+		secondOrgID, "Beta Corp", "beta-"+secondOrgID[:8])
+	require.NoError(t, err)
+
+	insertUser := func(email, status string, orgIDs ...string) string {
+		uid := uuid.New().String()
+		_, uErr := integrationDB.ExecContext(ctx,
+			`INSERT INTO users (id, email, name, status) VALUES ($1, $2, $3, $4)`,
+			uid, email, "Impact Org Fixture", status)
+		require.NoError(t, uErr)
+		for _, oid := range orgIDs {
+			_, mErr := integrationDB.ExecContext(ctx,
+				`INSERT INTO organization_members (organization_id, user_id) VALUES ($1, $2)`,
+				oid, uid)
+			require.NoError(t, mErr)
+		}
+		return uid
+	}
+
+	// Admitted by example.com.
+	insertUser("ok@example.com", models.UserStatusActive, defaultOrgID, secondOrgID)
+	// Outside in default org only.
+	insertUser("out1@other.test", models.UserStatusActive, defaultOrgID)
+	// Outside in both orgs (counted once in total, once in each org).
+	insertUser("out2@other.test", models.UserStatusActive, defaultOrgID, secondOrgID)
+	// Outside in no org (counted in total, not in any org).
+	insertUser("noorg@other.test", models.UserStatusActive)
+	// Suspended user outside (not counted).
+	insertUser("susp@other.test", models.UserStatusSuspended, secondOrgID)
+	// Removed membership in second org (not counted for second org).
+	removedUID := insertUser("removed@other.test", models.UserStatusActive, defaultOrgID)
+	_, err = integrationDB.ExecContext(ctx,
+		`INSERT INTO organization_members (organization_id, user_id, removed_at) VALUES ($1, $2, NOW())`,
+		secondOrgID, removedUID)
+	require.NoError(t, err)
+
+	total, byOrg, err := repo.CountUsersOutsideByOrganization(ctx, []string{"example.com"}, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, 4, total)
+	assert.Equal(t, []models.AllowlistOrganizationImpact{
+		{OrganizationID: defaultOrgID, OrganizationName: defaultOrgName, Count: 3},
+		{OrganizationID: secondOrgID, OrganizationName: "Beta Corp", Count: 1},
+	}, byOrg)
+}

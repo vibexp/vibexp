@@ -1158,14 +1158,16 @@ func ProvideInstanceAuthSettingsService(
 func ProvideAccessAllowlistResolver(
 	allowlists repositories.InstanceAuthAllowlistRepository,
 	versions repositories.InstanceAuthSettingsVersionRepository,
+	organizations repositories.OrganizationRepository,
 	admins services.InstanceAdminResolver,
 	logger *slog.Logger,
 ) services.AccessAllowlistResolver {
 	return services.NewAccessAllowlistResolver(services.AccessAllowlistResolverDeps{
-		Allowlists: allowlists,
-		Versions:   versions,
-		RootAdmins: admins,
-		Logger:     logger,
+		Allowlists:    allowlists,
+		Versions:      versions,
+		Organizations: organizations,
+		RootAdmins:    admins,
+		Logger:        logger,
 	})
 }
 
@@ -1423,16 +1425,17 @@ type AdminServiceProviderDeps struct {
 // AdminAccountServiceDeps groups the dependencies of ProvideAdminAccountService.
 // Wire fills it via wire.Struct (see the container ProviderSet).
 type AdminAccountServiceDeps struct {
-	Admin      repositories.AdminRepository
-	Users      repositories.UserRepository
-	Policy     services.AuthPolicyResolver
-	Tokens     services.AccountTokenServiceInterface
-	Mailer     services.AccountLinkMailerInterface
-	Store      repositories.AccountTokenRepository
-	Accounts   services.AccountServiceInterface
-	Notifier   services.AccountNotifier
-	RootAdmins services.InstanceAdminResolver
-	Logger     *slog.Logger
+	Admin         repositories.AdminRepository
+	Users         repositories.UserRepository
+	Policy        services.AuthPolicyResolver
+	Tokens        services.AccountTokenServiceInterface
+	Mailer        services.AccountLinkMailerInterface
+	Store         repositories.AccountTokenRepository
+	Accounts      services.AccountServiceInterface
+	Notifier      services.AccountNotifier
+	RootAdmins    services.InstanceAdminResolver
+	Organizations repositories.OrganizationRepository
+	Logger        *slog.Logger
 }
 
 // ProvideAdminAccountService creates the service through which instance admins
@@ -1441,7 +1444,7 @@ func ProvideAdminAccountService(deps AdminAccountServiceDeps) services.AdminAcco
 	return services.NewAdminAccountService(services.AdminAccountDeps{
 		Admin: deps.Admin, Users: deps.Users, Policy: deps.Policy, Tokens: deps.Tokens,
 		Mailer: deps.Mailer, Store: deps.Store, Accounts: deps.Accounts, Notifier: deps.Notifier,
-		RootAdmins: deps.RootAdmins, Logger: deps.Logger,
+		RootAdmins: deps.RootAdmins, Organizations: deps.Organizations, Logger: deps.Logger,
 	})
 }
 

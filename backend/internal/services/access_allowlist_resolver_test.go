@@ -30,10 +30,12 @@ type fakeAllowlistStore struct {
 	versionReads int
 	rowReads     int
 
-	previewArgs  []any
-	previewCount int
-	previewEmail []string
-	previewErr   error
+	previewArgs     []any
+	previewCount    int
+	previewEmail    []string
+	previewByOrg    []models.AllowlistOrganizationImpact
+	previewByOrgHit bool
+	previewErr      error
 }
 
 // set replaces the stored allowlist and bumps the version, as every audited
@@ -81,6 +83,26 @@ func (f *fakeAllowlistStore) CountUsersOutside(
 	defer f.mu.Unlock()
 	f.previewArgs = []any{domains, emails, exempt, limit}
 	return f.previewCount, f.previewEmail, f.previewErr
+}
+
+func (f *fakeAllowlistStore) CountUsersOutsideByOrganization(
+	_ context.Context, domains, emails, exempt []string,
+) (int, []models.AllowlistOrganizationImpact, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.previewByOrgHit = true
+	f.previewArgs = []any{domains, emails, exempt}
+	return f.previewCount, f.previewByOrg, f.previewErr
+}
+
+type fakeAllowlistOrgCounter struct {
+	repositories.OrganizationRepository
+	count int
+	err   error
+}
+
+func (f fakeAllowlistOrgCounter) Count(context.Context) (int, error) {
+	return f.count, f.err
 }
 
 // fakeAllowlistVersions reads the store's version.
@@ -532,6 +554,35 @@ func TestAccessAllowlistResolver_PreviewAllowlistImpact(t *testing.T) {
 		h.store.previewErr = errors.New("db down")
 		_, err := h.resolver.PreviewAllowlistImpact(ctx, models.InstanceAuthAllowlist{Domains: []string{"example.com"}})
 		require.ErrorIs(t, err, h.store.previewErr)
+	})
+
+	t.Run("with two organizations returns per-organization counts and no emails (#1969)", func(t *testing.T) {
+		h := newAllowlistHarness("root@corp.example")
+		h.resolver.organizations = fakeAllowlistOrgCounter{count: 2}
+		h.store.previewCount = 3
+		h.store.previewEmail = []string{"should-not-leak@acme.example"}
+		h.store.previewByOrg = []models.AllowlistOrganizationImpact{
+			{OrganizationID: "org-1", OrganizationName: "Acme", Count: 2},
+			{OrganizationID: "org-2", OrganizationName: "Beta", Count: 1},
+		}
+
+		impact, err := h.resolver.PreviewAllowlistImpact(ctx, models.InstanceAuthAllowlist{Domains: []string{"example.com"}})
+		require.NoError(t, err)
+		assert.True(t, h.store.previewByOrgHit)
+		assert.Equal(t, 3, impact.Count)
+		assert.Empty(t, impact.Sample)
+		assert.False(t, impact.SampleTruncated)
+		assert.Equal(t, h.store.previewByOrg, impact.ByOrganization)
+	})
+
+	t.Run("fails closed when organization count cannot be read (#1969)", func(t *testing.T) {
+		h := newAllowlistHarness()
+		dbErr := errors.New("org count unavailable")
+		h.resolver.organizations = fakeAllowlistOrgCounter{err: dbErr}
+
+		_, err := h.resolver.PreviewAllowlistImpact(ctx, models.InstanceAuthAllowlist{Domains: []string{"example.com"}})
+		require.ErrorIs(t, err, dbErr)
+		assert.Nil(t, h.store.previewArgs)
 	})
 }
 

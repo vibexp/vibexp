@@ -1347,6 +1347,8 @@ components:
       $ref: "./schemas/admin.yaml#/AdminAuthRegistrationMode"
     AdminAuthAllowlistPreviewRequest:
       $ref: "./schemas/admin.yaml#/AdminAuthAllowlistPreviewRequest"
+    AdminAuthAllowlistOrganizationImpact:
+      $ref: "./schemas/admin.yaml#/AdminAuthAllowlistOrganizationImpact"
     AdminAuthAllowlistImpact:
       $ref: "./schemas/admin.yaml#/AdminAuthAllowlistImpact"
     AdminInstanceAdmin:

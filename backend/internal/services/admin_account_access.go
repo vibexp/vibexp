@@ -43,8 +43,14 @@ func (s *AdminAccountService) IssueResetLink(
 	if err = s.checkResetDelivery(ctx, detail, req.Delivery); err != nil {
 		return nil, err
 	}
+	orgIDs, err := s.userOrganizationIDs(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 
-	out := &AdminResetLink{AdminSetupLink: AdminSetupLink{Email: detail.Email, Delivery: req.Delivery}}
+	out := &AdminResetLink{AdminSetupLink: AdminSetupLink{
+		Email: detail.Email, OrganizationIDs: orgIDs, Delivery: req.Delivery,
+	}}
 	if req.InvalidateNow {
 		if err = s.invalidate(ctx, actorID, userID); err != nil {
 			return nil, err

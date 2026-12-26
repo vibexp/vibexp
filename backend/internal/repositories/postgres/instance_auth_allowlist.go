@@ -193,6 +193,68 @@ func (r *InstanceAuthAllowlistRepository) CountUsersOutside(
 	return rows[0].total, sample, nil
 }
 
+const instanceAuthAllowlistUsersOutsideTotal = `SELECT COUNT(*)
+	FROM (
+		SELECT lower(btrim(email)) AS normalized
+		FROM users
+		WHERE status IS DISTINCT FROM 'suspended' AND status IS DISTINCT FROM 'deleted'
+	) u
+	WHERE NOT (u.normalized = ANY($1))
+		AND NOT COALESCE(substring(u.normalized from '@([^@]*)$') = ANY($2), false)
+		AND NOT (u.normalized = ANY($3))`
+
+const instanceAuthAllowlistUsersOutsideByOrg = `SELECT o.id, o.name, COUNT(*) AS affected
+	FROM (
+		SELECT id, lower(btrim(email)) AS normalized
+		FROM users
+		WHERE status IS DISTINCT FROM 'suspended' AND status IS DISTINCT FROM 'deleted'
+	) u
+	JOIN organization_members om ON om.user_id = u.id AND om.removed_at IS NULL
+	JOIN organizations o ON o.id = om.organization_id
+	WHERE NOT (u.normalized = ANY($1))
+		AND NOT COALESCE(substring(u.normalized from '@([^@]*)$') = ANY($2), false)
+		AND NOT (u.normalized = ANY($3))
+	GROUP BY o.id, o.name
+	ORDER BY affected DESC, lower(o.name) ASC, o.id ASC`
+
+func scanAllowlistOrgImpactRow(rows *sql.Rows) (models.AllowlistOrganizationImpact, error) {
+	var row models.AllowlistOrganizationImpact
+	err := rows.Scan(&row.OrganizationID, &row.OrganizationName, &row.Count)
+	return row, err
+}
+
+// CountUsersOutsideByOrganization counts the active users a candidate
+// allowlist would not admit and groups active memberships among them by
+// organization (#1969). No email addresses are returned.
+func (r *InstanceAuthAllowlistRepository) CountUsersOutsideByOrganization(
+	ctx context.Context, domains, emails, exemptEmails []string,
+) (int, []models.AllowlistOrganizationImpact, error) {
+	emailsArg := nonNilStringArray(emails)
+	domainsArg := nonNilStringArray(domains)
+	exemptArg := nonNilStringArray(exemptEmails)
+
+	var total int
+	if err := r.db.QueryRowContext(ctx, instanceAuthAllowlistUsersOutsideTotal,
+		emailsArg, domainsArg, exemptArg,
+	).Scan(&total); err != nil {
+		return 0, nil, fmt.Errorf("failed to count users outside the instance auth allowlist: %w", err)
+	}
+	if total == 0 {
+		return 0, []models.AllowlistOrganizationImpact{}, nil
+	}
+	byOrg, err := queryAdminRows(ctx, r.db, "users outside the instance auth allowlist by organization",
+		scanAllowlistOrgImpactRow, instanceAuthAllowlistUsersOutsideByOrg,
+		emailsArg, domainsArg, exemptArg,
+	)
+	if err != nil {
+		return 0, nil, err
+	}
+	if byOrg == nil {
+		byOrg = []models.AllowlistOrganizationImpact{}
+	}
+	return total, byOrg, nil
+}
+
 // write runs the upsert inside tx and refreshes a from the stored row.
 func (r *InstanceAuthAllowlistRepository) write(
 	ctx context.Context, tx *sql.Tx, a *models.InstanceAuthAllowlist,

@@ -333,6 +333,26 @@ func TestAdminAccount_IssueSetupLink(t *testing.T) {
 		require.Error(t, err)
 		assert.NotErrorIs(t, err, ErrAdminUserNotFound)
 	})
+
+	t.Run("populates OrganizationIDs and fails closed if organization lookup fails (#1969)", func(t *testing.T) {
+		f := newAdminSetupFixture(t)
+		orgs := repomocks.NewMockOrganizationRepository(t)
+		orgs.EXPECT().ListForUser(mock.Anything, setupUserID).Return([]models.UserOrganization{
+			{Organization: models.Organization{ID: "org-a"}},
+			{Organization: models.Organization{ID: "org-b"}},
+		}, nil).Once()
+		f.svc.organizations = orgs
+
+		link, err := f.svc.IssueSetupLink(ctx, setupAdminID, setupUserID, AdminLinkByCopy)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"org-a", "org-b"}, link.OrganizationIDs)
+
+		orgs.EXPECT().ListForUser(mock.Anything, setupUserID).Return(nil, errors.New("org db down")).Once()
+		link, err = f.svc.IssueSetupLink(ctx, setupAdminID, setupUserID, AdminLinkByCopy)
+		assert.Nil(t, link)
+		require.Error(t, err)
+		assert.Len(t, f.links.issued, 1, "no link issued when org lookup fails")
+	})
 }
 
 var _ repositories.AdminRepository = (*repomocks.MockAdminRepository)(nil)
