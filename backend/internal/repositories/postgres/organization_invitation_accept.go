@@ -184,8 +184,8 @@ func joinOrganization(
 		}
 		return joinWorkspace(ctx, tx, join, acceptance)
 	}
-	// An invitation offers admin or member, so only a plain member can gain.
-	if members[0].OldRole != models.OrganizationRoleMember {
+	// An invitation raises a role and never lowers one.
+	if !invitation.Role.Above(members[0].OldRole) {
 		return nil
 	}
 	changes, err := writeOrganizationRoles(ctx, tx, members,

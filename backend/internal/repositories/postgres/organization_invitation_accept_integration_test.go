@@ -93,6 +93,8 @@ func TestIntegrationOrganizationInvitationAccept_ExistingMembership(t *testing.T
 		"a member stays a member":     {models.OrganizationRoleMember, models.OrganizationRoleMember, models.OrganizationRoleMember, false},
 		"an admin is not lowered":     {models.OrganizationRoleAdmin, models.OrganizationRoleMember, models.OrganizationRoleAdmin, false},
 		"an owner is not lowered":     {models.OrganizationRoleOwner, models.OrganizationRoleAdmin, models.OrganizationRoleOwner, false},
+		"a member is raised to owner": {models.OrganizationRoleMember, models.OrganizationRoleOwner, models.OrganizationRoleOwner, true},
+		"an admin is raised to owner": {models.OrganizationRoleAdmin, models.OrganizationRoleOwner, models.OrganizationRoleOwner, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newOrgInvitationFixture(t)

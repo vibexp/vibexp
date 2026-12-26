@@ -67,6 +67,8 @@ func (e AdminAuditActorType) Valid() bool {
 
 // Defines values for AdminAuditOperation.
 const (
+	AdminAuditOperationAdminOrganizationCreated             AdminAuditOperation = "admin.organization.created"
+	AdminAuditOperationAdminOrganizationUpdated             AdminAuditOperation = "admin.organization.updated"
 	AdminAuditOperationAdminUserCreated                     AdminAuditOperation = "admin.user.created"
 	AdminAuditOperationAdminUserDeleted                     AdminAuditOperation = "admin.user.deleted"
 	AdminAuditOperationAdminUserSuspended                   AdminAuditOperation = "admin.user.suspended"
@@ -162,6 +164,10 @@ const (
 // Valid indicates whether the value is a known member of the AdminAuditOperation enum.
 func (e AdminAuditOperation) Valid() bool {
 	switch e {
+	case AdminAuditOperationAdminOrganizationCreated:
+		return true
+	case AdminAuditOperationAdminOrganizationUpdated:
+		return true
 	case AdminAuditOperationAdminUserCreated:
 		return true
 	case AdminAuditOperationAdminUserDeleted:
@@ -632,6 +638,24 @@ func (e AdminInstanceSettingsSource) Valid() bool {
 	case AdminInstanceSettingsSourceDefault:
 		return true
 	case AdminInstanceSettingsSourceInstance:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminOrganizationStatus.
+const (
+	AdminOrganizationStatusActive    AdminOrganizationStatus = "active"
+	AdminOrganizationStatusSuspended AdminOrganizationStatus = "suspended"
+)
+
+// Valid indicates whether the value is a known member of the AdminOrganizationStatus enum.
+func (e AdminOrganizationStatus) Valid() bool {
+	switch e {
+	case AdminOrganizationStatusActive:
+		return true
+	case AdminOrganizationStatusSuspended:
 		return true
 	default:
 		return false
@@ -1654,19 +1678,19 @@ func (e ListAdminUsersParamsSortOrder) Valid() bool {
 
 // Defines values for ExportAdminUsersParamsStatus.
 const (
-	Active    ExportAdminUsersParamsStatus = "active"
-	Deleted   ExportAdminUsersParamsStatus = "deleted"
-	Suspended ExportAdminUsersParamsStatus = "suspended"
+	ExportAdminUsersParamsStatusActive    ExportAdminUsersParamsStatus = "active"
+	ExportAdminUsersParamsStatusDeleted   ExportAdminUsersParamsStatus = "deleted"
+	ExportAdminUsersParamsStatusSuspended ExportAdminUsersParamsStatus = "suspended"
 )
 
 // Valid indicates whether the value is a known member of the ExportAdminUsersParamsStatus enum.
 func (e ExportAdminUsersParamsStatus) Valid() bool {
 	switch e {
-	case Active:
+	case ExportAdminUsersParamsStatusActive:
 		return true
-	case Deleted:
+	case ExportAdminUsersParamsStatusDeleted:
 		return true
-	case Suspended:
+	case ExportAdminUsersParamsStatusSuspended:
 		return true
 	default:
 		return false
@@ -3098,6 +3122,104 @@ type AdminModelProvider struct {
 	Name         string             `json:"name"`
 	ProviderType string             `json:"provider_type"`
 	UpdatedAt    time.Time          `json:"updated_at"`
+}
+
+// AdminOrganization An organization of the instance, its owners and what it holds.
+type AdminOrganization struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// IsDefault Whether this is the organization the instance started with.
+	IsDefault bool   `json:"is_default"`
+	Name      string `json:"name"`
+
+	// Owners The members with the owner role. Empty until the first owner accepts
+	// the invitation.
+	Owners    []AdminOrganizationOwner `json:"owners"`
+	Slug      string                   `json:"slug"`
+	Status    AdminOrganizationStatus  `json:"status"`
+	UpdatedAt time.Time                `json:"updated_at"`
+
+	// Usage What an organization holds, as counts only.
+	Usage AdminOrganizationUsage `json:"usage"`
+}
+
+// AdminOrganizationStatus defines model for AdminOrganization.Status.
+type AdminOrganizationStatus string
+
+// AdminOrganizationCreateRequest defines model for AdminOrganizationCreateRequest.
+type AdminOrganizationCreateRequest struct {
+	Name string `json:"name"`
+
+	// OwnerEmail The address that is invited as the first owner. It needs no account yet.
+	OwnerEmail openapi_types.Email `json:"owner_email"`
+
+	// Slug Unique across the instance: lowercase letters, digits and single hyphens
+	// between them. It cannot be changed later.
+	Slug string `json:"slug"`
+}
+
+// AdminOrganizationCreated defines model for AdminOrganizationCreated.
+type AdminOrganizationCreated struct {
+	// Organization An organization of the instance, its owners and what it holds.
+	Organization AdminOrganization `json:"organization"`
+
+	// OwnerInvitation The invitation sent to the first owner.
+	OwnerInvitation AdminOrganizationOwnerInvitation `json:"owner_invitation"`
+}
+
+// AdminOrganizationListResponse defines model for AdminOrganizationListResponse.
+type AdminOrganizationListResponse struct {
+	// Organizations The default organization first, then by name.
+	Organizations []AdminOrganization `json:"organizations"`
+	Page          int                 `json:"page"`
+	PerPage       int                 `json:"per_page"`
+	TotalCount    int                 `json:"total_count"`
+	TotalPages    int                 `json:"total_pages"`
+}
+
+// AdminOrganizationOwner defines model for AdminOrganizationOwner.
+type AdminOrganizationOwner struct {
+	Email  openapi_types.Email `json:"email"`
+	Name   string              `json:"name"`
+	UserId openapi_types.UUID  `json:"user_id"`
+}
+
+// AdminOrganizationOwnerInvitation The invitation sent to the first owner.
+type AdminOrganizationOwnerInvitation struct {
+	ExpiresAt    time.Time           `json:"expires_at"`
+	Id           openapi_types.UUID  `json:"id"`
+	InviteeEmail openapi_types.Email `json:"invitee_email"`
+
+	// Token The secret in the invitation link, `/invitations/accept/{token}`, so the
+	// link can be passed on when the email does not arrive or the instance
+	// sends none. Only an account with the invited address can accept it.
+	Token string `json:"token"`
+}
+
+// AdminOrganizationUpdateRequest defines model for AdminOrganizationUpdateRequest.
+type AdminOrganizationUpdateRequest struct {
+	Name string `json:"name"`
+}
+
+// AdminOrganizationUsage What an organization holds, as counts only.
+type AdminOrganizationUsage struct {
+	// AttachmentBytes Total size of the attachments in bytes, including those in private workspaces.
+	AttachmentBytes int64 `json:"attachment_bytes"`
+
+	// Members Active members, owners included.
+	Members int64 `json:"members"`
+
+	// Projects Projects, including those in private workspaces.
+	Projects int64 `json:"projects"`
+
+	// Resources Prompts, memories, artifacts, blueprints, agents, feeds, feed items,
+	// comments and attachments, whatever their status, including those in
+	// private workspaces.
+	Resources int64 `json:"resources"`
+
+	// Teams Teams, without the members' private workspaces.
+	Teams int64 `json:"teams"`
 }
 
 // AdminPostmarkSettings Non-secret Postmark settings.
@@ -4716,6 +4838,15 @@ type GetAdminDashboardTimeseriesParams struct {
 // GetAdminDashboardTimeseriesParamsGranularity defines parameters for GetAdminDashboardTimeseries.
 type GetAdminDashboardTimeseriesParamsGranularity string
 
+// ListAdminOrganizationsParams defines parameters for ListAdminOrganizations.
+type ListAdminOrganizationsParams struct {
+	// Page 1-based page number
+	Page *int `form:"page,omitempty" json:"page,omitempty"`
+
+	// Limit Items per page
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListAdminProjectsParams defines parameters for ListAdminProjects.
 type ListAdminProjectsParams struct {
 	// Page 1-based page number
@@ -5574,6 +5705,12 @@ type GetAdminUserTopAccessedResourcesParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// CreateAdminOrganizationJSONRequestBody defines body for CreateAdminOrganization for application/json ContentType.
+type CreateAdminOrganizationJSONRequestBody = AdminOrganizationCreateRequest
+
+// UpdateAdminOrganizationJSONRequestBody defines body for UpdateAdminOrganization for application/json ContentType.
+type UpdateAdminOrganizationJSONRequestBody = AdminOrganizationUpdateRequest
+
 // ReplaceAdminSavedFiltersJSONRequestBody defines body for ReplaceAdminSavedFilters for application/json ContentType.
 type ReplaceAdminSavedFiltersJSONRequestBody = AdminSavedFiltersReplaceRequest
 
@@ -5645,6 +5782,15 @@ type ServerInterface interface {
 	// Get admin dashboard time series
 	// (GET /api/v1/admin/dashboard/timeseries)
 	GetAdminDashboardTimeseries(w http.ResponseWriter, r *http.Request, params GetAdminDashboardTimeseriesParams)
+	// List the instance's organizations
+	// (GET /api/v1/admin/organizations)
+	ListAdminOrganizations(w http.ResponseWriter, r *http.Request, params ListAdminOrganizationsParams)
+	// Create an organization
+	// (POST /api/v1/admin/organizations)
+	CreateAdminOrganization(w http.ResponseWriter, r *http.Request)
+	// Rename an organization
+	// (PATCH /api/v1/admin/organizations/{organization_id})
+	UpdateAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// List instance projects
 	// (GET /api/v1/admin/projects)
 	ListAdminProjects(w http.ResponseWriter, r *http.Request, params ListAdminProjectsParams)
@@ -5900,6 +6046,24 @@ func (_ Unimplemented) GetAdminDashboardOverview(w http.ResponseWriter, r *http.
 // Get admin dashboard time series
 // (GET /api/v1/admin/dashboard/timeseries)
 func (_ Unimplemented) GetAdminDashboardTimeseries(w http.ResponseWriter, r *http.Request, params GetAdminDashboardTimeseriesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// List the instance's organizations
+// (GET /api/v1/admin/organizations)
+func (_ Unimplemented) ListAdminOrganizations(w http.ResponseWriter, r *http.Request, params ListAdminOrganizationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Create an organization
+// (POST /api/v1/admin/organizations)
+func (_ Unimplemented) CreateAdminOrganization(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Rename an organization
+// (PATCH /api/v1/admin/organizations/{organization_id})
+func (_ Unimplemented) UpdateAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6790,6 +6954,116 @@ func (siw *ServerInterfaceWrapper) GetAdminDashboardTimeseries(w http.ResponseWr
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAdminDashboardTimeseries(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAdminOrganizations operation middleware
+func (siw *ServerInterfaceWrapper) ListAdminOrganizations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAdminOrganizationsParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdminOrganizations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAdminOrganization operation middleware
+func (siw *ServerInterfaceWrapper) CreateAdminOrganization(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAdminOrganization(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateAdminOrganization operation middleware
+func (siw *ServerInterfaceWrapper) UpdateAdminOrganization(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateAdminOrganization(w, r, organizationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12199,6 +12473,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v1/admin/dashboard/timeseries", wrapper.GetAdminDashboardTimeseries)
 	})
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/organizations", wrapper.ListAdminOrganizations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/organizations", wrapper.CreateAdminOrganization)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/admin/organizations/{organization_id}", wrapper.UpdateAdminOrganization)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/admin/projects", wrapper.ListAdminProjects)
 	})
 	r.Group(func(r chi.Router) {
@@ -12676,6 +12959,213 @@ func (response GetAdminDashboardTimeseries404ApplicationProblemPlusJSONResponse)
 type GetAdminDashboardTimeseries500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response GetAdminDashboardTimeseries500ApplicationProblemPlusJSONResponse) VisitGetAdminDashboardTimeseriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminOrganizationsRequestObject struct {
+	Params ListAdminOrganizationsParams
+}
+
+type ListAdminOrganizationsResponseObject interface {
+	VisitListAdminOrganizationsResponse(w http.ResponseWriter) error
+}
+
+type ListAdminOrganizations200JSONResponse AdminOrganizationListResponse
+
+func (response ListAdminOrganizations200JSONResponse) VisitListAdminOrganizationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminOrganizations400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListAdminOrganizations400ApplicationProblemPlusJSONResponse) VisitListAdminOrganizationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminOrganizations404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListAdminOrganizations404ApplicationProblemPlusJSONResponse) VisitListAdminOrganizationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminOrganizations500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListAdminOrganizations500ApplicationProblemPlusJSONResponse) VisitListAdminOrganizationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminOrganizationRequestObject struct {
+	Body *CreateAdminOrganizationJSONRequestBody
+}
+
+type CreateAdminOrganizationResponseObject interface {
+	VisitCreateAdminOrganizationResponse(w http.ResponseWriter) error
+}
+
+type CreateAdminOrganization201JSONResponse AdminOrganizationCreated
+
+func (response CreateAdminOrganization201JSONResponse) VisitCreateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminOrganization400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateAdminOrganization400ApplicationProblemPlusJSONResponse) VisitCreateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminOrganization404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateAdminOrganization404ApplicationProblemPlusJSONResponse) VisitCreateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminOrganization409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateAdminOrganization409ApplicationProblemPlusJSONResponse) VisitCreateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdminOrganization500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CreateAdminOrganization500ApplicationProblemPlusJSONResponse) VisitCreateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAdminOrganizationRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *UpdateAdminOrganizationJSONRequestBody
+}
+
+type UpdateAdminOrganizationResponseObject interface {
+	VisitUpdateAdminOrganizationResponse(w http.ResponseWriter) error
+}
+
+type UpdateAdminOrganization200JSONResponse AdminOrganization
+
+func (response UpdateAdminOrganization200JSONResponse) VisitUpdateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAdminOrganization400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateAdminOrganization400ApplicationProblemPlusJSONResponse) VisitUpdateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAdminOrganization404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateAdminOrganization404ApplicationProblemPlusJSONResponse) VisitUpdateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAdminOrganization500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateAdminOrganization500ApplicationProblemPlusJSONResponse) VisitUpdateAdminOrganizationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -17644,6 +18134,15 @@ type StrictServerInterface interface {
 	// Get admin dashboard time series
 	// (GET /api/v1/admin/dashboard/timeseries)
 	GetAdminDashboardTimeseries(ctx context.Context, request GetAdminDashboardTimeseriesRequestObject) (GetAdminDashboardTimeseriesResponseObject, error)
+	// List the instance's organizations
+	// (GET /api/v1/admin/organizations)
+	ListAdminOrganizations(ctx context.Context, request ListAdminOrganizationsRequestObject) (ListAdminOrganizationsResponseObject, error)
+	// Create an organization
+	// (POST /api/v1/admin/organizations)
+	CreateAdminOrganization(ctx context.Context, request CreateAdminOrganizationRequestObject) (CreateAdminOrganizationResponseObject, error)
+	// Rename an organization
+	// (PATCH /api/v1/admin/organizations/{organization_id})
+	UpdateAdminOrganization(ctx context.Context, request UpdateAdminOrganizationRequestObject) (UpdateAdminOrganizationResponseObject, error)
 	// List instance projects
 	// (GET /api/v1/admin/projects)
 	ListAdminProjects(ctx context.Context, request ListAdminProjectsRequestObject) (ListAdminProjectsResponseObject, error)
@@ -17998,6 +18497,96 @@ func (sh *strictHandler) GetAdminDashboardTimeseries(w http.ResponseWriter, r *h
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAdminDashboardTimeseriesResponseObject); ok {
 		if err := validResponse.VisitGetAdminDashboardTimeseriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAdminOrganizations operation middleware
+func (sh *strictHandler) ListAdminOrganizations(w http.ResponseWriter, r *http.Request, params ListAdminOrganizationsParams) {
+	var request ListAdminOrganizationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAdminOrganizations(ctx, request.(ListAdminOrganizationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdminOrganizations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminOrganizationsResponseObject); ok {
+		if err := validResponse.VisitListAdminOrganizationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAdminOrganization operation middleware
+func (sh *strictHandler) CreateAdminOrganization(w http.ResponseWriter, r *http.Request) {
+	var request CreateAdminOrganizationRequestObject
+
+	var body CreateAdminOrganizationJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateAdminOrganization(ctx, request.(CreateAdminOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAdminOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAdminOrganizationResponseObject); ok {
+		if err := validResponse.VisitCreateAdminOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateAdminOrganization operation middleware
+func (sh *strictHandler) UpdateAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request UpdateAdminOrganizationRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body UpdateAdminOrganizationJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateAdminOrganization(ctx, request.(UpdateAdminOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateAdminOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateAdminOrganizationResponseObject); ok {
+		if err := validResponse.VisitUpdateAdminOrganizationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

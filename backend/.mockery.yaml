@@ -28,6 +28,7 @@ packages:
       ActiveEmbeddingProviderResolver:
       EmbeddingSwitchTargetResolver:
       AdminServiceInterface:
+      AdminOrganizationServiceInterface:
       AdminAuditServiceInterface:
       AgentInvocationServiceInterface:
       AgentServiceInterface:
@@ -216,6 +217,7 @@ packages:
       TeamEmailProviderRepository:
       TeamFreshnessSettingsRepository:
       AccountPurgeRepository:
+      AdminOrganizationRepository:
       OrganizationRepository:
       OrganizationMemberInsightsRepository:
       OrganizationInvitationRepository:

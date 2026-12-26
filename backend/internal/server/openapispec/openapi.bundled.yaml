@@ -17255,6 +17255,174 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/admin/organizations:
+    get:
+      summary: List the instance's organizations
+      description: |
+        Returns a page of the organizations with their owners and usage counts, the
+        default organization first and then by name. It names no other member, no
+        team and no project. Instance-admin only; everyone else receives 404.
+      operationId: listAdminOrganizations
+      tags:
+        - Admin
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: page
+          in: query
+          description: 1-based page number
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          description: Items per page
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: A page of organizations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrganizationListResponse'
+        '400':
+          description: Bad request, a malformed query parameter
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found, the caller is not an instance admin (surface not advertised)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      summary: Create an organization
+      description: |
+        Creates an organization and invites its first owner by email. The
+        organization starts with no members, no providers and no setting that
+        teams may override; it has an owner once the invitation is accepted. The
+        person who creates it does not become a member.
+
+        The invitation is valid for 7 days and is returned, so its link can be
+        passed on when the email does not arrive. A failure to send the email does
+        not undo the creation.
+
+        A taken slug returns 409. When the instance has an active access allowlist
+        that does not admit the owner's address, the response is 400 with code
+        `VALIDATION_FAILED` and a `validation_errors` entry on `owner_email` with
+        code `email_not_allowed`. In both cases nothing is created.
+        Instance-admin only; everyone else receives 404.
+      operationId: createAdminOrganization
+      tags:
+        - Admin
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminOrganizationCreateRequest'
+      responses:
+        '201':
+          description: The created organization and its owner's invitation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrganizationCreated'
+        '400':
+          description: Bad request, an invalid name, slug or address, an unknown field, or an address the access allowlist does not admit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found, the caller is not an instance admin (surface not advertised)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict, another organization has the slug
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/admin/organizations/{organization_id}:
+    patch:
+      summary: Rename an organization
+      description: |
+        Changes the organization's name. The slug cannot be changed, and a body
+        with any other field is rejected with 400. Instance-admin only; everyone
+        else receives 404.
+      operationId: updateAdminOrganization
+      tags:
+        - Admin
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization id (UUID)
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminOrganizationUpdateRequest'
+      responses:
+        '200':
+          description: The renamed organization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOrganization'
+        '400':
+          description: Bad request, a malformed id, an invalid name or an unknown field
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Not found, unknown organization, or the caller is not an instance admin
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/admin/teams:
     get:
       summary: List instance teams
@@ -35110,7 +35278,9 @@ components:
           example: 3f1c9a52-0a7e-4d0e-9a55-3f5a7a0c1d22
     OrganizationInvitationRole:
       type: string
-      description: The organization role an invitation gives. Nobody is invited as an owner.
+      description: |
+        The organization role someone can be invited with. Only an instance admin
+        invites an owner, when creating the organization.
       enum:
         - admin
         - member
@@ -35161,7 +35331,7 @@ components:
           format: email
           example: invitee@example.com
         role:
-          $ref: '#/components/schemas/OrganizationInvitationRole'
+          $ref: '#/components/schemas/OrganizationRole'
         team_assignments:
           type: array
           items:
@@ -38736,6 +38906,216 @@ components:
         name:
           type: string
           example: Jane Owner
+    AdminOrganization:
+      type: object
+      additionalProperties: false
+      description: An organization of the instance, its owners and what it holds.
+      required:
+        - id
+        - name
+        - slug
+        - status
+        - is_default
+        - owners
+        - usage
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11
+        name:
+          type: string
+          example: Acme
+        slug:
+          type: string
+          example: acme
+        status:
+          type: string
+          enum:
+            - active
+            - suspended
+          example: active
+        is_default:
+          type: boolean
+          description: Whether this is the organization the instance started with.
+          example: false
+        owners:
+          type: array
+          description: |
+            The members with the owner role. Empty until the first owner accepts
+            the invitation.
+          items:
+            $ref: '#/components/schemas/AdminOrganizationOwner'
+        usage:
+          $ref: '#/components/schemas/AdminOrganizationUsage'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    AdminOrganizationOwner:
+      type: object
+      additionalProperties: false
+      required:
+        - user_id
+        - email
+        - name
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          example: 3f1c9a52-0a7e-4d0e-9a55-3f5a7a0c1d22
+        email:
+          type: string
+          format: email
+          example: owner@example.com
+        name:
+          type: string
+          example: Jane Doe
+    AdminOrganizationUsage:
+      type: object
+      additionalProperties: false
+      description: What an organization holds, as counts only.
+      required:
+        - members
+        - teams
+        - projects
+        - resources
+        - attachment_bytes
+      properties:
+        members:
+          type: integer
+          format: int64
+          description: Active members, owners included.
+          example: 25
+        teams:
+          type: integer
+          format: int64
+          description: Teams, without the members' private workspaces.
+          example: 4
+        projects:
+          type: integer
+          format: int64
+          description: Projects, including those in private workspaces.
+          example: 12
+        resources:
+          type: integer
+          format: int64
+          description: |
+            Prompts, memories, artifacts, blueprints, agents, feeds, feed items,
+            comments and attachments, whatever their status, including those in
+            private workspaces.
+          example: 340
+        attachment_bytes:
+          type: integer
+          format: int64
+          description: Total size of the attachments in bytes, including those in private workspaces.
+          example: 1048576
+    AdminOrganizationListResponse:
+      type: object
+      required:
+        - organizations
+        - total_count
+        - page
+        - per_page
+        - total_pages
+      properties:
+        organizations:
+          type: array
+          description: The default organization first, then by name.
+          items:
+            $ref: '#/components/schemas/AdminOrganization'
+        total_count:
+          type: integer
+          example: 2
+        page:
+          type: integer
+          example: 1
+        per_page:
+          type: integer
+          example: 20
+        total_pages:
+          type: integer
+          example: 1
+    AdminOrganizationCreateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - slug
+        - owner_email
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Acme
+        slug:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
+          description: |
+            Unique across the instance: lowercase letters, digits and single hyphens
+            between them. It cannot be changed later.
+          example: acme
+        owner_email:
+          type: string
+          format: email
+          maxLength: 255
+          description: The address that is invited as the first owner. It needs no account yet.
+          example: owner@example.com
+    AdminOrganizationCreated:
+      type: object
+      additionalProperties: false
+      required:
+        - organization
+        - owner_invitation
+      properties:
+        organization:
+          $ref: '#/components/schemas/AdminOrganization'
+        owner_invitation:
+          $ref: '#/components/schemas/AdminOrganizationOwnerInvitation'
+    AdminOrganizationOwnerInvitation:
+      type: object
+      additionalProperties: false
+      description: The invitation sent to the first owner.
+      required:
+        - id
+        - invitee_email
+        - token
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        invitee_email:
+          type: string
+          format: email
+          example: owner@example.com
+        token:
+          type: string
+          description: |
+            The secret in the invitation link, `/invitations/accept/{token}`, so the
+            link can be passed on when the email does not arrive or the instance
+            sends none. Only an account with the invited address can accept it.
+        expires_at:
+          type: string
+          format: date-time
+    AdminOrganizationUpdateRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Acme Corporation
     AdminTeamListItem:
       type: object
       description: One team in the instance-wide admin team listing.
@@ -41011,6 +41391,8 @@ components:
         - admin.user.suspended
         - admin.user.unsuspended
         - admin.user.deleted
+        - admin.organization.created
+        - admin.organization.updated
         - authz.denied
         - audit.export
         - audit.settings.updated
@@ -41102,6 +41484,8 @@ components:
         - AdminAuditOperationAdminUserSuspended
         - AdminAuditOperationAdminUserUnsuspended
         - AdminAuditOperationAdminUserDeleted
+        - AdminAuditOperationAdminOrganizationCreated
+        - AdminAuditOperationAdminOrganizationUpdated
         - AdminAuditOperationAuthzDenied
         - AdminAuditOperationAuditExport
         - AdminAuditOperationAuditSettingsUpdated

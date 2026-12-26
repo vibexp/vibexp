@@ -1588,6 +1588,14 @@ func ProvideTeamService(deps TeamServiceProviderDeps) services.TeamServiceInterf
 		services.WithTeamNotifications(deps.Notifications, deps.Cfg.Frontend.BaseURL))
 }
 
+// ProvideAdminOrganizationService creates the service behind what instance admins
+// do with organizations (#1779). Wire fills the deps struct.
+func ProvideAdminOrganizationService(
+	deps services.AdminOrganizationServiceDeps,
+) services.AdminOrganizationServiceInterface {
+	return services.NewAdminOrganizationService(deps)
+}
+
 // ProvideOrganizationInvitationService creates the service behind organization
 // invitations. Wire fills the deps struct.
 func ProvideOrganizationInvitationService(

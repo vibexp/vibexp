@@ -1093,6 +1093,22 @@ components:
       $ref: "./schemas/admin.yaml#/AdminUserDetail"
     AdminTeamOwner:
       $ref: "./schemas/admin.yaml#/AdminTeamOwner"
+    AdminOrganization:
+      $ref: "./schemas/admin-organizations.yaml#/AdminOrganization"
+    AdminOrganizationOwner:
+      $ref: "./schemas/admin-organizations.yaml#/AdminOrganizationOwner"
+    AdminOrganizationUsage:
+      $ref: "./schemas/admin-organizations.yaml#/AdminOrganizationUsage"
+    AdminOrganizationListResponse:
+      $ref: "./schemas/admin-organizations.yaml#/AdminOrganizationListResponse"
+    AdminOrganizationCreateRequest:
+      $ref: "./schemas/admin-organizations.yaml#/AdminOrganizationCreateRequest"
+    AdminOrganizationCreated:
+      $ref: "./schemas/admin-organizations.yaml#/AdminOrganizationCreated"
+    AdminOrganizationOwnerInvitation:
+      $ref: "./schemas/admin-organizations.yaml#/AdminOrganizationOwnerInvitation"
+    AdminOrganizationUpdateRequest:
+      $ref: "./schemas/admin-organizations.yaml#/AdminOrganizationUpdateRequest"
     AdminTeamListItem:
       $ref: "./schemas/admin.yaml#/AdminTeamListItem"
     AdminTeamConfiguration:
@@ -1807,6 +1823,10 @@ paths:
     $ref: "./paths/admin.yaml#/api-v1-admin-users"
   /api/v1/admin/users/{id}:
     $ref: "./paths/admin.yaml#/api-v1-admin-users-id"
+  /api/v1/admin/organizations:
+    $ref: "./paths/admin-organizations.yaml#/api-v1-admin-organizations"
+  /api/v1/admin/organizations/{organization_id}:
+    $ref: "./paths/admin-organizations.yaml#/api-v1-admin-organizations-organization_id"
   /api/v1/admin/teams:
     $ref: "./paths/admin.yaml#/api-v1-admin-teams"
   /api/v1/admin/teams/{id}:
