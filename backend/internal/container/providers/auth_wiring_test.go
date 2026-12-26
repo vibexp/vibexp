@@ -53,12 +53,13 @@ func TestProvideRegistrationGate_EnforcesTheStoredMode(t *testing.T) {
 	policy := servicesmocks.NewMockAuthPolicyResolver(t)
 	policy.On("Policy", ctx).
 		Return(models.InstanceAuthPolicy{RegistrationMode: models.RegistrationModeInviteOnly}, nil)
-	organizations := repomocks.NewMockOrganizationInvitationRepository(t)
-	organizations.On("ListUsableByEmail", ctx, "new@example.com").Return([]models.OrganizationInvitation{}, nil)
+	invitations := repomocks.NewMockOrganizationInvitationRepository(t)
+	invitations.On("ListUsableByEmail", ctx, "new@example.com").Return([]models.OrganizationInvitation{}, nil)
 	rootAdmins := servicesmocks.NewMockInstanceAdminResolver(t)
 	rootAdmins.On("IsRootAdmin", "new@example.com").Return(false)
 
-	gate := ProvideRegistrationGate(policy, organizations, rootAdmins, slog.New(slog.DiscardHandler))
+	gate := ProvideRegistrationGate(policy, repomocks.NewMockOrganizationRepository(t), invitations, rootAdmins,
+		slog.New(slog.DiscardHandler))
 
 	require.ErrorIs(t, gate.AllowNewAccount(ctx, "new@example.com", true), services.ErrRegistrationClosed)
 }

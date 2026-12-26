@@ -111,19 +111,30 @@ func (r *UserRepository) GetByIDPSubject(
 // email. The identity rows are the (idp_provider, idp_subject) pair when both
 // are set, and the legacy Google identity when google_id is set.
 func (r *UserRepository) Create(ctx context.Context, user *models.User) error {
-	return r.create(ctx, user, nil)
+	return r.create(ctx, user, nil, false)
+}
+
+// CreateInDefaultOrganization implements repositories.UserRepository.
+func (r *UserRepository) CreateInDefaultOrganization(ctx context.Context, user *models.User) error {
+	return r.create(ctx, user, nil, true)
 }
 
 // CreateWithCredential implements repositories.UserRepository: the user, its
 // identities and its password credential in ONE statement.
 func (r *UserRepository) CreateWithCredential(ctx context.Context, user *models.User, passwordHash string) error {
-	return r.create(ctx, user, &passwordHash)
+	return r.create(ctx, user, &passwordHash, false)
 }
 
 // create inserts the user and what must exist with it from the first moment
-// the row is visible: its identities, its membership in the default
-// organization, and its password credential when passwordHash is not nil.
-func (r *UserRepository) create(ctx context.Context, user *models.User, passwordHash *string) error {
+// the row is visible: its identities, its password credential when passwordHash
+// is not nil, and its membership in the default organization while that is the
+// only one. On an instance with several organizations the user starts in none and
+// joins the one that invites them (#1782). Every way to create an account ends
+// here, so none can put someone in an organization that did not add them, except
+// the development login, which sets joinDefault.
+func (r *UserRepository) create(
+	ctx context.Context, user *models.User, passwordHash *string, joinDefault bool,
+) error {
 	query := `
 		WITH new_user AS (
 			INSERT INTO users (google_id, idp_provider, idp_subject, email, email_verified_at,
@@ -148,6 +159,7 @@ func (r *UserRepository) create(ctx context.Context, user *models.User, password
 			SELECT o.id, new_user.id, $12, new_user.created_at, new_user.updated_at
 			FROM new_user CROSS JOIN organizations o
 			WHERE o.is_default
+			  AND ($13 OR NOT EXISTS (SELECT 1 FROM organizations other WHERE NOT other.is_default))
 		)
 		SELECT id, onboarding_completed, onboarding_completed_at, created_at, updated_at
 		FROM new_user
@@ -158,7 +170,7 @@ func (r *UserRepository) create(ctx context.Context, user *models.User, password
 		user.GoogleID, user.IDPProvider, user.IDPSubject,
 		email, user.EmailVerifiedAt, user.Name, user.AvatarURL,
 		user.CreatedAt, user.UpdatedAt, models.LegacyGoogleIdentityProvider, passwordHash,
-		models.OrganizationRoleMember,
+		models.OrganizationRoleMember, joinDefault,
 	).Scan(&user.ID,
 		&user.OnboardingCompleted, &user.OnboardingCompletedAt, &user.CreatedAt, &user.UpdatedAt)
 

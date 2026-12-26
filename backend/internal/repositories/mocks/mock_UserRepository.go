@@ -126,6 +126,53 @@ func (_c *MockUserRepository_Create_Call) RunAndReturn(run func(context.Context,
 	return _c
 }
 
+// CreateInDefaultOrganization provides a mock function with given fields: ctx, user
+func (_m *MockUserRepository) CreateInDefaultOrganization(ctx context.Context, user *models.User) error {
+	ret := _m.Called(ctx, user)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateInDefaultOrganization")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, *models.User) error); ok {
+		r0 = rf(ctx, user)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockUserRepository_CreateInDefaultOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateInDefaultOrganization'
+type MockUserRepository_CreateInDefaultOrganization_Call struct {
+	*mock.Call
+}
+
+// CreateInDefaultOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - user *models.User
+func (_e *MockUserRepository_Expecter) CreateInDefaultOrganization(ctx interface{}, user interface{}) *MockUserRepository_CreateInDefaultOrganization_Call {
+	return &MockUserRepository_CreateInDefaultOrganization_Call{Call: _e.mock.On("CreateInDefaultOrganization", ctx, user)}
+}
+
+func (_c *MockUserRepository_CreateInDefaultOrganization_Call) Run(run func(ctx context.Context, user *models.User)) *MockUserRepository_CreateInDefaultOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(*models.User))
+	})
+	return _c
+}
+
+func (_c *MockUserRepository_CreateInDefaultOrganization_Call) Return(_a0 error) *MockUserRepository_CreateInDefaultOrganization_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockUserRepository_CreateInDefaultOrganization_Call) RunAndReturn(run func(context.Context, *models.User) error) *MockUserRepository_CreateInDefaultOrganization_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateWithCredential provides a mock function with given fields: ctx, user, passwordHash
 func (_m *MockUserRepository) CreateWithCredential(ctx context.Context, user *models.User, passwordHash string) error {
 	ret := _m.Called(ctx, user, passwordHash)

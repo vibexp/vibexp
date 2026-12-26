@@ -163,13 +163,23 @@ func (s *AdminService) CreateUser(
 
 // checkTeamAssignments refuses, before anything is written, a team that does
 // not exist, a personal workspace, a team outside the default organization, a
-// team named twice, or an unknown role.
+// team named twice, or an unknown role. With several organizations it refuses
+// every team: the new user is in none of them (#1782).
 func (s *AdminService) checkTeamAssignments(ctx context.Context, assignments []AdminTeamAssignment) error {
 	if len(assignments) == 0 {
 		return nil
 	}
 	if s.teams == nil || s.members == nil || s.organizations == nil {
 		return errors.New("admin user creation cannot assign teams: team repositories are not wired")
+	}
+	count, err := s.organizations.Count(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to count the organizations: %w", err)
+	}
+	if count > 1 {
+		return &ErrAdminUserTeamInvalid{
+			Reason: "this instance has several organizations, so a new user joins none; invite them to one instead",
+		}
 	}
 	home, err := s.organizations.GetDefault(ctx)
 	if err != nil {

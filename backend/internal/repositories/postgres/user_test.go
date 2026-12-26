@@ -331,7 +331,7 @@ func TestUserRepository_Create(t *testing.T) {
 						sqlmock.AnyArg(),
 						models.LegacyGoogleIdentityProvider,
 						nil, // no password credential
-						models.OrganizationRoleMember,
+						models.OrganizationRoleMember, false,
 					).
 					WillReturnRows(rows)
 			},
@@ -360,7 +360,7 @@ func TestUserRepository_Create(t *testing.T) {
 						sqlmock.AnyArg(),
 						sqlmock.AnyArg(),
 						sqlmock.AnyArg(), // password hash
-						models.OrganizationRoleMember,
+						models.OrganizationRoleMember, false,
 					).
 					WillReturnError(sql.ErrConnDone)
 			},
@@ -746,7 +746,7 @@ func TestUserRepository_NormalizesEmail(t *testing.T) {
 	t.Run("Create", func(t *testing.T) {
 		mock.ExpectQuery(`INSERT INTO users`).
 			WithArgs(nil, nil, nil, "alice@example.com", nil, "Alice", nil, now, now,
-				models.LegacyGoogleIdentityProvider, nil, models.OrganizationRoleMember).
+				models.LegacyGoogleIdentityProvider, nil, models.OrganizationRoleMember, false).
 			WillReturnRows(sqlmock.NewRows([]string{
 				"id", "onboarding_completed", "onboarding_completed_at", "created_at", "updated_at",
 			}).AddRow("user-1", false, nil, now, now))

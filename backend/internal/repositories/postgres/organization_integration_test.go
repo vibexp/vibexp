@@ -75,6 +75,51 @@ func TestIntegrationOrganization_UserCreationJoinsTheDefaultOrganization(t *test
 	assert.Equal(t, []models.UserOrganization{}, none)
 }
 
+// With a second organization nobody joins one just by getting an account (#1782).
+func TestIntegrationOrganization_UserCreationWithSeveralOrganizations(t *testing.T) {
+	dropOrganizationsAfter(t)
+	ctx := context.Background()
+	orgs, users := NewOrganizationRepository(integrationDB), NewUserRepository(integrationDB)
+	defaultOrg, err := orgs.GetDefault(ctx)
+	require.NoError(t, err)
+	inviter := createOrgTestUser(t, "inviter")
+	second, invitation := newOrganizationDraft("Acme", "acme", inviter.ID)
+	require.NoError(t, NewAdminOrganizationRepository(integrationDB).Create(ctx, second, invitation))
+
+	now := time.Now()
+	draft := func(name string) *models.User {
+		return &models.User{Email: name + "@example.com", Name: name, CreatedAt: now, UpdatedAt: now}
+	}
+	plain, withPassword, dev := draft("plain"), draft("owner"), draft("dev")
+	require.NoError(t, users.Create(ctx, plain))
+	require.NoError(t, users.CreateWithCredential(ctx, withPassword, "hash"))
+	require.NoError(t, users.CreateInDefaultOrganization(ctx, dev))
+
+	organizationsOf := func(user *models.User) []string {
+		list, err := orgs.ListForUser(ctx, user.ID)
+		require.NoError(t, err)
+		ids := []string{}
+		for _, o := range list {
+			ids = append(ids, o.ID)
+		}
+		return ids
+	}
+	assert.Empty(t, organizationsOf(plain))
+	assert.Empty(t, organizationsOf(withPassword))
+	assert.Equal(t, []string{defaultOrg.ID}, organizationsOf(dev))
+
+	// Accepting the invitation joins the inviting organization only, with a
+	// private workspace in it.
+	acceptance, err := NewOrganizationInvitationRepository(integrationDB).
+		Accept(ctx, invitation, withPassword.ID, models.Team{Name: "W", Slug: models.PersonalTeamSlug})
+	require.NoError(t, err)
+	require.NotNil(t, acceptance.Workspace)
+	assert.Equal(t, []string{second.ID}, organizationsOf(withPassword))
+	workspace, err := NewTeamRepository(integrationDB).GetPersonal(ctx, second.ID, withPassword.ID)
+	require.NoError(t, err)
+	assert.Equal(t, acceptance.Workspace.ID, workspace.ID)
+}
+
 func TestIntegrationOrganization_TeamCreationWritesOwnerAndDefaultTeam(t *testing.T) {
 	resetIntegrationTables(t)
 	ctx := context.Background()

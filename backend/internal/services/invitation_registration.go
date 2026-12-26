@@ -201,9 +201,11 @@ func (s *InvitationRegistrationService) Preview(ctx context.Context, token strin
 // Every check runs before anything is written. The account row and its
 // password are written in one statement. A failure to provision the account
 // afterwards removes the row again (as admin user creation does), so the link
-// works once more. Only a failure to join the team is left standing: the
-// account is complete by then, and the invitation is still pending for an
-// ordinary accept.
+// works once more. A failure to join is left standing when the account already
+// has a private workspace: it is complete by then, and the invitation is still
+// pending for an ordinary accept. Without one the account is in no organization
+// (the instance has several, #1782), so joining is part of making it and the
+// account is removed.
 func (s *InvitationRegistrationService) Register(
 	ctx context.Context, token, plaintext, name string,
 ) (*InvitationRegistration, error) {
@@ -223,6 +225,9 @@ func (s *InvitationRegistrationService) Register(
 	log := s.deps.Logger.With("user_id", created.ID, "invitation_id", link.id)
 
 	acceptErr := link.accept(ctx, created.ID)
+	if acceptErr != nil && workspaceID == "" {
+		return nil, s.undo(ctx, created, fmt.Errorf("failed to join the inviting organization: %w", acceptErr))
+	}
 
 	// The stored row, not the struct that was inserted: it has the default team
 	// by now, and the caller mints the session from its epoch.
@@ -298,7 +303,8 @@ func (s *InvitationRegistrationService) admit(ctx context.Context, email, plaint
 
 // createAccount hashes the password, creates the user WITH its credential in
 // one statement, gives it its private workspace, whose id it returns, and
-// publishes user.created. When one of these fails, the account is removed
+// publishes user.created. The id is empty when the account is in no organization
+// yet: accepting the invitation creates the workspace then. When one of these fails, the account is removed
 // again. A concurrent registration that won the email is
 // ErrInvitationAccountExists.
 //
@@ -331,14 +337,17 @@ func (s *InvitationRegistrationService) createAccount(
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	workspace, err := s.deps.Workspaces.CreateDefaultTeam(ctx, user.ID)
-	if err != nil {
+	switch {
+	case err == nil:
+		workspaceID = workspace.ID
+	case !errors.Is(err, repositories.ErrOrganizationMemberNotFound):
 		return nil, "", s.undo(ctx, user, fmt.Errorf("failed to create the account's private workspace: %w", err))
 	}
 	event := events.NewUserCreatedEvent(user.ID, user.Email, user.Name, user.CreatedAt)
 	if err = s.deps.Events.Publish(ctx, event); err != nil {
 		return nil, "", s.undo(ctx, user, fmt.Errorf("failed to provision the account: %w", err))
 	}
-	return user, workspace.ID, nil
+	return user, workspaceID, nil
 }
 
 // undo removes the half-made account and returns cause, joined with the

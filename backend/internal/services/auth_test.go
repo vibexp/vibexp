@@ -750,7 +750,7 @@ func TestAuthService_HandleDevLogin(t *testing.T) {
 			setupMocks: func(mockRepo *repo_mocks.MockUserRepository) {
 				mockRepo.On("GetByEmail", context.Background(), "dev@example.com").
 					Return(nil, repositories.ErrUserNotFound)
-				mockRepo.On("Create", context.Background(), mock.MatchedBy(func(user *models.User) bool {
+				mockRepo.On("CreateInDefaultOrganization", context.Background(), mock.MatchedBy(func(user *models.User) bool {
 					// dev users have no google_id
 					return user.GoogleID == nil &&
 						user.Email == "dev@example.com" &&
@@ -837,7 +837,7 @@ func TestAuthService_HandleDevLogin(t *testing.T) {
 			setupMocks: func(mockRepo *repo_mocks.MockUserRepository) {
 				mockRepo.On("GetByEmail", context.Background(), "newuser@example.com").
 					Return(nil, repositories.ErrUserNotFound)
-				mockRepo.On("Create", context.Background(), mock.AnythingOfType("*models.User")).
+				mockRepo.On("CreateInDefaultOrganization", context.Background(), mock.AnythingOfType("*models.User")).
 					Return(fmt.Errorf("failed to create user"))
 			},
 			expectError: true,
@@ -914,7 +914,7 @@ func TestAuthService_PublishesUserCreatedEvent(t *testing.T) {
 			setupMocks: func(mockRepo *repo_mocks.MockUserRepository, mockEventManager *event_mocks.MockEventPublisher) {
 				mockRepo.On("GetByEmail", mock.Anything, "dev@example.com").
 					Return(nil, repositories.ErrUserNotFound)
-				mockRepo.On("Create", mock.Anything, mock.MatchedBy(func(user *models.User) bool {
+				mockRepo.On("CreateInDefaultOrganization", mock.Anything, mock.MatchedBy(func(user *models.User) bool {
 					return user.Email == "dev@example.com"
 				})).Return(nil).Run(func(args mock.Arguments) {
 					user := args.Get(1).(*models.User)
@@ -1280,7 +1280,7 @@ func TestAuthService_HandleDevLogin_NormalizesTheSubject(t *testing.T) {
 	ctx := context.Background()
 	users := &repo_mocks.MockUserRepository{}
 	users.On("GetByEmail", ctx, "Dev@Example.com").Return(nil, repositories.ErrUserNotFound)
-	users.On("Create", ctx, mock.MatchedBy(func(u *models.User) bool {
+	users.On("CreateInDefaultOrganization", ctx, mock.MatchedBy(func(u *models.User) bool {
 		return *u.IDPProvider == devIDPProvider && *u.IDPSubject == "dev_dev@example.com" &&
 			u.Email == "dev@example.com" && u.EmailVerifiedAt != nil
 	})).Return(nil)

@@ -3,6 +3,7 @@ package events
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"testing"
 	"time"
@@ -11,7 +12,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/vibexp/vibexp/internal/logging/logtest"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
 )
 
 // MockTeamCreatorService is a mock implementation of DefaultTeamCreator
@@ -143,6 +146,25 @@ func TestTeamCreationListener_Handle_TeamCreationFails(t *testing.T) {
 	require.NoError(t, err) // Non-blocking
 	mockTeamSvc.AssertCalled(t, "CreateDefaultTeam", mock.Anything, "user-123")
 	mockProjectSvc.AssertNotCalled(t, "CreateProject", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// With several organizations a new account starts in none (#1782): nothing is
+// created, and it is no error.
+func TestTeamCreationListener_Handle_UserInNoOrganization(t *testing.T) {
+	mockTeamSvc := &MockTeamCreatorService{}
+	mockProjectSvc := &MockProjectCreatorService{}
+	logger, logs := logtest.New()
+	mockTeamSvc.On("CreateDefaultTeam", mock.Anything, "user-123").
+		Return(nil, fmt.Errorf("failed to create team: %w", repositories.ErrOrganizationMemberNotFound))
+
+	err := NewTeamCreationListener(mockTeamSvc, mockProjectSvc, logger).
+		Handle(context.Background(), NewUserCreatedEvent("user-123", "test@example.com", "Test User", time.Now()))
+
+	require.NoError(t, err)
+	mockProjectSvc.AssertNotCalled(t, "CreateProject", mock.Anything, mock.Anything, mock.Anything)
+	for _, entry := range logs.AllEntries() {
+		assert.Less(t, entry.Level, slog.LevelWarn, entry.Message)
+	}
 }
 
 func TestTeamCreationListener_Handle_ProjectCreationFails(t *testing.T) {

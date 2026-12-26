@@ -694,7 +694,14 @@ type UserRepository interface {
 	// identities the row carries: (IDPProvider, IDPSubject) when both are set
 	// and the legacy Google identity when GoogleID is set. The email is stored
 	// normalized and user.Email is updated to the stored form.
+	//
+	// The user joins the default organization while the instance has no other.
+	// With several they start in none, and join the one that invites them
+	// (#1782).
 	Create(ctx context.Context, user *models.User) error
+	// CreateInDefaultOrganization is Create for the development login, which has
+	// no invitation to follow: the user always joins the default organization.
+	CreateInDefaultOrganization(ctx context.Context, user *models.User) error
 	// CreateWithCredential is Create plus the account's password credential,
 	// in the same statement (#1435). An account created with a password must
 	// never be visible without it: a verified provider sign-in that claims an

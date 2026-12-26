@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -439,6 +440,50 @@ func TestInvitationRegistration_Register(t *testing.T) {
 
 		require.Error(t, err)
 		assert.Empty(t, f.events.published)
+	})
+}
+
+// With several organizations the new account is in none until it accepts (#1782),
+// so accepting makes the private workspace, and an account that cannot join is
+// removed again.
+func TestInvitationRegistration_SeveralOrganizations(t *testing.T) {
+	ctx := context.Background()
+	setup := func(t *testing.T) *invRegFixture {
+		f := newInvRegFixture(t, passwordLoginOn)
+		f.pending()
+		f.orgInvite.TeamAssignments = nil
+		f.noAccount()
+		f.workspaces.err = fmt.Errorf("failed to create team: %w", repositories.ErrOrganizationMemberNotFound)
+		f.users.EXPECT().CreateWithCredential(mock.Anything, mock.Anything, invRegHash).
+			Run(func(_ context.Context, u *models.User, _ string) { u.ID = "user-new" }).Return(nil).Once()
+		f.users.EXPECT().GetByID(mock.Anything, "user-new").
+			Return(&models.User{ID: "user-new", Email: invRegEmail}, nil)
+		return f
+	}
+
+	t.Run("lands in the workspace that accepting made", func(t *testing.T) {
+		f := setup(t)
+		f.orgInvites.EXPECT().Accept(mock.Anything, f.orgInvite, "user-new", mock.Anything).
+			Return(&models.OrganizationInvitationAcceptance{
+				Workspace: &models.OrganizationInvitationTeam{ID: "new-workspace"}, WorkspaceCreated: true,
+			}, nil).Once()
+
+		result, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "Grace")
+
+		require.NoError(t, err)
+		assert.Equal(t, "new-workspace", result.TeamID)
+		assert.Equal(t, "org", result.OrganizationID)
+		assert.True(t, result.InvitationAccepted)
+	})
+
+	t.Run("a revoked invitation leaves no account behind", func(t *testing.T) {
+		f := setup(t)
+		f.accepts(repositories.ErrOrganizationInvitationNotPending)
+		f.users.EXPECT().DeleteByID(mock.Anything, "user-new").Return(nil).Once()
+
+		_, err := f.svc.Register(ctx, invRegToken, invRegPhrase, "Grace")
+
+		require.ErrorIs(t, err, ErrInvitationUnusable)
 	})
 }
 

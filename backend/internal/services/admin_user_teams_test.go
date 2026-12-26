@@ -33,6 +33,8 @@ type teamFixture struct {
 	teams     *repomocks.MockTeamRepository
 	members   *repomocks.MockTeamMemberRepository
 	pub       *stubPublisher
+	// organizations is how many organizations the instance has.
+	organizations int
 }
 
 func newTeamFixture(t *testing.T) *teamFixture {
@@ -43,9 +45,14 @@ func newTeamFixture(t *testing.T) *teamFixture {
 		teams:     repomocks.NewMockTeamRepository(t),
 		members:   repomocks.NewMockTeamMemberRepository(t),
 		pub:       &stubPublisher{},
+
+		organizations: 1,
 	}
 	organizations := repomocks.NewMockOrganizationRepository(t)
 	organizations.On("GetDefault", mock.Anything).Return(&models.Organization{ID: organizationHome}, nil).Maybe()
+	organizations.EXPECT().Count(mock.Anything).RunAndReturn(func(context.Context) (int, error) {
+		return f.organizations, nil
+	}).Maybe()
 	f.svc = NewAdminService(f.adminRepo, f.users, f.pub, nil, WithAdminTeamAssignment(f.teams, f.members, organizations))
 	f.teams.On("GetByID", mock.Anything, teamAlpha).Return(&models.Team{ID: teamAlpha, Name: "Alpha", OrganizationID: organizationHome}, nil).Maybe()
 	f.teams.On("GetByID", mock.Anything, teamBeta).Return(&models.Team{ID: teamBeta, Name: "Beta", OrganizationID: organizationHome}, nil).Maybe()
@@ -119,6 +126,35 @@ func TestCreateUser_RefusesABadTeamBeforeWritingAnything(t *testing.T) {
 			assert.Empty(t, f.pub.published)
 		})
 	}
+}
+
+// With several organizations a created user is in none of them, so no team can
+// take them, not even one of the default organization (#1782).
+func TestCreateUser_SeveralOrganizations(t *testing.T) {
+	t.Run("a team is refused before anything is written", func(t *testing.T) {
+		f := newTeamFixture(t)
+		f.organizations = 2
+
+		_, err := f.svc.CreateUser(context.Background(), AdminUserCreateRequest{
+			Email: "new.user@example.com", Teams: []AdminTeamAssignment{{TeamID: teamAlpha, Role: models.TeamMemberRoleMember}},
+		})
+
+		var invalid *ErrAdminUserTeamInvalid
+		require.ErrorAs(t, err, &invalid)
+		assert.Contains(t, invalid.Reason, "several organizations")
+		f.users.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+	})
+
+	t.Run("without teams the account is created", func(t *testing.T) {
+		f := newTeamFixture(t)
+		f.organizations = 2
+		f.expectCreate()
+		f.adminRepo.On("GetUserDetail", mock.Anything, createdUserID).Return(createdDetail(), nil)
+
+		_, err := f.svc.CreateUser(context.Background(), AdminUserCreateRequest{Email: "new.user@example.com"})
+
+		require.NoError(t, err)
+	})
 }
 
 // A membership that cannot be added rolls the whole creation back: the user
