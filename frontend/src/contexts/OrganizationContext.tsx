@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { useNavigate } from 'react-router'
+import { type NavigateOptions, useNavigate } from 'react-router'
 
 import { STORAGE_KEYS } from '@/constants/storageKeys'
 import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions'
@@ -34,7 +34,11 @@ interface OrganizationContextValue {
    * the home page by default. The only way to change organization: it drops
    * everything held of the one being left.
    */
-  switchOrganization: (organizationId: string, to?: string) => void
+  switchOrganization: (
+    organizationId: string,
+    to?: string,
+    options?: NavigateOptions
+  ) => void
 }
 
 const OrganizationContext = createContext<OrganizationContextValue | undefined>(
@@ -91,7 +95,7 @@ export function OrganizationProvider({
   )
 
   const switchOrganization = useCallback(
-    (organizationId: string, to = '/') => {
+    (organizationId: string, to = '/', options?: NavigateOptions) => {
       forgetOrganizationData()
       setSelectedId(organizationId)
       organizationService
@@ -99,7 +103,7 @@ export function OrganizationProvider({
         .catch((error: unknown) => {
           console.error('Failed to remember the last organization:', error)
         })
-      void navigate(to)
+      void navigate(to, options)
     },
     [navigate]
   )

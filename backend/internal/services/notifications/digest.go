@@ -14,25 +14,29 @@ import (
 )
 
 // digestEmailSubject is the base subject line for daily digest emails, and the
-// complete subject for the teamless group. A team's digest appends its team name
-// (see digestSubjectForTeam) so a user receiving several can tell them apart.
+// complete subject for the teamless (instance-level) group. An organization's
+// digest appends its organization name (see digestSubjectForOrganization) so a
+// user receiving digests from several organizations can tell them apart.
 const digestEmailSubject = "Your vibexp daily digest"
 
 // DigestEmailSender is a narrow interface for sending digest notification emails.
 // services.EmailService satisfies this interface.
 type DigestEmailSender interface {
-	SendNotificationEmail(ctx context.Context, teamID, to, subject, htmlBody string) error
+	SendOrganizationNotificationEmail(ctx context.Context, organizationID, to, subject, htmlBody string) error
 }
 
 // DigestRunner flushes the notification_digest_queue by grouping pending rows
-// by user, rendering one summary email per user, sending it, and marking the
-// rows sent. It is invoked via HTTP POST /internal/jobs/notifications/digest,
-// protected by Cloud Scheduler + OIDC (same pattern as the retention job).
+// by user and then by organization (with teams grouped inside each digest),
+// rendering one summary email per organization, sending it through that
+// organization's email provider, and marking the rows sent. It is invoked via
+// HTTP POST /internal/jobs/notifications/digest, protected by Cloud Scheduler +
+// OIDC (same pattern as the retention job).
 type DigestRunner struct {
 	digestRepo repositories.NotificationDigestQueueRepository
 	notifRepo  repositories.NotificationRepository
 	userRepo   repositories.UserRepository
 	teamRepo   repositories.TeamRepository
+	orgRepo    repositories.OrganizationRepository
 	prefRepo   repositories.UserPreferencesRepository
 	emailSvc   DigestEmailSender
 	renderer   *TemplateRenderer
@@ -46,6 +50,7 @@ type DigestRunnerDeps struct {
 	NotifRepo  repositories.NotificationRepository
 	UserRepo   repositories.UserRepository
 	TeamRepo   repositories.TeamRepository
+	OrgRepo    repositories.OrganizationRepository
 	PrefRepo   repositories.UserPreferencesRepository
 	EmailSvc   DigestEmailSender
 	Renderer   *TemplateRenderer
@@ -60,6 +65,7 @@ func NewDigestRunner(deps DigestRunnerDeps) *DigestRunner {
 		notifRepo:  deps.NotifRepo,
 		userRepo:   deps.UserRepo,
 		teamRepo:   deps.TeamRepo,
+		orgRepo:    deps.OrgRepo,
 		prefRepo:   deps.PrefRepo,
 		emailSvc:   deps.EmailSvc,
 		renderer:   deps.Renderer,
@@ -74,8 +80,10 @@ func NewDigestRunner(deps DigestRunnerDeps) *DigestRunner {
 const digestAdvisoryLockKey int64 = 7_481_293_001
 
 // Run processes all pending digest queue rows whose scheduled_for < now.
-// Each user gets at most one email per run, containing all their pending notifications.
-// An advisory lock is held for the duration of the run to prevent concurrent executions.
+// Each user gets at most one email per organization (plus one for any teamless
+// notifications), containing all their pending notifications for that
+// organization grouped by team. An advisory lock is held for the duration of
+// the run to prevent concurrent executions.
 func (d *DigestRunner) Run(ctx context.Context, now time.Time) error {
 	start := time.Now()
 
@@ -128,10 +136,11 @@ func (d *DigestRunner) Run(ctx context.Context, now time.Time) error {
 // Any error is logged but does not abort other users.
 //
 // Retry semantics: rows are only marked sent after a successful email send or an
-// explicit skip (channel disabled, empty email, empty notification list). If an
-// error occurs (DB transient, SMTP failure) rows remain pending so the next run
-// retries them. Template wording is deliberately neutral ("recent activity") to
-// avoid implying a specific time window, since retries may include older items.
+// explicit skip (channel disabled, empty email, empty notification list, deleted
+// team/org, suspended org, or removed org membership). If an error occurs (DB
+// transient, SMTP failure) rows remain pending so the next run retries them.
+// Template wording is deliberately neutral ("recent activity") to avoid implying
+// a specific time window, since retries may include older items.
 func (d *DigestRunner) processUserDigest(
 	ctx context.Context,
 	userID string,
@@ -202,49 +211,47 @@ func (d *DigestRunner) loadNotifications(
 	return notifs, true
 }
 
-// resolveTeamNames builds a map from team ID to display name, used by the digest template.
-// Teams that cannot be fetched (deleted, transient error) fall back to the team ID string.
-func (d *DigestRunner) resolveTeamNames(ctx context.Context, notifs []*models.Notification) map[string]string {
-	names := make(map[string]string)
-	for _, n := range notifs {
-		if n.TeamID == "" || names[n.TeamID] != "" {
-			continue
-		}
-		team, err := d.teamRepo.GetByID(ctx, n.TeamID)
-		if err != nil {
-			// Fall back to the raw ID so the email is still rendered.
-			d.logger.With(
-				"team_id", n.TeamID,
-				"error", err.Error(),
-			).Warn("digest: could not resolve team name, using team ID as fallback")
-			names[n.TeamID] = n.TeamID
-			continue
-		}
-		names[n.TeamID] = team.Name
-	}
-	return names
+// digestRowDisposition describes what to do with a team or organization's rows
+// after resolving team/organization state and membership.
+type digestRowDisposition int
+
+const (
+	digestDispositionSend digestRowDisposition = iota
+	digestDispositionDrain
+	digestDispositionRetry
+)
+
+type resolvedDigestTeam struct {
+	organizationID string
+	name           string
+	disposition    digestRowDisposition
 }
 
-// digestTeamGroup is one team's slice of a user's pending digest: the queue rows
-// and the notifications they point at, which always share a team.
-type digestTeamGroup struct {
-	// teamID is empty for notifications that belong to no team; that group sends
-	// from the instance provider.
-	teamID string
-	rows   []*models.NotificationDigestQueueRow
-	notifs []*models.Notification
+type resolvedDigestOrg struct {
+	name        string
+	disposition digestRowDisposition
 }
 
-// sendDigestEmail sends ONE EMAIL PER TEAM, each via that team's own provider.
+// digestOrganizationGroup is one organization's slice of a user's pending
+// digest: the queue rows and the notifications they point at, which all belong
+// to teams of the same organization (or have no team when organizationID == "").
+type digestOrganizationGroup struct {
+	// organizationID is empty for notifications that belong to no team; that
+	// group sends from the instance provider.
+	organizationID   string
+	organizationName string
+	rows             []*models.NotificationDigestQueueRow
+	notifs           []*models.Notification
+	teamNames        map[string]string
+}
+
+// sendDigestEmail sends ONE EMAIL PER ORGANIZATION, with notifications grouped
+// by team inside each email and delivered via that organization's email provider.
 //
-// A single message cannot have per-team senders, so a combined digest is
-// structurally incompatible with per-team providers (epic #499 decision 12): a
-// user in N teams now receives up to N digest emails per run instead of one.
-//
-// Each group renders, sends and marks its OWN rows, so a team whose provider is
-// broken leaves only its own rows pending for the next run. That is what makes the
-// epic's hard-fail-no-fallback rule degrade per team instead of costing a user
-// their whole digest.
+// Each group renders, sends and marks its OWN rows, so an organization whose
+// provider is broken leaves only its own rows pending for the next run. Rows
+// belonging to deleted notifications/teams, suspended organizations, or
+// organizations the user has left are drained without sending.
 func (d *DigestRunner) sendDigestEmail(
 	ctx context.Context,
 	user *models.User,
@@ -252,57 +259,68 @@ func (d *DigestRunner) sendDigestEmail(
 	notifs []*models.Notification,
 	now time.Time,
 ) {
-	groups, orphanRows := groupDigestByTeam(items, notifs)
+	groups, drainRows := d.groupDigestByOrganization(ctx, user.ID, items, notifs)
 
-	// Rows whose notification no longer exists have nothing to send but must still
-	// be drained, or they would be re-fetched on every run forever. The combined
-	// digest used to drain them incidentally by marking every row after one send.
-	if len(orphanRows) > 0 {
+	// Drain rows whose notification/team/org is gone, suspended, or no longer
+	// accessible to the user so they are not re-fetched on every run forever.
+	if len(drainRows) > 0 {
 		d.logger.With(
 			"user_id", user.ID,
-			"row_count", len(orphanRows),
-		).Info("digest: draining queue rows whose notification no longer exists")
-		d.markSent(ctx, rowIDs(orphanRows), now)
+			"row_count", len(drainRows),
+		).Info("digest: draining inaccessible or orphaned queue rows")
+		d.markSent(ctx, rowIDs(drainRows), now)
 	}
 
 	for _, group := range groups {
-		d.sendTeamDigestEmail(ctx, user, group, now)
+		d.sendOrganizationDigestEmail(ctx, user, group, now)
 	}
 }
 
-// sendTeamDigestEmail renders and sends one team's digest, then marks that team's
-// rows sent.
+// sendOrganizationDigestEmail renders and sends one organization's digest, then
+// marks that organization's rows sent.
 //
 // If MarkSent fails after a successful send, a warning is logged so ops can detect
-// potential duplicate-email risk on the next run. The outbox pattern would
-// eliminate this race but is deferred as over-engineering for current scale.
-func (d *DigestRunner) sendTeamDigestEmail(
+// potential duplicate-email risk on the next run.
+func (d *DigestRunner) sendOrganizationDigestEmail(
 	ctx context.Context,
 	user *models.User,
-	group digestTeamGroup,
+	group digestOrganizationGroup,
 	now time.Time,
 ) {
-	teamNames := d.resolveTeamNames(ctx, group.notifs)
-	htmlBody, err := d.renderer.RenderDigestEmailWithTeamNames(ctx, user, group.notifs, teamNames)
+	// Sort notifications by team display name (then team ID) stably so each team
+	// forms one contiguous section in deterministic order while preserving
+	// chronological order within each team.
+	sortedNotifs := make([]*models.Notification, len(group.notifs))
+	copy(sortedNotifs, group.notifs)
+	sort.SliceStable(sortedNotifs, func(i, j int) bool {
+		ni, nj := group.teamNames[sortedNotifs[i].TeamID], group.teamNames[sortedNotifs[j].TeamID]
+		if ni != nj {
+			return ni < nj
+		}
+		return sortedNotifs[i].TeamID < sortedNotifs[j].TeamID
+	})
+
+	htmlBody, err := d.renderer.RenderOrganizationDigestEmail(
+		ctx, user, group.organizationID, group.organizationName, sortedNotifs, group.teamNames,
+	)
 	if err != nil {
 		d.logger.With(
 			"user_id", user.ID,
-			"team_id", group.teamID,
+			"organization_id", group.organizationID,
 			"error", err.Error(),
 		).Error("digest: failed to render digest email")
 		d.appMetrics.RecordDigestEmailSent(ctx, "failed")
 		return
 	}
 
-	// The team ID selects the sender: the team's own provider, its
-	// organization's or the instance's. The teamless group passes
-	// "" and therefore always sends from the instance.
-	if sendErr := d.emailSvc.SendNotificationEmail(
-		ctx, group.teamID, user.Email,
-		digestSubjectForTeam(teamNames[group.teamID]), htmlBody); sendErr != nil {
+	// Empty organizationID (teamless group) sends from the instance provider.
+	if sendErr := d.emailSvc.SendOrganizationNotificationEmail(
+		ctx, group.organizationID, user.Email,
+		digestSubjectForOrganization(group.organizationName), htmlBody,
+	); sendErr != nil {
 		d.logger.With(
 			"user_id", user.ID,
-			"team_id", group.teamID,
+			"organization_id", group.organizationID,
 			"error", sendErr.Error(),
 		).Warn("digest: send failed")
 		d.appMetrics.RecordDigestEmailSent(ctx, "failed")
@@ -310,13 +328,12 @@ func (d *DigestRunner) sendTeamDigestEmail(
 	}
 
 	// Email sent successfully — mark THIS GROUP's rows sent. Marking only the
-	// group's own rows is what keeps one team's failure from suppressing another
-	// team's retry (and, more importantly, from marking rows whose email never
-	// went out).
+	// group's own rows keeps one organization's failure from suppressing another
+	// organization's retry (or marking rows whose email never went out).
 	if markErr := d.digestRepo.MarkSent(ctx, rowIDs(group.rows), now); markErr != nil {
 		d.logger.With(
 			"user_id", user.ID,
-			"team_id", group.teamID,
+			"organization_id", group.organizationID,
 			"row_count", len(group.rows),
 			"error", markErr.Error(),
 		).Warn("digest: email sent but failed to mark rows sent — duplicate email risk on next run")
@@ -327,64 +344,196 @@ func (d *DigestRunner) sendTeamDigestEmail(
 	d.appMetrics.RecordDigestEmailSent(ctx, "sent")
 }
 
-// digestSubjectForTeam names the team in the subject so a user receiving several
-// digests can tell them apart. The teamless group keeps the plain subject.
+// digestSubjectForOrganization names the organization in the subject so a user
+// receiving digests from several organizations can tell them apart. The
+// teamless (instance-level) group keeps the plain subject.
 //
-// The separator is deliberately ASCII: a team name may already contain non-ASCII
-// characters, but there is no reason to make EVERY team digest subject require
-// MIME encoded-word handling to survive a strict SMTP server.
-func digestSubjectForTeam(teamName string) string {
-	if teamName == "" {
+// The separator is deliberately ASCII so an ASCII organization name does not
+// require MIME encoded-word handling.
+func digestSubjectForOrganization(orgName string) string {
+	if orgName == "" {
 		return digestEmailSubject
 	}
-	return digestEmailSubject + " - " + teamName
+	return digestEmailSubject + " - " + orgName
 }
 
-// groupDigestByTeam buckets a user's queue rows by the team of the notification
-// each row points at, returning the groups in a deterministic order (sorted by
-// team ID, so the teamless group comes first) plus any rows whose notification
-// could not be found.
+// groupDigestByOrganization buckets a user's queue rows by the organization of
+// each notification's team (with "" for teamless notifications), returning the
+// groups in deterministic order (sorted by organization ID, so the teamless
+// group comes first) plus any rows that should be drained without sending.
 //
-// Grouping is driven by the ROWS, not the notifications, because the rows are what
-// gets marked sent: a notification present without its row would mark nothing, and
-// a row dropped here would be retried forever.
-func groupDigestByTeam(
+// Rows whose team or organization hits a transient lookup error are omitted
+// from both groups and drainRows so the next digest run retries them.
+func (d *DigestRunner) groupDigestByOrganization(
+	ctx context.Context,
+	userID string,
 	items []*models.NotificationDigestQueueRow,
 	notifs []*models.Notification,
-) (groups []digestTeamGroup, orphanRows []*models.NotificationDigestQueueRow) {
+) (groups []digestOrganizationGroup, drainRows []*models.NotificationDigestQueueRow) {
 	byID := make(map[string]*models.Notification, len(notifs))
 	for _, n := range notifs {
 		byID[n.ID] = n
 	}
 
-	rowsByTeam := make(map[string][]*models.NotificationDigestQueueRow)
-	notifsByTeam := make(map[string][]*models.Notification)
+	teams := make(map[string]resolvedDigestTeam)
+	orgs := make(map[string]resolvedDigestOrg)
+
+	rowsByOrg := make(map[string][]*models.NotificationDigestQueueRow)
+	notifsByOrg := make(map[string][]*models.Notification)
+	teamNamesByOrg := make(map[string]map[string]string)
+
 	for _, row := range items {
 		notif, ok := byID[row.NotificationID]
 		if !ok {
-			orphanRows = append(orphanRows, row)
+			drainRows = append(drainRows, row)
 			continue
 		}
-		rowsByTeam[notif.TeamID] = append(rowsByTeam[notif.TeamID], row)
-		notifsByTeam[notif.TeamID] = append(notifsByTeam[notif.TeamID], notif)
+
+		orgID, teamName, disposition := d.resolveNotificationDestination(ctx, userID, notif.TeamID, teams, orgs)
+		switch disposition {
+		case digestDispositionDrain:
+			drainRows = append(drainRows, row)
+		case digestDispositionRetry:
+		case digestDispositionSend:
+			rowsByOrg[orgID] = append(rowsByOrg[orgID], row)
+			notifsByOrg[orgID] = append(notifsByOrg[orgID], notif)
+			if notif.TeamID != "" {
+				if teamNamesByOrg[orgID] == nil {
+					teamNamesByOrg[orgID] = make(map[string]string)
+				}
+				teamNamesByOrg[orgID][notif.TeamID] = teamName
+			}
+		}
 	}
 
-	teamIDs := make([]string, 0, len(rowsByTeam))
-	for teamID := range rowsByTeam {
-		teamIDs = append(teamIDs, teamID)
-	}
-	sort.Strings(teamIDs)
+	return buildOrderedOrgGroups(rowsByOrg, notifsByOrg, teamNamesByOrg, orgs), drainRows
+}
 
-	groups = make([]digestTeamGroup, 0, len(teamIDs))
-	for _, teamID := range teamIDs {
-		groups = append(groups, digestTeamGroup{
-			teamID: teamID,
-			rows:   rowsByTeam[teamID],
-			notifs: notifsByTeam[teamID],
+func buildOrderedOrgGroups(
+	rowsByOrg map[string][]*models.NotificationDigestQueueRow,
+	notifsByOrg map[string][]*models.Notification,
+	teamNamesByOrg map[string]map[string]string,
+	orgs map[string]resolvedDigestOrg,
+) []digestOrganizationGroup {
+	orgIDs := make([]string, 0, len(rowsByOrg))
+	for orgID := range rowsByOrg {
+		orgIDs = append(orgIDs, orgID)
+	}
+	sort.Strings(orgIDs)
+
+	groups := make([]digestOrganizationGroup, 0, len(orgIDs))
+	for _, orgID := range orgIDs {
+		groups = append(groups, digestOrganizationGroup{
+			organizationID:   orgID,
+			organizationName: orgs[orgID].name,
+			rows:             rowsByOrg[orgID],
+			notifs:           notifsByOrg[orgID],
+			teamNames:        teamNamesByOrg[orgID],
 		})
 	}
+	return groups
+}
 
-	return groups, orphanRows
+// resolveNotificationDestination resolves a notification's team and organization
+// (using per-run caches) and checks that the organization is active and the
+// recipient is still an active member of it.
+func (d *DigestRunner) resolveNotificationDestination(
+	ctx context.Context,
+	userID string,
+	teamID string,
+	teams map[string]resolvedDigestTeam,
+	orgs map[string]resolvedDigestOrg,
+) (orgID, teamName string, disposition digestRowDisposition) {
+	if teamID == "" {
+		return "", "", digestDispositionSend
+	}
+
+	resolvedTeam, cached := teams[teamID]
+	if !cached {
+		resolvedTeam = d.lookupDigestTeam(ctx, teamID)
+		teams[teamID] = resolvedTeam
+	}
+	if resolvedTeam.disposition != digestDispositionSend {
+		return "", "", resolvedTeam.disposition
+	}
+
+	orgID = resolvedTeam.organizationID
+	if orgID == "" {
+		return "", resolvedTeam.name, digestDispositionSend
+	}
+
+	resolvedOrg, orgCached := orgs[orgID]
+	if !orgCached {
+		resolvedOrg = d.lookupDigestOrg(ctx, orgID, userID)
+		orgs[orgID] = resolvedOrg
+	}
+	if resolvedOrg.disposition != digestDispositionSend {
+		return "", "", resolvedOrg.disposition
+	}
+
+	return orgID, resolvedTeam.name, digestDispositionSend
+}
+
+func (d *DigestRunner) lookupDigestTeam(ctx context.Context, teamID string) resolvedDigestTeam {
+	team, err := d.teamRepo.GetByID(ctx, teamID)
+	if err != nil {
+		if errors.Is(err, repositories.ErrTeamNotFound) {
+			return resolvedDigestTeam{disposition: digestDispositionDrain}
+		}
+		d.logger.With(
+			"team_id", teamID,
+			"error", err.Error(),
+		).Warn("digest: transient error loading team, will retry next run")
+		return resolvedDigestTeam{disposition: digestDispositionRetry}
+	}
+
+	name := team.Name
+	if name == "" {
+		name = teamID
+	}
+	return resolvedDigestTeam{
+		organizationID: team.OrganizationID,
+		name:           name,
+		disposition:    digestDispositionSend,
+	}
+}
+
+func (d *DigestRunner) lookupDigestOrg(ctx context.Context, orgID, userID string) resolvedDigestOrg {
+	if d.orgRepo == nil {
+		return resolvedDigestOrg{disposition: digestDispositionSend}
+	}
+
+	org, err := d.orgRepo.GetByID(ctx, orgID)
+	if err != nil {
+		if errors.Is(err, repositories.ErrOrganizationNotFound) {
+			return resolvedDigestOrg{disposition: digestDispositionDrain}
+		}
+		d.logger.With(
+			"organization_id", orgID,
+			"error", err.Error(),
+		).Warn("digest: transient error loading organization, will retry next run")
+		return resolvedDigestOrg{disposition: digestDispositionRetry}
+	}
+	if org.Status != models.OrganizationStatusActive {
+		return resolvedDigestOrg{disposition: digestDispositionDrain}
+	}
+
+	if _, err := d.orgRepo.GetMember(ctx, orgID, userID); err != nil {
+		if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
+			return resolvedDigestOrg{disposition: digestDispositionDrain}
+		}
+		d.logger.With(
+			"organization_id", orgID,
+			"user_id", userID,
+			"error", err.Error(),
+		).Warn("digest: transient error checking organization membership, will retry next run")
+		return resolvedDigestOrg{disposition: digestDispositionRetry}
+	}
+
+	return resolvedDigestOrg{
+		name:        org.Name,
+		disposition: digestDispositionSend,
+	}
 }
 
 // emailChannelEnabled returns true when the user's global email channel toggle is on.
@@ -418,7 +567,7 @@ func groupQueueRowsByUser(
 	return groups
 }
 
-// notificationIDs extracts unique NotificationID values from queue rows.
+// notificationIDs extracts NotificationID values from queue rows.
 func notificationIDs(rows []*models.NotificationDigestQueueRow) []string {
 	ids := make([]string, 0, len(rows))
 	for _, r := range rows {

@@ -6,7 +6,9 @@
 </head>
 <body style="font-family:sans-serif;color:#333;max-width:600px;margin:0 auto;padding:20px">
   <h2 style="color:#1a1a2e">Hi {{.UserName}},</h2>
-  <p>Here's a summary of recent activity in your teams.</p>
+  {{if .OrganizationName}}<p>Here's a summary of recent activity in {{.OrganizationName}}.</p>
+  {{else}}<p>Here's a summary of recent activity in your teams.</p>
+  {{end}}
 
   {{if .Groups}}
   {{range .Groups}}

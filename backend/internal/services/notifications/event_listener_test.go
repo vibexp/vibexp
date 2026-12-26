@@ -790,6 +790,57 @@ func TestBuildActionURL_TrailingSlashNormalized(t *testing.T) {
 	renderer.AssertExpectations(t)
 }
 
+func TestBuildActionURL_IncludesOrganizationQueryParam(t *testing.T) {
+	ctx := context.Background()
+
+	svc := new(mockNotificationService)
+	resolver := new(mockRecipientResolver)
+	renderer := new(mockTemplateRenderer)
+	userRepo := new(mocks.MockUserRepository)
+	teamRepo := mocks.NewMockTeamRepository(t)
+	feedItemRepo := new(mocks.MockFeedItemRepository)
+
+	listener := notifications.NewNotificationEventListener(notifications.NotificationEventListenerDeps{
+		NotifSvc:        svc,
+		Resolver:        resolver,
+		Renderer:        renderer,
+		UserRepo:        userRepo,
+		TeamRepo:        teamRepo,
+		FeedItemRepo:    feedItemRepo,
+		FrontendBaseURL: "https://app.example.com",
+		AppMetrics:      nil,
+		Logger:          newTestLogger(),
+	})
+
+	event := events.NewFeedItemCreatedEvent(events.FeedItemCreatedPayload{
+		ItemID:   "item-org",
+		UserID:   "user-1",
+		TeamID:   "team-1",
+		FeedID:   "feed-1",
+		PostedAt: time.Now(),
+	})
+
+	resolver.On("ResolveForEvent", ctx, event).Return([]string{"recipient-1"}, "team-1", nil)
+	userRepo.On("GetByID", ctx, "user-1").Return(&models.User{ID: "user-1", Name: "Grace"}, nil)
+	teamRepo.EXPECT().GetByID(ctx, "team-1").Return(&models.Team{ID: "team-1", OrganizationID: "org-xyz"}, nil)
+	feedItemRepo.On("GetByID", ctx, "user-1", "team-1", "item-org").
+		Return(&models.FeedItem{ID: "item-org", Title: "Org post"}, nil)
+
+	const wantURL = "https://app.example.com/feed-items/item-org?organization=org-xyz"
+	renderer.On("Render", mock.Anything, mock.MatchedBy(func(data map[string]interface{}) bool {
+		u, _ := data["action_url"].(string)
+		return u == wantURL
+	})).Return(&notifications.RenderedContent{InAppTitle: "Grace posted"}, nil)
+
+	svc.On("Send", ctx, mock.MatchedBy(func(req *notifications.SendRequest) bool {
+		return req.ActionURL == wantURL
+	})).Return(nil)
+
+	require.NoError(t, listener.Handle(ctx, event))
+	svc.AssertExpectations(t)
+	renderer.AssertExpectations(t)
+}
+
 func TestBuildActionURL_EmptyBase_ProducesEmptyURL(t *testing.T) {
 	ctx := context.Background()
 

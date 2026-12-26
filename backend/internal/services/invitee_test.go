@@ -41,6 +41,13 @@ func (m *MockEmailService) SendNotificationEmail(
 	return args.Error(0)
 }
 
+func (m *MockEmailService) SendOrganizationNotificationEmail(
+	ctx context.Context, organizationID, to, subject, htmlBody string,
+) error {
+	args := m.Called(ctx, organizationID, to, subject, htmlBody)
+	return args.Error(0)
+}
+
 func TestNormalizeInvitees(t *testing.T) {
 	assert.Equal(t, []string{"a@x.test", "b@x.test"},
 		normalizeInvitees([]string{" A@x.test", "b@X.test", "a@x.test ", "  ", ""}))

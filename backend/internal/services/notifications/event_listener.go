@@ -29,6 +29,7 @@ type NotificationEventListener struct {
 	resolver        EventRecipientResolver
 	renderer        ContentRenderer
 	userRepo        repositories.UserRepository
+	teamRepo        repositories.TeamRepository
 	feedItemRepo    repositories.FeedItemRepository
 	frontendBaseURL string
 	appMetrics      *metrics.Metrics
@@ -41,6 +42,7 @@ type NotificationEventListenerDeps struct {
 	Resolver        EventRecipientResolver
 	Renderer        ContentRenderer
 	UserRepo        repositories.UserRepository
+	TeamRepo        repositories.TeamRepository
 	FeedItemRepo    repositories.FeedItemRepository
 	FrontendBaseURL string
 	AppMetrics      *metrics.Metrics
@@ -54,6 +56,7 @@ func NewNotificationEventListener(deps NotificationEventListenerDeps) *Notificat
 		resolver:        deps.Resolver,
 		renderer:        deps.Renderer,
 		userRepo:        deps.UserRepo,
+		teamRepo:        deps.TeamRepo,
 		feedItemRepo:    deps.FeedItemRepo,
 		frontendBaseURL: deps.FrontendBaseURL,
 		appMetrics:      deps.AppMetrics,
@@ -124,7 +127,8 @@ func (l *NotificationEventListener) renderFeedItemTemplate(
 
 	actorName := l.resolveActorName(ctx, event.UserID())
 	title := l.resolveFeedItemTitle(ctx, payload)
-	actionURL := l.buildActionURL(payload.ItemID)
+	organizationID := l.resolveTeamOrganizationID(ctx, teamID)
+	actionURL := l.buildActionURL(payload.ItemID, organizationID)
 
 	templateData := map[string]interface{}{
 		"actor_name": actorName,
@@ -204,15 +208,32 @@ func (l *NotificationEventListener) resolveFeedItemTitle(
 	return fallbackFeedItemTitle
 }
 
-// buildActionURL constructs the deep-link URL for the feed item.
+// resolveTeamOrganizationID looks up the organization ID for a team.
+// Returns empty string on lookup failure so the notification is still delivered
+// without an organization query parameter rather than dropped.
+func (l *NotificationEventListener) resolveTeamOrganizationID(ctx context.Context, teamID string) string {
+	if l.teamRepo == nil || teamID == "" {
+		return ""
+	}
+	team, err := l.teamRepo.GetByID(ctx, teamID)
+	if err != nil {
+		l.logWarn("resolve team organization", teamID,
+			"Failed to look up team for notification link; omitting organization param", err)
+		return ""
+	}
+	return team.OrganizationID
+}
+
+// buildActionURL constructs the deep-link URL for the feed item, carrying the
+// owning organization when known so opening the link switches to it if needed.
 // Returns an empty string when frontendBaseURL is not configured rather than
 // producing a relative URL that would be unclickable in email clients.
-func (l *NotificationEventListener) buildActionURL(itemID string) string {
+func (l *NotificationEventListener) buildActionURL(itemID, organizationID string) string {
 	base := strings.TrimRight(l.frontendBaseURL, "/")
 	if base == "" {
 		return ""
 	}
-	return fmt.Sprintf("%s/feed-items/%s", base, itemID)
+	return AppendOrganizationParam(fmt.Sprintf("%s/feed-items/%s", base, itemID), organizationID)
 }
 
 // runeAwareTruncate truncates s to at most maxRunes runes, appending "…" when

@@ -23,8 +23,12 @@ func TestIntegrationNotificationOrganization(t *testing.T) {
 
 	userID := insertTestUser(t)
 	homeOrg, otherOrg := defaultOrganizationID(t), newTestOrganization(t)
-	homeTeam, otherTeam := insertTestTeam(t, userID), uuid.NewString()
 	_, err := integrationDB.Exec(
+		`INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, 'member')`,
+		otherOrg, userID)
+	require.NoError(t, err)
+	homeTeam, otherTeam := insertTestTeam(t, userID), uuid.NewString()
+	_, err = integrationDB.Exec(
 		`INSERT INTO teams (id, owner_id, name, slug, organization_id) VALUES ($1, $2, 'Other', 'other', $3)`,
 		otherTeam, userID, otherOrg)
 	require.NoError(t, err)
@@ -66,4 +70,33 @@ func TestIntegrationNotificationOrganization(t *testing.T) {
 	assert.Equal(t, []string{"no team"}, unread(nil))
 	require.NoError(t, repo.MarkAllRead(ctx, userID, nil))
 	assert.Empty(t, unread(nil))
+
+	byIDTitles := func() []string {
+		t.Helper()
+		byIDs, getErr := repo.GetByIDsForUser(ctx, userID, []string{ids["home"], ids["other"], ids["no team"]})
+		require.NoError(t, getErr)
+		titles := make([]string, 0, len(byIDs))
+		for _, n := range byIDs {
+			titles = append(titles, n.Title)
+		}
+		return titles
+	}
+
+	// Suspending otherOrg (non-default; default org cannot be suspended) hides
+	// its notifications from GetByIDsForUser (used by digests) until reactivated.
+	_, err = integrationDB.Exec(`UPDATE organizations SET status = 'suspended' WHERE id = $1`, otherOrg)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"home", "no team"}, byIDTitles())
+
+	_, err = integrationDB.Exec(`UPDATE organizations SET status = 'active' WHERE id = $1`, otherOrg)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"home", "other", "no team"}, byIDTitles())
+
+	// Removing membership from otherOrg hides its notifications from
+	// GetByIDsForUser even while the organization is active.
+	_, err = integrationDB.Exec(
+		`UPDATE organization_members SET removed_at = NOW() WHERE organization_id = $1 AND user_id = $2`,
+		otherOrg, userID)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"home", "no team"}, byIDTitles())
 }

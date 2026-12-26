@@ -56,6 +56,7 @@ export function NotificationDropdown({
               key={notification.id}
               notification={notification}
               onRead={handleRead}
+              onNavigate={onClose}
             />
           ))}
         </div>

@@ -47,6 +47,12 @@ describe('safeHref', () => {
   it('returns null for undefined', () => {
     expect(safeHref(undefined)).toBeNull()
   })
+
+  it('rejects protocol-relative and backslash bypass paths', () => {
+    expect(safeHref('//evil.example.com')).toBeNull()
+    expect(safeHref('/\\evil.example.com')).toBeNull()
+    expect(safeHref('/\t/\tevil.example.com')).toBeNull()
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -140,6 +146,17 @@ describe('NotificationItem', () => {
   it('does not set target="_blank" for relative paths', () => {
     renderItem(makeNotification({ action_url: '/local/path' }))
     const link = screen.getByRole('link')
+    expect(link).not.toHaveAttribute('target')
+  })
+
+  it('treats same-origin absolute notification links as internal SPA links', () => {
+    const sameOriginUrl = `${window.location.origin}/feed-items/item-1?organization=org-b`
+    renderItem(makeNotification({ action_url: sameOriginUrl }))
+    const link = screen.getByRole('link')
+    expect(link).toHaveAttribute(
+      'href',
+      '/feed-items/item-1?organization=org-b'
+    )
     expect(link).not.toHaveAttribute('target')
   })
 })

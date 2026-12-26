@@ -211,7 +211,7 @@ func countOrganizationOwners(ctx context.Context, tx *sql.Tx, organizationID str
 func writeOrganizationRoles(
 	ctx context.Context, tx *sql.Tx, members []models.OrganizationRoleChange, planned map[string]models.OrganizationRole,
 ) ([]models.OrganizationRoleChange, error) {
-	var changes []models.OrganizationRoleChange
+	changes := make([]models.OrganizationRoleChange, 0, len(members))
 	for _, member := range members {
 		role, ok := planned[member.UserID]
 		if !ok || role == member.OldRole {

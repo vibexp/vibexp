@@ -309,6 +309,22 @@ func (es *EmailService) SendNotificationEmail(ctx context.Context, teamID, to, s
 	return es.sendEmail(ctx, teamID, to, subject, htmlBody, "")
 }
 
+// SendOrganizationNotificationEmail sends a transactional notification email
+// through organizationID's own email provider (or the instance's when the
+// organization has none, or when organizationID is empty).
+func (es *EmailService) SendOrganizationNotificationEmail(
+	ctx context.Context, organizationID, to, subject, htmlBody string,
+) error {
+	if strings.TrimSpace(organizationID) == "" {
+		return es.sendEmail(ctx, "", to, subject, htmlBody, "")
+	}
+	sender, err := es.resolver.ResolveForOrganization(ctx, organizationID)
+	if err != nil {
+		return fmt.Errorf("failed to resolve the email sender: %w", err)
+	}
+	return es.sendAs(ctx, sender, to, subject, htmlBody, "")
+}
+
 // SendOrganizationInvitation implements EmailServiceInterface.
 func (es *EmailService) SendOrganizationInvitation(
 	ctx context.Context, invitation *models.OrganizationInvitation,

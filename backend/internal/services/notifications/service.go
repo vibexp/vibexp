@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -40,6 +41,8 @@ type NotificationService struct {
 	deliveryRepo repositories.NotificationDeliveryRepository
 	prefRepo     repositories.UserPreferencesRepository
 	userRepo     repositories.UserRepository
+	teamRepo     repositories.TeamRepository
+	orgRepo      repositories.OrganizationRepository
 	channels     []Channel
 	appMetrics   *metrics.Metrics
 	logger       *slog.Logger
@@ -69,11 +72,71 @@ func NewNotificationService(
 	}
 }
 
+// WithOrganizationAccess configures team and organization repositories so Send
+// verifies that the recipient is still an active member of the team's active
+// organization before persisting or delivering a team-scoped notification.
+func (s *NotificationService) WithOrganizationAccess(
+	teamRepo repositories.TeamRepository,
+	orgRepo repositories.OrganizationRepository,
+) *NotificationService {
+	s.teamRepo = teamRepo
+	s.orgRepo = orgRepo
+	return s
+}
+
+// canDeliverForTeam reports whether the recipient may receive a notification for
+// teamID: the team must belong to an active organization of which the recipient
+// is an active member. Returns (false, nil) when access is absent (deleted team,
+// suspended organization, or removed membership) so callers silently suppress
+// delivery, and (false, err) on transient storage failures.
+func (s *NotificationService) canDeliverForTeam(ctx context.Context, teamID, userID string) (bool, error) {
+	if teamID == "" || s.teamRepo == nil || s.orgRepo == nil {
+		return true, nil
+	}
+
+	team, err := s.teamRepo.GetByID(ctx, teamID)
+	if err != nil {
+		if errors.Is(err, repositories.ErrTeamNotFound) {
+			return false, nil
+		}
+		return false, fmt.Errorf("lookup team for notification: %w", err)
+	}
+
+	org, err := s.orgRepo.GetByID(ctx, team.OrganizationID)
+	if err != nil {
+		if errors.Is(err, repositories.ErrOrganizationNotFound) {
+			return false, nil
+		}
+		return false, fmt.Errorf("lookup organization for notification: %w", err)
+	}
+	if org.Status != models.OrganizationStatusActive {
+		return false, nil
+	}
+
+	if _, err := s.orgRepo.GetMember(ctx, team.OrganizationID, userID); err != nil {
+		if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
+			return false, nil
+		}
+		return false, fmt.Errorf("lookup organization member for notification: %w", err)
+	}
+
+	return true, nil
+}
+
 // Send persists a notification and dispatches it to all registered channels.
 // If the dedupe_key already exists for the recipient, the call is silently
-// ignored (idempotent). Channel delivery failures are recorded but do not
-// cause Send to return an error.
+// ignored (idempotent). Team-scoped notifications for a suspended organization
+// or a user who has left the organization are suppressed before persistence or
+// delivery. Channel delivery failures are recorded but do not cause Send to
+// return an error.
 func (s *NotificationService) Send(ctx context.Context, req *SendRequest) error {
+	allowed, err := s.canDeliverForTeam(ctx, req.TeamID, req.RecipientUserID)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return nil
+	}
 	var entityRefJSON json.RawMessage
 	if len(req.EntityRef) > 0 {
 		b, err := json.Marshal(req.EntityRef)

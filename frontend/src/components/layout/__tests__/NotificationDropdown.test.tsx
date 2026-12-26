@@ -141,13 +141,25 @@ describe('NotificationDropdown', () => {
     mockNotifications = [makeNotification('1', false)]
     renderDropdown(vi.fn(), onUnreadChange)
 
-    // Find the notification link and click it to trigger onRead
+    // Find the notification link and click it to trigger onRead and close the popover
     const link = screen.getByRole('link', { name: /notification 1/i })
     await user.click(link)
 
     expect(mockMarkAsRead).toHaveBeenCalledWith('1')
     // onUnreadChange must NOT be called for per-item reads
     expect(onUnreadChange).not.toHaveBeenCalled()
+  })
+
+  it('closes the dropdown when an internal notification link is clicked', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    mockNotifications = [makeNotification('1', false)]
+    renderDropdown(onClose, vi.fn())
+
+    await user.click(screen.getByRole('link', { name: /notification 1/i }))
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(mockNavigate).toHaveBeenCalledWith('/feeds/1')
   })
 
   it('navigates to /notifications when see-all is clicked', async () => {

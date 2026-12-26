@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
 )
 
@@ -233,4 +234,41 @@ func TestSendNotificationEmailDeliversAReadyMadeBodyUnchanged(t *testing.T) {
 	assert.Equal(t, body, got.html)
 	assert.Equal(t, `Your digest - R&D "Core"`, got.subject)
 	assert.Empty(t, got.text)
+}
+
+func TestSendOrganizationNotificationEmailRoutesByOrganization(t *testing.T) {
+	body := `<html><body><p>Digest body</p></body></html>`
+
+	newRecorder := func() *recordingResolver {
+		mockProvider := new(MockEmailProvider)
+		captureSentOutgoing(mockProvider, nil)
+		return &recordingResolver{
+			sender: &ResolvedEmailSender{
+				Provider:    mockProvider,
+				FromAddress: "noreply@example.com",
+			},
+		}
+	}
+
+	t.Run("non-empty organization resolves via organization provider", func(t *testing.T) {
+		recorder := newRecorder()
+		es := NewEmailService(recorder, acmeSiteInfo(), &config.Config{})
+		err := es.SendOrganizationNotificationEmail(
+			context.Background(), "org-42", "ada@example.com", "Your vibexp daily digest - Acme", body,
+		)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"org-42"}, recorder.organizationIDs)
+		assert.Empty(t, recorder.teamIDs)
+	})
+
+	t.Run("empty organization resolves via instance provider", func(t *testing.T) {
+		recorder := newRecorder()
+		es := NewEmailService(recorder, acmeSiteInfo(), &config.Config{})
+		err := es.SendOrganizationNotificationEmail(
+			context.Background(), "", "ada@example.com", "Your vibexp daily digest", body,
+		)
+		require.NoError(t, err)
+		assert.Empty(t, recorder.organizationIDs)
+		assert.Equal(t, []string{""}, recorder.teamIDs)
+	})
 }
