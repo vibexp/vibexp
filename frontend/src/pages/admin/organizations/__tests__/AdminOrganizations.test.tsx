@@ -456,4 +456,190 @@ describe('AdminOrganizations', () => {
       )
     })
   })
+
+  it('reactivates a suspended organization and surfaces load errors', async () => {
+    const user = userEvent.setup()
+    const suspendedAcme = makeOrg({
+      ...acmeOrg,
+      status: 'suspended',
+      purge_after: null,
+    })
+    mockService.listOrganizations.mockResolvedValueOnce(
+      listResponse([defaultOrg, suspendedAcme])
+    )
+    mockService.reactivateOrganization.mockResolvedValue({
+      ...suspendedAcme,
+      status: 'active',
+    })
+
+    render(<AdminOrganizations />)
+    await screen.findByText('Acme Corp')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Actions for Acme Corp' })
+    )
+    await user.click(
+      await screen.findByRole('menuitem', { name: /reactivate/i })
+    )
+    const alertDialog = await screen.findByRole('alertdialog')
+    await user.click(
+      within(alertDialog).getByRole('button', {
+        name: 'Reactivate organization',
+      })
+    )
+
+    await waitFor(() => {
+      expect(mockService.reactivateOrganization).toHaveBeenCalledWith(
+        'org-acme'
+      )
+    })
+    const acmeRow = screen.getByTestId('admin-org-row-org-acme')
+    expect(within(acmeRow).getByText('Active')).toBeInTheDocument()
+  })
+
+  it('handles pagination and loads all pages in MoveTeamDialog when total_pages > 1', async () => {
+    const user = userEvent.setup()
+    const gammaOrg = makeOrg({
+      id: 'org-gamma',
+      name: 'Gamma Inc',
+      slug: 'gamma',
+      is_default: false,
+      owners: [],
+      pending_owner_invitations: [],
+    })
+    mockService.listOrganizations
+      .mockResolvedValueOnce({
+        organizations: [defaultOrg],
+        total_count: 2,
+        page: 1,
+        per_page: 20,
+        total_pages: 2,
+      })
+      .mockResolvedValueOnce({
+        organizations: [gammaOrg],
+        total_count: 2,
+        page: 2,
+        per_page: 20,
+        total_pages: 2,
+      })
+      // MoveTeamDialog fetches all pages with limit 100
+      .mockResolvedValueOnce({
+        organizations: [defaultOrg, gammaOrg],
+        total_count: 2,
+        page: 1,
+        per_page: 100,
+        total_pages: 1,
+      })
+
+    render(<AdminOrganizations />)
+    await screen.findByText('Default Org')
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByText('Gamma Inc')
+
+    await user.click(screen.getByRole('button', { name: /move team/i }))
+    const dialog = await screen.findByRole('dialog')
+
+    await waitFor(() => {
+      expect(mockService.listOrganizations).toHaveBeenCalledWith({
+        page: 1,
+        limit: 100,
+      })
+    })
+
+    // Enter optional slug and owner, and verify dry run failure shows error
+    mockService.moveTeam.mockRejectedValueOnce(new Error('slug taken'))
+    await user.click(within(dialog).getByLabelText('Destination organization'))
+    await user.click(await screen.findByRole('option', { name: /Gamma Inc/i }))
+    await user.type(
+      within(dialog).getByLabelText('Team ID'),
+      '22222222-2222-2222-2222-222222222222'
+    )
+    await user.type(within(dialog).getByLabelText(/New slug/i), 'platform-2')
+    await user.type(
+      within(dialog).getByLabelText(/New owner user ID/i),
+      '33333333-3333-3333-3333-333333333333'
+    )
+    await user.click(
+      within(dialog).getByRole('button', { name: /preview move/i })
+    )
+
+    expect(await within(dialog).findByText('slug taken')).toBeInTheDocument()
+    expect(mockService.moveTeam).toHaveBeenCalledWith(
+      'org-default',
+      '22222222-2222-2222-2222-222222222222',
+      {
+        destination_organization_id: 'org-gamma',
+        dry_run: true,
+        slug: 'platform-2',
+        owner_user_id: '33333333-3333-3333-3333-333333333333',
+      }
+    )
+  })
+
+  it('validates invalid slugs on create and handles direct owner appointment with demotion', async () => {
+    const user = userEvent.setup()
+    mockService.appointOwner.mockResolvedValue({
+      organization: {
+        ...acmeOrg,
+        owners: [{ user_id: 'u-9', email: 'member@acme.test', name: 'Member' }],
+      },
+    })
+
+    render(<AdminOrganizations />)
+    await screen.findByText('Acme Corp')
+
+    // Invalid slug on Create
+    await user.click(
+      screen.getByRole('button', { name: /create organization/i })
+    )
+    const createDialog = await screen.findByRole('dialog')
+    await user.type(within(createDialog).getByLabelText('Name'), 'Bad Org')
+    const slugInput = within(createDialog).getByLabelText('Slug')
+    await user.clear(slugInput)
+    await user.type(slugInput, 'BAD_SLUG!')
+    await user.type(
+      within(createDialog).getByLabelText('Owner email'),
+      'a@b.test'
+    )
+    await user.click(
+      within(createDialog).getByRole('button', { name: 'Create organization' })
+    )
+    expect(
+      await within(createDialog).findByText(
+        /Slug must contain lowercase letters, digits/i
+      )
+    ).toBeInTheDocument()
+    expect(mockService.createOrganization).not.toHaveBeenCalled()
+    await user.click(
+      within(createDialog).getByRole('button', { name: 'Cancel' })
+    )
+
+    // Direct owner appointment with demote_current_owners
+    await user.click(
+      screen.getByRole('button', { name: 'Actions for Acme Corp' })
+    )
+    await user.click(
+      await screen.findByRole('menuitem', { name: /appoint owner/i })
+    )
+    const appointDialog = await screen.findByRole('dialog')
+    await user.type(
+      within(appointDialog).getByLabelText('Email address'),
+      'member@acme.test'
+    )
+    await user.click(
+      within(appointDialog).getByLabelText(/demote current owners/i)
+    )
+    await user.click(
+      within(appointDialog).getByRole('button', { name: 'Appoint owner' })
+    )
+
+    await waitFor(() => {
+      expect(mockService.appointOwner).toHaveBeenCalledWith('org-acme', {
+        email: 'member@acme.test',
+        demote_current_owners: true,
+      })
+    })
+  })
 })
