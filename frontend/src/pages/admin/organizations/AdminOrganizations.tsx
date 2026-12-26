@@ -9,7 +9,7 @@ import {
   UserPlus,
   XCircle,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -185,7 +185,7 @@ function OrganizationUsageCell({
 interface OrganizationRowProps {
   org: AdminOrganization
   now: number
-  activeCount: number
+  canMoveTeam: boolean
   onRename: (org: AdminOrganization) => void
   onAppointOwner: (org: AdminOrganization) => void
   onMoveTeam: (orgId: string) => void
@@ -195,7 +195,7 @@ interface OrganizationRowProps {
 function OrganizationRow({
   org,
   now,
-  activeCount,
+  canMoveTeam,
   onRename,
   onAppointOwner,
   onMoveTeam,
@@ -249,7 +249,7 @@ function OrganizationRow({
               <UserPlus className="mr-2 size-4" aria-hidden />
               Appoint owner
             </DropdownMenuItem>
-            {org.status === 'active' && activeCount >= 2 && (
+            {org.status === 'active' && canMoveTeam && (
               <DropdownMenuItem
                 onClick={() => {
                   onMoveTeam(org.id)
@@ -343,8 +343,10 @@ export function AdminOrganizations() {
   const [lifecycleAction, setLifecycleAction] =
     useState<LifecycleAction | null>(null)
   const [lifecycleWorking, setLifecycleWorking] = useState(false)
+  const loadRequestId = useRef(0)
 
   const loadOrganizations = useCallback(async (targetPage: number) => {
+    const requestId = ++loadRequestId.current
     setLoading(true)
     setError(null)
     try {
@@ -352,11 +354,15 @@ export function AdminOrganizations() {
         page: targetPage,
         limit: 20,
       })
+      if (requestId !== loadRequestId.current) return
       setData(response)
     } catch (err: unknown) {
+      if (requestId !== loadRequestId.current) return
       setError(getErrorMessage(err, 'Failed to load organizations'))
     } finally {
-      setLoading(false)
+      if (requestId === loadRequestId.current) {
+        setLoading(false)
+      }
     }
   }, [])
 
@@ -420,6 +426,8 @@ export function AdminOrganizations() {
 
   const organizations = data?.organizations ?? []
   const activeCount = organizations.filter(o => o.status === 'active').length
+  const totalPages = data?.total_pages ?? 1
+  const canMoveTeam = totalPages > 1 || activeCount >= 2
   const copy = lifecycleAction ? lifecycleCopy(lifecycleAction) : null
 
   return (
@@ -434,7 +442,7 @@ export function AdminOrganizations() {
           <Button
             variant="outline"
             size="sm"
-            disabled={activeCount < 2}
+            disabled={!canMoveTeam}
             onClick={() => {
               setMoveSourceId(undefined)
               setMoveOpen(true)
@@ -494,7 +502,7 @@ export function AdminOrganizations() {
                     key={org.id}
                     org={org}
                     now={now}
-                    activeCount={activeCount}
+                    canMoveTeam={canMoveTeam}
                     onRename={setRenameTarget}
                     onAppointOwner={setAppointTarget}
                     onMoveTeam={orgId => {
@@ -568,6 +576,7 @@ export function AdminOrganizations() {
         open={moveOpen}
         onOpenChange={setMoveOpen}
         organizations={organizations}
+        totalPages={totalPages}
         initialSourceOrganizationId={moveSourceId}
         onMoved={() => {
           void loadOrganizations(page)

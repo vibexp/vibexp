@@ -164,18 +164,89 @@ export interface MoveTeamDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   organizations: AdminOrganization[]
+  totalPages?: number
   initialSourceOrganizationId?: string
   onMoved: (report: AdminTeamMoveReport) => void
+}
+
+async function fetchAllOrganizations(): Promise<AdminOrganization[]> {
+  const collected: AdminOrganization[] = []
+  let currentPage = 1
+  for (;;) {
+    const res = await adminOrganizationService.listOrganizations({
+      page: currentPage,
+      limit: 100,
+    })
+    collected.push(...res.organizations)
+    if (currentPage >= res.total_pages) break
+    currentPage += 1
+  }
+  return collected
+}
+
+function useMoveTeamOrganizations(
+  open: boolean,
+  organizations: AdminOrganization[],
+  totalPages: number
+): {
+  allOrganizations: AdminOrganization[]
+  loadingOrgs: boolean
+  loadError: string | null
+} {
+  const [loadedOrganizations, setLoadedOrganizations] = useState<
+    AdminOrganization[] | null
+  >(null)
+  const [loadingOrgs, setLoadingOrgs] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open || totalPages <= 1) {
+      setLoadedOrganizations(null)
+      setLoadingOrgs(false)
+      setLoadError(null)
+      return
+    }
+    let cancelled = false
+    setLoadingOrgs(true)
+    setLoadError(null)
+    fetchAllOrganizations()
+      .then(all => {
+        if (!cancelled) setLoadedOrganizations(all)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setLoadError(getErrorMessage(err, 'Failed to load all organizations'))
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingOrgs(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, totalPages])
+
+  return {
+    allOrganizations: loadedOrganizations ?? organizations,
+    loadingOrgs,
+    loadError,
+  }
 }
 
 export function MoveTeamDialog({
   open,
   onOpenChange,
   organizations,
+  totalPages = 1,
   initialSourceOrganizationId,
   onMoved,
 }: Readonly<MoveTeamDialogProps>) {
-  const activeOrganizations = organizations.filter(
+  const { allOrganizations, loadingOrgs, loadError } = useMoveTeamOrganizations(
+    open,
+    organizations,
+    totalPages
+  )
+  const activeOrganizations = allOrganizations.filter(
     org => org.status === 'active'
   )
 
@@ -289,8 +360,10 @@ export function MoveTeamDialog({
     }
   }
 
-  const sourceOrg = organizations.find(org => org.id === sourceOrgId)
-  const destinationOrg = organizations.find(org => org.id === destinationOrgId)
+  const sourceOrg = allOrganizations.find(org => org.id === sourceOrgId)
+  const destinationOrg = allOrganizations.find(
+    org => org.id === destinationOrgId
+  )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -303,7 +376,11 @@ export function MoveTeamDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {activeOrganizations.length < 2 ? (
+        {loadingOrgs ? (
+          <p className="text-muted-foreground py-4 text-sm">
+            Loading organizations…
+          </p>
+        ) : activeOrganizations.length < 2 ? (
           <div className="py-4">
             <Alert>
               <AlertTitle>
@@ -316,9 +393,9 @@ export function MoveTeamDialog({
           </div>
         ) : (
           <form onSubmit={e => void handleDryRun(e)} className="space-y-4 py-2">
-            {error && (
+            {(error ?? loadError) && (
               <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription>{error ?? loadError}</AlertDescription>
               </Alert>
             )}
 

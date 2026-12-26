@@ -228,6 +228,43 @@ describe('deleteUser', () => {
       'user not found'
     )
   })
+
+  it('looks up a user by exact email via POST /api/v1/admin/users/lookup', async () => {
+    mockGeneratedClient.POST.mockReturnValue(success(activeUser))
+
+    await expect(adminService.lookupUser('ada@example.com')).resolves.toEqual(
+      activeUser
+    )
+    expect(mockGeneratedClient.POST).toHaveBeenCalledWith(
+      '/api/v1/admin/users/lookup',
+      { body: { email: 'ada@example.com' } }
+    )
+  })
+
+  it('surfaces a 404 from lookupUser as an ApiError', async () => {
+    mockGeneratedClient.POST.mockReturnValue(
+      Promise.resolve({
+        error: {
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+          detail: 'Account not found',
+          code: 'RESOURCE_NOT_FOUND',
+          request_id: 'r1',
+          timestamp: '2026-07-25T00:00:00Z',
+        },
+        response: {
+          ok: false,
+          status: 404,
+          statusText: 'Not Found',
+        } as Response,
+      })
+    )
+
+    await expect(
+      adminService.lookupUser('nobody@example.com')
+    ).rejects.toMatchObject({ status: 404 })
+  })
 })
 
 describe('the other admin reads', () => {

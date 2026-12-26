@@ -31,6 +31,7 @@ function slugifyName(value: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 50)
+    .replace(/-+$/, '')
 }
 
 export interface CreateOrganizationDialogProps {
