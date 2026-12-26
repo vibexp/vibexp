@@ -249,25 +249,24 @@ test.describe.serial('Admin → Audit', () => {
       page.getByRole('heading', { name: 'Audit', level: 1 })
     ).toBeVisible()
 
-    // --- Filter by the per-run user through the user picker --------------
-    await page.getByRole('combobox', { name: 'Filter by user' }).click()
-    await page.getByPlaceholder('Search name or email…').fill(userEmail)
-    await page.getByRole('option', { name: new RegExp(userName) }).click()
-    await expect(page).toHaveURL(new RegExp(`actor_user_id=${userId}`))
-    await expect(
-      page.getByRole('combobox', { name: 'Filter by user' })
-    ).toHaveText(userName)
+    // --- Find the per-run user's events by email --------------------------
+    // The instance log has no user picker (#1783): an instance admin lists no
+    // accounts. The search box matches the actor's email.
+    await page
+      .getByRole('textbox', { name: 'Search the audit log' })
+      .fill(userEmail)
+    await expect(page).toHaveURL(
+      new RegExp(`search=${encodeURIComponent(userEmail)}`),
+      { timeout: UI_TIMEOUT }
+    )
 
-    // The sign-in is there, and nothing but this user's.
+    // The sign-in is there.
     const signInRow = auditRows(page).filter({ hasText: 'Signed in' })
     await untilListed(page, async () => {
       await expect(signInRow).toHaveCount(1)
     })
     await expect(signInRow).toContainText(userName)
     await expect(signInRow).toContainText('Success')
-    for (const row of await auditRows(page).all()) {
-      await expect(row).toContainText(userName)
-    }
 
     // --- Narrow to the sign-in with the operation filter -----------------
     await page.getByRole('combobox', { name: 'Filter by operation' }).click()
@@ -280,14 +279,14 @@ test.describe.serial('Admin → Audit', () => {
 
     // The URL carries both filters, so a reload reproduces the list.
     const filtered = new URL(page.url())
-    expect(filtered.searchParams.get('actor_user_id')).toBe(userId)
+    expect(filtered.searchParams.get('search')).toBe(userEmail)
     expect(filtered.searchParams.get('operation')).toBe('auth.login')
     await page.reload()
     await expect(auditRows(page)).toHaveCount(1, { timeout: UI_TIMEOUT })
     await expect(auditRows(page).first()).toContainText(userName)
     await expect(
-      page.getByRole('combobox', { name: 'Filter by user' })
-    ).toHaveText(userName, { timeout: UI_TIMEOUT })
+      page.getByRole('textbox', { name: 'Search the audit log' })
+    ).toHaveValue(userEmail, { timeout: UI_TIMEOUT })
     await expect(
       page.getByRole('combobox', { name: 'Filter by operation' })
     ).toHaveText('Signed in')

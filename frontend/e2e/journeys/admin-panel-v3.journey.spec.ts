@@ -363,9 +363,12 @@ test.describe.serial('Organization record pages journey', () => {
     const account = page.getByRole('region', { name: 'Account' })
     await expect(account).toContainText('on the whole instance')
     await expect(account.getByRole('button', { name: 'Suspend' })).toBeEnabled()
-    await expect(page.getByText('Email categories')).toBeVisible({
+    // The account, not the person's settings: an instance admin no longer
+    // reads a user's notification preferences (#1783).
+    await expect(account.getByTestId('user-sign-in-methods')).toBeVisible({
       timeout: UI_TIMEOUT,
     })
+    await expect(page.getByText('Email categories')).toHaveCount(0)
     await snapshot(page)
   })
 

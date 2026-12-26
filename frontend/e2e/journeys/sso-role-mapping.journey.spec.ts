@@ -424,12 +424,10 @@ test.describe.serial('SSO role mapping and access re-check', () => {
     expect((await me(page)).status).toBe(401)
 
     // No account was made for the denied user.
-    const users = await admin.request.get(
-      `/api/v1/admin/users?search=${encodeURIComponent(user.email)}`
-    )
-    expect(users.status()).toBe(200)
-    const found = (await users.json()) as { users: { email: string }[] }
-    expect(found.users.map(u => u.email)).not.toContain(user.email)
+    const lookup = await admin.request.post('/api/v1/admin/users/lookup', {
+      data: { email: user.email },
+    })
+    expect(lookup.status()).toBe(404)
   })
 
   test('a root admin keeps the admin area with no roles claim at all', async ({
