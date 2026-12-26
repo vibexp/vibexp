@@ -133,7 +133,9 @@ func (s *TeamService) notifyMemberAdded(ctx context.Context, team *models.Team, 
 		DedupeKey: fmt.Sprintf("%s:%s", models.NotificationTypeTeamMembershipCreated, member.ID),
 	}
 	if s.frontendBaseURL != "" {
-		req.ActionURL = s.frontendBaseURL + "/teams/" + team.ID
+		req.ActionURL = notifications.AppendOrganizationParam(
+			s.frontendBaseURL+"/teams/"+team.ID, team.OrganizationID,
+		)
 	}
 	if err := s.notifications.Send(ctx, req); err != nil {
 		s.logger.With("component", logComponentTeamService, "team_id", team.ID, "user_id", member.UserID, "error", err).

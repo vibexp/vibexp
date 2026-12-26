@@ -45,6 +45,13 @@ func (m *MockEmailServiceForSupport) SendNotificationEmail(
 	return args.Error(0)
 }
 
+func (m *MockEmailServiceForSupport) SendOrganizationNotificationEmail(
+	ctx context.Context, organizationID, to, subject, htmlBody string,
+) error {
+	args := m.Called(ctx, organizationID, to, subject, htmlBody)
+	return args.Error(0)
+}
+
 // MockContainerForSupport is a mock container specifically for support handler testing
 type MockContainerForSupport struct {
 	BaseMockContainer

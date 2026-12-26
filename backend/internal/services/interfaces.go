@@ -469,6 +469,10 @@ type EmailServiceInterface interface {
 	// SendNotificationEmail sends a transactional notification email on behalf of
 	// teamID; an empty teamID resolves to the instance sender.
 	SendNotificationEmail(ctx context.Context, teamID, to, subject, htmlBody string) error
+	// SendOrganizationNotificationEmail sends a transactional notification email
+	// through organizationID's own email provider (or the instance's when the
+	// organization has none, or when organizationID is empty).
+	SendOrganizationNotificationEmail(ctx context.Context, organizationID, to, subject, htmlBody string) error
 }
 
 // AgentServiceInterface defines the interface for agent operations

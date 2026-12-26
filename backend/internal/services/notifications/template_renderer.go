@@ -147,10 +147,11 @@ func (t *TemplateRenderer) renderHTMLTemplate(path string, data interface{}) (st
 
 // digestEmailData holds the rendering context for the daily digest email.
 type digestEmailData struct {
-	UserName   string
-	Groups     []digestEmailGroup
-	AppBaseURL string
-	Footer     emailFooter
+	UserName         string
+	OrganizationName string
+	Groups           []digestEmailGroup
+	AppBaseURL       string
+	Footer           emailFooter
 }
 
 // digestEmailGroup groups notifications by team for the digest email.
@@ -184,7 +185,21 @@ func (t *TemplateRenderer) RenderDigestEmailWithTeamNames(
 	notifs []*models.Notification,
 	teamNames map[string]string,
 ) (string, error) {
-	data := buildDigestEmailData(user, notifs, teamNames)
+	return t.RenderOrganizationDigestEmail(ctx, user, "", "", notifs, teamNames)
+}
+
+// RenderOrganizationDigestEmail renders one organization's digest email,
+// grouping its notifications by team and tagging notification links with
+// organizationID so opening them switches to the right organization if needed.
+func (t *TemplateRenderer) RenderOrganizationDigestEmail(
+	ctx context.Context,
+	user *models.User,
+	organizationID string,
+	organizationName string,
+	notifs []*models.Notification,
+	teamNames map[string]string,
+) (string, error) {
+	data := buildDigestEmailData(user, organizationID, organizationName, notifs, teamNames)
 	data.AppBaseURL = t.appBaseURL
 	data.Footer = t.footer(ctx)
 	return t.renderHTMLTemplate("templates/digest_email.html", data)
@@ -193,7 +208,11 @@ func (t *TemplateRenderer) RenderDigestEmailWithTeamNames(
 // buildDigestEmailData constructs the template data structure from a flat notification list.
 // teamNames maps team IDs to display names; absent entries fall back to the team ID string.
 func buildDigestEmailData(
-	user *models.User, notifs []*models.Notification, teamNames map[string]string,
+	user *models.User,
+	organizationID string,
+	organizationName string,
+	notifs []*models.Notification,
+	teamNames map[string]string,
 ) digestEmailData {
 	groupIndex := map[string]int{}
 	var groups []digestEmailGroup
@@ -217,12 +236,13 @@ func buildDigestEmailData(
 		groups[idx].Notifications = append(groups[idx].Notifications, digestEmailNotif{
 			Title:     n.Title,
 			Body:      n.Body,
-			ActionURL: n.ActionURL,
+			ActionURL: AppendOrganizationParam(n.ActionURL, organizationID),
 		})
 	}
 
 	return digestEmailData{
-		UserName: user.Name,
-		Groups:   groups,
+		UserName:         user.Name,
+		OrganizationName: organizationName,
+		Groups:           groups,
 	}
 }

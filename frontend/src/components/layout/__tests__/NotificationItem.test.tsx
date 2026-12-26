@@ -142,4 +142,15 @@ describe('NotificationItem', () => {
     const link = screen.getByRole('link')
     expect(link).not.toHaveAttribute('target')
   })
+
+  it('treats same-origin absolute notification links as internal SPA links', () => {
+    const sameOriginUrl = `${window.location.origin}/feed-items/item-1?organization=org-b`
+    renderItem(makeNotification({ action_url: sameOriginUrl }))
+    const link = screen.getByRole('link')
+    expect(link).toHaveAttribute(
+      'href',
+      '/feed-items/item-1?organization=org-b'
+    )
+    expect(link).not.toHaveAttribute('target')
+  })
 })

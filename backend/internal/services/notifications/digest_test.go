@@ -17,46 +17,47 @@ import (
 	"github.com/vibexp/vibexp/internal/services/notifications"
 )
 
-// digestSend is one captured digest email. The digest sends one email PER TEAM
-// (#505), so tests assert over the whole sequence rather than just the last one.
+// digestSend is one captured digest email. The digest sends one email PER
+// ORGANIZATION (#1787), so tests assert over the whole sequence rather than
+// just the last one.
 type digestSend struct {
-	teamID  string
-	to      string
-	subject string
-	html    string
+	organizationID string
+	to             string
+	subject        string
+	html           string
 }
 
 // mockDigestEmailSender is a simple test double for DigestEmailSender.
 type mockDigestEmailSender struct {
 	calls int
-	// lastTeamID is the team the most recent send was attributed to: the team's own
-	// provider when set, the instance provider when empty.
-	lastTeamID string
-	lastTo     string
-	sends      []digestSend
-	err        error
-	// errByTeam fails only the named teams, so a test can make one team's provider
-	// break while another succeeds.
-	errByTeam map[string]error
+	// lastOrgID is the organization the most recent send was attributed to:
+	// the organization's own provider when set, the instance provider when empty.
+	lastOrgID string
+	lastTo    string
+	sends     []digestSend
+	err       error
+	// errByOrg fails only the named organizations, so a test can make one
+	// organization's provider break while another succeeds.
+	errByOrg map[string]error
 }
 
-func (m *mockDigestEmailSender) SendNotificationEmail(
-	_ context.Context, teamID, to, subject, html string,
+func (m *mockDigestEmailSender) SendOrganizationNotificationEmail(
+	_ context.Context, organizationID, to, subject, html string,
 ) error {
-	m.lastTeamID = teamID
+	m.lastOrgID = organizationID
 	m.calls++
 	m.lastTo = to
-	m.sends = append(m.sends, digestSend{teamID: teamID, to: to, subject: subject, html: html})
-	if teamErr, ok := m.errByTeam[teamID]; ok {
-		return teamErr
+	m.sends = append(m.sends, digestSend{organizationID: organizationID, to: to, subject: subject, html: html})
+	if orgErr, ok := m.errByOrg[organizationID]; ok {
+		return orgErr
 	}
 	return m.err
 }
 
-// sendForTeam returns the captured send for a team, or nil.
-func (m *mockDigestEmailSender) sendForTeam(teamID string) *digestSend {
+// sendForOrg returns the captured send for an organization, or nil.
+func (m *mockDigestEmailSender) sendForOrg(organizationID string) *digestSend {
 	for i := range m.sends {
-		if m.sends[i].teamID == teamID {
+		if m.sends[i].organizationID == organizationID {
 			return &m.sends[i]
 		}
 	}
@@ -149,7 +150,7 @@ func TestDigestRunner_Run_HappyPath(t *testing.T) {
 	// This fixture's notification belongs to no team, so it forms the teamless
 	// group and sends from the instance provider (#505). A notification WITH a team
 	// is attributed to it — see TestDigestRunner_Run_PerTeamSplit.
-	assert.Empty(t, emailSvc.lastTeamID,
+	assert.Empty(t, emailSvc.lastOrgID,
 		"a teamless notification sends from the instance provider")
 }
 
@@ -839,8 +840,8 @@ func newDigestPerTeamFixture(t *testing.T, emailSvc *mockDigestEmailSender) *dig
 	}, nil)
 	f.notifRepo.EXPECT().GetByIDsForUser(ctx, userID, []string{"n-a1", "n-b1", "n-a2"}).
 		Return(notifs, nil)
-	f.teamRepo.EXPECT().GetByID(ctx, "team-a").Return(&models.Team{ID: "team-a", Name: "Alpha"}, nil)
-	f.teamRepo.EXPECT().GetByID(ctx, "team-b").Return(&models.Team{ID: "team-b", Name: "Beta"}, nil)
+	f.teamRepo.EXPECT().GetByID(ctx, "team-a").Return(&models.Team{ID: "team-a", OrganizationID: "org-a", Name: "Alpha"}, nil)
+	f.teamRepo.EXPECT().GetByID(ctx, "team-b").Return(&models.Team{ID: "team-b", OrganizationID: "org-b", Name: "Beta"}, nil)
 
 	return f
 }
@@ -851,8 +852,8 @@ func (f *digestPerTeamFixture) run(t *testing.T) {
 	require.NoError(t, runner.Run(f.ctx, f.now))
 }
 
-// A user with notifications from two teams receives TWO emails, each containing
-// only that team's items and sent via that team's provider.
+// A user with notifications from teams in two organizations receives TWO emails,
+// each containing only that organization's items and sent via that organization's provider.
 func TestDigestRunner_Run_PerTeamSplit(t *testing.T) {
 	emailSvc := &mockDigestEmailSender{}
 	f := newDigestPerTeamFixture(t, emailSvc)
@@ -863,43 +864,38 @@ func TestDigestRunner_Run_PerTeamSplit(t *testing.T) {
 
 	f.run(t)
 
-	require.Equal(t, 2, emailSvc.calls, "one email per team, not one combined email")
+	require.Equal(t, 2, emailSvc.calls, "one email per organization, not one combined email")
 
-	alpha := emailSvc.sendForTeam("team-a")
-	beta := emailSvc.sendForTeam("team-b")
+	alpha := emailSvc.sendForOrg("org-a")
+	beta := emailSvc.sendForOrg("org-b")
 	require.NotNil(t, alpha)
 	require.NotNil(t, beta)
 
-	// Content is disjoint: neither email leaks the other team's notifications.
+	// Content is disjoint: neither email leaks the other organization's notifications.
 	assert.Contains(t, alpha.html, "Alpha one")
 	assert.Contains(t, alpha.html, "Alpha two")
 	assert.NotContains(t, alpha.html, "Beta one")
 	assert.Contains(t, beta.html, "Beta one")
 	assert.NotContains(t, beta.html, "Alpha one")
-
-	// The subject names the team so several digests are distinguishable.
-	assert.Contains(t, alpha.subject, "Alpha")
-	assert.Contains(t, beta.subject, "Beta")
 }
 
-// The failure mode that matters: when one team's provider is broken, only that
-// team's rows stay pending. The healthy team's digest is delivered and marked, so
-// a broken tenant provider cannot cost another team its digest — nor cause a
-// duplicate of the delivered one.
+// The failure mode that matters: when one organization's provider is broken,
+// only that organization's rows stay pending. The healthy organization's digest
+// is delivered and marked.
 func TestDigestRunner_Run_PerTeamPartialFailure(t *testing.T) {
 	emailSvc := &mockDigestEmailSender{
-		errByTeam: map[string]error{"team-b": errors.New("relay denied")},
+		errByOrg: map[string]error{"org-b": errors.New("relay denied")},
 	}
 	f := newDigestPerTeamFixture(t, emailSvc)
 
-	// Only team A's rows are marked. team-b's row-b1 is NOT marked, so the next run
+	// Only org A's rows are marked. org-b's row-b1 is NOT marked, so the next run
 	// retries it.
 	f.digestRepo.EXPECT().MarkSent(f.ctx, []string{"row-a1", "row-a2"}, f.now).Return(nil)
 
 	f.run(t)
 
-	assert.Equal(t, 2, emailSvc.calls, "both teams are attempted")
-	// mockery fails the test if MarkSent is called with team-b's rows, because no
+	assert.Equal(t, 2, emailSvc.calls, "both organizations are attempted")
+	// mockery fails the test if MarkSent is called with org-b's rows, because no
 	// such expectation is registered.
 }
 
@@ -938,7 +934,7 @@ func TestDigestRunner_Run_TeamlessNotificationsSendViaInstance(t *testing.T) {
 		},
 	}, nil)
 	notifRepo.EXPECT().GetByIDsForUser(ctx, userID, []string{"n-none", "n-team"}).Return(notifs, nil)
-	teamRepo.EXPECT().GetByID(ctx, "team-a").Return(&models.Team{ID: "team-a", Name: "Alpha"}, nil)
+	teamRepo.EXPECT().GetByID(ctx, "team-a").Return(&models.Team{ID: "team-a", OrganizationID: "org-a", Name: "Alpha"}, nil)
 	digestRepo.EXPECT().MarkSent(ctx, []string{"row-none"}, now).Return(nil)
 	digestRepo.EXPECT().MarkSent(ctx, []string{"row-team"}, now).Return(nil)
 
@@ -947,7 +943,7 @@ func TestDigestRunner_Run_TeamlessNotificationsSendViaInstance(t *testing.T) {
 
 	require.Equal(t, 2, emailSvc.calls)
 
-	instance := emailSvc.sendForTeam("")
+	instance := emailSvc.sendForOrg("")
 	require.NotNil(t, instance, "the teamless group must still be delivered")
 	assert.Contains(t, instance.html, "Instance item")
 	assert.Equal(t, "Your vibexp daily digest", instance.subject,
@@ -1036,14 +1032,14 @@ func TestDigestRunner_Run_SingleTeamStillOneEmail(t *testing.T) {
 		},
 	}, nil)
 	notifRepo.EXPECT().GetByIDsForUser(ctx, userID, []string{"n-1", "n-2"}).Return(notifs, nil)
-	teamRepo.EXPECT().GetByID(ctx, "team-a").Return(&models.Team{ID: "team-a", Name: "Alpha"}, nil)
+	teamRepo.EXPECT().GetByID(ctx, "team-a").Return(&models.Team{ID: "team-a", OrganizationID: "org-a", Name: "Alpha"}, nil)
 	digestRepo.EXPECT().MarkSent(ctx, []string{"row-1", "row-2"}, now).Return(nil)
 
 	runner := newDigestRunner(digestRepo, notifRepo, userRepo, teamRepo, prefRepo, emailSvc)
 	require.NoError(t, runner.Run(ctx, now))
 
-	assert.Equal(t, 1, emailSvc.calls, "one team means one email, as before")
-	assert.Equal(t, "team-a", emailSvc.lastTeamID)
+	assert.Equal(t, 1, emailSvc.calls, "one organization means one email")
+	assert.Equal(t, "org-a", emailSvc.lastOrgID)
 }
 
 // ---------------------------------------------------------------------------

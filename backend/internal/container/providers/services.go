@@ -1662,6 +1662,8 @@ type NotificationServiceDeps struct {
 	DeliveryRepo repositories.NotificationDeliveryRepository
 	PrefRepo     repositories.UserPreferencesRepository
 	UserRepo     repositories.UserRepository
+	TeamRepo     repositories.TeamRepository
+	OrgRepo      repositories.OrganizationRepository
 	DigestRepo   repositories.NotificationDigestQueueRepository
 	EmailSvc     services.EmailServiceInterface
 	AppMetrics   *metrics.Metrics
@@ -1683,7 +1685,7 @@ func ProvideNotificationService(deps NotificationServiceDeps) *notificationsvc.N
 		channels,
 		deps.AppMetrics,
 		deps.Logger,
-	)
+	).WithOrganizationAccess(deps.TeamRepo, deps.OrgRepo)
 }
 
 // DigestRunnerDeps groups the dependencies of ProvideDigestRunner. Wire fills
@@ -1695,6 +1697,7 @@ type DigestRunnerDeps struct {
 	NotifRepo  repositories.NotificationRepository
 	UserRepo   repositories.UserRepository
 	TeamRepo   repositories.TeamRepository
+	OrgRepo    repositories.OrganizationRepository
 	PrefRepo   repositories.UserPreferencesRepository
 	EmailSvc   services.EmailServiceInterface
 	AppMetrics *metrics.Metrics
@@ -1702,8 +1705,7 @@ type DigestRunnerDeps struct {
 }
 
 // ProvideDigestRunner creates a new DigestRunner for the daily notification digest job.
-// EmailServiceInterface satisfies notifications.DigestEmailSender via Go structural typing
-// (both declare SendNotificationEmail(to, subject, htmlBody string) error).
+// EmailServiceInterface satisfies notifications.DigestEmailSender via Go structural typing.
 func ProvideDigestRunner(deps DigestRunnerDeps) *notificationsvc.DigestRunner {
 	renderer := notificationsvc.NewTemplateRenderer(deps.Cfg.Frontend.BaseURL, deps.SiteInfo)
 	return notificationsvc.NewDigestRunner(notificationsvc.DigestRunnerDeps{
@@ -1711,6 +1713,7 @@ func ProvideDigestRunner(deps DigestRunnerDeps) *notificationsvc.DigestRunner {
 		NotifRepo:  deps.NotifRepo,
 		UserRepo:   deps.UserRepo,
 		TeamRepo:   deps.TeamRepo,
+		OrgRepo:    deps.OrgRepo,
 		PrefRepo:   deps.PrefRepo,
 		EmailSvc:   deps.EmailSvc,
 		Renderer:   renderer,

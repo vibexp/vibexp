@@ -105,6 +105,7 @@ type EventListenerDeps struct {
 	TeamService        services.TeamServiceInterface
 	ProjectService     services.ProjectServiceInterface
 	NotifSvc           notificationsvc.NotificationServiceInterface
+	TeamRepo           repositories.TeamRepository
 	TeamMemberRepo     repositories.TeamMemberRepository
 	UserRepo           repositories.UserRepository
 	FeedItemRepo       repositories.FeedItemRepository
@@ -185,6 +186,7 @@ func registerNotificationEventListener(deps EventListenerDeps) {
 		Resolver:        resolver,
 		Renderer:        renderer,
 		UserRepo:        deps.UserRepo,
+		TeamRepo:        deps.TeamRepo,
 		FeedItemRepo:    deps.FeedItemRepo,
 		FrontendBaseURL: frontendBaseURL,
 		AppMetrics:      deps.AppMetrics,

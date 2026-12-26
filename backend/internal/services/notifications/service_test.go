@@ -300,3 +300,80 @@ func TestNotificationService_CredentialOrganization(t *testing.T) {
 	require.NoError(t, svc.MarkRead(ctx, "user", "id"))
 	require.NoError(t, svc.MarkAllRead(ctx, "user"))
 }
+
+func TestNotificationService_Send_OrganizationAccessChecks(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("suppresses delivery when user left the organization", func(t *testing.T) {
+		notifRepo := repomocks.NewMockNotificationRepository(t)
+		teamRepo := repomocks.NewMockTeamRepository(t)
+		orgRepo := repomocks.NewMockOrganizationRepository(t)
+		ch := &mockChannel{name: notifications.ChannelEmail, result: notifications.DeliveryResult{Status: notifications.StatusSent}}
+
+		teamRepo.EXPECT().GetByID(ctx, "team-456").
+			Return(&models.Team{ID: "team-456", OrganizationID: "org-1"}, nil)
+		orgRepo.EXPECT().GetByID(ctx, "org-1").
+			Return(&models.Organization{ID: "org-1", Status: models.OrganizationStatusActive}, nil)
+		orgRepo.EXPECT().GetMember(ctx, "org-1", "user-123").
+			Return(nil, repositories.ErrOrganizationMemberNotFound)
+
+		svc := notifications.NewNotificationService(
+			notifRepo, nil, nil, nil, []notifications.Channel{ch}, nil, newTestLogger(),
+		).WithOrganizationAccess(teamRepo, orgRepo)
+
+		require.NoError(t, svc.Send(ctx, makeNotifReq("k1")))
+		assert.Zero(t, ch.calls, "no channel should be invoked for a former member")
+	})
+
+	t.Run("suppresses delivery when organization is suspended", func(t *testing.T) {
+		notifRepo := repomocks.NewMockNotificationRepository(t)
+		teamRepo := repomocks.NewMockTeamRepository(t)
+		orgRepo := repomocks.NewMockOrganizationRepository(t)
+		ch := &mockChannel{name: notifications.ChannelEmail, result: notifications.DeliveryResult{Status: notifications.StatusSent}}
+
+		teamRepo.EXPECT().GetByID(ctx, "team-456").
+			Return(&models.Team{ID: "team-456", OrganizationID: "org-1"}, nil)
+		orgRepo.EXPECT().GetByID(ctx, "org-1").
+			Return(&models.Organization{ID: "org-1", Status: models.OrganizationStatusSuspended}, nil)
+
+		svc := notifications.NewNotificationService(
+			notifRepo, nil, nil, nil, []notifications.Channel{ch}, nil, newTestLogger(),
+		).WithOrganizationAccess(teamRepo, orgRepo)
+
+		require.NoError(t, svc.Send(ctx, makeNotifReq("k2")))
+		assert.Zero(t, ch.calls, "no channel should be invoked for a suspended org")
+	})
+
+	t.Run("delivers when user is an active member of an active organization", func(t *testing.T) {
+		notifRepo := repomocks.NewMockNotificationRepository(t)
+		deliveryRepo := repomocks.NewMockNotificationDeliveryRepository(t)
+		prefRepo := repomocks.NewMockUserPreferencesRepository(t)
+		userRepo := repomocks.NewMockUserRepository(t)
+		teamRepo := repomocks.NewMockTeamRepository(t)
+		orgRepo := repomocks.NewMockOrganizationRepository(t)
+		ch := &mockChannel{name: notifications.ChannelEmail, result: notifications.DeliveryResult{Status: notifications.StatusSent}}
+
+		teamRepo.EXPECT().GetByID(ctx, "team-456").
+			Return(&models.Team{ID: "team-456", OrganizationID: "org-1"}, nil)
+		orgRepo.EXPECT().GetByID(ctx, "org-1").
+			Return(&models.Organization{ID: "org-1", Status: models.OrganizationStatusActive}, nil)
+		orgRepo.EXPECT().GetMember(ctx, "org-1", "user-123").
+			Return(&models.OrganizationMember{OrganizationID: "org-1", UserID: "user-123"}, nil)
+		notifRepo.EXPECT().Insert(ctx, mock.AnythingOfType("*models.Notification")).RunAndReturn(
+			func(_ context.Context, n *models.Notification) error {
+				n.ID = "notif-ok"
+				return nil
+			},
+		)
+		userRepo.EXPECT().GetByID(ctx, "user-123").Return(&models.User{ID: "user-123", Email: "u@example.com"}, nil)
+		prefRepo.EXPECT().GetByUserID(ctx, "user-123").Return(nil, nil)
+		deliveryRepo.EXPECT().Insert(ctx, mock.AnythingOfType("*models.NotificationDelivery")).Return(nil)
+
+		svc := notifications.NewNotificationService(
+			notifRepo, deliveryRepo, prefRepo, userRepo, []notifications.Channel{ch}, nil, newTestLogger(),
+		).WithOrganizationAccess(teamRepo, orgRepo)
+
+		require.NoError(t, svc.Send(ctx, makeNotifReq("k3")))
+		assert.Equal(t, 1, ch.calls)
+	})
+}

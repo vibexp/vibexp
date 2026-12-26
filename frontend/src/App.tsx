@@ -18,6 +18,7 @@ import { RequireOrganization } from '@/features/no-organization/RequireOrganizat
 import { GETTING_STARTED_PATH } from '@/features/onboarding/autoOpen'
 import { OnboardingApp } from '@/features/onboarding/OnboardingApp'
 import { OnboardingRedirect } from '@/features/onboarding/OnboardingRedirect'
+import { OrganizationLinkSwitch } from '@/features/organization-scope/OrganizationLinkSwitch'
 import { OrganizationScope } from '@/features/organization-scope/OrganizationScope'
 import { SiteInfoProvider } from '@/features/site-info/SiteInfoProvider'
 import { SiteInfoTitle } from '@/features/site-info/SiteInfoTitle'
@@ -62,14 +63,16 @@ function MainApp() {
         {/* After the resume components, so an invitation link in flight is
             still handled; before TeamProvider, so a user with no
             organization makes no team request (#1748). */}
-        <RequireOrganization>
-          <OrganizationScope>
-            <InvitationAcceptHandshake />
-            <Layout>
-              <AppRoutes />
-            </Layout>
-          </OrganizationScope>
-        </RequireOrganization>
+        <OrganizationLinkSwitch>
+          <RequireOrganization>
+            <OrganizationScope>
+              <InvitationAcceptHandshake />
+              <Layout>
+                <AppRoutes />
+              </Layout>
+            </OrganizationScope>
+          </RequireOrganization>
+        </OrganizationLinkSwitch>
       </AuthGate>
       <Toaster />
     </Root>
