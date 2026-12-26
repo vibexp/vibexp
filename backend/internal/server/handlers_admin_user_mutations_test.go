@@ -26,12 +26,12 @@ import (
 
 func adminUserDetailNamed(id, name string) *models.AdminUserDetail {
 	return &models.AdminUserDetail{
-		ID:          id,
-		Email:       "target@example.com",
-		Name:        name,
-		Status:      models.UserStatusActive,
-		CreatedAt:   time.Now(),
-		Memberships: []models.AdminTeamMembership{},
+		ID:            id,
+		Email:         "target@example.com",
+		Name:          name,
+		Status:        models.UserStatusActive,
+		CreatedAt:     time.Now(),
+		Organizations: []models.AdminUserOrganization{},
 	}
 }
 

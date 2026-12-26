@@ -788,6 +788,65 @@ func (_c *MockAdminServiceInterface_ListProjects_Call) RunAndReturn(run func(con
 	return _c
 }
 
+// LookupUser provides a mock function with given fields: ctx, email
+func (_m *MockAdminServiceInterface) LookupUser(ctx context.Context, email string) (*models.AdminUserDetail, error) {
+	ret := _m.Called(ctx, email)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LookupUser")
+	}
+
+	var r0 *models.AdminUserDetail
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string) (*models.AdminUserDetail, error)); ok {
+		return rf(ctx, email)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string) *models.AdminUserDetail); ok {
+		r0 = rf(ctx, email)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.AdminUserDetail)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = rf(ctx, email)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminServiceInterface_LookupUser_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LookupUser'
+type MockAdminServiceInterface_LookupUser_Call struct {
+	*mock.Call
+}
+
+// LookupUser is a helper method to define mock.On call
+//   - ctx context.Context
+//   - email string
+func (_e *MockAdminServiceInterface_Expecter) LookupUser(ctx interface{}, email interface{}) *MockAdminServiceInterface_LookupUser_Call {
+	return &MockAdminServiceInterface_LookupUser_Call{Call: _e.mock.On("LookupUser", ctx, email)}
+}
+
+func (_c *MockAdminServiceInterface_LookupUser_Call) Run(run func(ctx context.Context, email string)) *MockAdminServiceInterface_LookupUser_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string))
+	})
+	return _c
+}
+
+func (_c *MockAdminServiceInterface_LookupUser_Call) Return(_a0 *models.AdminUserDetail, _a1 error) *MockAdminServiceInterface_LookupUser_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminServiceInterface_LookupUser_Call) RunAndReturn(run func(context.Context, string) (*models.AdminUserDetail, error)) *MockAdminServiceInterface_LookupUser_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ReactivateUser provides a mock function with given fields: ctx, targetID
 func (_m *MockAdminServiceInterface) ReactivateUser(ctx context.Context, targetID string) (*models.AdminUserDetail, error) {
 	ret := _m.Called(ctx, targetID)

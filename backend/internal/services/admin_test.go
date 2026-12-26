@@ -49,12 +49,50 @@ func TestAdminService_CountTeamsWithSettingsOverride(t *testing.T) {
 
 func TestAdminService_GetUserDetail(t *testing.T) {
 	repo := repomocks.NewMockAdminRepository(t)
-	want := &models.AdminUserDetail{ID: "u1", Memberships: []models.AdminTeamMembership{}}
+	want := &models.AdminUserDetail{ID: "u1", Organizations: []models.AdminUserOrganization{}}
 	repo.On("GetUserDetail", mock.Anything, "u1").Return(want, nil)
 
 	got, err := newReadOnlyAdminService(repo).GetUserDetail(context.Background(), "u1")
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
+}
+
+// The lookup normalises the address as sign-in does and asks for it whole.
+func TestAdminService_LookupUser(t *testing.T) {
+	t.Run("case and surrounding whitespace do not matter", func(t *testing.T) {
+		repo := repomocks.NewMockAdminRepository(t)
+		want := &models.AdminUserDetail{ID: "u1", Email: "ada@example.com"}
+		repo.On("GetUserDetailByEmail", mock.Anything, "ada@example.com").Return(want, nil).Once()
+
+		got, err := newReadOnlyAdminService(repo).LookupUser(context.Background(), "  Ada@Example.COM\t")
+		require.NoError(t, err)
+		assert.Equal(t, want, got)
+	})
+
+	t.Run("a part of an address, or a pattern, is asked for as it is", func(t *testing.T) {
+		for _, email := range []string{"ada", "@example.com", "ada@example.com%", "a_a@example.com", "*"} {
+			repo := repomocks.NewMockAdminRepository(t)
+			repo.On("GetUserDetailByEmail", mock.Anything, email).Return(nil, nil).Once()
+
+			got, err := newReadOnlyAdminService(repo).LookupUser(context.Background(), email)
+			require.NoError(t, err)
+			assert.Nil(t, got, email)
+		}
+	})
+
+	t.Run("an empty address finds nobody without a query", func(t *testing.T) {
+		got, err := newReadOnlyAdminService(repomocks.NewMockAdminRepository(t)).LookupUser(context.Background(), " \n")
+		require.NoError(t, err)
+		assert.Nil(t, got)
+	})
+
+	t.Run("a failure is returned", func(t *testing.T) {
+		repo := repomocks.NewMockAdminRepository(t)
+		repo.On("GetUserDetailByEmail", mock.Anything, mock.Anything).Return(nil, errors.New("boom"))
+
+		_, err := newReadOnlyAdminService(repo).LookupUser(context.Background(), "ada@example.com")
+		require.ErrorContains(t, err, "boom")
+	})
 }
 
 // newReadOnlyAdminService builds an AdminService for the read paths, which need

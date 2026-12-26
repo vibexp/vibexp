@@ -220,18 +220,35 @@ func closeAdminListRows(rows *sql.Rows, noun string) {
 	}
 }
 
-// adminUserMembershipsQuery returns the teams a user belongs to with the user's
-// role as a plain column (no role predicate — decision D3).
-const adminUserMembershipsQuery = `
-SELECT t.id, t.name, tm.role
-FROM team_members tm
-JOIN teams t ON t.id = tm.team_id
-WHERE tm.user_id = $1
-ORDER BY t.name, t.id
+// adminUserOrganizationsQuery returns the organizations a user is an active
+// member of, by name. A membership that was ended (removed_at) is not one. It
+// selects nothing else of the organization: not the user's role in it, no team.
+const adminUserOrganizationsQuery = `
+SELECT o.id, o.name
+FROM organization_members om
+JOIN organizations o ON o.id = om.organization_id
+WHERE om.user_id = $1 AND om.removed_at IS NULL
+ORDER BY o.name, o.id
 `
 
-// GetUserDetail returns one user with their team memberships, or (nil, nil) when
-// no user with that id exists.
+// GetUserDetailByEmail implements repositories.AdminRepository. users.email is
+// unique and stored normalised, so the comparison is an exact one.
+func (r *AdminRepository) GetUserDetailByEmail(
+	ctx context.Context, email string,
+) (*models.AdminUserDetail, error) {
+	var id string
+	err := r.db.QueryRowContext(ctx, `SELECT id FROM users WHERE email = $1`, email).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to look up admin user by email: %w", err)
+	}
+	return r.GetUserDetail(ctx, id)
+}
+
+// GetUserDetail returns one user with the organizations they belong to, or
+// (nil, nil) when no user with that id exists.
 func (r *AdminRepository) GetUserDetail(
 	ctx context.Context, id string,
 ) (*models.AdminUserDetail, error) {
@@ -250,26 +267,26 @@ func (r *AdminRepository) GetUserDetail(
 		return nil, fmt.Errorf("failed to query admin user: %w", err)
 	}
 
-	rows, err := r.db.QueryContext(ctx, adminUserMembershipsQuery, id)
+	rows, err := r.db.QueryContext(ctx, adminUserOrganizationsQuery, id)
 	if err != nil {
-		return nil, fmt.Errorf("failed to query user memberships: %w", err)
+		return nil, fmt.Errorf("failed to query user organizations: %w", err)
 	}
 	defer func() {
 		if closeErr := rows.Close(); closeErr != nil {
-			slog.Error("Failed to close membership rows", "error", closeErr)
+			slog.Error("Failed to close user organization rows", "error", closeErr)
 		}
 	}()
 
-	detail.Memberships = make([]models.AdminTeamMembership, 0)
+	detail.Organizations = make([]models.AdminUserOrganization, 0)
 	for rows.Next() {
-		var m models.AdminTeamMembership
-		if scanErr := rows.Scan(&m.TeamID, &m.TeamName, &m.Role); scanErr != nil {
-			return nil, fmt.Errorf("failed to scan membership: %w", scanErr)
+		var o models.AdminUserOrganization
+		if scanErr := rows.Scan(&o.ID, &o.Name); scanErr != nil {
+			return nil, fmt.Errorf("failed to scan user organization: %w", scanErr)
 		}
-		detail.Memberships = append(detail.Memberships, m)
+		detail.Organizations = append(detail.Organizations, o)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to iterate memberships: %w", err)
+		return nil, fmt.Errorf("failed to iterate user organizations: %w", err)
 	}
 	return &detail, nil
 }

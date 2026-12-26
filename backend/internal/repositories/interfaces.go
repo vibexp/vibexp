@@ -1993,9 +1993,13 @@ type AdminRepository interface {
 	// CountTeamsWithAISummarySettingsOverride returns how many teams store AI
 	// summary settings of their own (a team_ai_summary_settings row).
 	CountTeamsWithAISummarySettingsOverride(ctx context.Context) (int, error)
-	// GetUserDetail returns one user with their team memberships, or (nil, nil)
-	// when no user with that id exists.
+	// GetUserDetail returns one user with the organizations they are an active
+	// member of, or (nil, nil) when no user with that id exists.
 	GetUserDetail(ctx context.Context, id string) (*models.AdminUserDetail, error)
+	// GetUserDetailByEmail is GetUserDetail for the user whose email is exactly
+	// email, which the caller has normalised (models.NormalizeEmail). (nil, nil)
+	// when no user has it.
+	GetUserDetailByEmail(ctx context.Context, email string) (*models.AdminUserDetail, error)
 
 	// GetExtendedCounts returns unscoped COUNT(*) totals for every top-level
 	// entity (a superset of GetInstanceCounts).

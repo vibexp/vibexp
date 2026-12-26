@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -69,7 +70,41 @@ func validateAdminSortEnum(name, value string, valid bool) error {
 	return nil
 }
 
-// GetAdminUser returns one user with their team memberships; an unknown id 404s.
+// adminLookupEmailMaxLen is the longest address a lookup takes: the spec's
+// maxLength, which the generated binder does not enforce.
+const adminLookupEmailMaxLen = 320
+
+// LookupAdminUser returns the account whose email address is exactly the one in
+// the body (#1783). An address no account has, and a value that is no address
+// at all, are the same 404: the answer says only that no account has it.
+func (a *adminStrictServer) LookupAdminUser(
+	ctx context.Context, request admingen.LookupAdminUserRequestObject,
+) (admingen.LookupAdminUserResponseObject, error) {
+	if request.Body == nil || strings.TrimSpace(request.Body.Email) == "" {
+		return nil, apierrors.NewBadRequestError("email is required")
+	}
+	if len(request.Body.Email) > adminLookupEmailMaxLen {
+		return nil, apierrors.NewBadRequestError(
+			fmt.Sprintf("email must be at most %d characters", adminLookupEmailMaxLen))
+	}
+
+	detail, err := a.s.container.AdminService().LookupUser(ctx, request.Body.Email)
+	if err != nil {
+		return nil, a.adminInternalError("LookupAdminUser", err)
+	}
+	if detail == nil {
+		return nil, apierrors.NewResourceNotFoundError("user", "User not found")
+	}
+
+	genDetail, convErr := toGenAdminUserDetail(detail)
+	if convErr != nil {
+		return nil, a.adminInternalError("LookupAdminUser", convErr)
+	}
+	return admingen.LookupAdminUser200JSONResponse(genDetail), nil
+}
+
+// GetAdminUser returns one account with the organizations it belongs to; an
+// unknown id 404s.
 func (a *adminStrictServer) GetAdminUser(
 	ctx context.Context, request admingen.GetAdminUserRequestObject,
 ) (admingen.GetAdminUserResponseObject, error) {
@@ -95,32 +130,31 @@ func (a *adminStrictServer) GetAdminUser(
 }
 
 // toGenAdminUserDetail converts a domain user detail to the generated type. The
-// memberships slice is always non-nil so the required array serializes as [].
+// organizations slice is always non-nil so the required array serializes as [].
+// It is the whole of what an instance admin reads of an account: every field is
+// copied here by name, so nothing of an organization but its id and name can
+// reach the response.
 func toGenAdminUserDetail(d *models.AdminUserDetail) (admingen.AdminUserDetail, error) {
 	id, err := uuid.Parse(d.ID)
 	if err != nil {
 		return admingen.AdminUserDetail{}, fmt.Errorf("user id %q is not a UUID: %w", d.ID, err)
 	}
-	memberships := make([]admingen.AdminTeamMembership, 0, len(d.Memberships))
-	for _, m := range d.Memberships {
-		teamID, parseErr := uuid.Parse(m.TeamID)
+	organizations := make([]admingen.AdminUserOrganization, 0, len(d.Organizations))
+	for _, o := range d.Organizations {
+		organizationID, parseErr := uuid.Parse(o.ID)
 		if parseErr != nil {
-			return admingen.AdminUserDetail{}, fmt.Errorf("team id %q is not a UUID: %w", m.TeamID, parseErr)
+			return admingen.AdminUserDetail{}, fmt.Errorf("organization id %q is not a UUID: %w", o.ID, parseErr)
 		}
-		memberships = append(memberships, admingen.AdminTeamMembership{
-			TeamId:   teamID,
-			TeamName: m.TeamName,
-			Role:     m.Role,
-		})
+		organizations = append(organizations, admingen.AdminUserOrganization{Id: organizationID, Name: o.Name})
 	}
 	return admingen.AdminUserDetail{
-		Id:          id,
-		Email:       openapi_types.Email(d.Email),
-		Name:        d.Name,
-		IdpProvider: d.IDPProvider,
-		Status:      admingen.AdminUserDetailStatus(d.Status),
-		CreatedAt:   d.CreatedAt,
-		Memberships: memberships,
+		Id:            id,
+		Email:         openapi_types.Email(d.Email),
+		Name:          d.Name,
+		IdpProvider:   d.IDPProvider,
+		Status:        admingen.AdminUserDetailStatus(d.Status),
+		CreatedAt:     d.CreatedAt,
+		Organizations: organizations,
 
 		SignInMethods:    nonNilStrings(d.SignIn.Methods),
 		HasPassword:      d.SignIn.HasPassword,

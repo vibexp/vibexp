@@ -63,12 +63,12 @@ func TestIntegrationAdminSavedFilters_InsertSeedsDefaults(t *testing.T) {
 	svc := services.NewUserPreferencesService(repo)
 	userID := insertTestUser(t)
 
-	saved, version, err := svc.ReplaceAdminSavedFilters(ctx, userID, "teams",
+	saved, version, err := svc.ReplaceAdminSavedFilters(ctx, userID, "audit",
 		integrationPresets("Dormant teams"), 0)
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, version)
 
-	got, gotVersion, err := repo.GetAdminSavedFilters(ctx, userID, "teams")
+	got, gotVersion, err := repo.GetAdminSavedFilters(ctx, userID, "audit")
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, gotVersion)
 	assert.Equal(t, saved, got)
@@ -201,7 +201,7 @@ func TestIntegrationAdminSavedFilters_PreferencesPutKeepsPresets(t *testing.T) {
 	svc := services.NewUserPreferencesService(repo)
 	userID := insertTestUser(t)
 
-	saved, _, err := svc.ReplaceAdminSavedFilters(ctx, userID, "projects", integrationPresets("Stale projects"), 0)
+	saved, _, err := svc.ReplaceAdminSavedFilters(ctx, userID, "audit", integrationPresets("Stale projects"), 0)
 	require.NoError(t, err)
 
 	notifications := models.NotificationPreferences{
@@ -215,7 +215,7 @@ func TestIntegrationAdminSavedFilters_PreferencesPutKeepsPresets(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, notifications, resp.Preferences.Notifications)
 
-	got, version, err := svc.GetAdminSavedFilters(ctx, userID, "projects")
+	got, version, err := svc.GetAdminSavedFilters(ctx, userID, "audit")
 	require.NoError(t, err)
 	assert.Equal(t, saved, got, "PUT /preferences must not drop the admin presets")
 	assert.EqualValues(t, 2, version, "the shared row version advanced with the /preferences write")

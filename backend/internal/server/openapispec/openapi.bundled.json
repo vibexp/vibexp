@@ -25098,6 +25098,76 @@
         }
       }
     },
+    "/api/v1/admin/users/lookup": {
+      "post": {
+        "summary": "Look up an account by its exact email address",
+        "description": "Returns the one account whose email address is exactly the one given,\nafter the normalisation every sign-in applies: surrounding whitespace is\nremoved and the address is lower-cased. There is no partial, prefix or\nwildcard matching, and no way to list accounts.\n\nThe answer is the account itself: its status, its sign-in methods and the\nnames of the organizations it is an active member of. It carries no team,\nno project and no other member of those organizations. Its `id` is what\nthe account operations take (`POST /api/v1/admin/users/{id}/suspend`,\n`.../reactivate`, `DELETE /api/v1/admin/users/{id}`, the setup and reset\nlinks).\n\nAn address no account has returns 404, and so does one that is not an\nemail address at all: the answer says only that no account has it. A\ndeleted account no longer has its address, so it is not found by it.\n\nThe address travels in the body, not in the URL, so that it does not end\nup in access logs. Instance-admin only; non-admin and unauthenticated\nrequests receive 404.\n",
+        "operationId": "lookupAdminUser",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserLookupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The account with that email address",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — a missing, empty or oversized `email`, an unknown field or a malformed body",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found — no account has that email address, or the caller is not an instance admin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/users/{id}": {
       "patch": {
         "summary": "Update an instance user",
@@ -25264,7 +25334,7 @@
       },
       "get": {
         "summary": "Get an instance user",
-        "description": "Returns one user's account, with its status and sign-in methods, and their\nteam memberships (team name + the user's role in each team). It is what\nthe account operations (rename, suspend, reactivate, delete, setup and\nreset links) work on; organization administrators see a member through\n`getOrganizationMember`\n(`GET /api/v1/organizations/{organization_id}/members/{user_id}`).\nInstance-admin only; non-admin and unauthenticated requests receive 404,\nas does an unknown user id.\n",
+        "description": "Returns one user's account: its status, its sign-in methods and the names\nof the organizations it is an active member of. It carries no team, no\nproject and no other member of those organizations. It is what the\naccount operations (rename, suspend, reactivate, delete, setup and reset\nlinks) work on, and the same answer `POST /api/v1/admin/users/lookup`\ngives for an email address; organization administrators see a member\nthrough `getOrganizationMember`\n(`GET /api/v1/organizations/{organization_id}/members/{user_id}`).\nInstance-admin only; non-admin and unauthenticated requests receive 404,\nas does an unknown user id.\n",
         "operationId": "getAdminUser",
         "tags": [
           "Admin"
@@ -25291,7 +25361,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The user with their team memberships",
+            "description": "The account and the organizations it belongs to",
             "content": {
               "application/json": {
                 "schema": {
@@ -50745,41 +50815,51 @@
           }
         }
       },
-      "AdminTeamMembership": {
+      "AdminUserOrganization": {
         "type": "object",
-        "description": "A team the user belongs to, with the user's role in that team.",
+        "description": "An organization an account is an active member of, by name. Deliberately\nnothing more: not the account's role in it, and none of its teams, projects\nor other members.\n",
         "required": [
-          "team_id",
-          "team_name",
-          "role"
+          "id",
+          "name"
         ],
         "properties": {
-          "team_id": {
+          "id": {
             "type": "string",
-            "format": "uuid",
-            "example": "team_abc123"
+            "format": "uuid"
           },
-          "team_name": {
+          "name": {
             "type": "string",
-            "example": "Acme Engineering"
-          },
-          "role": {
+            "example": "Acme"
+          }
+        }
+      },
+      "AdminUserLookupRequest": {
+        "type": "object",
+        "description": "The email address to look an account up by (POST /api/v1/admin/users/lookup).",
+        "additionalProperties": false,
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
             "type": "string",
-            "description": "The user's role in the team (owner, admin, or member).",
-            "example": "member"
+            "minLength": 1,
+            "maxLength": 320,
+            "description": "The account's whole email address. It is matched exactly, after\nsurrounding whitespace is removed and it is lower-cased, as at sign-in.\nDeliberately not `format: email`: a value that is no email address is\nanswered like an address no account has, with 404.\n",
+            "example": "user@example.com"
           }
         }
       },
       "AdminUserDetail": {
         "type": "object",
-        "description": "A single user with their team memberships (GET /api/v1/admin/users/{id}).",
+        "description": "An account, as an instance admin sees it (GET /api/v1/admin/users/{id},\nPOST /api/v1/admin/users/lookup): its status, its sign-in methods and the\norganizations it belongs to, by name. It has no team and no project.\n",
         "required": [
           "id",
           "email",
           "name",
           "status",
           "created_at",
-          "memberships",
+          "organizations",
           "sign_in_methods",
           "has_password",
           "password_disabled",
@@ -50843,11 +50923,11 @@
             "type": "string",
             "format": "date-time"
           },
-          "memberships": {
+          "organizations": {
             "type": "array",
-            "description": "Teams the user belongs to.",
+            "description": "The organizations the account is an active member of, by name. One the\naccount was removed from is not listed.\n",
             "items": {
-              "$ref": "#/components/schemas/AdminTeamMembership"
+              "$ref": "#/components/schemas/AdminUserOrganization"
             }
           }
         }
@@ -53870,11 +53950,8 @@
       },
       "AdminSavedFilterListName": {
         "type": "string",
-        "description": "The admin list a set of saved filter presets belongs to.",
+        "description": "The admin list a set of saved filter presets belongs to. The instance audit\nlog is the only list the instance administration has.\n",
         "enum": [
-          "users",
-          "teams",
-          "projects",
           "audit"
         ]
       },

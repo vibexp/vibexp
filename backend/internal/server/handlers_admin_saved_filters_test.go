@@ -60,19 +60,19 @@ func presetInput(name string) map[string]any {
 func TestGetAdminSavedFilters_Success(t *testing.T) {
 	router, repo := newSavedFiltersRouter(t)
 	id := uuid.NewString()
-	repo.On("GetAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "teams").Return(
+	repo.On("GetAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "audit").Return(
 		[]models.AdminSavedFilterPreset{{ID: id, Name: "Dormant teams", Query: map[string]string{"sort_by": "created_at"}}},
 		int64(3), nil,
 	)
 
-	req := savedFiltersRequest(t, http.MethodGet, "teams", savedFiltersActingAdmin, nil)
+	req := savedFiltersRequest(t, http.MethodGet, "audit", savedFiltersActingAdmin, nil)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 
 	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
 	var resp admingen.AdminSavedFilters
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
-	assert.Equal(t, admingen.Teams, resp.List)
+	assert.Equal(t, admingen.Audit, resp.List)
 	assert.EqualValues(t, 3, resp.Version)
 	require.Len(t, resp.Presets, 1)
 	assert.Equal(t, id, resp.Presets[0].Id.String())
@@ -85,20 +85,20 @@ func TestGetAdminSavedFilters_Success(t *testing.T) {
 // `presets: []` and `version: 0`, and a preset with a nil query still emits `{}`.
 func TestGetAdminSavedFilters_EmptySerializesArrays(t *testing.T) {
 	router, repo := newSavedFiltersRouter(t)
-	repo.On("GetAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "users").
+	repo.On("GetAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "audit").
 		Return(nil, int64(0), nil)
 
-	req := savedFiltersRequest(t, http.MethodGet, "users", savedFiltersActingAdmin, nil)
+	req := savedFiltersRequest(t, http.MethodGet, "audit", savedFiltersActingAdmin, nil)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 
 	require.Equal(t, http.StatusOK, rr.Code)
-	assert.JSONEq(t, `{"list":"users","presets":[],"version":0}`, rr.Body.String())
+	assert.JSONEq(t, `{"list":"audit","presets":[],"version":0}`, rr.Body.String())
 	specconformance.AssertConformsToSpec(t, req, rr)
 }
 
 func TestToGenAdminSavedFilters_NilQueryIsEmptyObject(t *testing.T) {
-	out, err := toGenAdminSavedFilters(admingen.Projects,
+	out, err := toGenAdminSavedFilters(admingen.Audit,
 		[]models.AdminSavedFilterPreset{{ID: uuid.NewString(), Name: "x"}}, 1)
 	require.NoError(t, err)
 	raw, err := json.Marshal(out)
@@ -107,7 +107,7 @@ func TestToGenAdminSavedFilters_NilQueryIsEmptyObject(t *testing.T) {
 }
 
 func TestToGenAdminSavedFilters_BadStoredIDIsError(t *testing.T) {
-	_, err := toGenAdminSavedFilters(admingen.Projects,
+	_, err := toGenAdminSavedFilters(admingen.Audit,
 		[]models.AdminSavedFilterPreset{{ID: "not-a-uuid", Name: "x"}}, 1)
 	require.Error(t, err)
 }
@@ -126,10 +126,10 @@ func TestGetAdminSavedFilters_UnknownListReturns400(t *testing.T) {
 
 func TestGetAdminSavedFilters_RepoErrorReturns500(t *testing.T) {
 	router, repo := newSavedFiltersRouter(t)
-	repo.On("GetAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "users").
+	repo.On("GetAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "audit").
 		Return(nil, int64(0), errors.New("db down"))
 
-	req := savedFiltersRequest(t, http.MethodGet, "users", savedFiltersActingAdmin, nil)
+	req := savedFiltersRequest(t, http.MethodGet, "audit", savedFiltersActingAdmin, nil)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 
@@ -141,10 +141,10 @@ func TestGetAdminSavedFilters_RepoErrorReturns500(t *testing.T) {
 // server fault, not something to pass through as an invalid response.
 func TestGetAdminSavedFilters_StoredBadIDReturns500(t *testing.T) {
 	router, repo := newSavedFiltersRouter(t)
-	repo.On("GetAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "users").
+	repo.On("GetAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "audit").
 		Return([]models.AdminSavedFilterPreset{{ID: "garbage", Name: "x"}}, int64(1), nil)
 
-	req := savedFiltersRequest(t, http.MethodGet, "users", savedFiltersActingAdmin, nil)
+	req := savedFiltersRequest(t, http.MethodGet, "audit", savedFiltersActingAdmin, nil)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 
@@ -159,7 +159,7 @@ func TestReplaceAdminSavedFilters_Success(t *testing.T) {
 	keptID := uuid.NewString()
 
 	var stored []models.AdminSavedFilterPreset
-	repo.On("ReplaceAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "projects",
+	repo.On("ReplaceAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "audit",
 		mock.Anything, models.DefaultPreferences(), int64(4)).
 		Run(func(args mock.Arguments) {
 			stored = args.Get(3).([]models.AdminSavedFilterPreset)
@@ -173,7 +173,7 @@ func TestReplaceAdminSavedFilters_Success(t *testing.T) {
 			presetInput("New one"),
 		},
 	}
-	req := savedFiltersRequest(t, http.MethodPut, "projects", savedFiltersActingAdmin, body)
+	req := savedFiltersRequest(t, http.MethodPut, "audit", savedFiltersActingAdmin, body)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
 
@@ -181,7 +181,7 @@ func TestReplaceAdminSavedFilters_Success(t *testing.T) {
 	var resp admingen.AdminSavedFilters
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 	assert.EqualValues(t, 5, resp.Version)
-	assert.Equal(t, admingen.Projects, resp.List)
+	assert.Equal(t, admingen.Audit, resp.List)
 	require.Len(t, resp.Presets, 2)
 	assert.Equal(t, keptID, resp.Presets[0].Id.String())
 	assert.Equal(t, "Renamed", resp.Presets[0].Name)
@@ -195,11 +195,11 @@ func TestReplaceAdminSavedFilters_Success(t *testing.T) {
 
 func TestReplaceAdminSavedFilters_StaleVersionReturns409(t *testing.T) {
 	router, repo := newSavedFiltersRouter(t)
-	repo.On("ReplaceAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "users",
+	repo.On("ReplaceAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "audit",
 		mock.Anything, mock.Anything, int64(1)).
 		Return(int64(0), repositories.ErrUserPreferencesVersionConflict)
 
-	req := savedFiltersRequest(t, http.MethodPut, "users", savedFiltersActingAdmin,
+	req := savedFiltersRequest(t, http.MethodPut, "audit", savedFiltersActingAdmin,
 		map[string]any{"version": 1, "presets": []any{presetInput("A")}})
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
@@ -211,11 +211,11 @@ func TestReplaceAdminSavedFilters_StaleVersionReturns409(t *testing.T) {
 
 func TestReplaceAdminSavedFilters_RepoErrorReturns500(t *testing.T) {
 	router, repo := newSavedFiltersRouter(t)
-	repo.On("ReplaceAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "users",
+	repo.On("ReplaceAdminSavedFilters", mock.Anything, savedFiltersActingAdmin, "audit",
 		mock.Anything, mock.Anything, int64(0)).
 		Return(int64(0), errors.New("db down"))
 
-	req := savedFiltersRequest(t, http.MethodPut, "users", savedFiltersActingAdmin,
+	req := savedFiltersRequest(t, http.MethodPut, "audit", savedFiltersActingAdmin,
 		map[string]any{"version": 0, "presets": []any{}})
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, req)
@@ -244,31 +244,31 @@ func TestReplaceAdminSavedFilters_InvalidReturns400(t *testing.T) {
 		body    any
 		wantMsg string
 	}{
-		{"21 presets", "users", map[string]any{"version": 0, "presets": tooMany}, "too many presets"},
-		{"names differ only by case and space", "users", map[string]any{"version": 0, "presets": []any{
+		{"21 presets", "audit", map[string]any{"version": 0, "presets": tooMany}, "too many presets"},
+		{"names differ only by case and space", "audit", map[string]any{"version": 0, "presets": []any{
 			presetInput("Power users"), presetInput("  power USERS "),
 		}}, "used more than once"},
-		{"empty name", "users", map[string]any{"version": 0, "presets": []any{presetInput("   ")}}, "name must be"},
-		{"81-rune name", "users", map[string]any{"version": 0, "presets": []any{
+		{"empty name", "audit", map[string]any{"version": 0, "presets": []any{presetInput("   ")}}, "name must be"},
+		{"81-rune name", "audit", map[string]any{"version": 0, "presets": []any{
 			presetInput(strings.Repeat("é", 81)),
 		}}, "name must be"},
-		{"bad query key", "users", map[string]any{"version": 0, "presets": []any{
+		{"bad query key", "audit", map[string]any{"version": 0, "presets": []any{
 			map[string]any{"name": "A", "query": map[string]string{"Bad-Key": "x"}},
 		}}, "query key"},
-		{"oversize query value", "users", map[string]any{"version": 0, "presets": []any{
+		{"oversize query value", "audit", map[string]any{"version": 0, "presets": []any{
 			map[string]any{"name": "A", "query": map[string]string{"q": strings.Repeat("x", 513)}},
 		}}, "exceeds 512"},
-		{"too many query keys", "users", map[string]any{"version": 0, "presets": []any{
+		{"too many query keys", "audit", map[string]any{"version": 0, "presets": []any{
 			map[string]any{"name": "A", "query": bigQuery},
 		}}, "at most 40"},
-		{"duplicate id", "users", map[string]any{"version": 0, "presets": []any{
+		{"duplicate id", "audit", map[string]any{"version": 0, "presets": []any{
 			map[string]any{"id": dupID, "name": "A", "query": map[string]string{}},
 			map[string]any{"id": dupID, "name": "B", "query": map[string]string{}},
 		}}, "used more than once"},
-		{"negative version", "users", map[string]any{"version": -1, "presets": []any{}}, "version"},
+		{"negative version", "audit", map[string]any{"version": -1, "presets": []any{}}, "version"},
 		{"unknown list", "widgets", map[string]any{"version": 0, "presets": []any{}}, "widgets"},
-		{"unknown body field", "users", map[string]any{"version": 0, "presets": []any{}, "owner": "x"}, "owner"},
-		{"malformed id", "users", map[string]any{"version": 0, "presets": []any{
+		{"unknown body field", "audit", map[string]any{"version": 0, "presets": []any{}, "owner": "x"}, "owner"},
+		{"malformed id", "audit", map[string]any{"version": 0, "presets": []any{
 			map[string]any{"id": "not-a-uuid", "name": "A", "query": map[string]string{}},
 		}}, ""},
 	}
@@ -294,9 +294,9 @@ func TestAdminSavedFilters_PerCaller(t *testing.T) {
 	presetA := models.AdminSavedFilterPreset{ID: uuid.NewString(), Name: "A's preset", Query: map[string]string{}}
 
 	prefs := servicesmocks.NewMockUserPreferencesServiceInterface(t)
-	prefs.On("GetAdminSavedFilters", mock.Anything, adminA, "users").
+	prefs.On("GetAdminSavedFilters", mock.Anything, adminA, "audit").
 		Return([]models.AdminSavedFilterPreset{presetA}, int64(2), nil)
-	prefs.On("GetAdminSavedFilters", mock.Anything, adminB, "users").
+	prefs.On("GetAdminSavedFilters", mock.Anything, adminB, "audit").
 		Return([]models.AdminSavedFilterPreset{}, int64(0), nil)
 	router := mountAdminStrictRouter(newAdminTestServer(&config.Config{}, &adminMockContainer{prefsService: prefs}))
 
@@ -304,7 +304,7 @@ func TestAdminSavedFilters_PerCaller(t *testing.T) {
 		admin string
 		want  int
 	}{{adminA, 1}, {adminB, 0}} {
-		req := savedFiltersRequest(t, http.MethodGet, "users", tc.admin, nil)
+		req := savedFiltersRequest(t, http.MethodGet, "audit", tc.admin, nil)
 		rr := httptest.NewRecorder()
 		router.ServeHTTP(rr, req)
 

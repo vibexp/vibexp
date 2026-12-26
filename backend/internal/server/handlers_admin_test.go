@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -471,16 +472,32 @@ func mountAdminStrictRouter(srv *Server) *chi.Mux {
 	return router
 }
 
-// TestGetAdminUser_Found verifies a user detail with memberships conforms to spec.
-func TestGetAdminUser_Found(t *testing.T) {
-	id := uuid.NewString()
-	teamID := uuid.NewString()
+// adminAccountKeyPaths is every key of an account as an instance admin reads it,
+// with all optional fields set. It names no team, no project and no member: an
+// organization appears by id and name only (#1783).
+var adminAccountKeyPaths = []string{
+	"id", "email", "name", "idp_provider", "status", "created_at",
+	"sign_in_methods", "has_password", "password_disabled", "pending_setup",
+	"organizations", "organizations[].id", "organizations[].name",
+}
+
+// adminAccountFixture is an account in one organization, with every optional
+// field set.
+func adminAccountFixture(id string) *models.AdminUserDetail {
 	idp := "google"
-	detail := &models.AdminUserDetail{
+	return &models.AdminUserDetail{
 		ID: id, Email: "admin@example.com", Name: "Admin", IDPProvider: &idp,
 		Status: models.UserStatusSuspended, CreatedAt: time.Now(),
-		Memberships: []models.AdminTeamMembership{{TeamID: teamID, TeamName: "Acme", Role: "owner"}},
+		Organizations: []models.AdminUserOrganization{{ID: uuid.NewString(), Name: "Acme"}},
+		SignIn:        models.AdminUserSignIn{Methods: []string{"password", "google"}, HasPassword: true},
 	}
+}
+
+// TestGetAdminUser_Found verifies an account with its organizations conforms to
+// the spec and carries nothing else.
+func TestGetAdminUser_Found(t *testing.T) {
+	id := uuid.NewString()
+	detail := adminAccountFixture(id)
 	mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
 	mockAdmin.On("GetUserDetail", mock.Anything, id).Return(detail, nil)
 	srv := newAdminTestServer(&config.Config{}, &adminMockContainer{adminService: mockAdmin})
@@ -494,10 +511,111 @@ func TestGetAdminUser_Found(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
 	assert.Equal(t, id, resp.Id.String())
 	assert.Equal(t, admingen.AdminUserDetailStatus("suspended"), resp.Status)
-	require.Len(t, resp.Memberships, 1)
-	assert.Equal(t, "owner", resp.Memberships[0].Role)
+	require.Len(t, resp.Organizations, 1)
+	assert.Equal(t, "Acme", resp.Organizations[0].Name)
+	assertJSONKeyPaths(t, rr.Body.Bytes(), adminAccountKeyPaths...)
 
 	specconformance.AssertConformsToSpec(t, req, rr)
+}
+
+// lookupAdminUser sends one lookup through the strict admin router.
+func lookupAdminUser(
+	t *testing.T, admin services.AdminServiceInterface, body string,
+) (*http.Request, *httptest.ResponseRecorder) {
+	t.Helper()
+	srv := newAdminTestServer(&config.Config{}, &adminMockContainer{adminService: admin})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users/lookup", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	mountAdminStrictRouter(srv).ServeHTTP(rr, req)
+	return req, rr
+}
+
+// The lookup hands the address to the service as it came and returns the
+// account, with its organizations by name and nothing else.
+func TestLookupAdminUser_Found(t *testing.T) {
+	id := uuid.NewString()
+	mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
+	mockAdmin.On("LookupUser", mock.Anything, " Admin@Example.com ").Return(adminAccountFixture(id), nil)
+
+	req, rr := lookupAdminUser(t, mockAdmin, `{"email":" Admin@Example.com "}`)
+
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	var resp admingen.AdminUserDetail
+	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
+	assert.Equal(t, id, resp.Id.String())
+	assert.Equal(t, admingen.AdminUserDetailStatus("suspended"), resp.Status)
+	assertJSONKeyPaths(t, rr.Body.Bytes(), adminAccountKeyPaths...)
+	specconformance.AssertConformsToSpec(t, req, rr)
+}
+
+// An address nobody has and a value that is no address get the same answer,
+// byte for byte apart from what identifies the request.
+func TestLookupAdminUser_NotFoundIsTheSameForEveryValue(t *testing.T) {
+	bodies := map[string]string{}
+	for _, email := range []string{"nobody@example.com", "not-an-address", "ada@", "%", "ada@example.com%"} {
+		mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
+		mockAdmin.On("LookupUser", mock.Anything, email).Return(nil, nil)
+		raw, err := json.Marshal(map[string]string{"email": email})
+		require.NoError(t, err)
+
+		req, rr := lookupAdminUser(t, mockAdmin, string(raw))
+
+		require.Equal(t, http.StatusNotFound, rr.Code, email)
+		specconformance.AssertConformsToSpec(t, req, rr)
+		var problem map[string]any
+		require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &problem))
+		delete(problem, "request_id")
+		delete(problem, "timestamp")
+		normalized, err := json.Marshal(problem)
+		require.NoError(t, err)
+		assert.NotContains(t, string(normalized), email, "the answer does not repeat the address")
+		bodies[string(normalized)] = email
+	}
+	assert.Len(t, bodies, 1, "every miss is the same problem: %v", bodies)
+}
+
+// A body without a usable address is a 400 and reaches no lookup.
+func TestLookupAdminUser_BadBodyIs400(t *testing.T) {
+	for name, body := range map[string]string{
+		"no email":      `{}`,
+		"empty email":   `{"email":""}`,
+		"blank email":   `{"email":"  \t"}`,
+		"oversized":     `{"email":"` + strings.Repeat("a", adminLookupEmailMaxLen+1) + `"}`,
+		"unknown field": `{"email":"ada@example.com","search":"ada"}`,
+		"not json":      `ada@example.com`,
+		"wrong type":    `{"email":["ada@example.com"]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			// No expectation: the service must not be reached.
+			req, rr := lookupAdminUser(t, servicesmocks.NewMockAdminServiceInterface(t), body)
+
+			assert.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+			specconformance.AssertConformsToSpec(t, req, rr)
+		})
+	}
+}
+
+func TestLookupAdminUser_Failures(t *testing.T) {
+	t.Run("service error", func(t *testing.T) {
+		mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
+		mockAdmin.On("LookupUser", mock.Anything, mock.Anything).Return(nil, errors.New("db down"))
+
+		req, rr := lookupAdminUser(t, mockAdmin, `{"email":"ada@example.com"}`)
+
+		assert.Equal(t, http.StatusInternalServerError, rr.Code)
+		assert.NotContains(t, rr.Body.String(), "db down")
+		specconformance.AssertConformsToSpec(t, req, rr)
+	})
+
+	t.Run("conversion error", func(t *testing.T) {
+		mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
+		mockAdmin.On("LookupUser", mock.Anything, mock.Anything).Return(&models.AdminUserDetail{ID: "not-a-uuid"}, nil)
+
+		_, rr := lookupAdminUser(t, mockAdmin, `{"email":"ada@example.com"}`)
+
+		assert.Equal(t, http.StatusInternalServerError, rr.Code)
+	})
 }
 
 // TestGetAdminUser_ServiceError maps a service failure to 500.
@@ -519,7 +637,7 @@ func TestGetAdminUser_ConversionError(t *testing.T) {
 	// Valid user id but a membership with a non-UUID team id → conversion fails.
 	bad := &models.AdminUserDetail{
 		ID: id, Email: "a@example.com", Name: "A",
-		Memberships: []models.AdminTeamMembership{{TeamID: "not-a-uuid", TeamName: "X", Role: "member"}},
+		Organizations: []models.AdminUserOrganization{{ID: "not-a-uuid", Name: "X"}},
 	}
 	mockAdmin := servicesmocks.NewMockAdminServiceInterface(t)
 	mockAdmin.On("GetUserDetail", mock.Anything, id).Return(bad, nil)

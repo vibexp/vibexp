@@ -71,6 +71,11 @@ var adminGuardedBodies = []adminGuardedBody{
 	},
 	{
 		method:   http.MethodPost,
+		path:     regexp.MustCompile(`^/api/v1/admin/users/lookup$`),
+		bodyType: admingen.AdminUserLookupRequest{},
+	},
+	{
+		method:   http.MethodPost,
 		path:     regexp.MustCompile(`^/api/v1/admin/users/[^/]+/setup-link$`),
 		bodyType: admingen.AdminUserSetupLinkRequest{},
 	},

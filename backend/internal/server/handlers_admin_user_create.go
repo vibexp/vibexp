@@ -151,7 +151,7 @@ func toAdminTeamAssignments(teams *[]admingen.AdminUserTeamAssignment) ([]servic
 func toGenAdminUserCreated(d admingen.AdminUserDetail, setup services.AdminUserSetup) admingen.AdminUserCreated {
 	out := admingen.AdminUserCreated{
 		Id: d.Id, Email: d.Email, Name: d.Name, IdpProvider: d.IdpProvider, Status: admingen.AdminUserCreatedStatus(d.Status),
-		CreatedAt: d.CreatedAt, Memberships: d.Memberships,
+		CreatedAt: d.CreatedAt, Organizations: d.Organizations,
 		SignInMethods: d.SignInMethods, HasPassword: d.HasPassword, PasswordDisabled: d.PasswordDisabled,
 		PendingSetup: d.PendingSetup,
 		Setup:        admingen.AdminUserSetup{Delivery: admingen.AdminUserSetupDelivery(setup.Delivery)},

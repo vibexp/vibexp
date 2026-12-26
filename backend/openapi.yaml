@@ -1083,8 +1083,10 @@ components:
       $ref: "./schemas/admin.yaml#/AdminStatsResponse"
     AdminResourceCounts:
       $ref: "./schemas/admin.yaml#/AdminResourceCounts"
-    AdminTeamMembership:
-      $ref: "./schemas/admin.yaml#/AdminTeamMembership"
+    AdminUserOrganization:
+      $ref: "./schemas/admin.yaml#/AdminUserOrganization"
+    AdminUserLookupRequest:
+      $ref: "./schemas/admin.yaml#/AdminUserLookupRequest"
     AdminUserDetail:
       $ref: "./schemas/admin.yaml#/AdminUserDetail"
     AdminTeamOwner:
@@ -1801,6 +1803,8 @@ paths:
     $ref: "./paths/admin.yaml#/api-v1-admin-stats"
   /api/v1/admin/users:
     $ref: "./paths/admin.yaml#/api-v1-admin-users"
+  /api/v1/admin/users/lookup:
+    $ref: "./paths/admin.yaml#/api-v1-admin-users-lookup"
   /api/v1/admin/users/{id}:
     $ref: "./paths/admin.yaml#/api-v1-admin-users-id"
   /api/v1/admin/organizations:

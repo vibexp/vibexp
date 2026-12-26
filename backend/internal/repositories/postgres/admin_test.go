@@ -116,10 +116,10 @@ func TestAdminRepository_GetUserDetail_Found(t *testing.T) {
 			"has_password", "password_disabled", "identity_methods", "pending_setup",
 		}).
 			AddRow("u1", "a@example.com", "A", "oidc", "suspended", time.Now(), verifiedAt, true, true, "{oidc}", false))
-	mock.ExpectQuery(`FROM team_members tm`).
+	mock.ExpectQuery(`FROM organization_members om .*om.user_id = \$1 AND om.removed_at IS NULL`).
 		WithArgs("u1").
-		WillReturnRows(sqlmock.NewRows([]string{"id", "name", "role"}).
-			AddRow("t1", "Acme", "owner"))
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).
+			AddRow("o1", "Acme"))
 
 	detail, err := repo.GetUserDetail(context.Background(), "u1")
 	require.NoError(t, err)
@@ -128,9 +128,93 @@ func TestAdminRepository_GetUserDetail_Found(t *testing.T) {
 	assert.Equal(t, "suspended", detail.Status, "status must be scanned, not left zero")
 	require.NotNil(t, detail.EmailVerifiedAt, "email_verified_at must be scanned: root admin protection reads it (#1467)")
 	assert.True(t, verifiedAt.Equal(*detail.EmailVerifiedAt))
-	require.Len(t, detail.Memberships, 1)
-	assert.Equal(t, "owner", detail.Memberships[0].Role)
+	assert.Equal(t, []models.AdminUserOrganization{{ID: "o1", Name: "Acme"}}, detail.Organizations)
 	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// An account in no organization has an empty list, never a nil one.
+func TestAdminRepository_GetUserDetail_NoOrganization(t *testing.T) {
+	repo, mock, mockDB := newAdminRepoMock(t)
+	defer func() {
+		if closeErr := mockDB.Close(); closeErr != nil {
+			t.Logf("failed to close mock DB: %v", closeErr)
+		}
+	}()
+
+	mock.ExpectQuery(`FROM users u .*WHERE u.id = \$1`).WithArgs("u1").
+		WillReturnRows(sqlmock.NewRows([]string{
+			"id", "email", "name", "idp_provider", "status", "created_at", "email_verified_at",
+			"has_password", "password_disabled", "identity_methods", "pending_setup",
+		}).
+			AddRow("u1", "a@example.com", "A", nil, "active", time.Now(), nil, false, false, "{}", true))
+	mock.ExpectQuery(`FROM organization_members om`).WithArgs("u1").
+		WillReturnRows(sqlmock.NewRows([]string{"id", "name"}))
+
+	detail, err := repo.GetUserDetail(context.Background(), "u1")
+	require.NoError(t, err)
+	require.NotNil(t, detail.Organizations)
+	assert.Empty(t, detail.Organizations)
+}
+
+// The lookup finds the id by the whole address, then reads the same detail.
+func TestAdminRepository_GetUserDetailByEmail(t *testing.T) {
+	t.Run("found", func(t *testing.T) {
+		repo, mock, mockDB := newAdminRepoMock(t)
+		defer func() {
+			if closeErr := mockDB.Close(); closeErr != nil {
+				t.Logf("failed to close mock DB: %v", closeErr)
+			}
+		}()
+
+		mock.ExpectQuery(`SELECT id FROM users WHERE email = \$1`).WithArgs("a@example.com").
+			WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("u1"))
+		mock.ExpectQuery(`FROM users u .*WHERE u.id = \$1`).WithArgs("u1").
+			WillReturnRows(sqlmock.NewRows([]string{
+				"id", "email", "name", "idp_provider", "status", "created_at", "email_verified_at",
+				"has_password", "password_disabled", "identity_methods", "pending_setup",
+			}).
+				AddRow("u1", "a@example.com", "A", nil, "active", time.Now(), nil, true, false, "{}", false))
+		mock.ExpectQuery(`FROM organization_members om`).WithArgs("u1").
+			WillReturnRows(sqlmock.NewRows([]string{"id", "name"}).AddRow("o1", "Acme"))
+
+		detail, err := repo.GetUserDetailByEmail(context.Background(), "a@example.com")
+		require.NoError(t, err)
+		require.NotNil(t, detail)
+		assert.Equal(t, "u1", detail.ID)
+		assert.Equal(t, []models.AdminUserOrganization{{ID: "o1", Name: "Acme"}}, detail.Organizations)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("no account has the address", func(t *testing.T) {
+		repo, mock, mockDB := newAdminRepoMock(t)
+		defer func() {
+			if closeErr := mockDB.Close(); closeErr != nil {
+				t.Logf("failed to close mock DB: %v", closeErr)
+			}
+		}()
+
+		mock.ExpectQuery(`SELECT id FROM users WHERE email = \$1`).WithArgs("nobody@example.com").
+			WillReturnError(sql.ErrNoRows)
+
+		detail, err := repo.GetUserDetailByEmail(context.Background(), "nobody@example.com")
+		require.NoError(t, err)
+		assert.Nil(t, detail)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("query error", func(t *testing.T) {
+		repo, mock, mockDB := newAdminRepoMock(t)
+		defer func() {
+			if closeErr := mockDB.Close(); closeErr != nil {
+				t.Logf("failed to close mock DB: %v", closeErr)
+			}
+		}()
+
+		mock.ExpectQuery(`SELECT id FROM users WHERE email = \$1`).WillReturnError(errors.New("boom"))
+
+		_, err := repo.GetUserDetailByEmail(context.Background(), "a@example.com")
+		require.ErrorContains(t, err, "boom")
+	})
 }
 
 func TestAdminRepository_GetUserDetail_NotFound(t *testing.T) {
@@ -165,7 +249,7 @@ func TestAdminRepository_GetUserDetail_QueryError(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestAdminRepository_GetUserDetail_MembershipError(t *testing.T) {
+func TestAdminRepository_GetUserDetail_OrganizationsError(t *testing.T) {
 	repo, mock, mockDB := newAdminRepoMock(t)
 	defer func() {
 		if closeErr := mockDB.Close(); closeErr != nil {
@@ -179,7 +263,7 @@ func TestAdminRepository_GetUserDetail_MembershipError(t *testing.T) {
 			"has_password", "password_disabled", "identity_methods", "pending_setup",
 		}).
 			AddRow("u1", "a@example.com", "A", nil, "active", time.Now(), nil, false, false, "{}", true))
-	mock.ExpectQuery(`FROM team_members tm`).WithArgs("u1").WillReturnError(errors.New("boom"))
+	mock.ExpectQuery(`FROM organization_members om`).WithArgs("u1").WillReturnError(errors.New("boom"))
 
 	_, err := repo.GetUserDetail(context.Background(), "u1")
 	require.Error(t, err)

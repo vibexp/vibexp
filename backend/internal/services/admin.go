@@ -27,9 +27,13 @@ type AdminServiceInterface interface {
 	// CountTeamsWithAISummarySettingsOverride returns how many teams store AI
 	// summary settings of their own, in effect or not.
 	CountTeamsWithAISummarySettingsOverride(ctx context.Context) (int, error)
-	// GetUserDetail returns one user with team memberships, or (nil, nil) when no
-	// user with that id exists (the handler maps that to 404).
+	// GetUserDetail returns one account with the organizations it belongs to, or
+	// (nil, nil) when no user with that id exists (the handler maps that to 404).
 	GetUserDetail(ctx context.Context, id string) (*models.AdminUserDetail, error)
+	// LookupUser returns the account whose email address is exactly email, after
+	// the normalisation sign-in applies, or (nil, nil) when no account has it:
+	// there is no partial match.
+	LookupUser(ctx context.Context, email string) (*models.AdminUserDetail, error)
 	// GetDashboardOverview returns instance-wide totals, status/type breakdowns
 	// and system health, stamped with the supplied app version.
 	GetDashboardOverview(ctx context.Context, version string) (models.AdminDashboardOverview, error)
@@ -203,8 +207,19 @@ func clampAdminPage(page, limit int) (int, int) {
 	return page, limit
 }
 
-// GetUserDetail returns one user with team memberships, or (nil, nil) when the
-// user does not exist.
+// GetUserDetail returns one account with the organizations it belongs to, or
+// (nil, nil) when the user does not exist.
 func (s *AdminService) GetUserDetail(ctx context.Context, id string) (*models.AdminUserDetail, error) {
 	return s.adminRepo.GetUserDetail(ctx, id)
+}
+
+// LookupUser implements AdminServiceInterface. The address is normalised as at
+// sign-in and compared whole: nothing here matches a part of an address, so
+// the lookup cannot be used to list accounts. An empty address finds nobody.
+func (s *AdminService) LookupUser(ctx context.Context, email string) (*models.AdminUserDetail, error) {
+	email = models.NormalizeEmail(email)
+	if email == "" {
+		return nil, nil
+	}
+	return s.adminRepo.GetUserDetailByEmail(ctx, email)
 }

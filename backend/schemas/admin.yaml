@@ -113,36 +113,54 @@ AdminResourceCounts:
       description: Sum of the nine per-type counts.
       example: 92
 
-AdminTeamMembership:
+AdminUserOrganization:
   type: object
-  description: A team the user belongs to, with the user's role in that team.
+  description: |
+    An organization an account is an active member of, by name. Deliberately
+    nothing more: not the account's role in it, and none of its teams, projects
+    or other members.
   required:
-    - team_id
-    - team_name
-    - role
+    - id
+    - name
   properties:
-    team_id:
+    id:
       type: string
       format: uuid
-      example: "team_abc123"
-    team_name:
+    name:
       type: string
-      example: "Acme Engineering"
-    role:
+      example: "Acme"
+
+AdminUserLookupRequest:
+  type: object
+  description: The email address to look an account up by (POST /api/v1/admin/users/lookup).
+  additionalProperties: false
+  required:
+    - email
+  properties:
+    email:
       type: string
-      description: The user's role in the team (owner, admin, or member).
-      example: "member"
+      minLength: 1
+      maxLength: 320
+      description: |
+        The account's whole email address. It is matched exactly, after
+        surrounding whitespace is removed and it is lower-cased, as at sign-in.
+        Deliberately not `format: email`: a value that is no email address is
+        answered like an address no account has, with 404.
+      example: "user@example.com"
 
 AdminUserDetail:
   type: object
-  description: A single user with their team memberships (GET /api/v1/admin/users/{id}).
+  description: |
+    An account, as an instance admin sees it (GET /api/v1/admin/users/{id},
+    POST /api/v1/admin/users/lookup): its status, its sign-in methods and the
+    organizations it belongs to, by name. It has no team and no project.
   required:
     - id
     - email
     - name
     - status
     - created_at
-    - memberships
+    - organizations
     - sign_in_methods
     - has_password
     - password_disabled
@@ -205,11 +223,13 @@ AdminUserDetail:
     created_at:
       type: string
       format: date-time
-    memberships:
+    organizations:
       type: array
-      description: Teams the user belongs to.
+      description: |
+        The organizations the account is an active member of, by name. One the
+        account was removed from is not listed.
       items:
-        $ref: '#/AdminTeamMembership'
+        $ref: '#/AdminUserOrganization'
 
 AdminTeamOwner:
   type: object
@@ -2452,11 +2472,10 @@ AdminAuditEventPage:
 
 AdminSavedFilterListName:
   type: string
-  description: The admin list a set of saved filter presets belongs to.
+  description: |
+    The admin list a set of saved filter presets belongs to. The instance audit
+    log is the only list the instance administration has.
   enum:
-    - users
-    - teams
-    - projects
     - audit
 
 AdminSavedFilterQuery:

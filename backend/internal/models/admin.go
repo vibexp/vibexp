@@ -53,16 +53,18 @@ type AdminResourceCounts struct {
 	Total       int64
 }
 
-// AdminTeamMembership is one team a user belongs to, with the user's role in
-// that team (returned as a plain column — no role predicate in SQL, per D3).
-type AdminTeamMembership struct {
-	TeamID   string
-	TeamName string
-	Role     string
+// AdminUserOrganization is an organization an account is an active member of,
+// as an instance admin sees it: by name, without the account's role in it or
+// anything the organization holds (#1783).
+type AdminUserOrganization struct {
+	ID   string
+	Name string
 }
 
-// AdminUserDetail is the per-user admin view (GET /api/v1/admin/users/{id}):
-// identity fields plus the user's team memberships.
+// AdminUserDetail is an account as an instance admin sees it
+// (GET /api/v1/admin/users/{id}, POST /api/v1/admin/users/lookup): identity
+// fields, sign-in state and the organizations it belongs to. It names no team,
+// no project and no other member of those organizations.
 type AdminUserDetail struct {
 	ID          string
 	Email       string
@@ -73,7 +75,9 @@ type AdminUserDetail struct {
 	// EmailVerifiedAt is users.email_verified_at: root admin power, and with it
 	// the protection from suspension and deletion, needs it set (#1467).
 	EmailVerifiedAt *time.Time
-	Memberships     []AdminTeamMembership
+	// Organizations are the organizations of the account's active memberships,
+	// by name; never nil.
+	Organizations []AdminUserOrganization
 	// SignIn is how the user can sign in (#1436).
 	SignIn AdminUserSignIn
 }

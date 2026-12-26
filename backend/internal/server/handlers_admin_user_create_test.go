@@ -34,11 +34,11 @@ func postUserRequest(t *testing.T, body string) *http.Request {
 
 func createdUserDetail(id string) *models.AdminUserDetail {
 	return &models.AdminUserDetail{
-		ID:          id,
-		Email:       "new.user@example.com",
-		Name:        "New User",
-		Status:      models.UserStatusActive,
-		Memberships: []models.AdminTeamMembership{},
+		ID:            id,
+		Email:         "new.user@example.com",
+		Name:          "New User",
+		Status:        models.UserStatusActive,
+		Organizations: []models.AdminUserOrganization{},
 	}
 }
 

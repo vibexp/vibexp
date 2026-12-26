@@ -682,22 +682,13 @@ func (e AdminOrganizationStatus) Valid() bool {
 
 // Defines values for AdminSavedFilterListName.
 const (
-	Audit    AdminSavedFilterListName = "audit"
-	Projects AdminSavedFilterListName = "projects"
-	Teams    AdminSavedFilterListName = "teams"
-	Users    AdminSavedFilterListName = "users"
+	Audit AdminSavedFilterListName = "audit"
 )
 
 // Valid indicates whether the value is a known member of the AdminSavedFilterListName enum.
 func (e AdminSavedFilterListName) Valid() bool {
 	switch e {
 	case Audit:
-		return true
-	case Projects:
-		return true
-	case Teams:
-		return true
-	case Users:
 		return true
 	default:
 		return false
@@ -2272,7 +2263,8 @@ type AdminOrganizationUsage struct {
 	Teams int64 `json:"teams"`
 }
 
-// AdminSavedFilterListName The admin list a set of saved filter presets belongs to.
+// AdminSavedFilterListName The admin list a set of saved filter presets belongs to. The instance audit
+// log is the only list the instance administration has.
 type AdminSavedFilterListName string
 
 // AdminSavedFilterPreset One named filter preset saved by an instance admin.
@@ -2317,7 +2309,8 @@ type AdminSavedFilterQuery map[string]string
 // (GET/PUT /api/v1/admin/saved-filters/{list}). Presets are private to the
 // admin who saved them.
 type AdminSavedFilters struct {
-	// List The admin list a set of saved filter presets belongs to.
+	// List The admin list a set of saved filter presets belongs to. The instance audit
+	// log is the only list the instance administration has.
 	List AdminSavedFilterListName `json:"list"`
 
 	// Presets The presets in their saved order. `[]` when there are none.
@@ -2485,14 +2478,6 @@ type AdminTableStat struct {
 	Table         string `json:"table"`
 }
 
-// AdminTeamMembership A team the user belongs to, with the user's role in that team.
-type AdminTeamMembership struct {
-	// Role The user's role in the team (owner, admin, or member).
-	Role     string             `json:"role"`
-	TeamId   openapi_types.UUID `json:"team_id"`
-	TeamName string             `json:"team_name"`
-}
-
 // AdminTeamMoveDefinition defines model for AdminTeamMoveDefinition.
 type AdminTeamMoveDefinition struct {
 	Name         string `json:"name"`
@@ -2647,10 +2632,11 @@ type AdminUserCreated struct {
 
 	// IdpProvider Identity provider name (e.g. "google", "oidc"); null for accounts without one.
 	IdpProvider *string `json:"idp_provider,omitempty"`
+	Name        string  `json:"name"`
 
-	// Memberships Teams the user belongs to.
-	Memberships []AdminTeamMembership `json:"memberships"`
-	Name        string                `json:"name"`
+	// Organizations The organizations the account is an active member of, by name. One the
+	// account was removed from is not listed.
+	Organizations []AdminUserOrganization `json:"organizations"`
 
 	// PasswordDisabled Whether an administrator disabled the account's password.
 	PasswordDisabled bool `json:"password_disabled"`
@@ -2703,7 +2689,9 @@ type AdminUserDeleteBlockedResponse struct {
 	Message string `json:"message"`
 }
 
-// AdminUserDetail A single user with their team memberships (GET /api/v1/admin/users/{id}).
+// AdminUserDetail An account, as an instance admin sees it (GET /api/v1/admin/users/{id},
+// POST /api/v1/admin/users/lookup): its status, its sign-in methods and the
+// organizations it belongs to, by name. It has no team and no project.
 type AdminUserDetail struct {
 	CreatedAt time.Time           `json:"created_at"`
 	Email     openapi_types.Email `json:"email"`
@@ -2714,10 +2702,11 @@ type AdminUserDetail struct {
 
 	// IdpProvider Identity provider name (e.g. "google", "oidc"); null for accounts without one.
 	IdpProvider *string `json:"idp_provider,omitempty"`
+	Name        string  `json:"name"`
 
-	// Memberships Teams the user belongs to.
-	Memberships []AdminTeamMembership `json:"memberships"`
-	Name        string                `json:"name"`
+	// Organizations The organizations the account is an active member of, by name. One the
+	// account was removed from is not listed.
+	Organizations []AdminUserOrganization `json:"organizations"`
 
 	// PasswordDisabled Whether an administrator disabled the account's password.
 	PasswordDisabled bool `json:"password_disabled"`
@@ -2753,6 +2742,23 @@ type AdminUserDetail struct {
 // refused like a suspended one, and it stays only so the content it wrote
 // keeps its author.
 type AdminUserDetailStatus string
+
+// AdminUserLookupRequest The email address to look an account up by (POST /api/v1/admin/users/lookup).
+type AdminUserLookupRequest struct {
+	// Email The account's whole email address. It is matched exactly, after
+	// surrounding whitespace is removed and it is lower-cased, as at sign-in.
+	// Deliberately not `format: email`: a value that is no email address is
+	// answered like an address no account has, with 404.
+	Email string `json:"email"`
+}
+
+// AdminUserOrganization An organization an account is an active member of, by name. Deliberately
+// nothing more: not the account's role in it, and none of its teams, projects
+// or other members.
+type AdminUserOrganization struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
 
 // AdminUserResetLink defines model for AdminUserResetLink.
 type AdminUserResetLink struct {
@@ -3226,6 +3232,9 @@ type UpdateAdminSiteInfoJSONRequestBody = AdminSiteInfoUpdate
 // CreateAdminUserJSONRequestBody defines body for CreateAdminUser for application/json ContentType.
 type CreateAdminUserJSONRequestBody = AdminUserCreateRequest
 
+// LookupAdminUserJSONRequestBody defines body for LookupAdminUser for application/json ContentType.
+type LookupAdminUserJSONRequestBody = AdminUserLookupRequest
+
 // UpdateAdminUserJSONRequestBody defines body for UpdateAdminUser for application/json ContentType.
 type UpdateAdminUserJSONRequestBody = AdminUserUpdateRequest
 
@@ -3399,6 +3408,9 @@ type ServerInterface interface {
 	// Create an instance user
 	// (POST /api/v1/admin/users)
 	CreateAdminUser(w http.ResponseWriter, r *http.Request)
+	// Look up an account by its exact email address
+	// (POST /api/v1/admin/users/lookup)
+	LookupAdminUser(w http.ResponseWriter, r *http.Request)
 	// Delete an instance user
 	// (DELETE /api/v1/admin/users/{id})
 	DeleteAdminUser(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
@@ -3750,6 +3762,12 @@ func (_ Unimplemented) GetAdminStats(w http.ResponseWriter, r *http.Request) {
 // Create an instance user
 // (POST /api/v1/admin/users)
 func (_ Unimplemented) CreateAdminUser(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Look up an account by its exact email address
+// (POST /api/v1/admin/users/lookup)
+func (_ Unimplemented) LookupAdminUser(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -5758,6 +5776,28 @@ func (siw *ServerInterfaceWrapper) CreateAdminUser(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// LookupAdminUser operation middleware
+func (siw *ServerInterfaceWrapper) LookupAdminUser(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LookupAdminUser(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteAdminUser operation middleware
 func (siw *ServerInterfaceWrapper) DeleteAdminUser(w http.ResponseWriter, r *http.Request) {
 
@@ -6320,6 +6360,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/admin/users", wrapper.CreateAdminUser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/users/lookup", wrapper.LookupAdminUser)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/admin/users/{id}", wrapper.DeleteAdminUser)
@@ -9869,6 +9912,70 @@ func (response CreateAdminUser500ApplicationProblemPlusJSONResponse) VisitCreate
 	return err
 }
 
+type LookupAdminUserRequestObject struct {
+	Body *LookupAdminUserJSONRequestBody
+}
+
+type LookupAdminUserResponseObject interface {
+	VisitLookupAdminUserResponse(w http.ResponseWriter) error
+}
+
+type LookupAdminUser200JSONResponse AdminUserDetail
+
+func (response LookupAdminUser200JSONResponse) VisitLookupAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupAdminUser400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response LookupAdminUser400ApplicationProblemPlusJSONResponse) VisitLookupAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupAdminUser404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response LookupAdminUser404ApplicationProblemPlusJSONResponse) VisitLookupAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookupAdminUser500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response LookupAdminUser500ApplicationProblemPlusJSONResponse) VisitLookupAdminUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteAdminUserRequestObject struct {
 	Id openapi_types.UUID `json:"id"`
 }
@@ -10621,6 +10728,9 @@ type StrictServerInterface interface {
 	// Create an instance user
 	// (POST /api/v1/admin/users)
 	CreateAdminUser(ctx context.Context, request CreateAdminUserRequestObject) (CreateAdminUserResponseObject, error)
+	// Look up an account by its exact email address
+	// (POST /api/v1/admin/users/lookup)
+	LookupAdminUser(ctx context.Context, request LookupAdminUserRequestObject) (LookupAdminUserResponseObject, error)
 	// Delete an instance user
 	// (DELETE /api/v1/admin/users/{id})
 	DeleteAdminUser(ctx context.Context, request DeleteAdminUserRequestObject) (DeleteAdminUserResponseObject, error)
@@ -12154,6 +12264,37 @@ func (sh *strictHandler) CreateAdminUser(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateAdminUserResponseObject); ok {
 		if err := validResponse.VisitCreateAdminUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LookupAdminUser operation middleware
+func (sh *strictHandler) LookupAdminUser(w http.ResponseWriter, r *http.Request) {
+	var request LookupAdminUserRequestObject
+
+	var body LookupAdminUserJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.LookupAdminUser(ctx, request.(LookupAdminUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LookupAdminUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LookupAdminUserResponseObject); ok {
+		if err := validResponse.VisitLookupAdminUserResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
