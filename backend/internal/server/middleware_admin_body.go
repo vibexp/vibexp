@@ -86,6 +86,16 @@ var adminGuardedBodies = []adminGuardedBody{
 		hint:     adminIdentityFieldsHint,
 	},
 	{
+		method:   http.MethodPost,
+		path:     regexp.MustCompile(`^/api/v1/admin/organizations$`),
+		bodyType: admingen.AdminOrganizationCreateRequest{},
+	},
+	{
+		method:   http.MethodPatch,
+		path:     regexp.MustCompile(`^/api/v1/admin/organizations/[^/]+$`),
+		bodyType: admingen.AdminOrganizationUpdateRequest{},
+	},
+	{
 		method:   http.MethodPut,
 		path:     regexp.MustCompile(`^/api/v1/admin/saved-filters/[^/]+$`),
 		bodyType: admingen.AdminSavedFiltersReplaceRequest{},

@@ -254,7 +254,9 @@ TransferOrganizationOwnershipRequest:
 
 OrganizationInvitationRole:
   type: string
-  description: The organization role an invitation gives. Nobody is invited as an owner.
+  description: |
+    The organization role someone can be invited with. Only an instance admin
+    invites an owner, when creating the organization.
   enum:
     - admin
     - member
@@ -307,7 +309,7 @@ OrganizationInvitation:
       format: email
       example: "invitee@example.com"
     role:
-      $ref: '#/OrganizationInvitationRole'
+      $ref: '#/OrganizationRole'
     team_assignments:
       type: array
       items:

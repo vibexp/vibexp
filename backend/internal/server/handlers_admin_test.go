@@ -80,6 +80,12 @@ type adminMockContainer struct {
 	// instanceAdminResolver gates the admin surface (#1233). newAdminTestServer
 	// installs a root-only one built from the test config when unset.
 	instanceAdminResolver services.InstanceAdminResolver
+	// organizations manages organizations (#1779). Nil unless a suite installs it.
+	organizations services.AdminOrganizationServiceInterface
+}
+
+func (c *adminMockContainer) AdminOrganizationService() services.AdminOrganizationServiceInterface {
+	return c.organizations
 }
 
 // AdminAccountService returns the installed service, or a stub for suites that
@@ -340,6 +346,7 @@ func TestAdminRoutes_Unauthenticated_Returns404(t *testing.T) {
 		"/api/v1/admin/users/" + uuid.NewString(),
 		"/api/v1/admin/teams",
 		"/api/v1/admin/teams/" + uuid.NewString(),
+		"/api/v1/admin/organizations",
 	}
 	for _, path := range paths {
 		t.Run(path, func(t *testing.T) {

@@ -47,6 +47,8 @@ func (e AdminAuditActorType) Valid() bool {
 
 // Defines values for AdminAuditOperation.
 const (
+	AdminAuditOperationAdminOrganizationCreated             AdminAuditOperation = "admin.organization.created"
+	AdminAuditOperationAdminOrganizationUpdated             AdminAuditOperation = "admin.organization.updated"
 	AdminAuditOperationAdminUserCreated                     AdminAuditOperation = "admin.user.created"
 	AdminAuditOperationAdminUserDeleted                     AdminAuditOperation = "admin.user.deleted"
 	AdminAuditOperationAdminUserSuspended                   AdminAuditOperation = "admin.user.suspended"
@@ -142,6 +144,10 @@ const (
 // Valid indicates whether the value is a known member of the AdminAuditOperation enum.
 func (e AdminAuditOperation) Valid() bool {
 	switch e {
+	case AdminAuditOperationAdminOrganizationCreated:
+		return true
+	case AdminAuditOperationAdminOrganizationUpdated:
+		return true
 	case AdminAuditOperationAdminUserCreated:
 		return true
 	case AdminAuditOperationAdminUserDeleted:
@@ -1569,7 +1575,8 @@ type CreateOrganizationGitHubAppConfigResponse struct {
 type CreateOrganizationInvitationsRequest struct {
 	Emails []openapi_types.Email `json:"emails"`
 
-	// Role The organization role an invitation gives. Nobody is invited as an owner.
+	// Role The organization role someone can be invited with. Only an instance admin
+	// invites an owner, when creating the organization.
 	Role OrganizationInvitationRole `json:"role"`
 
 	// TeamAssignments Teams every invitee joins on acceptance. Each team at most once.
@@ -2044,8 +2051,9 @@ type OrganizationInvitation struct {
 	InviterId      openapi_types.UUID `json:"inviter_id"`
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 
-	// Role The organization role an invitation gives. Nobody is invited as an owner.
-	Role            OrganizationInvitationRole   `json:"role"`
+	// Role A user's role in the organization. It is separate from the role the user has
+	// in any of the organization's teams.
+	Role            OrganizationRole             `json:"role"`
 	Status          OrganizationInvitationStatus `json:"status"`
 	TeamAssignments []OrganizationTeamAssignment `json:"team_assignments"`
 
@@ -2066,7 +2074,8 @@ type OrganizationInvitationListResponse struct {
 	TotalPages  int                      `json:"total_pages"`
 }
 
-// OrganizationInvitationRole The organization role an invitation gives. Nobody is invited as an owner.
+// OrganizationInvitationRole The organization role someone can be invited with. Only an instance admin
+// invites an owner, when creating the organization.
 type OrganizationInvitationRole string
 
 // OrganizationListResponse defines model for OrganizationListResponse.

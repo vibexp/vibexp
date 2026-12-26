@@ -62,6 +62,7 @@ func TestAllAuditOperations_CoversTheEpic(t *testing.T) {
 		"instance.settings.updated", "instance.user.purged",
 		"admin.user.created", "admin.user.updated", "admin.user.suspended",
 		"admin.user.unsuspended", "admin.user.deleted",
+		"admin.organization.created", "admin.organization.updated",
 		"authz.denied", "audit.export", "audit.settings.updated",
 	}
 

@@ -204,6 +204,10 @@ const (
 	AuditOpAdminUserSuspended   AuditOperation = "admin.user.suspended"
 	AuditOpAdminUserUnsuspended AuditOperation = "admin.user.unsuspended"
 	AuditOpAdminUserDeleted     AuditOperation = "admin.user.deleted"
+	// An instance admin creating or renaming an organization (#1779). Both are
+	// instance-level: they name the organization as the resource only.
+	AuditOpAdminOrganizationCreated AuditOperation = "admin.organization.created"
+	AuditOpAdminOrganizationUpdated AuditOperation = "admin.organization.updated"
 )
 
 // Authorization and the audit log itself.
@@ -252,6 +256,7 @@ var allAuditOperations = []AuditOperation{
 	AuditOpInstanceSettingsUpdated, AuditOpInstanceUserPurged,
 	AuditOpAdminUserCreated, AuditOpAdminUserUpdated, AuditOpAdminUserSuspended,
 	AuditOpAdminUserUnsuspended, AuditOpAdminUserDeleted,
+	AuditOpAdminOrganizationCreated, AuditOpAdminOrganizationUpdated,
 
 	AuditOpAuthzDenied, AuditOpAuditExport, AuditOpAuditSettingsUpdated,
 }
@@ -311,6 +316,7 @@ const (
 	// AuditResourceTypeTeamSettings is a team.settings.updated event; the
 	// resource name is the settings surface's label.
 	AuditResourceTypeTeamSettings = "team_settings"
+	AuditResourceTypeOrganization = "organization"
 	// AuditResourceTypeOrganizationMember is a member of an organization; the
 	// resource id is the user's.
 	AuditResourceTypeOrganizationMember     = "organization_member"

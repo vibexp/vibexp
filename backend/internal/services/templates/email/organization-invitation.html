@@ -1,7 +1,7 @@
 {{define "content"}}
 <h1>You've been invited to join {{.OrganizationName}}!</h1>
 <p>Hello!</p>
-<p>{{.InviterName}} has invited you to join <strong>{{.OrganizationName}}</strong> on {{.Brand.DisplayName}} as {{if eq .Role "admin"}}an{{else}}a{{end}} <strong>{{.Role}}</strong>.</p>
+<p>{{.InviterName}} has invited you to join <strong>{{.OrganizationName}}</strong> on {{.Brand.DisplayName}} as {{if eq .Role "admin" "owner"}}an{{else}}a{{end}} <strong>{{.Role}}</strong>.</p>
 {{if .TeamNames}}<p>You will also join these teams:</p>
 <ul>{{range .TeamNames}}<li>{{.}}</li>{{end}}</ul>{{end}}
 

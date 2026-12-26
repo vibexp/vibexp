@@ -1,0 +1,172 @@
+# Organizations as instance admins manage them (#1779). Guarded like every
+# /api/v1/admin operation: anyone who is not an instance admin receives 404.
+
+api-v1-admin-organizations:
+  get:
+    summary: List the instance's organizations
+    description: |
+      Returns a page of the organizations with their owners and usage counts, the
+      default organization first and then by name. It names no other member, no
+      team and no project. Instance-admin only; everyone else receives 404.
+    operationId: listAdminOrganizations
+    tags:
+      - Admin
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: page
+        in: query
+        description: 1-based page number
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: limit
+        in: query
+        description: Items per page
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+    responses:
+      '200':
+        description: A page of organizations
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminOrganizationListResponse'
+      '400':
+        description: Bad request, a malformed query parameter
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Not found, the caller is not an instance admin (surface not advertised)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+  post:
+    summary: Create an organization
+    description: |
+      Creates an organization and invites its first owner by email. The
+      organization starts with no members, no providers and no setting that
+      teams may override; it has an owner once the invitation is accepted. The
+      person who creates it does not become a member.
+
+      The invitation is valid for 7 days and is returned, so its link can be
+      passed on when the email does not arrive. A failure to send the email does
+      not undo the creation.
+
+      A taken slug returns 409. When the instance has an active access allowlist
+      that does not admit the owner's address, the response is 400 with code
+      `VALIDATION_FAILED` and a `validation_errors` entry on `owner_email` with
+      code `email_not_allowed`. In both cases nothing is created.
+      Instance-admin only; everyone else receives 404.
+    operationId: createAdminOrganization
+    tags:
+      - Admin
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/AdminOrganizationCreateRequest'
+    responses:
+      '201':
+        description: The created organization and its owner's invitation
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminOrganizationCreated'
+      '400':
+        description: Bad request, an invalid name, slug or address, an unknown field, or an address the access allowlist does not admit
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Not found, the caller is not an instance admin (surface not advertised)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Conflict, another organization has the slug
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+
+api-v1-admin-organizations-organization_id:
+  patch:
+    summary: Rename an organization
+    description: |
+      Changes the organization's name. The slug cannot be changed, and a body
+      with any other field is rejected with 400. Instance-admin only; everyone
+      else receives 404.
+    operationId: updateAdminOrganization
+    tags:
+      - Admin
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization id (UUID)
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/AdminOrganizationUpdateRequest'
+    responses:
+      '200':
+        description: The renamed organization
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminOrganization'
+      '400':
+        description: Bad request, a malformed id, an invalid name or an unknown field
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Not found, unknown organization, or the caller is not an instance admin
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'

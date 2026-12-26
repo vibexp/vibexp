@@ -28,8 +28,26 @@ const (
 	OrganizationRoleMember OrganizationRole = "member"
 )
 
+// Above reports whether r is a higher role than other: member, admin, owner.
+func (r OrganizationRole) Above(other OrganizationRole) bool {
+	return r.rank() > other.rank()
+}
+
+func (r OrganizationRole) rank() int {
+	switch r {
+	case OrganizationRoleOwner:
+		return 3
+	case OrganizationRoleAdmin:
+		return 2
+	case OrganizationRoleMember:
+		return 1
+	}
+	return 0
+}
+
 // Organization is the tenancy level above teams. Every team belongs to exactly
-// one, and an instance holds exactly one (IsDefault) for now.
+// one. One organization is the default (IsDefault); an instance admin can create
+// more (#1779).
 type Organization struct {
 	ID        string             `json:"id" db:"id"`
 	Name      string             `json:"name" db:"name"`

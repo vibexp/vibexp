@@ -503,6 +503,10 @@ var (
 	// no organization matches.
 	ErrOrganizationNotFound = errors.New("organization not found")
 
+	// ErrOrganizationSlugTaken is returned by AdminOrganizationRepository.Create
+	// when another organization of the instance has the slug.
+	ErrOrganizationSlugTaken = errors.New("organization slug is already taken")
+
 	// ErrOrganizationMemberNotFound is returned when the user has no active
 	// membership in the organization. TeamMemberRepository.Create returns it for
 	// a user who is not a member of the team's organization.
@@ -913,6 +917,22 @@ type OrganizationRepository interface {
 	// TryWorkspacePurgeLock takes the workspace purge's advisory lock without
 	// waiting. When acquired is false another replica holds it.
 	TryWorkspacePurgeLock(ctx context.Context) (acquired bool, release func() error, err error)
+}
+
+// AdminOrganizationRepository is what instance admins do with organizations as a
+// whole (#1779).
+type AdminOrganizationRepository interface {
+	// Create stores org and the invitation of its first owner in one transaction
+	// and fills in what the database generated. Returns ErrOrganizationSlugTaken.
+	Create(ctx context.Context, org *models.Organization, owner *models.OrganizationInvitation) error
+	// List returns a page of the organizations, the default one first and then by
+	// name, and how many there are. Never nil on success.
+	List(ctx context.Context, limit, offset int) ([]models.AdminOrganization, int, error)
+	// Get returns ErrOrganizationNotFound when no organization has the ID.
+	Get(ctx context.Context, organizationID string) (*models.AdminOrganization, error)
+	// Rename changes the name and returns the one it replaced. Returns
+	// ErrOrganizationNotFound.
+	Rename(ctx context.Context, organizationID, name string) (oldName string, err error)
 }
 
 // AccountPurgeRepository retires the accounts that have had no organization

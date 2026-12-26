@@ -239,7 +239,7 @@ func toGenOrganizationInvitation(inv *models.OrganizationInvitation) (organizati
 	}
 	return organizationsgen.OrganizationInvitation{
 		Id: id, OrganizationId: organizationID, InviterId: inviterID,
-		InviteeEmail: openapi_types.Email(inv.InviteeEmail), Role: organizationsgen.OrganizationInvitationRole(inv.Role),
+		InviteeEmail: openapi_types.Email(inv.InviteeEmail), Role: organizationsgen.OrganizationRole(inv.Role),
 		TeamAssignments: assignments, Token: inv.Token, Status: organizationsgen.OrganizationInvitationStatus(inv.Status),
 		ExpiresAt: inv.ExpiresAt, CreatedAt: inv.CreatedAt,
 	}, nil

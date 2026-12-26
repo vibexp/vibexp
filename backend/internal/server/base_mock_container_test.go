@@ -651,6 +651,10 @@ func (b *BaseMockContainer) OrganizationEmbeddingProviderService() services.Orga
 	return nil
 }
 
+func (b *BaseMockContainer) AdminOrganizationService() services.AdminOrganizationServiceInterface {
+	return nil
+}
+
 func (b *BaseMockContainer) OrganizationInvitationService() services.OrganizationInvitationServiceInterface {
 	return noOrganizationInvitations{}
 }
