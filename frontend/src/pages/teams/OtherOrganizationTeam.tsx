@@ -26,11 +26,12 @@ export function OtherOrganizationTeam({
         <p>Switch to that organization to open it.</p>
         <Button
           size="sm"
+          className="max-w-full"
           onClick={() => {
             switchOrganization(organization.id, `${pathname}${search}${hash}`)
           }}
         >
-          Switch to {organization.name}
+          <span className="truncate">Switch to {organization.name}</span>
         </Button>
       </AlertDescription>
     </Alert>

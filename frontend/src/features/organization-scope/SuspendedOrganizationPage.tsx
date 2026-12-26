@@ -45,11 +45,12 @@ export function SuspendedOrganizationPage({
               <Button
                 key={other.id}
                 size="sm"
+                className="max-w-full"
                 onClick={() => {
                   switchOrganization(other.id)
                 }}
               >
-                Switch to {other.name}
+                <span className="truncate">Switch to {other.name}</span>
               </Button>
             ))}
             {user?.is_instance_admin && (

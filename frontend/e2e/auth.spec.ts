@@ -1,5 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
-import { devLogin, isAuthenticated, SIGNED_IN_LANDING } from './fixtures/auth'
+import {
+  completeOnboarding,
+  devLogin,
+  isAuthenticated,
+  SIGNED_IN_LANDING,
+} from './fixtures/auth'
 
 test.describe('Dev Login', () => {
   test('should successfully login with dev login and access dashboard', async ({
@@ -28,9 +33,12 @@ test.describe('Dev Login', () => {
     // Verify we're on the home page
     expect(page.url()).toMatch(SIGNED_IN_LANDING)
 
-    // Wait for the session to hydrate (team context persisted) before asserting
+    // A new user lands on the onboarding, which has no team context: finish it,
+    // then wait for the workspace to hydrate (team context persisted).
+    await completeOnboarding(page)
     await page.waitForFunction(
       () => localStorage.getItem('vx_current_team_id') !== null,
+      undefined,
       { timeout: 10000 }
     )
 
