@@ -2,6 +2,8 @@ package services
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -162,7 +164,11 @@ func TestBackgroundRunner_AbandonsATaskThatIgnoresItsDeadline(t *testing.T) {
 	}, 5*time.Second, time.Millisecond)
 
 	assert.False(t, r.Go("one too many", func(context.Context) {}), "four stuck tasks is the cap for one slot")
-	assert.Contains(t, logs.LastEntry().Message, "too many earlier tasks are still stuck")
+	// Not the last entry: abandon counts a task before it logs, so the fourth
+	// abandonment's warning can still arrive after this refusal's.
+	assert.True(t, slices.ContainsFunc(logs.AllEntries(), func(e *logtest.Entry) bool {
+		return strings.Contains(e.Message, "too many earlier tasks are still stuck")
+	}), "the refusal says why")
 
 	done := make(chan struct{})
 	go func() { r.Shutdown(context.Background()); close(done) }()
