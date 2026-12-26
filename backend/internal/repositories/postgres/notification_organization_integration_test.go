@@ -71,21 +71,26 @@ func TestIntegrationNotificationOrganization(t *testing.T) {
 	require.NoError(t, repo.MarkAllRead(ctx, userID, nil))
 	assert.Empty(t, unread(nil))
 
+	byIDTitles := func() []string {
+		t.Helper()
+		byIDs, getErr := repo.GetByIDsForUser(ctx, userID, []string{ids["home"], ids["other"], ids["no team"]})
+		require.NoError(t, getErr)
+		titles := make([]string, 0, len(byIDs))
+		for _, n := range byIDs {
+			titles = append(titles, n.Title)
+		}
+		return titles
+	}
+
 	// Suspending otherOrg (non-default; default org cannot be suspended) hides
 	// its notifications from GetByIDsForUser (used by digests) until reactivated.
 	_, err = integrationDB.Exec(`UPDATE organizations SET status = 'suspended' WHERE id = $1`, otherOrg)
 	require.NoError(t, err)
-
-	byIDs, err := repo.GetByIDsForUser(ctx, userID, []string{ids["home"], ids["other"], ids["no team"]})
-	require.NoError(t, err)
-	gotTitles := make([]string, 0, len(byIDs))
-	for _, n := range byIDs {
-		gotTitles = append(gotTitles, n.Title)
-	}
-	assert.ElementsMatch(t, []string{"home", "no team"}, gotTitles)
+	assert.ElementsMatch(t, []string{"home", "no team"}, byIDTitles())
 
 	_, err = integrationDB.Exec(`UPDATE organizations SET status = 'active' WHERE id = $1`, otherOrg)
 	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"home", "other", "no team"}, byIDTitles())
 
 	// Removing membership from otherOrg hides its notifications from
 	// GetByIDsForUser even while the organization is active.
@@ -93,12 +98,5 @@ func TestIntegrationNotificationOrganization(t *testing.T) {
 		`UPDATE organization_members SET removed_at = NOW() WHERE organization_id = $1 AND user_id = $2`,
 		otherOrg, userID)
 	require.NoError(t, err)
-
-	byIDs, err = repo.GetByIDsForUser(ctx, userID, []string{ids["home"], ids["other"], ids["no team"]})
-	require.NoError(t, err)
-	gotTitles = gotTitles[:0]
-	for _, n := range byIDs {
-		gotTitles = append(gotTitles, n.Title)
-	}
-	assert.ElementsMatch(t, []string{"home", "no team"}, gotTitles)
+	assert.ElementsMatch(t, []string{"home", "no team"}, byIDTitles())
 }
