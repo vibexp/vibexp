@@ -3,6 +3,7 @@ import { createApiClient } from '@vibexp/api-client'
 import { errorTypeUri } from '../config/siteConfig'
 import { ApiError, type APIErrorResponse } from '../types/errors'
 import { getApiBaseUrl } from '../utils/environment'
+import { reportTeamForbidden } from './teamForbidden'
 
 // Generated-spec paths already include the `/api/v1/...` prefix, so the
 // client needs the bare API origin rather than the hand-written client's
@@ -30,10 +31,13 @@ export const LONG_RUNNING_REQUEST_TIMEOUT_MS = 90000
 export function createTimeoutFetch(
   timeoutMs: number
 ): (request: Request) => Promise<Response> {
-  return request =>
-    fetch(request, {
+  return async request => {
+    const response = await fetch(request, {
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]),
     })
+    reportTeamForbidden(request.url, response.status)
+    return response
+  }
 }
 
 function createGeneratedClient(timeoutMs: number) {

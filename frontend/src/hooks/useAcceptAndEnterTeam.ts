@@ -11,6 +11,8 @@ import { welcomeName } from '@/utils/invitationDisplay'
 import { mapInvitationError } from '@/utils/invitationErrors'
 import { sessionStore } from '@/utils/storage'
 
+import { useEnterJoinedOrganization } from './useEnterJoinedOrganization'
+
 /**
  * Outcome of {@link AcceptAndEnterTeamFn}.
  *
@@ -44,6 +46,7 @@ export type AcceptAndEnterTeamFn = (
 export function useAcceptAndEnterTeam(): AcceptAndEnterTeamFn {
   const { refreshTeams, setCurrentTeam } = useTeam()
   const navigate = useNavigate()
+  const enterOrganization = useEnterJoinedOrganization()
 
   return useCallback(
     async (token: string): Promise<AcceptAndEnterTeamResult> => {
@@ -57,6 +60,17 @@ export function useAcceptAndEnterTeam(): AcceptAndEnterTeamFn {
         // doesn't double-toast / re-switch when this in-context flow already did
         // both. Keeps the two accept paths cleanly disjoint.
         sessionStore.remove(STORAGE_KEYS.INVITATION_JUST_ACCEPTED)
+
+        // Another organization: its team opens in a workspace of its own, where
+        // InvitationAcceptHandshake welcomes the user.
+        if (await enterOrganization(response)) {
+          return {
+            ok: true,
+            team: null,
+            teamId: response.team_id,
+            teamName: response.team_name,
+          }
+        }
 
         const refreshed = await refreshTeams()
         let team = refreshed.find(t => t.id === response.team_id) ?? null
@@ -92,6 +106,6 @@ export function useAcceptAndEnterTeam(): AcceptAndEnterTeamFn {
         return { ok: false, error }
       }
     },
-    [navigate, refreshTeams, setCurrentTeam]
+    [enterOrganization, navigate, refreshTeams, setCurrentTeam]
   )
 }

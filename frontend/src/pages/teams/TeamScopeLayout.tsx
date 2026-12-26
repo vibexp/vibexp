@@ -2,14 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useParams } from 'react-router'
 
 import { useBreadcrumbLeaf } from '@/components/layout/ShellContext'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTeam } from '@/contexts/TeamContext'
+import { useCurrentOrganization } from '@/hooks/useOrganizationPermissions'
 import { hasTeamContentAccess } from '@/hooks/usePermissions'
+import { OtherOrganizationTeam } from '@/pages/teams/OtherOrganizationTeam'
 import { activeTeamTab } from '@/pages/teams/team-tabs'
 import { TeamRoutes } from '@/pages/teams/TeamRoutes'
 import { TeamScopeHeader } from '@/pages/teams/TeamScopeHeader'
 import { TeamTabs } from '@/pages/teams/TeamTabs'
+import { TeamUnavailable } from '@/pages/teams/TeamUnavailable'
 import type { Team } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
 import { ApiError } from '@/types/errors'
@@ -58,7 +60,13 @@ export function TeamScopeLayout() {
     [teams, id]
   )
 
-  const team = teamFromList ?? fallbackTeam
+  // A team of another organization is never opened here, only named as such.
+  const organization = useCurrentOrganization()
+  const foreign =
+    fallbackTeam !== null &&
+    organization !== null &&
+    fallbackTeam.organization_id !== organization.id
+  const team = teamFromList ?? (foreign ? null : fallbackTeam)
 
   // "VibeXP / Teams / <team> / Projects": the team, then the tab on screen
   // (the Overview tab is the team's own page, so it adds no crumb).
@@ -126,15 +134,14 @@ export function TeamScopeLayout() {
     )
   }
 
-  if (!team) {
+  if (!team && foreign) {
     return (
-      <Alert variant="destructive">
-        <AlertTitle>Team unavailable</AlertTitle>
-        <AlertDescription>
-          This team does not exist, or you are not a member of it.
-        </AlertDescription>
-      </Alert>
+      <OtherOrganizationTeam organizationId={fallbackTeam.organization_id} />
     )
+  }
+
+  if (!team) {
+    return <TeamUnavailable />
   }
 
   return (

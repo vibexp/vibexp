@@ -20,8 +20,10 @@ export function organization(
     id: ORG_ID,
     name: 'Acme',
     slug: 'acme',
+    status: 'active',
     role: 'member',
     permissions: [],
+    default_team_id: null,
     ...overrides,
   }
 }

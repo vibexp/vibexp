@@ -1,7 +1,7 @@
 import type { components } from '@vibexp/api-client'
 import { useCallback, useMemo } from 'react'
 
-import { useAuth } from '@/contexts/useAuth'
+import { useOrganization } from '@/contexts/OrganizationContext'
 
 /**
  * A permission the server may grant in an organization.
@@ -17,13 +17,10 @@ export type CurrentUserOrganization =
   components['schemas']['CurrentUserOrganization']
 
 /**
- * The organization the signed-in user works in: the first one `/auth/me`
- * lists, which is the instance's default organization. There is no
- * organization switcher, so this is the one the Organization area shows.
+ * The organization the signed-in user works in, as the switcher selects it.
  */
 export function useCurrentOrganization(): CurrentUserOrganization | null {
-  const { user } = useAuth()
-  return user?.organizations[0] ?? null
+  return useOrganization().currentOrganization
 }
 
 export interface UseOrganizationPermissionsResult {

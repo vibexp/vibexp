@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 
 import type { Team } from '@/services/teamService'
@@ -48,6 +49,29 @@ vi.mock('@/pages/teams/TeamScopeHeader', () => ({
   ),
 }))
 
+const organization = vi.hoisted(() => {
+  const org = (id: string, name: string, status = 'active') => ({
+    id,
+    name,
+    status,
+  })
+  return {
+    switchOrganization: vi.fn(),
+    organizations: [
+      org('org-1', 'Acme'),
+      org('org-2', 'Globex'),
+      org('org-3', 'Initech', 'suspended'),
+    ],
+  }
+})
+vi.mock('@/contexts/OrganizationContext', () => ({
+  useOrganization: () => ({
+    organizations: organization.organizations,
+    currentOrganization: organization.organizations[0],
+    switchOrganization: organization.switchOrganization,
+  }),
+}))
+
 import { TeamScopeLayout } from '../TeamScopeLayout'
 
 /** ApiError wraps an RFC 9457 problem-details body, not (message, status). */
@@ -94,6 +118,44 @@ describe('TeamScopeLayout', () => {
     teamContext.isLoading = false
     mockGetTeamDetails.mockReset()
   })
+
+  it('names the other organization of a team, shows nothing of the team, and offers to switch', async () => {
+    teamContext.teams = [makeTeam()]
+    mockGetTeamDetails.mockResolvedValue(
+      makeTeam({ id: 'team-b', name: 'Secret', organization_id: 'org-2' })
+    )
+    renderAt('team-b/members?page=2')
+
+    expect(
+      await screen.findByText('This team belongs to Globex')
+    ).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent('Secret')
+    expect(mockSetCurrentTeam).not.toHaveBeenCalled()
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Switch to Globex' })
+    )
+    expect(organization.switchOrganization).toHaveBeenCalledExactlyOnceWith(
+      'org-2',
+      '/teams/team-b/members?page=2'
+    )
+  })
+
+  it.each(['org-3', 'org-unknown'])(
+    'is the usual not-found for a team of %s',
+    async organizationId => {
+      mockGetTeamDetails.mockResolvedValue(
+        makeTeam({
+          id: 'team-b',
+          name: 'Secret',
+          organization_id: organizationId,
+        })
+      )
+      renderAt('team-b')
+      expect(await screen.findByText('Team unavailable')).toBeInTheDocument()
+      expect(document.body).not.toHaveTextContent('Secret')
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    }
+  )
 
   it('renders the scoped routes for a team the user belongs to', async () => {
     teamContext.teams = [makeTeam()]

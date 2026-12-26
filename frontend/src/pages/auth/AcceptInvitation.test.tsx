@@ -54,6 +54,7 @@ vi.mock('@/contexts/useAuth', () => ({
     isAuthenticated: mockIsAuthenticated,
     isLoading: mockAuthLoading,
     checkPendingInvitation: mockCheckPendingInvitation,
+    user: { organizations: [{ id: 'org-1' }] },
   }),
 }))
 

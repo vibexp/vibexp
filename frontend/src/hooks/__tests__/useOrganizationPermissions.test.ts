@@ -22,8 +22,10 @@ function org(
     id: 'org-1',
     name: 'Acme',
     slug: 'acme',
+    status: 'active',
     role: 'member',
     permissions: [],
+    default_team_id: null,
     ...overrides,
   }
 }
@@ -76,7 +78,7 @@ describe('useOrganizationPermissions', () => {
 })
 
 describe('useCurrentOrganization', () => {
-  it('is the first organization the user belongs to', () => {
+  it('is the organization the provider holds', () => {
     auth.user = {
       organizations: [org({ id: 'first' }), org({ id: 'second' })],
     }

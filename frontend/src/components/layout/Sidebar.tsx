@@ -22,6 +22,8 @@ import {
 } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
+import { OrganizationSwitcher } from './OrganizationSwitcher'
+
 /**
  * Responsive, collapsible sidebar (#886).
  *
@@ -203,11 +205,12 @@ export function Sidebar() {
             below it. The brand block itself is untouched. */}
         <div
           className={cn(
-            'flex px-2 pb-1',
-            wide ? 'lg:px-3.5' : 'justify-center'
+            'flex flex-col gap-1.5 px-2 pb-1',
+            wide ? 'lg:px-3.5' : 'items-center'
           )}
           data-testid="sidebar-team-switcher"
         >
+          <OrganizationSwitcher variant={wide ? 'full' : 'rail'} />
           <TeamSwitcher variant={wide ? 'full' : 'rail'} />
         </div>
         <ScrollArea className="flex-1">

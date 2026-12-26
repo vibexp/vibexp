@@ -9,6 +9,7 @@ import type { OrganizationInvitation } from '@/services/organizationInvitationSe
 import { invitationAcceptUrl } from '@/utils/invitationDisplay'
 
 import { INVITATION_ROLE_LABELS, isExpired } from './organizationInviteForm'
+import { ROLE_LABELS } from './organizationMemberColumns'
 
 export interface InvitationColumnsOptions {
   /** Team names by id, to label the assignments. */
@@ -67,9 +68,7 @@ export function invitationColumns({
       id: 'role',
       header: 'Role',
       cell: ({ row }) => (
-        <Badge variant="outline">
-          {INVITATION_ROLE_LABELS[row.original.role]}
-        </Badge>
+        <Badge variant="outline">{ROLE_LABELS[row.original.role]}</Badge>
       ),
     },
     {

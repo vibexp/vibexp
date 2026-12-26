@@ -28,6 +28,13 @@ vi.mock('../../utils/storage', () => ({
   },
 }))
 
+const organization = vi.hoisted(() => ({
+  current: null as { id: string; default_team_id: string | null } | null,
+}))
+vi.mock('@/hooks/useOrganizationPermissions', () => ({
+  useCurrentOrganization: () => organization.current,
+}))
+
 // Import the mocked modules after the mock
 import { teamService } from '../../services/teamService'
 import { storage } from '../../utils/storage'
@@ -71,11 +78,67 @@ describe('TeamContext', () => {
   ]
 
   beforeEach(() => {
+    organization.current = null
     vi.clearAllMocks()
     // Clear mocks
     mockStorage.clear.mockImplementation(() => {})
     mockStorage.get.mockReturnValue(null)
     mockStorage.set.mockImplementation(() => {})
+  })
+
+  describe('in an organization', () => {
+    const start = async (stored: string | null, defaultTeam: string | null) => {
+      organization.current = { id: 'org-1', default_team_id: defaultTeam }
+      mockStorage.get.mockReturnValue(stored)
+      mockTeamService.getTeams.mockResolvedValue(mockTeams)
+      const view = renderHook(() => useTeam(), { wrapper: TeamProvider })
+      await waitFor(() => {
+        expect(view.result.current.isLoading).toBe(false)
+      })
+      return view
+    }
+
+    it.each([
+      ['team-1', 'team-2', 'team-1'],
+      [null, 'team-2', 'team-2'],
+      ['of-another-organization', 'team-2', 'team-2'],
+      [null, null, 'team-1'],
+      [null, 'gone', 'team-1'],
+    ])('stored %s, default %s: opens %s', async (stored, fallback, open) => {
+      const { result } = await start(stored, fallback)
+      expect(result.current.currentTeam?.id).toBe(open)
+      expect(mockTeamService.getTeams).toHaveBeenCalledExactlyOnceWith('org-1')
+    })
+
+    it('does not open a team of another organization', async () => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { result } = await start('team-1', null)
+      act(() => {
+        result.current.setCurrentTeam({
+          ...mockTeams[1],
+          organization_id: 'org-2',
+        })
+      })
+      expect(result.current.currentTeam?.id).toBe('team-1')
+      expect(mockStorage.set).not.toHaveBeenCalled()
+      error.mockRestore()
+    })
+
+    it('stores nothing when the list arrives after the organization was left', async () => {
+      let answer: (teams: Team[]) => void = () => {}
+      mockTeamService.getTeams.mockReturnValue(
+        new Promise(resolve => {
+          answer = resolve
+        })
+      )
+      const { unmount } = renderHook(() => useTeam(), { wrapper: TeamProvider })
+      unmount()
+      await act(async () => {
+        answer(mockTeams)
+        await Promise.resolve()
+      })
+      expect(mockStorage.set).not.toHaveBeenCalled()
+    })
   })
 
   describe('Context Provider', () => {

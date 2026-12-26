@@ -37,8 +37,30 @@ vi.mock('@/hooks/useStatusCatalog', () => {
   // One stable answer, as the real hook gives: readers memoise on it.
   const answered = { statuses: [], isLoading: false }
   return {
-    FRESH_FOR_MS: 5000,
-    resetStatusCatalog: () => {},
     useStatusCatalog: () => answered,
+  }
+})
+
+// The current organization comes from `OrganizationProvider`, which wraps every
+// route. A suite about something else gets the first organization of the user its
+// own `useAuth` mock returns, or none when it has no user. A suite about
+// switching mocks this module itself, and the provider's own suites `vi.unmock` it.
+vi.mock('@/contexts/OrganizationContext', async () => {
+  const { useAuth } = await import('@/contexts/useAuth')
+  const switchOrganization = vi.fn()
+  return {
+    useOrganization: () => {
+      let organizations: unknown[] = []
+      try {
+        organizations = useAuth().user?.organizations ?? []
+      } catch {
+        // No AuthProvider in this suite.
+      }
+      return {
+        organizations,
+        currentOrganization: organizations.at(0) ?? null,
+        switchOrganization,
+      }
+    },
   }
 })
