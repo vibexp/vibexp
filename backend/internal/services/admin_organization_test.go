@@ -19,11 +19,13 @@ import (
 )
 
 type adminOrgs struct {
-	repo  *mocks.MockAdminOrganizationRepository
-	email *MockEmailService
-	audit *auditEvents
-	logs  *logtest.Recorder
-	svc   *AdminOrganizationService
+	repo *mocks.MockAdminOrganizationRepository
+	// members are those of the organization "org".
+	members *orgMembers
+	email   *MockEmailService
+	audit   *auditEvents
+	logs    *logtest.Recorder
+	svc     *AdminOrganizationService
 }
 
 func newAdminOrgs(t *testing.T, allowed []string) *adminOrgs {
@@ -34,8 +36,13 @@ func newAdminOrgs(t *testing.T, allowed []string) *adminOrgs {
 	}
 	users := mocks.NewMockUserRepository(t)
 	users.EXPECT().GetByID(mock.Anything, "root").Return(&models.User{Name: "Ada"}, nil).Maybe()
+	for _, id := range []string{"ann", "ben", "cy"} {
+		users.EXPECT().GetByEmail(mock.Anything, id+"@example.com").Return(&models.User{ID: id}, nil).Maybe()
+	}
+	users.EXPECT().GetByEmail(mock.Anything, mock.Anything).Return(nil, repositories.ErrUserNotFound).Maybe()
+	f.members = newOrgMembers(t, map[string]models.OrganizationRole{})
 	f.svc = NewAdminOrganizationService(AdminOrganizationServiceDeps{
-		Organizations: f.repo, Users: users, Email: f.email,
+		Organizations: f.repo, Members: f.members.repo, Users: users, Email: f.email,
 		Allowlist: newStaticAllowlistResolver(logger, allowed), Audit: f.audit, Logger: logger,
 	})
 	return f

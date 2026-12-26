@@ -208,6 +208,21 @@ const (
 	// instance-level: they name the organization as the resource only.
 	AuditOpAdminOrganizationCreated AuditOperation = "admin.organization.created"
 	AuditOpAdminOrganizationUpdated AuditOperation = "admin.organization.updated"
+	// An instance admin suspending, deleting or re-owning an organization
+	// (#1780). Instance-level like the two above.
+	AuditOpAdminOrganizationSuspended         AuditOperation = "admin.organization.suspended"
+	AuditOpAdminOrganizationReactivated       AuditOperation = "admin.organization.reactivated"
+	AuditOpAdminOrganizationDeletionScheduled AuditOperation = "admin.organization.deletion_scheduled"
+	AuditOpAdminOrganizationDeletionCancelled AuditOperation = "admin.organization.deletion_cancelled"
+	AuditOpAdminOrganizationOwnerAppointed    AuditOperation = "admin.organization.owner_appointed"
+	// AuditOpInstanceOrganizationPurged is an organization deleted for good. The
+	// system does it: no actor. The organization's own events are gone with it.
+	AuditOpInstanceOrganizationPurged AuditOperation = "instance.organization.purged"
+	// The same steps in the organization's own log, for its owners and admins.
+	AuditOpOrganizationSuspended         AuditOperation = "organization.suspended"
+	AuditOpOrganizationReactivated       AuditOperation = "organization.reactivated"
+	AuditOpOrganizationDeletionScheduled AuditOperation = "organization.deletion_scheduled"
+	AuditOpOrganizationDeletionCancelled AuditOperation = "organization.deletion_cancelled"
 )
 
 // Authorization and the audit log itself.
@@ -257,6 +272,11 @@ var allAuditOperations = []AuditOperation{
 	AuditOpAdminUserCreated, AuditOpAdminUserUpdated, AuditOpAdminUserSuspended,
 	AuditOpAdminUserUnsuspended, AuditOpAdminUserDeleted,
 	AuditOpAdminOrganizationCreated, AuditOpAdminOrganizationUpdated,
+	AuditOpAdminOrganizationSuspended, AuditOpAdminOrganizationReactivated,
+	AuditOpAdminOrganizationDeletionScheduled, AuditOpAdminOrganizationDeletionCancelled,
+	AuditOpAdminOrganizationOwnerAppointed, AuditOpInstanceOrganizationPurged,
+	AuditOpOrganizationSuspended, AuditOpOrganizationReactivated,
+	AuditOpOrganizationDeletionScheduled, AuditOpOrganizationDeletionCancelled,
 
 	AuditOpAuthzDenied, AuditOpAuditExport, AuditOpAuditSettingsUpdated,
 }

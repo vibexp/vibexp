@@ -9,6 +9,8 @@
 //     an unknown identifier gets.
 //   - About A alone, with B there, with B as the default organization, and
 //     without B. The answer has to be the same each time.
+//   - With credentials for B while B is suspended (#1780). Everything that names a
+//     team or an organization has to be refused, and a key or token always.
 //   - With a credential for B. These calls have to work: they prove that the
 //     suite would see something of B if it were there.
 //
@@ -20,6 +22,9 @@
 // unknown identifier says nothing: an address, a link, a signature or the right to
 // administer the instance. grants.check covers those operations one by one, and
 // the caller's default team and references between prompts.
+//
+// At the end the suite purges B the way a scheduled deletion does, and no table
+// may keep a row of it.
 //
 // The operations come from the OpenAPI bundle and the tools from the running
 // server. A new one is covered without a change here, or the suite fails and

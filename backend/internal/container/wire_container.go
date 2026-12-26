@@ -165,6 +165,7 @@ type WireContainer struct {
 	instanceAuditSettingsService services.InstanceAuditSettingsServiceInterface
 	auditPurgeService            services.AuditPurger
 	workspacePurgeService        services.WorkspacePurger
+	organizationPurgeService     services.OrganizationPurger
 	accountPurgeService          services.AccountPurger
 	// Instance audit log read side (#1516)
 	adminAuditService services.AdminAuditServiceInterface
@@ -579,6 +580,12 @@ func (c *WireContainer) InstanceAuditSettingsService() services.InstanceAuditSet
 // AccountPurgeService returns the purge of accounts without an organization.
 func (c *WireContainer) AccountPurgeService() services.AccountPurger {
 	return c.accountPurgeService
+}
+
+// OrganizationPurgeService returns the purge of the organizations due for
+// deletion.
+func (c *WireContainer) OrganizationPurgeService() services.OrganizationPurger {
+	return c.organizationPurgeService
 }
 
 // WorkspacePurgeService returns the purge of removed members' workspaces.

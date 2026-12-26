@@ -1518,6 +1518,15 @@ func ProvideAccountPurgeService(
 	return services.NewAccountPurgeService(accounts, admins, recorder, logger)
 }
 
+// ProvideOrganizationPurgeService creates the purge of the organizations whose
+// scheduled deletion is due (#1780).
+func ProvideOrganizationPurgeService(
+	purges repositories.OrganizationPurgeRepository, organizations repositories.AdminOrganizationRepository,
+	store storage.ObjectStore, recorder audit.Recorder, logger *slog.Logger,
+) services.OrganizationPurger {
+	return services.NewOrganizationPurgeService(purges, organizations, store, recorder, logger)
+}
+
 // ProvideWorkspacePurgeService creates the purge of removed members' private
 // workspaces (#1747). A nil store means no attachment store is configured.
 func ProvideWorkspacePurgeService(

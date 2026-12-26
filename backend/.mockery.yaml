@@ -218,6 +218,7 @@ packages:
       TeamFreshnessSettingsRepository:
       AccountPurgeRepository:
       AdminOrganizationRepository:
+      OrganizationPurgeRepository:
       OrganizationRepository:
       OrganizationMemberInsightsRepository:
       OrganizationInvitationRepository:

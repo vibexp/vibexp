@@ -71,16 +71,25 @@ func (a *adminStrictServer) CreateAdminOrganization(
 	if err != nil {
 		return nil, a.logConversionFailure("CreateAdminOrganization", err)
 	}
-	invitationID, err := uuid.Parse(created.Invitation.ID)
+	invitation, err := toGenAdminOwnerInvitation(&created.Invitation)
 	if err != nil {
 		return nil, a.logConversionFailure("CreateAdminOrganization", err)
 	}
 	return admingen.CreateAdminOrganization201JSONResponse{
-		Organization: organization,
-		OwnerInvitation: admingen.AdminOrganizationOwnerInvitation{
-			Id: invitationID, InviteeEmail: openapi_types.Email(created.Invitation.InviteeEmail),
-			Token: created.Invitation.Token, ExpiresAt: created.Invitation.ExpiresAt,
-		},
+		Organization: organization, OwnerInvitation: invitation,
+	}, nil
+}
+
+func toGenAdminOwnerInvitation(
+	invitation *models.OrganizationInvitation,
+) (admingen.AdminOrganizationOwnerInvitation, error) {
+	id, err := uuid.Parse(invitation.ID)
+	if err != nil {
+		return admingen.AdminOrganizationOwnerInvitation{}, err
+	}
+	return admingen.AdminOrganizationOwnerInvitation{
+		Id: id, InviteeEmail: openapi_types.Email(invitation.InviteeEmail),
+		Token: invitation.Token, ExpiresAt: invitation.ExpiresAt,
 	}, nil
 }
 
@@ -124,12 +133,19 @@ func adminOrganizationCreateRequest(
 		return req, apierrors.NewBadRequestError(
 			"slug must have 1 to 50 lowercase letters, digits and single hyphens between them")
 	}
-	email := models.NormalizeEmail(string(body.OwnerEmail))
-	if _, err := mail.ParseAddress(email); err != nil || len(email) > organizationInviteMaxEmailLength {
-		return req, apierrors.NewBadRequestError(
-			adminOrganizationFieldOwnerEmail + " must be a valid address of at most 255 characters")
+	email, err := adminOrganizationEmail(adminOrganizationFieldOwnerEmail, body.OwnerEmail)
+	if err != nil {
+		return req, err
 	}
 	return services.AdminOrganizationCreateRequest{Name: name, Slug: body.Slug, OwnerEmail: email}, nil
+}
+
+func adminOrganizationEmail(field string, value openapi_types.Email) (string, error) {
+	email := models.NormalizeEmail(string(value))
+	if _, err := mail.ParseAddress(email); err != nil || len(email) > organizationInviteMaxEmailLength {
+		return "", apierrors.NewBadRequestError(field + " must be a valid address of at most 255 characters")
+	}
+	return email, nil
 }
 
 func adminOrganizationName(value string) (string, error) {
@@ -149,6 +165,17 @@ func (a *adminStrictServer) adminOrganizationError(handler string, err error) er
 			[]apierrors.ValidationError{{Field: adminOrganizationFieldOwnerEmail, Message: message, Code: codeEmailNotAllowed}})
 	case errors.Is(err, repositories.ErrOrganizationSlugTaken):
 		return adminConflictError("Another organization already has this slug")
+	case errors.Is(err, services.ErrDefaultOrganizationPermanent):
+		return adminConflictError("The default organization cannot be suspended or deleted")
+	case errors.Is(err, services.ErrOrganizationNotSuspended):
+		return adminConflictError("Suspend the organization before deleting it")
+	case errors.Is(err, services.ErrOrganizationDeletionScheduled):
+		return adminConflictError("Cancel the scheduled deletion before reactivating the organization")
+	case errors.Is(err, services.ErrOrganizationDeletionStarted):
+		return adminConflictError("The deletion has started and can no longer be cancelled")
+	case errors.Is(err, services.ErrOwnersNeedSuccessor):
+		return adminConflictError(
+			"The current owners can be replaced only by an active member. Invite the new owner without replacing them")
 	case errors.Is(err, repositories.ErrOrganizationNotFound):
 		return apierrors.NewResourceNotFoundError("organization", "Organization not found")
 	}
@@ -181,7 +208,7 @@ func toGenAdminOrganization(o *models.AdminOrganization) (admingen.AdminOrganiza
 	}
 	return admingen.AdminOrganization{
 		Id: id, Name: o.Name, Slug: o.Slug, Status: admingen.AdminOrganizationStatus(o.Status),
-		IsDefault: o.IsDefault, Owners: owners, PendingOwnerInvitations: pending,
+		PurgeAfter: o.PurgeAfter, IsDefault: o.IsDefault, Owners: owners, PendingOwnerInvitations: pending,
 		Usage: admingen.AdminOrganizationUsage{
 			Members: o.Usage.Members, Teams: o.Usage.Teams, Projects: o.Usage.Projects,
 			Resources: o.Usage.Resources, AttachmentBytes: o.Usage.AttachmentBytes,

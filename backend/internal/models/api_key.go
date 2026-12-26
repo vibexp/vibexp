@@ -75,9 +75,11 @@ type APIKey struct {
 	// OrganizationID is the only organization the key reaches (#1768).
 	OrganizationID   string `json:"organization_id" db:"organization_id"`
 	OrganizationName string `json:"organization_name" db:"-"`
-	Name             string `json:"name" db:"name"`
-	KeyHash          string `json:"-" db:"key_hash"`
-	KeyPrefix        string `json:"key_prefix" db:"key_prefix"`
+	// OrganizationStatus is filled when the key is looked up to authenticate.
+	OrganizationStatus OrganizationStatus `json:"-" db:"-"`
+	Name               string             `json:"name" db:"name"`
+	KeyHash            string             `json:"-" db:"key_hash"`
+	KeyPrefix          string             `json:"key_prefix" db:"key_prefix"`
 	// UsageType is deprecated, kept for backward compatibility.
 	UsageType      string            `json:"usage_type,omitempty" db:"usage_type"`
 	Integrations   JSONArray[string] `json:"integrations" db:"-"` // Array of integration codes

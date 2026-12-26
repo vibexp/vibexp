@@ -225,6 +225,10 @@ func (s *Server) authenticateWithAPIKey(w http.ResponseWriter, r *http.Request, 
 			"auth_type", "api_key",
 			"error", fmt.Sprintf("%+v", err),
 		).Warn("Failed to validate API key")
+		if errors.Is(err, services.ErrOrganizationSuspended) {
+			s.writeSuspensionAuthError(w, r, err)
+			return
+		}
 		apiErr := apierrors.NewAuthInvalidError("Invalid API key")
 		apierrors.WriteJSONError(w, r, apiErr)
 		return

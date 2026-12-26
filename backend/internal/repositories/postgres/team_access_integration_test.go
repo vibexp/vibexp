@@ -42,8 +42,9 @@ func TestIntegrationTeamAccess_ResolvesFromTheRealSchema(t *testing.T) {
 	assert.False(t, level(owner.ID, uuid.NewString()).IsMember(), "no such team")
 
 	setStatus := func(status models.OrganizationStatus) {
-		_, err := integrationDB.ExecContext(ctx, "UPDATE organizations SET status = $1 WHERE id = $2", status, org.ID)
-		require.NoError(t, err)
+		// The default organization cannot be suspended, so meanwhile it is not that.
+		mustExec(t, `UPDATE organizations SET status = $1::varchar, is_default = ($1::varchar = 'active') WHERE id = $2`,
+			status, org.ID)
 	}
 	// The default organization is shared by the whole suite.
 	t.Cleanup(func() { setStatus(models.OrganizationStatusActive) })

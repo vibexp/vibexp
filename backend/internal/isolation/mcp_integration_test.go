@@ -29,19 +29,28 @@ var readingTools = []string{"_get_", "_list_", "_search", "_render_"}
 // connect opens an MCP session with cred.
 func (w *world) connect(t *testing.T, cred credential) *mcp.ClientSession {
 	t.Helper()
+	session, err := w.tryConnect(t, cred)
+	require.NoError(t, err)
+	return session
+}
+
+func (w *world) tryConnect(t *testing.T, cred credential) (*mcp.ClientSession, error) {
+	t.Helper()
 	client := mcp.NewClient(&mcp.Implementation{Name: "isolation", Version: "1.0.0"}, nil)
 	session, err := client.Connect(t.Context(), &mcp.StreamableClientTransport{
 		Endpoint:             w.baseURL + mcpPath,
 		HTTPClient:           &http.Client{Transport: bearer(cred.bearer)},
 		DisableStandaloneSSE: true,
 	}, nil)
-	require.NoError(t, err)
+	if err != nil {
+		return nil, err
+	}
 	t.Cleanup(func() {
 		if err := session.Close(); err != nil {
 			t.Logf("closing the MCP session: %v", err) // the server may be gone already
 		}
 	})
-	return session
+	return session, nil
 }
 
 type bearer string

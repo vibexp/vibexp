@@ -72,9 +72,9 @@ func TestActivityRepository_List_SquirrelMigration(t *testing.T) {
 		{
 			name:         "UserID filter binds user_id equality",
 			filters:      repositories.ActivityFilters{UserID: strPtr("user-123"), Limit: 10},
-			countMatcher: `FROM activities WHERE \(user_id = \$1\)`,
+			countMatcher: `FROM activities WHERE \(user_id = \$1 AND \(organization_id IS NULL OR .+suspended.+\)\)`,
 			countArgs:    []driver.Value{"user-123"},
-			listMatcher:  `FROM activities WHERE \(user_id = \$1\)`,
+			listMatcher:  `FROM activities WHERE \(user_id = \$1 AND \(organization_id IS NULL OR .+suspended.+\)\)`,
 			listArgs:     []driver.Value{"user-123"},
 		},
 		{
@@ -82,9 +82,9 @@ func TestActivityRepository_List_SquirrelMigration(t *testing.T) {
 			filters: repositories.ActivityFilters{
 				UserID: strPtr("user-123"), OrganizationID: strPtr("org-1"), Limit: 10,
 			},
-			countMatcher: `FROM activities WHERE \(user_id = \$1 AND organization_id = \$2\)`,
+			countMatcher: `FROM activities WHERE \(user_id = \$1 AND \(organization_id IS NULL OR .+suspended.+\) AND organization_id = \$2\)`,
 			countArgs:    []driver.Value{"user-123", "org-1"},
-			listMatcher:  `FROM activities WHERE \(user_id = \$1 AND organization_id = \$2\)`,
+			listMatcher:  `FROM activities WHERE \(user_id = \$1 AND \(organization_id IS NULL OR .+suspended.+\) AND organization_id = \$2\)`,
 			listArgs:     []driver.Value{"user-123", "org-1"},
 		},
 		{
@@ -116,13 +116,13 @@ func TestActivityRepository_List_SquirrelMigration(t *testing.T) {
 				DateTo:       strPtr("2026-12-31"),
 				Limit:        10,
 			},
-			countMatcher: `WHERE \(user_id = \$1 AND activity_type = \$2 AND entity_type = \$3 AND ` +
+			countMatcher: `WHERE \(user_id = \$1 AND \(organization_id IS NULL OR .+suspended.+\) AND activity_type = \$2 AND entity_type = \$3 AND ` +
 				`entity_id = \$4 AND session_id = \$5 AND \(description ILIKE \$6 OR activity_type ILIKE \$7\) AND ` +
 				`created_at >= \$8 AND created_at <= \$9\)`,
 			countArgs: []driver.Value{
 				"user-123", "create", "prompt", "ent-1", "sess-1", "%hello%", "%hello%", "2026-01-01", "2026-12-31",
 			},
-			listMatcher: `WHERE \(user_id = \$1 AND activity_type = \$2`,
+			listMatcher: `WHERE \(user_id = \$1 AND \(organization_id IS NULL OR .+suspended.+\) AND activity_type = \$2`,
 			listArgs: []driver.Value{
 				"user-123", "create", "prompt", "ent-1", "sess-1", "%hello%", "%hello%", "2026-01-01", "2026-12-31",
 			},

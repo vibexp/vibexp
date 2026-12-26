@@ -159,3 +159,16 @@ func TestListOrganizationTeams_RepositoryError(t *testing.T) {
 	_, _, err := service.ListOrganizationTeams(context.Background(), orgTeamsCaller, testOrganizationID, filter)
 	require.ErrorIs(t, err, boom)
 }
+
+func TestOrganizationToCreateIn_LeavesOutSuspendedOnes(t *testing.T) {
+	suspended := models.UserOrganization{Organization: models.Organization{
+		ID: "closed", Status: models.OrganizationStatusSuspended,
+	}}
+	open := models.UserOrganization{Organization: models.Organization{ID: "open", Status: models.OrganizationStatusActive}}
+	orgs := mocks.NewMockOrganizationRepository(t)
+	orgs.EXPECT().ListForUser(mock.Anything, orgTeamsCaller).
+		Return([]models.UserOrganization{suspended, open}, nil).Once()
+	got, err := organizationToCreateIn(context.Background(), orgs, orgTeamsCaller, "")
+	require.NoError(t, err)
+	assert.Equal(t, "open", got)
+}

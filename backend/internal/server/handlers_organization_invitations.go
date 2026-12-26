@@ -196,6 +196,8 @@ func organizationInvitationError(err error) error {
 		return invalidTeamsAPIError(teams.TeamIDs)
 	case errors.Is(err, repositories.ErrOrganizationInvitationNotFound):
 		return apierrors.NewResourceNotFoundError("organization invitation", "Invitation not found")
+	case errors.Is(err, services.ErrOwnerInvitationNotResendable):
+		return apierrors.NewForbiddenError("Only an instance administrator can send an owner invitation again")
 	case errors.Is(err, repositories.ErrOrganizationInvitationNotPending):
 		return apierrors.NewInvitationNotPendingError()
 	}
@@ -237,10 +239,14 @@ func toGenOrganizationInvitation(inv *models.OrganizationInvitation) (organizati
 			TeamId: teamID, Role: organizationsgen.OrganizationTeamAssignmentRole(assignment.Role),
 		})
 	}
+	var token *string
+	if inv.Token != "" {
+		token = &inv.Token
+	}
 	return organizationsgen.OrganizationInvitation{
 		Id: id, OrganizationId: organizationID, InviterId: inviterID,
 		InviteeEmail: openapi_types.Email(inv.InviteeEmail), Role: organizationsgen.OrganizationRole(inv.Role),
-		TeamAssignments: assignments, Token: inv.Token, Status: organizationsgen.OrganizationInvitationStatus(inv.Status),
+		TeamAssignments: assignments, Token: token, Status: organizationsgen.OrganizationInvitationStatus(inv.Status),
 		ExpiresAt: inv.ExpiresAt, CreatedAt: inv.CreatedAt,
 	}, nil
 }

@@ -391,6 +391,11 @@ func ProvideAdminOrganizationRepository(db *database.DB) repositories.AdminOrgan
 	return postgres.NewAdminOrganizationRepository(db)
 }
 
+// ProvideOrganizationPurgeRepository creates a new OrganizationPurgeRepository
+func ProvideOrganizationPurgeRepository(db *database.DB) repositories.OrganizationPurgeRepository {
+	return postgres.NewOrganizationPurgeRepository(db)
+}
+
 // ProvideOrganizationInvitationRepository creates a new OrganizationInvitationRepository
 func ProvideOrganizationInvitationRepository(db *database.DB) repositories.OrganizationInvitationRepository {
 	return postgres.NewOrganizationInvitationRepository(db)

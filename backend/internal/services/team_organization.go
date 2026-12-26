@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/contextkeys"
@@ -31,8 +32,9 @@ func (s *TeamService) authorizeOrganization(
 }
 
 // organizationToCreateIn returns requested or, when it is empty, the
-// organization the caller's credential is bound to, or else the user's only one.
-// It does not check that the user is a member of requested.
+// organization the caller's credential is bound to, or else the user's only one
+// that is not suspended. It does not check that the user is a member of requested
+// or that requested is active.
 func organizationToCreateIn(
 	ctx context.Context, repo repositories.OrganizationRepository, userID, requested string,
 ) (string, error) {
@@ -49,6 +51,9 @@ func organizationToCreateIn(
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve the organization to create in: %w", err)
 	}
+	organizations = slices.DeleteFunc(organizations, func(o models.UserOrganization) bool {
+		return o.Status == models.OrganizationStatusSuspended
+	})
 	switch len(organizations) {
 	case 0:
 		return "", ErrOrganizationNotFound

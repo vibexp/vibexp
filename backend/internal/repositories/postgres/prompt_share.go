@@ -47,12 +47,18 @@ func (r *PromptShareRepository) Create(ctx context.Context, share *models.Prompt
 	return nil
 }
 
-// GetByToken retrieves a prompt share by its token
+// GetByToken retrieves a prompt share by its token. The links of a suspended
+// organization lead nowhere.
 func (r *PromptShareRepository) GetByToken(ctx context.Context, token string) (*models.PromptShare, error) {
 	query := `
 		SELECT id, prompt_id, share_token, share_type, created_by, created_at, expires_at, is_active, access_count, version
 		FROM prompt_shares
 		WHERE share_token = $1
+		  AND EXISTS (
+			SELECT 1 FROM prompts p
+			JOIN teams t ON t.id = p.team_id
+			JOIN organizations o ON o.id = t.organization_id
+			WHERE p.id = prompt_id AND o.status = 'active')
 	`
 
 	var share models.PromptShare

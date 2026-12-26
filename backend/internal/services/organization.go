@@ -15,13 +15,19 @@ import (
 // and for one the caller is not a member of, so the two cannot be told apart.
 var ErrOrganizationNotFound = errors.New("organization not found")
 
+// ErrOrganizationSuspended is returned for an API key of a suspended
+// organization. The key is valid, and works again once it is reactivated.
+var ErrOrganizationSuspended = errors.New("organization is suspended")
+
 // OrganizationServiceInterface reads the organizations a user belongs to. To a
 // credential bound to one organization, the user's others do not exist.
 type OrganizationServiceInterface interface {
-	// ListForUser returns the user's organizations, the default one first.
+	// ListForUser returns the user's organizations, the default one first. It
+	// includes suspended ones, so that a member can learn why they are shut out.
 	ListForUser(ctx context.Context, userID string) ([]models.UserOrganization, error)
 	// GetForUser returns one of the user's organizations, or
-	// ErrOrganizationNotFound when the user is not a member of it.
+	// ErrOrganizationNotFound when the user is not a member of it or it is
+	// suspended.
 	GetForUser(ctx context.Context, userID, organizationID string) (*models.UserOrganization, error)
 	// SetLast remembers the organization as the one the user was last in, where
 	// their next sign-in takes them. Returns ErrOrganizationNotFound when the user
@@ -59,12 +65,9 @@ func (s *OrganizationService) GetForUser(
 	if !contextkeys.CredentialAllowsOrganization(ctx, organizationID) {
 		return nil, ErrOrganizationNotFound
 	}
-	member, err := s.organizations.GetMember(ctx, organizationID, userID)
-	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
-		return nil, ErrOrganizationNotFound
-	}
+	member, err := activeOrganizationMember(ctx, s.organizations, organizationID, userID)
 	if err != nil {
-		return nil, fmt.Errorf("get organization membership: %w", err)
+		return nil, err
 	}
 	org, err := s.organizations.GetByID(ctx, organizationID)
 	if errors.Is(err, repositories.ErrOrganizationNotFound) {
@@ -86,4 +89,22 @@ func (s *OrganizationService) SetLast(ctx context.Context, userID, organizationI
 		return ErrOrganizationNotFound
 	}
 	return err
+}
+
+// activeOrganizationMember returns the user's membership, or
+// ErrOrganizationNotFound when they have none or the organization is suspended.
+func activeOrganizationMember(
+	ctx context.Context, organizations repositories.OrganizationRepository, organizationID, userID string,
+) (*models.OrganizationMember, error) {
+	member, err := organizations.GetMember(ctx, organizationID, userID)
+	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
+		return nil, ErrOrganizationNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get organization membership: %w", err)
+	}
+	if member.OrganizationStatus == models.OrganizationStatusSuspended {
+		return nil, ErrOrganizationNotFound
+	}
+	return member, nil
 }

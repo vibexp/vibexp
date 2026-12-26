@@ -37,11 +37,11 @@ const adminOrganizationUsage = `
 		FROM attachments x JOIN teams t ON t.id = x.team_id WHERE t.organization_id = o.id)`
 
 const (
-	listAdminOrganizationsQuery = `SELECT ` + organizationColumns + `, ` + adminOrganizationUsage + `
+	listAdminOrganizationsQuery = `SELECT ` + organizationColumns + `, o.purge_after, ` + adminOrganizationUsage + `
 		FROM organizations o
 		ORDER BY o.is_default DESC, o.name, o.id
 		LIMIT $1 OFFSET $2`
-	getAdminOrganizationQuery = `SELECT ` + organizationColumns + `, ` + adminOrganizationUsage + `
+	getAdminOrganizationQuery = `SELECT ` + organizationColumns + `, o.purge_after, ` + adminOrganizationUsage + `
 		FROM organizations o
 		WHERE o.id = $1`
 	// The role is returned, not filtered on: repository SQL holds no role
@@ -107,7 +107,7 @@ func (r *AdminOrganizationRepository) Create(
 }
 
 func adminOrganizationFields(o *models.AdminOrganization) []any {
-	return append(organizationFields(&o.Organization),
+	return append(organizationFields(&o.Organization), &o.PurgeAfter,
 		&o.Usage.Teams, &o.Usage.Projects, &o.Usage.Resources, &o.Usage.AttachmentBytes)
 }
 

@@ -357,7 +357,7 @@ func TestActivityRepository_List_Filters(t *testing.T) {
 		{
 			name:    "user_id filter",
 			filters: withLimit(repositories.ActivityFilters{UserID: strPtr("user-1")}),
-			whereRE: ` WHERE \(user_id = \$1\)`,
+			whereRE: ` WHERE \(user_id = \$1 AND \(organization_id IS NULL OR .+suspended.+\)\)`,
 			args:    []driver.Value{"user-1"},
 		},
 		{

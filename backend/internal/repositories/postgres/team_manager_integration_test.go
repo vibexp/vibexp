@@ -114,9 +114,9 @@ func TestIntegrationTeamManager_Levels(t *testing.T) {
 func TestIntegrationTeamManager_SuspendedOrganization(t *testing.T) {
 	f := newManagedTeamFixture(t)
 	setStatus := func(status models.OrganizationStatus) {
-		_, err := integrationDB.ExecContext(
-			context.Background(), "UPDATE organizations SET status = $1 WHERE id = $2", status, f.org.ID)
-		require.NoError(t, err)
+		// The default organization cannot be suspended, so meanwhile it is not that.
+		mustExec(t, `UPDATE organizations SET status = $1::varchar, is_default = ($1::varchar = 'active') WHERE id = $2`,
+			status, f.org.ID)
 	}
 	// The default organization is shared by the whole suite.
 	t.Cleanup(func() { setStatus(models.OrganizationStatusActive) })

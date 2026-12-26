@@ -96,6 +96,11 @@ var adminGuardedBodies = []adminGuardedBody{
 		bodyType: admingen.AdminOrganizationUpdateRequest{},
 	},
 	{
+		method:   http.MethodPost,
+		path:     regexp.MustCompile(`^/api/v1/admin/organizations/[^/]+/owners$`),
+		bodyType: admingen.AdminOrganizationAppointOwnerRequest{},
+	},
+	{
 		method:   http.MethodPut,
 		path:     regexp.MustCompile(`^/api/v1/admin/saved-filters/[^/]+$`),
 		bodyType: admingen.AdminSavedFiltersReplaceRequest{},

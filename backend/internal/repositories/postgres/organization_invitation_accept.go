@@ -14,10 +14,16 @@ import (
 // What the invited person does with an organization invitation (#1741).
 
 const (
+	// invitationOrganizationIsActive leaves out the invitations to a suspended
+	// organization. They can be used again once it is reactivated.
+	invitationOrganizationIsActive = `EXISTS (
+			SELECT 1 FROM organizations o WHERE o.id = organization_id AND o.status = 'active')`
 	getUsableInvitationByTokenQuery = `SELECT ` + organizationInvitationColumns + `
-		FROM organization_invitations WHERE token = $1 AND status = $2 AND expires_at > now()`
+		FROM organization_invitations WHERE token = $1 AND status = $2 AND expires_at > now()
+		  AND ` + invitationOrganizationIsActive
 	listUsableInvitationsByEmailQuery = `SELECT ` + organizationInvitationColumns + `
 		FROM organization_invitations WHERE invitee_email = $1 AND status = $2 AND expires_at > now()
+		  AND ` + invitationOrganizationIsActive + `
 		ORDER BY created_at DESC, id`
 	// closeUsableInvitationQuery ends an invitation that can still be used. The
 	// condition is part of the update, so a link is used once.
@@ -104,10 +110,12 @@ func (r *OrganizationInvitationRepository) Accept(
 	}()
 
 	var locked string
-	err = tx.QueryRowContext(ctx, `SELECT id FROM organizations WHERE id = $1 FOR NO KEY UPDATE`,
+	err = tx.QueryRowContext(ctx, `
+		SELECT id FROM organizations WHERE id = $1 AND status = 'active' FOR NO KEY UPDATE`,
 		invitation.OrganizationID).Scan(&locked)
-	if err != nil {
-		return nil, mapNoRows(fmt.Errorf("failed to lock organization: %w", err), repositories.ErrOrganizationNotFound)
+	if err != nil { // no row: suspended or deleted since the invitation was looked up
+		return nil, mapNoRows(
+			fmt.Errorf("failed to lock organization: %w", err), repositories.ErrOrganizationInvitationNotPending)
 	}
 	result, err := tx.ExecContext(ctx, closeUsableInvitationQuery,
 		invitation.ID, models.InvitationStatusAccepted, models.InvitationStatusPending)
@@ -131,23 +139,13 @@ func (r *OrganizationInvitationRepository) Accept(
 		}
 	}
 	// Last, like everything else that reaches the user row (accountSurroundings).
-	if err := landInOrganization(ctx, tx, invitation.OrganizationID, userID); err != nil {
+	if err := setLastOrganization(ctx, tx, invitation.OrganizationID, userID); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("failed to commit invitation acceptance: %w", err)
 	}
 	return acceptance, nil
-}
-
-// landInOrganization makes the organization the one the user was last in, unless
-// it is suspended: it can be joined then, but it is nowhere to land.
-func landInOrganization(ctx context.Context, tx *sql.Tx, organizationID, userID string) error {
-	err := setLastOrganization(ctx, tx, organizationID, userID)
-	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
-		return nil
-	}
-	return err
 }
 
 // organizationJoin is who joins through which invitation. workspace drafts the

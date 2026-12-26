@@ -140,15 +140,8 @@ func (r *MembershipTeamAccessResolver) isManager(ctx context.Context, userID, te
 	if err != nil {
 		return false, fmt.Errorf("failed to resolve team access: %w", err)
 	}
-	if !authz.OrganizationAllowed(member.Role, authz.OrganizationTeamManage) {
-		return false, nil
-	}
-
-	organization, err := r.organizations.GetByID(ctx, team.OrganizationID)
-	if err != nil {
-		return false, fmt.Errorf("failed to resolve team access: %w", err)
-	}
-	return organization.Status != models.OrganizationStatusSuspended, nil
+	return member.OrganizationStatus != models.OrganizationStatusSuspended &&
+		authz.OrganizationAllowed(member.Role, authz.OrganizationTeamManage), nil
 }
 
 type teamAccessContextKey struct{}

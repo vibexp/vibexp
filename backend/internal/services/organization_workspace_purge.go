@@ -11,6 +11,10 @@ import (
 	"github.com/vibexp/vibexp/internal/storage"
 )
 
+// auditMetaAttachmentsDeleted is the audit metadata key of how many stored
+// objects a purge deleted.
+const auditMetaAttachmentsDeleted = "attachments_deleted"
+
 // WorkspacePurgeBatchSize is how many due workspaces one purge reads at a time.
 const WorkspacePurgeBatchSize = 100
 
@@ -122,7 +126,7 @@ func (s *WorkspacePurgeService) purge(ctx context.Context, workspace models.Purg
 		Operation:      models.AuditOpOrganizationWorkspacePurged, // no actor: the system purges
 		OrganizationID: workspace.OrganizationID,
 		ResourceType:   models.AuditResourceTypeTeam, ResourceID: workspace.TeamID,
-		Metadata: map[string]any{auditMetaTargetUserID: workspace.UserID, "attachments_deleted": objects},
+		Metadata: map[string]any{auditMetaTargetUserID: workspace.UserID, auditMetaAttachmentsDeleted: objects},
 	})
 	return true, nil
 }

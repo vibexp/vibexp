@@ -6,7 +6,7 @@ AdminOrganization:
   type: object
   additionalProperties: false
   description: An organization of the instance, its owners and what it holds.
-  required: [id, name, slug, status, is_default, owners, pending_owner_invitations, usage, created_at, updated_at]
+  required: [id, name, slug, status, purge_after, is_default, owners, pending_owner_invitations, usage, created_at, updated_at]
   properties:
     id:
       type: string
@@ -21,7 +21,15 @@ AdminOrganization:
     status:
       type: string
       enum: [active, suspended]
+      description: Nobody can use a suspended organization, whatever the credential.
       example: active
+    purge_after:
+      type: string
+      format: date-time
+      nullable: true
+      description: |
+        When the organization is deleted for good, with everything in it. Null
+        when no deletion is scheduled.
     is_default:
       type: boolean
       description: Whether this is the organization the instance started with.
@@ -176,7 +184,7 @@ AdminOrganizationCreated:
 AdminOrganizationOwnerInvitation:
   type: object
   additionalProperties: false
-  description: The invitation sent to the first owner.
+  description: The invitation sent to a new owner.
   required: [id, invitee_email, token, expires_at]
   properties:
     id:
@@ -206,3 +214,35 @@ AdminOrganizationUpdateRequest:
       minLength: 1
       maxLength: 100
       example: "Acme Corporation"
+
+AdminOrganizationAppointOwnerRequest:
+  type: object
+  additionalProperties: false
+  required: [email]
+  properties:
+    email:
+      type: string
+      format: email
+      maxLength: 255
+      example: "owner@example.com"
+    demote_current_owners:
+      type: boolean
+      default: false
+      description: |
+        Makes the current owners admins in the same step. Only possible when the
+        address belongs to an active member, so that the organization always has
+        an owner.
+
+AdminOrganizationOwnerAppointed:
+  type: object
+  additionalProperties: false
+  required: [organization]
+  properties:
+    organization:
+      $ref: '#/AdminOrganization'
+    owner_invitation:
+      allOf:
+        - $ref: '#/AdminOrganizationOwnerInvitation'
+      description: |
+        Present when the address was invited, absent when it belongs to a member,
+        who is an owner now.

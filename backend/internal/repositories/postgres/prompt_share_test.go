@@ -187,7 +187,7 @@ func TestPromptShareRepository_Gets(t *testing.T) {
 	methods := []promptShareGetMethod{
 		{
 			name:    "GetByToken",
-			pattern: `FROM prompt_shares WHERE share_token = \$1$`,
+			pattern: `FROM prompt_shares WHERE share_token = \$1 AND EXISTS .+active`,
 			arg:     "tok-1",
 			call: func(ctx context.Context, repo repositories.PromptShareRepository) (*models.PromptShare, error) {
 				return repo.GetByToken(ctx, "tok-1")

@@ -57,8 +57,14 @@ type MockAuthContainer struct {
 	auditPurge services.AuditPurger
 	// workspacePurge is the purge of removed members' workspaces.
 	workspacePurge services.WorkspacePurger
+	// organizationPurge is the purge of organizations due for deletion.
+	organizationPurge services.OrganizationPurger
 	// accountPurge is the purge of accounts without an organization.
 	accountPurge services.AccountPurger
+}
+
+func (m *MockAuthContainer) OrganizationPurgeService() services.OrganizationPurger {
+	return m.organizationPurge
 }
 
 func (m *MockAuthContainer) WorkspacePurgeService() services.WorkspacePurger {

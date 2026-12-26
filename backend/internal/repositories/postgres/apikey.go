@@ -44,7 +44,7 @@ func (r *APIKeyRepository) Create(ctx context.Context, apiKey *models.APIKey) er
 		SELECT o.name
 		FROM organization_members om
 		JOIN organizations o ON o.id = om.organization_id
-		WHERE om.organization_id = $1 AND om.user_id = $2 AND om.removed_at IS NULL
+		WHERE om.organization_id = $1 AND om.user_id = $2 AND om.removed_at IS NULL AND o.status = 'active'
 		FOR SHARE OF om`, apiKey.OrganizationID, apiKey.UserID).Scan(&apiKey.OrganizationName)
 	if err != nil {
 		return mapNoRows(fmt.Errorf("failed to look up the organization of an API key: %w", err),
@@ -142,7 +142,7 @@ func (r *APIKeyRepository) GetByKeyHash(ctx context.Context, keyHash string) (*m
 	// Reject expired keys at the query layer: a key is valid only while it has no
 	// expiry (expires_at IS NULL) or its expiry is still in the future.
 	query := `
-		SELECT k.id, k.name, k.user_id, k.organization_id, o.name, k.key_hash, k.key_prefix, k.usage_type,
+		SELECT k.id, k.name, k.user_id, k.organization_id, o.name, o.status, k.key_hash, k.key_prefix, k.usage_type,
 		       k.is_legacy, k.migration_notes, k.last_used_at, k.expires_at, k.created_at, k.updated_at, k.version
 		FROM api_keys k
 		JOIN organizations o ON o.id = k.organization_id
@@ -153,6 +153,7 @@ func (r *APIKeyRepository) GetByKeyHash(ctx context.Context, keyHash string) (*m
 	var apiKey models.APIKey
 	err := r.db.QueryRowContext(ctx, query, keyHash).Scan(
 		&apiKey.ID, &apiKey.Name, &apiKey.UserID, &apiKey.OrganizationID, &apiKey.OrganizationName,
+		&apiKey.OrganizationStatus,
 		&apiKey.KeyHash, &apiKey.KeyPrefix, &apiKey.UsageType, &apiKey.IsLegacy, &apiKey.MigrationNotes,
 		&apiKey.LastUsedAt, &apiKey.ExpiresAt, &apiKey.CreatedAt, &apiKey.UpdatedAt, &apiKey.Version,
 	)

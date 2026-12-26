@@ -297,7 +297,6 @@ OrganizationInvitation:
     - invitee_email
     - role
     - team_assignments
-    - token
     - status
     - expires_at
     - created_at
@@ -326,7 +325,8 @@ OrganizationInvitation:
       type: string
       description: |
         The secret in the invitation link, `/invitations/accept/{token}`, so the
-        link can be shared when the instance sends no email.
+        link can be shared when the instance sends no email. Absent for an owner
+        invitation, which only instance administrators send.
     status:
       type: string
       enum:

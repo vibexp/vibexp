@@ -24,6 +24,128 @@ func (_m *MockAdminOrganizationServiceInterface) EXPECT() *MockAdminOrganization
 	return &MockAdminOrganizationServiceInterface_Expecter{mock: &_m.Mock}
 }
 
+// AppointOwner provides a mock function with given fields: ctx, adminID, organizationID, email, demoteOthers
+func (_m *MockAdminOrganizationServiceInterface) AppointOwner(ctx context.Context, adminID string, organizationID string, email string, demoteOthers bool) (*services.AdminOrganizationOwnerAppointment, error) {
+	ret := _m.Called(ctx, adminID, organizationID, email, demoteOthers)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AppointOwner")
+	}
+
+	var r0 *services.AdminOrganizationOwnerAppointment
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, bool) (*services.AdminOrganizationOwnerAppointment, error)); ok {
+		return rf(ctx, adminID, organizationID, email, demoteOthers)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string, bool) *services.AdminOrganizationOwnerAppointment); ok {
+		r0 = rf(ctx, adminID, organizationID, email, demoteOthers)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*services.AdminOrganizationOwnerAppointment)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string, bool) error); ok {
+		r1 = rf(ctx, adminID, organizationID, email, demoteOthers)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminOrganizationServiceInterface_AppointOwner_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AppointOwner'
+type MockAdminOrganizationServiceInterface_AppointOwner_Call struct {
+	*mock.Call
+}
+
+// AppointOwner is a helper method to define mock.On call
+//   - ctx context.Context
+//   - adminID string
+//   - organizationID string
+//   - email string
+//   - demoteOthers bool
+func (_e *MockAdminOrganizationServiceInterface_Expecter) AppointOwner(ctx interface{}, adminID interface{}, organizationID interface{}, email interface{}, demoteOthers interface{}) *MockAdminOrganizationServiceInterface_AppointOwner_Call {
+	return &MockAdminOrganizationServiceInterface_AppointOwner_Call{Call: _e.mock.On("AppointOwner", ctx, adminID, organizationID, email, demoteOthers)}
+}
+
+func (_c *MockAdminOrganizationServiceInterface_AppointOwner_Call) Run(run func(ctx context.Context, adminID string, organizationID string, email string, demoteOthers bool)) *MockAdminOrganizationServiceInterface_AppointOwner_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string), args[4].(bool))
+	})
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_AppointOwner_Call) Return(_a0 *services.AdminOrganizationOwnerAppointment, _a1 error) *MockAdminOrganizationServiceInterface_AppointOwner_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_AppointOwner_Call) RunAndReturn(run func(context.Context, string, string, string, bool) (*services.AdminOrganizationOwnerAppointment, error)) *MockAdminOrganizationServiceInterface_AppointOwner_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CancelDeletion provides a mock function with given fields: ctx, adminID, organizationID
+func (_m *MockAdminOrganizationServiceInterface) CancelDeletion(ctx context.Context, adminID string, organizationID string) (*models.AdminOrganization, error) {
+	ret := _m.Called(ctx, adminID, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CancelDeletion")
+	}
+
+	var r0 *models.AdminOrganization
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.AdminOrganization, error)); ok {
+		return rf(ctx, adminID, organizationID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.AdminOrganization); ok {
+		r0 = rf(ctx, adminID, organizationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.AdminOrganization)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, adminID, organizationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminOrganizationServiceInterface_CancelDeletion_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CancelDeletion'
+type MockAdminOrganizationServiceInterface_CancelDeletion_Call struct {
+	*mock.Call
+}
+
+// CancelDeletion is a helper method to define mock.On call
+//   - ctx context.Context
+//   - adminID string
+//   - organizationID string
+func (_e *MockAdminOrganizationServiceInterface_Expecter) CancelDeletion(ctx interface{}, adminID interface{}, organizationID interface{}) *MockAdminOrganizationServiceInterface_CancelDeletion_Call {
+	return &MockAdminOrganizationServiceInterface_CancelDeletion_Call{Call: _e.mock.On("CancelDeletion", ctx, adminID, organizationID)}
+}
+
+func (_c *MockAdminOrganizationServiceInterface_CancelDeletion_Call) Run(run func(ctx context.Context, adminID string, organizationID string)) *MockAdminOrganizationServiceInterface_CancelDeletion_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_CancelDeletion_Call) Return(_a0 *models.AdminOrganization, _a1 error) *MockAdminOrganizationServiceInterface_CancelDeletion_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_CancelDeletion_Call) RunAndReturn(run func(context.Context, string, string) (*models.AdminOrganization, error)) *MockAdminOrganizationServiceInterface_CancelDeletion_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Create provides a mock function with given fields: ctx, adminID, req
 func (_m *MockAdminOrganizationServiceInterface) Create(ctx context.Context, adminID string, req services.AdminOrganizationCreateRequest) (*services.AdminOrganizationCreated, error) {
 	ret := _m.Called(ctx, adminID, req)
@@ -142,6 +264,66 @@ func (_c *MockAdminOrganizationServiceInterface_List_Call) RunAndReturn(run func
 	return _c
 }
 
+// Reactivate provides a mock function with given fields: ctx, adminID, organizationID
+func (_m *MockAdminOrganizationServiceInterface) Reactivate(ctx context.Context, adminID string, organizationID string) (*models.AdminOrganization, error) {
+	ret := _m.Called(ctx, adminID, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Reactivate")
+	}
+
+	var r0 *models.AdminOrganization
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.AdminOrganization, error)); ok {
+		return rf(ctx, adminID, organizationID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.AdminOrganization); ok {
+		r0 = rf(ctx, adminID, organizationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.AdminOrganization)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, adminID, organizationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminOrganizationServiceInterface_Reactivate_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Reactivate'
+type MockAdminOrganizationServiceInterface_Reactivate_Call struct {
+	*mock.Call
+}
+
+// Reactivate is a helper method to define mock.On call
+//   - ctx context.Context
+//   - adminID string
+//   - organizationID string
+func (_e *MockAdminOrganizationServiceInterface_Expecter) Reactivate(ctx interface{}, adminID interface{}, organizationID interface{}) *MockAdminOrganizationServiceInterface_Reactivate_Call {
+	return &MockAdminOrganizationServiceInterface_Reactivate_Call{Call: _e.mock.On("Reactivate", ctx, adminID, organizationID)}
+}
+
+func (_c *MockAdminOrganizationServiceInterface_Reactivate_Call) Run(run func(ctx context.Context, adminID string, organizationID string)) *MockAdminOrganizationServiceInterface_Reactivate_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_Reactivate_Call) Return(_a0 *models.AdminOrganization, _a1 error) *MockAdminOrganizationServiceInterface_Reactivate_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_Reactivate_Call) RunAndReturn(run func(context.Context, string, string) (*models.AdminOrganization, error)) *MockAdminOrganizationServiceInterface_Reactivate_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Rename provides a mock function with given fields: ctx, adminID, organizationID, name
 func (_m *MockAdminOrganizationServiceInterface) Rename(ctx context.Context, adminID string, organizationID string, name string) (*models.AdminOrganization, error) {
 	ret := _m.Called(ctx, adminID, organizationID, name)
@@ -199,6 +381,126 @@ func (_c *MockAdminOrganizationServiceInterface_Rename_Call) Return(_a0 *models.
 }
 
 func (_c *MockAdminOrganizationServiceInterface_Rename_Call) RunAndReturn(run func(context.Context, string, string, string) (*models.AdminOrganization, error)) *MockAdminOrganizationServiceInterface_Rename_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ScheduleDeletion provides a mock function with given fields: ctx, adminID, organizationID
+func (_m *MockAdminOrganizationServiceInterface) ScheduleDeletion(ctx context.Context, adminID string, organizationID string) (*models.AdminOrganization, error) {
+	ret := _m.Called(ctx, adminID, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ScheduleDeletion")
+	}
+
+	var r0 *models.AdminOrganization
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.AdminOrganization, error)); ok {
+		return rf(ctx, adminID, organizationID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.AdminOrganization); ok {
+		r0 = rf(ctx, adminID, organizationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.AdminOrganization)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, adminID, organizationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminOrganizationServiceInterface_ScheduleDeletion_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ScheduleDeletion'
+type MockAdminOrganizationServiceInterface_ScheduleDeletion_Call struct {
+	*mock.Call
+}
+
+// ScheduleDeletion is a helper method to define mock.On call
+//   - ctx context.Context
+//   - adminID string
+//   - organizationID string
+func (_e *MockAdminOrganizationServiceInterface_Expecter) ScheduleDeletion(ctx interface{}, adminID interface{}, organizationID interface{}) *MockAdminOrganizationServiceInterface_ScheduleDeletion_Call {
+	return &MockAdminOrganizationServiceInterface_ScheduleDeletion_Call{Call: _e.mock.On("ScheduleDeletion", ctx, adminID, organizationID)}
+}
+
+func (_c *MockAdminOrganizationServiceInterface_ScheduleDeletion_Call) Run(run func(ctx context.Context, adminID string, organizationID string)) *MockAdminOrganizationServiceInterface_ScheduleDeletion_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_ScheduleDeletion_Call) Return(_a0 *models.AdminOrganization, _a1 error) *MockAdminOrganizationServiceInterface_ScheduleDeletion_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_ScheduleDeletion_Call) RunAndReturn(run func(context.Context, string, string) (*models.AdminOrganization, error)) *MockAdminOrganizationServiceInterface_ScheduleDeletion_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Suspend provides a mock function with given fields: ctx, adminID, organizationID
+func (_m *MockAdminOrganizationServiceInterface) Suspend(ctx context.Context, adminID string, organizationID string) (*models.AdminOrganization, error) {
+	ret := _m.Called(ctx, adminID, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Suspend")
+	}
+
+	var r0 *models.AdminOrganization
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.AdminOrganization, error)); ok {
+		return rf(ctx, adminID, organizationID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.AdminOrganization); ok {
+		r0 = rf(ctx, adminID, organizationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.AdminOrganization)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, adminID, organizationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminOrganizationServiceInterface_Suspend_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Suspend'
+type MockAdminOrganizationServiceInterface_Suspend_Call struct {
+	*mock.Call
+}
+
+// Suspend is a helper method to define mock.On call
+//   - ctx context.Context
+//   - adminID string
+//   - organizationID string
+func (_e *MockAdminOrganizationServiceInterface_Expecter) Suspend(ctx interface{}, adminID interface{}, organizationID interface{}) *MockAdminOrganizationServiceInterface_Suspend_Call {
+	return &MockAdminOrganizationServiceInterface_Suspend_Call{Call: _e.mock.On("Suspend", ctx, adminID, organizationID)}
+}
+
+func (_c *MockAdminOrganizationServiceInterface_Suspend_Call) Run(run func(ctx context.Context, adminID string, organizationID string)) *MockAdminOrganizationServiceInterface_Suspend_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_Suspend_Call) Return(_a0 *models.AdminOrganization, _a1 error) *MockAdminOrganizationServiceInterface_Suspend_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_Suspend_Call) RunAndReturn(run func(context.Context, string, string) (*models.AdminOrganization, error)) *MockAdminOrganizationServiceInterface_Suspend_Call {
 	_c.Call.Return(run)
 	return _c
 }

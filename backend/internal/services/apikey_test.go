@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/logging/logtest"
 	"github.com/vibexp/vibexp/internal/models"
@@ -601,4 +602,14 @@ func TestAPIKeyService_NilRepoCheck(t *testing.T) {
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "apiKeyRepo is nil")
 	})
+}
+
+func TestAPIKeyService_ValidateAPIKey_SuspendedOrganization(t *testing.T) {
+	repo := mocks.NewMockAPIKeyRepository(t) // UpdateLastUsed is not expected
+	repo.EXPECT().GetByKeyHash(mock.Anything, mock.Anything).
+		Return(&models.APIKey{ID: "key", OrganizationStatus: models.OrganizationStatusSuspended}, nil).Once()
+	logger, _ := logtest.New()
+	key, err := NewAPIKeyService(repo, nil, logger).ValidateAPIKey(context.Background(), "k")
+	require.ErrorIs(t, err, ErrOrganizationSuspended)
+	assert.Nil(t, key)
 }

@@ -72,6 +72,11 @@ func (r *activityRepository) Create(ctx context.Context, activity *models.Activi
 	return nil
 }
 
+// activityOrganizationNotSuspended hides a person's activities in a suspended
+// organization (#1780). They are back when it is reactivated.
+const activityOrganizationNotSuspended = `(organization_id IS NULL OR organization_id NOT IN (
+			SELECT id FROM organizations WHERE status = 'suspended'))`
+
 // GetByID retrieves a specific activity by ID
 func (r *activityRepository) GetByID(
 	ctx context.Context, userID, activityID string, organizationID *string,
@@ -84,7 +89,7 @@ func (r *activityRepository) GetByID(
 		SELECT id, user_id, activity_type, entity_type, entity_id, session_id,
 		       description, metadata, source_ip, user_agent, created_at
 		FROM activities
-		WHERE id = $1 AND user_id = $2 AND ($3::uuid IS NULL OR organization_id = $3)`
+		WHERE id = $1 AND user_id = $2 AND ($3::uuid IS NULL OR organization_id = $3) AND ` + activityOrganizationNotSuspended
 
 	var activity models.Activity
 	var metadataJSON string
@@ -277,7 +282,8 @@ func (r *activityRepository) GetStats(
 
 	// Get total activities
 	err := r.db.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM activities WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)",
+		`SELECT COUNT(*) FROM activities
+		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2) AND `+activityOrganizationNotSuspended,
 		userID, organizationID).Scan(&stats.TotalActivities)
 	if err != nil {
 		slog.Error("Failed to get total activities count", "error", err)
@@ -297,6 +303,7 @@ func (r *activityRepository) GetStats(
 		ctx,
 		`SELECT COUNT(*) FROM activities
 		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+		  AND `+activityOrganizationNotSuspended+`
 		  AND DATE(created_at) = (now() AT TIME ZONE 'UTC')::date`,
 		userID, organizationID,
 	).Scan(&stats.ActivitiesToday)
@@ -326,6 +333,7 @@ func (r *activityRepository) GetStats(
 		ctx,
 		`SELECT COUNT(*) FROM activities
 		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+		  AND `+activityOrganizationNotSuspended+`
 		  AND created_at >= DATE_TRUNC('week', now() AT TIME ZONE 'UTC')`,
 		userID, organizationID,
 	).Scan(&stats.ActivitiesThisWeek)
@@ -359,6 +367,7 @@ func (r *activityRepository) queryTopActivityTypes(
 		SELECT activity_type, COUNT(*) as count
 		FROM activities
 		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+		  AND ` + activityOrganizationNotSuspended + `
 		  AND created_at >= (now() AT TIME ZONE 'UTC')::date - INTERVAL '30 days'
 		GROUP BY activity_type
 		ORDER BY count DESC
@@ -394,6 +403,7 @@ func (r *activityRepository) queryTopEntityTypes(
 		SELECT entity_type, COUNT(*) as count
 		FROM activities
 		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+		  AND ` + activityOrganizationNotSuspended + `
 		  AND created_at >= (now() AT TIME ZONE 'UTC')::date - INTERVAL '30 days'
 		GROUP BY entity_type
 		ORDER BY count DESC
@@ -431,6 +441,7 @@ func (r *activityRepository) queryRecentActivitiesForStats(
 		       description, metadata, source_ip, user_agent, created_at
 		FROM activities
 		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+		  AND ` + activityOrganizationNotSuspended + `
 		ORDER BY created_at DESC
 		LIMIT 10`
 
@@ -492,6 +503,7 @@ func (r *activityRepository) queryActivitiesByDateWeek(
 		SELECT TO_CHAR(DATE(created_at), 'YYYY-MM-DD') as date, COUNT(*) as count
 		FROM activities
 		WHERE user_id = $1 AND ($2::uuid IS NULL OR organization_id = $2)
+		  AND ` + activityOrganizationNotSuspended + `
 		  AND created_at >= (now() AT TIME ZONE 'UTC')::date - INTERVAL '7 days'
 		GROUP BY DATE(created_at)
 		ORDER BY DATE(created_at) DESC`
@@ -608,6 +620,7 @@ func buildActivityListConditions(filters repositories.ActivityFilters) squirrel.
 
 	if filters.UserID != nil {
 		conditions = append(conditions, squirrel.Eq{"user_id": *filters.UserID})
+		conditions = append(conditions, squirrel.Expr(activityOrganizationNotSuspended))
 	}
 	// Includes private workspace activity: for a user's own activity only, never
 	// for a view organization administrators can open.

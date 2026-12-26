@@ -161,6 +161,12 @@ func revokeExpiredInvitations(
 	if err != nil {
 		return nil, fmt.Errorf("failed to revoke expired invitations: %w", err)
 	}
+	return scanRevokedInvitations(rows)
+}
+
+// scanRevokedInvitations reads the invitations an UPDATE returned, and closes
+// rows.
+func scanRevokedInvitations(rows *sql.Rows) ([]*models.OrganizationInvitation, error) {
 	defer rows.Close() //nolint:errcheck
 
 	var revoked []*models.OrganizationInvitation
