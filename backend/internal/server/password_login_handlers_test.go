@@ -906,6 +906,7 @@ func TestPasswordLogin_MakesARootAdminAnOrganizationOwner(t *testing.T) {
 			f.user.EmailVerifiedAt = &verified
 			orgs := repomocks.NewMockOrganizationRepository(t)
 			if tc.wantAssigned {
+				orgs.On("Count", mock.Anything).Return(1, nil).Once()
 				orgs.On("GetDefault", mock.Anything).Return(&models.Organization{ID: "org-1"}, nil).Once()
 				orgs.On("AssignOwnersOnce", mock.Anything, "org-1", []string{pwLoginUserID}).
 					Return(nil, errors.New("db down")).Once()

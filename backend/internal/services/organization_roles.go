@@ -18,13 +18,19 @@ import (
 //
 //   - at boot, when the default organization has no owner, every instance admin
 //     becomes one (SeedDefaultOrganizationOwners);
-//   - a verified root admin becomes an owner when they sign in, which covers an
-//     account that did not exist at boot (AssignRootAdminOwner);
+//   - while the instance has one organization, a verified root admin becomes an
+//     owner of it when they sign in, which covers an account that did not exist
+//     at boot (AssignRootAdminOwner);
 //   - while the instance has one organization, whoever is made an instance
 //     admin later becomes an admin of it (PromoteInstanceAdmin).
 //
 // The first two assign a member once ever, so a later demotion stands. Losing
 // instance admin does not change the organization role.
+//
+// Once the instance holds a second organization, becoming an instance admin
+// gives no role in any of them (epic #1729, decision 6; #1783): the instance and
+// its organizations are administered by different people then. Only the boot
+// seed stays, for a default organization that has no owner at all.
 
 // Why a role was assigned: the audit metadata's trigger.
 const (
@@ -160,20 +166,29 @@ func (src InstanceAdminSources) candidates(ctx context.Context) (map[string]*mod
 }
 
 // AssignRootAdminOwner makes a verified root admin an owner of the default
-// organization, once. The caller has checked that the user is one
+// organization, once, while the instance has exactly one organization. The
+// caller has checked that the user is one
 // (InstanceAdminResolver.IsVerifiedRootAdmin).
 func (s *OrganizationRoleService) AssignRootAdminOwner(ctx context.Context, user *models.User) {
 	if s == nil || user == nil {
 		return
 	}
-	organization, err := s.organizations.GetDefault(ctx)
-	if err == nil {
-		err = s.assignOwners(ctx, organization.ID, []string{user.ID}, organizationRoleTriggerRootAdmin)
-	}
-	if err != nil {
+	if err := s.assignRootAdminOwner(ctx, user.ID); err != nil {
 		s.logger.Error("Could not make a root instance admin an owner of the default organization; "+
 			"their next sign-in tries again", "user_id", user.ID, "error", err)
 	}
+}
+
+func (s *OrganizationRoleService) assignRootAdminOwner(ctx context.Context, userID string) error {
+	count, err := s.organizations.Count(ctx)
+	if err != nil || count != 1 {
+		return err
+	}
+	organization, err := s.organizations.GetDefault(ctx)
+	if err != nil {
+		return err
+	}
+	return s.assignOwners(ctx, organization.ID, []string{userID}, organizationRoleTriggerRootAdmin)
 }
 
 func (s *OrganizationRoleService) assignOwners(
