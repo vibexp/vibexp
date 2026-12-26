@@ -138,7 +138,7 @@ func currentUserOrganizations(orgs []models.UserOrganization) []models.CurrentUs
 	out := make([]models.CurrentUserOrganization, 0, len(orgs))
 	for i := range orgs {
 		out = append(out, models.CurrentUserOrganization{
-			ID: orgs[i].ID, Name: orgs[i].Name, Slug: orgs[i].Slug, Role: orgs[i].Role,
+			ID: orgs[i].ID, Name: orgs[i].Name, Slug: orgs[i].Slug, Status: orgs[i].Status, Role: orgs[i].Role,
 			Permissions:   authz.OrganizationRolePermissionStrings(orgs[i].Role),
 			DefaultTeamID: orgs[i].DefaultTeamID,
 		})

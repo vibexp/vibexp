@@ -8984,6 +8984,16 @@ paths:
             minimum: 1
             maximum: 100
             default: 20
+        - name: organization_id
+          in: query
+          required: false
+          description: |
+            Only the teams of this organization. The list is empty for an
+            organization the user is not in, that does not exist, or that the API
+            key or token is not bound to.
+          schema:
+            type: string
+            format: uuid
       responses:
         '200':
           description: Teams retrieved successfully
@@ -8991,6 +9001,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TeamListResponse'
+        '400':
+          description: '`organization_id` is not a UUID'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Unauthorized
           content:
@@ -34907,6 +34923,7 @@ components:
         - id
         - name
         - slug
+        - status
         - role
         - permissions
         - default_team_id
@@ -34921,6 +34938,13 @@ components:
         slug:
           type: string
           example: acme
+        status:
+          type: string
+          enum:
+            - active
+            - suspended
+          description: A suspended organization blocks access to all of its teams.
+          example: active
         role:
           $ref: '#/components/schemas/OrganizationRole'
         permissions:

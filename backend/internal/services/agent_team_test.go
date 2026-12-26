@@ -63,6 +63,13 @@ func (m *MockTeamService) DeleteTeam(ctx context.Context, userID, teamID string)
 	return args.Error(0)
 }
 
+func (m *MockTeamService) ListTeamsInOrganization(
+	ctx context.Context, userID, organizationID string, page, pageSize int,
+) (*models.TeamListResponse, error) {
+	return mockPtrCall[models.TeamListResponse](
+		&m.Mock, "ListTeamsInOrganization", ctx, userID, organizationID, page, pageSize)
+}
+
 func (m *MockTeamService) ListTeams(
 	ctx context.Context, userID string, page, pageSize int,
 ) (*models.TeamListResponse, error) {

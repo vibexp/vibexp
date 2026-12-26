@@ -862,6 +862,68 @@ func (_c *MockTeamServiceInterface_ListTeams_Call) RunAndReturn(run func(context
 	return _c
 }
 
+// ListTeamsInOrganization provides a mock function with given fields: ctx, userID, organizationID, page, pageSize
+func (_m *MockTeamServiceInterface) ListTeamsInOrganization(ctx context.Context, userID string, organizationID string, page int, pageSize int) (*models.TeamListResponse, error) {
+	ret := _m.Called(ctx, userID, organizationID, page, pageSize)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListTeamsInOrganization")
+	}
+
+	var r0 *models.TeamListResponse
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, int) (*models.TeamListResponse, error)); ok {
+		return rf(ctx, userID, organizationID, page, pageSize)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, int) *models.TeamListResponse); ok {
+		r0 = rf(ctx, userID, organizationID, page, pageSize)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.TeamListResponse)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, int, int) error); ok {
+		r1 = rf(ctx, userID, organizationID, page, pageSize)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockTeamServiceInterface_ListTeamsInOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListTeamsInOrganization'
+type MockTeamServiceInterface_ListTeamsInOrganization_Call struct {
+	*mock.Call
+}
+
+// ListTeamsInOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - page int
+//   - pageSize int
+func (_e *MockTeamServiceInterface_Expecter) ListTeamsInOrganization(ctx interface{}, userID interface{}, organizationID interface{}, page interface{}, pageSize interface{}) *MockTeamServiceInterface_ListTeamsInOrganization_Call {
+	return &MockTeamServiceInterface_ListTeamsInOrganization_Call{Call: _e.mock.On("ListTeamsInOrganization", ctx, userID, organizationID, page, pageSize)}
+}
+
+func (_c *MockTeamServiceInterface_ListTeamsInOrganization_Call) Run(run func(ctx context.Context, userID string, organizationID string, page int, pageSize int)) *MockTeamServiceInterface_ListTeamsInOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(int), args[4].(int))
+	})
+	return _c
+}
+
+func (_c *MockTeamServiceInterface_ListTeamsInOrganization_Call) Return(_a0 *models.TeamListResponse, _a1 error) *MockTeamServiceInterface_ListTeamsInOrganization_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockTeamServiceInterface_ListTeamsInOrganization_Call) RunAndReturn(run func(context.Context, string, string, int, int) (*models.TeamListResponse, error)) *MockTeamServiceInterface_ListTeamsInOrganization_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RemoveTeamMember provides a mock function with given fields: ctx, userID, teamID, memberUserID
 func (_m *MockTeamServiceInterface) RemoveTeamMember(ctx context.Context, userID string, teamID string, memberUserID string) error {
 	ret := _m.Called(ctx, userID, teamID, memberUserID)

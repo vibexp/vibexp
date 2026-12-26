@@ -107,10 +107,12 @@ type CurrentUserResponse struct {
 
 // CurrentUserOrganization is an organization as /auth/me lists it.
 type CurrentUserOrganization struct {
-	ID   string           `json:"id"`
-	Name string           `json:"name"`
-	Slug string           `json:"slug"`
-	Role OrganizationRole `json:"role"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+	// Status is suspended when nobody can open the organization's teams.
+	Status OrganizationStatus `json:"status"`
+	Role   OrganizationRole   `json:"role"`
 	// Permissions is what Role grants, empty for a plain member.
 	Permissions JSONArray[string] `json:"permissions"`
 	// DefaultTeamID is the team the user lands on in the organization.

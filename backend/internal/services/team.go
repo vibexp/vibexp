@@ -756,6 +756,38 @@ func (s *TeamService) RemoveTeamMember(ctx context.Context, userID, teamID, memb
 func (s *TeamService) ListTeams(
 	ctx context.Context, userID string, page, pageSize int,
 ) (*models.TeamListResponse, error) {
+	return s.listTeams(ctx, userID, "", page, pageSize)
+}
+
+// ListTeamsInOrganization is ListTeams for one organization. Nothing is listed
+// for one that the user is not in, that the request's credential cannot reach or
+// that does not exist, so the three look the same.
+func (s *TeamService) ListTeamsInOrganization(
+	ctx context.Context, userID, organizationID string, page, pageSize int,
+) (*models.TeamListResponse, error) {
+	if organizationID == "" {
+		return nil, ErrOrganizationNotFound
+	}
+	return s.listTeams(ctx, userID, organizationID, page, pageSize)
+}
+
+// teamListOrganization returns the organization a team list has to stay in, ""
+// for every one of the user: the requested one, else the one the credential is
+// bound to. reachable is false when the credential is bound to another one.
+func teamListOrganization(ctx context.Context, requested string) (organizationID string, reachable bool, err error) {
+	bound, isBound := contextkeys.GetCredentialOrganization(ctx)
+	if isBound && bound == "" {
+		return "", false, ErrOrganizationNotFound
+	}
+	if requested == "" {
+		return bound, true, nil
+	}
+	return requested, contextkeys.CredentialAllowsOrganization(ctx, requested), nil
+}
+
+func (s *TeamService) listTeams(
+	ctx context.Context, userID, organizationID string, page, pageSize int,
+) (*models.TeamListResponse, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -768,9 +800,12 @@ func (s *TeamService) ListTeams(
 
 	offset := (page - 1) * pageSize
 
-	organizationID, bound := contextkeys.GetCredentialOrganization(ctx)
-	if bound && organizationID == "" {
-		return nil, ErrOrganizationNotFound
+	organizationID, reachable, err := teamListOrganization(ctx, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	if !reachable {
+		return &models.TeamListResponse{Page: page, PageSize: pageSize}, nil
 	}
 	teams, totalCount, err := s.teamRepo.ListByUserID(ctx, userID, organizationID, pageSize, offset)
 	if err != nil {
@@ -783,7 +818,20 @@ func (s *TeamService) ListTeams(
 		return nil, fmt.Errorf("failed to list teams: %w", err)
 	}
 
-	// Enrich each team with user's role and member count
+	s.describeForCaller(ctx, userID, teams)
+
+	return &models.TeamListResponse{
+		Teams:      teams,
+		TotalCount: totalCount,
+		Page:       page,
+		PageSize:   pageSize,
+	}, nil
+}
+
+// describeForCaller fills in what a team list says about each team besides its
+// own record: the caller's role and the number of members. A failed lookup leaves
+// the least privileged role or 0.
+func (s *TeamService) describeForCaller(ctx context.Context, userID string, teams []models.Team) {
 	for i := range teams {
 		// Get user's role in this team
 		member, err := s.teamMemberRepo.GetByTeamAndUser(ctx, teams[i].ID, userID)
@@ -814,13 +862,6 @@ func (s *TeamService) ListTeams(
 			teams[i].MemberCount = len(members)
 		}
 	}
-
-	return &models.TeamListResponse{
-		Teams:      teams,
-		TotalCount: totalCount,
-		Page:       page,
-		PageSize:   pageSize,
-	}, nil
 }
 
 // generateSlug creates a URL-friendly slug from a name

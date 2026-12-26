@@ -167,6 +167,25 @@ func TestCredentialOrganization_Teams(t *testing.T) {
 
 	_, err = service.ListTeams(boundContext(), "user", 1, 20)
 	require.NoError(t, err)
+
+	teams.EXPECT().ListByUserID(mock.Anything, "user", boundOrgID, 20, 0).
+		Return([]models.Team{}, 7, nil).Once()
+	list, err := service.ListTeamsInOrganization(boundContext(), "user", boundOrgID, 1, 20)
+	require.NoError(t, err)
+	assert.Equal(t, 7, list.TotalCount)
+
+	// Another organization: empty, and the strict mock fails on any query.
+	list, err = service.ListTeamsInOrganization(boundContext(), "user", otherOrgID, 2, 10)
+	require.NoError(t, err)
+	assert.Equal(t, &models.TeamListResponse{Page: 2, PageSize: 10}, list)
+
+	// A browser session is not bound.
+	teams.EXPECT().ListByUserID(mock.Anything, "user", otherOrgID, 20, 0).Return(nil, 0, nil).Once()
+	_, err = service.ListTeamsInOrganization(context.Background(), "user", otherOrgID, 1, 20)
+	require.NoError(t, err)
+
+	_, err = service.ListTeamsInOrganization(context.Background(), "user", "", 1, 20)
+	require.ErrorIs(t, err, ErrOrganizationNotFound)
 }
 
 // The member list needs no permission, so it checks the credential itself.

@@ -227,7 +227,7 @@ func organizationWithRole(role models.OrganizationRole) models.UserOrganization 
 
 // organizationMeJSON is testUserOrganization as /auth/me lists it for role.
 func organizationMeJSON(role models.OrganizationRole) string {
-	return `[{"id":"` + orgTestID + `","name":"Acme","slug":"acme","role":"` + string(role) +
+	return `[{"id":"` + orgTestID + `","name":"Acme","slug":"acme","status":"active","role":"` + string(role) +
 		`","permissions":` + organizationPermissionsByRole[role] + `,"default_team_id":null}]`
 }
 
@@ -245,7 +245,7 @@ func TestHandleGetMe_Organizations(t *testing.T) {
 		{
 			name: "a member of one organization",
 			orgs: []models.UserOrganization{testUserOrganization()},
-			want: `[{"id":"` + orgTestID + `","name":"Acme","slug":"acme","role":"member","permissions":[],"default_team_id":null}]`,
+			want: `[{"id":"` + orgTestID + `","name":"Acme","slug":"acme","status":"active","role":"member","permissions":[],"default_team_id":null}]`,
 		},
 		{
 			name: "an admin",
@@ -298,6 +298,8 @@ func TestHandleGetMe_LastOrganization(t *testing.T) {
 	suspended := second
 	suspended.Status = models.OrganizationStatusSuspended
 	last, left := secondID, "left"
+
+	require.Equal(t, models.OrganizationStatusSuspended, currentUserOrganizations([]models.UserOrganization{suspended})[0].Status)
 
 	for name, tc := range map[string]struct {
 		orgs     []models.UserOrganization
