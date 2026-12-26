@@ -175,6 +175,9 @@ func (aks *APIKeyService) ValidateAPIKey(ctx context.Context, key string) (*mode
 	if err != nil {
 		return nil, fmt.Errorf("invalid API key: %w", err)
 	}
+	if apiKey.OrganizationStatus == models.OrganizationStatusSuspended {
+		return nil, ErrOrganizationSuspended
+	}
 
 	// Update last used timestamp
 	err = aks.apiKeyRepo.UpdateLastUsed(ctx, apiKey.ID, time.Now())

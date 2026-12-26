@@ -118,6 +118,9 @@ func (s *Server) authenticateToken(
 	}
 	for i := range organizations {
 		if organizations[i].ID == organizationID || (organizationID == "" && organizations[i].IsDefault) {
+			if organizations[i].Status == models.OrganizationStatusSuspended {
+				return nil, services.ErrOrganizationSuspended
+			}
 			return contextkeys.WithCredentialOrganization(authenticated, organizations[i].ID), nil
 		}
 	}

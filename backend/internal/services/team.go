@@ -306,6 +306,9 @@ func (s *TeamService) GetTeam(ctx context.Context, userID, teamID string) (*mode
 func (s *TeamService) viewerRole(ctx context.Context, userID, teamID string) (models.TeamMemberRole, error) {
 	member, err := s.teamMemberRepo.GetByTeamAndUser(ctx, teamID, userID)
 	if err == nil {
+		if member.OrganizationStatus == models.OrganizationStatusSuspended {
+			return "", repositories.ErrTeamMemberNotFound
+		}
 		return member.Role, nil
 	}
 	if !errors.Is(err, repositories.ErrTeamMemberNotFound) {

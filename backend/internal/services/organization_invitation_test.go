@@ -270,3 +270,27 @@ func TestOrganizationInvitation_ManagingNeedsThePermission(t *testing.T) {
 	assert.Len(t, got, 1)
 	assert.Equal(t, 21, total)
 }
+
+// An owner invitation comes from an instance admin (#1780).
+func TestOrganizationInvitation_OwnerInvitation(t *testing.T) {
+	f := newOrgInvites(t, nil)
+	ctx := context.Background()
+	invitation := models.OrganizationInvitation{ID: "inv", OrganizationID: "org", Role: roleOwner, Token: "secret"}
+	ordinary := models.OrganizationInvitation{ID: "other", Role: roleMember, Token: "shared"}
+	f.repo.EXPECT().ListPending(mock.Anything, "org", 10, 0).
+		Return([]models.OrganizationInvitation{invitation, ordinary}, 2, nil).Once()
+	f.repo.EXPECT().GetPending(mock.Anything, "org", "inv").Return(&invitation, nil)
+
+	listed, _, err := f.svc.ListPending(ctx, "owner", "org", 10, 0)
+	require.NoError(t, err)
+	assert.Empty(t, listed[0].Token)
+	assert.Equal(t, "shared", listed[1].Token)
+
+	_, err = f.svc.Resend(ctx, "owner", "org", "inv")
+	require.ErrorIs(t, err, ErrOwnerInvitationNotResendable)
+	require.ErrorIs(t, f.svc.Revoke(ctx, "admin", "org", "inv"), ErrOrganizationOwnerOnly)
+	assert.Empty(t, f.audit.got)
+
+	f.repo.EXPECT().Revoke(mock.Anything, "org", "inv").Return(&invitation, nil).Once()
+	require.NoError(t, f.svc.Revoke(ctx, "owner", "org", "inv"))
+}

@@ -94,12 +94,14 @@ func (r *OrganizationRepository) ListForUser(ctx context.Context, userID string)
 func (r *OrganizationRepository) GetMember(
 	ctx context.Context, organizationID, userID string,
 ) (*models.OrganizationMember, error) {
-	query := `SELECT ` + organizationMemberColumns + `
+	query := `SELECT ` + organizationMemberColumns + `,
+			(SELECT o.status FROM organizations o WHERE o.id = organization_id)
 		FROM organization_members
 		WHERE organization_id = $1 AND user_id = $2 AND removed_at IS NULL`
 
 	var member models.OrganizationMember
-	err := r.db.QueryRowContext(ctx, query, organizationID, userID).Scan(organizationMemberFields(&member)...)
+	err := r.db.QueryRowContext(ctx, query, organizationID, userID).
+		Scan(append(organizationMemberFields(&member), &member.OrganizationStatus)...)
 	if err != nil {
 		return nil, mapNoRows(
 			fmt.Errorf("failed to get organization member: %w", err), repositories.ErrOrganizationMemberNotFound)

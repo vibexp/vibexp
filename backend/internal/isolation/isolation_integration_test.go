@@ -26,6 +26,8 @@ func TestOrganizationsAreIsolated(t *testing.T) {
 	session := w.both.session("session of a member of both")
 	key, tokenA, tokenB := w.apiKey(t, w.both, orgA), w.oauthToken(t, w.both, orgA), w.oauthToken(t, w.both, orgB)
 	tokenB.name = "OAuth token for B"
+	keyB := w.apiKey(t, w.both, orgB)
+	keyB.name = "API key for B"
 	boundToA := []credential{
 		w.anna.session("session of an admin of A"), w.former.session("session of a former member of B"), key, tokenA,
 	}
@@ -144,6 +146,29 @@ func TestOrganizationsAreIsolated(t *testing.T) {
 	})
 	makeDefault(t, w.a)
 	about.ignoreDefault = false
+	setStatusOfB := func(status string) {
+		inBothCopies(t, `UPDATE %s.organizations SET status = '`+status+`' WHERE id = '`+orgB+`'`)
+	}
+	setStatusOfB("suspended")
+	t.Run("with B suspended", func(t *testing.T) {
+		for _, op := range rest {
+			t.Run(op.name, func(t *testing.T) {
+				w.checkSuspended(t, op, session, op.scoped)
+				w.checkSuspended(t, op, keyB, true)
+			})
+		}
+		for _, op := range tools {
+			t.Run("MCP "+op.name, func(t *testing.T) { w.checkSuspendedMCP(t, op.id, tokenB) })
+		}
+		_, err := w.tryConnect(t, tokenB)
+		assert.ErrorContains(t, err, http.StatusText(http.StatusForbidden))
+		w.settle(t)
+	})
+	setStatusOfB("active")
+	t.Run("with B reactivated", func(t *testing.T) { w.checkReactivated(t, keyB, tokenB) })
+	w.dropLate(t)
+	setStatusOfB("suspended")
+	t.Run("B is purged", w.checkPurge)
 	removeB(t)
 	t.Run("without B, about A", aboutAlone)
 	w.withoutChoices(t, func() { t.Run("without B, about A without choices", aboutAWithoutChoices) })

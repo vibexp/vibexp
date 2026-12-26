@@ -31,6 +31,9 @@ const (
 	organizationRoleTriggerBoot          = "boot"
 	organizationRoleTriggerRootAdmin     = "root_admin_account"
 	organizationRoleTriggerInstanceAdmin = "instance_admin_granted"
+	// organizationRoleTriggerOwnerAppointed is an instance admin appointing or
+	// replacing an owner (#1780).
+	organizationRoleTriggerOwnerAppointed = "owner_appointed"
 )
 
 // OrganizationRoleService assigns those roles and audits each change. Its

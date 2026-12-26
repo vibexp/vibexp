@@ -532,6 +532,8 @@ func (b *BaseMockContainer) InstanceAuditSettingsService() services.InstanceAudi
 
 // AuditPurgeService returns nil, so a test server runs no purge loop; the
 // suites that exercise it install their own.
+func (b *BaseMockContainer) OrganizationPurgeService() services.OrganizationPurger { return nil }
+
 func (b *BaseMockContainer) WorkspacePurgeService() services.WorkspacePurger { return nil }
 func (b *BaseMockContainer) AccountPurgeService() services.AccountPurger     { return nil }
 

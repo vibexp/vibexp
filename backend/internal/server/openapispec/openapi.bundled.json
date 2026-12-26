@@ -26039,6 +26039,424 @@
         }
       }
     },
+    "/api/v1/admin/organizations/{organization_id}/suspend": {
+      "post": {
+        "summary": "Suspend an organization",
+        "description": "Shuts everybody out of the organization: every request about it is refused,\nwith a session, an API key or an MCP connection, and its invitations and\npublic share links stop working. Nothing is deleted, and API keys and\nconnections work again after the organization is reactivated. Its members can\nstill see it, with its status, in `GET /auth/me`.\n\nSuspending a suspended organization changes nothing and returns 200. The\ndefault organization cannot be suspended.\nInstance-admin only; everyone else receives 404.\n",
+        "operationId": "suspendAdminOrganization",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization id (UUID)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The suspended organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrganization"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request, a malformed id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, unknown organization, or the caller is not an instance admin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, the default organization cannot be suspended",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/organizations/{organization_id}/reactivate": {
+      "post": {
+        "summary": "Reactivate an organization",
+        "description": "Gives a suspended organization back to its members. Cancel a scheduled\ndeletion first; until then the response is 409. Reactivating an active\norganization changes nothing and returns 200.\nInstance-admin only; everyone else receives 404.\n",
+        "operationId": "reactivateAdminOrganization",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization id (UUID)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The active organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrganization"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request, a malformed id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, unknown organization, or the caller is not an instance admin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, its deletion is scheduled",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/organizations/{organization_id}/deletion": {
+      "post": {
+        "summary": "Schedule the deletion of an organization",
+        "description": "Deletes the organization for good 30 days later, with its teams, private\nworkspaces, files, search index, settings, API keys and its own audit log.\nUntil then the deletion can be cancelled. Accounts are not deleted.\n\nOnly a suspended organization can be deleted, and the default organization\nnever. Scheduling again keeps the date and returns 200.\nInstance-admin only; everyone else receives 404.\n",
+        "operationId": "scheduleAdminOrganizationDeletion",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization id (UUID)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organization, with the date in `purge_after`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrganization"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request, a malformed id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, unknown organization, or the caller is not an instance admin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, the organization is not suspended, or is the default one",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Cancel the deletion of an organization",
+        "description": "Cancels a scheduled deletion. The organization stays suspended. Returns 409\nonce the date has passed, because parts may be deleted already. Without a\nscheduled deletion this changes nothing and returns 200.\nInstance-admin only; everyone else receives 404.\n",
+        "operationId": "cancelAdminOrganizationDeletion",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization id (UUID)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The suspended organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrganization"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request, a malformed id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, unknown organization, or the caller is not an instance admin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, the deletion has started",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/organizations/{organization_id}/owners": {
+      "post": {
+        "summary": "Appoint an owner of an organization",
+        "description": "Makes the person with this address an owner. An active member becomes an\nowner at once. Anybody else gets an owner invitation, valid for 7 days, which\nreplaces a pending invitation of the same address; it is returned, so its link\ncan be passed on when the email does not arrive.\n\nThe current owners stay owners, unless `demote_current_owners` is set. That is\npossible only for an active member, and returns 409 otherwise.\n\nAn owner can be appointed while the organization is suspended; an invitation\ncan then be accepted once it is active again. When the instance has an active\naccess allowlist that does not admit an address to be invited, the response is\n400 with code `VALIDATION_FAILED` and a `validation_errors` entry on `email`\nwith code `email_not_allowed`.\nInstance-admin only; everyone else receives 404.\n",
+        "operationId": "appointAdminOrganizationOwner",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization id (UUID)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminOrganizationAppointOwnerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The organization and, if one was sent, the invitation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrganizationOwnerAppointed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request, a malformed id or address, an unknown field, or an address the access allowlist does not admit",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, unknown organization, or the caller is not an instance admin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, `demote_current_owners` is set and the address does not belong to an active member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/teams": {
       "get": {
         "summary": "List instance teams",
@@ -50501,7 +50919,6 @@
           "invitee_email",
           "role",
           "team_assignments",
-          "token",
           "status",
           "expires_at",
           "created_at"
@@ -50536,7 +50953,7 @@
           },
           "token": {
             "type": "string",
-            "description": "The secret in the invitation link, `/invitations/accept/{token}`, so the\nlink can be shared when the instance sends no email.\n"
+            "description": "The secret in the invitation link, `/invitations/accept/{token}`, so the\nlink can be shared when the instance sends no email. Absent for an owner\ninvitation, which only instance administrators send.\n"
           },
           "status": {
             "type": "string",
@@ -54958,6 +55375,7 @@
           "name",
           "slug",
           "status",
+          "purge_after",
           "is_default",
           "owners",
           "pending_owner_invitations",
@@ -54985,7 +55403,14 @@
               "active",
               "suspended"
             ],
+            "description": "Nobody can use a suspended organization, whatever the credential.",
             "example": "active"
+          },
+          "purge_after": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "When the organization is deleted for good, with everything in it. Null\nwhen no deletion is scheduled.\n"
           },
           "is_default": {
             "type": "boolean",
@@ -55174,7 +55599,7 @@
       "AdminOrganizationOwnerInvitation": {
         "type": "object",
         "additionalProperties": false,
-        "description": "The invitation sent to the first owner.",
+        "description": "The invitation sent to a new owner.",
         "required": [
           "id",
           "invitee_email",
@@ -55213,6 +55638,46 @@
             "minLength": 1,
             "maxLength": 100,
             "example": "Acme Corporation"
+          }
+        }
+      },
+      "AdminOrganizationAppointOwnerRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 255,
+            "example": "owner@example.com"
+          },
+          "demote_current_owners": {
+            "type": "boolean",
+            "default": false,
+            "description": "Makes the current owners admins in the same step. Only possible when the\naddress belongs to an active member, so that the organization always has\nan owner.\n"
+          }
+        }
+      },
+      "AdminOrganizationOwnerAppointed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "organization"
+        ],
+        "properties": {
+          "organization": {
+            "$ref": "#/components/schemas/AdminOrganization"
+          },
+          "owner_invitation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminOrganizationOwnerInvitation"
+              }
+            ],
+            "description": "Present when the address was invited, absent when it belongs to a member,\nwho is an owner now.\n"
           }
         }
       },
@@ -57940,6 +58405,16 @@
           "admin.user.deleted",
           "admin.organization.created",
           "admin.organization.updated",
+          "admin.organization.suspended",
+          "admin.organization.reactivated",
+          "admin.organization.deletion_scheduled",
+          "admin.organization.deletion_cancelled",
+          "admin.organization.owner_appointed",
+          "instance.organization.purged",
+          "organization.suspended",
+          "organization.reactivated",
+          "organization.deletion_scheduled",
+          "organization.deletion_cancelled",
           "authz.denied",
           "audit.export",
           "audit.settings.updated"
@@ -58034,6 +58509,16 @@
           "AdminAuditOperationAdminUserDeleted",
           "AdminAuditOperationAdminOrganizationCreated",
           "AdminAuditOperationAdminOrganizationUpdated",
+          "AdminAuditOperationAdminOrganizationSuspended",
+          "AdminAuditOperationAdminOrganizationReactivated",
+          "AdminAuditOperationAdminOrganizationDeletionScheduled",
+          "AdminAuditOperationAdminOrganizationDeletionCancelled",
+          "AdminAuditOperationAdminOrganizationOwnerAppointed",
+          "AdminAuditOperationInstanceOrganizationPurged",
+          "AdminAuditOperationOrganizationSuspended",
+          "AdminAuditOperationOrganizationReactivated",
+          "AdminAuditOperationOrganizationDeletionScheduled",
+          "AdminAuditOperationOrganizationDeletionCancelled",
           "AdminAuditOperationAuthzDenied",
           "AdminAuditOperationAuditExport",
           "AdminAuditOperationAuditSettingsUpdated"

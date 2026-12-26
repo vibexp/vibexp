@@ -160,6 +160,9 @@ type Container interface {
 	// WorkspacePurgeService deletes removed members' private workspaces past
 	// their purge date (#1747).
 	WorkspacePurgeService() services.WorkspacePurger
+	// OrganizationPurgeService deletes the organizations whose scheduled
+	// deletion is due (#1780).
+	OrganizationPurgeService() services.OrganizationPurger
 	// AccountPurgeService retires the accounts that have had no organization
 	// membership for 30 days (#1748).
 	AccountPurgeService() services.AccountPurger

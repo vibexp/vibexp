@@ -109,3 +109,19 @@ func TestRefresh_GrantFromBeforeOrganizations(t *testing.T) {
 	require.Equal(t, http.StatusOK, refreshed.status, string(refreshed.body))
 	assert.Equal(t, "org-default", h.tokenOrganization(t, jsonBody(t, refreshed)))
 }
+
+type suspendedOrganization struct{ *organizationList }
+
+func (l suspendedOrganization) ListForUser(ctx context.Context, userID string) ([]models.UserOrganization, error) {
+	organizations, err := l.organizationList.ListForUser(ctx, userID)
+	organizations[0].Status = models.OrganizationStatusSuspended
+	return organizations, err
+}
+
+func TestConsent_SuspendedOrganizationIsNoChoice(t *testing.T) {
+	h := newTestHarness(t, withOrganizations(suspendedOrganization{memberOf("org-1", "org-2")}))
+	defer h.close()
+	code := h.runAuthorizeToCode(t, pkceChallenge())
+	assert.Equal(t, "org-2", h.tokenOrganization(t, jsonBody(t, h.exchangeCode(t, code, testVerifier))),
+		"the only one left needs no choice")
+}

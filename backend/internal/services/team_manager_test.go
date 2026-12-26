@@ -62,11 +62,12 @@ func (f *managerFixture) team(personal bool) {
 }
 
 func (f *managerFixture) organizationRole(role models.OrganizationRole) {
-	f.orgs.EXPECT().GetMember(mock.Anything, testAuthzOrgID, testAuthzUserID).
-		Return(&models.OrganizationMember{Role: role}, nil).Maybe()
+	f.organizationMember(role, models.OrganizationStatusActive)
 }
 
-func (f *managerFixture) organizationStatus(status models.OrganizationStatus) {
+func (f *managerFixture) organizationMember(role models.OrganizationRole, status models.OrganizationStatus) {
+	f.orgs.EXPECT().GetMember(mock.Anything, testAuthzOrgID, testAuthzUserID).
+		Return(&models.OrganizationMember{Role: role, OrganizationStatus: status}, nil).Maybe()
 	f.orgs.EXPECT().GetByID(mock.Anything, testAuthzOrgID).
 		Return(&models.Organization{ID: testAuthzOrgID, Status: status}, nil).Maybe()
 }
@@ -77,7 +78,6 @@ func newManagedTeam(t *testing.T) *managerFixture {
 	f := newManagerFixture(t)
 	f.team(false)
 	f.organizationRole(models.OrganizationRoleAdmin)
-	f.organizationStatus(models.OrganizationStatusActive)
 	return f
 }
 
@@ -99,8 +99,7 @@ func TestTeamAccessResolver_Managers(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newManagerFixture(t)
 			f.team(tt.personal)
-			f.organizationRole(tt.role)
-			f.organizationStatus(tt.status)
+			f.organizationMember(tt.role, tt.status)
 
 			access, err := f.resolver.ResolveTeamAccess(context.Background(), testAuthzUserID, testAuthzTeamID)
 
@@ -145,11 +144,6 @@ func TestTeamAccessResolver_ManagerLookupFailuresGiveNoAccess(t *testing.T) {
 		"organization member": func(f *managerFixture) {
 			f.team(false)
 			f.orgs.EXPECT().GetMember(mock.Anything, testAuthzOrgID, testAuthzUserID).Return(nil, errDB).Once()
-		},
-		"organization": func(f *managerFixture) {
-			f.team(false)
-			f.organizationRole(models.OrganizationRoleOwner)
-			f.orgs.EXPECT().GetByID(mock.Anything, testAuthzOrgID).Return(nil, errDB).Once()
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

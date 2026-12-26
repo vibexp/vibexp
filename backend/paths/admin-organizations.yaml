@@ -170,3 +170,295 @@ api-v1-admin-organizations-organization_id:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+
+api-v1-admin-organizations-organization_id-suspend:
+  post:
+    summary: Suspend an organization
+    description: |
+      Shuts everybody out of the organization: every request about it is refused,
+      with a session, an API key or an MCP connection, and its invitations and
+      public share links stop working. Nothing is deleted, and API keys and
+      connections work again after the organization is reactivated. Its members can
+      still see it, with its status, in `GET /auth/me`.
+
+      Suspending a suspended organization changes nothing and returns 200. The
+      default organization cannot be suspended.
+      Instance-admin only; everyone else receives 404.
+    operationId: suspendAdminOrganization
+    tags:
+      - Admin
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization id (UUID)
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The suspended organization
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminOrganization'
+      '400':
+        description: Bad request, a malformed id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Not found, unknown organization, or the caller is not an instance admin
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Conflict, the default organization cannot be suspended
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+
+api-v1-admin-organizations-organization_id-reactivate:
+  post:
+    summary: Reactivate an organization
+    description: |
+      Gives a suspended organization back to its members. Cancel a scheduled
+      deletion first; until then the response is 409. Reactivating an active
+      organization changes nothing and returns 200.
+      Instance-admin only; everyone else receives 404.
+    operationId: reactivateAdminOrganization
+    tags:
+      - Admin
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization id (UUID)
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The active organization
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminOrganization'
+      '400':
+        description: Bad request, a malformed id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Not found, unknown organization, or the caller is not an instance admin
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Conflict, its deletion is scheduled
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+
+api-v1-admin-organizations-organization_id-deletion:
+  post:
+    summary: Schedule the deletion of an organization
+    description: |
+      Deletes the organization for good 30 days later, with its teams, private
+      workspaces, files, search index, settings, API keys and its own audit log.
+      Until then the deletion can be cancelled. Accounts are not deleted.
+
+      Only a suspended organization can be deleted, and the default organization
+      never. Scheduling again keeps the date and returns 200.
+      Instance-admin only; everyone else receives 404.
+    operationId: scheduleAdminOrganizationDeletion
+    tags:
+      - Admin
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization id (UUID)
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The organization, with the date in `purge_after`
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminOrganization'
+      '400':
+        description: Bad request, a malformed id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Not found, unknown organization, or the caller is not an instance admin
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Conflict, the organization is not suspended, or is the default one
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+  delete:
+    summary: Cancel the deletion of an organization
+    description: |
+      Cancels a scheduled deletion. The organization stays suspended. Returns 409
+      once the date has passed, because parts may be deleted already. Without a
+      scheduled deletion this changes nothing and returns 200.
+      Instance-admin only; everyone else receives 404.
+    operationId: cancelAdminOrganizationDeletion
+    tags:
+      - Admin
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization id (UUID)
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The suspended organization
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminOrganization'
+      '400':
+        description: Bad request, a malformed id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Not found, unknown organization, or the caller is not an instance admin
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Conflict, the deletion has started
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+
+api-v1-admin-organizations-organization_id-owners:
+  post:
+    summary: Appoint an owner of an organization
+    description: |
+      Makes the person with this address an owner. An active member becomes an
+      owner at once. Anybody else gets an owner invitation, valid for 7 days, which
+      replaces a pending invitation of the same address; it is returned, so its link
+      can be passed on when the email does not arrive.
+
+      The current owners stay owners, unless `demote_current_owners` is set. That is
+      possible only for an active member, and returns 409 otherwise.
+
+      An owner can be appointed while the organization is suspended; an invitation
+      can then be accepted once it is active again. When the instance has an active
+      access allowlist that does not admit an address to be invited, the response is
+      400 with code `VALIDATION_FAILED` and a `validation_errors` entry on `email`
+      with code `email_not_allowed`.
+      Instance-admin only; everyone else receives 404.
+    operationId: appointAdminOrganizationOwner
+    tags:
+      - Admin
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization id (UUID)
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/AdminOrganizationAppointOwnerRequest'
+    responses:
+      '200':
+        description: The organization and, if one was sent, the invitation
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/AdminOrganizationOwnerAppointed'
+      '400':
+        description: Bad request, a malformed id or address, an unknown field, or an address the access allowlist does not admit
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Not found, unknown organization, or the caller is not an instance admin
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Conflict, `demote_current_owners` is set and the address does not belong to an active member
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'

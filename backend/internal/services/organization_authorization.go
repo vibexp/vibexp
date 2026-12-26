@@ -18,9 +18,10 @@ import (
 type OrganizationAuthorizationServiceInterface interface {
 	// Can reports whether the user may perform perm in the organization. It
 	// returns nil when allowed and an ErrPermissionDenied-wrapped error when
-	// not. For a user who is not a member, an organization that does not exist,
-	// and a credential bound to another organization, the error also wraps ErrOrganizationNotFound, so a handler can
-	// answer 404 without revealing which it was.
+	// not. For a user who is not a member, an organization that does not exist or
+	// is suspended, and a credential bound to another organization, the error also
+	// wraps ErrOrganizationNotFound, so a handler can answer 404 without revealing
+	// which it was.
 	Can(ctx context.Context, userID, organizationID string, perm authz.OrganizationPermission) error
 
 	// Authorize is Can, additionally returning the caller's resolved role.
@@ -66,6 +67,9 @@ func (s *OrganizationAuthorizationService) Authorize(
 			ErrPermissionDenied, ErrOrganizationNotFound)
 	}
 	member, err := s.organizations.GetMember(ctx, organizationID, userID)
+	if err == nil && member.OrganizationStatus == models.OrganizationStatusSuspended {
+		err = repositories.ErrOrganizationMemberNotFound // a suspended organization gives nobody access
+	}
 	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
 		s.recordDenial(ctx, userID, organizationID, perm, "")
 		return "", fmt.Errorf("%w: user is not a member: %w", ErrPermissionDenied, ErrOrganizationNotFound)

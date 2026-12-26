@@ -51,7 +51,7 @@ func adminOrg(owners ...models.AdminOrganizationOwner) models.AdminOrganization 
 func adminOrgKeyPaths(prefix string) []string {
 	var paths []string
 	for _, key := range []string{
-		"id", "name", "slug", "status", "is_default", "owners", "pending_owner_invitations", "usage", "created_at", "updated_at",
+		"id", "name", "slug", "status", "purge_after", "is_default", "owners", "pending_owner_invitations", "usage", "created_at", "updated_at",
 		"usage.members", "usage.teams", "usage.projects", "usage.resources", "usage.attachment_bytes",
 	} {
 		paths = append(paths, prefix+key)

@@ -76,6 +76,9 @@ type OrganizationMember struct {
 	PurgeAfter *time.Time `json:"purge_after" db:"purge_after"`
 	CreatedAt  time.Time  `json:"created_at" db:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at" db:"updated_at"`
+	// OrganizationStatus is filled by GetMember only. A membership of a suspended
+	// organization gives no access (#1780).
+	OrganizationStatus OrganizationStatus `json:"-" db:"-"`
 }
 
 // OrganizationMemberDetail is a member as the directory lists them.

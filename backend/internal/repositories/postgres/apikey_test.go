@@ -322,10 +322,10 @@ func TestAPIKeyRepository_GetByKeyHash(t *testing.T) {
 			keyHash: "hash-abc123",
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
-					"id", "name", "user_id", "organization_id", "organization_name", "key_hash", "key_prefix", "usage_type",
+					"id", "name", "user_id", "organization_id", "organization_name", "status", "key_hash", "key_prefix", "usage_type",
 					"is_legacy", "migration_notes", "last_used_at", "expires_at", "created_at", "updated_at", "version",
 				}).AddRow(
-					"key-123", "Test Key", "user-123", "org-1", "Acme", "hash-abc123", "vxk_abc", usageType,
+					"key-123", "Test Key", "user-123", "org-1", "Acme", "active", "hash-abc123", "vxk_abc", usageType,
 					false, nil, nil, nil, now, now, 1,
 				)
 
@@ -371,10 +371,10 @@ func TestAPIKeyRepository_GetByKeyHash(t *testing.T) {
 			keyHash: "hash-interror",
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
-					"id", "name", "user_id", "organization_id", "organization_name", "key_hash", "key_prefix", "usage_type",
+					"id", "name", "user_id", "organization_id", "organization_name", "status", "key_hash", "key_prefix", "usage_type",
 					"is_legacy", "migration_notes", "last_used_at", "expires_at", "created_at", "updated_at", "version",
 				}).AddRow(
-					"key-interr", "Test Key", "user-123", "org-1", "Acme", "hash-interror", "vxk_int", usageType,
+					"key-interr", "Test Key", "user-123", "org-1", "Acme", "active", "hash-interror", "vxk_int", usageType,
 					false, nil, nil, nil, now, now, 1,
 				)
 
@@ -430,10 +430,10 @@ func TestAPIKeyRepository_GetByKeyHash_Expiry(t *testing.T) {
 
 	t.Run("future expiry returned with ExpiresAt set", func(t *testing.T) {
 		rows := sqlmock.NewRows([]string{
-			"id", "name", "user_id", "organization_id", "organization_name", "key_hash", "key_prefix", "usage_type",
+			"id", "name", "user_id", "organization_id", "organization_name", "status", "key_hash", "key_prefix", "usage_type",
 			"is_legacy", "migration_notes", "last_used_at", "expires_at", "created_at", "updated_at", "version",
 		}).AddRow(
-			"key-future", "Future Key", "user-1", "org-1", "Acme", "hash-future", "vxk_f", "mcp",
+			"key-future", "Future Key", "user-1", "org-1", "Acme", "active", "hash-future", "vxk_f", "mcp",
 			false, nil, nil, future, now, now, 1,
 		)
 		// The query must carry the expiry guard so expired rows never match.
@@ -847,10 +847,10 @@ func TestAPIKeyRepository_GetByUserID_ScanError(t *testing.T) {
 
 	// Return rows with invalid data type to trigger scan error
 	rows := sqlmock.NewRows([]string{
-		"id", "name", "user_id", "organization_id", "organization_name", "key_hash", "key_prefix", "usage_type",
+		"id", "name", "user_id", "organization_id", "organization_name", "status", "key_hash", "key_prefix", "usage_type",
 		"is_legacy", "migration_notes", "last_used_at", "expires_at", "created_at", "updated_at", "version",
 	}).AddRow(
-		"key-1", "Key 1", "user-123", "org-1", "Acme", "hash-1", "vxk_1", "mcp",
+		"key-1", "Key 1", "user-123", "org-1", "Acme", "active", "hash-1", "vxk_1", "mcp",
 		"invalid_bool", nil, nil, nil, time.Now(), time.Now(), 1, // invalid bool
 	)
 

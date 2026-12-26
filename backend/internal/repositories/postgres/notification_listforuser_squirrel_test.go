@@ -46,7 +46,7 @@ func TestNotificationRepository_ListForUser_Squirrel(t *testing.T) {
 			setupMock: func() {
 				// Default Limit of 20 is inlined by squirrel; Offset 0.
 				dbMock.ExpectQuery(
-					`FROM notifications WHERE recipient_user_id = \$1 ORDER BY created_at DESC LIMIT 20 OFFSET 0`).
+					`FROM notifications WHERE recipient_user_id = \$1 AND \(team_id IS NULL OR .+suspended.+\) ORDER BY created_at DESC LIMIT 20 OFFSET 0`).
 					WithArgs("u1").
 					WillReturnRows(oneRow())
 			},
@@ -56,7 +56,7 @@ func TestNotificationRepository_ListForUser_Squirrel(t *testing.T) {
 			filters: repositories.NotificationListFilters{UnreadOnly: true, Limit: 10},
 			setupMock: func() {
 				dbMock.ExpectQuery(
-					`FROM notifications WHERE recipient_user_id = \$1 ` +
+					`FROM notifications WHERE recipient_user_id = \$1 AND \(team_id IS NULL OR .+suspended.+\) ` +
 						`AND read_at IS NULL AND dismissed_at IS NULL ` +
 						`ORDER BY created_at DESC LIMIT 10 OFFSET 0`).
 					WithArgs("u1").
@@ -68,7 +68,7 @@ func TestNotificationRepository_ListForUser_Squirrel(t *testing.T) {
 			filters: repositories.NotificationListFilters{Limit: 5, Offset: 15},
 			setupMock: func() {
 				dbMock.ExpectQuery(
-					`FROM notifications WHERE recipient_user_id = \$1 ORDER BY created_at DESC LIMIT 5 OFFSET 15`).
+					`FROM notifications WHERE recipient_user_id = \$1 AND \(team_id IS NULL OR .+suspended.+\) ORDER BY created_at DESC LIMIT 5 OFFSET 15`).
 					WithArgs("u1").
 					WillReturnRows(oneRow())
 			},
@@ -78,7 +78,7 @@ func TestNotificationRepository_ListForUser_Squirrel(t *testing.T) {
 			filters: repositories.NotificationListFilters{Limit: 5, Offset: -3},
 			setupMock: func() {
 				dbMock.ExpectQuery(
-					`FROM notifications WHERE recipient_user_id = \$1 ORDER BY created_at DESC LIMIT 5 OFFSET 0`).
+					`FROM notifications WHERE recipient_user_id = \$1 AND \(team_id IS NULL OR .+suspended.+\) ORDER BY created_at DESC LIMIT 5 OFFSET 0`).
 					WithArgs("u1").
 					WillReturnRows(oneRow())
 			},

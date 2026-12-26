@@ -68,6 +68,11 @@ func (e AdminAuditActorType) Valid() bool {
 // Defines values for AdminAuditOperation.
 const (
 	AdminAuditOperationAdminOrganizationCreated             AdminAuditOperation = "admin.organization.created"
+	AdminAuditOperationAdminOrganizationDeletionCancelled   AdminAuditOperation = "admin.organization.deletion_cancelled"
+	AdminAuditOperationAdminOrganizationDeletionScheduled   AdminAuditOperation = "admin.organization.deletion_scheduled"
+	AdminAuditOperationAdminOrganizationOwnerAppointed      AdminAuditOperation = "admin.organization.owner_appointed"
+	AdminAuditOperationAdminOrganizationReactivated         AdminAuditOperation = "admin.organization.reactivated"
+	AdminAuditOperationAdminOrganizationSuspended           AdminAuditOperation = "admin.organization.suspended"
 	AdminAuditOperationAdminOrganizationUpdated             AdminAuditOperation = "admin.organization.updated"
 	AdminAuditOperationAdminUserCreated                     AdminAuditOperation = "admin.user.created"
 	AdminAuditOperationAdminUserDeleted                     AdminAuditOperation = "admin.user.deleted"
@@ -118,12 +123,15 @@ const (
 	AdminAuditOperationFeedItemDelete                       AdminAuditOperation = "feed_item.delete"
 	AdminAuditOperationFeedItemUnarchive                    AdminAuditOperation = "feed_item.unarchive"
 	AdminAuditOperationFeedUpdate                           AdminAuditOperation = "feed.update"
+	AdminAuditOperationInstanceOrganizationPurged           AdminAuditOperation = "instance.organization.purged"
 	AdminAuditOperationInstanceSettingsUpdated              AdminAuditOperation = "instance.settings.updated"
 	AdminAuditOperationInstanceUserPurged                   AdminAuditOperation = "instance.user.purged"
 	AdminAuditOperationMemoryCreate                         AdminAuditOperation = "memory.create"
 	AdminAuditOperationMemoryDelete                         AdminAuditOperation = "memory.delete"
 	AdminAuditOperationMemoryMove                           AdminAuditOperation = "memory.move"
 	AdminAuditOperationMemoryUpdate                         AdminAuditOperation = "memory.update"
+	AdminAuditOperationOrganizationDeletionCancelled        AdminAuditOperation = "organization.deletion_cancelled"
+	AdminAuditOperationOrganizationDeletionScheduled        AdminAuditOperation = "organization.deletion_scheduled"
 	AdminAuditOperationOrganizationEmbeddingSwitchCompleted AdminAuditOperation = "organization.embedding_switch.completed"
 	AdminAuditOperationOrganizationEmbeddingSwitchFailed    AdminAuditOperation = "organization.embedding_switch.failed"
 	AdminAuditOperationOrganizationEmbeddingSwitchStarted   AdminAuditOperation = "organization.embedding_switch.started"
@@ -134,7 +142,9 @@ const (
 	AdminAuditOperationOrganizationMemberRemoved            AdminAuditOperation = "organization.member.removed"
 	AdminAuditOperationOrganizationMemberRestored           AdminAuditOperation = "organization.member.restored"
 	AdminAuditOperationOrganizationMemberRoleChanged        AdminAuditOperation = "organization.member.role_changed"
+	AdminAuditOperationOrganizationReactivated              AdminAuditOperation = "organization.reactivated"
 	AdminAuditOperationOrganizationSettingsUpdated          AdminAuditOperation = "organization.settings.updated"
+	AdminAuditOperationOrganizationSuspended                AdminAuditOperation = "organization.suspended"
 	AdminAuditOperationOrganizationWorkspacePurged          AdminAuditOperation = "organization.workspace.purged"
 	AdminAuditOperationOrganizationWorkspaceTransferred     AdminAuditOperation = "organization.workspace.transferred"
 	AdminAuditOperationProjectCreate                        AdminAuditOperation = "project.create"
@@ -165,6 +175,16 @@ const (
 func (e AdminAuditOperation) Valid() bool {
 	switch e {
 	case AdminAuditOperationAdminOrganizationCreated:
+		return true
+	case AdminAuditOperationAdminOrganizationDeletionCancelled:
+		return true
+	case AdminAuditOperationAdminOrganizationDeletionScheduled:
+		return true
+	case AdminAuditOperationAdminOrganizationOwnerAppointed:
+		return true
+	case AdminAuditOperationAdminOrganizationReactivated:
+		return true
+	case AdminAuditOperationAdminOrganizationSuspended:
 		return true
 	case AdminAuditOperationAdminOrganizationUpdated:
 		return true
@@ -266,6 +286,8 @@ func (e AdminAuditOperation) Valid() bool {
 		return true
 	case AdminAuditOperationFeedUpdate:
 		return true
+	case AdminAuditOperationInstanceOrganizationPurged:
+		return true
 	case AdminAuditOperationInstanceSettingsUpdated:
 		return true
 	case AdminAuditOperationInstanceUserPurged:
@@ -277,6 +299,10 @@ func (e AdminAuditOperation) Valid() bool {
 	case AdminAuditOperationMemoryMove:
 		return true
 	case AdminAuditOperationMemoryUpdate:
+		return true
+	case AdminAuditOperationOrganizationDeletionCancelled:
+		return true
+	case AdminAuditOperationOrganizationDeletionScheduled:
 		return true
 	case AdminAuditOperationOrganizationEmbeddingSwitchCompleted:
 		return true
@@ -298,7 +324,11 @@ func (e AdminAuditOperation) Valid() bool {
 		return true
 	case AdminAuditOperationOrganizationMemberRoleChanged:
 		return true
+	case AdminAuditOperationOrganizationReactivated:
+		return true
 	case AdminAuditOperationOrganizationSettingsUpdated:
+		return true
+	case AdminAuditOperationOrganizationSuspended:
 		return true
 	case AdminAuditOperationOrganizationWorkspacePurged:
 		return true
@@ -3140,16 +3170,31 @@ type AdminOrganization struct {
 	// PendingOwnerInvitations The owner invitations nobody has answered yet, oldest first. An expired
 	// one stays in the list; compare `expires_at` with the current time.
 	PendingOwnerInvitations []AdminOrganizationPendingOwnerInvitation `json:"pending_owner_invitations"`
-	Slug                    string                                    `json:"slug"`
-	Status                  AdminOrganizationStatus                   `json:"status"`
-	UpdatedAt               time.Time                                 `json:"updated_at"`
+
+	// PurgeAfter When the organization is deleted for good, with everything in it. Null
+	// when no deletion is scheduled.
+	PurgeAfter *time.Time `json:"purge_after"`
+	Slug       string     `json:"slug"`
+
+	// Status Nobody can use a suspended organization, whatever the credential.
+	Status    AdminOrganizationStatus `json:"status"`
+	UpdatedAt time.Time               `json:"updated_at"`
 
 	// Usage What an organization holds, as counts only.
 	Usage AdminOrganizationUsage `json:"usage"`
 }
 
-// AdminOrganizationStatus defines model for AdminOrganization.Status.
+// AdminOrganizationStatus Nobody can use a suspended organization, whatever the credential.
 type AdminOrganizationStatus string
+
+// AdminOrganizationAppointOwnerRequest defines model for AdminOrganizationAppointOwnerRequest.
+type AdminOrganizationAppointOwnerRequest struct {
+	// DemoteCurrentOwners Makes the current owners admins in the same step. Only possible when the
+	// address belongs to an active member, so that the organization always has
+	// an owner.
+	DemoteCurrentOwners *bool               `json:"demote_current_owners,omitempty"`
+	Email               openapi_types.Email `json:"email"`
+}
 
 // AdminOrganizationCreateRequest defines model for AdminOrganizationCreateRequest.
 type AdminOrganizationCreateRequest struct {
@@ -3168,7 +3213,7 @@ type AdminOrganizationCreated struct {
 	// Organization An organization of the instance, its owners and what it holds.
 	Organization AdminOrganization `json:"organization"`
 
-	// OwnerInvitation The invitation sent to the first owner.
+	// OwnerInvitation The invitation sent to a new owner.
 	OwnerInvitation AdminOrganizationOwnerInvitation `json:"owner_invitation"`
 }
 
@@ -3189,7 +3234,17 @@ type AdminOrganizationOwner struct {
 	UserId openapi_types.UUID  `json:"user_id"`
 }
 
-// AdminOrganizationOwnerInvitation The invitation sent to the first owner.
+// AdminOrganizationOwnerAppointed defines model for AdminOrganizationOwnerAppointed.
+type AdminOrganizationOwnerAppointed struct {
+	// Organization An organization of the instance, its owners and what it holds.
+	Organization AdminOrganization `json:"organization"`
+
+	// OwnerInvitation Present when the address was invited, absent when it belongs to a member,
+	// who is an owner now.
+	OwnerInvitation *AdminOrganizationOwnerInvitation `json:"owner_invitation,omitempty"`
+}
+
+// AdminOrganizationOwnerInvitation The invitation sent to a new owner.
 type AdminOrganizationOwnerInvitation struct {
 	ExpiresAt    time.Time           `json:"expires_at"`
 	Id           openapi_types.UUID  `json:"id"`
@@ -5721,6 +5776,9 @@ type CreateAdminOrganizationJSONRequestBody = AdminOrganizationCreateRequest
 // UpdateAdminOrganizationJSONRequestBody defines body for UpdateAdminOrganization for application/json ContentType.
 type UpdateAdminOrganizationJSONRequestBody = AdminOrganizationUpdateRequest
 
+// AppointAdminOrganizationOwnerJSONRequestBody defines body for AppointAdminOrganizationOwner for application/json ContentType.
+type AppointAdminOrganizationOwnerJSONRequestBody = AdminOrganizationAppointOwnerRequest
+
 // ReplaceAdminSavedFiltersJSONRequestBody defines body for ReplaceAdminSavedFilters for application/json ContentType.
 type ReplaceAdminSavedFiltersJSONRequestBody = AdminSavedFiltersReplaceRequest
 
@@ -5801,6 +5859,21 @@ type ServerInterface interface {
 	// Rename an organization
 	// (PATCH /api/v1/admin/organizations/{organization_id})
 	UpdateAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Cancel the deletion of an organization
+	// (DELETE /api/v1/admin/organizations/{organization_id}/deletion)
+	CancelAdminOrganizationDeletion(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Schedule the deletion of an organization
+	// (POST /api/v1/admin/organizations/{organization_id}/deletion)
+	ScheduleAdminOrganizationDeletion(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Appoint an owner of an organization
+	// (POST /api/v1/admin/organizations/{organization_id}/owners)
+	AppointAdminOrganizationOwner(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Reactivate an organization
+	// (POST /api/v1/admin/organizations/{organization_id}/reactivate)
+	ReactivateAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Suspend an organization
+	// (POST /api/v1/admin/organizations/{organization_id}/suspend)
+	SuspendAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// List instance projects
 	// (GET /api/v1/admin/projects)
 	ListAdminProjects(w http.ResponseWriter, r *http.Request, params ListAdminProjectsParams)
@@ -6074,6 +6147,36 @@ func (_ Unimplemented) CreateAdminOrganization(w http.ResponseWriter, r *http.Re
 // Rename an organization
 // (PATCH /api/v1/admin/organizations/{organization_id})
 func (_ Unimplemented) UpdateAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Cancel the deletion of an organization
+// (DELETE /api/v1/admin/organizations/{organization_id}/deletion)
+func (_ Unimplemented) CancelAdminOrganizationDeletion(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Schedule the deletion of an organization
+// (POST /api/v1/admin/organizations/{organization_id}/deletion)
+func (_ Unimplemented) ScheduleAdminOrganizationDeletion(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Appoint an owner of an organization
+// (POST /api/v1/admin/organizations/{organization_id}/owners)
+func (_ Unimplemented) AppointAdminOrganizationOwner(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Reactivate an organization
+// (POST /api/v1/admin/organizations/{organization_id}/reactivate)
+func (_ Unimplemented) ReactivateAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Suspend an organization
+// (POST /api/v1/admin/organizations/{organization_id}/suspend)
+func (_ Unimplemented) SuspendAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7074,6 +7177,176 @@ func (siw *ServerInterfaceWrapper) UpdateAdminOrganization(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateAdminOrganization(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelAdminOrganizationDeletion operation middleware
+func (siw *ServerInterfaceWrapper) CancelAdminOrganizationDeletion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelAdminOrganizationDeletion(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ScheduleAdminOrganizationDeletion operation middleware
+func (siw *ServerInterfaceWrapper) ScheduleAdminOrganizationDeletion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ScheduleAdminOrganizationDeletion(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AppointAdminOrganizationOwner operation middleware
+func (siw *ServerInterfaceWrapper) AppointAdminOrganizationOwner(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AppointAdminOrganizationOwner(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReactivateAdminOrganization operation middleware
+func (siw *ServerInterfaceWrapper) ReactivateAdminOrganization(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReactivateAdminOrganization(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SuspendAdminOrganization operation middleware
+func (siw *ServerInterfaceWrapper) SuspendAdminOrganization(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SuspendAdminOrganization(w, r, organizationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12492,6 +12765,21 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Patch(options.BaseURL+"/api/v1/admin/organizations/{organization_id}", wrapper.UpdateAdminOrganization)
 	})
 	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/admin/organizations/{organization_id}/deletion", wrapper.CancelAdminOrganizationDeletion)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/organizations/{organization_id}/deletion", wrapper.ScheduleAdminOrganizationDeletion)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/organizations/{organization_id}/owners", wrapper.AppointAdminOrganizationOwner)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/organizations/{organization_id}/reactivate", wrapper.ReactivateAdminOrganization)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/organizations/{organization_id}/suspend", wrapper.SuspendAdminOrganization)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/admin/projects", wrapper.ListAdminProjects)
 	})
 	r.Group(func(r chi.Router) {
@@ -13176,6 +13464,397 @@ func (response UpdateAdminOrganization404ApplicationProblemPlusJSONResponse) Vis
 type UpdateAdminOrganization500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response UpdateAdminOrganization500ApplicationProblemPlusJSONResponse) VisitUpdateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelAdminOrganizationDeletionRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type CancelAdminOrganizationDeletionResponseObject interface {
+	VisitCancelAdminOrganizationDeletionResponse(w http.ResponseWriter) error
+}
+
+type CancelAdminOrganizationDeletion200JSONResponse AdminOrganization
+
+func (response CancelAdminOrganizationDeletion200JSONResponse) VisitCancelAdminOrganizationDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelAdminOrganizationDeletion400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CancelAdminOrganizationDeletion400ApplicationProblemPlusJSONResponse) VisitCancelAdminOrganizationDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelAdminOrganizationDeletion404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CancelAdminOrganizationDeletion404ApplicationProblemPlusJSONResponse) VisitCancelAdminOrganizationDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelAdminOrganizationDeletion409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CancelAdminOrganizationDeletion409ApplicationProblemPlusJSONResponse) VisitCancelAdminOrganizationDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelAdminOrganizationDeletion500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CancelAdminOrganizationDeletion500ApplicationProblemPlusJSONResponse) VisitCancelAdminOrganizationDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleAdminOrganizationDeletionRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type ScheduleAdminOrganizationDeletionResponseObject interface {
+	VisitScheduleAdminOrganizationDeletionResponse(w http.ResponseWriter) error
+}
+
+type ScheduleAdminOrganizationDeletion200JSONResponse AdminOrganization
+
+func (response ScheduleAdminOrganizationDeletion200JSONResponse) VisitScheduleAdminOrganizationDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleAdminOrganizationDeletion400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ScheduleAdminOrganizationDeletion400ApplicationProblemPlusJSONResponse) VisitScheduleAdminOrganizationDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleAdminOrganizationDeletion404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ScheduleAdminOrganizationDeletion404ApplicationProblemPlusJSONResponse) VisitScheduleAdminOrganizationDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleAdminOrganizationDeletion409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ScheduleAdminOrganizationDeletion409ApplicationProblemPlusJSONResponse) VisitScheduleAdminOrganizationDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ScheduleAdminOrganizationDeletion500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ScheduleAdminOrganizationDeletion500ApplicationProblemPlusJSONResponse) VisitScheduleAdminOrganizationDeletionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppointAdminOrganizationOwnerRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *AppointAdminOrganizationOwnerJSONRequestBody
+}
+
+type AppointAdminOrganizationOwnerResponseObject interface {
+	VisitAppointAdminOrganizationOwnerResponse(w http.ResponseWriter) error
+}
+
+type AppointAdminOrganizationOwner200JSONResponse AdminOrganizationOwnerAppointed
+
+func (response AppointAdminOrganizationOwner200JSONResponse) VisitAppointAdminOrganizationOwnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppointAdminOrganizationOwner400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response AppointAdminOrganizationOwner400ApplicationProblemPlusJSONResponse) VisitAppointAdminOrganizationOwnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppointAdminOrganizationOwner404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response AppointAdminOrganizationOwner404ApplicationProblemPlusJSONResponse) VisitAppointAdminOrganizationOwnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppointAdminOrganizationOwner409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response AppointAdminOrganizationOwner409ApplicationProblemPlusJSONResponse) VisitAppointAdminOrganizationOwnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AppointAdminOrganizationOwner500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response AppointAdminOrganizationOwner500ApplicationProblemPlusJSONResponse) VisitAppointAdminOrganizationOwnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReactivateAdminOrganizationRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type ReactivateAdminOrganizationResponseObject interface {
+	VisitReactivateAdminOrganizationResponse(w http.ResponseWriter) error
+}
+
+type ReactivateAdminOrganization200JSONResponse AdminOrganization
+
+func (response ReactivateAdminOrganization200JSONResponse) VisitReactivateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReactivateAdminOrganization400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ReactivateAdminOrganization400ApplicationProblemPlusJSONResponse) VisitReactivateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReactivateAdminOrganization404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ReactivateAdminOrganization404ApplicationProblemPlusJSONResponse) VisitReactivateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReactivateAdminOrganization409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ReactivateAdminOrganization409ApplicationProblemPlusJSONResponse) VisitReactivateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReactivateAdminOrganization500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ReactivateAdminOrganization500ApplicationProblemPlusJSONResponse) VisitReactivateAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendAdminOrganizationRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type SuspendAdminOrganizationResponseObject interface {
+	VisitSuspendAdminOrganizationResponse(w http.ResponseWriter) error
+}
+
+type SuspendAdminOrganization200JSONResponse AdminOrganization
+
+func (response SuspendAdminOrganization200JSONResponse) VisitSuspendAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendAdminOrganization400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response SuspendAdminOrganization400ApplicationProblemPlusJSONResponse) VisitSuspendAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendAdminOrganization404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response SuspendAdminOrganization404ApplicationProblemPlusJSONResponse) VisitSuspendAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendAdminOrganization409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response SuspendAdminOrganization409ApplicationProblemPlusJSONResponse) VisitSuspendAdminOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendAdminOrganization500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response SuspendAdminOrganization500ApplicationProblemPlusJSONResponse) VisitSuspendAdminOrganizationResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -18153,6 +18832,21 @@ type StrictServerInterface interface {
 	// Rename an organization
 	// (PATCH /api/v1/admin/organizations/{organization_id})
 	UpdateAdminOrganization(ctx context.Context, request UpdateAdminOrganizationRequestObject) (UpdateAdminOrganizationResponseObject, error)
+	// Cancel the deletion of an organization
+	// (DELETE /api/v1/admin/organizations/{organization_id}/deletion)
+	CancelAdminOrganizationDeletion(ctx context.Context, request CancelAdminOrganizationDeletionRequestObject) (CancelAdminOrganizationDeletionResponseObject, error)
+	// Schedule the deletion of an organization
+	// (POST /api/v1/admin/organizations/{organization_id}/deletion)
+	ScheduleAdminOrganizationDeletion(ctx context.Context, request ScheduleAdminOrganizationDeletionRequestObject) (ScheduleAdminOrganizationDeletionResponseObject, error)
+	// Appoint an owner of an organization
+	// (POST /api/v1/admin/organizations/{organization_id}/owners)
+	AppointAdminOrganizationOwner(ctx context.Context, request AppointAdminOrganizationOwnerRequestObject) (AppointAdminOrganizationOwnerResponseObject, error)
+	// Reactivate an organization
+	// (POST /api/v1/admin/organizations/{organization_id}/reactivate)
+	ReactivateAdminOrganization(ctx context.Context, request ReactivateAdminOrganizationRequestObject) (ReactivateAdminOrganizationResponseObject, error)
+	// Suspend an organization
+	// (POST /api/v1/admin/organizations/{organization_id}/suspend)
+	SuspendAdminOrganization(ctx context.Context, request SuspendAdminOrganizationRequestObject) (SuspendAdminOrganizationResponseObject, error)
 	// List instance projects
 	// (GET /api/v1/admin/projects)
 	ListAdminProjects(ctx context.Context, request ListAdminProjectsRequestObject) (ListAdminProjectsResponseObject, error)
@@ -18597,6 +19291,143 @@ func (sh *strictHandler) UpdateAdminOrganization(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateAdminOrganizationResponseObject); ok {
 		if err := validResponse.VisitUpdateAdminOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelAdminOrganizationDeletion operation middleware
+func (sh *strictHandler) CancelAdminOrganizationDeletion(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request CancelAdminOrganizationDeletionRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CancelAdminOrganizationDeletion(ctx, request.(CancelAdminOrganizationDeletionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelAdminOrganizationDeletion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelAdminOrganizationDeletionResponseObject); ok {
+		if err := validResponse.VisitCancelAdminOrganizationDeletionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ScheduleAdminOrganizationDeletion operation middleware
+func (sh *strictHandler) ScheduleAdminOrganizationDeletion(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request ScheduleAdminOrganizationDeletionRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ScheduleAdminOrganizationDeletion(ctx, request.(ScheduleAdminOrganizationDeletionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ScheduleAdminOrganizationDeletion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ScheduleAdminOrganizationDeletionResponseObject); ok {
+		if err := validResponse.VisitScheduleAdminOrganizationDeletionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AppointAdminOrganizationOwner operation middleware
+func (sh *strictHandler) AppointAdminOrganizationOwner(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request AppointAdminOrganizationOwnerRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body AppointAdminOrganizationOwnerJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AppointAdminOrganizationOwner(ctx, request.(AppointAdminOrganizationOwnerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AppointAdminOrganizationOwner")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AppointAdminOrganizationOwnerResponseObject); ok {
+		if err := validResponse.VisitAppointAdminOrganizationOwnerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReactivateAdminOrganization operation middleware
+func (sh *strictHandler) ReactivateAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request ReactivateAdminOrganizationRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReactivateAdminOrganization(ctx, request.(ReactivateAdminOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReactivateAdminOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReactivateAdminOrganizationResponseObject); ok {
+		if err := validResponse.VisitReactivateAdminOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SuspendAdminOrganization operation middleware
+func (sh *strictHandler) SuspendAdminOrganization(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request SuspendAdminOrganizationRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SuspendAdminOrganization(ctx, request.(SuspendAdminOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SuspendAdminOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SuspendAdminOrganizationResponseObject); ok {
+		if err := validResponse.VisitSuspendAdminOrganizationResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

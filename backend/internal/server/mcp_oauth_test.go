@@ -348,14 +348,15 @@ type containerWithUsers struct {
 func (c containerWithUsers) UserRepository() repositories.UserRepository { return c.users }
 
 // OrganizationService reports every user as a member of the default
-// organization, defaultTestOrgID, and of secondTestOrgID.
+// organization, defaultTestOrgID, of secondTestOrgID and of suspendedTestOrgID.
 func (c containerWithUsers) OrganizationService() services.OrganizationServiceInterface {
 	return tokenOrganizations{err: c.organizationsErr}
 }
 
 const (
-	defaultTestOrgID = "org-default"
-	secondTestOrgID  = "org-second"
+	defaultTestOrgID   = "org-default"
+	secondTestOrgID    = "org-second"
+	suspendedTestOrgID = "org-suspended"
 )
 
 type tokenOrganizations struct {
@@ -370,6 +371,7 @@ func (o tokenOrganizations) ListForUser(context.Context, string) ([]models.UserO
 	return []models.UserOrganization{
 		{Organization: models.Organization{ID: defaultTestOrgID, IsDefault: true}},
 		{Organization: models.Organization{ID: secondTestOrgID}},
+		{Organization: models.Organization{ID: suspendedTestOrgID, Status: models.OrganizationStatusSuspended}},
 	}, nil
 }
 

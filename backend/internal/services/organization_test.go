@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
@@ -23,10 +24,12 @@ func TestOrganizationService_GetForUser(t *testing.T) {
 		name      string
 		memberErr error
 		orgErr    error
+		status    models.OrganizationStatus
 		wantErr   error
 	}{
 		{name: "a member gets the organization with their role"},
 		{name: "a non-member gets not found", memberErr: repositories.ErrOrganizationMemberNotFound, wantErr: ErrOrganizationNotFound},
+		{name: "a suspended organization is not found", status: models.OrganizationStatusSuspended, wantErr: ErrOrganizationNotFound},
 		{name: "a membership lookup failure is not a 404", memberErr: errDB, wantErr: errDB},
 		{name: "an organization deleted in between is not found", orgErr: repositories.ErrOrganizationNotFound, wantErr: ErrOrganizationNotFound},
 		{name: "an organization lookup failure is not a 404", orgErr: errDB, wantErr: errDB},
@@ -34,9 +37,13 @@ func TestOrganizationService_GetForUser(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := repomocks.NewMockOrganizationRepository(t)
-			if tt.memberErr != nil {
+			switch {
+			case tt.memberErr != nil:
 				repo.EXPECT().GetMember(mock.Anything, "org-1", "user-1").Return(nil, tt.memberErr)
-			} else {
+			case tt.status != "":
+				repo.EXPECT().GetMember(mock.Anything, "org-1", "user-1").
+					Return(&models.OrganizationMember{OrganizationStatus: tt.status}, nil)
+			default:
 				repo.EXPECT().GetMember(mock.Anything, "org-1", "user-1").Return(member, nil)
 				if tt.orgErr != nil {
 					repo.EXPECT().GetByID(mock.Anything, "org-1").Return(nil, tt.orgErr)
@@ -68,4 +75,17 @@ func TestOrganizationService_ListForUser(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
+}
+
+func TestOrganizationAuthorization_SuspendedIsLikeNotAMember(t *testing.T) {
+	repo := repomocks.NewMockOrganizationRepository(t)
+	repo.EXPECT().GetMember(mock.Anything, "org-1", "user-1").Return(&models.OrganizationMember{
+		Role: models.OrganizationRoleOwner, OrganizationStatus: models.OrganizationStatusSuspended,
+	}, nil).Once()
+	events := &auditEvents{}
+	err := NewOrganizationAuthorizationService(repo, events).
+		Can(context.Background(), "user-1", "org-1", authz.OrganizationMemberInvite)
+	require.ErrorIs(t, err, ErrOrganizationNotFound)
+	require.ErrorIs(t, err, ErrPermissionDenied)
+	assert.Equal(t, models.AuditOpAuthzDenied, events.only(t).Operation)
 }

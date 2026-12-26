@@ -933,6 +933,40 @@ type AdminOrganizationRepository interface {
 	// Rename changes the name and returns the one it replaced. Returns
 	// ErrOrganizationNotFound.
 	Rename(ctx context.Context, organizationID, name string) (oldName string, err error)
+	// ChangeLifecycle locks the organization, passes its state to change and
+	// stores the status and purge date of the state change returns. An error of
+	// change is returned as is and nothing is stored. Returns the state before.
+	ChangeLifecycle(
+		ctx context.Context, organizationID string,
+		change func(models.OrganizationLifecycle) (models.OrganizationLifecycle, error),
+	) (*models.OrganizationLifecycle, error)
+	// CreateOwnerInvitation stores the invitation of an owner and revokes the
+	// pending invitations of the same address, expired ones included, which it
+	// returns. Returns ErrOrganizationNotFound.
+	CreateOwnerInvitation(
+		ctx context.Context, organizationID string, owner *models.OrganizationInvitation,
+	) (replaced []*models.OrganizationInvitation, err error)
+}
+
+// OrganizationPurgeRepository deletes the organizations whose scheduled deletion
+// is due (#1780).
+type OrganizationPurgeRepository interface {
+	// TryOrganizationPurgeLock takes the organization purge's advisory lock
+	// without waiting. When acquired is false another replica holds it.
+	TryOrganizationPurgeLock(ctx context.Context) (acquired bool, release func() error, err error)
+	// ListOrganizationsDueForPurge returns the due organizations, the longest
+	// overdue first.
+	ListOrganizationsDueForPurge(ctx context.Context) ([]models.PurgeDueOrganization, error)
+	// PurgeNextTeam deletes one team or private workspace of a due organization
+	// with everything in it, in one transaction. deleteObjects is called first,
+	// with the keys of its stored objects, and an error of it keeps the team.
+	// found is false when no team is left or the organization is not due.
+	PurgeNextTeam(
+		ctx context.Context, organizationID string, deleteObjects func(keys []string) error,
+	) (found bool, err error)
+	// PurgeOrganization deletes a due organization that has no team left, with
+	// everything else that belongs to it. done is false when it is not due.
+	PurgeOrganization(ctx context.Context, organizationID string) (done bool, err error)
 }
 
 // AccountPurgeRepository retires the accounts that have had no organization
@@ -1048,7 +1082,7 @@ type OrganizationInvitationRepository interface {
 		ctx context.Context, organizationID, invitationID string, expiresAt time.Time,
 	) (*models.OrganizationInvitation, error)
 	// GetUsableByToken returns the pending, unexpired invitation behind a link.
-	// Any other state is ErrOrganizationInvitationNotFound, like an unknown token.
+	// Any other state, and a suspended organization, is ErrOrganizationInvitationNotFound, like an unknown token.
 	GetUsableByToken(ctx context.Context, token string) (*models.OrganizationInvitation, error)
 	// ListUsableByEmail returns the pending, unexpired invitations of an address,
 	// newest first. Never nil on success.

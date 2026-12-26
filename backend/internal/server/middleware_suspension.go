@@ -12,6 +12,7 @@ import (
 	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
+	"github.com/vibexp/vibexp/internal/services"
 )
 
 // User-suspension enforcement (#454).
@@ -263,6 +264,10 @@ func (s *Server) logSuspendedRejection(ctx context.Context, middleware, authType
 		logger.Info("Rejected request from suspended account")
 		return
 	}
+	if errors.Is(err, services.ErrOrganizationSuspended) {
+		logger.Info("Rejected an API key or token of a suspended organization")
+		return
+	}
 	if errors.Is(err, errUserNotOnAllowlist) {
 		logger.With("reason", rejectReasonNotOnAllowlist).
 			Info("Rejected request from account no longer on the access allowlist")
@@ -291,6 +296,13 @@ func (s *Server) logSuspendedRejection(ctx context.Context, middleware, authType
 func (s *Server) writeSuspensionAuthError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, errUserSuspended) {
 		apierrors.WriteJSONError(w, r, apierrors.NewAuthInvalidError(suspendedAuthDetail))
+		return
+	}
+	if errors.Is(err, services.ErrOrganizationSuspended) {
+		// 403, not 401: the key or token is valid and works again once the
+		// organization is reactivated, while a 401 makes an MCP client drop its
+		// grant. The body is the one of any refused request.
+		writeErrorResponse(w, r, "access_denied", "Access denied", http.StatusForbidden)
 		return
 	}
 	if errors.Is(err, errUserNotOnAllowlist) {

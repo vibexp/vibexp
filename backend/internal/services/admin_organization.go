@@ -26,6 +26,7 @@ type AdminOrganizationServiceInterface interface {
 	List(ctx context.Context, page, limit int) (models.AdminOrganizationList, error)
 	// Rename changes the name. Returns repositories.ErrOrganizationNotFound.
 	Rename(ctx context.Context, adminID, organizationID, name string) (*models.AdminOrganization, error)
+	AdminOrganizationLifecycle
 }
 
 // AdminOrganizationCreateRequest describes a new organization. The caller has
@@ -43,8 +44,10 @@ type AdminOrganizationCreated struct {
 // AdminOrganizationServiceDeps groups the service's dependencies.
 type AdminOrganizationServiceDeps struct {
 	Organizations repositories.AdminOrganizationRepository
-	Users         repositories.UserRepository
-	Email         EmailServiceInterface
+	// Members changes the roles when a member becomes an owner.
+	Members repositories.OrganizationRepository
+	Users   repositories.UserRepository
+	Email   EmailServiceInterface
 	// Allowlist is the access allowlist the owner's address must satisfy.
 	Allowlist AccessAllowlistResolver
 	Audit     audit.Recorder
@@ -103,13 +106,21 @@ func (s *AdminOrganizationService) Create(
 	audit.SafeRecord(ctx, s.deps.Audit,
 		organizationInvitationEvent(adminID, invitation, models.AuditOpOrganizationInviteSent, ""))
 
-	inviter := inviterDisplayName(ctx, s.deps.Users, s.deps.Logger, adminID)
-	err = s.deps.Email.SendOrganizationInvitation(ctx, invitation, organization.Name, inviter, nil)
-	if err != nil {
-		s.deps.Logger.Error("Failed to send the invitation of an organization's first owner",
-			"organization_id", organization.ID, "invitation_id", invitation.ID, "error", err)
-	}
+	s.sendOwnerInvitation(ctx, adminID, organization.Name, invitation)
 	return created, nil
+}
+
+// sendOwnerInvitation emails the invitation. A failure is only logged: the
+// response holds the link.
+func (s *AdminOrganizationService) sendOwnerInvitation(
+	ctx context.Context, adminID, organizationName string, invitation *models.OrganizationInvitation,
+) {
+	inviter := inviterDisplayName(ctx, s.deps.Users, s.deps.Logger, adminID)
+	err := s.deps.Email.SendOrganizationInvitation(ctx, invitation, organizationName, inviter, nil)
+	if err != nil {
+		s.deps.Logger.Error("Failed to send the invitation of an organization's owner",
+			"organization_id", invitation.OrganizationID, "invitation_id", invitation.ID, "error", err)
+	}
 }
 
 // List implements AdminOrganizationServiceInterface.

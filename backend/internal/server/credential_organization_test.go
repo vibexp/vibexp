@@ -357,3 +357,56 @@ func TestRefuseEmbeddedASToken(t *testing.T) {
 		})
 	}
 }
+
+// A token or key of a suspended organization gets the 403 of any refused
+// request, on every path, and an anonymous page where signing in is optional.
+func TestSuspendedOrganization_RefusesTokensAndKeys(t *testing.T) {
+	j := newOAuthJWKSServer(t)
+	srv := newOAuthJWTTestServer(t, "")
+	attachVerifier(t, srv, j, oauthStubResolver{id: oauthTestInternalID})
+	keys := mocks.NewMockAPIKeyServiceInterface(t)
+	keys.EXPECT().ValidateAPIKey(mock.Anything, mock.Anything).Return(nil, services.ErrOrganizationSuspended)
+	keyServer := newServerWithNullLogger(t)
+	keyServer.container = &TestContainer{APIKeyServiceMock: keys}
+	mcpVerifier := func(context.Context, string, *http.Request) (*mcpauth.TokenInfo, error) {
+		return &mcpauth.TokenInfo{
+			UserID: oauthTestInternalID, Expiration: time.Now().Add(time.Hour),
+			Extra: map[string]any{"organization_id": suspendedTestOrgID},
+		}, nil
+	}
+	claims := validOAuthClaims(j.issuer())
+	claims[authkit.OrganizationClaim] = suspendedTestOrgID
+	token, key := j.sign(t, claims), models.PrefixVibeXPKey+"test"
+
+	for name, tt := range map[string]struct {
+		bearer     string
+		middleware func(http.Handler) http.Handler
+		optional   bool
+	}{
+		"token":           {token, srv.flexibleAuthMiddleware, false},
+		"token, optional": {token, srv.optionalAuthMiddleware, true},
+		"token, MCP": {token, func(next http.Handler) http.Handler {
+			return mcpauth.RequireBearerToken(mcpVerifier, nil)(srv.mcpTokenContextMiddleware(next))
+		}, false},
+		"key":           {key, keyServer.flexibleAuthMiddleware, false},
+		"key, optional": {key, keyServer.optionalAuthMiddleware, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req.Header.Set("Authorization", "Bearer "+tt.bearer)
+			rec := httptest.NewRecorder()
+			reached := false
+			tt.middleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				reached = true
+				_, bound := contextkeys.GetCredentialOrganization(r.Context())
+				assert.False(t, bound, "anonymous")
+			})).ServeHTTP(rec, req)
+			assert.Equal(t, tt.optional, reached)
+			if !tt.optional {
+				assert.Equal(t, http.StatusForbidden, rec.Code)
+				assert.Contains(t, rec.Body.String(), "Access denied")
+				assert.NotContains(t, rec.Body.String(), "suspended")
+			}
+		})
+	}
+}

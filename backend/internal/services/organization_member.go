@@ -115,11 +115,7 @@ func (s *OrganizationMemberService) ListMembers(
 	if !contextkeys.CredentialAllowsOrganization(ctx, organizationID) {
 		return nil, 0, ErrOrganizationNotFound
 	}
-	_, err := s.organizations.GetMember(ctx, organizationID, userID)
-	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
-		return nil, 0, ErrOrganizationNotFound
-	}
-	if err != nil {
+	if _, err := activeOrganizationMember(ctx, s.organizations, organizationID, userID); err != nil {
 		return nil, 0, err
 	}
 	return s.organizations.ListMemberDetails(ctx, organizationID, filter)

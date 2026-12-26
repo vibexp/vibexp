@@ -22,6 +22,66 @@ func (_m *MockAdminOrganizationRepository) EXPECT() *MockAdminOrganizationReposi
 	return &MockAdminOrganizationRepository_Expecter{mock: &_m.Mock}
 }
 
+// ChangeLifecycle provides a mock function with given fields: ctx, organizationID, change
+func (_m *MockAdminOrganizationRepository) ChangeLifecycle(ctx context.Context, organizationID string, change func(models.OrganizationLifecycle) (models.OrganizationLifecycle, error)) (*models.OrganizationLifecycle, error) {
+	ret := _m.Called(ctx, organizationID, change)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ChangeLifecycle")
+	}
+
+	var r0 *models.OrganizationLifecycle
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, func(models.OrganizationLifecycle) (models.OrganizationLifecycle, error)) (*models.OrganizationLifecycle, error)); ok {
+		return rf(ctx, organizationID, change)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, func(models.OrganizationLifecycle) (models.OrganizationLifecycle, error)) *models.OrganizationLifecycle); ok {
+		r0 = rf(ctx, organizationID, change)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.OrganizationLifecycle)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, func(models.OrganizationLifecycle) (models.OrganizationLifecycle, error)) error); ok {
+		r1 = rf(ctx, organizationID, change)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminOrganizationRepository_ChangeLifecycle_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ChangeLifecycle'
+type MockAdminOrganizationRepository_ChangeLifecycle_Call struct {
+	*mock.Call
+}
+
+// ChangeLifecycle is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - change func(models.OrganizationLifecycle)(models.OrganizationLifecycle , error)
+func (_e *MockAdminOrganizationRepository_Expecter) ChangeLifecycle(ctx interface{}, organizationID interface{}, change interface{}) *MockAdminOrganizationRepository_ChangeLifecycle_Call {
+	return &MockAdminOrganizationRepository_ChangeLifecycle_Call{Call: _e.mock.On("ChangeLifecycle", ctx, organizationID, change)}
+}
+
+func (_c *MockAdminOrganizationRepository_ChangeLifecycle_Call) Run(run func(ctx context.Context, organizationID string, change func(models.OrganizationLifecycle) (models.OrganizationLifecycle, error))) *MockAdminOrganizationRepository_ChangeLifecycle_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(func(models.OrganizationLifecycle) (models.OrganizationLifecycle, error)))
+	})
+	return _c
+}
+
+func (_c *MockAdminOrganizationRepository_ChangeLifecycle_Call) Return(_a0 *models.OrganizationLifecycle, _a1 error) *MockAdminOrganizationRepository_ChangeLifecycle_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminOrganizationRepository_ChangeLifecycle_Call) RunAndReturn(run func(context.Context, string, func(models.OrganizationLifecycle) (models.OrganizationLifecycle, error)) (*models.OrganizationLifecycle, error)) *MockAdminOrganizationRepository_ChangeLifecycle_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Create provides a mock function with given fields: ctx, org, owner
 func (_m *MockAdminOrganizationRepository) Create(ctx context.Context, org *models.Organization, owner *models.OrganizationInvitation) error {
 	ret := _m.Called(ctx, org, owner)
@@ -66,6 +126,66 @@ func (_c *MockAdminOrganizationRepository_Create_Call) Return(_a0 error) *MockAd
 }
 
 func (_c *MockAdminOrganizationRepository_Create_Call) RunAndReturn(run func(context.Context, *models.Organization, *models.OrganizationInvitation) error) *MockAdminOrganizationRepository_Create_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CreateOwnerInvitation provides a mock function with given fields: ctx, organizationID, owner
+func (_m *MockAdminOrganizationRepository) CreateOwnerInvitation(ctx context.Context, organizationID string, owner *models.OrganizationInvitation) ([]*models.OrganizationInvitation, error) {
+	ret := _m.Called(ctx, organizationID, owner)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateOwnerInvitation")
+	}
+
+	var r0 []*models.OrganizationInvitation
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *models.OrganizationInvitation) ([]*models.OrganizationInvitation, error)); ok {
+		return rf(ctx, organizationID, owner)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *models.OrganizationInvitation) []*models.OrganizationInvitation); ok {
+		r0 = rf(ctx, organizationID, owner)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*models.OrganizationInvitation)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *models.OrganizationInvitation) error); ok {
+		r1 = rf(ctx, organizationID, owner)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminOrganizationRepository_CreateOwnerInvitation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateOwnerInvitation'
+type MockAdminOrganizationRepository_CreateOwnerInvitation_Call struct {
+	*mock.Call
+}
+
+// CreateOwnerInvitation is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - owner *models.OrganizationInvitation
+func (_e *MockAdminOrganizationRepository_Expecter) CreateOwnerInvitation(ctx interface{}, organizationID interface{}, owner interface{}) *MockAdminOrganizationRepository_CreateOwnerInvitation_Call {
+	return &MockAdminOrganizationRepository_CreateOwnerInvitation_Call{Call: _e.mock.On("CreateOwnerInvitation", ctx, organizationID, owner)}
+}
+
+func (_c *MockAdminOrganizationRepository_CreateOwnerInvitation_Call) Run(run func(ctx context.Context, organizationID string, owner *models.OrganizationInvitation)) *MockAdminOrganizationRepository_CreateOwnerInvitation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*models.OrganizationInvitation))
+	})
+	return _c
+}
+
+func (_c *MockAdminOrganizationRepository_CreateOwnerInvitation_Call) Return(replaced []*models.OrganizationInvitation, err error) *MockAdminOrganizationRepository_CreateOwnerInvitation_Call {
+	_c.Call.Return(replaced, err)
+	return _c
+}
+
+func (_c *MockAdminOrganizationRepository_CreateOwnerInvitation_Call) RunAndReturn(run func(context.Context, string, *models.OrganizationInvitation) ([]*models.OrganizationInvitation, error)) *MockAdminOrganizationRepository_CreateOwnerInvitation_Call {
 	_c.Call.Return(run)
 	return _c
 }

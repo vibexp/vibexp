@@ -26,6 +26,10 @@ const organizationInviteTriggerResend = "resend"
 // of an expired invitation whose address was invited again.
 const organizationInviteTriggerReplaced = "replaced"
 
+// ErrOwnerInvitationNotResendable is returned for resending an owner invitation
+// from within the organization: an instance admin appoints the owner again.
+var ErrOwnerInvitationNotResendable = errors.New("only an instance admin can resend an owner invitation")
+
 // auditMetaInviteeEmail is the audit metadata key of an invited address.
 const auditMetaInviteeEmail = "invitee_email"
 
@@ -85,14 +89,17 @@ type OrganizationInvitationServiceInterface interface {
 		ctx context.Context, userID, organizationID string, req OrganizationInviteRequest,
 	) (*OrganizationInviteResult, error)
 	// ListPending returns a page of the pending invitations, newest first,
-	// expired ones included, and how many there are.
+	// expired ones included, and how many there are. An owner invitation has no
+	// token: whoever holds it could pass it on, and only instance admins may.
 	ListPending(
 		ctx context.Context, userID, organizationID string, limit, offset int,
 	) ([]models.OrganizationInvitation, int, error)
-	// Revoke makes the invitation's link unusable.
+	// Revoke makes the invitation's link unusable. Only an owner can revoke an
+	// owner invitation; it returns ErrOrganizationOwnerOnly for anyone else.
 	Revoke(ctx context.Context, userID, organizationID, invitationID string) error
 	// Resend emails a pending invitation again, with the same link and a new
-	// expiry date. The address is checked as when inviting.
+	// expiry date. The address is checked as when inviting. An owner invitation
+	// comes from an instance admin: it returns ErrOwnerInvitationNotResendable.
 	Resend(ctx context.Context, userID, organizationID, invitationID string) (*models.OrganizationInvitation, error)
 }
 
@@ -272,15 +279,31 @@ func (s *OrganizationInvitationService) ListPending(
 	if err := s.authorize(ctx, userID, organizationID); err != nil {
 		return nil, 0, err
 	}
-	return s.deps.Invitations.ListPending(ctx, organizationID, limit, offset)
+	invitations, total, err := s.deps.Invitations.ListPending(ctx, organizationID, limit, offset)
+	for i := range invitations {
+		if invitations[i].Role == models.OrganizationRoleOwner {
+			invitations[i].Token = ""
+		}
+	}
+	return invitations, total, err
 }
 
 // Revoke implements OrganizationInvitationServiceInterface.
 func (s *OrganizationInvitationService) Revoke(
 	ctx context.Context, userID, organizationID, invitationID string,
 ) error {
-	if err := s.authorize(ctx, userID, organizationID); err != nil {
+	role, err := s.deps.Authz.Authorize(ctx, userID, organizationID, authz.OrganizationMemberInvite)
+	if err != nil {
 		return err
+	}
+	if role != models.OrganizationRoleOwner {
+		pending, getErr := s.deps.Invitations.GetPending(ctx, organizationID, invitationID)
+		if getErr != nil {
+			return getErr
+		}
+		if pending.Role == models.OrganizationRoleOwner {
+			return ErrOrganizationOwnerOnly
+		}
 	}
 	invitation, err := s.deps.Invitations.Revoke(ctx, organizationID, invitationID)
 	if err != nil {
@@ -305,6 +328,9 @@ func (s *OrganizationInvitationService) Resend(
 	pending, err := s.deps.Invitations.GetPending(ctx, organizationID, invitationID)
 	if err != nil {
 		return nil, err
+	}
+	if pending.Role == models.OrganizationRoleOwner {
+		return nil, ErrOwnerInvitationNotResendable
 	}
 	if err = s.checkInvitees(ctx, organizationID, []string{pending.InviteeEmail}); err != nil {
 		return nil, err

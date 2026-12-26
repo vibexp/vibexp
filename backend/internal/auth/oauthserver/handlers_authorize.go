@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/ory/fosite"
@@ -146,7 +147,7 @@ func (s *Service) ConsentDetails(w http.ResponseWriter, r *http.Request) {
 		s.writeJSONError(w, http.StatusBadRequest, "invalid authorization request")
 		return
 	}
-	organizations, err := s.organizations.ListForUser(ctx, *ls.UserID)
+	organizations, err := s.activeOrganizations(ctx, *ls.UserID)
 	if err != nil {
 		s.logger.With("error", err).Error("oauth AS failed to list the organizations of the consenting user")
 		s.writeJSONError(w, http.StatusInternalServerError, "failed to load organizations")
@@ -310,13 +311,25 @@ func (s *Service) ConsentDecision(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, consentDecisionResponse{RedirectTo: redirectTo})
 }
 
+// activeOrganizations returns the user's organizations a connection can be made
+// to: a suspended one refuses every token.
+func (s *Service) activeOrganizations(ctx context.Context, userID string) ([]models.UserOrganization, error) {
+	organizations, err := s.organizations.ListForUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(organizations, func(o models.UserOrganization) bool {
+		return o.Status == models.OrganizationStatusSuspended
+	}), nil
+}
+
 // chosenOrganization returns the organization to bind an approved connection to:
 // requested, or the user's only one when requested is empty. Otherwise it writes
 // the error response and reports false.
 func (s *Service) chosenOrganization(
 	w http.ResponseWriter, r *http.Request, userID, requested string,
 ) (string, bool) {
-	organizations, err := s.organizations.ListForUser(r.Context(), userID)
+	organizations, err := s.activeOrganizations(r.Context(), userID)
 	if err != nil {
 		s.logger.With("error", err).Error("oauth AS failed to list the organizations of the consenting user")
 		s.writeJSONError(w, http.StatusInternalServerError, "failed to load organizations")

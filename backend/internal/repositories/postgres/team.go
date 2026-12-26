@@ -414,6 +414,7 @@ func (r *TeamRepository) ListByUserID(
 		FROM teams t
 		WHERE EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
 		  AND ($2::uuid IS NULL OR t.organization_id = $2)
+		  AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = t.organization_id AND o.status = 'active')
 	`
 	var totalCount int
 	err := r.db.QueryRowContext(ctx, countQuery, userID, organization).Scan(&totalCount)
@@ -427,6 +428,7 @@ func (r *TeamRepository) ListByUserID(
 		FROM teams t
 		WHERE EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
 		  AND ($2::uuid IS NULL OR t.organization_id = $2)
+		  AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = t.organization_id AND o.status = 'active')
 		ORDER BY t.created_at DESC
 		LIMIT $3 OFFSET $4
 	`

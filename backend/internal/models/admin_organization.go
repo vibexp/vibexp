@@ -6,7 +6,10 @@ import "time"
 // owns it and how much it holds, but no member list and no team names.
 type AdminOrganization struct {
 	Organization
-	Owners []AdminOrganizationOwner
+	// PurgeAfter is when it is deleted for good; nil when no deletion is
+	// scheduled (#1780).
+	PurgeAfter *time.Time
+	Owners     []AdminOrganizationOwner
 	// PendingOwnerInvitations are the unanswered ones, expired ones included.
 	PendingOwnerInvitations []AdminOrganizationPendingOwner
 	Usage                   AdminOrganizationUsage
@@ -43,4 +46,22 @@ type AdminOrganizationList struct {
 	TotalCount    int
 	Page          int
 	PerPage       int
+}
+
+// OrganizationLifecycle is what suspending and deleting an organization
+// changes, and what decides whether that is allowed (#1780).
+type OrganizationLifecycle struct {
+	Name       string
+	Status     OrganizationStatus
+	IsDefault  bool
+	PurgeAfter *time.Time
+	// Now is the database's time, which the purge goes by too.
+	Now time.Time
+}
+
+// PurgeDueOrganization is an organization whose deletion is due.
+type PurgeDueOrganization struct {
+	ID   string
+	Name string
+	Slug string
 }

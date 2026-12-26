@@ -74,6 +74,11 @@ func (r *NotificationRepository) Insert(ctx context.Context, n *models.Notificat
 	return nil
 }
 
+// notificationOrganizationNotSuspended hides the notifications about the teams of
+// a suspended organization (#1780). They are back when it is reactivated.
+const notificationOrganizationNotSuspended = `(team_id IS NULL OR team_id NOT IN (
+			SELECT t.id FROM teams t JOIN organizations o ON o.id = t.organization_id WHERE o.status = 'suspended'))`
+
 // notificationColumns is the projection shared by ListForUser and
 // GetByIDsForUser, scanned by scanNotificationRows.
 var notificationColumns = []string{
@@ -102,7 +107,8 @@ func (r *NotificationRepository) ListForUser(
 	builder := psql.
 		Select(notificationColumns...).
 		From("notifications").
-		Where(squirrel.Eq{"recipient_user_id": userID})
+		Where(squirrel.Eq{"recipient_user_id": userID}).
+		Where(squirrel.Expr(notificationOrganizationNotSuspended))
 
 	if f.OrganizationID != nil {
 		builder = builder.Where(squirrel.Expr(
@@ -191,6 +197,7 @@ func (r *NotificationRepository) GetByIDsForUser(
 		Select(notificationColumns...).
 		From("notifications").
 		Where(squirrel.Eq{"recipient_user_id": userID}).
+		Where(squirrel.Expr(notificationOrganizationNotSuspended)).
 		Where(squirrel.Eq{"id": ids}).
 		OrderBy("created_at ASC").
 		ToSql()
@@ -221,6 +228,7 @@ func (r *NotificationRepository) GetUnreadCount(
 		WHERE recipient_user_id = $1
 		  AND read_at IS NULL
 		  AND ($2::uuid IS NULL OR team_id IN (SELECT id FROM teams WHERE organization_id = $2))
+		  AND ` + notificationOrganizationNotSuspended + `
 		  AND dismissed_at IS NULL
 	`
 
@@ -243,6 +251,7 @@ func (r *NotificationRepository) MarkRead(
 		  AND recipient_user_id = $2
 		  AND read_at IS NULL
 		  AND ($3::uuid IS NULL OR team_id IN (SELECT id FROM teams WHERE organization_id = $3))
+		  AND ` + notificationOrganizationNotSuspended + `
 	`
 
 	_, err := r.db.ExecContext(ctx, query, notifID, userID, organizationID)
@@ -261,6 +270,7 @@ func (r *NotificationRepository) MarkAllRead(ctx context.Context, userID string,
 		WHERE recipient_user_id = $1
 		  AND read_at IS NULL
 		  AND ($2::uuid IS NULL OR team_id IN (SELECT id FROM teams WHERE organization_id = $2))
+		  AND ` + notificationOrganizationNotSuspended + `
 	`
 
 	_, err := r.db.ExecContext(ctx, query, userID, organizationID)
