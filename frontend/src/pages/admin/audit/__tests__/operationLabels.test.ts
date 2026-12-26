@@ -94,11 +94,18 @@ describe('audit operation labels', () => {
       'auth.instance_admin.demoted',
       'instance.settings.updated',
       'instance.user.purged',
+      'instance.organization.purged',
       'admin.user.created',
       'admin.user.updated',
       'admin.user.suspended',
       'admin.user.unsuspended',
       'admin.user.deleted',
+      'admin.organization.suspended',
+      'admin.organization.reactivated',
+      'admin.organization.deletion_scheduled',
+      'admin.organization.deletion_cancelled',
+      'admin.organization.owner_appointed',
+      'admin.team.moved',
       'audit.settings.updated',
     ])
   })

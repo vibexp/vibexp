@@ -88,10 +88,7 @@ function user(
     idp_provider: 'google',
     status: 'active',
     created_at: '2026-01-01T00:00:00Z',
-    memberships: [
-      { team_id: 't1', team_name: 'Engineering', role: 'owner' },
-      { team_id: 't2', team_name: 'Design', role: 'member' },
-    ],
+    organizations: [{ id: 'org-1', name: 'Acme' }],
     ...overrides,
   }
 }

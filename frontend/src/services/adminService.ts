@@ -242,6 +242,18 @@ class AdminService {
     )
   }
 
+  /**
+   * Look up a single account by exact email address (#1783, #1786).
+   * Returns 404 when no account matches.
+   */
+  async lookupUser(email: string): Promise<AdminUserDetail> {
+    return unwrap(
+      generatedClient.POST('/api/v1/admin/users/lookup', {
+        body: { email },
+      })
+    )
+  }
+
   /** The calling admin's saved filter presets for one admin list (#1147). */
   async getSavedFilters(
     list: AdminSavedFilterListName

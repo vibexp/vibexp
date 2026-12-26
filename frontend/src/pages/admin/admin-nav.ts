@@ -2,12 +2,14 @@ import {
   Building2,
   History,
   KeyRound,
+  Landmark,
   LayoutDashboard,
   type LucideIcon,
   Mail,
   Search,
   Settings2,
   Sparkles,
+  UserSearch,
 } from 'lucide-react'
 
 export interface AdminNavItem {
@@ -57,6 +59,20 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     icon: LayoutDashboard,
     end: true,
     description: 'Instance health, growth, and activity at a glance.',
+  },
+  {
+    label: 'Organizations',
+    href: '/admin/organizations',
+    icon: Landmark,
+    description:
+      'Create, rename, suspend, delete and re-own organizations on this instance, or move a team between them.',
+  },
+  {
+    label: 'Accounts',
+    href: '/admin/accounts',
+    icon: UserSearch,
+    description:
+      'Look up an account by exact email address to manage its status, sign-in access or deletion.',
   },
   {
     label: 'Audit',

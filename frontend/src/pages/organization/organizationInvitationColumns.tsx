@@ -100,13 +100,15 @@ export function invitationColumns({
         const busy = busyId === invitation.id
         return (
           <div className="flex justify-end gap-2">
-            <CopyButton
-              value={invitationAcceptUrl(invitation.token)}
-              size="sm"
-              variant="outline"
-              label="Copy link"
-              testId={`org-invitation-copy-${invitation.id}`}
-            />
+            {invitation.token && (
+              <CopyButton
+                value={invitationAcceptUrl(invitation.token)}
+                size="sm"
+                variant="outline"
+                label="Copy link"
+                testId={`org-invitation-copy-${invitation.id}`}
+              />
+            )}
             <Button
               variant="outline"
               size="sm"
