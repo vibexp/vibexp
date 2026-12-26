@@ -140,7 +140,7 @@ func adminProjectIDs(projects []models.AdminProjectListItem) []string {
 // TestAdminProjectList_CountsMatchDetail pins every aggregate against the
 // fixture — excluded types and the project-less feed item count for nothing,
 // the naive memory timestamp reads as UTC — and requires the list row's counts
-// to equal GET /admin/projects/{id}'s for every project.
+// to equal the project detail's for every project.
 func TestAdminProjectList_CountsMatchDetail(t *testing.T) {
 	f := seedAdminProjectListFixture(t)
 	repo := NewAdminRepository(integrationDB)

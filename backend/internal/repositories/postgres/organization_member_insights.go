@@ -13,9 +13,9 @@ import (
 )
 
 // What an organization's administrators see of a member (#1772). The insight
-// queries are the instance-wide ones of admin_user_insights.go and
-// admin_user_access.go, narrowed to the organization's teams. Private
-// workspaces are left out everywhere: they are their owner's alone.
+// queries are those of admin_user_insights.go, narrowed to the organization's
+// teams. Private workspaces are left out everywhere: they are their owner's
+// alone.
 
 // organizationTeamJoinFilter narrows the teams of adminUserResourceCountsQueryFmt.
 const organizationTeamJoinFilter = ` AND t.organization_id = $2 AND NOT t.is_personal`
@@ -32,8 +32,8 @@ JOIN teams t ON t.id = tm.team_id
 WHERE t.organization_id = $1 AND tm.user_id = $2 AND NOT t.is_personal
 ORDER BY t.name, t.id`
 
-// accountPendingSetupQuery is the pending_setup of the admin user listing for
-// one account.
+// accountPendingSetupQuery is the pending_setup of one account, as the instance
+// admin's account view computes it.
 const accountPendingSetupQuery = `SELECT ` + colUserPendingSetup + `
 	FROM users u
 	LEFT JOIN (SELECT user_id, COUNT(*) AS n

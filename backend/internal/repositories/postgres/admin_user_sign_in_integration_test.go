@@ -11,11 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/models"
-	"github.com/vibexp/vibexp/internal/repositories"
 )
 
-// Each account's sign-in state in the admin user list, detail and export
-// (#1436), computed in the listing's one query.
+// An account's sign-in state, as an instance admin reads it with the account
+// (#1436).
 
 func TestIntegrationAdminUsers_SignInState(t *testing.T) {
 	ctx := context.Background()
@@ -63,62 +62,12 @@ func TestIntegrationAdminUsers_SignInState(t *testing.T) {
 		retired: {Methods: []string{}},
 	}
 
-	list := func(pendingSetup *bool) map[string]models.AdminUserSignIn {
-		t.Helper()
-		users, total, err := repo.ListUsers(ctx, repositories.AdminUserFilters{
-			Search: &token, PendingSetup: pendingSetup, Page: 1, Limit: 50,
-		})
-		require.NoError(t, err)
-		got := map[string]models.AdminUserSignIn{}
-		for _, u := range users {
-			got[u.ID] = u.SignIn
-		}
-		require.Len(t, got, total, "the count and the page agree")
-		return got
-	}
-
-	t.Run("the list", func(t *testing.T) {
-		assert.Equal(t, want, list(nil))
-	})
-
-	t.Run("the pending filter", func(t *testing.T) {
-		yes, no := true, false
-		assert.Equal(t, map[string]models.AdminUserSignIn{pending: want[pending]}, list(&yes))
-		notPending := list(&no)
-		assert.Len(t, notPending, len(want)-1)
-		assert.NotContains(t, notPending, pending)
-		assert.Contains(t, notPending, retired)
-	})
-
-	t.Run("the deleted status filter lists the retired account", func(t *testing.T) {
-		deleted := models.UserStatusDeleted
-		users, total, err := repo.ListUsers(ctx, repositories.AdminUserFilters{
-			Search: &token, Status: &deleted, Page: 1, Limit: 50,
-		})
-		require.NoError(t, err)
-		require.Equal(t, 1, total)
-		require.Len(t, users, 1)
-		assert.Equal(t, retired, users[0].ID)
-		assert.False(t, users[0].SignIn.PendingSetup)
-	})
-
-	t.Run("the detail agrees with the list", func(t *testing.T) {
+	t.Run("the detail", func(t *testing.T) {
 		for id, signIn := range want {
 			detail, err := repo.GetUserDetail(ctx, id)
 			require.NoError(t, err)
 			require.NotNil(t, detail)
 			assert.Equal(t, signIn, detail.SignIn, id)
 		}
-	})
-
-	t.Run("the export stream carries it too", func(t *testing.T) {
-		got := map[string]models.AdminUserSignIn{}
-		err := repo.StreamUsers(ctx, repositories.AdminUserFilters{Search: &token}, 100,
-			func(u models.AdminUserListItem) error {
-				got[u.ID] = u.SignIn
-				return nil
-			})
-		require.NoError(t, err)
-		assert.Equal(t, want, got)
 	})
 }

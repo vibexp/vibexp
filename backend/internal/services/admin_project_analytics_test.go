@@ -11,7 +11,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/models"
+	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 )
+
+func newInsightsService(t *testing.T) (*AdminService, *repomocks.MockAdminRepository) {
+	t.Helper()
+	repo := repomocks.NewMockAdminRepository(t)
+	return &AdminService{adminRepo: repo}, repo
+}
 
 func TestGetProjectCreationMetrics_GapFillsEveryTypeAndBucket(t *testing.T) {
 	svc, repo := newInsightsService(t)
@@ -66,53 +73,6 @@ func TestGetProjectAccessMetrics_GapFillsAndScopesToTheProjectTeam(t *testing.T)
 	}, got.AccessBySource)
 }
 
-func TestGetProjectTopAccessedResources(t *testing.T) {
-	to := time.Date(2026, 9, 10, 15, 30, 0, 0, time.UTC)
-
-	t.Run("defaults: 30-day unsnapped window and limit 10, scoped to the project team", func(t *testing.T) {
-		svc, repo := newInsightsService(t)
-		wantFrom := to.AddDate(0, 0, -30)
-		rows := []models.AdminTopAccessedResource{{ResourceType: "prompt", AccessCount: 3}}
-		repo.On("ProjectTeamID", mock.Anything, "p").Return("team-1", true, nil)
-		repo.On("GetProjectTopAccessedResources", mock.Anything, "p", "team-1", wantFrom, to,
-			AdminTopResourcesDefaultLimit).Return(rows, nil)
-
-		got, err := svc.GetProjectTopAccessedResources(context.Background(), "p", AdminTopResourcesQuery{To: &to})
-		require.NoError(t, err)
-		require.NotNil(t, got)
-		assert.Equal(t, wantFrom, got.From)
-		assert.Equal(t, to, got.To)
-		assert.Equal(t, rows, got.Items)
-	})
-
-	for _, limit := range []int{-1, AdminTopResourcesMaxLimit + 1} {
-		t.Run("limit out of range is ErrAdminTimeseriesRange before any query", func(t *testing.T) {
-			svc, _ := newInsightsService(t)
-			_, err := svc.GetProjectTopAccessedResources(context.Background(), "p", AdminTopResourcesQuery{Limit: limit})
-			var rangeErr *ErrAdminTimeseriesRange
-			require.ErrorAs(t, err, &rangeErr)
-		})
-	}
-
-	t.Run("an inverted window is ErrAdminTimeseriesRange before any query", func(t *testing.T) {
-		svc, _ := newInsightsService(t)
-		from := to.Add(time.Hour)
-		_, err := svc.GetProjectTopAccessedResources(context.Background(), "p",
-			AdminTopResourcesQuery{From: &from, To: &to})
-		var rangeErr *ErrAdminTimeseriesRange
-		require.ErrorAs(t, err, &rangeErr)
-	})
-
-	t.Run("query error", func(t *testing.T) {
-		svc, repo := newInsightsService(t)
-		repo.On("ProjectTeamID", mock.Anything, "p").Return("team-1", true, nil)
-		repo.On("GetProjectTopAccessedResources", mock.Anything, "p", "team-1",
-			mock.Anything, mock.Anything, mock.Anything).Return(nil, errors.New("boom"))
-		_, err := svc.GetProjectTopAccessedResources(context.Background(), "p", AdminTopResourcesQuery{})
-		require.Error(t, err)
-	})
-}
-
 // TestProjectAnalytics_SharedErrors covers what every ranged project op shares:
 // a bad range fails before any query, an unknown project is (nil, nil), and a
 // lookup or series error propagates.
@@ -161,14 +121,6 @@ func TestProjectAnalytics_SharedErrors(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
-
-	t.Run("top: unknown project", func(t *testing.T) {
-		svc, repo := newInsightsService(t)
-		repo.On("ProjectTeamID", mock.Anything, "p").Return("", false, nil)
-		got, err := svc.GetProjectTopAccessedResources(context.Background(), "p", AdminTopResourcesQuery{})
-		require.NoError(t, err)
-		assert.Nil(t, got)
-	})
 }
 
 // fakeRuleLister is a FreshnessServiceInterface that only answers ListRules

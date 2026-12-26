@@ -112,34 +112,3 @@ func (r *AdminRepository) GetProjectAccessBySourceSeries(
 	return queryAdminRows(ctx, r.db, "project access-by-source series", scanAdminSourcePoint,
 		query, projectID, teamID, from, to)
 }
-
-// adminProjectTopAccessedQuery ranks a project's accessed resources, excluding
-// the project's own page, then resolves only the team and project NAMES — never
-// a resource title. Every ranked resource exists (it joined the CTE), so
-// resource_deleted is constant false.
-const adminProjectTopAccessedQuery = adminProjectResourcesCTE + `,
-ranked AS (
-	SELECT e.resource_type, e.resource_id, COUNT(*) AS access_count
-	FROM resource_access_events e
-	JOIN project_resources r ON r.resource_type = e.resource_type AND r.resource_id = e.resource_id
-	WHERE e.team_id = $2 AND e.created_at >= $3 AND e.created_at < $4 AND r.resource_type <> 'project'
-	GROUP BY e.resource_type, e.resource_id
-	ORDER BY access_count DESC, e.resource_id
-	LIMIT $5
-)
-SELECT k.resource_type, k.resource_id, p.team_id, t.name, p.id, p.name, FALSE AS resource_deleted, k.access_count
-FROM ranked k
-JOIN projects p ON p.id = $1
-JOIN teams t ON t.id = p.team_id
-ORDER BY k.access_count DESC, k.resource_id
-`
-
-// GetProjectTopAccessedResources returns up to limit of a project's
-// most-accessed resources in [from, to), ranked by access count with resource
-// id as the stable tie-break. teamID must be the project's own team.
-func (r *AdminRepository) GetProjectTopAccessedResources(
-	ctx context.Context, projectID, teamID string, from, to time.Time, limit int,
-) ([]models.AdminTopAccessedResource, error) {
-	return queryAdminRows(ctx, r.db, "project top accessed resources", scanAdminTopAccessedResource,
-		adminProjectTopAccessedQuery, projectID, teamID, from, to, limit)
-}

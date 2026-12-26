@@ -189,47 +189,6 @@ func TestAdminProjectAnalytics_AccessBySourceSeries(t *testing.T) {
 	assert.Empty(t, got)
 }
 
-func TestAdminProjectAnalytics_TopAccessedResources(t *testing.T) {
-	f := seedAdminProjectFixture(t)
-	repo := NewAdminRepository(integrationDB)
-	from, to := projectWindow()
-
-	got, err := repo.GetProjectTopAccessedResources(context.Background(), f.project, f.team, from, to, 10)
-	require.NoError(t, err)
-	require.Len(t, got, 3, "the project row, the sibling's prompt and the agent are not listed")
-
-	assert.Equal(t, f.prompt, got[0].ResourceID)
-	assert.Equal(t, "prompt", got[0].ResourceType)
-	assert.Equal(t, int64(6), got[0].AccessCount, "both just-inside edge events count, both just-outside do not")
-	for _, r := range got {
-		assert.Equal(t, f.team, r.TeamID)
-		assert.NotEmpty(t, r.TeamName)
-		require.NotNil(t, r.ProjectID)
-		assert.Equal(t, f.project, *r.ProjectID)
-		assert.NotNil(t, r.ProjectName)
-		assert.False(t, r.ResourceDeleted)
-		assert.NotEqual(t, "project", r.ResourceType)
-	}
-	// The memory and the artifact tie at 2; the tie is broken by resource id.
-	assert.Equal(t, got[1].AccessCount, got[2].AccessCount)
-	assert.Less(t, got[1].ResourceID, got[2].ResourceID)
-	assert.ElementsMatch(t, []string{f.memory, f.artifact}, []string{got[1].ResourceID, got[2].ResourceID})
-
-	got, err = repo.GetProjectTopAccessedResources(context.Background(), f.project, f.team, from, to, 1)
-	require.NoError(t, err)
-	require.Len(t, got, 1)
-	assert.Equal(t, f.prompt, got[0].ResourceID)
-
-	// A deleted resource drops out of the project's ranking.
-	adminListExec(t, "DELETE FROM artifacts WHERE id = $1", f.artifact)
-	got, err = repo.GetProjectTopAccessedResources(context.Background(), f.project, f.team, from, to, 10)
-	require.NoError(t, err)
-	require.Len(t, got, 2)
-	for _, r := range got {
-		assert.NotEqual(t, f.artifact, r.ResourceID)
-	}
-}
-
 // TestAdminProjectAnalytics_AccessQueriesUseAnRAEIndex EXPLAINs the production
 // access statements under SET LOCAL enable_seqscan = off (inside a transaction,
 // not against the pool) and reads EVERY plan line: a bitmap scan names its
@@ -245,7 +204,6 @@ func TestAdminProjectAnalytics_AccessQueriesUseAnRAEIndex(t *testing.T) {
 	}{
 		"access by source": {fmt.Sprintf(adminProjectAccessBySourceQueryFmt, adminTruncUnit("day")),
 			[]any{f.project, f.team, from, to}},
-		"top accessed": {adminProjectTopAccessedQuery, []any{f.project, f.team, from, to, 10}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tx, err := integrationDB.BeginTx(ctx, nil)

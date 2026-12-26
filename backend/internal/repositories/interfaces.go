@@ -1937,94 +1937,11 @@ type BackofficeRepository interface {
 	GetUserActivities(ctx context.Context) ([]models.UserActivityRow, error)
 }
 
-// AdminUserFilters narrows and orders the instance-wide admin user listing.
-// Nil pointer fields mean "no filter"; SortBy/SortOrder are allowlisted in the
-// repository, so an unrecognized value falls back to the default ordering
-// rather than reaching SQL text.
-type AdminUserFilters struct {
-	Search *string
-	// PendingSetup, when set, keeps only accounts with (true) or without
-	// (false) a way to sign in yet (#1436). A retired (deleted) account is
-	// never pending, so false includes it (#1831).
-	PendingSetup *bool
-	IDPProvider  *string
-	Status       *string
-	CreatedFrom  *time.Time
-	CreatedTo    *time.Time
-	// Count ranges over the user's aggregates (#1133). A zero-value range is
-	// "no filter"; bounds are inclusive and already validated (non-negative,
-	// Min <= Max) by the handler.
-	TeamCount          AdminCountRange
-	ProjectCount       AdminCountRange
-	PromptCount        AdminCountRange
-	MemoryCount        AdminCountRange
-	ArtifactCount      AdminCountRange
-	BlueprintCount     AdminCountRange
-	AgentCount         AdminCountRange
-	FeedCount          AdminCountRange
-	FeedItemCount      AdminCountRange
-	CommentCount       AdminCountRange
-	AttachmentCount    AdminCountRange
-	TotalResourceCount AdminCountRange
-	// LastResourceCreatedFrom/To bound the time of the user's most recent
-	// resource (inclusive). A user with no resources never matches either bound.
-	LastResourceCreatedFrom *time.Time
-	LastResourceCreatedTo   *time.Time
-	SortBy                  string
-	SortOrder               string
-	Page                    int
-	Limit                   int
-}
-
 // AdminCountRange is an inclusive [Min, Max] bound on an aggregate count used
 // by the admin list filters. A nil bound is open; the zero value filters nothing.
 type AdminCountRange struct {
 	Min *int64
 	Max *int64
-}
-
-// AdminTeamFilters narrows and orders the instance-wide admin team listing.
-// Nil pointer fields mean "no filter"; SortBy/SortOrder are allowlisted in the
-// repository.
-type AdminTeamFilters struct {
-	Search      *string
-	IsPersonal  *bool
-	CreatedFrom *time.Time
-	CreatedTo   *time.Time
-	// Count ranges over the team's aggregates (#1138), same contract as
-	// AdminUserFilters: a zero-value range is "no filter", bounds are inclusive
-	// and already validated by the handler.
-	MemberCount        AdminCountRange
-	OwnerCount         AdminCountRange
-	AdminCount         AdminCountRange
-	ProjectCount       AdminCountRange
-	PromptCount        AdminCountRange
-	MemoryCount        AdminCountRange
-	ArtifactCount      AdminCountRange
-	BlueprintCount     AdminCountRange
-	AgentCount         AdminCountRange
-	FeedCount          AdminCountRange
-	FeedItemCount      AdminCountRange
-	CommentCount       AdminCountRange
-	AttachmentCount    AdminCountRange
-	TotalResourceCount AdminCountRange
-	// OwnerEmail is a case-insensitive exact match on the owner's email.
-	OwnerEmail *string
-	// Configured tri-states (#1138): nil = any, true/false = the team does /
-	// does not have its OWN row; instance-level fallback never counts.
-	// FreshnessEnabled (#1850) and AISummaryEnabled (#1959) ask about what is in
-	// effect instead.
-	EmbeddingConfigured      *bool
-	LLMConfigured            *bool
-	AISummaryEnabled         *bool
-	EmailConfigured          *bool
-	GitHubConfigured         *bool
-	SearchSettingsCustomized *bool
-	FreshnessEnabled         *bool
-	SortBy                   string
-	SortOrder                string
-	Page                     int
-	Limit                    int
 }
 
 // AdminProjectFilters narrows and orders the instance-wide admin project
@@ -2076,20 +1993,9 @@ type AdminRepository interface {
 	// CountTeamsWithAISummarySettingsOverride returns how many teams store AI
 	// summary settings of their own (a team_ai_summary_settings row).
 	CountTeamsWithAISummarySettingsOverride(ctx context.Context) (int, error)
-	// ListUsers returns a page of users matching the filters with each user's
-	// team count, plus the total count of the filtered set. filters.Page/Limit
-	// are already clamped.
-	ListUsers(ctx context.Context, filters AdminUserFilters) ([]models.AdminUserListItem, int, error)
 	// GetUserDetail returns one user with their team memberships, or (nil, nil)
 	// when no user with that id exists.
 	GetUserDetail(ctx context.Context, id string) (*models.AdminUserDetail, error)
-	// ListTeams returns a page of teams matching the filters with owner and
-	// member count, plus the total count of the filtered set. filters.Page/Limit
-	// are already clamped.
-	ListTeams(ctx context.Context, filters AdminTeamFilters) ([]models.AdminTeamListItem, int, error)
-	// GetTeamDetail returns one team with owner and member list, or (nil, nil)
-	// when no team with that id exists.
-	GetTeamDetail(ctx context.Context, id string) (*models.AdminTeamDetail, error)
 
 	// GetExtendedCounts returns unscoped COUNT(*) totals for every top-level
 	// entity (a superset of GetInstanceCounts).
@@ -2134,25 +2040,6 @@ type AdminRepository interface {
 	// resource counts, or (nil, nil) when no project with that id exists.
 	GetProjectDetail(ctx context.Context, id string) (*models.AdminProjectDetail, error)
 
-	// CountUsers, CountTeams and CountProjects return the size of each listing's
-	// filtered set: the same count ListUsers/ListTeams/ListProjects report as
-	// their total (#1149). Page/Limit are ignored.
-	CountUsers(ctx context.Context, filters AdminUserFilters) (int, error)
-	CountTeams(ctx context.Context, filters AdminTeamFilters) (int, error)
-	CountProjects(ctx context.Context, filters AdminProjectFilters) (int, error)
-	// StreamUsers, StreamTeams and StreamProjects call fn once per row of the
-	// listing's filtered set, in the listing's order, up to limit rows, without
-	// buffering the set (#1149). Page/Limit are ignored. The first fn error stops
-	// the stream and is returned unchanged.
-	StreamUsers(
-		ctx context.Context, filters AdminUserFilters, limit int, fn func(models.AdminUserListItem) error,
-	) error
-	StreamTeams(
-		ctx context.Context, filters AdminTeamFilters, limit int, fn func(models.AdminTeamListItem) error,
-	) error
-	StreamProjects(
-		ctx context.Context, filters AdminProjectFilters, limit int, fn func(models.AdminProjectListItem) error,
-	) error
 	// DeleteUserIfUnblocked ends a user's account, unless they own a shared team,
 	// with or without other members. The user row stays, as RetireAccount leaves
 	// it, so that what they created in shared teams stays with a valid author.
@@ -2168,32 +2055,6 @@ type AdminRepository interface {
 		ctx context.Context, id string, deleteObjects func(keys []string) error,
 	) ([]models.AdminDeleteBlocker, bool, error)
 
-	// UserExists reports whether a user with that id exists.
-	UserExists(ctx context.Context, id string) (bool, error)
-	// GetUserResourceCounts returns SPARSE (type, team, project) counts of the
-	// resources a user authored (#1135); the caller pivots them.
-	GetUserResourceCounts(ctx context.Context, userID string) ([]models.AdminUserResourceCountRow, error)
-	// GetUserCreationSeries returns SPARSE (type, bucket, count) rows of the
-	// resources a user created in [from, to); the caller gap-fills.
-	GetUserCreationSeries(
-		ctx context.Context, userID string, from, to time.Time, granularity string,
-	) ([]models.AdminGrowthCount, error)
-	// ListUserTimeline returns up to limit opaque events of a user's timeline,
-	// newest first, strictly after cursor when it is non-nil.
-	ListUserTimeline(
-		ctx context.Context, userID string, cursor *models.AdminTimelineCursor, limit int,
-	) ([]models.AdminUserTimelineEvent, error)
-	// GetUserAccessBySourceSeries returns SPARSE (bucket, source, count) rows of
-	// one user's resource accesses in [from, to), across every team (#1136).
-	GetUserAccessBySourceSeries(
-		ctx context.Context, userID string, from, to time.Time, granularity string,
-	) ([]models.AdminSourcePoint, error)
-	// GetUserTopAccessedResources returns up to limit opaque rows of one user's
-	// most-accessed resources in [from, to), access_count DESC then resource id.
-	GetUserTopAccessedResources(
-		ctx context.Context, userID string, from, to time.Time, limit int,
-	) ([]models.AdminTopAccessedResource, error)
-
 	// ProjectTeamID returns a project's team; found is false for an unknown
 	// project (#1145).
 	ProjectTeamID(ctx context.Context, id string) (teamID string, found bool, err error)
@@ -2208,12 +2069,6 @@ type AdminRepository interface {
 	GetProjectAccessBySourceSeries(
 		ctx context.Context, projectID, teamID string, from, to time.Time, granularity string,
 	) ([]models.AdminSourcePoint, error)
-	// GetProjectTopAccessedResources returns up to limit opaque rows of a
-	// project's most-accessed resources in [from, to), access_count DESC then
-	// resource id. teamID must be the project's own team.
-	GetProjectTopAccessedResources(
-		ctx context.Context, projectID, teamID string, from, to time.Time, limit int,
-	) ([]models.AdminTopAccessedResource, error)
 }
 
 // BlueprintRepository defines the interface for blueprint data access operations

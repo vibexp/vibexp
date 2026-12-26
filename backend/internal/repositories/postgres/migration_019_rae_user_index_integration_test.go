@@ -15,7 +15,7 @@ import (
 
 // The resource-access-events-user-index block of migration 019_consolidated
 // (#1136) adds idx_rae_user_created ON resource_access_events (user_id,
-// created_at) for the per-user admin access queries.
+// created_at) for the per-user access query.
 
 // TestMigration019_UpDown migrates a scratch database to 018, up to 019 and
 // back down, on its OWN database so migrating down cannot disturb the shared
@@ -45,7 +45,7 @@ func TestMigration019_UpDown(t *testing.T) {
 }
 
 // TestMigration019_PerUserSeriesUsesTheIndex EXPLAINs the production per-user
-// statements. SET LOCAL inside a transaction (not SET against the pool, which
+// statement. SET LOCAL inside a transaction (not SET against the pool, which
 // can land on another connection), and every plan line is read — a bitmap scan
 // names its index only in a child node. idx_rae_created_at alone must not
 // satisfy the assertion.
@@ -58,12 +58,9 @@ func TestMigration019_PerUserSeriesUsesTheIndex(t *testing.T) {
 		query string
 		args  []any
 	}{
-		"access by source": {fmt.Sprintf(adminUserAccessBySourceQueryFmt, adminTruncUnit("day"), ""),
-			[]any{f.user, from, to}},
 		"access by source in an organization": {
 			fmt.Sprintf(adminUserAccessBySourceQueryFmt, adminTruncUnit("day"), fmt.Sprintf(organizationTeamPredicateFmt, 4)),
 			[]any{f.user, from, to, uuid.NewString()}},
-		"top accessed": {adminUserTopAccessedQuery, []any{f.user, from, to, 10}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tx, err := integrationDB.BeginTx(ctx, nil)
