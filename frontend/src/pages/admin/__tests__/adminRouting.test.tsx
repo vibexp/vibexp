@@ -39,6 +39,13 @@ vi.mock('@/services/adminService', () => ({
   },
 }))
 
+// Organizations page (#1786) loads the organization list on mount.
+vi.mock('@/services/adminOrganizationService', () => ({
+  adminOrganizationService: {
+    listOrganizations: vi.fn(() => new Promise(() => {})),
+  },
+}))
+
 // Settings → Search / AI Summary (#1202) and Audit log (#1518) load their settings and history on
 // mount; left pending, since routing is all this suite asserts.
 vi.mock('@/services/adminSettingsService', () => ({
@@ -178,6 +185,8 @@ it('renders the Dashboard at /admin inside the admin shell', async () => {
 })
 
 it.each([
+  ['/admin/organizations', 'Organizations'],
+  ['/admin/accounts', 'Accounts'],
   ['/admin/audit', 'Audit'],
   ['/admin/settings/site-info', 'Site info'],
   ['/admin/settings/email', 'Email'],

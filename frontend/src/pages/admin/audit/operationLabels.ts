@@ -122,6 +122,8 @@ export const AUDIT_OPERATIONS: Record<AuditOperation, AuditOperationInfo> = {
     label: 'Ownership transferred',
     group: 'team',
   },
+  'team.moved_out': { label: 'Team moved out', group: 'team' },
+  'team.moved_in': { label: 'Team moved in', group: 'team' },
   'team.settings.updated': { label: 'Team settings changed', group: 'team' },
   'admin.organization.created': {
     label: 'Organization created',
@@ -183,16 +185,60 @@ export const AUDIT_OPERATIONS: Record<AuditOperation, AuditOperationInfo> = {
     label: 'Embedding switch-over failed',
     group: 'organization',
   },
+  'organization.suspended': {
+    label: 'Organization suspended',
+    group: 'organization',
+  },
+  'organization.reactivated': {
+    label: 'Organization reactivated',
+    group: 'organization',
+  },
+  'organization.deletion_scheduled': {
+    label: 'Organization deletion scheduled',
+    group: 'organization',
+  },
+  'organization.deletion_cancelled': {
+    label: 'Organization deletion cancelled',
+    group: 'organization',
+  },
   'instance.settings.updated': {
     label: 'Instance settings updated',
     group: 'instance',
   },
   'instance.user.purged': { label: 'User purged', group: 'instance' },
+  'instance.organization.purged': {
+    label: 'Organization purged',
+    group: 'instance',
+  },
   'admin.user.created': { label: 'User created', group: 'instance' },
   'admin.user.updated': { label: 'User updated', group: 'instance' },
   'admin.user.suspended': { label: 'User suspended', group: 'instance' },
   'admin.user.unsuspended': { label: 'User reactivated', group: 'instance' },
   'admin.user.deleted': { label: 'User deleted', group: 'instance' },
+  'admin.organization.suspended': {
+    label: 'Admin suspended organization',
+    group: 'instance',
+  },
+  'admin.organization.reactivated': {
+    label: 'Admin reactivated organization',
+    group: 'instance',
+  },
+  'admin.organization.deletion_scheduled': {
+    label: 'Admin scheduled organization deletion',
+    group: 'instance',
+  },
+  'admin.organization.deletion_cancelled': {
+    label: 'Admin cancelled organization deletion',
+    group: 'instance',
+  },
+  'admin.organization.owner_appointed': {
+    label: 'Organization owner appointed',
+    group: 'instance',
+  },
+  'admin.team.moved': {
+    label: 'Team moved between organizations',
+    group: 'instance',
+  },
   'authz.denied': { label: 'Permission denied', group: 'authorization' },
   'audit.export': { label: 'Audit log exported', group: 'audit' },
   'audit.settings.updated': { label: 'Audit settings updated', group: 'audit' },

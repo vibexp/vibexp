@@ -1,8 +1,10 @@
 import { Fragment } from 'react'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 
+import { AdminAccounts } from '@/pages/admin/accounts/AdminAccounts'
 import { AdminDashboard } from '@/pages/admin/AdminDashboard'
 import { AdminAudit } from '@/pages/admin/audit/AdminAudit'
+import { AdminOrganizations } from '@/pages/admin/organizations/AdminOrganizations'
 import { AdminAISummarySettings } from '@/pages/admin/settings/ai-summary/AdminAISummarySettings'
 import { AdminAuditLogSettings } from '@/pages/admin/settings/audit-log/AdminAuditLogSettings'
 import { AdminAuthSettings } from '@/pages/admin/settings/auth/AdminAuthSettings'
@@ -53,6 +55,8 @@ export function AdminRoutes() {
           <Route path={`${from}/:id`} element={<MovedPage to={to} />} />
         </Fragment>
       ))}
+      <Route path="organizations" element={<AdminOrganizations />} />
+      <Route path="accounts" element={<AdminAccounts />} />
       <Route path="audit" element={<AdminAudit />} />
       <Route path="settings/site-info" element={<AdminSiteInfoSettings />} />
       <Route path="settings/email" element={<AdminEmailSettings />} />

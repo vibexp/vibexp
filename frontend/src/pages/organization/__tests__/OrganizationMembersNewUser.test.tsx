@@ -93,7 +93,7 @@ describe('creating a user', () => {
     idp_provider: null,
     status: 'active',
     created_at: '2026-07-25T00:00:00Z',
-    memberships: [],
+    organizations: [],
     sign_in_methods: [],
     has_password: false,
     password_disabled: false,

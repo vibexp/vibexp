@@ -91,6 +91,8 @@ it('lists the instance pages only: users, teams and projects are the organizatio
 
   expect(ADMIN_NAV_ITEMS.map(i => i.href)).toEqual([
     '/admin',
+    '/admin/organizations',
+    '/admin/accounts',
     '/admin/audit',
     '/admin/settings/site-info',
     '/admin/settings/email',

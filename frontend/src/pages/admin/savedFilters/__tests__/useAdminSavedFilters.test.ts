@@ -40,12 +40,12 @@ function saved(
   presets: AdminSavedFilters['presets'],
   version: number
 ): AdminSavedFilters {
-  return { list: 'teams', presets, version }
+  return { list: 'audit', presets, version }
 }
 
 async function renderLoaded(initial = saved([DORMANT], 3)) {
   mockAdminService.getSavedFilters.mockResolvedValueOnce(initial)
-  const hook = renderHook(() => useAdminSavedFilters('teams'))
+  const hook = renderHook(() => useAdminSavedFilters('audit'))
   await waitFor(() => {
     expect(hook.result.current.status).toBe('ready')
   })
@@ -63,14 +63,14 @@ beforeEach(() => {
 
 it('loads the presets and version for its list', async () => {
   const { result } = await renderLoaded()
-  expect(mockAdminService.getSavedFilters).toHaveBeenCalledWith('teams')
+  expect(mockAdminService.getSavedFilters).toHaveBeenCalledWith('audit')
   expect(result.current.presets).toEqual([DORMANT])
   expect(result.current.version).toBe(3)
 })
 
 it('reports a load failure and recovers on reload', async () => {
   mockAdminService.getSavedFilters.mockRejectedValueOnce(new Error('down'))
-  const { result } = renderHook(() => useAdminSavedFilters('teams'))
+  const { result } = renderHook(() => useAdminSavedFilters('audit'))
   await waitFor(() => {
     expect(result.current.status).toBe('error')
   })
@@ -95,7 +95,7 @@ it('saves a new preset without an id, sending the held version', async () => {
 
   expect(ok).toBe(true)
   expect(lastPut()).toEqual([
-    'teams',
+    'audit',
     {
       presets: [DORMANT, { name: 'Mine', query: { status: 'active' } }],
       version: 3,

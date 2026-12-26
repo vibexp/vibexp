@@ -36,13 +36,13 @@ const POWER = { id: 'p2', name: 'Power', query: { sort_by: 'resource_count' } }
 const saved = (
   presets: AdminSavedFilterPreset[],
   version = 1
-): AdminSavedFilters => ({ list: 'users', presets, version })
+): AdminSavedFilters => ({ list: 'audit', presets, version })
 
 function renderMenu(props: Partial<AdminSavedFiltersMenuProps> = {}) {
   const onApply = vi.fn()
   render(
     <AdminSavedFiltersMenu
-      list="users"
+      list="audit"
       currentQuery={{ status: 'suspended' }}
       onApply={onApply}
       {...props}
@@ -66,7 +66,7 @@ it('loads the presets for its list and shows the count', async () => {
   expect(await screen.findByTestId('saved-filters-count')).toHaveTextContent(
     '2'
   )
-  expect(mockAdminService.getSavedFilters).toHaveBeenCalledWith('users')
+  expect(mockAdminService.getSavedFilters).toHaveBeenCalledWith('audit')
 })
 
 it('applies a preset and marks the one matching the current filters', async () => {
@@ -130,7 +130,7 @@ it('saves the current filters under a validated name', async () => {
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
-  expect(mockAdminService.replaceSavedFilters).toHaveBeenCalledWith('users', {
+  expect(mockAdminService.replaceSavedFilters).toHaveBeenCalledWith('audit', {
     presets: [
       DORMANT,
       POWER,
@@ -230,7 +230,7 @@ it('renames a preset in the manage dialog', async () => {
   await userEvent.click(renameDormant)
 
   await waitFor(() => {
-    expect(mockAdminService.replaceSavedFilters).toHaveBeenCalledWith('users', {
+    expect(mockAdminService.replaceSavedFilters).toHaveBeenCalledWith('audit', {
       presets: [{ ...DORMANT, name: 'Quiet' }, POWER],
       version: 1,
     })
@@ -255,7 +255,7 @@ it('deletes a preset only after confirming', async () => {
     within(dialog).getByRole('button', { name: 'Confirm delete' })
   )
   await waitFor(() => {
-    expect(mockAdminService.replaceSavedFilters).toHaveBeenCalledWith('users', {
+    expect(mockAdminService.replaceSavedFilters).toHaveBeenCalledWith('audit', {
       presets: [POWER],
       version: 1,
     })

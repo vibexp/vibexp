@@ -38,7 +38,7 @@ beforeEach(() => {
 
 describe('saved filter presets (#1148)', () => {
   const presets = {
-    list: 'teams' as const,
+    list: 'audit' as const,
     presets: [{ id: 'p1', name: 'Dormant', query: { kind: 'shared' } }],
     version: 3,
   }
@@ -46,12 +46,12 @@ describe('saved filter presets (#1148)', () => {
   it('getSavedFilters sends the list as a path param', async () => {
     mockGeneratedClient.GET.mockReturnValue(success(presets))
 
-    await expect(adminService.getSavedFilters('teams')).resolves.toEqual(
+    await expect(adminService.getSavedFilters('audit')).resolves.toEqual(
       presets
     )
     expect(mockGeneratedClient.GET).toHaveBeenCalledWith(
       '/api/v1/admin/saved-filters/{list}',
-      { params: { path: { list: 'teams' } } }
+      { params: { path: { list: 'audit' } } }
     )
   })
 
@@ -63,11 +63,11 @@ describe('saved filter presets (#1148)', () => {
     }
 
     await expect(
-      adminService.replaceSavedFilters('teams', body)
+      adminService.replaceSavedFilters('audit', body)
     ).resolves.toEqual(presets)
     expect(mockGeneratedClient.PUT).toHaveBeenCalledWith(
       '/api/v1/admin/saved-filters/{list}',
-      { params: { path: { list: 'teams' } }, body }
+      { params: { path: { list: 'audit' } }, body }
     )
   })
 
@@ -92,7 +92,7 @@ describe('saved filter presets (#1148)', () => {
     )
 
     await expect(
-      adminService.replaceSavedFilters('teams', { presets: [], version: 1 })
+      adminService.replaceSavedFilters('audit', { presets: [], version: 1 })
     ).rejects.toMatchObject({ status: 409 })
   })
 })
@@ -104,7 +104,7 @@ const activeUser: AdminUserDetail = {
   idp_provider: 'google',
   status: 'active',
   created_at: '2026-01-01T00:00:00Z',
-  memberships: [],
+  organizations: [],
   sign_in_methods: ['google'],
   has_password: false,
   password_disabled: false,
@@ -227,6 +227,43 @@ describe('deleteUser', () => {
     await expect(adminService.deleteUser('missing')).rejects.toThrow(
       'user not found'
     )
+  })
+
+  it('looks up a user by exact email via POST /api/v1/admin/users/lookup', async () => {
+    mockGeneratedClient.POST.mockReturnValue(success(activeUser))
+
+    await expect(adminService.lookupUser('ada@example.com')).resolves.toEqual(
+      activeUser
+    )
+    expect(mockGeneratedClient.POST).toHaveBeenCalledWith(
+      '/api/v1/admin/users/lookup',
+      { body: { email: 'ada@example.com' } }
+    )
+  })
+
+  it('surfaces a 404 from lookupUser as an ApiError', async () => {
+    mockGeneratedClient.POST.mockReturnValue(
+      Promise.resolve({
+        error: {
+          type: 'about:blank',
+          title: 'Not Found',
+          status: 404,
+          detail: 'Account not found',
+          code: 'RESOURCE_NOT_FOUND',
+          request_id: 'r1',
+          timestamp: '2026-07-25T00:00:00Z',
+        },
+        response: {
+          ok: false,
+          status: 404,
+          statusText: 'Not Found',
+        } as Response,
+      })
+    )
+
+    await expect(
+      adminService.lookupUser('nobody@example.com')
+    ).rejects.toMatchObject({ status: 404 })
   })
 })
 
