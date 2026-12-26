@@ -215,7 +215,7 @@ func (h *invitationRegistrationStrictServer) RegisterWithInvitation(
 	}
 	return invitationgen.RegisterWithInvitation200JSONResponse{
 		Body: invitationgen.InvitationRegistration{
-			User:               toGenInvitationUser(result.User),
+			User:               toGenInvitationUser(h.s.withDefaultTeam(ctx, result.User)),
 			TeamId:             teamID,
 			OrganizationId:     organizationID,
 			InvitationAccepted: result.InvitationAccepted,

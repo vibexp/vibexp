@@ -520,11 +520,6 @@ var (
 	// no private workspace left to transfer.
 	ErrOrganizationWorkspaceTransferred = errors.New("private workspace was already transferred")
 
-	// ErrOrganizationMemberHasNoWorkspace is returned when a removed member of
-	// an organization other than the default one is asked for a private
-	// workspace: only the default organization gives every account one.
-	ErrOrganizationMemberHasNoWorkspace = errors.New("organization member has no private workspace")
-
 	// ErrUserAlreadyDeleted is returned by AdminRepository.DeleteUserIfUnblocked
 	// for an account that was deleted or retired before. Nothing was changed.
 	ErrUserAlreadyDeleted = errors.New("user is already deleted")
@@ -708,7 +703,6 @@ type UserRepository interface {
 	// UpdateName sets the user's display name. Returns ErrUserNotFound when no
 	// row matches.
 	UpdateName(ctx context.Context, userID, name string) error
-	UpdateDefaultTeamID(ctx context.Context, userID, teamID string) error
 	MarkOnboardingCompleted(ctx context.Context, userID string) error
 	// BumpSessionEpoch increments the user's session revocation counter and
 	// returns the new value (#1428): every cookie session minted under an
@@ -826,11 +820,18 @@ type OrganizationRepository interface {
 	// GetDefault returns the instance's default organization.
 	GetDefault(ctx context.Context) (*models.Organization, error)
 	// ListForUser returns the organizations the user belongs to with the user's
-	// role in each, the default organization first. Never nil on success.
+	// role and default team in each, the default organization first. Never nil on success.
 	ListForUser(ctx context.Context, userID string) ([]models.UserOrganization, error)
 	// GetMember returns ErrOrganizationMemberNotFound when the user is not a
 	// member of the organization.
 	GetMember(ctx context.Context, organizationID, userID string) (*models.OrganizationMember, error)
+	// SetMissingDefaultTeam makes the team the member's default one in the
+	// organization when they have none, and changes nothing otherwise.
+	SetMissingDefaultTeam(ctx context.Context, organizationID, userID, teamID string) error
+	// SetLastOrganization remembers the organization as the one the user was
+	// last in. Returns ErrOrganizationMemberNotFound when they are not an active
+	// member of it or it is suspended.
+	SetLastOrganization(ctx context.Context, organizationID, userID string) error
 	// ListMembers returns the organization's members, oldest first. Never nil on
 	// success.
 	ListMembers(ctx context.Context, organizationID string) ([]models.OrganizationMember, error)
@@ -885,18 +886,16 @@ type OrganizationRepository interface {
 		ctx context.Context, removal OrganizationMemberRemoval, check OrganizationRemovalCheck,
 	) (*models.RemovedOrganizationMember, error)
 	// RestoreMember makes a removed member active again, with the role they had,
-	// and gives them their private workspace back. In the default organization,
-	// restore.Workspace is created for them when theirs was transferred; in
-	// another one, where they never had one, they get none. Returns ErrOrganizationNotFound,
-	// ErrOrganizationMemberNotFound, ErrOrganizationMemberActive or
+	// and gives them their private workspace back, or restore.Workspace when theirs
+	// was transferred. Returns ErrOrganizationNotFound, ErrOrganizationMemberNotFound, ErrOrganizationMemberActive or
 	// ErrOrganizationMemberPurgeDue, and whatever check returns.
 	RestoreMember(
 		ctx context.Context, restore OrganizationMemberRestore, check OrganizationRemovedMemberCheck,
 	) (*models.RestoredOrganizationMember, error)
 	// TransferMemberWorkspace turns a removed member's private workspace into a
 	// team of the organization owned by transfer.OwnerID. Returns the errors of
-	// RestoreMember, ErrOrganizationWorkspaceTransferred,
-	// ErrOrganizationMemberHasNoWorkspace and ErrTeamSlugTaken.
+	// RestoreMember, ErrOrganizationWorkspaceTransferred and
+	// ErrTeamSlugTaken.
 	TransferMemberWorkspace(
 		ctx context.Context, transfer OrganizationWorkspaceTransfer, check OrganizationRemovedMemberCheck,
 	) (*models.OrganizationTeam, error)
@@ -1035,10 +1034,11 @@ type OrganizationInvitationRepository interface {
 	// newest first. Never nil on success.
 	ListUsableByEmail(ctx context.Context, email string) ([]models.OrganizationInvitation, error)
 	// Accept makes the user a member with the invited role and puts them in the
-	// assigned teams, in one transaction. Someone who is already a member keeps a
-	// higher organization role and the roles they have in teams; a removed member
-	// is restored with their private workspace, a new one drafted as workspace
-	// when theirs was transferred in the default organization. Returns
+	// assigned teams, in one transaction, and makes this their last organization.
+	// Someone who is already a member keeps a higher organization role and the
+	// roles they have in teams. Someone new gets a private workspace drafted as
+	// workspace, with a default project; a removed member is restored with the
+	// one they had, or a new one when it was transferred. Returns
 	// ErrOrganizationInvitationNotPending when the invitation was used,
 	// withdrawn or has expired. The caller has checked that the invitation is
 	// the user's.

@@ -40,7 +40,7 @@ func TestUserRepository_GetByID(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 	avatarURL := "https://example.com/avatar.png"
-	defaultTeamID := "team-123"
+	lastOrganizationID := "org-123"
 
 	tests := []struct {
 		name       string
@@ -55,11 +55,11 @@ func TestUserRepository_GetByID(t *testing.T) {
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
 					"id", "google_id", "idp_provider", "idp_subject", "email", "email_verified_at", "name", "avatar_url",
-					"default_team_id", "status", "onboarding_completed", "onboarding_completed_at",
+					"last_organization_id", "status", "onboarding_completed", "onboarding_completed_at",
 					"created_at", "updated_at", "version", "session_epoch", "api_tokens_valid_after",
 				}).AddRow(
 					"user-123", "google-123", nil, nil, "user@example.com", nil, "Test User", &avatarURL,
-					&defaultTeamID, "active", false, nil,
+					&lastOrganizationID, "active", false, nil,
 					now, now, 1, 0, nil,
 				)
 
@@ -82,7 +82,7 @@ func TestUserRepository_GetByID(t *testing.T) {
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
 					"id", "google_id", "idp_provider", "idp_subject", "email", "email_verified_at", "name", "avatar_url",
-					"default_team_id", "status", "onboarding_completed", "onboarding_completed_at",
+					"last_organization_id", "status", "onboarding_completed", "onboarding_completed_at",
 					"created_at", "updated_at", "version", "session_epoch", "api_tokens_valid_after",
 				}).AddRow(
 					"user-456", "google-456", nil, nil, "minimal@example.com", nil, "Minimal User", nil,
@@ -169,7 +169,7 @@ func TestUserRepository_GetByEmail(t *testing.T) {
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
 					"id", "google_id", "idp_provider", "idp_subject", "email", "email_verified_at", "name", "avatar_url",
-					"default_team_id", "status", "onboarding_completed", "onboarding_completed_at",
+					"last_organization_id", "status", "onboarding_completed", "onboarding_completed_at",
 					"created_at", "updated_at", "version", "session_epoch", "api_tokens_valid_after",
 				}).AddRow(
 					"user-123", "google-123", nil, nil, "user@example.com", nil, "Test User", nil,
@@ -248,7 +248,7 @@ func TestUserRepository_GetByIDPSubject(t *testing.T) {
 	t.Run("found through the identity", func(t *testing.T) {
 		rows := sqlmock.NewRows([]string{
 			"id", "google_id", "idp_provider", "idp_subject", "email", "email_verified_at", "name", "avatar_url",
-			"default_team_id", "status", "onboarding_completed", "onboarding_completed_at",
+			"last_organization_id", "status", "onboarding_completed", "onboarding_completed_at",
 			"created_at", "updated_at", "version", "session_epoch", "api_tokens_valid_after",
 		}).AddRow(
 			"user-123", nil, "corp-sso", "sub-1", "user@example.com", now, "Test User", nil,
@@ -315,9 +315,8 @@ func TestUserRepository_Create(t *testing.T) {
 			},
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
-					"id", "default_team_id",
-					"onboarding_completed", "onboarding_completed_at", "created_at", "updated_at",
-				}).AddRow("user-123", nil, false, nil, now, now)
+					"id", "onboarding_completed", "onboarding_completed_at", "created_at", "updated_at",
+				}).AddRow("user-123", false, nil, now, now)
 
 				mock.ExpectQuery(`INSERT INTO users`).
 					WithArgs(
@@ -418,7 +417,7 @@ func TestUserRepository_Update(t *testing.T) {
 			setupMock: func() {
 				rows := sqlmock.NewRows([]string{
 					"id",
-					"default_team_id", "onboarding_completed", "onboarding_completed_at", "created_at", "updated_at", "version",
+					"last_organization_id", "onboarding_completed", "onboarding_completed_at", "created_at", "updated_at", "version",
 				}).AddRow("user-123", nil, false, nil, now, now, 2)
 
 				// Update query now uses id ($1) not google_id
@@ -499,65 +498,6 @@ func TestUserRepository_Update(t *testing.T) {
 			tt.setupMock()
 
 			err := repo.Update(ctx, tt.user)
-
-			if tt.expectErr {
-				assert.Error(t, err)
-			} else {
-				assert.NoError(t, err)
-			}
-
-			assert.NoError(t, mock.ExpectationsWereMet())
-		})
-	}
-}
-
-//nolint:funlen // table-driven test with multiple test cases
-func TestUserRepository_UpdateDefaultTeamID(t *testing.T) {
-	repo, mock, mockDB := setupUserTest(t)
-	defer func() {
-		if closeErr := mockDB.Close(); closeErr != nil {
-			t.Logf("Failed to close mock DB: %v", closeErr)
-		}
-	}()
-
-	ctx := context.Background()
-
-	tests := []struct {
-		name      string
-		userID    string
-		teamID    string
-		setupMock func()
-		expectErr bool
-	}{
-		{
-			name:   "successful update",
-			userID: "user-123",
-			teamID: "team-456",
-			setupMock: func() {
-				mock.ExpectExec(`UPDATE users SET default_team_id`).
-					WithArgs("user-123", "team-456").
-					WillReturnResult(sqlmock.NewResult(0, 1))
-			},
-			expectErr: false,
-		},
-		{
-			name:   "database error",
-			userID: "user-error",
-			teamID: "team-error",
-			setupMock: func() {
-				mock.ExpectExec(`UPDATE users SET default_team_id`).
-					WithArgs("user-error", "team-error").
-					WillReturnError(sql.ErrConnDone)
-			},
-			expectErr: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tt.setupMock()
-
-			err := repo.UpdateDefaultTeamID(ctx, tt.userID, tt.teamID)
 
 			if tt.expectErr {
 				assert.Error(t, err)
@@ -808,8 +748,8 @@ func TestUserRepository_NormalizesEmail(t *testing.T) {
 			WithArgs(nil, nil, nil, "alice@example.com", nil, "Alice", nil, now, now,
 				models.LegacyGoogleIdentityProvider, nil, models.OrganizationRoleMember).
 			WillReturnRows(sqlmock.NewRows([]string{
-				"id", "default_team_id", "onboarding_completed", "onboarding_completed_at", "created_at", "updated_at",
-			}).AddRow("user-1", nil, false, nil, now, now))
+				"id", "onboarding_completed", "onboarding_completed_at", "created_at", "updated_at",
+			}).AddRow("user-1", false, nil, now, now))
 
 		user := &models.User{Email: "Alice@Example.COM", Name: "Alice", CreatedAt: now, UpdatedAt: now}
 		require.NoError(t, repo.Create(ctx, user))
@@ -821,7 +761,7 @@ func TestUserRepository_NormalizesEmail(t *testing.T) {
 		mock.ExpectQuery(`UPDATE users SET`).
 			WithArgs("user-1", "alice@example.com", "Alice", nil, nil, nil, sqlmock.AnyArg(), int64(1), &now).
 			WillReturnRows(sqlmock.NewRows([]string{
-				"id", "default_team_id", "onboarding_completed", "onboarding_completed_at",
+				"id", "last_organization_id", "onboarding_completed", "onboarding_completed_at",
 				"created_at", "updated_at", "version",
 			}).AddRow("user-1", nil, false, nil, now, now, 2))
 

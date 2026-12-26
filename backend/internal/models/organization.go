@@ -78,6 +78,31 @@ type OrganizationMemberDetail struct {
 type UserOrganization struct {
 	Organization
 	Role OrganizationRole `json:"role"`
+	// DefaultTeamID is the team the user lands on in the organization.
+	DefaultTeamID *string `json:"default_team_id"`
+}
+
+// LastOrganization returns the one of organizations to take a user to who was
+// last in lastID: that one, or the first when it is not there or is suspended. It
+// is nil when there is none.
+func LastOrganization(organizations []UserOrganization, lastID *string) *UserOrganization {
+	var last *UserOrganization
+	for i := range organizations {
+		o := &organizations[i]
+		if o.Status == OrganizationStatusSuspended {
+			continue
+		}
+		if lastID != nil && o.ID == *lastID {
+			return o
+		}
+		if last == nil {
+			last = o
+		}
+	}
+	if last == nil && len(organizations) > 0 {
+		return &organizations[0]
+	}
+	return last
 }
 
 // OrganizationRoleChange is one member's role before and after a write.

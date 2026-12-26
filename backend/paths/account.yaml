@@ -81,6 +81,62 @@ api-v1-account:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
 
+api-v1-account-last-organization:
+  put:
+    summary: Remember my last organization
+    description: |
+      Records the organization the signed-in user is working in, so that their
+      next sign-in takes them there: GET /api/v1/auth/me returns it as
+      `last_organization_id`. Accepting an organization invitation records that
+      organization too.
+
+      Only a browser session may call this: an API key or a bearer token is
+      bound to one organization and is answered 403 `cookie_session_required`.
+    operationId: setLastOrganization
+    tags:
+      - Account
+    security:
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/LastOrganizationRequest'
+    responses:
+      '204':
+        description: Recorded
+      '400':
+        description: Malformed request body, or an unknown field
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Not authenticated
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: '`cookie_session_required` — the request was authenticated by an API key or a bearer token'
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, the user is not a member of it, or it is suspended
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: The organization could not be recorded
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+
 api-v1-account-password:
   put:
     summary: Set or change my password

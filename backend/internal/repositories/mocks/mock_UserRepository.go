@@ -552,54 +552,6 @@ func (_c *MockUserRepository_Update_Call) RunAndReturn(run func(context.Context,
 	return _c
 }
 
-// UpdateDefaultTeamID provides a mock function with given fields: ctx, userID, teamID
-func (_m *MockUserRepository) UpdateDefaultTeamID(ctx context.Context, userID string, teamID string) error {
-	ret := _m.Called(ctx, userID, teamID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for UpdateDefaultTeamID")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
-		r0 = rf(ctx, userID, teamID)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
-// MockUserRepository_UpdateDefaultTeamID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateDefaultTeamID'
-type MockUserRepository_UpdateDefaultTeamID_Call struct {
-	*mock.Call
-}
-
-// UpdateDefaultTeamID is a helper method to define mock.On call
-//   - ctx context.Context
-//   - userID string
-//   - teamID string
-func (_e *MockUserRepository_Expecter) UpdateDefaultTeamID(ctx interface{}, userID interface{}, teamID interface{}) *MockUserRepository_UpdateDefaultTeamID_Call {
-	return &MockUserRepository_UpdateDefaultTeamID_Call{Call: _e.mock.On("UpdateDefaultTeamID", ctx, userID, teamID)}
-}
-
-func (_c *MockUserRepository_UpdateDefaultTeamID_Call) Run(run func(ctx context.Context, userID string, teamID string)) *MockUserRepository_UpdateDefaultTeamID_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
-	})
-	return _c
-}
-
-func (_c *MockUserRepository_UpdateDefaultTeamID_Call) Return(_a0 error) *MockUserRepository_UpdateDefaultTeamID_Call {
-	_c.Call.Return(_a0)
-	return _c
-}
-
-func (_c *MockUserRepository_UpdateDefaultTeamID_Call) RunAndReturn(run func(context.Context, string, string) error) *MockUserRepository_UpdateDefaultTeamID_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // UpdateName provides a mock function with given fields: ctx, userID, name
 func (_m *MockUserRepository) UpdateName(ctx context.Context, userID string, name string) error {
 	ret := _m.Called(ctx, userID, name)

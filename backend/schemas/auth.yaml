@@ -36,6 +36,12 @@ User:
     default_team_id:
       type: string
       nullable: true
+      deprecated: true
+      description: |
+        Deprecated: use `organizations[].default_team_id` of GET /api/v1/auth/me.
+        A user has one default team per organization. This is the one in the
+        organization of the API key or token, or in the user's last organization
+        for a browser session.
       example: "team_abc123"
     onboarding_completed:
       type: boolean
@@ -78,6 +84,7 @@ CurrentUser:
         - is_instance_admin
         - is_root_instance_admin
         - knowledge_loop
+        - last_organization_id
         - organizations
       properties:
         is_instance_admin:
@@ -99,6 +106,14 @@ CurrentUser:
           example: false
         knowledge_loop:
           $ref: '#/KnowledgeLoop'
+        last_organization_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: |
+            Which of `organizations` to open: the one the user was last in, or
+            the first when they left it or it is suspended. For an API key or
+            token, the one it is bound to. Null when `organizations` is empty.
         organizations:
           type: array
           description: The organizations the user belongs to, the instance's default organization first.

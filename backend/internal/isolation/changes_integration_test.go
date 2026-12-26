@@ -190,7 +190,7 @@ func inBothCopies(t *testing.T, statement string) {
 }
 
 // withoutChoices runs f while A and its team have no settings of their own and
-// name no provider for their summaries, and the default team of w.both is in B.
+// name no provider for their summaries, and w.both was last in B.
 // The server then has to choose by itself, and may not choose something of B.
 func (w *world) withoutChoices(t *testing.T, f func()) {
 	t.Helper()
@@ -217,13 +217,28 @@ func (w *world) withoutChoices(t *testing.T, f func()) {
 	set("NULL")
 	defer set("'" + w.a.ids[modelProviderID] + "'")
 
-	defaultTeam := queryStrings(t, `SELECT default_team_id FROM users WHERE id = $1`, w.both.id)[0]
-	setDefaultTeam := func(id string) {
-		inBothCopies(t, `UPDATE %s.users SET default_team_id = '`+id+`' WHERE id = '`+w.both.id+`'`)
-	}
-	setDefaultTeam(w.b.ids[teamID])
-	defer setDefaultTeam(defaultTeam)
+	defer w.lastInB(t)()
 	f()
+}
+
+// lastInB makes B the organization w.both was last in, with its team as their
+// default one there. It returns what undoes that.
+func (w *world) lastInB(t *testing.T) (undo func()) {
+	t.Helper()
+	orgB := w.b.ids[organizationID]
+	set := func(team, organization string) {
+		inBothCopies(t, `UPDATE %s.organization_members SET default_team_id = `+team+
+			` WHERE user_id = '`+w.both.id+`' AND organization_id = '`+orgB+`'`)
+		inBothCopies(t, `UPDATE %s.users SET last_organization_id = `+organization+` WHERE id = '`+w.both.id+`'`)
+	}
+	team := queryStrings(t, `SELECT quote_nullable(default_team_id) FROM organization_members
+		WHERE user_id = $1 AND organization_id = $2`, w.both.id, orgB)
+	if len(team) == 0 { // B is gone, and what the user row says about it is stale
+		team = []string{"NULL"}
+	}
+	last := queryStrings(t, `SELECT quote_nullable(last_organization_id) FROM users WHERE id = $1`, w.both.id)
+	set(pq.QuoteLiteral(w.b.ids[teamID]), pq.QuoteLiteral(orgB))
+	return func() { set(team[0], last[0]) }
 }
 
 // execAsReplica runs the statements in one transaction and as a replica, which

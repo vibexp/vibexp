@@ -294,6 +294,7 @@ var exempt = map[string]string{
 	"/api/v1/auth/password/token/preview":          accountLink,
 	"/api/v1/account":                              ownAccount,
 	"/api/v1/account/password":                     "the user's own account, in the browser only; can end their keys everywhere, when asked",
+	"/api/v1/account/last-organization":            "the browser only, which reaches every organization of the user; the service refuses one they are not in",
 	"/api/v1/account/identities/{id}":              ownAccount,
 	"/api/v1/account/disconnected-identities/{id}": ownAccount,
 	"/api/v1/preferences":                          ownAccount,

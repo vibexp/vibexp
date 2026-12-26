@@ -98,7 +98,6 @@ func TestTeamAudit_UpdatedRecordsOldAndNew(t *testing.T) {
 func TestTeamAudit_Deleted(t *testing.T) {
 	f := newTeamAuditFixture(t, nil)
 	f.team.OrganizationID = testOrganizationID
-	f.users.EXPECT().GetByID(mock.Anything, teamAuditActor).Return(&models.User{ID: teamAuditActor}, nil)
 	f.members.EXPECT().GetByTeamID(mock.Anything, teamAuditTeamID).Return([]models.TeamMember{{}}, nil)
 	f.teams.EXPECT().Delete(mock.Anything, teamAuditOwner, teamAuditTeamID).Return(nil)
 

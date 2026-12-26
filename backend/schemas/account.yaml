@@ -53,6 +53,18 @@ Account:
         authenticated by an API key or a bearer token. Refreshing or extending a
         session does not make it recent again; signing in does.
 
+LastOrganizationRequest:
+  type: object
+  description: The organization the user is working in.
+  additionalProperties: false
+  required:
+    - organization_id
+  properties:
+    organization_id:
+      type: string
+      format: uuid
+      description: One of the user's organizations.
+
 AccountPassword:
   type: object
   description: The account's password sign-in method.

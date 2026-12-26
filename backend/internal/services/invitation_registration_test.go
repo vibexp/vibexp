@@ -90,6 +90,10 @@ func (w *invRegWorkspaces) CreateDefaultTeam(ctx context.Context, userID string)
 	return &models.Team{ID: "workspace", OwnerID: userID, IsPersonal: true}, nil
 }
 
+func (w *invRegWorkspaces) EnsurePrivateWorkspace(ctx context.Context, _, userID string) (*models.Team, error) {
+	return w.CreateDefaultTeam(ctx, userID)
+}
+
 type invRegFixture struct {
 	svc *InvitationRegistrationService
 	// orgInvites finds orgInvite, or nothing while that is nil; lookupErr fails

@@ -174,8 +174,14 @@ type PasswordLoginRequest struct {
 
 // User defines model for User.
 type User struct {
-	AvatarUrl     *string             `json:"avatar_url,omitempty"`
-	CreatedAt     time.Time           `json:"created_at"`
+	AvatarUrl *string   `json:"avatar_url,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// DefaultTeamId Deprecated: use `organizations[].default_team_id` of GET /api/v1/auth/me.
+	// A user has one default team per organization. This is the one in the
+	// organization of the API key or token, or in the user's last organization
+	// for a browser session.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	DefaultTeamId *string             `json:"default_team_id,omitempty"`
 	Email         openapi_types.Email `json:"email"`
 

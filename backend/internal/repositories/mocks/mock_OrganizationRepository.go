@@ -979,6 +979,103 @@ func (_c *MockOrganizationRepository_RestoreMember_Call) RunAndReturn(run func(c
 	return _c
 }
 
+// SetLastOrganization provides a mock function with given fields: ctx, organizationID, userID
+func (_m *MockOrganizationRepository) SetLastOrganization(ctx context.Context, organizationID string, userID string) error {
+	ret := _m.Called(ctx, organizationID, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetLastOrganization")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = rf(ctx, organizationID, userID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockOrganizationRepository_SetLastOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetLastOrganization'
+type MockOrganizationRepository_SetLastOrganization_Call struct {
+	*mock.Call
+}
+
+// SetLastOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - userID string
+func (_e *MockOrganizationRepository_Expecter) SetLastOrganization(ctx interface{}, organizationID interface{}, userID interface{}) *MockOrganizationRepository_SetLastOrganization_Call {
+	return &MockOrganizationRepository_SetLastOrganization_Call{Call: _e.mock.On("SetLastOrganization", ctx, organizationID, userID)}
+}
+
+func (_c *MockOrganizationRepository_SetLastOrganization_Call) Run(run func(ctx context.Context, organizationID string, userID string)) *MockOrganizationRepository_SetLastOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_SetLastOrganization_Call) Return(_a0 error) *MockOrganizationRepository_SetLastOrganization_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_SetLastOrganization_Call) RunAndReturn(run func(context.Context, string, string) error) *MockOrganizationRepository_SetLastOrganization_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SetMissingDefaultTeam provides a mock function with given fields: ctx, organizationID, userID, teamID
+func (_m *MockOrganizationRepository) SetMissingDefaultTeam(ctx context.Context, organizationID string, userID string, teamID string) error {
+	ret := _m.Called(ctx, organizationID, userID, teamID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetMissingDefaultTeam")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) error); ok {
+		r0 = rf(ctx, organizationID, userID, teamID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockOrganizationRepository_SetMissingDefaultTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetMissingDefaultTeam'
+type MockOrganizationRepository_SetMissingDefaultTeam_Call struct {
+	*mock.Call
+}
+
+// SetMissingDefaultTeam is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - userID string
+//   - teamID string
+func (_e *MockOrganizationRepository_Expecter) SetMissingDefaultTeam(ctx interface{}, organizationID interface{}, userID interface{}, teamID interface{}) *MockOrganizationRepository_SetMissingDefaultTeam_Call {
+	return &MockOrganizationRepository_SetMissingDefaultTeam_Call{Call: _e.mock.On("SetMissingDefaultTeam", ctx, organizationID, userID, teamID)}
+}
+
+func (_c *MockOrganizationRepository_SetMissingDefaultTeam_Call) Run(run func(ctx context.Context, organizationID string, userID string, teamID string)) *MockOrganizationRepository_SetMissingDefaultTeam_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationRepository_SetMissingDefaultTeam_Call) Return(_a0 error) *MockOrganizationRepository_SetMissingDefaultTeam_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockOrganizationRepository_SetMissingDefaultTeam_Call) RunAndReturn(run func(context.Context, string, string, string) error) *MockOrganizationRepository_SetMissingDefaultTeam_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // TransferMemberWorkspace provides a mock function with given fields: ctx, transfer, check
 func (_m *MockOrganizationRepository) TransferMemberWorkspace(ctx context.Context, transfer repositories.OrganizationWorkspaceTransfer, check repositories.OrganizationRemovedMemberCheck) (*models.OrganizationTeam, error) {
 	ret := _m.Called(ctx, transfer, check)

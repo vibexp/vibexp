@@ -448,7 +448,9 @@ func TestIntegrationTeamRepository_OnePrivateWorkspace(t *testing.T) {
 
 	workspace, err := teams.GetPersonal(ctx, invited.OrganizationID, userID)
 	require.NoError(t, err)
-	assert.Equal(t, *registered.User.DefaultTeamID, workspace.ID)
+	member, err := NewOrganizationRepository(integrationDB).GetMember(ctx, invited.OrganizationID, userID)
+	require.NoError(t, err)
+	assert.Equal(t, &workspace.ID, member.DefaultTeamID)
 	assert.True(t, workspace.IsPersonal)
 
 	err = teams.Create(ctx, &models.Team{

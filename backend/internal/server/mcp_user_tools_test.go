@@ -24,7 +24,6 @@ func buildFixtureUser() *models.User {
 	idpProvider := "google"
 	idpSubject := "subj-sensitive-456"
 	avatarURL := "https://example.com/avatar.png"
-	defaultTeamID := "team-uuid-fixture"
 
 	return &models.User{
 		ID:                  "user-uuid-fixture",
@@ -34,7 +33,6 @@ func buildFixtureUser() *models.User {
 		Email:               "jane@example.com",
 		Name:                "Jane Doe",
 		AvatarURL:           &avatarURL,
-		DefaultTeamID:       &defaultTeamID,
 		OnboardingCompleted: true,
 		CreatedAt:           time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC),
 		Version:             7,
@@ -69,8 +67,7 @@ func TestGetUserWithUser_Success(t *testing.T) {
 	assert.Equal(t, "user-uuid-fixture", info.ID)
 	assert.Equal(t, "jane@example.com", info.Email)
 	assert.Equal(t, "Jane Doe", info.Name)
-	require.NotNil(t, info.DefaultTeamID)
-	assert.Equal(t, "team-uuid-fixture", *info.DefaultTeamID)
+	assert.Nil(t, info.DefaultTeamID, "it is the one of the connection's organization, and there is none")
 
 	// Verify JSON content
 	textContent, ok := result.Content[0].(*mcp.TextContent)

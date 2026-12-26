@@ -61,10 +61,16 @@ func (s *InvitationRegistrationService) organizationLink(invitation *models.Orga
 	link.accept = func(ctx context.Context, userID string) error {
 		acceptance, err := acceptOrganizationInvitation(
 			ctx, s.deps.OrganizationInvitations, s.deps.Audit, s.deps.Logger, invitation, userID)
-		if err == nil && len(acceptance.Teams) > 0 {
-			link.teamID = acceptance.Teams[0].ID
+		if err != nil {
+			return err
 		}
-		return err
+		switch {
+		case len(acceptance.Teams) > 0:
+			link.teamID = acceptance.Teams[0].ID
+		case acceptance.Workspace != nil:
+			link.teamID = acceptance.Workspace.ID
+		}
+		return nil
 	}
 	return link
 }

@@ -8,10 +8,11 @@ import (
 // fields over the MCP protocol. Sensitive fields (GoogleID, IDPProvider,
 // IDPSubject, Version) are intentionally excluded.
 type UserBasicInfo struct {
-	ID                  string    `json:"id"`
-	Email               string    `json:"email"`
-	Name                string    `json:"name"`
-	AvatarURL           *string   `json:"avatar_url,omitempty"`
+	ID        string  `json:"id"`
+	Email     string  `json:"email"`
+	Name      string  `json:"name"`
+	AvatarURL *string `json:"avatar_url,omitempty"`
+	// DefaultTeamID is the user's default team in Organization.
 	DefaultTeamID       *string   `json:"default_team_id,omitempty"`
 	OnboardingCompleted bool      `json:"onboarding_completed"`
 	CreatedAt           time.Time `json:"created_at"`
@@ -34,7 +35,6 @@ func NewUserBasicInfo(u *User) *UserBasicInfo {
 		Email:               u.Email,
 		Name:                u.Name,
 		AvatarURL:           u.AvatarURL,
-		DefaultTeamID:       u.DefaultTeamID,
 		OnboardingCompleted: u.OnboardingCompleted,
 		CreatedAt:           u.CreatedAt,
 	}
@@ -49,10 +49,16 @@ type User struct {
 	// EmailVerifiedAt is when a sign-in provider first reported the current
 	// Email as verified; it restarts when the email changes and is nil when
 	// no provider has verified it. Not part of any API response.
-	EmailVerifiedAt       *time.Time `json:"-" db:"email_verified_at"`
-	Name                  string     `json:"name" db:"name"`
-	AvatarURL             *string    `json:"avatar_url" db:"avatar_url"`
-	DefaultTeamID         *string    `json:"default_team_id,omitempty" db:"default_team_id"`
+	EmailVerifiedAt *time.Time `json:"-" db:"email_verified_at"`
+	Name            string     `json:"name" db:"name"`
+	AvatarURL       *string    `json:"avatar_url" db:"avatar_url"`
+	// LastOrganizationID is the organization the user was last in. They may have
+	// left it since: LastOrganization resolves it.
+	LastOrganizationID *string `json:"-" db:"last_organization_id"`
+	// DefaultTeamID is not stored: the default team belongs to the membership
+	// (OrganizationMember). Responses that carry a user fill it, for clients that
+	// do not read the one of the organization yet (#1781, deprecated).
+	DefaultTeamID         *string    `json:"default_team_id,omitempty"`
 	Status                string     `json:"status" db:"status"`
 	OnboardingCompleted   bool       `json:"onboarding_completed" db:"onboarding_completed"`
 	OnboardingCompletedAt *time.Time `json:"onboarding_completed_at,omitempty" db:"onboarding_completed_at"`
@@ -92,6 +98,9 @@ type CurrentUserResponse struct {
 	IsInstanceAdmin     bool          `json:"is_instance_admin"`
 	IsRootInstanceAdmin bool          `json:"is_root_instance_admin"`
 	KnowledgeLoop       KnowledgeLoop `json:"knowledge_loop"`
+	// LastOrganizationID is the one of Organizations to take the user to, nil when
+	// there is none.
+	LastOrganizationID *string `json:"last_organization_id"`
 	// Organizations are the ones the user belongs to, the default one first.
 	Organizations JSONArray[CurrentUserOrganization] `json:"organizations"`
 }
@@ -104,6 +113,8 @@ type CurrentUserOrganization struct {
 	Role OrganizationRole `json:"role"`
 	// Permissions is what Role grants, empty for a plain member.
 	Permissions JSONArray[string] `json:"permissions"`
+	// DefaultTeamID is the team the user lands on in the organization.
+	DefaultTeamID *string `json:"default_team_id"`
 }
 
 // KnowledgeLoop records when the user's AI tools first read from and first

@@ -141,6 +141,54 @@ func (_c *MockOrganizationServiceInterface_ListForUser_Call) RunAndReturn(run fu
 	return _c
 }
 
+// SetLast provides a mock function with given fields: ctx, userID, organizationID
+func (_m *MockOrganizationServiceInterface) SetLast(ctx context.Context, userID string, organizationID string) error {
+	ret := _m.Called(ctx, userID, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetLast")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = rf(ctx, userID, organizationID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockOrganizationServiceInterface_SetLast_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetLast'
+type MockOrganizationServiceInterface_SetLast_Call struct {
+	*mock.Call
+}
+
+// SetLast is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+func (_e *MockOrganizationServiceInterface_Expecter) SetLast(ctx interface{}, userID interface{}, organizationID interface{}) *MockOrganizationServiceInterface_SetLast_Call {
+	return &MockOrganizationServiceInterface_SetLast_Call{Call: _e.mock.On("SetLast", ctx, userID, organizationID)}
+}
+
+func (_c *MockOrganizationServiceInterface_SetLast_Call) Run(run func(ctx context.Context, userID string, organizationID string)) *MockOrganizationServiceInterface_SetLast_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationServiceInterface_SetLast_Call) Return(_a0 error) *MockOrganizationServiceInterface_SetLast_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockOrganizationServiceInterface_SetLast_Call) RunAndReturn(run func(context.Context, string, string) error) *MockOrganizationServiceInterface_SetLast_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // NewMockOrganizationServiceInterface creates a new instance of MockOrganizationServiceInterface. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockOrganizationServiceInterface(t interface {

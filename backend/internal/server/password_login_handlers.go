@@ -181,7 +181,7 @@ func (h *passwordAuthStrictServer) PasswordLogin(
 		return nil, err
 	}
 	return passwordauthgen.PasswordLogin200JSONResponse{
-		Body:    toGenPasswordAuthUser(user),
+		Body:    toGenPasswordAuthUser(h.s.withDefaultTeam(ctx, user)),
 		Headers: passwordauthgen.PasswordLogin200ResponseHeaders{SetCookie: &setCookie},
 	}, nil
 }

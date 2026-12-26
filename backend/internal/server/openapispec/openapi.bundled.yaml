@@ -1019,6 +1019,61 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/account/last-organization:
+    put:
+      summary: Remember my last organization
+      description: |
+        Records the organization the signed-in user is working in, so that their
+        next sign-in takes them there: GET /api/v1/auth/me returns it as
+        `last_organization_id`. Accepting an organization invitation records that
+        organization too.
+
+        Only a browser session may call this: an API key or a bearer token is
+        bound to one organization and is answered 403 `cookie_session_required`.
+      operationId: setLastOrganization
+      tags:
+        - Account
+      security:
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LastOrganizationRequest'
+      responses:
+        '204':
+          description: Recorded
+        '400':
+          description: Malformed request body, or an unknown field
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Not authenticated
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: '`cookie_session_required` — the request was authenticated by an API key or a bearer token'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, the user is not a member of it, or it is suspended
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The organization could not be recorded
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/account/password:
     put:
       summary: Set or change my password
@@ -28367,6 +28422,12 @@ components:
         default_team_id:
           type: string
           nullable: true
+          deprecated: true
+          description: |
+            Deprecated: use `organizations[].default_team_id` of GET /api/v1/auth/me.
+            A user has one default team per organization. This is the one in the
+            organization of the API key or token, or in the user's last organization
+            for a browser session.
           example: team_abc123
         onboarding_completed:
           type: boolean
@@ -28408,6 +28469,7 @@ components:
             - is_instance_admin
             - is_root_instance_admin
             - knowledge_loop
+            - last_organization_id
             - organizations
           properties:
             is_instance_admin:
@@ -28429,6 +28491,14 @@ components:
               example: false
             knowledge_loop:
               $ref: '#/components/schemas/KnowledgeLoop'
+            last_organization_id:
+              type: string
+              format: uuid
+              nullable: true
+              description: |
+                Which of `organizations` to open: the one the user was last in, or
+                the first when they left it or it is suspended. For an API key or
+                token, the one it is bound to. Null when `organizations` is empty.
             organizations:
               type: array
               description: The organizations the user belongs to, the instance's default organization first.
@@ -28839,6 +28909,17 @@ components:
         disconnected_at:
           type: string
           format: date-time
+    LastOrganizationRequest:
+      type: object
+      description: The organization the user is working in.
+      additionalProperties: false
+      required:
+        - organization_id
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+          description: One of the user's organizations.
     AccountUpdateRequest:
       type: object
       description: Request body for PATCH /api/v1/account.
@@ -34660,6 +34741,7 @@ components:
         - slug
         - role
         - permissions
+        - default_team_id
       properties:
         id:
           type: string
@@ -34675,6 +34757,11 @@ components:
           $ref: '#/components/schemas/OrganizationRole'
         permissions:
           $ref: '#/components/schemas/OrganizationPermissions'
+        default_team_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The team the user lands on in this organization. Null when that team was deleted.
     OrganizationMember:
       type: object
       description: A member of an organization, as the directory lists them.

@@ -113,6 +113,7 @@ type InvitationPasswordHasher interface {
 // the one it has; TeamServiceInterface satisfies it.
 type PrivateWorkspaceCreator interface {
 	CreateDefaultTeam(ctx context.Context, userID string) (*models.Team, error)
+	EnsurePrivateWorkspace(ctx context.Context, organizationID, userID string) (*models.Team, error)
 }
 
 // InvitationRegistrationDeps are the collaborators of the service.

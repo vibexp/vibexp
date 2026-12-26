@@ -108,6 +108,7 @@ CurrentUserOrganization:
     - slug
     - role
     - permissions
+    - default_team_id
   properties:
     id:
       type: string
@@ -123,6 +124,11 @@ CurrentUserOrganization:
       $ref: '#/OrganizationRole'
     permissions:
       $ref: '#/OrganizationPermissions'
+    default_team_id:
+      type: string
+      format: uuid
+      nullable: true
+      description: The team the user lands on in this organization. Null when that team was deleted.
 
 OrganizationMember:
   type: object

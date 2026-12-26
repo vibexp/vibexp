@@ -86,10 +86,6 @@ func (m *mockUserRepository) Update(ctx context.Context, user *models.User) erro
 	return nil
 }
 
-func (m *mockUserRepository) UpdateDefaultTeamID(ctx context.Context, userID, teamID string) error {
-	return nil
-}
-
 func (m *mockUserRepository) MarkOnboardingCompleted(ctx context.Context, userID string) error {
 	return nil
 }

@@ -103,9 +103,9 @@ func (r *OrganizationInvitationRepository) Accept(
 		}
 	}()
 
-	var defaultOrganization bool
-	err = tx.QueryRowContext(ctx, `SELECT is_default FROM organizations WHERE id = $1 FOR NO KEY UPDATE`,
-		invitation.OrganizationID).Scan(&defaultOrganization)
+	var locked string
+	err = tx.QueryRowContext(ctx, `SELECT id FROM organizations WHERE id = $1 FOR NO KEY UPDATE`,
+		invitation.OrganizationID).Scan(&locked)
 	if err != nil {
 		return nil, mapNoRows(fmt.Errorf("failed to lock organization: %w", err), repositories.ErrOrganizationNotFound)
 	}
@@ -117,9 +117,7 @@ func (r *OrganizationInvitationRepository) Accept(
 
 	acceptance := &models.OrganizationInvitationAcceptance{}
 	// Before the teams: team_members requires the organization membership.
-	joined := organizationJoin{
-		invitation: invitation, userID: userID, workspace: workspace, defaultOrganization: defaultOrganization,
-	}
+	joined := organizationJoin{invitation: invitation, userID: userID, workspace: workspace}
 	if err := joinOrganization(ctx, tx, joined, acceptance); err != nil {
 		return nil, err
 	}
@@ -132,20 +130,33 @@ func (r *OrganizationInvitationRepository) Accept(
 			acceptance.Teams = append(acceptance.Teams, *team)
 		}
 	}
+	// Last, like everything else that reaches the user row (accountSurroundings).
+	if err := landInOrganization(ctx, tx, invitation.OrganizationID, userID); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("failed to commit invitation acceptance: %w", err)
 	}
 	return acceptance, nil
 }
 
+// landInOrganization makes the organization the one the user was last in, unless
+// it is suspended: it can be joined then, but it is nowhere to land.
+func landInOrganization(ctx context.Context, tx *sql.Tx, organizationID, userID string) error {
+	err := setLastOrganization(ctx, tx, organizationID, userID)
+	if errors.Is(err, repositories.ErrOrganizationMemberNotFound) {
+		return nil
+	}
+	return err
+}
+
 // organizationJoin is who joins through which invitation. workspace drafts the
-// private workspace of someone coming back to the default organization whose
-// workspace was transferred while they were away.
+// private workspace of someone who has none in the organization: they are new, or
+// theirs was transferred while they were away.
 type organizationJoin struct {
-	invitation          *models.OrganizationInvitation
-	userID              string
-	workspace           models.Team
-	defaultOrganization bool
+	invitation *models.OrganizationInvitation
+	userID     string
+	workspace  models.Team
 }
 
 // joinOrganization makes the user an active member with at least the invited
@@ -171,7 +182,7 @@ func joinOrganization(
 		if err != nil {
 			return fmt.Errorf("failed to create organization member: %w", err)
 		}
-		return rejoinWorkspace(ctx, tx, join, acceptance)
+		return joinWorkspace(ctx, tx, join, acceptance)
 	}
 	// An invitation offers admin or member, so only a plain member can gain.
 	if members[0].OldRole != models.OrganizationRoleMember {
@@ -186,15 +197,14 @@ func joinOrganization(
 	return nil
 }
 
-// rejoinWorkspace gives someone who has just (re)joined the organization their
-// private workspace and records it in acceptance; outside the default
-// organization there is none.
-func rejoinWorkspace(
+// joinWorkspace gives someone who has just joined the organization, for the first
+// time or again, their private workspace and records it in acceptance.
+func joinWorkspace(
 	ctx context.Context, tx *sql.Tx, join organizationJoin, acceptance *models.OrganizationInvitationAcceptance,
 ) error {
 	workspaceID, created, err := restoreWorkspace(ctx, tx, join.invitation.OrganizationID, join.userID,
-		join.workspace, join.defaultOrganization)
-	if err != nil || workspaceID == "" {
+		join.workspace)
+	if err != nil {
 		return err
 	}
 	workspace := &models.OrganizationInvitationTeam{ID: workspaceID}

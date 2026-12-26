@@ -14,12 +14,12 @@ import (
 // userColumns is the canonical user column list used by every SELECT.
 // Keep in sync with scanUser below.
 const userColumns = `id, google_id, idp_provider, idp_subject, email, email_verified_at, name, avatar_url,
-		default_team_id, status, onboarding_completed,
+		last_organization_id, status, onboarding_completed,
 		onboarding_completed_at, created_at, updated_at, version, session_epoch, api_tokens_valid_after`
 
 // userColumnsQualified is userColumns for a query that joins users as u.
 const userColumnsQualified = `u.id, u.google_id, u.idp_provider, u.idp_subject, u.email, u.email_verified_at,
-		u.name, u.avatar_url, u.default_team_id, u.status, u.onboarding_completed,
+		u.name, u.avatar_url, u.last_organization_id, u.status, u.onboarding_completed,
 		u.onboarding_completed_at, u.created_at, u.updated_at, u.version, u.session_epoch,
 		u.api_tokens_valid_after`
 
@@ -50,7 +50,7 @@ func scanUser(row rowScanner) (*models.User, error) {
 	err := row.Scan(
 		&user.ID, &user.GoogleID, &user.IDPProvider, &user.IDPSubject,
 		&user.Email, &user.EmailVerifiedAt, &user.Name, &user.AvatarURL,
-		&user.DefaultTeamID, &user.Status,
+		&user.LastOrganizationID, &user.Status,
 		&user.OnboardingCompleted, &user.OnboardingCompletedAt,
 		&user.CreatedAt, &user.UpdatedAt, &user.Version, &user.SessionEpoch,
 		&user.APITokensValidAfter,
@@ -129,7 +129,7 @@ func (r *UserRepository) create(ctx context.Context, user *models.User, password
 			INSERT INTO users (google_id, idp_provider, idp_subject, email, email_verified_at,
 			                   name, avatar_url, created_at, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-			RETURNING id, default_team_id,
+			RETURNING id,
 			          onboarding_completed, onboarding_completed_at, created_at, updated_at
 		), idp_identity AS (
 			INSERT INTO user_identities (user_id, provider, subject, created_at, last_used_at)
@@ -149,8 +149,7 @@ func (r *UserRepository) create(ctx context.Context, user *models.User, password
 			FROM new_user CROSS JOIN organizations o
 			WHERE o.is_default
 		)
-		SELECT id, default_team_id,
-		       onboarding_completed, onboarding_completed_at, created_at, updated_at
+		SELECT id, onboarding_completed, onboarding_completed_at, created_at, updated_at
 		FROM new_user
 	`
 
@@ -160,7 +159,7 @@ func (r *UserRepository) create(ctx context.Context, user *models.User, password
 		email, user.EmailVerifiedAt, user.Name, user.AvatarURL,
 		user.CreatedAt, user.UpdatedAt, models.LegacyGoogleIdentityProvider, passwordHash,
 		models.OrganizationRoleMember,
-	).Scan(&user.ID, &user.DefaultTeamID,
+	).Scan(&user.ID,
 		&user.OnboardingCompleted, &user.OnboardingCompletedAt, &user.CreatedAt, &user.UpdatedAt)
 
 	if err != nil {
@@ -195,7 +194,7 @@ func (r *UserRepository) Update(ctx context.Context, user *models.User) error {
 		    email_verified_at = $9
 		WHERE id = $1 AND version = $8
 		RETURNING id,
-			default_team_id, onboarding_completed, onboarding_completed_at, created_at, updated_at, version
+			last_organization_id, onboarding_completed, onboarding_completed_at, created_at, updated_at, version
 	`
 
 	email := models.NormalizeEmail(user.Email)
@@ -203,7 +202,7 @@ func (r *UserRepository) Update(ctx context.Context, user *models.User) error {
 		user.ID, email, user.Name, user.AvatarURL,
 		user.IDPProvider, user.IDPSubject, now, user.Version, user.EmailVerifiedAt,
 	).Scan(
-		&user.ID, &user.DefaultTeamID, &user.OnboardingCompleted,
+		&user.ID, &user.LastOrganizationID, &user.OnboardingCompleted,
 		&user.OnboardingCompletedAt, &user.CreatedAt, &user.UpdatedAt, &user.Version,
 	)
 
@@ -232,29 +231,6 @@ func (r *UserRepository) UpdateName(ctx context.Context, userID, name string) er
 	if affected == 0 {
 		return repositories.ErrUserNotFound
 	}
-	return nil
-}
-
-// UpdateDefaultTeamID updates a user's default team ID, and the default team of
-// the user's membership in that team's organization with it.
-func (r *UserRepository) UpdateDefaultTeamID(ctx context.Context, userID, teamID string) error {
-	query := `
-		WITH membership AS (
-			UPDATE organization_members om
-			SET default_team_id = t.id, updated_at = NOW()
-			FROM teams t
-			WHERE t.id = $2 AND om.organization_id = t.organization_id AND om.user_id = $1
-		)
-		UPDATE users
-		SET default_team_id = $2, updated_at = NOW()
-		WHERE id = $1 AND status <> 'deleted'
-	`
-
-	_, err := r.db.ExecContext(ctx, query, userID, teamID)
-	if err != nil {
-		return fmt.Errorf("failed to update default team ID: %w", err)
-	}
-
 	return nil
 }
 

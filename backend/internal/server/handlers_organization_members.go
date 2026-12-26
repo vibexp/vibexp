@@ -246,8 +246,6 @@ func removedMemberError(err error) error {
 			"The user was removed more than 30 days ago; their private workspace can no longer be restored")
 	case errors.Is(err, repositories.ErrOrganizationWorkspaceTransferred):
 		return organizationMemberConflict("The user's private workspace was already transferred")
-	case errors.Is(err, repositories.ErrOrganizationMemberHasNoWorkspace):
-		return organizationMemberConflict("The user has no private workspace in this organization")
 	}
 	return err
 }

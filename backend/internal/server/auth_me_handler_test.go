@@ -228,7 +228,7 @@ func organizationWithRole(role models.OrganizationRole) models.UserOrganization 
 // organizationMeJSON is testUserOrganization as /auth/me lists it for role.
 func organizationMeJSON(role models.OrganizationRole) string {
 	return `[{"id":"` + orgTestID + `","name":"Acme","slug":"acme","role":"` + string(role) +
-		`","permissions":` + organizationPermissionsByRole[role] + `}]`
+		`","permissions":` + organizationPermissionsByRole[role] + `,"default_team_id":null}]`
 }
 
 // TestHandleGetMe_Organizations verifies GET /auth/me lists the user's
@@ -245,7 +245,7 @@ func TestHandleGetMe_Organizations(t *testing.T) {
 		{
 			name: "a member of one organization",
 			orgs: []models.UserOrganization{testUserOrganization()},
-			want: `[{"id":"` + orgTestID + `","name":"Acme","slug":"acme","role":"member","permissions":[]}]`,
+			want: `[{"id":"` + orgTestID + `","name":"Acme","slug":"acme","role":"member","permissions":[],"default_team_id":null}]`,
 		},
 		{
 			name: "an admin",
@@ -285,6 +285,59 @@ func TestHandleGetMe_Organizations(t *testing.T) {
 			var body map[string]json.RawMessage
 			require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &body))
 			assert.JSONEq(t, tc.want, string(body["organizations"]))
+		})
+	}
+}
+
+func TestHandleGetMe_LastOrganization(t *testing.T) {
+	const userID, secondID = "user-123", "5a0f7f5e-4b8e-4d5e-9a40-0c7f7f1d2b33"
+	firstTeam, secondTeam := "d6f1c9f0-93a0-4d38-8f0e-3a1b0a6f4c10", "0b0c51a5-7a33-4c0e-9d5e-8a6c3c1c2f21"
+	first, second := testUserOrganization(), testUserOrganization()
+	second.ID, second.Slug = secondID, "second"
+	first.DefaultTeamID, second.DefaultTeamID = &firstTeam, &secondTeam
+	suspended := second
+	suspended.Status = models.OrganizationStatusSuspended
+	last, left := secondID, "left"
+
+	for name, tc := range map[string]struct {
+		orgs     []models.UserOrganization
+		last     *string
+		wantLast *string
+		wantTeam *string
+	}{
+		"the last one":       {[]models.UserOrganization{first, second}, &last, &second.ID, &secondTeam},
+		"none recorded":      {[]models.UserOrganization{first, second}, nil, &first.ID, &firstTeam},
+		"left since":         {[]models.UserOrganization{first, second}, &left, &first.ID, &firstTeam},
+		"suspended since":    {[]models.UserOrganization{first, suspended}, &last, &first.ID, &firstTeam},
+		"only suspended":     {[]models.UserOrganization{suspended}, &last, &second.ID, &secondTeam},
+		"in no organization": {nil, &last, nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			now := time.Now()
+			auth := servicesmocks.NewMockAuthServiceInterface(t)
+			auth.On("GetUserByID", mock.Anything, userID).Return(&models.User{
+				ID: userID, Email: "user@example.com", Name: "Test User", CreatedAt: now, UpdatedAt: now,
+				Version: 1, LastOrganizationID: tc.last,
+			}, nil)
+			orgs := servicesmocks.NewMockOrganizationServiceInterface(t)
+			orgs.EXPECT().ListForUser(mock.Anything, userID).Return(tc.orgs, nil).Once()
+			srv := New("8080", nil, "test-api-key", &config.Config{}, slog.New(slog.DiscardHandler))
+			srv.container = &getMeMockContainer{
+				authService: auth, orgs: orgs,
+				resolver: services.NewInstanceAdminService(nil, noInstanceAdminGrants{},
+					alwaysActiveUserRepository{}, slog.New(slog.DiscardHandler)),
+			}
+			req, rec := createAuthenticatedRequest("GET", "/api/v1/auth/me", "", userID), httptest.NewRecorder()
+
+			srv.handleGetMe(rec, req)
+
+			require.Equal(t, http.StatusOK, rec.Code)
+			var got models.CurrentUserResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+			assert.Equal(t, tc.wantLast, got.LastOrganizationID)
+			assert.Equal(t, tc.wantTeam, got.DefaultTeamID)
+			assert.Contains(t, rec.Body.String(), `"last_organization_id":`)
+			specconformance.AssertConformsToSpec(t, req, rec)
 		})
 	}
 }

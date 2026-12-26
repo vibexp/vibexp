@@ -131,8 +131,7 @@ func TestIntegrationTeamManager_SuspendedOrganization(t *testing.T) {
 func TestIntegrationTeamManager_DeletesATeamWithMembers(t *testing.T) {
 	f := newManagedTeamFixture(t)
 	ctx := context.Background()
-	users := NewUserRepository(integrationDB)
-	require.NoError(t, users.UpdateDefaultTeamID(ctx, f.teammate.ID, f.team.ID))
+	setDefaultTeam(t, f.teammate.ID, f.team.ID)
 
 	require.Error(t, f.service.DeleteTeam(ctx, f.owner.ID, f.team.ID), "the owner still has to empty it")
 	require.NoError(t, f.service.DeleteTeam(ctx, f.admin.ID, f.team.ID))
@@ -142,7 +141,7 @@ func TestIntegrationTeamManager_DeletesATeamWithMembers(t *testing.T) {
 	left, err := f.members.GetByTeamID(ctx, f.team.ID)
 	require.NoError(t, err)
 	assert.Empty(t, left)
-	teammate, err := users.GetByID(ctx, f.teammate.ID)
+	teammate, err := NewOrganizationRepository(integrationDB).GetMember(ctx, f.team.OrganizationID, f.teammate.ID)
 	require.NoError(t, err)
 	assert.Nil(t, teammate.DefaultTeamID)
 }

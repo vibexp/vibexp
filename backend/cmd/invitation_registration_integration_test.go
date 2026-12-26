@@ -150,5 +150,5 @@ func TestIntegrationCreateDefaultTeam_AtTheSameTimeGivesOneWorkspace(t *testing.
 		require.NoError(t, errs[i])
 		assert.Equal(t, want, ids[i])
 	}
-	assert.Equal(t, want, queryString(t, `SELECT default_team_id FROM users WHERE id = $1`, user))
+	assert.Equal(t, want, queryString(t, `SELECT default_team_id FROM organization_members WHERE user_id = $1`, user))
 }

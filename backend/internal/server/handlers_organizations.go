@@ -116,25 +116,31 @@ func toGenOrganization(o *models.UserOrganization) (organizationsgen.Organizatio
 	}, nil
 }
 
-// currentUserOrganizations lists the user's organizations for /auth/me. Like
-// the other session extras there, a failed lookup is logged and reported as
-// empty rather than failing the sign-in check.
-func (s *Server) currentUserOrganizations(ctx context.Context, userID string) []models.CurrentUserOrganization {
+// organizationsOfUser lists the user's organizations for a response about the user
+// themselves. A failed lookup is logged and reported as empty rather than failing
+// the sign-in, or the check of one.
+func (s *Server) organizationsOfUser(ctx context.Context, userID string) []models.UserOrganization {
 	svc := s.container.OrganizationService()
 	if svc == nil {
 		return nil
 	}
 	orgs, err := svc.ListForUser(ctx, userID)
 	if err != nil {
-		s.logger.With("handler", "handleGetMe", "user_id", userID, "error", err).
+		s.logger.With("user_id", userID, "error", err).
 			Warn("Failed to list the user's organizations; reporting none")
 		return nil
 	}
+	return orgs
+}
+
+// currentUserOrganizations maps organizations for /auth/me.
+func currentUserOrganizations(orgs []models.UserOrganization) []models.CurrentUserOrganization {
 	out := make([]models.CurrentUserOrganization, 0, len(orgs))
 	for i := range orgs {
 		out = append(out, models.CurrentUserOrganization{
 			ID: orgs[i].ID, Name: orgs[i].Name, Slug: orgs[i].Slug, Role: orgs[i].Role,
-			Permissions: authz.OrganizationRolePermissionStrings(orgs[i].Role),
+			Permissions:   authz.OrganizationRolePermissionStrings(orgs[i].Role),
+			DefaultTeamID: orgs[i].DefaultTeamID,
 		})
 	}
 	return out

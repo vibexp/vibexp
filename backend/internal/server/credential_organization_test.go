@@ -104,11 +104,15 @@ type reachContainer struct {
 	TestContainer
 	teams  repositories.TeamRepository
 	users  repositories.UserRepository
+	orgs   services.OrganizationServiceInterface
 	shares services.PromptShareServiceInterface
 }
 
-func (c *reachContainer) TeamRepository() repositories.TeamRepository              { return c.teams }
-func (c *reachContainer) UserRepository() repositories.UserRepository              { return c.users }
+func (c *reachContainer) TeamRepository() repositories.TeamRepository { return c.teams }
+func (c *reachContainer) UserRepository() repositories.UserRepository { return c.users }
+func (c *reachContainer) OrganizationService() services.OrganizationServiceInterface {
+	return c.orgs
+}
 func (c *reachContainer) PromptShareService() services.PromptShareServiceInterface { return c.shares }
 
 func newReachServer(t *testing.T, shareType string) *Server {
@@ -159,36 +163,46 @@ func TestAPIKey_RestrictedSharedPrompt(t *testing.T) {
 	assert.Equal(t, http.StatusOK, get(t, "public", foreignOrgID).Code, "anyone may read it")
 }
 
-func TestAPIKey_DefaultTeamOfAnotherOrganizationIsLeftOut(t *testing.T) {
-	team := testTeamUUID
-	user := &models.User{ID: "u-1", DefaultTeamID: &team}
-	srv := newReachServer(t, "public")
-	reachable := func(organizationID string) *string {
-		return srv.withReachableDefaultTeam(boundTo(apiKeyRequest(http.MethodGet, ""), organizationID).Context(), user).DefaultTeamID
-	}
-	assert.Nil(t, reachable(foreignOrgID))
-	assert.Equal(t, &team, reachable(managedOrgID))
-	assert.Equal(t, &team, reachable(""))
-	assert.Equal(t, &team, user.DefaultTeamID, "the user itself is unchanged")
-}
-
-func TestAPIKey_CompletingOnboardingLeavesOutTheDefaultTeamOfAnotherOrganization(t *testing.T) {
-	complete := func(t *testing.T, organizationID string) string {
+// The deprecated default_team_id of a user is the one in the organization of the
+// key, or in the one the browser was last in.
+func TestCompletingOnboardingNamesTheDefaultTeamOfOneOrganization(t *testing.T) {
+	first, second := "team-of-first", "team-of-second"
+	last, gone := foreignOrgID, "left-since"
+	complete := func(t *testing.T, organizationID string, lastID *string) string {
 		t.Helper()
-		team := testTeamUUID
 		srv := newReachServer(t, "public")
 		users := repomocks.NewMockUserRepository(t)
 		users.EXPECT().MarkOnboardingCompleted(mock.Anything, "u-1").Return(nil)
-		users.EXPECT().GetByID(mock.Anything, "u-1").Return(&models.User{ID: "u-1", DefaultTeamID: &team}, nil)
-		srv.container.(*reachContainer).users = users
+		users.EXPECT().GetByID(mock.Anything, "u-1").Return(&models.User{ID: "u-1", LastOrganizationID: lastID}, nil)
+		organizations := repomocks.NewMockOrganizationRepository(t)
+		organizations.EXPECT().ListForUser(mock.Anything, "u-1").Return([]models.UserOrganization{
+			{Organization: models.Organization{ID: managedOrgID}, DefaultTeamID: &first},
+			{Organization: models.Organization{ID: foreignOrgID}, DefaultTeamID: &second},
+		}, nil)
+		c := srv.container.(*reachContainer)
+		c.users, c.orgs = users, services.NewOrganizationService(organizations)
 		rec := httptest.NewRecorder()
 		srv.handleMarkOnboardingCompleted(rec, boundTo(apiKeyRequest(http.MethodPost, ""), organizationID))
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		return rec.Body.String()
 	}
-	assert.NotContains(t, complete(t, foreignOrgID), testTeamUUID)
-	assert.Contains(t, complete(t, managedOrgID), testTeamUUID)
-	assert.Contains(t, complete(t, ""), testTeamUUID)
+	for name, tc := range map[string]struct {
+		credential string
+		last       *string
+		want, not  string
+	}{
+		"key of the first":           {managedOrgID, &last, first, second},
+		"key of the second":          {foreignOrgID, nil, second, first},
+		"browser":                    {"", &last, second, first},
+		"browser, never recorded":    {"", nil, first, second},
+		"browser, left the last one": {"", &gone, first, second},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := complete(t, tc.credential, tc.last)
+			assert.Contains(t, body, tc.want)
+			assert.NotContains(t, body, tc.not)
+		})
+	}
 }
 
 // No invitation service is configured: getting past the refusal would panic.

@@ -13,7 +13,7 @@ func TestNewUserBasicInfo_SafeFieldsOnly(t *testing.T) {
 	idpProvider := "google"
 	idpSubject := "subj-456"
 	avatarURL := "https://example.com/avatar.png"
-	defaultTeamID := "team-uuid-001"
+	defaultTeamID := "team-uuid-001" // of the user payload, not of an organization
 
 	u := &User{
 		ID:                  "user-uuid-001",
@@ -37,7 +37,7 @@ func TestNewUserBasicInfo_SafeFieldsOnly(t *testing.T) {
 	assert.Equal(t, "jane@example.com", info.Email)
 	assert.Equal(t, "Jane Doe", info.Name)
 	assert.Equal(t, &avatarURL, info.AvatarURL)
-	assert.Equal(t, &defaultTeamID, info.DefaultTeamID)
+	assert.Nil(t, info.DefaultTeamID, "the caller fills the one of the organization")
 	assert.True(t, info.OnboardingCompleted)
 	assert.Equal(t, u.CreatedAt, info.CreatedAt)
 }

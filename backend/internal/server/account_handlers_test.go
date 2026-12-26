@@ -40,7 +40,10 @@ const (
 type accountContainer struct {
 	*MockAuthContainer
 	account *servicesmocks.MockAccountServiceInterface
+	orgs    services.OrganizationServiceInterface
 }
+
+func (c *accountContainer) OrganizationService() services.OrganizationServiceInterface { return c.orgs }
 
 func (c *accountContainer) AccountService() services.AccountServiceInterface { return c.account }
 
@@ -567,6 +570,7 @@ func TestAccount_CredentialChangesNeedABrowserSession(t *testing.T) {
 				{http.MethodPut, "/api/v1/account/password", `{"new_password":"a brand new long passphrase"}`},
 				{http.MethodDelete, "/api/v1/account/password", ""},
 				{http.MethodDelete, "/api/v1/account/identities/" + identityUUID, ""},
+				{http.MethodPut, "/api/v1/account/last-organization", `{"organization_id":"` + accountUUID + `"}`},
 			} {
 				req, rec := send(op.method, op.path, op.body)
 
@@ -574,7 +578,7 @@ func TestAccount_CredentialChangesNeedABrowserSession(t *testing.T) {
 				assert.Equal(t, apierrors.CodeCookieSessionRequired, decodeProblem(t, rec).Code)
 				specconformance.AssertConformsToSpec(t, req, rec)
 			}
-			// account is a strict mock with no expectations for those three: the
+			// account is a strict mock with no expectations for those four: the
 			// service was never asked.
 
 			f.account.On("Get", mock.Anything, epochUserID).Return(accountView(), nil)
@@ -789,4 +793,35 @@ func TestDeleteAccountDisconnectedIdentity(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), `"disconnected_identities":[]`)
 		specconformance.AssertConformsToSpec(t, req, rec)
 	})
+}
+
+func TestSetLastOrganization(t *testing.T) {
+	const path, organization = "/api/v1/account/last-organization", accountUUID
+	valid := `{"organization_id": "` + organization + `"}`
+	for name, tc := range map[string]struct {
+		body   string
+		err    error
+		called bool
+		want   int
+	}{
+		"recorded":        {valid, nil, true, http.StatusNoContent},
+		"not a member":    {valid, services.ErrOrganizationNotFound, true, http.StatusNotFound},
+		"storage failure": {valid, errors.New("db down"), true, http.StatusInternalServerError},
+		"no body":         {"", nil, false, http.StatusBadRequest},
+		"no organization": {`{}`, nil, false, http.StatusBadRequest},
+		"not an id":       {`{"organization_id": "acme"}`, nil, false, http.StatusBadRequest},
+		"unknown field":   {`{"organization_id": "` + organization + `", "new_password": "x"}`, nil, false, http.StatusBadRequest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newAccountFixture(t)
+			orgs := servicesmocks.NewMockOrganizationServiceInterface(t)
+			f.srv.container.(*accountContainer).orgs = orgs
+			if tc.called {
+				orgs.EXPECT().SetLast(mock.Anything, epochUserID, organization).Return(tc.err).Once()
+			}
+			req, rec := f.do(http.MethodPut, path, tc.body, f.session(t, time.Hour))
+			assert.Equal(t, tc.want, rec.Code, rec.Body.String())
+			specconformance.AssertConformsToSpec(t, req, rec)
+		})
+	}
 }
