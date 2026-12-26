@@ -17,6 +17,7 @@ import { STORAGE_KEYS } from '@/constants/storageKeys'
 import { useAuth } from '@/contexts/useAuth'
 import { PublicCardPage } from '@/features/site-info/PublicPageBrand'
 import { useSiteInfo } from '@/features/site-info/useSiteInfo'
+import { useEnterJoinedOrganization } from '@/hooks/useEnterJoinedOrganization'
 import type { TeamInvitation } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
 import {
@@ -42,6 +43,7 @@ export function AcceptInvitation() {
     checkPendingInvitation,
   } = useAuth()
   const navigate = useNavigate()
+  const enterOrganization = useEnterJoinedOrganization()
 
   const [invitation, setInvitation] = useState<TeamInvitation | null>(null)
   // The token this page resolved (route param, or the one stashed before sign-in).
@@ -107,6 +109,7 @@ export function AcceptInvitation() {
       setProcessing(true)
       const response = await teamService.acceptInvitation(resolvedToken)
       sessionStore.remove(STORAGE_KEYS.PENDING_INVITATION_TOKEN)
+      if (await enterOrganization(response)) return
       // Hand off to the in-app handshake (mounted inside TeamProvider)
       // which will switch the active team and show the welcome toast.
       sessionStore.set(STORAGE_KEYS.INVITATION_JUST_ACCEPTED, {

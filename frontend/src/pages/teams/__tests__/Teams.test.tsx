@@ -77,7 +77,15 @@ function org(
   role: CurrentUserOrganization['role'],
   permissions: CurrentUserOrganization['permissions']
 ): CurrentUserOrganization {
-  return { id: 'org-1', name: 'Acme', slug: 'acme', role, permissions }
+  return {
+    id: 'org-1',
+    name: 'Acme',
+    slug: 'acme',
+    status: 'active',
+    role,
+    permissions,
+    default_team_id: null,
+  }
 }
 
 /** An org admin: creates teams and manages all of them. */

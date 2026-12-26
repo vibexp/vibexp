@@ -19,11 +19,8 @@ vi.mock('@/contexts/TeamContext', () => ({
   useTeam: () => ({ currentTeam: team.current }),
 }))
 
-import {
-  FRESH_FOR_MS,
-  resetStatusCatalog,
-  useStatusCatalog,
-} from '../useStatusCatalog'
+import { FRESH_FOR_MS, resetStatusCatalog } from '../statusCatalogStore'
+import { useStatusCatalog } from '../useStatusCatalog'
 
 function status(slug: string, name: string): StatusDefinition {
   return {
@@ -226,5 +223,26 @@ describe('useStatusCatalog', () => {
 
     expect(result.current).toEqual({ statuses: [], isLoading: false })
     expect(mockList).not.toHaveBeenCalled()
+  })
+
+  it('drops an answer that arrives after a reset', async () => {
+    const old = deferred()
+    mockList.mockReturnValueOnce(old.promise)
+    const { result, unmount } = renderHook(() => useStatusCatalog('artifact'))
+    act(() => {
+      resetStatusCatalog()
+    })
+    await act(async () => {
+      old.resolve([SHIPPED])
+      await old.promise
+    })
+    expect(result.current.statuses).toEqual([])
+    unmount()
+
+    mockList.mockResolvedValueOnce([IN_REVIEW])
+    const next = renderHook(() => useStatusCatalog('artifact'))
+    await waitFor(() => {
+      expect(next.result.current.statuses).toEqual([IN_REVIEW])
+    })
   })
 })

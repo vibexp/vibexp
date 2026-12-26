@@ -12,8 +12,9 @@ import { STORAGE_KEYS } from '../constants/storageKeys'
 import { analyticsService } from '../services/analytics'
 import type { CurrentUser } from '../services/authService'
 import { authService } from '../services/authService'
+import { ApiError } from '../types/errors'
 import { pushDataLayerEvent, setGA4UserId } from '../utils/gtm'
-import { sessionStore } from '../utils/storage'
+import { sessionStore, storage } from '../utils/storage'
 import { isFirstTimeUser } from '../utils/userUtils'
 
 export interface AuthContextType {
@@ -121,8 +122,12 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
         } catch (analyticsError) {
           console.error('Failed to track authentication event:', analyticsError)
         }
-      } catch {
-        // 401 means unauthenticated — silently clear state, no error logged
+      } catch (error) {
+        // 401 means unauthenticated — silently clear state, no error logged.
+        // The next sign-in starts in the organization the server remembers.
+        if (error instanceof ApiError && error.status === 401) {
+          storage.remove(STORAGE_KEYS.CURRENT_ORGANIZATION_ID)
+        }
         setUser(null)
         setIsAuthenticated(false)
       } finally {
@@ -163,6 +168,7 @@ export function AuthProvider({ children }: Readonly<AuthProviderProps>) {
     // Clear client-side state immediately for responsive UI, then call server logout
     setUser(null)
     setIsAuthenticated(false)
+    storage.remove(STORAGE_KEYS.CURRENT_ORGANIZATION_ID)
 
     authService.logout().catch((logoutError: unknown) => {
       console.error('Failed to call server logout:', logoutError)

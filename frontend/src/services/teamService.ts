@@ -86,6 +86,9 @@ export interface TeamWithMembers extends Team {
   members: TeamMember[]
 }
 
+/** The most teams the API returns in one page. */
+const TEAMS_PAGE_SIZE = 100
+
 /**
  * Team service for managing teams and team invitations
  */
@@ -93,8 +96,25 @@ class TeamService {
   /**
    * Get all teams for the current user
    */
-  async getTeams(): Promise<Team[]> {
-    return (await unwrap(generatedClient.GET('/api/v1/teams', {}))).teams
+  async getTeams(organizationId?: string): Promise<Team[]> {
+    const teams: Team[] = []
+    for (let page = 1; ; page++) {
+      const answer = await unwrap(
+        generatedClient.GET('/api/v1/teams', {
+          params: {
+            query: {
+              page,
+              page_size: TEAMS_PAGE_SIZE,
+              organization_id: organizationId,
+            },
+          },
+        })
+      )
+      teams.push(...answer.teams)
+      if (answer.teams.length === 0 || teams.length >= answer.total_count) {
+        return teams
+      }
+    }
   }
 
   /**

@@ -40,6 +40,20 @@ vi.mock('@/lib/toast', () => ({
   },
 }))
 
+const organization = vi.hoisted(() => ({
+  switchOrganization: vi.fn(),
+  refreshUser: vi.fn(),
+}))
+vi.mock('@/contexts/useAuth', () => ({
+  useAuth: () => ({ refreshUser: organization.refreshUser }),
+}))
+vi.mock('@/contexts/OrganizationContext', () => ({
+  useOrganization: () => ({
+    currentOrganization: { id: 'org-1' },
+    switchOrganization: organization.switchOrganization,
+  }),
+}))
+
 const mockRefreshTeams = vi.hoisted(() => vi.fn())
 const mockSetCurrentTeam = vi.hoisted(() => vi.fn())
 
@@ -54,9 +68,11 @@ vi.mock('@/contexts/TeamContext', () => ({
 }))
 
 const mockSessionStoreRemove = vi.hoisted(() => vi.fn())
+const mockSessionStoreSet = vi.hoisted(() => vi.fn())
 
 vi.mock('@/utils/storage', () => ({
   sessionStore: {
+    set: (...args: unknown[]) => mockSessionStoreSet(...args),
     remove: (...args: unknown[]) => mockSessionStoreRemove(...args),
   },
 }))
@@ -101,6 +117,7 @@ describe('useAcceptAndEnterTeam', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    mockGetTeamDetails.mockReset()
     consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
   })
 
@@ -160,12 +177,54 @@ describe('useAcceptAndEnterTeam', () => {
     expect(mockToastSuccess).toHaveBeenCalledWith('Welcome to Acme!')
   })
 
+  // Also when only the joined team tells the organization: the answer to a team
+  // invitation does not name it.
+  it.each([{ organization_id: 'org-2' }, {}])(
+    'switches to the organization of the invitation %j and leaves the welcome to it',
+    async answer => {
+      mockAcceptInvitation.mockResolvedValueOnce({
+        team_id: 'team-123',
+        team_name: 'Engineering',
+        message: 'ok',
+        ...answer,
+      })
+      mockGetTeamDetails.mockResolvedValueOnce(
+        buildTeam({ organization_id: 'org-2' })
+      )
+
+      const { result } = renderHook(() => useAcceptAndEnterTeam(), { wrapper })
+      await act(async () => {
+        await result.current('token-abc')
+      })
+
+      expect(organization.refreshUser).toHaveBeenCalledBefore(
+        organization.switchOrganization
+      )
+      expect(organization.switchOrganization).toHaveBeenCalledExactlyOnceWith(
+        'org-2',
+        '/teams/team-123'
+      )
+      expect(mockSessionStoreSet).toHaveBeenCalledWith(
+        'vx_invitation_just_accepted',
+        {
+          team_id: 'team-123',
+          team_name: 'Engineering',
+          welcome_name: 'Engineering',
+        }
+      )
+      expect(mockRefreshTeams).not.toHaveBeenCalled()
+      expect(mockNavigate).not.toHaveBeenCalled()
+      expect(mockToastSuccess).not.toHaveBeenCalled()
+    }
+  )
+
   it('falls back to getTeamDetails when refreshed list is missing the team', async () => {
     const joinedTeam = buildTeam({ id: 'team-999', name: 'Late Team' })
     mockAcceptInvitation.mockResolvedValueOnce({
       team_id: 'team-999',
       team_name: 'Late Team',
       message: 'ok',
+      organization_id: 'org-1',
     })
     mockRefreshTeams.mockResolvedValueOnce([buildTeam({ id: 'other' })])
     mockGetTeamDetails.mockResolvedValueOnce(joinedTeam)
@@ -188,7 +247,7 @@ describe('useAcceptAndEnterTeam', () => {
       message: 'ok',
     })
     mockRefreshTeams.mockResolvedValueOnce([])
-    mockGetTeamDetails.mockRejectedValueOnce(new Error('404'))
+    mockGetTeamDetails.mockRejectedValue(new Error('404'))
 
     const { result } = renderHook(() => useAcceptAndEnterTeam(), { wrapper })
 

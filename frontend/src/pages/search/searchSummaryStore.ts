@@ -73,7 +73,7 @@ export function requestSearchSummary(
     })
 }
 
-/** Drop every cached summary (tests; nothing in the app needs it). */
+/** Drop every cached summary: the user switched organization. */
 export function resetSearchSummaries(): void {
   generation += 1
   entries.clear()

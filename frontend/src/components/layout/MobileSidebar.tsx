@@ -18,6 +18,8 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { SheetClose } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 
+import { OrganizationSwitcher } from './OrganizationSwitcher'
+
 /**
  * A slotted `asChild` child must be a real element with a real box, never a
  * `display: contents` wrapper: Radix's `Slot` merges onto whatever it is given,
@@ -139,6 +141,7 @@ export function MobileSidebar() {
         className="flex flex-col items-start gap-2 px-3.5 pb-3"
         data-testid="drawer-switchers"
       >
+        <OrganizationSwitcher />
         <TeamSwitcher />
         <ProjectSwitcher />
       </div>

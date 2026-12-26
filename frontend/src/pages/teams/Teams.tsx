@@ -121,6 +121,7 @@ export function Teams() {
   // Creating a team is an organization permission (#1743), so a plain member
   // sees no create action at all. Read from `permissions`, never `role`.
   const organization = useCurrentOrganization()
+  const organizationId = organization?.id
   const { can } = useOrganizationPermissions(organization)
   const canCreateTeam = organization !== null && can('org.team.create')
   const canManageTeams = organization !== null && can('org.team.manage')
@@ -130,7 +131,7 @@ export function Teams() {
       setIsLoading(true)
       setError(null)
       const [teamsData, invitationsData] = await Promise.all([
-        teamService.getTeams(),
+        teamService.getTeams(organizationId),
         teamService.getPendingInvitations(),
       ])
       setTeams(Array.isArray(teamsData) ? teamsData : [])
@@ -147,7 +148,7 @@ export function Teams() {
     } finally {
       setIsLoading(false)
     }
-  }, [handleError])
+  }, [handleError, organizationId])
 
   useEffect(() => {
     void loadData()

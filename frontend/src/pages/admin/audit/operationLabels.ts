@@ -123,6 +123,14 @@ export const AUDIT_OPERATIONS: Record<AuditOperation, AuditOperationInfo> = {
     group: 'team',
   },
   'team.settings.updated': { label: 'Team settings changed', group: 'team' },
+  'admin.organization.created': {
+    label: 'Organization created',
+    group: 'organization',
+  },
+  'admin.organization.updated': {
+    label: 'Organization updated',
+    group: 'organization',
+  },
   'organization.member.role_changed': {
     label: 'Organization role changed',
     group: 'organization',

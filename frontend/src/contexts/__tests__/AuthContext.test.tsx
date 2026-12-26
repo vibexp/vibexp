@@ -2,7 +2,10 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import { renderHook } from '@testing-library/react'
 import type { Mocked } from 'vitest'
 
+import { STORAGE_KEYS } from '../../constants/storageKeys'
 import type { CurrentUser } from '../../services/authService'
+import { ApiError } from '../../types/errors'
+import { storage } from '../../utils/storage'
 import { AuthProvider, useAuth } from '../AuthContext'
 
 // Mock the authService (cookie-based, no token management)
@@ -38,6 +41,7 @@ describe('AuthContext (cookie-based auth)', () => {
     is_instance_admin: false,
     is_root_instance_admin: false,
     organizations: [],
+    last_organization_id: null,
     knowledge_loop: { first_read_at: null, first_write_at: null },
   }
 
@@ -1140,6 +1144,33 @@ describe('AuthContext (cookie-based auth)', () => {
       await waitFor(() => {
         expect(window.sessionStorage.getItem(STORAGE_KEY)).toBeNull()
       })
+    })
+  })
+
+  describe('the stored organization', () => {
+    const ORGANIZATION = STORAGE_KEYS.CURRENT_ORGANIZATION_ID
+    const failure = (status: number) =>
+      new ApiError({
+        type: 'about:blank',
+        title: 'Error',
+        status,
+        detail: 'Error',
+        code: 'ERROR',
+        request_id: '',
+        timestamp: '',
+      })
+
+    it.each([
+      [401, null],
+      [500, 'org-1'],
+    ])('after /auth/me answered %i is %s', async (status, expected) => {
+      storage.set(ORGANIZATION, 'org-1')
+      mockAuthService.getCurrentUser.mockRejectedValue(failure(status))
+      const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider })
+      await waitFor(() => {
+        expect(result.current.isLoading).toBe(false)
+      })
+      expect(storage.get(ORGANIZATION)).toBe(expected)
     })
   })
 })

@@ -13,12 +13,12 @@ import { Root } from '@/components/layout/Root'
 import { Toaster } from '@/components/ui/sonner'
 import { AlertProvider } from '@/contexts/AlertContext'
 import { AuthProvider } from '@/contexts/AuthContext'
-import { ProjectProvider } from '@/contexts/ProjectContext'
-import { TeamProvider } from '@/contexts/TeamContext'
+import { OrganizationProvider } from '@/contexts/OrganizationContext'
 import { RequireOrganization } from '@/features/no-organization/RequireOrganization'
 import { GETTING_STARTED_PATH } from '@/features/onboarding/autoOpen'
 import { OnboardingApp } from '@/features/onboarding/OnboardingApp'
 import { OnboardingRedirect } from '@/features/onboarding/OnboardingRedirect'
+import { OrganizationScope } from '@/features/organization-scope/OrganizationScope'
 import { SiteInfoProvider } from '@/features/site-info/SiteInfoProvider'
 import { SiteInfoTitle } from '@/features/site-info/SiteInfoTitle'
 import { usePageTracking } from '@/hooks'
@@ -63,14 +63,12 @@ function MainApp() {
             still handled; before TeamProvider, so a user with no
             organization makes no team request (#1748). */}
         <RequireOrganization>
-          <TeamProvider>
-            <ProjectProvider>
-              <InvitationAcceptHandshake />
-              <Layout>
-                <AppRoutes />
-              </Layout>
-            </ProjectProvider>
-          </TeamProvider>
+          <OrganizationScope>
+            <InvitationAcceptHandshake />
+            <Layout>
+              <AppRoutes />
+            </Layout>
+          </OrganizationScope>
         </RequireOrganization>
       </AuthGate>
       <Toaster />
@@ -112,94 +110,96 @@ function App() {
               <ThemeProvider defaultTheme="system">
                 <Router>
                   <PageTracker />
-                  <Routes>
-                    <Route
-                      path="/login"
-                      element={
-                        <BareLayout>
-                          <SignInPage />
-                        </BareLayout>
-                      }
-                    />
-                    <Route
-                      path="/auth/callback"
-                      element={
-                        <BareLayout>
-                          <AuthCallback />
-                        </BareLayout>
-                      }
-                    />
-                    <Route
-                      path="/invitations/accept/:token"
-                      element={
-                        <BareLayout>
-                          <AcceptInvitation />
-                        </BareLayout>
-                      }
-                    />
-                    <Route
-                      path="/oauth/consent"
-                      element={
-                        <BareLayout>
-                          <OAuthConsentPage />
-                        </BareLayout>
-                      }
-                    />
-                    <Route
-                      path="/shared/prompts/:token"
-                      element={
-                        <BareLayout>
-                          <SharedPrompt />
-                        </BareLayout>
-                      }
-                    />
-                    {/* An admin-created account's first password (#1440). The
+                  <OrganizationProvider>
+                    <Routes>
+                      <Route
+                        path="/login"
+                        element={
+                          <BareLayout>
+                            <SignInPage />
+                          </BareLayout>
+                        }
+                      />
+                      <Route
+                        path="/auth/callback"
+                        element={
+                          <BareLayout>
+                            <AuthCallback />
+                          </BareLayout>
+                        }
+                      />
+                      <Route
+                        path="/invitations/accept/:token"
+                        element={
+                          <BareLayout>
+                            <AcceptInvitation />
+                          </BareLayout>
+                        }
+                      />
+                      <Route
+                        path="/oauth/consent"
+                        element={
+                          <BareLayout>
+                            <OAuthConsentPage />
+                          </BareLayout>
+                        }
+                      />
+                      <Route
+                        path="/shared/prompts/:token"
+                        element={
+                          <BareLayout>
+                            <SharedPrompt />
+                          </BareLayout>
+                        }
+                      />
+                      {/* An admin-created account's first password (#1440). The
                       token is in the URL fragment; the page strips it. */}
-                    <Route
-                      path="/account/setup"
-                      element={
-                        <BareLayout>
-                          <AccountSetupPage />
-                        </BareLayout>
-                      }
-                    />
-                    {/* A reset link (#1439), emailed or handed over by an
+                      <Route
+                        path="/account/setup"
+                        element={
+                          <BareLayout>
+                            <AccountSetupPage />
+                          </BareLayout>
+                        }
+                      />
+                      {/* A reset link (#1439), emailed or handed over by an
                       administrator; the token is in the URL fragment. */}
-                    <Route
-                      path="/account/reset"
-                      element={
-                        <BareLayout>
-                          <AccountResetPage />
-                        </BareLayout>
-                      }
-                    />
-                    <Route
-                      path="/forgot-password"
-                      element={
-                        <BareLayout>
-                          <ForgotPasswordPage />
-                        </BareLayout>
-                      }
-                    />
-                    {/* First-run setup (#1239): outside the auth gate, since a
+                      <Route
+                        path="/account/reset"
+                        element={
+                          <BareLayout>
+                            <AccountResetPage />
+                          </BareLayout>
+                        }
+                      />
+                      <Route
+                        path="/forgot-password"
+                        element={
+                          <BareLayout>
+                            <ForgotPasswordPage />
+                          </BareLayout>
+                        }
+                      />
+                      {/* First-run setup (#1239): outside the auth gate, since a
                       setup session has no user. */}
-                    <Route
-                      path="/setup"
-                      element={
-                        <BareLayout>
-                          <SetupPage />
-                        </BareLayout>
-                      }
-                    />
-                    {/* Must precede the catch-all, which would otherwise swallow
+                      <Route
+                        path="/setup"
+                        element={
+                          <BareLayout>
+                            <SetupPage />
+                          </BareLayout>
+                        }
+                      />
+                      {/* Must precede the catch-all, which would otherwise swallow
                       /admin into the team-scoped MainApp shell. */}
-                    <Route path="/admin/*" element={<AdminApp />} />
-                    <Route
-                      path={GETTING_STARTED_PATH}
-                      element={<OnboardingApp />}
-                    />
-                    <Route path="/*" element={<MainApp />} />
-                  </Routes>
+                      <Route path="/admin/*" element={<AdminApp />} />
+                      <Route
+                        path={GETTING_STARTED_PATH}
+                        element={<OnboardingApp />}
+                      />
+                      <Route path="/*" element={<MainApp />} />
+                    </Routes>
+                  </OrganizationProvider>
                   <AlertContainer />
                 </Router>
               </ThemeProvider>

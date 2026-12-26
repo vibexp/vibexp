@@ -37,6 +37,13 @@
  * applications that might use localStorage on the same domain.
  */
 export const STORAGE_KEYS = {
+  // Organization
+  /**
+   * The organization this browser works in - persists across sessions, dropped
+   * when the user is signed out. Read it through `useOrganization`.
+   */
+  CURRENT_ORGANIZATION_ID: 'vx_current_organization_id',
+
   // Team Management
   /** Currently selected team ID - persists across sessions */
   CURRENT_TEAM_ID: 'vx_current_team_id',
@@ -153,6 +160,7 @@ export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS]
  * Storage type categorization
  */
 export const LOCAL_STORAGE_KEYS: ReadonlySet<StorageKey> = new Set([
+  STORAGE_KEYS.CURRENT_ORGANIZATION_ID,
   STORAGE_KEYS.CURRENT_TEAM_ID,
   STORAGE_KEYS.CURRENT_PROJECT_ID,
   STORAGE_KEYS.NAV_COLLAPSED,
