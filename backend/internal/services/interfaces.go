@@ -618,6 +618,9 @@ type TeamServiceInterface interface {
 	UpdateTeam(ctx context.Context, userID, teamID string, req *models.UpdateTeamRequest) (*models.Team, error)
 	DeleteTeam(ctx context.Context, userID, teamID string) error
 	ListTeams(ctx context.Context, userID string, page, pageSize int) (*models.TeamListResponse, error)
+	ListTeamsInOrganization(
+		ctx context.Context, userID, organizationID string, page, pageSize int,
+	) (*models.TeamListResponse, error)
 	IsUserMemberOfTeam(ctx context.Context, userID, teamID string) (bool, error)
 	GetTeamMembers(ctx context.Context, userID, teamID string, page, pageSize int) (*models.TeamMembersListResponse, error)
 	// AddTeamMembers adds members of the team's organization to the team, as

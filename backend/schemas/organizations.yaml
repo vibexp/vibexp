@@ -106,6 +106,7 @@ CurrentUserOrganization:
     - id
     - name
     - slug
+    - status
     - role
     - permissions
     - default_team_id
@@ -120,6 +121,13 @@ CurrentUserOrganization:
     slug:
       type: string
       example: "acme"
+    status:
+      type: string
+      enum:
+        - active
+        - suspended
+      description: A suspended organization blocks access to all of its teams.
+      example: active
     role:
       $ref: '#/OrganizationRole'
     permissions:

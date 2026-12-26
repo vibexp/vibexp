@@ -176,7 +176,11 @@ func (s *Server) handleListTeams(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	response, err := s.container.TeamService().ListTeams(r.Context(), userID, page, pageSize)
+	response, err := s.listTeamsPage(r, userID, page, pageSize)
+	if stderrors.Is(err, errInvalidOrganizationFilter) {
+		writeErrorResponse(w, nil, "bad_request", err.Error(), http.StatusBadRequest)
+		return
+	}
 	if err != nil {
 		s.logger.With(
 			"service", serverLogServiceName,
@@ -189,6 +193,24 @@ func (s *Server) handleListTeams(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeOK(w, response, s.logger)
+}
+
+var errInvalidOrganizationFilter = stderrors.New(fieldOrganizationID + " must be a UUID")
+
+// listTeamsPage lists the teams of the user, only those of one organization when
+// the request names it. A malformed id is an error: ignoring it would answer with
+// the teams of every organization.
+func (s *Server) listTeamsPage(r *http.Request, userID string, page, pageSize int) (*models.TeamListResponse, error) {
+	teams := s.container.TeamService()
+	query := r.URL.Query()
+	if !query.Has(fieldOrganizationID) {
+		return teams.ListTeams(r.Context(), userID, page, pageSize)
+	}
+	organizationID, err := uuid.Parse(query.Get(fieldOrganizationID))
+	if err != nil {
+		return nil, errInvalidOrganizationFilter
+	}
+	return teams.ListTeamsInOrganization(r.Context(), userID, organizationID.String(), page, pageSize)
 }
 
 func (s *Server) handleUpdateTeam(w http.ResponseWriter, r *http.Request) {

@@ -297,6 +297,36 @@ func TestHandleListTeams_Success(t *testing.T) {
 	mockContainer.teamService.AssertExpectations(t)
 }
 
+func TestHandleListTeams_OfOneOrganization(t *testing.T) {
+	const organization = "7c0a1f0e-52f3-4c39-9a5e-6f2b1f5a1c11"
+	list := func(t *testing.T, query string, prepare func(*MockTeamContainer)) *httptest.ResponseRecorder {
+		t.Helper()
+		c := newMockTeamContainer(t)
+		if prepare != nil {
+			prepare(c)
+		}
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/teams?"+query, nil)
+		req = req.WithContext(context.WithValue(req.Context(), contextKeyUserID, "user-123"))
+		w := httptest.NewRecorder()
+		createTestTeamServer(c).ServeHTTP(w, req)
+		specconformance.AssertConformsToSpec(t, req, w)
+		c.teamService.AssertExpectations(t)
+		return w
+	}
+
+	got := list(t, "page=2&page_size=100&organization_id="+organization, func(c *MockTeamContainer) {
+		c.teamService.On("ListTeamsInOrganization", mock.Anything, "user-123", organization, 2, 100).
+			Return(&models.TeamListResponse{Page: 2, PageSize: 100}, nil).Once()
+	})
+	assert.Equal(t, http.StatusOK, got.Code)
+	assert.Contains(t, got.Body.String(), `"teams":[]`)
+
+	// Never answered with the teams of every organization.
+	for _, malformed := range []string{"", "acme"} {
+		assert.Equal(t, http.StatusBadRequest, list(t, "organization_id="+malformed, nil).Code, malformed)
+	}
+}
+
 // TestHandleListTeams_EmptyList tests listing when user has no teams
 func TestHandleListTeams_EmptyList(t *testing.T) {
 	mockContainer := newMockTeamContainer(t)
