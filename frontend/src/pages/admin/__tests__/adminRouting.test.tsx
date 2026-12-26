@@ -19,12 +19,7 @@ import { ThemeProvider } from '@/lib/theme'
 import { AdminRoutes } from '@/pages/admin/AdminRoutes'
 import { AdminShell } from '@/pages/admin/AdminShell'
 import { RequireInstanceAdmin } from '@/pages/admin/RequireInstanceAdmin'
-import type {
-  AdminDashboardOverview,
-  AdminProjectListResponse,
-  AdminTeamListResponse,
-  AdminUserListResponse,
-} from '@/services/adminService'
+import type { AdminDashboardOverview } from '@/services/adminService'
 
 const mockUseAuth = vi.hoisted(() => vi.fn())
 vi.mock('@/contexts/useAuth', () => ({
@@ -35,12 +30,7 @@ vi.mock('@/services/adminService', () => ({
   adminService: {
     getDashboardOverview: vi.fn(),
     getDashboardTimeseries: vi.fn(),
-    listUsers: vi.fn(),
-    listTeams: vi.fn(),
     getUser: vi.fn(),
-    getTeam: vi.fn(),
-    listProjects: vi.fn(),
-    getProject: vi.fn(),
     // The audit log's presets menu loads on mount (#1148).
     getSavedFilters: vi.fn(() => new Promise(() => {})),
     // Settings → Email (#1191) loads its settings and history on mount.
@@ -103,30 +93,6 @@ const overview: AdminDashboardOverview = {
   breakdowns: [],
   system_health: { database_size_bytes: 1024, tables: [] },
   version: '1.2.3',
-}
-
-const emptyUsers: AdminUserListResponse = {
-  users: [],
-  total_count: 0,
-  page: 1,
-  per_page: 20,
-  total_pages: 0,
-}
-
-const emptyTeams: AdminTeamListResponse = {
-  teams: [],
-  total_count: 0,
-  page: 1,
-  per_page: 20,
-  total_pages: 0,
-}
-
-const emptyProjects: AdminProjectListResponse = {
-  projects: [],
-  total_count: 0,
-  page: 1,
-  per_page: 20,
-  total_pages: 0,
 }
 
 function AppShellStub() {
@@ -196,9 +162,6 @@ beforeEach(() => {
       access_by_source_earliest_retained_at: '2026-04-26T00:00:00Z',
     },
   })
-  mockAdminService.listUsers.mockResolvedValue(emptyUsers)
-  mockAdminService.listTeams.mockResolvedValue(emptyTeams)
-  mockAdminService.listProjects.mockResolvedValue(emptyProjects)
 })
 
 it('renders the Dashboard at /admin inside the admin shell', async () => {

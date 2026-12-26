@@ -1,4 +1,4 @@
-import type { AdminProjectDetail } from '@/services/adminService'
+import type { AdminProjectResourceCounts } from '@/services/adminService'
 
 import {
   countsToBreakdown,
@@ -51,7 +51,7 @@ describe('countsToBreakdown', () => {
       feed_items: 8,
       widgets: 9,
       total: 29,
-    } as unknown as AdminProjectDetail['resource_counts']
+    } as unknown as AdminProjectResourceCounts
 
     expect(countsToBreakdown(counts)).toEqual([
       { key: 'prompts', label: 'Prompts', count: 12 },

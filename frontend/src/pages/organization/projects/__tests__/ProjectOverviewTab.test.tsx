@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 
-import type { AdminProjectDetail } from '@/services/adminService'
+import type { AdminProjectResourceCounts } from '@/services/adminService'
 
 const svc = vi.hoisted(() => ({
   getCreationMetrics: vi.fn(),
@@ -33,7 +33,7 @@ beforeAll(() => {
   Element.prototype.releasePointerCapture = vi.fn()
 })
 
-const COUNTS: AdminProjectDetail['resource_counts'] = {
+const COUNTS: AdminProjectResourceCounts = {
   prompts: 12,
   artifacts: 4,
   memories: 27,

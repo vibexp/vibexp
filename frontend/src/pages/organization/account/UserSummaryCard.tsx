@@ -28,10 +28,6 @@ export function UserSummaryCard({ user }: Readonly<{ user: AdminUserDetail }>) {
           <p className="text-muted-foreground text-xs">Joined</p>
           <p className="text-sm">{formatDate(user.created_at)}</p>
         </div>
-        <div>
-          <p className="text-muted-foreground text-xs">Teams</p>
-          <p className="text-sm tabular-nums">{user.memberships.length}</p>
-        </div>
       </CardContent>
     </Card>
   )

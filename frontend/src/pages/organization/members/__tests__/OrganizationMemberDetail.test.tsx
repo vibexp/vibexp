@@ -34,10 +34,6 @@ vi.mock('../MemberOverviewTab', () => ({
     <div data-testid="overview-tab">{userId}</div>
   ),
 }))
-vi.mock('../../account/UserNotifications', () => ({
-  UserNotifications: () => null,
-}))
-
 import { member, organization } from '../../__tests__/fixtures'
 import { OrganizationMemberDetail } from '../OrganizationMemberDetail'
 

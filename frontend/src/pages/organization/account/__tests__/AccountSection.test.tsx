@@ -41,12 +41,6 @@ vi.mock('@/services/adminService', () => ({
 }))
 
 // Fetches for itself and has its own suite.
-vi.mock('@/pages/organization/account/UserNotifications', () => ({
-  UserNotifications: ({ userId }: { userId: string }) => (
-    <div data-testid="notifications-tab">notifications {userId}</div>
-  ),
-}))
-
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
@@ -58,6 +52,19 @@ import { ApiError } from '@/types/errors'
 
 import { useRecord } from '../../useRecord'
 import { AccountSection } from '../AccountSection'
+
+/** The 409 the server answers a refused delete with. */
+const refusal = (detail: string) =>
+  new ApiError({
+    type: 'about:blank',
+    title: 'Resource Conflict',
+    status: 409,
+    detail,
+    code: 'RESOURCE_CONFLICT',
+    request_id: 'r1',
+    timestamp: '2026-07-25T00:00:00Z',
+    instance: '/api/v1/admin/users/u1',
+  })
 
 const mockAdminService = adminService as Mocked<typeof adminService>
 
@@ -141,7 +148,6 @@ it('shows the account, and that it is about the whole instance', async () => {
   expect(screen.getByRole('region', { name: 'Account' })).toHaveTextContent(
     'on the whole instance, not only in this organization'
   )
-  expect(screen.getByTestId('notifications-tab')).toHaveTextContent('u1')
 })
 
 it('badges a suspended account and flips the action', async () => {
@@ -303,7 +309,6 @@ describe('deleting', () => {
     expect(
       screen.getByText(/everything they created in shared teams/)
     ).toBeInTheDocument()
-    // The membership count comes from the data, not a guess.
     expect(screen.getByText(/their team memberships/)).toBeInTheDocument()
     expect(mockAdminService.deleteUser).not.toHaveBeenCalled()
   })
@@ -325,7 +330,7 @@ describe('deleting', () => {
   })
 
   it('deletes and returns to the list', async () => {
-    mockAdminService.deleteUser.mockResolvedValue({ deleted: true })
+    mockAdminService.deleteUser.mockResolvedValue(undefined)
     renderDetail()
     await screen.findByRole('heading', { name: 'Ada' })
     await openDeleteDialog()
@@ -341,17 +346,10 @@ describe('deleting', () => {
     expect(toast.success).toHaveBeenCalledWith('User deleted')
   })
 
-  it('renders the blockers on a 409 and attempts nothing further', async () => {
-    mockAdminService.deleteUser.mockResolvedValue({
-      deleted: false,
-      refusal: {
-        message: 'This user owns shared teams.',
-        blockers: [
-          { team_id: 't1', team_name: 'Acme Engineering', member_count: 4 },
-          { team_id: 't9', team_name: 'Platform Guild', member_count: 1 },
-        ],
-      },
-    })
+  it('shows why a delete was refused and attempts nothing further', async () => {
+    mockAdminService.deleteUser.mockRejectedValue(
+      refusal('user is the only owner of an organization')
+    )
     renderDetail()
     await screen.findByRole('heading', { name: 'Ada' })
     await openDeleteDialog()
@@ -363,13 +361,12 @@ describe('deleting', () => {
     expect(
       await screen.findByText('Cannot delete this user')
     ).toBeInTheDocument()
-    // Nothing was deleted, and the blocking teams are named with their sizes so
-    // the admin knows what to transfer.
+    // Nothing was deleted, and the reason stays on screen instead of a toast.
     expect(screen.getByText(/Nothing was deleted/)).toBeInTheDocument()
-    expect(screen.getByText('Acme Engineering')).toBeInTheDocument()
-    expect(screen.getByText('4 members')).toBeInTheDocument()
-    expect(screen.getByText('Platform Guild')).toBeInTheDocument()
-    expect(screen.getByText('1 member')).toBeInTheDocument()
+    expect(
+      screen.getByText('user is the only owner of an organization')
+    ).toBeInTheDocument()
+    expect(toast.error).not.toHaveBeenCalled()
     // No destructive button left to press, and no second attempt was made.
     expect(
       screen.queryByRole('button', { name: 'Delete permanently' })
@@ -378,11 +375,27 @@ describe('deleting', () => {
     expect(onDeleted).not.toHaveBeenCalled()
   })
 
-  it('forgets a refusal when the dialog is reopened', async () => {
-    mockAdminService.deleteUser.mockResolvedValue({
-      deleted: false,
-      refusal: { message: 'Blocked.', blockers: [] },
+  it('toasts a failure that is not a refusal and keeps the dialog as it was', async () => {
+    mockAdminService.deleteUser.mockRejectedValue(new Error('network down'))
+    renderDetail()
+    await screen.findByRole('heading', { name: 'Ada' })
+    await openDeleteDialog()
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Delete permanently' })
+    )
+
+    await waitFor(() => {
+      expect(toast.error).toHaveBeenCalledWith('network down')
     })
+    expect(
+      screen.queryByText('Cannot delete this user')
+    ).not.toBeInTheDocument()
+    expect(onDeleted).not.toHaveBeenCalled()
+  })
+
+  it('forgets a refusal when the dialog is reopened', async () => {
+    mockAdminService.deleteUser.mockRejectedValue(refusal('Blocked.'))
     renderDetail()
     await screen.findByRole('heading', { name: 'Ada' })
     await openDeleteDialog()
@@ -390,7 +403,6 @@ describe('deleting', () => {
       screen.getByRole('button', { name: 'Delete permanently' })
     )
     await screen.findByText('Cannot delete this user')
-    // Refused for another reason than a team, so nothing asks for a new owner.
     expect(screen.getByText('The delete was refused')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Done' }))

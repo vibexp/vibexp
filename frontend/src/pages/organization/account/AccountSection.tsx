@@ -6,11 +6,9 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/useAuth'
-import type {
-  AdminUserDeleteBlockedResponse,
-  AdminUserDetail,
-} from '@/services/adminService'
+import type { AdminUserDetail } from '@/services/adminService'
 import { adminService } from '@/services/adminService'
+import { ApiError } from '@/types/errors'
 import { getErrorMessage } from '@/utils/errorHandling'
 
 import { actionBlockedReason, canActOn } from './adminUserGuards'
@@ -18,7 +16,6 @@ import { DeleteUserDialog } from './DeleteUserDialog'
 import { useAccountLinkSettings } from './useAccountLinkSettings'
 import type { UserFormValues } from './UserFormDialog'
 import { UserFormDialog } from './UserFormDialog'
-import { UserNotifications } from './UserNotifications'
 import { signInActionsNote, UserSignInActions } from './UserSignInActions'
 import { UserSummaryCard } from './UserSummaryCard'
 
@@ -32,8 +29,8 @@ export interface AccountSectionProps {
 }
 
 /**
- * A person's account on the instance (#1777): status, sign-in methods,
- * notification settings and the account actions (#459, #1443). For instance
+ * A person's account on the instance (#1777): status, sign-in methods and the
+ * account actions (#459, #1443). For instance
  * admins only, whatever their role in the organization; the caller shows it
  * once the instance-admin endpoint has returned the account.
  */
@@ -54,9 +51,7 @@ export function AccountSection({
 
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [refusal, setRefusal] = useState<AdminUserDeleteBlockedResponse | null>(
-    null
-  )
+  const [refusal, setRefusal] = useState<string | null>(null)
 
   const suspended = user.status === 'suspended'
   // Deleted by an admin (#1912) or retired after 30 days without an organization
@@ -118,20 +113,19 @@ export function AccountSection({
     setRefusal(null)
     adminService
       .deleteUser(user.id)
-      .then(result => {
-        // Narrowed with `in` rather than on `result.deleted`, which keeps the
-        // refusal branch typed without relying on boolean-discriminant narrowing.
-        if (!('refusal' in result)) {
-          toast.success('User deleted')
-          onDeleted()
-          return
-        }
-        // A refusal keeps the dialog open and switches it to the blocked state.
-        // Nothing was deleted, and the blocker list is the actionable part.
-        setRefusal(result.refusal)
+      .then(() => {
+        toast.success('User deleted')
+        onDeleted()
       })
       .catch((err: unknown) => {
-        toast.error(getErrorMessage(err, 'Failed to delete the user'))
+        const message = getErrorMessage(err, 'Failed to delete the user')
+        // A refusal (409) keeps the dialog open and switches it to the blocked
+        // state: nothing was deleted, and the reason is the actionable part.
+        if (err instanceof ApiError && err.status === 409) {
+          setRefusal(message)
+          return
+        }
+        toast.error(message)
       })
       .finally(() => {
         setDeleting(false)
@@ -227,7 +221,6 @@ export function AccountSection({
       )}
 
       <UserSummaryCard user={user} />
-      <UserNotifications userId={user.id} />
 
       <UserFormDialog
         open={editOpen}
