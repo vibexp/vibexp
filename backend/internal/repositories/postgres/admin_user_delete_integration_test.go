@@ -129,7 +129,8 @@ func TestIntegrationAdminDeleteUser_KeepsSharedContent(t *testing.T) {
 			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM `+table+` WHERE team_id = $1 AND `+author+` = $2`,
 				shared, user), table)
 		}
-		assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM `+table+` WHERE team_id = $1`, f.workspace),
+		assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM `+table+` WHERE team_id = $1 AND `+author+` = $2`,
+			f.workspace, f.inviter),
 			"frozen workspace retains its %s for 30 days", table)
 	}
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE id = $1`, f.workspace),
@@ -384,6 +385,8 @@ func TestIntegrationAdminDeleteUser_FreezesWorkspaceForTransferRestoreAndPurge(t
 		`INSERT INTO organizations (name, slug, is_default) VALUES ('Second Org', $1, false) RETURNING id`,
 		"second-"+f.member[:8]).Scan(&secondOrgID))
 	t.Cleanup(func() {
+		_, _ = integrationDB.ExecContext(context.Background(), `DELETE FROM audit_events WHERE organization_id = $1`, secondOrgID)
+		_, _ = integrationDB.ExecContext(context.Background(), `DELETE FROM teams WHERE organization_id = $1`, secondOrgID)
 		_, _ = integrationDB.ExecContext(context.Background(), `DELETE FROM organizations WHERE id = $1`, secondOrgID)
 	})
 	f.exec(t, `INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, 'owner'), ($1, $3, 'member')`,
@@ -408,15 +411,7 @@ func TestIntegrationAdminDeleteUser_FreezesWorkspaceForTransferRestoreAndPurge(t
 	require.ErrorIs(t, err, repositories.ErrOrganizationMemberAccountDeleted)
 
 	// 2. TransferMemberWorkspace succeeds in the default org during the 30-day window.
-	resType := models.AuditResourceTypeTeam
-	ev := &models.AuditEvent{
-		Operation: models.AuditOpOrganizationWorkspaceTransferred, OrganizationID: &f.orgID,
-		ResourceType: &resType, Outcome: models.AuditOutcomeSuccess,
-	}
-	team, err := orgs.TransferMemberWorkspace(ctx, repositories.OrganizationWorkspaceTransfer{
-		OrganizationID: f.orgID, ActorID: f.inviter, UserID: f.member, OwnerID: f.inviter,
-		Name: "Saved Workspace", Slug: "saved-" + f.member[:8], Event: ev,
-	}, func(map[string]models.OrganizationRole, models.OrganizationRole) error { return nil })
+	team, err := f.transfer(t, f.inviter, "saved-"+f.member[:8])
 	require.NoError(t, err)
 	assert.Equal(t, f.workspace, team.ID)
 	assert.Equal(t, f.inviter, team.OwnerID)
