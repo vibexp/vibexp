@@ -104,15 +104,19 @@ async function createPromptInTeam(
 
 async function deleteTestProviders(admin: Page): Promise<void> {
   const list = await admin.request.get('/api/v1/admin/settings/auth/providers')
-  if (!list.ok()) return
+  expect(
+    list.ok(),
+    `list auth providers failed: ${String(list.status())}`
+  ).toBe(true)
   const { providers } = (await list.json()) as {
     providers: { id: string; slug: string }[]
   }
   for (const p of providers) {
     if (p.slug === OIDC_PROVIDER_SLUG) {
-      await admin.request.delete(
+      const delRes = await admin.request.delete(
         `/api/v1/admin/settings/auth/providers/${p.id}?confirm_lockout_risk=true`
       )
+      expect(delRes.status(), `delete test provider ${p.id} failed`).toBe(204)
     }
   }
 }
@@ -120,7 +124,7 @@ async function deleteTestProviders(admin: Page): Promise<void> {
 test.describe.serial('Two organizations on one instance journey', () => {
   let snapshot: InstanceAuthSnapshot | undefined
   let admin: Actor
-  let owner: Actor | undefined
+  let ownerCtx: BrowserContext | undefined
   let dualUser: Actor
   let defaultOrgId = ''
   let defaultOrgName = ''
@@ -195,16 +199,31 @@ test.describe.serial('Two organizations on one instance journey', () => {
     try {
       if (admin?.page) {
         await deleteTestProviders(admin.page)
+        await resetIssuer(admin.page.request).catch(() => undefined)
       }
-      if (betaOrgId && e2eStackAvailable()) {
-        deleteTestOrganization(betaOrgId)
+      if (e2eStackAvailable()) {
+        if (!betaOrgId && admin?.page && betaOrgSlug) {
+          const listRes = await admin.page.request.get(
+            '/api/v1/admin/organizations'
+          )
+          if (listRes.ok()) {
+            const { organizations } = (await listRes.json()) as {
+              organizations: { id: string; slug: string }[]
+            }
+            betaOrgId =
+              organizations.find(o => o.slug === betaOrgSlug)?.id ?? ''
+          }
+        }
+        if (betaOrgId) {
+          deleteTestOrganization(betaOrgId)
+        }
       }
       if (admin?.page && snapshot) {
         await restoreInstanceAuth(admin.page, snapshot)
       }
     } finally {
-      for (const actor of [owner, dualUser, admin]) {
-        await actor?.context.close()
+      for (const ctx of [ownerCtx, dualUser?.context, admin?.context]) {
+        await ctx?.close()
       }
     }
   })
@@ -277,7 +296,9 @@ test.describe.serial('Two organizations on one instance journey', () => {
     )
     const ownerEmail = `${tag}-owner@vibexp.test`
     const ownerLink = await emailedInvitationLink(ownerEmail)
-    const { context: ownerCtx, page: ownerPage } = await freshPage(browser)
+    const { context: createdOwnerCtx, page: ownerPage } =
+      await freshPage(browser)
+    ownerCtx = createdOwnerCtx
 
     await ownerPage.goto(ownerLink)
     const preview = ownerPage.getByTestId('invitation-preview')
@@ -295,15 +316,6 @@ test.describe.serial('Two organizations on one instance journey', () => {
     })
     await completeOnboarding(ownerPage)
     expect(await whoAmI(ownerPage)).toBe(ownerEmail)
-
-    const ownerMe = await getJson<{ id: string }>(ownerPage, '/api/v1/auth/me')
-    owner = {
-      context: ownerCtx,
-      page: ownerPage,
-      id: ownerMe.id,
-      email: ownerEmail,
-      name: `Beta Owner ${tag}`,
-    }
 
     // Owner configures a model provider for Beta Org.
     const providerRes = await ownerPage.request.post(

@@ -46,12 +46,14 @@ one instance.
    belongs to the default organization.
 3. **Dual-organization switching & API key isolation:** the dual-org user
    switches between organizations through the sidebar `OrganizationSwitcher`,
-   never seeing the other organization's teams or prompts; `devLogin(..., {
-organizationId })` lands directly in the chosen organization; an API key
-   bound to one organization succeeds there and is refused on the other.
+   never seeing the other organization's teams or prompts;
+   `devLogin(..., { organizationId })` lands directly in the chosen
+   organization; an API key bound to one organization succeeds there and is
+   refused on the other.
 4. **Sign-up without an invitation is refused:** with two organizations active
    and registration mode still `open`, an uninvited user signing in through the
-   stack's fake OIDC issuer is refused (no session, no account created).
+   stack's fake OIDC issuer is refused (redirected with
+   `error=registration_closed` and no session).
 
 **Isolation.** Runs in `instance-journeys` (one at a time). `afterAll` deletes
 the temporary second organization via `deleteTestOrganization` and restores the

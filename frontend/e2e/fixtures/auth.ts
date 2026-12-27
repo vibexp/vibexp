@@ -38,6 +38,15 @@ async function performDevLogin(
       switchOrg.ok(),
       `choosing organization ${options.organizationId} failed: ${switchOrg.status()}`
     ).toBe(true)
+    // `initialOrganization()` prefers localStorage over `last_organization_id`,
+    // and `waitForTeamHydration` checks `vx_current_team_id`, so clear any
+    // stale state on a reused page before loading the app.
+    if (/^https?:/.test(page.url())) {
+      await page.evaluate(() => {
+        localStorage.removeItem('vx_current_organization_id')
+        localStorage.removeItem('vx_current_team_id')
+      })
+    }
   }
 
   if (options.keepOnboarding) {
