@@ -19,7 +19,8 @@ import (
 // AdminRepository implements the repositories.AdminRepository interface for
 // PostgreSQL.
 type AdminRepository struct {
-	db *database.DB
+	db                 *database.DB
+	beforeDeleteCommit func()
 }
 
 // NewAdminRepository creates a new AdminRepository.
@@ -353,7 +354,7 @@ func (r *AdminRepository) DeleteUserIfUnblocked(
 }
 
 func (r *AdminRepository) deleteUserIfUnblocked(
-	ctx context.Context, id string, deleteObjects func(keys []string) error,
+	ctx context.Context, id string, _ func(keys []string) error,
 ) ([]models.AccountTeamHandover, bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -376,10 +377,13 @@ func (r *AdminRepository) deleteUserIfUnblocked(
 		return nil, false, err
 	}
 	err = retireAccount(ctx, tx, id, accountRetirement{
-		memberships: true, ownHistory: true, workspaces: true, deleteObjects: deleteObjects,
+		freezeMemberships: true, ownHistory: true,
 	})
 	if err != nil {
 		return nil, false, fmt.Errorf("failed to delete user: %w", err)
+	}
+	if r.beforeDeleteCommit != nil {
+		r.beforeDeleteCommit()
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, false, fmt.Errorf("failed to commit user delete: %w", err)

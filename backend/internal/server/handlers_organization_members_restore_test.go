@@ -99,6 +99,7 @@ func removedMemberErrorCases() []removedMemberErrorCase {
 	return []removedMemberErrorCase{
 		{"an active member", repositories.ErrOrganizationMemberActive, http.StatusConflict, "RESOURCE_CONFLICT"},
 		{"past the purge date", repositories.ErrOrganizationMemberPurgeDue, http.StatusConflict, "more than 30 days"},
+		{"deleted account", repositories.ErrOrganizationMemberAccountDeleted, http.StatusConflict, "account has been deleted"},
 		{"already transferred", repositories.ErrOrganizationWorkspaceTransferred, http.StatusConflict, "already transferred"},
 		{"no permission", services.ErrPermissionDenied, http.StatusForbidden, "FORBIDDEN"},
 		{"a former owner, by an admin", services.ErrOrganizationOwnerOnly, http.StatusForbidden, "owner"},

@@ -525,6 +525,10 @@ var (
 	// retention has ended: their private workspace is deleted or about to be.
 	ErrOrganizationMemberPurgeDue = errors.New("organization member was removed too long ago")
 
+	// ErrOrganizationMemberAccountDeleted is returned when restoring a removed
+	// member whose account has been deleted (#1979).
+	ErrOrganizationMemberAccountDeleted = errors.New("organization member's account has been deleted")
+
 	// ErrOrganizationWorkspaceTransferred is returned when a removed member has
 	// no private workspace left to transfer.
 	ErrOrganizationWorkspaceTransferred = errors.New("private workspace was already transferred")

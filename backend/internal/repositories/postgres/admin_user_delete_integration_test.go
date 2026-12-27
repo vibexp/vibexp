@@ -112,8 +112,9 @@ func (f *removalFixture) columnsContaining(t *testing.T, text string) []string {
 	return found
 }
 
-// What a deleted user made in a shared team stays, their private workspace goes
-// with everything in it, and nobody else loses anything outside of it (#1912).
+// What a deleted user made in a shared team stays, their private workspace is
+// frozen for 30 days (no members can access it, #1979), and nobody else loses
+// anything outside of it (#1912).
 func TestIntegrationAdminDeleteUser_KeepsSharedContent(t *testing.T) {
 	f := newRemovalFixture(t)
 	shared := f.team(t, "shared", false)
@@ -127,15 +128,19 @@ func TestIntegrationAdminDeleteUser_KeepsSharedContent(t *testing.T) {
 
 	keys := f.requireDeleted(t)
 
-	assert.Equal(t, []string{"workspace-object"}, keys)
+	assert.Empty(t, keys, "workspace objects are purged after 30 days, not on account delete")
 	for table, author := range sharedContentTables {
 		for _, user := range []string{f.member, f.inviter} {
 			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM `+table+` WHERE team_id = $1 AND `+author+` = $2`,
 				shared, user), table)
 		}
-		assert.Zero(t, f.count(t, `SELECT count(*) FROM `+table+` WHERE team_id = $1`, f.workspace), table)
+		assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM `+table+` WHERE team_id = $1`, f.workspace),
+			"frozen workspace retains its %s for 30 days", table)
 	}
-	assert.Zero(t, f.count(t, `SELECT count(*) FROM teams WHERE id = $1`, f.workspace))
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE id = $1`, f.workspace),
+		"private workspace stays frozen for 30 days")
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM team_members WHERE team_id = $1`, f.workspace),
+		"nobody has access to the frozen workspace")
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM agents WHERE credentials IS NULL AND user_id = $1`, f.member))
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM agents WHERE credentials IS NOT NULL AND team_id = $1`, shared),
 		"somebody else's agent keeps its credentials")
@@ -193,10 +198,15 @@ func TestIntegrationAdminDeleteUser_RemovesPersonalData(t *testing.T) {
 		"user_identities": "user_id", "user_credentials": "user_id", "user_preferences": "user_id",
 		"notifications": "recipient_user_id", "instance_admins": "user_id", "activities": "user_id",
 		"agent_executions": "user_id", "api_keys": "user_id", "sessions": "user_id", "team_members": "user_id",
-		"organization_members": "user_id", "prompt_shares": "created_by", "team_invitations": "inviter_id",
+		"prompt_shares": "created_by", "team_invitations": "inviter_id",
 	} {
 		assert.Zero(t, f.count(t, `SELECT count(*) FROM `+table+` WHERE `+column+` = $1`, f.member), table)
 	}
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM organization_members WHERE user_id = $1 AND removed_at IS NULL`, f.member),
+		"no active organization memberships remain")
+	assert.Equal(t, 1, f.count(t,
+		`SELECT count(*) FROM organization_members WHERE user_id = $1 AND removed_at IS NOT NULL AND purge_after > now()`, f.member),
+		"membership is marked removed with 30-day retention")
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM resource_access_events
 		WHERE user_id = $1 AND source_ip IS NULL AND user_agent IS NULL`, f.member), "the read stays, without its origin")
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM prompt_shares WHERE share_token = 'theirs'`))
@@ -246,9 +256,9 @@ func TestIntegrationAdminDeleteUser_PassesOwnedTeamsOn(t *testing.T) {
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM prompts WHERE id = $1 AND user_id = $2`, prompt, f.member),
 		"what the user wrote in the team stays, with its author")
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users WHERE id = $1 AND status = 'deleted'`, f.member))
-	assert.Zero(t, f.count(t, `SELECT count(*) FROM teams WHERE id = $1`, f.workspace),
-		"the private workspace goes with the account, as before")
-	assert.Zero(t, f.count(t, `SELECT count(*) FROM teams t JOIN users u ON u.id = t.owner_id WHERE u.status = 'deleted'`))
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM teams WHERE id = $1`, f.workspace),
+		"the private workspace stays frozen for 30 days (#1979)")
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM teams t JOIN users u ON u.id = t.owner_id WHERE u.status = 'deleted' AND NOT t.is_personal`))
 }
 
 // The teams go to the organization's longest-standing other owner whose account
@@ -367,19 +377,86 @@ func TestIntegrationAdminDeleteUser_AlreadyDeletedOrUnknown(t *testing.T) {
 	assert.False(t, found)
 }
 
-// Stored objects that cannot be deleted keep the account and its workspace.
-func TestIntegrationAdminDeleteUser_ObjectStoreFails(t *testing.T) {
+// Deleting an account freezes its private workspaces for 30 days (#1979):
+// an org admin can transfer the workspace, cannot restore the deleted member,
+// after 30 days the workspace purge deletes the workspace and its objects, and
+// the account purge does not pick up the already-retired account twice.
+func TestIntegrationAdminDeleteUser_FreezesWorkspaceForTransferRestoreAndPurge(t *testing.T) {
 	f := newRemovalFixture(t)
+	ctx := context.Background()
+	orgs := NewOrganizationRepository(integrationDB)
+
+	// Add a second organization with its own private workspace for f.member.
+	var secondOrgID string
+	require.NoError(t, integrationDB.QueryRowContext(ctx,
+		`INSERT INTO organizations (name, slug, is_default) VALUES ('Second Org', $1, false) RETURNING id`,
+		"second-"+f.member[:8]).Scan(&secondOrgID))
+	t.Cleanup(func() {
+		_, _ = integrationDB.ExecContext(context.Background(), `DELETE FROM organizations WHERE id = $1`, secondOrgID)
+	})
+	f.exec(t, `INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, 'owner'), ($1, $3, 'member')`,
+		secondOrgID, f.inviter, f.member)
+	var secondWorkspace string
+	require.NoError(t, integrationDB.QueryRowContext(ctx,
+		`INSERT INTO teams (organization_id, owner_id, name, slug, description, is_personal)
+		 VALUES ($1, $2, 'Private', $3, '', true) RETURNING id`,
+		secondOrgID, f.member, "ws-"+f.member[:8]).Scan(&secondWorkspace))
+	secondPrompt := f.writeEverywhere(t, f.member, secondWorkspace)
 	f.exec(t, `INSERT INTO attachments (owner_type, owner_id, team_id, user_id, file_name, content_type, size_bytes, gcs_object_key)
-		VALUES ('prompt', $1, $2, $3, 'f', 'text/plain', 1, 'key')`, f.workspacePromptID, f.workspace, f.member)
-	down := errors.New("store down")
+		VALUES ('prompt', $1, $2, $3, 'f', 'text/plain', 1, 'second-ws-object')`, secondPrompt, secondWorkspace, f.member)
 
-	_, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member,
-		func([]string) error { return down })
+	// Delete the account.
+	f.requireDeleted(t)
 
-	require.ErrorIs(t, err, down)
-	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users WHERE id = $1 AND email = $2`, f.member, leaverEmail))
-	f.requireWorkspaceOpen(t, true)
+	// 1. RestoreMember refuses the deleted account.
+	_, err := orgs.RestoreMember(ctx, repositories.OrganizationMemberRestore{
+		OrganizationID: f.orgID, ActorID: f.inviter, UserID: f.member,
+		Workspace: models.Team{Name: "Private", Slug: "restored-" + f.member[:8]},
+	}, func(map[string]models.OrganizationRole, models.OrganizationRole) error { return nil })
+	require.ErrorIs(t, err, repositories.ErrOrganizationMemberAccountDeleted)
+
+	// 2. TransferMemberWorkspace succeeds in the default org during the 30-day window.
+	resType := models.AuditResourceTypeTeam
+	ev := &models.AuditEvent{
+		Operation: models.AuditOpOrganizationWorkspaceTransferred, OrganizationID: &f.orgID,
+		ResourceType: &resType, Outcome: models.AuditOutcomeSuccess,
+	}
+	team, err := orgs.TransferMemberWorkspace(ctx, repositories.OrganizationWorkspaceTransfer{
+		OrganizationID: f.orgID, ActorID: f.inviter, UserID: f.member, OwnerID: f.inviter,
+		Name: "Saved Workspace", Slug: "saved-" + f.member[:8], Event: ev,
+	}, func(map[string]models.OrganizationRole, models.OrganizationRole) error { return nil })
+	require.NoError(t, err)
+	assert.Equal(t, f.workspace, team.ID)
+	assert.Equal(t, f.inviter, team.OwnerID)
+
+	// 3. After 30 days, workspace purge deletes the remaining frozen workspace and its objects.
+	f.exec(t, `UPDATE organization_members SET purge_after = now() - interval '1 minute' WHERE user_id = $1`, f.member)
+	dueWS, err := orgs.ListWorkspacesDueForPurge(ctx, nil, 50)
+	require.NoError(t, err)
+	var targetWS *models.PurgeDueWorkspace
+	for i := range dueWS {
+		if dueWS[i].TeamID == secondWorkspace {
+			targetWS = &dueWS[i]
+			break
+		}
+	}
+	require.NotNil(t, targetWS, "frozen workspace must be listed for purge after 30 days")
+	var deletedKeys []string
+	purged, err := orgs.PurgeWorkspace(ctx, *targetWS, func(keys []string) error {
+		deletedKeys = keys
+		return nil
+	})
+	require.NoError(t, err)
+	assert.True(t, purged)
+	assert.Equal(t, []string{"second-ws-object"}, deletedKeys)
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM teams WHERE id = $1`, secondWorkspace))
+
+	// 4. Account purge does not pick up the already-retired account twice.
+	dueAccounts, err := NewAccountPurgeRepository(integrationDB).ListAccountsDueForPurge(ctx, nil, 50)
+	require.NoError(t, err)
+	for _, a := range dueAccounts {
+		assert.NotEqual(t, f.member, a.UserID, "retired account must not be picked up again by account purge")
+	}
 }
 
 // A team handed to the user while their account is being deleted never ends up
@@ -397,7 +474,7 @@ func TestIntegrationAdminDeleteUser_ConcurrentTransfer(t *testing.T) {
 		}()
 		_ = NewTeamRepository(integrationDB).TransferOwnership(ctx, team, f.inviter, f.member)
 		_ = <-deleted
-		require.Zero(t, f.count(t, `SELECT count(*) FROM teams t JOIN users u ON u.id = t.owner_id WHERE u.status = 'deleted'`))
+		require.Zero(t, f.count(t, `SELECT count(*) FROM teams t JOIN users u ON u.id = t.owner_id WHERE u.status = 'deleted' AND NOT t.is_personal`))
 	}
 }
 
@@ -475,17 +552,16 @@ func TestIntegrationUserRow_IsProtectedByItsContent(t *testing.T) {
 func (f *removalFixture) during(t *testing.T, op func(ctx context.Context) error) error {
 	t.Helper()
 	ctx := context.Background()
-	f.exec(t, `INSERT INTO attachments (owner_type, owner_id, team_id, user_id, file_name, content_type, size_bytes, gcs_object_key)
-		VALUES ('prompt', $1, $2, $3, 'f', 'text/plain', 1, 'key')`, f.workspacePromptID, f.workspace, f.member)
 	done := make(chan error, 1)
-	_, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member, func([]string) error {
+	repo := &AdminRepository{db: integrationDB}
+	repo.beforeDeleteCommit = func() {
 		go func() { done <- op(ctx) }()
 		require.Eventually(t, func() bool {
 			return f.count(t, `SELECT count(*) FROM pg_stat_activity
 				WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
 		}, 10*time.Second, 5*time.Millisecond, "the write waits for the delete")
-		return nil
-	})
+	}
+	_, found, err := repo.DeleteUserIfUnblocked(ctx, f.member, nil)
 	require.NoError(t, err)
 	require.True(t, found)
 	return <-done

@@ -244,6 +244,8 @@ func removedMemberError(err error) error {
 	case errors.Is(err, repositories.ErrOrganizationMemberPurgeDue):
 		return organizationMemberConflict(
 			"The user was removed more than 30 days ago; their private workspace can no longer be restored")
+	case errors.Is(err, repositories.ErrOrganizationMemberAccountDeleted):
+		return organizationMemberConflict("The user's account has been deleted and cannot be restored")
 	case errors.Is(err, repositories.ErrOrganizationWorkspaceTransferred):
 		return organizationMemberConflict("The user's private workspace was already transferred")
 	}

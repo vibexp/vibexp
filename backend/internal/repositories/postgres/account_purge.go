@@ -99,10 +99,22 @@ var accountRetirementSteps = []accountStatement{
 		WHERE status <> 'pending' AND invitee_email = (SELECT email FROM users WHERE id = $1)`},
 }
 
-// membershipSteps end an account's place in every organization and team, and
-// the invitations it sent or still had open. Team memberships cascade.
-var membershipSteps = []accountStatement{
-	{"delete the organization memberships", `DELETE FROM organization_members WHERE user_id = $1`},
+// deletedAccountWorkspaceRetentionDays is how long a deleted account's private
+// workspaces stay frozen for each organization's admins to transfer (#1979),
+// matching member removal retention (#1746).
+const deletedAccountWorkspaceRetentionDays = 30
+
+// freezeMembershipSteps end the user's team memberships (including everyone's
+// access to their private workspaces) and delete sent/pending invitations.
+// Active organization_members rows are marked removed with a 30-day purge_after
+// separately so each organization can transfer the frozen private workspace
+// (#1979).
+var freezeMembershipSteps = []accountStatement{
+	{"delete the team memberships", `
+		DELETE FROM team_members tm
+		USING teams t
+		WHERE t.id = tm.team_id
+		  AND (tm.user_id = $1 OR (t.is_personal AND t.owner_id = $1))`},
 	{"delete the sent team invitations", `
 		DELETE FROM team_invitations
 		WHERE inviter_id = $1 OR invitee_email = (SELECT email FROM users WHERE id = $1)`},
@@ -121,14 +133,12 @@ var ownHistorySteps = []accountStatement{
 // and its access. The zero value is the retirement of an account that has had
 // no organization for 30 days: its removed memberships and its history stay.
 type accountRetirement struct {
-	// memberships ends the memberships and the invitations.
-	memberships bool
+	// freezeMemberships ends team access and invitations and marks active
+	// organization memberships as removed with a 30-day purge_after so each
+	// organization can transfer the frozen private workspace (#1979).
+	freezeMemberships bool
 	// ownHistory deletes the account's own activity list and agent runs.
 	ownHistory bool
-	// workspaces deletes the private workspaces with everything in them, the
-	// stored objects of their attachments through deleteObjects.
-	workspaces    bool
-	deleteObjects func(keys []string) error
 }
 
 // anonymiseUserSQL replaces the account's personal data. The placeholder email
@@ -327,8 +337,8 @@ func lockAccountSurroundings(ctx context.Context, tx *sql.Tx, userID string) err
 // steps are the statements that end the account, in order.
 func (o accountRetirement) steps() []accountStatement {
 	steps := accountRetirementSteps
-	if o.memberships {
-		steps = slices.Concat(steps, membershipSteps)
+	if o.freezeMemberships {
+		steps = slices.Concat(steps, freezeMembershipSteps)
 	}
 	if o.ownHistory {
 		steps = slices.Concat(steps, ownHistorySteps)
@@ -352,6 +362,21 @@ func retireAccount(ctx context.Context, tx *sql.Tx, userID string, opts accountR
 			return fmt.Errorf("failed to %s of a retired account: %w", step.what, err)
 		}
 	}
+	if opts.freezeMemberships {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE organization_members om
+			SET removed_at = now(),
+				purge_after = now() + make_interval(days => $2),
+				updated_at = now(),
+				default_team_id = (
+					SELECT t.id FROM teams t
+					WHERE t.organization_id = om.organization_id AND t.owner_id = om.user_id AND t.is_personal
+				)
+			WHERE om.user_id = $1 AND om.removed_at IS NULL`,
+			userID, deletedAccountWorkspaceRetentionDays); err != nil {
+			return fmt.Errorf("failed to freeze the organization memberships of a retired account: %w", err)
+		}
+	}
 	result, err := tx.ExecContext(ctx, anonymiseUserSQL, userID, RetiredUserName, models.UserStatusDeleted)
 	if err != nil {
 		return fmt.Errorf("failed to anonymise a retired account: %w", err)
@@ -359,33 +384,5 @@ func retireAccount(ctx context.Context, tx *sql.Tx, userID string, opts accountR
 	if n, err := result.RowsAffected(); err != nil || n != 1 {
 		return fmt.Errorf("failed to anonymise a retired account: %d rows, %w", n, err)
 	}
-	if opts.workspaces {
-		return deletePrivateWorkspaces(ctx, tx, userID, opts.deleteObjects)
-	}
 	return nil
-}
-
-// deletePrivateWorkspaces deletes the user's private workspaces with everything
-// in them, whoever wrote it. The stored objects go last: they cannot be rolled
-// back.
-func deletePrivateWorkspaces(
-	ctx context.Context, tx *sql.Tx, userID string, deleteObjects func(keys []string) error,
-) error {
-	rows, err := tx.QueryContext(ctx, `
-		SELECT a.gcs_object_key FROM attachments a JOIN teams t ON t.id = a.team_id
-		WHERE t.owner_id = $1 AND t.is_personal ORDER BY a.id`, userID)
-	if err != nil {
-		return fmt.Errorf("failed to list the attachments of a private workspace: %w", err)
-	}
-	keys, err := scanObjectKeys(rows)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM teams WHERE owner_id = $1 AND is_personal`, userID); err != nil {
-		return fmt.Errorf("failed to delete a private workspace: %w", err)
-	}
-	if len(keys) == 0 || deleteObjects == nil {
-		return nil
-	}
-	return deleteObjects(keys)
 }
