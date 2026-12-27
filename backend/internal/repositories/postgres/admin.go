@@ -344,17 +344,17 @@ func (r *AdminRepository) UpdateUserStatus(ctx context.Context, id, status strin
 // the user row, as other paths do. It runs at READ COMMITTED on purpose, so that
 // each check reads what was committed while it waited for a lock.
 func (r *AdminRepository) DeleteUserIfUnblocked(
-	ctx context.Context, id string, deleteObjects func(keys []string) error,
+	ctx context.Context, id string,
 ) (handovers []models.AccountTeamHandover, found bool, err error) {
 	err = retryOnDeadlock(func() error {
-		handovers, found, err = r.deleteUserIfUnblocked(ctx, id, deleteObjects)
+		handovers, found, err = r.deleteUserIfUnblocked(ctx, id)
 		return err
 	})
 	return handovers, found, err
 }
 
 func (r *AdminRepository) deleteUserIfUnblocked(
-	ctx context.Context, id string, _ func(keys []string) error,
+	ctx context.Context, id string,
 ) ([]models.AccountTeamHandover, bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {

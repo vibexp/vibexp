@@ -914,7 +914,7 @@ type OrganizationRepository interface {
 	// RestoreMember makes a removed member active again, with the role they had,
 	// and gives them their private workspace back, or restore.Workspace when theirs
 	// was transferred. Returns ErrOrganizationNotFound, ErrOrganizationMemberNotFound, ErrOrganizationMemberActive or
-	// ErrOrganizationMemberPurgeDue, and whatever check returns.
+	// ErrOrganizationMemberPurgeDue, ErrOrganizationMemberAccountDeleted, and whatever check returns.
 	RestoreMember(
 		ctx context.Context, restore OrganizationMemberRestore, check OrganizationRemovedMemberCheck,
 	) (*models.RestoredOrganizationMember, error)
@@ -2056,11 +2056,11 @@ type AdminRepository interface {
 
 	// DeleteUserIfUnblocked ends a user's account. The user row stays, as
 	// RetireAccount leaves it, so that what they created in shared teams stays
-	// with a valid author. Besides what RetireAccount removes, their memberships,
-	// the invitations they sent or still had open, their own activity list and
-	// agent runs, and their private workspaces with everything in them go;
-	// deleteObjects is called with the storage keys of the attachments in those,
-	// before the commit.
+	// with a valid author. Besides what RetireAccount removes, their team
+	// memberships and invitations go, their own activity list and agent runs
+	// go, and each active organization membership is marked removed with a
+	// 30-day purge_after so each organization's admins can transfer the frozen
+	// private workspace before the workspace purge removes it (#1979).
 	//
 	// The shared teams they own do not end and do not stand in the way: as when
 	// an organization removes a member, each passes to another member of its
@@ -2073,9 +2073,7 @@ type AdminRepository interface {
 	// account that has ended before, ErrOnlyOrganizationOwner when an
 	// organization would lose its only owner, and ErrNoOrganizationTeamOwner when
 	// a team has nobody to pass to.
-	DeleteUserIfUnblocked(
-		ctx context.Context, id string, deleteObjects func(keys []string) error,
-	) ([]models.AccountTeamHandover, bool, error)
+	DeleteUserIfUnblocked(ctx context.Context, id string) ([]models.AccountTeamHandover, bool, error)
 
 	// ProjectTeamID returns a project's team; found is false for an unknown
 	// project (#1145).

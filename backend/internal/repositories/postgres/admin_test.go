@@ -404,7 +404,7 @@ func TestAdminRepository_DeleteUserIfUnblocked_Errors(t *testing.T) {
 			defer mockDB.Close() //nolint:errcheck
 			setup(mock)
 
-			_, _, err := repo.DeleteUserIfUnblocked(context.Background(), "u1", nil)
+			_, _, err := repo.DeleteUserIfUnblocked(context.Background(), "u1")
 
 			require.ErrorIs(t, err, boom)
 			require.NoError(t, mock.ExpectationsWereMet())

@@ -121,9 +121,7 @@ func (s *AdminService) DeleteUser(
 		return nil, &ErrAdminDeleteInstanceAdmin{Email: target.Email}
 	}
 
-	handovers, found, err := s.adminRepo.DeleteUserIfUnblocked(ctx, targetID, func(keys []string) error {
-		return deleteStoredObjects(ctx, s.store, keys)
-	})
+	handovers, found, err := s.adminRepo.DeleteUserIfUnblocked(ctx, targetID)
 	switch {
 	case errors.Is(err, repositories.ErrUserAlreadyDeleted):
 		return nil, &ErrAdminDeleteAlreadyDeleted{}

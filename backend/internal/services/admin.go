@@ -5,7 +5,6 @@ import (
 
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
-	"github.com/vibexp/vibexp/internal/storage"
 	"github.com/vibexp/vibexp/pkg/events"
 )
 
@@ -125,9 +124,6 @@ type AdminService struct {
 	// organizations names the default organization, the one a created user
 	// joins and whose teams they can therefore be added to (#1942).
 	organizations repositories.OrganizationRepository
-	// store holds the attachments of a deleted user's private workspace. Nil
-	// means no attachment store is configured: then there is nothing to delete.
-	store storage.ObjectStore
 }
 
 // NewAdminService creates a new AdminService.
@@ -172,12 +168,6 @@ func WithAdminTeamAssignment(
 	return func(s *AdminService) {
 		s.teams, s.members, s.organizations = teams, members, organizations
 	}
-}
-
-// WithAdminObjectStore sets the store that deleting a user removes the
-// attachments of their private workspace from. A nil store is allowed.
-func WithAdminObjectStore(store storage.ObjectStore) AdminServiceOption {
-	return func(s *AdminService) { s.store = store }
 }
 
 // GetInstanceCounts returns instance-wide entity totals from the repository.

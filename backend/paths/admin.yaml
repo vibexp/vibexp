@@ -257,11 +257,16 @@ api-v1-admin-users-id:
       (`POST /api/v1/admin/users/lookup`).
 
       Removed with the account: sign-in methods, sessions, API keys and tokens,
-      preferences, notifications, organization and team memberships,
-      invitations the user sent, their activity list and agent runs, the share
-      links to their prompts, and their private workspace with everything in
-      it, whoever wrote it. Their agents in shared teams stay, without the
-      stored credentials.
+      preferences, notifications, team memberships, invitations the user sent,
+      their activity list and agent runs, and the share links to their prompts.
+      Their agents in shared teams stay, without the stored credentials.
+
+      Each active organization membership is marked removed with a 30-day
+      retention window and the user's private workspace in that organization is
+      frozen (inaccessible to all members). During those 30 days, an
+      organization administrator can transfer the workspace to a shared team,
+      but the deleted account cannot be restored as a member. After 30 days,
+      untransferred workspaces and their stored attachments are purged.
 
       **Suspension (`POST /admin/users/{id}/suspend`) is the reversible
       alternative.**

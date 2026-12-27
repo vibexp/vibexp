@@ -68,17 +68,13 @@ func (f *removalFixture) join(t *testing.T, teamID, userID string) {
 	}))
 }
 
-// requireDeleted deletes the member's account and returns the object keys that
-// were deleted with it.
-func (f *removalFixture) requireDeleted(t *testing.T) []string {
+// requireDeleted deletes the member's account.
+func (f *removalFixture) requireDeleted(t *testing.T) {
 	t.Helper()
-	var keys []string
-	handovers, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member,
-		func(k []string) error { keys = k; return nil })
+	handovers, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member)
 	require.NoError(t, err)
 	require.Empty(t, handovers, "the fixture's member owns no shared team")
 	require.True(t, found)
-	return keys
 }
 
 // columnsContaining returns every text column of every table that holds text.
@@ -126,9 +122,8 @@ func TestIntegrationAdminDeleteUser_KeepsSharedContent(t *testing.T) {
 	f.exec(t, `INSERT INTO attachments (owner_type, owner_id, team_id, user_id, file_name, content_type, size_bytes, gcs_object_key)
 		VALUES ('prompt', $1, $2, $3, 'f', 'text/plain', 1, 'workspace-object')`, guest, f.workspace, f.member)
 
-	keys := f.requireDeleted(t)
+	f.requireDeleted(t)
 
-	assert.Empty(t, keys, "workspace objects are purged after 30 days, not on account delete")
 	for table, author := range sharedContentTables {
 		for _, user := range []string{f.member, f.inviter} {
 			assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM `+table+` WHERE team_id = $1 AND `+author+` = $2`,
@@ -235,7 +230,7 @@ func TestIntegrationAdminDeleteUser_PassesOwnedTeamsOn(t *testing.T) {
 	f.join(t, busy, other)
 	prompt := f.writeEverywhere(t, f.member, busy)
 
-	handovers, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member, nil)
+	handovers, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member)
 
 	require.NoError(t, err)
 	require.True(t, found)
@@ -316,8 +311,7 @@ func TestIntegrationAdminDeleteUser_WhoTakesTheTeams(t *testing.T) {
 			}
 			team := f.teamOf(t, f.member, "shared", false)
 
-			handovers, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member,
-				func([]string) error { return nil })
+			handovers, found, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member)
 
 			if tc.want == "" {
 				require.ErrorIs(t, err, repositories.ErrNoOrganizationTeamOwner)
@@ -345,9 +339,7 @@ func TestIntegrationAdminDeleteUser_RefusedForTheOnlyOrganizationOwner(t *testin
 	team := f.teamOf(t, f.member, "alone", false)
 	setOrgRole(t, f.inviter, models.OrganizationRoleAdmin)
 	setOrgRole(t, f.member, models.OrganizationRoleOwner)
-	fail := func([]string) error { return errors.New("must not be called") }
-
-	handovers, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member, fail)
+	handovers, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member)
 
 	require.ErrorIs(t, err, repositories.ErrOnlyOrganizationOwner)
 	assert.Empty(t, handovers)
@@ -365,14 +357,14 @@ func TestIntegrationAdminDeleteUser_AlreadyDeletedOrUnknown(t *testing.T) {
 	f.requireDeleted(t)
 	before := f.count(t, `SELECT version FROM users WHERE id = $1`, f.member)
 
-	_, _, err := repo.DeleteUserIfUnblocked(ctx, f.member, nil)
+	_, _, err := repo.DeleteUserIfUnblocked(ctx, f.member)
 	require.ErrorIs(t, err, repositories.ErrUserAlreadyDeleted)
 	renamed, err := repo.UpdateUserName(ctx, f.member, "Leaver")
 	require.NoError(t, err)
 	assert.False(t, renamed, "a name must not come back on a deleted account")
 	assert.Equal(t, before, f.count(t, `SELECT version FROM users WHERE id = $1`, f.member))
 
-	_, found, err := repo.DeleteUserIfUnblocked(ctx, "00000000-0000-0000-0000-000000000001", nil)
+	_, found, err := repo.DeleteUserIfUnblocked(ctx, "00000000-0000-0000-0000-000000000001")
 	require.NoError(t, err)
 	assert.False(t, found)
 }
@@ -469,7 +461,7 @@ func TestIntegrationAdminDeleteUser_ConcurrentTransfer(t *testing.T) {
 		f.join(t, team, f.member)
 		deleted := make(chan error, 1)
 		go func() {
-			_, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member, nil)
+			_, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member)
 			deleted <- err
 		}()
 		_ = NewTeamRepository(integrationDB).TransferOwnership(ctx, team, f.inviter, f.member)
@@ -497,7 +489,7 @@ func TestIntegrationAdminDeleteUser_SeesATransferItWaitedFor(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		handovers, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member, nil)
+		handovers, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member)
 		done <- result{handovers, err}
 	}()
 	require.Eventually(t, func() bool {
@@ -561,7 +553,7 @@ func (f *removalFixture) during(t *testing.T, op func(ctx context.Context) error
 				WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
 		}, 10*time.Second, 5*time.Millisecond, "the write waits for the delete")
 	}
-	_, found, err := repo.DeleteUserIfUnblocked(ctx, f.member, nil)
+	_, found, err := repo.DeleteUserIfUnblocked(ctx, f.member)
 	require.NoError(t, err)
 	require.True(t, found)
 	return <-done
@@ -719,7 +711,7 @@ func TestIntegrationAdminDeleteUser_NoDeadlock(t *testing.T) {
 				var raceErr, deleteErr error
 				var wg sync.WaitGroup
 				wg.Go(func() { time.Sleep(time.Duration(i%8) * time.Millisecond); raceErr = run() })
-				wg.Go(func() { _, _, deleteErr = NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member, nil) })
+				wg.Go(func() { _, _, deleteErr = NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.member) })
 				wg.Wait()
 
 				require.NoError(t, deleteErr)
@@ -728,9 +720,9 @@ func TestIntegrationAdminDeleteUser_NoDeadlock(t *testing.T) {
 				}
 				require.Equal(t, 1, f.count(t, `SELECT count(*) FROM users u WHERE id = $1 AND status = 'deleted'
 					AND last_organization_id IS NULL
-					AND NOT EXISTS (SELECT 1 FROM teams WHERE owner_id = u.id)
+					AND NOT EXISTS (SELECT 1 FROM teams WHERE owner_id = u.id AND NOT is_personal)
 					AND NOT EXISTS (SELECT 1 FROM instance_admins WHERE user_id = u.id)
-					AND NOT EXISTS (SELECT 1 FROM organization_members WHERE user_id = u.id)
+					AND NOT EXISTS (SELECT 1 FROM organization_members WHERE user_id = u.id AND removed_at IS NULL)
 					AND NOT EXISTS (SELECT 1 FROM team_members WHERE user_id = u.id)`, f.member))
 			}
 		})
@@ -766,7 +758,7 @@ func TestIntegrationAdminDeleteUser_RetriesAfterADeadlock(t *testing.T) {
 	require.NoError(t, err)
 	deleted := make(chan error, 1)
 	go func() {
-		_, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member, nil)
+		_, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member)
 		deleted <- err
 	}()
 	require.Eventually(t, func() bool {

@@ -364,7 +364,7 @@ func TestIntegrationAdminDeleteUser_RecordsAnUnlockPerLockHeld(t *testing.T) {
 		seededRows = append(seededRows, row)
 	}
 
-	blockers, found, err := admin.DeleteUserIfUnblocked(ctx, locker, nil)
+	blockers, found, err := admin.DeleteUserIfUnblocked(ctx, locker)
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Empty(t, blockers)
@@ -394,7 +394,7 @@ func TestIntegrationAdminDeleteUser_RefusedDeleteRecordsNothing(t *testing.T) {
 	require.NoError(t, target.setLock(ctx, s.teamID, row.id, s.userID, "freeze"))
 
 	// The user owns the team, and nobody else administers the organization.
-	_, _, err := admin.DeleteUserIfUnblocked(ctx, s.userID, nil)
+	_, _, err := admin.DeleteUserIfUnblocked(ctx, s.userID)
 	require.ErrorIs(t, err, repositories.ErrNoOrganizationTeamOwner, "fixture: the delete must be refused")
 
 	assert.True(t, lockIsHeld(t, target.table, row.id))

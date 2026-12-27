@@ -1404,8 +1404,7 @@ func ProvideBackofficeService(
 func ProvideAdminService(deps AdminServiceProviderDeps) services.AdminServiceInterface {
 	return services.NewAdminService(deps.Admin, deps.Users, deps.Events, deps.Freshness,
 		services.WithAdminAccessAllowlist(deps.Allowlist),
-		services.WithAdminTeamAssignment(deps.Teams, deps.Members, deps.Organizations),
-		services.WithAdminObjectStore(deps.Store))
+		services.WithAdminTeamAssignment(deps.Teams, deps.Members, deps.Organizations))
 }
 
 // AdminServiceProviderDeps groups the dependencies of ProvideAdminService.
@@ -1419,7 +1418,6 @@ type AdminServiceProviderDeps struct {
 	Teams         repositories.TeamRepository
 	Members       repositories.TeamMemberRepository
 	Organizations repositories.OrganizationRepository
-	Store         storage.ObjectStore
 }
 
 // AdminAccountServiceDeps groups the dependencies of ProvideAdminAccountService.

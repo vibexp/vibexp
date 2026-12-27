@@ -420,18 +420,18 @@ func TestIntegrationAdminDeleteUser_OnlyOrganizationOwner(t *testing.T) {
 	ctx := context.Background()
 	admin := NewAdminRepository(integrationDB)
 
-	_, _, err := admin.DeleteUserIfUnblocked(ctx, f.inviter, nil)
+	_, _, err := admin.DeleteUserIfUnblocked(ctx, f.inviter)
 	require.ErrorIs(t, err, repositories.ErrOnlyOrganizationOwner)
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users WHERE id = $1`, f.inviter))
 
 	gone := createOrgTestUser(t, "gone").ID
 	setOrgRole(t, gone, models.OrganizationRoleOwner)
 	f.exec(t, `UPDATE organization_members SET removed_at = now() WHERE user_id = $1`, gone)
-	_, _, err = admin.DeleteUserIfUnblocked(ctx, f.inviter, nil)
+	_, _, err = admin.DeleteUserIfUnblocked(ctx, f.inviter)
 	require.ErrorIs(t, err, repositories.ErrOnlyOrganizationOwner, "a removed owner does not count")
 
 	setOrgRole(t, f.member, models.OrganizationRoleOwner)
-	_, found, err := admin.DeleteUserIfUnblocked(ctx, f.inviter, nil)
+	_, found, err := admin.DeleteUserIfUnblocked(ctx, f.inviter)
 	require.NoError(t, err)
 	assert.True(t, found)
 }
@@ -445,7 +445,7 @@ func TestIntegrationAdminDeleteUser_ConcurrentDemotion(t *testing.T) {
 		f := newRemovalFixture(t)
 		setOrgRole(t, f.member, models.OrganizationRoleOwner)
 		var wg sync.WaitGroup
-		wg.Go(func() { _, _, _ = NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.inviter, nil) })
+		wg.Go(func() { _, _, _ = NewAdminRepository(integrationDB).DeleteUserIfUnblocked(ctx, f.inviter) })
 		wg.Go(func() {
 			_, _ = f.orgs.UpdateMemberRoles(ctx, f.orgID, []string{f.member},
 				func(_ map[string]models.OrganizationRole, owners int) (map[string]models.OrganizationRole, error) {
