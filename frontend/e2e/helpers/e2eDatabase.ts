@@ -182,3 +182,30 @@ export function backdateResource(
     )
   }
 }
+
+/**
+ * Removes a non-default test organization created by an e2e journey (#1788) so
+ * subsequent specs (such as `password-journeys`) see a single-organization
+ * instance again. Refuses to touch the default organization.
+ */
+export function deleteTestOrganization(organizationId: string): void {
+  if (!UUID_PATTERN.test(organizationId)) {
+    throw new Error(
+      `refusing to delete non-uuid organization id ${organizationId}`
+    )
+  }
+  const check = runSql(
+    `SELECT is_default FROM organizations WHERE id = '${organizationId}';`
+  )
+  if (check.length === 0) return
+  if (check[0] === 't') {
+    throw new Error(
+      `refusing to delete the default organization ${organizationId}`
+    )
+  }
+  runSql(`
+    DELETE FROM audit_events WHERE organization_id = '${organizationId}';
+    DELETE FROM teams WHERE organization_id = '${organizationId}';
+    DELETE FROM organizations WHERE id = '${organizationId}' AND NOT is_default;
+  `)
+}
