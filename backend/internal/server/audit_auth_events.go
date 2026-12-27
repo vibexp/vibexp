@@ -179,11 +179,14 @@ func (s *Server) apiKeyForAudit(ctx context.Context, userID, keyID string) model
 	return models.APIKey{}
 }
 
-// Purposes of an issued account link.
+// Purposes and metadata keys of an issued account link.
 const (
 	auditLinkPurposeSetup = "setup"
 	auditLinkPurposeReset = "reset"
+	auditMetaPurpose      = "purpose"
 	auditMetaDelivery     = "delivery"
+	auditMetaInvalidated  = "invalidated"
+	auditMetaIssued       = "issued"
 )
 
 // auditLink is one setup or reset link an admin asked for.
@@ -215,7 +218,8 @@ func (s *Server) auditLinkIssued(ctx context.Context, l auditLink) {
 			OrganizationID: organizationID,
 			ResourceType:   models.AuditResourceTypeUser, ResourceID: l.userID, ResourceName: l.email,
 			Metadata: map[string]any{
-				"purpose": l.purpose, auditMetaDelivery: l.delivery, "invalidated": l.invalidated, "issued": l.issued,
+				auditMetaPurpose: l.purpose, auditMetaDelivery: l.delivery,
+				auditMetaInvalidated: l.invalidated, auditMetaIssued: l.issued,
 				auditMetaBy: auditByAdmin, auditMetaTarget: l.userID,
 			},
 		}
