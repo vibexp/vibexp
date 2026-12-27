@@ -26,6 +26,20 @@ async function performDevLogin(
   })
   expect(response.ok(), `dev login failed: ${response.status()}`).toBe(true)
 
+  if (options.organizationId) {
+    const switchOrg = await page.request.put(
+      '/api/v1/account/last-organization',
+      {
+        data: { organization_id: options.organizationId },
+        timeout: 15000,
+      }
+    )
+    expect(
+      switchOrg.ok(),
+      `choosing organization ${options.organizationId} failed: ${switchOrg.status()}`
+    ).toBe(true)
+  }
+
   if (options.keepOnboarding) {
     // A new user landing on the dashboard is sent to the onboarding, which
     // renders outside the team shell, so there is no team context to wait
@@ -121,6 +135,12 @@ export interface DevLoginOptions {
    * it. Only the onboarding journey wants this.
    */
   keepOnboarding?: boolean
+  /**
+   * Organization to enter after dev login (#1788). The user must already be an
+   * active member of this organization; sets their last-organization choice
+   * before loading the app so the workspace hydrates in that organization.
+   */
+  organizationId?: string
 }
 
 async function waitForTeamHydration(page: Page): Promise<void> {

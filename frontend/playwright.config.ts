@@ -20,6 +20,7 @@ const INSTANCE_JOURNEYS = [
   '**/journeys/organization-settings.journey.spec.ts',
   '**/journeys/site-info.journey.spec.ts',
   '**/journeys/sso-role-mapping.journey.spec.ts',
+  '**/journeys/two-organizations.journey.spec.ts',
 ]
 
 /**

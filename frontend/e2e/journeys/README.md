@@ -25,9 +25,41 @@ e2e/journeys/
 ├── sso-role-mapping.journey.spec.ts         # Provider sign-in through the stack's fake OIDC issuer: role mapping, re-check
 ├── organization-membership.journey.spec.ts  # Org admin: create a team, invite with a team, remove and restore
 ├── organization-settings.journey.spec.ts    # Org providers and statuses reach a team: switch-over, semantic search, AI summary
+├── two-organizations.journey.spec.ts        # Two organizations on one instance: create, switcher, key isolation, invite-only sign-up
 ├── password-*.journey.spec.ts               # Password sign-in journeys (#1444), their own project, see below
 └── README.md                                # This file
 ```
+
+## Two organizations on one instance (`two-organizations.journey.spec.ts`)
+
+The ship gate for epic #1729 (issue #1788): activating a second organization on
+one instance.
+
+1. **Instance admin creates a second organization and invites its owner:**
+   drives Admin → Organizations ("Create organization"), verifies the admin
+   sees only the organization list and usage counts (no instance-wide Users,
+   Teams or Projects views, and no organization content in admin payloads).
+2. **Owner registers, sets a provider, creates a team and invites members:**
+   the invited owner registers through the emailed link, adds a model provider
+   for the second organization, creates a team with a prompt, and invites both
+   a new member (who registers and lands in the team) and a user who already
+   belongs to the default organization.
+3. **Dual-organization switching & API key isolation:** the dual-org user
+   switches between organizations through the sidebar `OrganizationSwitcher`,
+   never seeing the other organization's teams or prompts; `devLogin(..., {
+organizationId })` lands directly in the chosen organization; an API key
+   bound to one organization succeeds there and is refused on the other.
+4. **Sign-up without an invitation is refused:** with two organizations active
+   and registration mode still `open`, an uninvited user signing in through the
+   stack's fake OIDC issuer is refused (no session, no account created).
+
+**Isolation.** Runs in `instance-journeys` (one at a time). `afterAll` deletes
+the temporary second organization via `deleteTestOrganization` and restores the
+instance auth snapshot so subsequent projects (`password-journeys`) see a
+single-organization instance again.
+
+**Running it alone** against a running stack:
+`npx playwright test --project=instance-journeys --no-deps e2e/journeys/two-organizations.journey.spec.ts`.
 
 ## Password journeys (`password-*.journey.spec.ts`)
 
