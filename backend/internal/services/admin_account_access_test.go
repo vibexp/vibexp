@@ -7,11 +7,13 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/vibexp/vibexp/internal/logging/logtest"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
+	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
 )
 
 // Reset links and password removal, as an instance admin issues them (#1436).
@@ -263,6 +265,50 @@ func TestAdminAccount_IssueResetLink(t *testing.T) {
 		require.Error(t, err)
 		assert.Equal(t, []string{"disable"}, f.log)
 		assert.Empty(t, f.notifier.kinds)
+	})
+
+	t.Run("populates OrganizationIDs on success and failedAfterInvalidate, and fails closed before invalidate (#1969)", func(t *testing.T) {
+		// Success path carries OrganizationIDs.
+		f := newAdminAccessFixture(t)
+		orgs := repomocks.NewMockOrganizationRepository(t)
+		orgs.EXPECT().ListForUser(mock.Anything, setupUserID).Return([]models.UserOrganization{
+			{Organization: models.Organization{ID: "org-1"}},
+			{Organization: models.Organization{ID: "org-2"}},
+		}, nil).Once()
+		f.svc.organizations = orgs
+
+		link, err := f.svc.IssueResetLink(ctx, setupAdminID, setupUserID,
+			AdminResetLinkRequest{Delivery: AdminLinkByCopy})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"org-1", "org-2"}, link.OrganizationIDs)
+
+		// failedAfterInvalidate preserves OrganizationIDs so every org still audits the stop.
+		f2 := newAdminAccessFixture(t)
+		orgs2 := repomocks.NewMockOrganizationRepository(t)
+		orgs2.EXPECT().ListForUser(mock.Anything, setupUserID).Return([]models.UserOrganization{
+			{Organization: models.Organization{ID: "org-1"}},
+		}, nil).Once()
+		f2.svc.organizations = orgs2
+		f2.links.err = errors.New("token store down")
+
+		link, err = f2.svc.IssueResetLink(ctx, setupAdminID, setupUserID,
+			AdminResetLinkRequest{Delivery: AdminLinkByCopy, InvalidateNow: true})
+		require.Error(t, err)
+		require.NotNil(t, link)
+		assert.True(t, link.Invalidated)
+		assert.Equal(t, []string{"org-1"}, link.OrganizationIDs)
+
+		// ListForUser failure aborts before invalidate stops credentials.
+		f3 := newAdminAccessFixture(t)
+		orgs3 := repomocks.NewMockOrganizationRepository(t)
+		orgs3.EXPECT().ListForUser(mock.Anything, setupUserID).Return(nil, errors.New("org db down")).Once()
+		f3.svc.organizations = orgs3
+
+		link, err = f3.svc.IssueResetLink(ctx, setupAdminID, setupUserID,
+			AdminResetLinkRequest{Delivery: AdminLinkByCopy, InvalidateNow: true})
+		require.Error(t, err)
+		assert.Nil(t, link)
+		assert.Empty(t, f3.log, "must not invalidate or issue when organization lookup fails")
 	})
 }
 

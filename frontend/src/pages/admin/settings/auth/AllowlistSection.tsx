@@ -20,9 +20,20 @@ import { fieldDescribedBy } from '../instanceSettingsForm'
 import { allowlistImpactSentence } from './authSettingsForm'
 import { useAllowlistEditor } from './useAllowlistEditor'
 
+interface OrganizationImpact {
+  organization_id: string
+  organization_name: string
+  count: number
+}
+
 function ImpactDescription({
   impact,
-}: Readonly<{ impact: AdminAuthAllowlistImpact }>) {
+}: Readonly<{
+  impact: AdminAuthAllowlistImpact & {
+    by_organization?: OrganizationImpact[]
+  }
+}>) {
+  const byOrg = impact.by_organization ?? []
   return (
     <span className="block space-y-2" data-testid="allowlist-impact">
       <span className="block">
@@ -30,10 +41,19 @@ function ImpactDescription({
         they cannot sign in again until the allowlist lets them. Root admins are
         never affected.
       </span>
-      <span className="block font-mono text-xs">
-        {impact.sample.join(', ')}
-        {impact.sample_truncated && ' and more'}
-      </span>
+      {impact.sample.length > 0 && (
+        <span className="block font-mono text-xs">
+          {impact.sample.join(', ')}
+          {impact.sample_truncated && ' and more'}
+        </span>
+      )}
+      {impact.sample.length === 0 && byOrg.length > 0 && (
+        <span className="block font-mono text-xs">
+          {byOrg
+            .map(o => `${o.organization_name}: ${String(o.count)}`)
+            .join(', ')}
+        </span>
+      )}
     </span>
   )
 }

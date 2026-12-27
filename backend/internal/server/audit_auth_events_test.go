@@ -729,6 +729,34 @@ func TestAuditAdminAccountLinks(t *testing.T) {
 		assert.Equal(t, "email", got.event.Metadata["delivery"])
 	})
 
+	t.Run("link issuance also audits into every organization the account belongs to (#1969)", func(t *testing.T) {
+		admin, accounts, rec := newAdmin(t)
+		accounts.EXPECT().IssueResetLink(mock.Anything, "admin-1", userID.String(), mock.Anything).
+			Return(&services.AdminResetLink{AdminSetupLink: services.AdminSetupLink{
+				Email:           "ada@example.com",
+				OrganizationIDs: []string{"org-1", "org-2"},
+				Delivery:        services.AdminLinkByCopy,
+				LinkURL:         "https://x/reset?token=SECRET-LINK-TOKEN",
+			}, Invalidated: false}, nil)
+
+		_, err := admin.IssueAdminUserResetLink(ctx, admingen.IssueAdminUserResetLinkRequestObject{
+			Id: userID, Body: &admingen.IssueAdminUserResetLinkJSONRequestBody{Delivery: "link"},
+		})
+		require.NoError(t, err)
+
+		events := rec.events()
+		require.Len(t, events, 3)
+		assert.Empty(t, events[0].event.OrganizationID, "instance audit log")
+		assert.Equal(t, "org-1", events[1].event.OrganizationID)
+		assert.Equal(t, "org-2", events[2].event.OrganizationID)
+		for _, ev := range events {
+			assert.Equal(t, models.AuditOpAuthLocalCredentialResetLinkIssued, ev.event.Operation)
+			assert.Equal(t, userID.String(), ev.event.ResourceID)
+			assert.Equal(t, "link", ev.event.Metadata["delivery"])
+		}
+		assertNoSecrets(t, events)
+	})
+
 	t.Run("password removed", func(t *testing.T) {
 		admin, accounts, rec := newAdmin(t)
 		accounts.EXPECT().RemovePassword(mock.Anything, "admin-1", userID.String(), false).

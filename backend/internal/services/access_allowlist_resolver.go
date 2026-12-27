@@ -48,10 +48,15 @@ type AllowlistImpact struct {
 	// never counted.
 	Count int
 	// Sample holds up to AllowlistImpactSampleLimit of their emails, in
-	// alphabetical order.
+	// alphabetical order. Empty when the instance has more than one
+	// organization (#1969).
 	Sample []string
 	// SampleTruncated reports whether Count exceeds len(Sample).
 	SampleTruncated bool
+	// ByOrganization holds affected active member counts per organization when
+	// the instance has more than one organization (#1969). Nil on a single-org
+	// instance.
+	ByOrganization []models.AllowlistOrganizationImpact
 }
 
 // AccessAllowlistResolver decides whether an email may use the instance, from
@@ -100,6 +105,10 @@ type AccessAllowlistResolver interface {
 type AccessAllowlistResolverDeps struct {
 	Allowlists repositories.InstanceAuthAllowlistRepository
 	Versions   repositories.InstanceAuthSettingsVersionRepository
+	// Organizations reports how many organizations the instance has, so
+	// PreviewAllowlistImpact switches from email samples to per-organization
+	// counts once a second organization exists (#1969).
+	Organizations repositories.OrganizationRepository
 	// RootAdmins answers who is a root instance admin, and so exempt from the
 	// allowlist. It is the same resolver that gates the admin surfaces, so the
 	// two can never disagree on who the trust root is.
@@ -178,10 +187,11 @@ func (c *compiledAllowlist) match(email string) bool {
 
 // accessAllowlistResolver implements AccessAllowlistResolver.
 type accessAllowlistResolver struct {
-	allowlists repositories.InstanceAuthAllowlistRepository
-	versions   repositories.InstanceAuthSettingsVersionRepository
-	rootAdmins InstanceAdminResolver
-	logger     *slog.Logger
+	allowlists    repositories.InstanceAuthAllowlistRepository
+	versions      repositories.InstanceAuthSettingsVersionRepository
+	organizations repositories.OrganizationRepository
+	rootAdmins    InstanceAdminResolver
+	logger        *slog.Logger
 
 	// Injectable for tests.
 	now           func() time.Time
@@ -213,6 +223,7 @@ func newAccessAllowlistResolver(deps AccessAllowlistResolverDeps) *accessAllowli
 	return &accessAllowlistResolver{
 		allowlists:    deps.Allowlists,
 		versions:      deps.Versions,
+		organizations: deps.Organizations,
 		rootAdmins:    deps.RootAdmins,
 		logger:        deps.Logger,
 		now:           time.Now,
@@ -369,6 +380,28 @@ func (r *accessAllowlistResolver) PreviewAllowlistImpact(
 	if len(domains) == 0 && len(emails) == 0 {
 		// Open access admits everyone.
 		return &AllowlistImpact{Sample: []string{}}, nil
+	}
+	if r.organizations != nil {
+		orgCount, countErr := r.organizations.Count(ctx)
+		if countErr != nil {
+			return nil, fmt.Errorf("count organizations for allowlist preview: %w", countErr)
+		}
+		if orgCount > 1 {
+			total, byOrg, impactErr := r.allowlists.CountUsersOutsideByOrganization(
+				ctx, domains, emails, r.rootAdmins.RootAdminEmails())
+			if impactErr != nil {
+				return nil, fmt.Errorf("preview access allowlist impact by organization: %w", impactErr)
+			}
+			if byOrg == nil {
+				byOrg = []models.AllowlistOrganizationImpact{}
+			}
+			return &AllowlistImpact{
+				Count:           total,
+				Sample:          []string{},
+				SampleTruncated: false,
+				ByOrganization:  byOrg,
+			}, nil
+		}
 	}
 	count, sample, err := r.allowlists.CountUsersOutside(
 		ctx, domains, emails, r.rootAdmins.RootAdminEmails(), AllowlistImpactSampleLimit)

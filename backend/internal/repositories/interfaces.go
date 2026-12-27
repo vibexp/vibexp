@@ -2805,6 +2805,13 @@ type InstanceAuthAllowlistRepository interface {
 	CountUsersOutside(
 		ctx context.Context, domains, emails, exemptEmails []string, sampleLimit int,
 	) (count int, sample []string, err error)
+	// CountUsersOutsideByOrganization counts the active (non-suspended,
+	// non-retired) users a candidate allowlist would not admit and groups
+	// active organization memberships among them by organization (#1969). It
+	// returns no email addresses and stores nothing.
+	CountUsersOutsideByOrganization(
+		ctx context.Context, domains, emails, exemptEmails []string,
+	) (total int, byOrg []models.AllowlistOrganizationImpact, err error)
 }
 
 // InstanceAuthPolicyRepository stores the instance authentication policy

@@ -179,15 +179,22 @@ func (s *Server) apiKeyForAudit(ctx context.Context, userID, keyID string) model
 	return models.APIKey{}
 }
 
-// Purposes of an issued account link.
+// Purposes and metadata keys of an issued account link.
 const (
 	auditLinkPurposeSetup = "setup"
 	auditLinkPurposeReset = "reset"
+	auditMetaPurpose      = "purpose"
+	auditMetaDelivery     = "delivery"
+	auditMetaInvalidated  = "invalidated"
+	auditMetaIssued       = "issued"
 )
 
 // auditLink is one setup or reset link an admin asked for.
 type auditLink struct {
 	userID, email, purpose, delivery string
+	// organizationIDs are the active organizations the account belongs to, so
+	// each organization sees the issued link in its own audit log (#1969).
+	organizationIDs []string
 	// invalidated reports that the old password, sessions and links were
 	// stopped first; issued that a link actually went out. A reset whose
 	// invalidation succeeded but whose link then failed is still recorded,
@@ -195,21 +202,33 @@ type auditLink struct {
 	invalidated, issued bool
 }
 
-// auditLinkIssued records an admin issuing a setup or reset link for a user.
-// The link and its token are never recorded: only who, for whom, how it was
-// delivered, whether the old credentials were stopped and whether a link went
-// out. The actor is the admin from the context.
+// auditLinkIssued records an admin issuing a setup or reset link for a user:
+// once in the instance audit log and once in each organization the account
+// actively belongs to (#1969). The link and its token are never recorded: only
+// who, for whom, how it was delivered, whether the old credentials were
+// stopped and whether a link went out. The actor is the admin from the context.
 func (s *Server) auditLinkIssued(ctx context.Context, l auditLink) {
 	outcome := models.AuditOutcomeSuccess
 	if !l.issued {
 		outcome = models.AuditOutcomeFailure
 	}
-	s.recordAudit(ctx, audit.Event{
-		Operation: models.AuditOpAuthLocalCredentialResetLinkIssued, Outcome: outcome,
-		ResourceType: models.AuditResourceTypeUser, ResourceID: l.userID, ResourceName: l.email,
-		Metadata: map[string]any{
-			"purpose": l.purpose, "delivery": l.delivery, "invalidated": l.invalidated, "issued": l.issued,
-			auditMetaBy: auditByAdmin, auditMetaTarget: l.userID,
-		},
-	})
+	makeEvent := func(organizationID string) audit.Event {
+		return audit.Event{
+			Operation: models.AuditOpAuthLocalCredentialResetLinkIssued, Outcome: outcome,
+			OrganizationID: organizationID,
+			ResourceType:   models.AuditResourceTypeUser, ResourceID: l.userID, ResourceName: l.email,
+			Metadata: map[string]any{
+				auditMetaPurpose: l.purpose, auditMetaDelivery: l.delivery,
+				auditMetaInvalidated: l.invalidated, auditMetaIssued: l.issued,
+				auditMetaBy: auditByAdmin, auditMetaTarget: l.userID,
+			},
+		}
+	}
+	s.recordAudit(ctx, makeEvent(""))
+	for _, orgID := range l.organizationIDs {
+		if orgID == "" {
+			continue
+		}
+		s.recordAudit(ctx, makeEvent(orgID))
+	}
 }

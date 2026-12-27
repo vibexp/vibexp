@@ -328,11 +328,27 @@ func (a *adminStrictServer) PreviewAdminAuthAllowlist(
 	if err != nil {
 		return nil, a.mapInstanceAuthError("PreviewAdminAuthAllowlist", adminMsgAuthAllowlistInvalid, err)
 	}
-	return admingen.PreviewAdminAuthAllowlist200JSONResponse{
+	resp := admingen.PreviewAdminAuthAllowlist200JSONResponse{
 		Count:           impact.Count,
 		Sample:          nonNilStrings(impact.Sample),
 		SampleTruncated: impact.SampleTruncated,
-	}, nil
+	}
+	if impact.ByOrganization != nil {
+		byOrg := make([]admingen.AdminAuthAllowlistOrganizationImpact, 0, len(impact.ByOrganization))
+		for _, item := range impact.ByOrganization {
+			orgUUID, parseErr := parseAdminUUID("organization_id", item.OrganizationID)
+			if parseErr != nil {
+				return nil, a.adminInternalError("PreviewAdminAuthAllowlist", parseErr)
+			}
+			byOrg = append(byOrg, admingen.AdminAuthAllowlistOrganizationImpact{
+				OrganizationId:   orgUUID,
+				OrganizationName: item.OrganizationName,
+				Count:            item.Count,
+			})
+		}
+		resp.ByOrganization = &byOrg
+	}
+	return resp, nil
 }
 
 // --- policy -------------------------------------------------------------------

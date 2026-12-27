@@ -91,6 +91,14 @@ func (a *InstanceAuthAllowlist) IsOpenAccess() bool {
 	return a == nil || (len(a.Domains) == 0 && len(a.Emails) == 0)
 }
 
+// AllowlistOrganizationImpact is how many active members of one organization
+// a candidate access allowlist would stop admitting (#1969).
+type AllowlistOrganizationImpact struct {
+	OrganizationID   string
+	OrganizationName string
+	Count            int
+}
+
 // Registration modes of the instance authentication policy. The values are
 // stored in instance_auth_policy.registration_mode (its CHECK lists them) and
 // published in the admin API; change all three together.

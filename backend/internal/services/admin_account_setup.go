@@ -87,10 +87,13 @@ type AdminUserSetup struct {
 // AdminSetupLink is a setup link issued on request.
 type AdminSetupLink struct {
 	// Email is the account's address, for the audit record.
-	Email     string
-	Delivery  AdminLinkDelivery
-	LinkURL   string
-	ExpiresAt time.Time
+	Email string
+	// OrganizationIDs are the active organizations the account belongs to, so
+	// every organization sees the issued link in its own audit log (#1969).
+	OrganizationIDs []string
+	Delivery        AdminLinkDelivery
+	LinkURL         string
+	ExpiresAt       time.Time
 }
 
 // AdminAccountServiceInterface manages how accounts sign in, for instance
@@ -136,7 +139,10 @@ type AdminAccountDeps struct {
 	Notifier AccountNotifier
 	// RootAdmins says whether an address is a root instance admin's.
 	RootAdmins RootAdminChecker
-	Logger     *slog.Logger
+	// Organizations lists the active organizations an account belongs to so
+	// issued sign-in links are audited in each organization's log (#1969).
+	Organizations repositories.OrganizationRepository
+	Logger        *slog.Logger
 }
 
 // RootAdminChecker is the one question this service asks of the instance
@@ -147,16 +153,17 @@ type RootAdminChecker interface {
 
 // AdminAccountService implements AdminAccountServiceInterface.
 type AdminAccountService struct {
-	admin      repositories.AdminRepository
-	users      repositories.UserRepository
-	policy     AuthPolicyResolver
-	tokens     AccountTokenServiceInterface
-	mailer     AccountLinkMailerInterface
-	store      repositories.AccountTokenRepository
-	accounts   AccountServiceInterface
-	notifier   AccountNotifier
-	rootAdmins RootAdminChecker
-	logger     *slog.Logger
+	admin         repositories.AdminRepository
+	users         repositories.UserRepository
+	policy        AuthPolicyResolver
+	tokens        AccountTokenServiceInterface
+	mailer        AccountLinkMailerInterface
+	store         repositories.AccountTokenRepository
+	accounts      AccountServiceInterface
+	notifier      AccountNotifier
+	rootAdmins    RootAdminChecker
+	organizations repositories.OrganizationRepository
+	logger        *slog.Logger
 }
 
 var _ AdminAccountServiceInterface = (*AdminAccountService)(nil)
@@ -170,8 +177,26 @@ func NewAdminAccountService(deps AdminAccountDeps) *AdminAccountService {
 	return &AdminAccountService{
 		admin: deps.Admin, users: deps.Users, policy: deps.Policy, tokens: deps.Tokens,
 		mailer: deps.Mailer, store: deps.Store, accounts: deps.Accounts, notifier: notifier,
-		rootAdmins: deps.RootAdmins, logger: deps.Logger,
+		rootAdmins: deps.RootAdmins, organizations: deps.Organizations, logger: deps.Logger,
 	}
+}
+
+// userOrganizationIDs returns the active organization IDs userID belongs to so
+// every affected organization records an audit entry when an instance admin
+// issues a setup or reset link (#1969).
+func (s *AdminAccountService) userOrganizationIDs(ctx context.Context, userID string) ([]string, error) {
+	if s.organizations == nil {
+		return nil, nil
+	}
+	orgs, err := s.organizations.ListForUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list user organizations for link audit: %w", err)
+	}
+	ids := make([]string, 0, len(orgs))
+	for _, org := range orgs {
+		ids = append(ids, org.ID)
+	}
+	return ids, nil
 }
 
 // localSignInOn reports whether password sign-in is on.
@@ -284,13 +309,19 @@ func (s *AdminAccountService) IssueSetupLink(
 	if err != nil {
 		return nil, err
 	}
+	orgIDs, err := s.userOrganizationIDs(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 
 	if delivery == AdminLinkByEmail {
 		expiresAt, sendErr := s.mailer.EmailSetupLink(ctx, userID, actorID)
 		if sendErr != nil {
 			return nil, sendErr
 		}
-		return &AdminSetupLink{Email: detail.Email, Delivery: AdminLinkByEmail, ExpiresAt: expiresAt}, nil
+		return &AdminSetupLink{
+			Email: detail.Email, OrganizationIDs: orgIDs, Delivery: AdminLinkByEmail, ExpiresAt: expiresAt,
+		}, nil
 	}
 
 	if s.rootAdmins != nil && s.rootAdmins.IsRootAdmin(detail.Email) {
@@ -303,6 +334,7 @@ func (s *AdminAccountService) IssueSetupLink(
 		return nil, fmt.Errorf("issue the setup link: %w", err)
 	}
 	return &AdminSetupLink{
-		Email: detail.Email, Delivery: AdminLinkByCopy, LinkURL: link.URL, ExpiresAt: link.ExpiresAt,
+		Email: detail.Email, OrganizationIDs: orgIDs, Delivery: AdminLinkByCopy,
+		LinkURL: link.URL, ExpiresAt: link.ExpiresAt,
 	}, nil
 }

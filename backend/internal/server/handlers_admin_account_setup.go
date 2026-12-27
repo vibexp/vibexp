@@ -32,7 +32,8 @@ func (a *adminStrictServer) IssueAdminUserSetupLink(
 	a.recordUserMutationActivity(ctx, activities.ActivityTypeAdminUserSetupLinkIssued, userID, link.Email,
 		map[string]interface{}{"delivery": string(link.Delivery)})
 	a.s.auditLinkIssued(ctx, auditLink{
-		userID: userID, email: link.Email, purpose: auditLinkPurposeSetup, delivery: string(link.Delivery), issued: true,
+		userID: userID, email: link.Email, organizationIDs: link.OrganizationIDs,
+		purpose: auditLinkPurposeSetup, delivery: string(link.Delivery), issued: true,
 	})
 
 	out := admingen.IssueAdminUserSetupLink200JSONResponse{
@@ -107,8 +108,8 @@ func (a *adminStrictServer) IssueAdminUserResetLink(
 			a.recordUserMutationActivity(ctx, activities.ActivityTypeAdminUserResetLinkIssued, userID, link.Email,
 				map[string]interface{}{"delivery": string(link.Delivery), "invalidated": true, "issued": false})
 			a.s.auditLinkIssued(ctx, auditLink{
-				userID: userID, email: link.Email, purpose: auditLinkPurposeReset, delivery: string(link.Delivery),
-				invalidated: true,
+				userID: userID, email: link.Email, organizationIDs: link.OrganizationIDs,
+				purpose: auditLinkPurposeReset, delivery: string(link.Delivery), invalidated: true,
 			})
 		}
 		return nil, a.mapAdminAccountError(err, "IssueAdminUserResetLink")
@@ -117,8 +118,8 @@ func (a *adminStrictServer) IssueAdminUserResetLink(
 	a.recordUserMutationActivity(ctx, activities.ActivityTypeAdminUserResetLinkIssued, userID, link.Email,
 		map[string]interface{}{"delivery": string(link.Delivery), "invalidated": link.Invalidated, "issued": true})
 	a.s.auditLinkIssued(ctx, auditLink{
-		userID: userID, email: link.Email, purpose: auditLinkPurposeReset, delivery: string(link.Delivery),
-		invalidated: link.Invalidated, issued: true,
+		userID: userID, email: link.Email, organizationIDs: link.OrganizationIDs,
+		purpose: auditLinkPurposeReset, delivery: string(link.Delivery), invalidated: link.Invalidated, issued: true,
 	})
 
 	out := admingen.IssueAdminUserResetLink200JSONResponse{
