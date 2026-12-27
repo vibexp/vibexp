@@ -369,7 +369,6 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 		Teams:         teamRepository,
 		Members:       teamMemberRepository,
 		Organizations: organizationRepository,
-		Store:         objectStore,
 	}
 	adminServiceInterface := providers.ProvideAdminService(adminServiceProviderDeps)
 	embeddingBackfillRepository := providers.ProvideEmbeddingBackfillRepository(db)

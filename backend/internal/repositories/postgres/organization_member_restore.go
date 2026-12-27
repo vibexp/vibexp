@@ -25,8 +25,9 @@ func (r *OrganizationRepository) inTx(ctx context.Context, what string, fn func(
 
 // removedMember is a removed member, as lockRemovedMember found them.
 type removedMember struct {
-	email string
-	role  models.OrganizationRole
+	email      string
+	role       models.OrganizationRole
+	userStatus string
 }
 
 // lockRemovedMember locks the organization, the removed member and the active
@@ -47,11 +48,12 @@ func lockRemovedMember(
 	var member removedMember
 	var removed, retained bool
 	err = tx.QueryRowContext(ctx, `
-		SELECT u.email, om.role, om.removed_at IS NOT NULL, COALESCE(om.purge_after > now(), false)
+		SELECT u.email, om.role, u.status, om.removed_at IS NOT NULL, COALESCE(om.purge_after > now(), false)
 		FROM organization_members om
 		JOIN users u ON u.id = om.user_id
 		WHERE om.organization_id = $1 AND om.user_id = $2
-		FOR NO KEY UPDATE OF om`, organizationID, userID).Scan(&member.email, &member.role, &removed, &retained)
+		FOR NO KEY UPDATE OF om`, organizationID, userID).Scan(
+		&member.email, &member.role, &member.userStatus, &removed, &retained)
 	if err != nil {
 		return nil, mapNoRows(fmt.Errorf("failed to lock a removed organization member: %w", err),
 			repositories.ErrOrganizationMemberNotFound)
@@ -105,6 +107,9 @@ func (r *OrganizationRepository) RestoreMember(
 			[]string{restore.ActorID}, check)
 		if err != nil {
 			return err
+		}
+		if member.userStatus == models.UserStatusDeleted {
+			return repositories.ErrOrganizationMemberAccountDeleted
 		}
 		restored = &models.RestoredOrganizationMember{Email: member.email, Role: member.role}
 		_, err = tx.ExecContext(ctx, `

@@ -408,7 +408,8 @@ api-v1-organizations-organization_id-members-user_id-restore:
       workspace was transferred to the organization, they get a new, empty one.
 
       Answers 409 (code `RESOURCE_CONFLICT`) when the person is an active
-      member, or when the 30 days have passed.
+      member, when their account has been deleted, or when the 30 days have
+      passed.
     operationId: restoreOrganizationMember
     security:
       - ApiKeyAuth: []
@@ -460,7 +461,7 @@ api-v1-organizations-organization_id-members-user_id-restore:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '409':
-        description: The person is an active member, or was removed more than 30 days ago
+        description: The person is an active member, their account has been deleted, or they were removed more than 30 days ago
         content:
           application/problem+json:
             schema:
