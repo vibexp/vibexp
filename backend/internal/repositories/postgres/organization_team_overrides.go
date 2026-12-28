@@ -13,13 +13,15 @@ import (
 const freshnessGroup = models.OrganizationSettingGroupFreshness
 
 // ReplaceTeamOverridePolicy implements repositories.OrganizationRepository.
-// The organization row is locked first, so two replacements take turns and each
-// returns the policy the other one wrote. A change of the freshness group changes
-// which rules and interval apply to the teams, so their schedules follow it.
+// The organization row is locked first, so two replacements take turns, each
+// sees the policy the other committed, and turning a switched-off group back on
+// is refused atomically (#1994). A change of the freshness group changes which
+// rules and interval apply to the teams, so their schedules follow it.
 func (r *OrganizationRepository) ReplaceTeamOverridePolicy(
 	ctx context.Context, organizationID string, policy models.TeamOverridePolicy,
 ) (models.TeamOverridePolicy, error) {
-	stored, err := json.Marshal(policy.Normalized())
+	normalized := policy.Normalized()
+	stored, err := json.Marshal(normalized)
 	if err != nil {
 		return nil, fmt.Errorf("failed to encode team override policy: %w", err)
 	}
@@ -27,8 +29,8 @@ func (r *OrganizationRepository) ReplaceTeamOverridePolicy(
 	var previous models.TeamOverridePolicy
 	err = r.inTx(ctx, "team override policy update", func(tx *sql.Tx) error {
 		var txErr error
-		previous, txErr = swapTeamOverridePolicy(ctx, tx, organizationID, stored)
-		if txErr != nil || previous.Allows(freshnessGroup) == policy.Allows(freshnessGroup) {
+		previous, txErr = swapTeamOverridePolicy(ctx, tx, organizationID, normalized, stored)
+		if txErr != nil || previous.Allows(freshnessGroup) == normalized.Allows(freshnessGroup) {
 			return txErr
 		}
 		if txErr = lockOrganizationTeams(ctx, tx, organizationID); txErr != nil {
@@ -42,10 +44,11 @@ func (r *OrganizationRepository) ReplaceTeamOverridePolicy(
 	return previous, nil
 }
 
-// swapTeamOverridePolicy locks the organization, stores the encoded policy and
-// returns the policy that was there.
+// swapTeamOverridePolicy locks the organization, verifies that no switched-off
+// group is being turned back on, stores the encoded policy and returns the
+// policy that was there.
 func swapTeamOverridePolicy(
-	ctx context.Context, tx *sql.Tx, organizationID string, stored []byte,
+	ctx context.Context, tx *sql.Tx, organizationID string, next models.TeamOverridePolicy, stored []byte,
 ) (models.TeamOverridePolicy, error) {
 	var raw json.RawMessage
 	err := tx.QueryRowContext(ctx,
@@ -57,6 +60,9 @@ func swapTeamOverridePolicy(
 	previous, err := models.ParseTeamOverridePolicy(raw)
 	if err != nil {
 		return nil, err
+	}
+	if reenabled := previous.ReenabledGroups(next); len(reenabled) > 0 {
+		return nil, &repositories.TeamOverrideReenableError{Groups: reenabled}
 	}
 	_, err = tx.ExecContext(ctx,
 		`UPDATE organizations SET allow_team_overrides = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1`,

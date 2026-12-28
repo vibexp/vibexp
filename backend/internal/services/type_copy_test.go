@@ -101,7 +101,9 @@ func newCopyTypeService(
 ) (*TypeService, *repomocks.MockTypeRepository) {
 	t.Helper()
 	repo := repomocks.NewMockTypeRepository(t)
-	return NewTypeService(repo, sameOrganizationTeams(t), authorizer, audit, slog.New(slog.DiscardHandler)), repo
+	return NewTypeService(
+		repo, sameOrganizationTeams(t), authorizer, stubOverrides(true), audit, slog.New(slog.DiscardHandler),
+	), repo
 }
 
 func copyParams() CopyTypesParams {

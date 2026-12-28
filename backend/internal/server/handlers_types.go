@@ -176,6 +176,9 @@ func (t *typesStrictServer) CopyTypesFromTeam(
 		UserID:       userID,
 	})
 	if err != nil {
+		if refused, ok := teamOverrideRefusedError(err); ok {
+			return nil, refused
+		}
 		if errors.Is(err, services.ErrCopySourceRequired) ||
 			errors.Is(err, services.ErrCopySourceIsDestination) {
 			return nil, apierrors.NewBadRequestError(err.Error())
@@ -227,6 +230,9 @@ func toGenSkippedTypes(items []services.SkippedType) []typesgen.SkippedType {
 // typesClientError returns the 4xx a type service error documents, or nil for one
 // the caller did not cause.
 func typesClientError(err error) *apierrors.APIError {
+	if refused, ok := teamOverrideRefusedError(err); ok {
+		return refused
+	}
 	switch {
 	case isTypeValidationError(err):
 		return apierrors.NewBadRequestError(err.Error())

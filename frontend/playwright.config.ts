@@ -14,10 +14,13 @@ import { defineConfig, devices } from '@playwright/test'
 const INSTANCE_JOURNEYS = [
   '**/journeys/admin-auth-settings.journey.spec.ts',
   '**/journeys/admin-email-settings.journey.spec.ts',
+  '**/journeys/ai-summary.journey.spec.ts',
   '**/journeys/audit-log.journey.spec.ts',
+  '**/journeys/custom-statuses.journey.spec.ts',
   '**/journeys/instance-settings.journey.spec.ts',
   '**/journeys/organization-membership.journey.spec.ts',
   '**/journeys/organization-settings.journey.spec.ts',
+  '**/journeys/resource-freshness.journey.spec.ts',
   '**/journeys/site-info.journey.spec.ts',
   '**/journeys/sso-role-mapping.journey.spec.ts',
   '**/journeys/two-organizations.journey.spec.ts',

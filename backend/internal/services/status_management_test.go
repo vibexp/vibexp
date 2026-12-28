@@ -58,7 +58,9 @@ func newStatusManagementHarness(t *testing.T) *statusManagementHarness {
 		h.audits, authorizer,
 		repomocks.NewMockUserRepository(t), repomocks.NewMockTeamRepository(t), logger,
 	)
-	h.svc = NewStatusManagementService(h.repo, NewStatusCatalogService(h.repo), authorizer, audit, logger)
+	h.svc = NewStatusManagementService(
+		h.repo, NewStatusCatalogService(h.repo), authorizer, stubOverrides(true), audit, logger,
+	)
 	return h
 }
 
@@ -680,4 +682,37 @@ func TestStatusManagementService_AuditIsPartOfTheWrite(t *testing.T) {
 		require.ErrorIs(t, err, errStatusBoom)
 		assert.Nil(t, got)
 	})
+}
+
+func TestStatusManagement_TeamWriteLockedRefusesCreateAndRenameButAllowsDelete(t *testing.T) {
+	ctx := context.Background()
+	h := newStatusManagementHarness(t)
+	h.svc.overrides = stubOverrides(false)
+
+	h.as(models.TeamMemberRoleOwner)
+	_, err := h.svc.Create(ctx, createParams(models.StatusResourceTypeArtifact, "in-review", "In review"))
+	var refused *TeamOverrideRefusedError
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, models.OrganizationSettingGroupStatuses, refused.Group)
+
+	h.as(models.TeamMemberRoleOwner)
+	_, err = h.svc.Rename(ctx, RenameStatusParams{
+		TeamID: testStatusTeamID, UserID: testStatusUserID, ID: testStatusRowID, Name: "New Name",
+	})
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, models.OrganizationSettingGroupStatuses, refused.Group)
+
+	// Delete still works even while overrides are off.
+	h.as(models.TeamMemberRoleOwner)
+	stored := models.TeamStatus{
+		ID: testStatusRowID, TeamID: testStatusTeamID,
+		ResourceType: models.StatusResourceTypeArtifact, Slug: "old", Name: "Old",
+	}
+	h.repo.EXPECT().GetByID(mock.Anything, testStatusTeamID, testStatusRowID).Return(&stored, nil)
+	h.expectDelete(stored, models.StatusActive, 1)
+	deleted, err := h.svc.Delete(ctx, DeleteStatusParams{
+		TeamID: testStatusTeamID, UserID: testStatusUserID, ID: testStatusRowID,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, deleted.ReassignedCount)
 }

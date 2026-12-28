@@ -162,9 +162,13 @@ const (
 	// longer be revoked or resent (#1740).
 	CodeInvitationNotPending = "INVITATION_NOT_PENDING"
 	// CodeTeamOverrideNotAllowed signals a team settings write refused because
-	// the team's organization does not let teams override that setting group
-	// (#1753).
+	// settings are managed at the organization level and locked at team level
+	// (#1753, #1994).
 	CodeTeamOverrideNotAllowed = "TEAM_OVERRIDE_NOT_ALLOWED"
+	// CodeTeamOverrideSwitchIrreversible signals a team override policy update
+	// refused because switching a setting group to the organization is one-way
+	// and a switched-off group cannot be turned back on (#1994).
+	CodeTeamOverrideSwitchIrreversible = "TEAM_OVERRIDE_SWITCH_IRREVERSIBLE"
 
 	// Model provider errors
 	CodeModelProviderNotFound          = "MODEL_PROVIDER_NOT_FOUND"
@@ -272,11 +276,12 @@ var errorTitles = map[string]string{
 	CodeInstanceSettingsVersionConflict:  "Instance Settings Version Conflict",
 
 	// Instance authentication settings errors (#1238)
-	CodeInstanceAuthProviderConflict: "Instance Auth Provider Conflict",
-	CodeLockoutRisk:                  "Lockout Risk",
-	CodeLastOrganizationOwner:        "Last Organization Owner",
-	CodeInvitationNotPending:         "Invitation Not Pending",
-	CodeTeamOverrideNotAllowed:       "Team Override Not Allowed",
+	CodeInstanceAuthProviderConflict:   "Instance Auth Provider Conflict",
+	CodeLockoutRisk:                    "Lockout Risk",
+	CodeLastOrganizationOwner:          "Last Organization Owner",
+	CodeInvitationNotPending:           "Invitation Not Pending",
+	CodeTeamOverrideNotAllowed:         "Team Override Not Allowed",
+	CodeTeamOverrideSwitchIrreversible: "Team Override Switch Is One-Way",
 
 	// Resource lock errors (#1288)
 	CodeResourceLocked:    "Resource Locked",

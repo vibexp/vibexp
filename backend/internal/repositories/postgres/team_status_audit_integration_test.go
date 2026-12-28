@@ -224,7 +224,7 @@ func TestIntegrationStatusManagement_EachWriteStoresExactlyOneAuditRow(t *testin
 		NewTeamSettingsAuditRepository(integrationDB), authorizer,
 		NewUserRepository(integrationDB), NewTeamRepository(integrationDB), logger)
 	svc := services.NewStatusManagementService(
-		statuses, services.NewStatusCatalogService(statuses), authorizer, audit, logger)
+		statuses, services.NewStatusCatalogService(statuses), authorizer, allowTeamWritesStub{}, audit, logger)
 
 	// A resource already carries the slug before the status exists (the state
 	// #1332 closes): the create response still reports 0 without counting.

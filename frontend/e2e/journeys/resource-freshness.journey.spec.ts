@@ -1,7 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
-import { backdateResource, e2eStackAvailable } from '../helpers/e2eDatabase'
+import {
+  backdateResource,
+  e2eStackAvailable,
+  makeFreshnessScheduleDueNow,
+} from '../helpers/e2eDatabase'
+import { currentOrganization } from '../helpers/organization'
 
 /**
  * The Resource Freshness loop, end to end (issue #739, the ship gate for epic
@@ -69,11 +74,13 @@ const ENGINE_TIMEOUT = 60_000
 const UI_TIMEOUT = 20_000
 
 let page: Page
+let organizationId: string
 let teamId: string
 let projectId: string
 let artifactId: string
 let artifactSlug: string
 let artifactUrl: string
+const createdRuleIds: string[] = []
 
 async function postJson(url: string, data: unknown) {
   const res = await page.request.post(url, { data })
@@ -143,6 +150,7 @@ test.describe.serial('Resource freshness journey', () => {
     page = await browser.newPage()
     await devLogin(page, ownerEmail, OWNER_NAME)
     await becomeOrganizationAdmin(page)
+    ;({ id: organizationId } = await currentOrganization(page))
 
     const teamBody = await postJson('/api/v1/teams', {
       name: `Freshness E2E Team ${stamp}`,
@@ -180,11 +188,24 @@ test.describe.serial('Resource freshness journey', () => {
   })
 
   test.afterAll(async () => {
-    await page.close()
+    try {
+      if (page && organizationId) {
+        for (const ruleId of createdRuleIds) {
+          await page.request.delete(
+            `/api/v1/organizations/${organizationId}/settings/freshness/rules/${ruleId}`
+          )
+        }
+      }
+    } finally {
+      await page?.close()
+    }
   })
 
-  test('an admin creates a freshness rule and it persists', async () => {
-    await openFreshnessTab('Settings')
+  test('an admin creates an organization freshness rule and it persists', async () => {
+    await page.goto('/organization/settings/freshness')
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Resource Freshness' })
+    ).toBeVisible({ timeout: UI_TIMEOUT })
 
     // Reversibility is the precondition for the last step of the journey, and
     // it is on by default — assert rather than set it, so a change of default
@@ -198,12 +219,21 @@ test.describe.serial('Resource freshness journey', () => {
 
     await page.locator('#resource-type-artifact').click()
     await page.locator('#rule-threshold').fill(THRESHOLD_DAYS)
+    const createRuleResponse = page.waitForResponse(
+      response =>
+        response.request().method() === 'POST' &&
+        response.url().includes('/settings/freshness/rules')
+    )
     await page.getByTestId('submit-rule-button').click()
+    const created = await createRuleResponse
+    expect(created.status()).toBe(201)
+    const createdRule = (await created.json()) as { id?: string }
+    if (createdRule.id) createdRuleIds.push(createdRule.id)
 
-    // Any project, any medium, one day — the sentence the rules card renders.
+    // Any medium, one day — the sentence the rules card renders.
     const rule = page.getByTestId('freshness-rule-row')
     await expect(rule).toHaveCount(1, { timeout: UI_TIMEOUT })
-    await expect(rule).toContainText(/artifacts in any project/i)
+    await expect(rule).toContainText(/artifacts/i)
     await expect(rule).toContainText(/for 1 day/i)
 
     // Survives a reload: it is stored, not just in the page's state.
@@ -214,6 +244,7 @@ test.describe.serial('Resource freshness journey', () => {
   })
 
   test('the scheduled evaluation marks the aged artifact stale', async () => {
+    makeFreshnessScheduleDueNow(teamId)
     await expect
       .poll(staleArtifactCount, {
         timeout: ENGINE_TIMEOUT,

@@ -53,8 +53,13 @@ api-v1-github-app:
       - GitHub App Configuration
 
   post:
+    deprecated: true
     summary: Register the team's GitHub App
     description: |
+      Deprecated: team-level GitHub Apps are locked; manage the GitHub App in
+      your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Registers a GitHub App for the team. The `private_key` and `client_secret`
       are encrypted at rest and are never returned.
 
@@ -118,8 +123,13 @@ api-v1-github-app:
       - GitHub App Configuration
 
   put:
+    deprecated: true
     summary: Update the team's GitHub App configuration
     description: |
+      Deprecated: team-level GitHub Apps are locked; manage the GitHub App in
+      your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Updates the team's GitHub App registration. Every field is optional: an
       omitted field keeps the stored value, and an explicitly empty value is
       rejected rather than clearing the stored one. Secrets are never returned.
@@ -225,8 +235,13 @@ api-v1-github-app-validate:
         format: uuid
 
   post:
+    deprecated: true
     summary: Validate the team's GitHub App configuration
     description: |
+      Deprecated: team-level GitHub Apps are locked; validate the GitHub App in
+      your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Probes GitHub with the stored credentials and reports whether they work.
       This proves the private key belongs to the configured `app_id`, that the
       stored slug matches what GitHub reports (a typo there would otherwise
@@ -284,8 +299,13 @@ api-v1-github-app-rotate-webhook-token:
         format: uuid
 
   post:
+    deprecated: true
     summary: Rotate the GitHub App webhook token
     description: |
+      Deprecated: team-level GitHub Apps are locked; manage the GitHub App in
+      your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Mints a new opaque routing token, which changes the App's `webhook_url`.
       The previous URL stops resolving immediately, so the new one must be
       pasted into the App's settings on GitHub or deliveries will stop.
@@ -382,8 +402,13 @@ api-v1-settings-github-app:
       - GitHub App Configuration
 
   post:
+    deprecated: true
     summary: Register the team's GitHub App
     description: |
+      Deprecated: team-level GitHub Apps are locked; manage the GitHub App in
+      your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Registers a GitHub App for the team. The `private_key` and `client_secret`
       are encrypted at rest and are never returned.
 
@@ -447,8 +472,13 @@ api-v1-settings-github-app:
       - GitHub App Configuration
 
   put:
+    deprecated: true
     summary: Update the team's GitHub App configuration
     description: |
+      Deprecated: team-level GitHub Apps are locked; manage the GitHub App in
+      your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Updates the team's GitHub App registration. Every field is optional: an
       omitted field keeps the stored value, and an explicitly empty value is
       rejected rather than clearing the stored one. Secrets are never returned.
@@ -554,8 +584,13 @@ api-v1-settings-github-app-validate:
         format: uuid
 
   post:
+    deprecated: true
     summary: Validate the team's GitHub App configuration
     description: |
+      Deprecated: team-level GitHub Apps are locked; validate the GitHub App in
+      your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Probes GitHub with the stored credentials and reports whether they work.
       This proves the private key belongs to the configured `app_id`, that the
       stored slug matches what GitHub reports (a typo there would otherwise
@@ -613,8 +648,13 @@ api-v1-settings-github-app-rotate-webhook-token:
         format: uuid
 
   post:
+    deprecated: true
     summary: Rotate the GitHub App webhook token
     description: |
+      Deprecated: team-level GitHub Apps are locked; manage the GitHub App in
+      your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Mints a new opaque routing token, which changes the App's `webhook_url`.
       The previous URL stops resolving immediately, so the new one must be
       pasted into the App's settings on GitHub or deliveries will stop.

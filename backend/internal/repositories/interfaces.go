@@ -507,6 +507,10 @@ var (
 	// ErrOrganizationNotFound is returned by OrganizationRepository lookups when
 	// no organization matches.
 	ErrOrganizationNotFound = errors.New("organization not found")
+	// ErrTeamOverrideReenableNotAllowed is wrapped by TeamOverrideReenableError
+	// when ReplaceTeamOverridePolicy tries to turn a switched-off setting group
+	// back on (#1994).
+	ErrTeamOverrideReenableNotAllowed = errors.New("cannot turn a switched-off team override group back on")
 
 	// ErrOrganizationSlugTaken is returned by AdminOrganizationRepository.Create
 	// when another organization of the instance has the slug.
@@ -864,11 +868,14 @@ type OrganizationRepository interface {
 	// Count returns how many organizations the instance has.
 	Count(ctx context.Context) (int, error)
 	// ReplaceTeamOverridePolicy stores policy, normalized, as the organization's
-	// team override policy and returns the policy it replaced (#1753). Calls for
-	// one organization take turns, so the returned policy is the one that was
-	// overwritten. A change of the freshness group also brings the freshness
-	// schedules of the organization's teams in line (FreshnessScheduleRepository).
-	// Returns ErrOrganizationNotFound.
+	// team override policy and returns the policy it replaced (#1753, #1994).
+	// Calls for one organization take turns under a row lock, so the returned
+	// policy is the one that was overwritten and a concurrent request cannot
+	// turn a switched-off group back on. Trying to turn any group from false to
+	// true changes nothing and returns *TeamOverrideReenableError (wrapping
+	// ErrTeamOverrideReenableNotAllowed). A change of the freshness group also
+	// brings the freshness schedules of the organization's teams in line
+	// (FreshnessScheduleRepository). Returns ErrOrganizationNotFound.
 	ReplaceTeamOverridePolicy(
 		ctx context.Context, organizationID string, policy models.TeamOverridePolicy,
 	) (models.TeamOverridePolicy, error)

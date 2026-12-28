@@ -180,6 +180,23 @@ func TestTeamOverridePolicy_UpdateErrors(t *testing.T) {
 		assert.Empty(t, events.got)
 	})
 
+	t.Run("turning a switched-off group back on is refused and records nothing", func(t *testing.T) {
+		svc, repo, events := newTeamOverrides(t, models.OrganizationRoleOwner)
+		repo.EXPECT().ReplaceTeamOverridePolicy(mock.Anything, testAuthzOrgID, mock.Anything).
+			Return(nil, &repositories.TeamOverrideReenableError{
+				Groups: []models.OrganizationSettingGroup{models.OrganizationSettingGroupSearch},
+			}).Once()
+
+		_, err := svc.Update(context.Background(), testAuthzUserID, testAuthzOrgID,
+			teamOverrides(models.OrganizationSettingGroupSearch))
+
+		require.ErrorIs(t, err, ErrTeamOverrideReenableNotAllowed)
+		var reenable *TeamOverrideReenableError
+		require.ErrorAs(t, err, &reenable)
+		assert.Equal(t, []models.OrganizationSettingGroup{models.OrganizationSettingGroupSearch}, reenable.Groups)
+		assert.Empty(t, events.got)
+	})
+
 	t.Run("a failed write", func(t *testing.T) {
 		svc, repo, events := newTeamOverrides(t, models.OrganizationRoleOwner)
 		boom := stderrors.New("boom")
@@ -197,13 +214,17 @@ func TestTeamOverridePolicy_AuthorizeTeamWrite(t *testing.T) {
 		OrganizationID: testAuthzOrgID, Policy: teamOverrides(models.OrganizationSettingGroupSearch),
 	}
 
-	t.Run("allowed when the group is on", func(t *testing.T) {
+	t.Run("refused even when the group is still on in the policy", func(t *testing.T) {
 		svc, repo, _ := newTeamOverrides(t, "")
 		repo.EXPECT().GetTeamOverridePolicyForTeam(mock.Anything, testOverrideTeamID).Return(scope, nil).Once()
 
 		err := svc.AuthorizeTeamWrite(context.Background(), testOverrideTeamID, models.OrganizationSettingGroupSearch)
 
-		assert.NoError(t, err)
+		require.ErrorIs(t, err, ErrTeamOverrideNotAllowed)
+		var refused *TeamOverrideRefusedError
+		require.ErrorAs(t, err, &refused)
+		assert.Equal(t, models.OrganizationSettingGroupSearch, refused.Group)
+		assert.Equal(t, testAuthzOrgID, refused.OrganizationID)
 	})
 
 	t.Run("refused when the group is off, naming the group and the organization", func(t *testing.T) {
@@ -218,19 +239,32 @@ func TestTeamOverridePolicy_AuthorizeTeamWrite(t *testing.T) {
 		require.ErrorAs(t, err, &refused)
 		assert.Equal(t, models.OrganizationSettingGroupModelProviders, refused.Group)
 		assert.Equal(t, testAuthzOrgID, refused.OrganizationID)
-		assert.Equal(t, `organization org-789 does not allow teams to override "model_providers" settings`, err.Error())
+		assert.Equal(t,
+			`team-level "model_providers" settings are locked; manage them in organization org-789 settings`,
+			err.Error())
 	})
 
-	t.Run("embedding is never overridable", func(t *testing.T) {
-		svc, repo, _ := newTeamOverrides(t, "")
-		everything := &models.OrganizationTeamOverridePolicy{
-			OrganizationID: testAuthzOrgID, Policy: teamOverrides(models.AllOrganizationSettingGroups()...),
+	t.Run("refused for private workspaces and legacy statuses/artifact types", func(t *testing.T) {
+		privateScope := &models.OrganizationTeamOverridePolicy{
+			OrganizationID: testAuthzOrgID, PrivateWorkspace: true,
+			Policy: teamOverrides(models.AllOrganizationSettingGroups()...),
 		}
-		repo.EXPECT().GetTeamOverridePolicyForTeam(mock.Anything, testOverrideTeamID).Return(everything, nil).Once()
+		for _, group := range []models.OrganizationSettingGroup{
+			models.OrganizationSettingGroupStatuses,
+			models.OrganizationSettingGroupArtifactTypes,
+			"embedding",
+		} {
+			svc, repo, _ := newTeamOverrides(t, "")
+			repo.EXPECT().GetTeamOverridePolicyForTeam(mock.Anything, testOverrideTeamID).Return(privateScope, nil).Once()
 
-		err := svc.AuthorizeTeamWrite(context.Background(), testOverrideTeamID, "embedding")
+			err := svc.AuthorizeTeamWrite(context.Background(), testOverrideTeamID, group)
 
-		assert.ErrorIs(t, err, ErrTeamOverrideNotAllowed)
+			require.ErrorIs(t, err, ErrTeamOverrideNotAllowed)
+			var refused *TeamOverrideRefusedError
+			require.ErrorAs(t, err, &refused)
+			assert.Equal(t, group, refused.Group)
+			assert.Equal(t, testAuthzOrgID, refused.OrganizationID)
+		}
 	})
 
 	t.Run("a policy that cannot be read is an error, not a yes", func(t *testing.T) {

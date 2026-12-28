@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { createCipheriv, randomBytes } from 'node:crypto'
 
 /**
  * Direct SQL access to the e2e stack's Postgres, for the one thing the API
@@ -184,6 +185,33 @@ export function backdateResource(
 }
 
 /**
+ * Pulls a team's already-created `freshness_evaluate` schedule to `now()` so
+ * the e2e stack's scheduler picks it up on the next tick rather than waiting
+ * behind the 10-second-per-team stagger applied across all teams in the
+ * organization when an organization freshness rule is created.
+ *
+ * `RETURNING id` still proves the backend created the schedule row for the
+ * team when the rule was written.
+ */
+export function makeFreshnessScheduleDueNow(teamId: string): void {
+  if (!UUID_PATTERN.test(teamId)) {
+    throw new Error(`refusing to schedule non-uuid team id ${teamId}`)
+  }
+  const rows = runSql(
+    `UPDATE schedules
+        SET next_run_at = now()
+      WHERE team_id = '${teamId}'
+        AND job_type = 'freshness_evaluate'
+      RETURNING id`
+  )
+  if (rows.length !== 1) {
+    throw new Error(
+      `freshness_evaluate schedule for team ${teamId} matched ${rows.length} rows, expected 1`
+    )
+  }
+}
+
+/**
  * Removes a non-default test organization created by an e2e journey (#1788) so
  * subsequent specs (such as `password-journeys`) see a single-organization
  * instance again. Refuses to touch the default organization.
@@ -207,5 +235,145 @@ export function deleteTestOrganization(organizationId: string): void {
     DELETE FROM audit_events WHERE organization_id = '${organizationId}';
     DELETE FROM teams WHERE organization_id = '${organizationId}';
     DELETE FROM organizations WHERE id = '${organizationId}' AND NOT is_default;
+  `)
+}
+
+const OVERRIDE_GROUPS = new Set([
+  'model_providers',
+  'search',
+  'ai_summary',
+  'email',
+  'github',
+  'freshness',
+])
+
+/**
+ * Restores `organizations.allow_team_overrides` after a journey that switched a
+ * group off (#1994 made the API switch one-way, so cleanup cannot turn a group
+ * back on over HTTP).
+ */
+export function restoreOrganizationOverridePolicy(
+  organizationId: string,
+  policy: Record<string, boolean>
+): void {
+  if (!UUID_PATTERN.test(organizationId)) {
+    throw new Error(
+      `refusing to restore override policy for non-uuid organization ${organizationId}`
+    )
+  }
+  const normalized: Record<string, boolean> = {}
+  for (const [key, value] of Object.entries(policy)) {
+    if (!OVERRIDE_GROUPS.has(key) || typeof value !== 'boolean') {
+      throw new Error(`invalid override policy entry: ${key}=${String(value)}`)
+    }
+    normalized[key] = value
+  }
+  const json = JSON.stringify(normalized)
+  runSql(
+    `UPDATE organizations SET allow_team_overrides = '${json}'::jsonb WHERE id = '${organizationId}';`
+  )
+}
+
+function sqlLiteral(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`
+}
+
+// Matches `ENCRYPTION_KEY` in docker-compose.e2e.yml (32-byte AES-256 test key)
+// and EncryptionService.Encrypt (base64(nonce || ciphertext || authTag)).
+const E2E_ENCRYPTION_KEY = 'e2eencryptionkeye2eencryptionkey'
+
+function encryptForE2EStack(plaintext: string): string {
+  const nonce = randomBytes(12)
+  const cipher = createCipheriv(
+    'aes-256-gcm',
+    Buffer.from(E2E_ENCRYPTION_KEY, 'utf8'),
+    nonce
+  )
+  const encrypted = Buffer.concat([
+    cipher.update(plaintext, 'utf8'),
+    cipher.final(),
+  ])
+  const tag = cipher.getAuthTag()
+  return Buffer.concat([nonce, encrypted, tag]).toString('base64')
+}
+
+export interface LegacyTeamSettingsSeed {
+  modelProviderName: string
+  secret: string
+  customTypeSlug: string
+  customTypeName: string
+}
+
+/**
+ * Seeds pre-upgrade team-level settings directly in Postgres so read-only
+ * legacy views can be verified after team writes were locked (#1994).
+ */
+export function seedLegacyTeamSettings(
+  teamId: string,
+  seed: LegacyTeamSettingsSeed
+): void {
+  if (!UUID_PATTERN.test(teamId)) {
+    throw new Error(
+      `refusing to seed legacy settings for non-uuid team ${teamId}`
+    )
+  }
+  const encryptedSecret = encryptForE2EStack(seed.secret)
+  const ownerRows = runSql(`
+    SELECT user_id FROM team_members WHERE team_id = '${teamId}' LIMIT 1;
+  `)
+  const ownerUserId = ownerRows[0]
+  if (!ownerUserId || !UUID_PATTERN.test(ownerUserId)) {
+    throw new Error(
+      `seeding legacy settings found no member user_id for team ${teamId}`
+    )
+  }
+  const providerRows = runSql(`
+    INSERT INTO model_providers (
+      user_id, team_id, name, provider_type, model, base_url, api_key_encrypted, configuration, is_default
+    ) VALUES (
+      '${ownerUserId}',
+      '${teamId}',
+      ${sqlLiteral(seed.modelProviderName)},
+      'openai_compatible',
+      'gpt-4o-mini',
+      'https://api.openai.com/v1',
+      ${sqlLiteral(encryptedSecret)},
+      '{}',
+      true
+    ) RETURNING id;
+  `)
+  const providerId = providerRows[0]
+  if (!providerId || !UUID_PATTERN.test(providerId)) {
+    throw new Error(
+      `seeding legacy model provider returned unexpected id: ${String(providerId)}`
+    )
+  }
+  runSql(`
+    INSERT INTO team_email_providers (
+      team_id, user_id, provider_type, settings, secret_encrypted, from_address
+    ) VALUES (
+      '${teamId}', '${ownerUserId}', 'sendgrid', '{}'::jsonb, ${sqlLiteral(encryptedSecret)}, 'noreply@example.com'
+    );
+    INSERT INTO team_search_settings (
+      team_id, recency_ranking_enabled, rank_weight_relevance,
+      rank_weight_created, rank_weight_updated, rank_half_life_days
+    ) VALUES (
+      '${teamId}', true, 1, 0.5, 0.25, 30
+    );
+    INSERT INTO team_ai_summary_settings (
+      team_id, enabled, model_provider_id, top_n, style, max_output_tokens
+    ) VALUES (
+      '${teamId}', true, '${providerId}', 5, 'concise', 512
+    );
+    INSERT INTO team_freshness_settings (
+      team_id, interval_seconds, reversibility_enabled
+    ) VALUES (
+      '${teamId}', 7200, true
+    );
+    INSERT INTO types (
+      team_id, resource_type, slug, name, is_system
+    ) VALUES (
+      '${teamId}', 'artifacts', ${sqlLiteral(seed.customTypeSlug)}, ${sqlLiteral(seed.customTypeName)}, false
+    );
   `)
 }

@@ -212,8 +212,8 @@ func newTeamProviderService(
 		WithModelProviderAuditRecorder(events)), repo, events
 }
 
-// With overrides off a team cannot give itself a provider. The mocks fail the
-// test on any store access.
+// With overrides off a team cannot give itself a provider or probe one. The
+// mocks fail the test on any store access.
 func TestModelProviderService_OverridesOffRefusesTeamWrites(t *testing.T) {
 	ctx := context.Background()
 	for name, write := range map[string]func(*ModelProviderService) error{
@@ -225,6 +225,20 @@ func TestModelProviderService_OverridesOffRefusesTeamWrites(t *testing.T) {
 		"update": func(s *ModelProviderService) error {
 			_, err := s.UpdateModelProvider(ctx, testProviderTeamID, testProviderUserID, "p",
 				models.UpdateModelProviderRequest{})
+			return err
+		},
+		"validate": func(s *ModelProviderService) error {
+			_, err := s.ValidateModelProvider(ctx, testProviderTeamID, testProviderUserID,
+				models.ValidateModelProviderRequest{
+					ProviderType: ProviderTypeOpenAICompatible, BaseURL: "https://api.example.com/v1", Model: "m",
+				})
+			return err
+		},
+		"list models": func(s *ModelProviderService) error {
+			_, err := s.ListProviderModels(ctx, testProviderTeamID, testProviderUserID,
+				models.ListProviderModelsRequest{
+					ProviderType: ProviderTypeOpenAICompatible, BaseURL: "https://api.example.com/v1",
+				})
 			return err
 		},
 	} {
@@ -243,33 +257,18 @@ func TestModelProviderService_OverridesOffRefusesTeamWrites(t *testing.T) {
 	}
 }
 
-// A team can always remove a key it stored: with overrides off even its last
-// provider, and with overrides on the last one once it can inherit.
+// A team can always remove a key it stored — before and after the switch, even
+// if it is the team's last provider (#1994).
 func TestModelProviderService_DeleteOfTheLastProvider(t *testing.T) {
-	for name, tt := range map[string]struct {
-		overrides stubOverrides
-		orgErr    error
-		blocked   bool
-	}{
-		"overrides off":                       {overrides: false},
-		"overrides on, inherits one":          {overrides: true},
-		"overrides on, no default to inherit": {overrides: true, orgErr: repositories.ErrDefaultModelProviderNotFound, blocked: true},
+	for name, overrides := range map[string]stubOverrides{
+		"after switch (overrides off)": false,
+		"before switch (overrides on)": true,
 	} {
 		t.Run(name, func(t *testing.T) {
-			svc, repo, events := newTeamProviderService(t, tt.overrides)
+			svc, repo, events := newTeamProviderService(t, overrides)
 			repo.EXPECT().GetByID(mock.Anything, testProviderTeamID, "p").Return(teamOwnedProvider("p"), nil)
-			repo.EXPECT().Count(mock.Anything, testProviderTeamID).Return(1, nil).Maybe()
-			repo.EXPECT().GetDefaultForOrganization(mock.Anything, testProviderOrgID).
-				Return(organizationOwnedProvider("org"), tt.orgErr).Maybe()
-			if !tt.blocked {
-				repo.EXPECT().Delete(mock.Anything, testProviderTeamID, "p").Return(nil).Once()
-			}
+			repo.EXPECT().Delete(mock.Anything, testProviderTeamID, "p").Return(nil).Once()
 			err := svc.DeleteModelProvider(context.Background(), testProviderTeamID, testProviderUserID, "p")
-			if tt.blocked {
-				require.ErrorIs(t, err, ErrLastModelProviderDelete)
-				assert.Empty(t, events.got)
-				return
-			}
 			require.NoError(t, err)
 			events.only(t)
 		})

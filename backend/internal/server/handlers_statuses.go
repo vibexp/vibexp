@@ -160,6 +160,9 @@ func (t *statusesStrictServer) failure(err error, handler, teamID, internalMsg s
 // statusesClientError returns the 4xx a service error documents, or nil for
 // one the caller did not cause.
 func statusesClientError(err error) *apierrors.APIError {
+	if refused, ok := teamOverrideRefusedError(err); ok {
+		return refused
+	}
 	switch {
 	case errors.Is(err, services.ErrPermissionDenied):
 		return apierrors.NewForbiddenError(statusesMsgForbidden)

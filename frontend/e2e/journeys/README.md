@@ -12,7 +12,6 @@ e2e/journeys/
 ├── upgrade-subscription.journey.spec.ts     # Full Stripe lifecycle (gated)
 ├── team-collaboration.journey.spec.ts       # Team collaboration workflow
 ├── resource-freshness.journey.spec.ts       # Freshness loop (gated on the docker stack)
-├── cross-team-settings-copy.journey.spec.ts # Copying artifact types between two teams
 ├── ai-summary.journey.spec.ts               # AI Summary on search (gated on the docker stack)
 ├── admin-panel-v3.journey.spec.ts           # Organization record pages: members, teams, projects
 ├── admin-email-settings.journey.spec.ts     # Admin → Settings → Email against the stack's Mailpit
@@ -290,24 +289,6 @@ which reads the same live-status rule and has no indexing latency.
 
 It uses artifacts only. The other three resource types share the same catalog
 code and are covered by the unit and integration tests of #1265–#1270.
-
-## Cross-team settings copy (`cross-team-settings-copy.journey.spec.ts`)
-
-The ship gate for epic #827: one owner, two teams, the custom artifact types
-copied through their settings-page dialog. The type slug the destination already
-owns is skipped, not failed, and Settings › Audit lists the copy with the actor
-and the source team, which spans several services, a migration and a page.
-
-Providers are not copied between teams any more: they belong to the
-organization (#1755, #1762), and the API operations are gone (#1775).
-
-It is deterministic without controlling time: the type-slug collision is seeded
-before the copy rather than discovered.
-
-Names that a locator matches on are scoped per **attempt**, not per file:
-`describe.serial` re-runs `beforeAll` on a retry, and a file-scoped team name
-would leave the source-team picker offering two identical options on the second
-attempt — a red ship gate caused by the harness rather than the feature.
 
 ## Authentication settings and first-run setup (`admin-auth-settings.journey.spec.ts`)
 

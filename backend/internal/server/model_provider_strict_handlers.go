@@ -435,6 +435,9 @@ func (m *modelProvidersStrictServer) validate(
 		if forbidden := providerPermissionError(err); forbidden != nil {
 			return zero, forbidden
 		}
+		if refused, ok := teamOverrideRefusedError(err); ok {
+			return zero, refused
+		}
 		m.s.logger.With(
 			"service", serverLogServiceName,
 			"handler", "ValidateModelProvider",
@@ -502,6 +505,9 @@ func (m *modelProvidersStrictServer) listModels(
 func (m *modelProvidersStrictServer) listModelsError(userID, providerID string, err error) error {
 	if forbidden := providerPermissionError(err); forbidden != nil {
 		return forbidden
+	}
+	if refused, ok := teamOverrideRefusedError(err); ok {
+		return refused
 	}
 	m.s.logger.With(
 		"service", serverLogServiceName,

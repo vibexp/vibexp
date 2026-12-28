@@ -215,13 +215,17 @@ func TestIntegrationOrganizationFreshness_WriteDuringTeamDelete(t *testing.T) {
 		},
 		"override policy": func(organizationID, _ string) error {
 			_, err := NewOrganizationRepository(integrationDB).ReplaceTeamOverridePolicy(ctx, organizationID,
-				models.TeamOverridePolicy{models.OrganizationSettingGroupFreshness: true})
+				models.TeamOverridePolicy{models.OrganizationSettingGroupFreshness: false})
 			return err
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			resetFreshnessTables(t)
 			organizationID := newTestOrganization(t)
+			if name == "override policy" {
+				seedTeamOverridePolicy(t, organizationID,
+					models.TeamOverridePolicy{models.OrganizationSettingGroupFreshness: true})
+			}
 			leaving, staying := insertOrganizationTeam(t, organizationID, false), insertOrganizationTeam(t, organizationID, false)
 			rule := addOrganizationRule(t, organizationID)
 			require.NotNil(t, staleRules(t, leaving, insertOldPrompt(t, leaving)))

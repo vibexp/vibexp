@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
 import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
-import { inviteToTeam } from '../helpers/organization'
+import { currentOrganization, inviteToTeam } from '../helpers/organization'
 
 /**
  * Custom statuses, end to end (issue #1271, the ship gate for epic #1263).
@@ -74,6 +74,7 @@ let ownerPage: Page
 let memberPage: Page
 
 let teamId: string
+let organizationId: string
 let projectId: string
 
 /** An API call that must succeed; returns the parsed JSON body. */
@@ -134,6 +135,17 @@ const artifactPath = () => `/artifacts/${projectId}/${ARTIFACT_SLUG}`
  * heading: the heading renders while the statuses are still loading, and the
  * `Active` system row is in every team's answer.
  */
+async function openOrganizationArtifactStatuses(page: Page): Promise<void> {
+  await page.goto('/organization/settings/statuses')
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Statuses' })
+  ).toBeVisible({ timeout: UI_TIMEOUT })
+  await page.getByRole('tab', { name: 'Artifacts', exact: true }).click()
+  await expect(statusRow(page, FALLBACK_SLUG)).toContainText('System', {
+    timeout: UI_TIMEOUT,
+  })
+}
+
 async function openArtifactStatuses(page: Page): Promise<void> {
   await page.goto(`/teams/${teamId}/settings/statuses`)
   await expect(
@@ -193,6 +205,7 @@ test.describe.serial('Custom statuses journey', () => {
     ownerPage = await ownerCtx.newPage()
     await devLogin(ownerPage, `e2e_status_owner_${run}@example.com`, OWNER_NAME)
     await becomeOrganizationAdmin(ownerPage)
+    ;({ id: organizationId } = await currentOrganization(ownerPage))
 
     const team = await api(ownerPage, 'POST', '/api/v1/teams', {
       name: `Status Journey Team ${run}`,
@@ -260,12 +273,31 @@ test.describe.serial('Custom statuses journey', () => {
   // the later context unassigned, and an unguarded `close()` would replace the
   // real setup failure with a TypeError.
   test.afterAll(async () => {
-    await memberCtx?.close()
-    await ownerCtx?.close()
+    try {
+      if (ownerPage && organizationId && STATUS_SLUG) {
+        const res = await ownerPage.request.get(
+          `/api/v1/organizations/${organizationId}/settings/statuses?resource_type=artifact`
+        )
+        if (res.ok()) {
+          const data = (await res.json()) as {
+            statuses?: { id?: string; slug: string }[]
+          }
+          const leftover = data.statuses?.find(s => s.slug === STATUS_SLUG)
+          if (leftover?.id) {
+            await ownerPage.request.delete(
+              `/api/v1/organizations/${organizationId}/settings/statuses/${leftover.id}`
+            )
+          }
+        }
+      }
+    } finally {
+      await memberCtx?.close()
+      await ownerCtx?.close()
+    }
   })
 
-  test('the owner creates a custom artifact status', async () => {
-    await openArtifactStatuses(ownerPage)
+  test('the owner creates a custom artifact status in organization settings', async () => {
+    await openOrganizationArtifactStatuses(ownerPage)
     await expect(statusRow(ownerPage, STATUS_SLUG)).toHaveCount(0)
 
     await ownerPage.getByTestId('create-status-button').click()
@@ -282,10 +314,22 @@ test.describe.serial('Custom statuses journey', () => {
     await expect(row).toContainText(STATUS_NAME)
     await expect(row).toContainText('Custom')
     await expect(row.getByTestId('status-usage')).toHaveText('0')
-    // The write controls the member must NOT be offered, present for the owner
-    // on this same row — the positive half of the permission check below.
     await expect(row.getByTestId('rename-status-button')).toBeVisible()
     await expect(row.getByTestId('delete-status-button')).toBeVisible()
+
+    // Team-level creation is locked (#1994).
+    const refusedTeamWrite = await ownerPage.request.post(
+      `/api/v1/${teamId}/statuses`,
+      {
+        data: {
+          resource_type: 'artifact',
+          slug: `team-locked-${STATUS_SLUG}`.slice(0, 50),
+          name: 'Team locked',
+        },
+      }
+    )
+    expect(refusedTeamWrite.status()).toBe(403)
+    expect(await refusedTeamWrite.text()).toContain('TEAM_OVERRIDE_NOT_ALLOWED')
   })
 
   test('the owner applies it to an artifact and the badges read its display name', async () => {
@@ -382,10 +426,10 @@ test.describe.serial('Custom statuses journey', () => {
   test('a member reads the statuses and is offered no write control', async () => {
     await openArtifactStatuses(memberPage)
 
-    // The rows are there, system and custom alike, with the live usage...
+    // The rows are there, system and organization alike, with the live usage...
     const row = statusRow(memberPage, STATUS_SLUG)
     await expect(row).toContainText(STATUS_NAME)
-    await expect(row).toContainText('Custom')
+    await expect(row).toContainText('From organization')
     await expect(row.getByTestId('status-usage')).toHaveText('1')
 
     // ...and none of the controls the owner had on this same page.
@@ -416,7 +460,7 @@ test.describe.serial('Custom statuses journey', () => {
   })
 
   test('deleting the status moves the artifact to the system default', async () => {
-    await openArtifactStatuses(ownerPage)
+    await openOrganizationArtifactStatuses(ownerPage)
     const row = statusRow(ownerPage, STATUS_SLUG)
     await expect(row.getByTestId('status-usage')).toHaveText('1')
 
@@ -434,7 +478,7 @@ test.describe.serial('Custom statuses journey', () => {
     const deleteResponse = ownerPage.waitForResponse(
       response =>
         response.request().method() === 'DELETE' &&
-        /\/api\/v1\/[^/]+\/statuses\/[^/]+$/.test(
+        /\/api\/v1\/organizations\/[^/]+\/settings\/statuses\/[^/]+$/.test(
           new URL(response.url()).pathname
         )
     )
@@ -446,12 +490,13 @@ test.describe.serial('Custom statuses journey', () => {
       reassigned_to: FALLBACK_SLUG,
     })
 
-    // Gone from the settings table, with the system row gaining both artifacts.
+    // Gone from the settings table, with the team's system row holding both artifacts.
     await expect(row).toHaveCount(0, { timeout: UI_TIMEOUT })
+    expect(await storedStatus()).toBe(FALLBACK_SLUG)
+    await openArtifactStatuses(ownerPage)
     await expect(
       statusRow(ownerPage, FALLBACK_SLUG).getByTestId('status-usage')
     ).toHaveText('2')
-    expect(await storedStatus()).toBe(FALLBACK_SLUG)
 
     // The artifact's badge reads the system default...
     await ownerPage.goto(artifactPath())

@@ -196,7 +196,6 @@ func TestModelProviderAudit_CreateUpdateDeleteNeverCarryTheKey(t *testing.T) {
 
 	svc, repo, events = newModelAuditService(t)
 	repo.EXPECT().GetByID(mock.Anything, testProviderTeamID, "mp-1").Return(created, nil)
-	repo.EXPECT().Count(mock.Anything, testProviderTeamID).Return(2, nil)
 	repo.EXPECT().Delete(mock.Anything, testProviderTeamID, "mp-1").Return(nil)
 	require.NoError(t, svc.DeleteModelProvider(context.Background(), testProviderTeamID, testProviderUserID, "mp-1"))
 	metadata = requireTeamSettingsEvent(t, events, testProviderTeamID, teamSettingsSurfaceModelProvider,
@@ -210,9 +209,7 @@ func TestModelProviderAudit_NothingOnFailureOrDenial(t *testing.T) {
 	repo.EXPECT().Create(mock.Anything, mock.Anything).Return(errSettingsStore)
 	repo.EXPECT().GetByID(mock.Anything, testProviderTeamID, "mp-1").Return(&models.ModelProvider{ID: "mp-1"}, nil)
 	repo.EXPECT().Update(mock.Anything, mock.Anything).Return(errSettingsStore)
-	repo.EXPECT().Count(mock.Anything, testProviderTeamID).Return(1, nil)
-	repo.EXPECT().GetDefaultForOrganization(mock.Anything, testProviderOrgID).
-		Return(nil, repositories.ErrDefaultModelProviderNotFound)
+	repo.EXPECT().Delete(mock.Anything, testProviderTeamID, "mp-1").Return(errSettingsStore)
 
 	ctx := context.Background()
 	_, err := svc.CreateModelProvider(ctx, testProviderTeamID, testProviderUserID,
@@ -221,8 +218,7 @@ func TestModelProviderAudit_NothingOnFailureOrDenial(t *testing.T) {
 	_, err = svc.UpdateModelProvider(ctx, testProviderTeamID, testProviderUserID, "mp-1",
 		models.UpdateModelProviderRequest{})
 	require.Error(t, err)
-	require.ErrorIs(t, svc.DeleteModelProvider(ctx, testProviderTeamID, testProviderUserID, "mp-1"),
-		ErrLastModelProviderDelete)
+	require.ErrorIs(t, svc.DeleteModelProvider(ctx, testProviderTeamID, testProviderUserID, "mp-1"), errSettingsStore)
 
 	denied, _ := newAuditedModelProviderService(t, denyingProviderAuthz{})
 	denied.recorder = events

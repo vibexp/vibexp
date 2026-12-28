@@ -137,11 +137,18 @@ func teamOverridePolicyFromGen(body organizationsgen.OrganizationTeamOverridePol
 // logged 500. A non-member's denial wraps both ErrOrganizationNotFound and
 // ErrPermissionDenied, so the 404 is checked first.
 func organizationSettingsError(err error) error {
+	var reenableErr *services.TeamOverrideReenableError
 	switch {
 	case errors.Is(err, services.ErrOrganizationNotFound), errors.Is(err, repositories.ErrOrganizationNotFound):
 		return apierrors.NewResourceNotFoundError("organization", "Organization not found")
 	case errors.Is(err, services.ErrPermissionDenied):
 		return apierrors.NewForbiddenError("You do not have permission to change this organization's settings")
+	case errors.As(err, &reenableErr):
+		groups := make([]string, 0, len(reenableErr.Groups))
+		for _, g := range reenableErr.Groups {
+			groups = append(groups, string(g))
+		}
+		return apierrors.NewTeamOverrideSwitchIrreversibleError(groups)
 	}
 	return err
 }

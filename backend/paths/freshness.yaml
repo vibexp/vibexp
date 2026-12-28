@@ -66,12 +66,12 @@ api-v1-team_id-freshness-rules:
       - Freshness
 
   post:
+    deprecated: true
     summary: Create a freshness rule
     description: >
-      Adds a rule to the team. Requires the `team.settings.update` permission.
-      An omitted `mediums` matches any medium; an omitted or null `project_id`
-      applies the rule to every project in the team. The team's first rule
-      replaces the rules it inherits from its organization.
+      Deprecated: team-level freshness rules are locked; manage freshness rules
+      in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
     operationId: createFreshnessRule
     security:
       - ApiKeyAuth: []
@@ -134,11 +134,12 @@ api-v1-team_id-freshness-rules-rule_id:
         format: uuid
 
   put:
+    deprecated: true
     summary: Replace a freshness rule
     description: >
-      Replaces the rule in full — every mutable field is required, because an
-      omitted field would otherwise reset that dimension. Requires the
-      `team.settings.update` permission.
+      Deprecated: team-level freshness rules are locked; manage freshness rules
+      in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
     operationId: updateFreshnessRule
     security:
       - ApiKeyAuth: []
@@ -292,10 +293,12 @@ api-v1-team_id-settings-freshness:
       - Freshness
 
   put:
+    deprecated: true
     summary: Override the team's freshness settings
     description: >
-      Replaces the team's freshness settings in full. `interval_seconds` below
-      3600 (one hour) is rejected. Requires the `team.settings.update` permission.
+      Deprecated: team-level freshness settings are locked; manage freshness
+      settings in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
     operationId: updateTeamFreshnessSettings
     security:
       - ApiKeyAuth: []

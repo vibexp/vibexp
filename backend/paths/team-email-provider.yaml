@@ -62,8 +62,13 @@ api-v1-team-email-provider:
       - Settings
 
   put:
+    deprecated: true
     summary: Configure the team's email provider
     description: |
+      Deprecated: team-level email providers are locked; manage the email
+      provider in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Creates or replaces the team's email provider. Idempotent: the same body
       applied twice leaves one row and returns 200 both times.
 
@@ -177,8 +182,13 @@ api-v1-team-email-provider-test:
         format: uuid
 
   post:
+    deprecated: true
     summary: Send a test email with a candidate configuration
     description: |
+      Deprecated: team-level email providers are locked; test the email
+      provider in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Sends a real message using the configuration **in this request body**, not
       the stored one, so credentials can be verified before they are saved. The
       body therefore always requires `secret`.
@@ -299,8 +309,13 @@ api-v1-settings-email-provider:
       - Settings
 
   put:
+    deprecated: true
     summary: Configure the team's email provider
     description: |
+      Deprecated: team-level email providers are locked; manage the email
+      provider in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Creates or replaces the team's email provider. Idempotent: the same body
       applied twice leaves one row and returns 200 both times.
 
@@ -414,8 +429,13 @@ api-v1-settings-email-provider-test:
         format: uuid
 
   post:
+    deprecated: true
     summary: Send a test email with a candidate configuration
     description: |
+      Deprecated: team-level email providers are locked; test the email
+      provider in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Sends a real message using the configuration **in this request body**, not
       the stored one, so credentials can be verified before they are saved. The
       body therefore always requires `secret`.

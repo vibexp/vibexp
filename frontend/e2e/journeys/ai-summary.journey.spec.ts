@@ -8,7 +8,7 @@ import {
 
 import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
 import { e2eStackAvailable } from '../helpers/e2eDatabase'
-import { inviteToTeam } from '../helpers/organization'
+import { currentOrganization, inviteToTeam } from '../helpers/organization'
 
 /**
  * AI Summary, end to end (issue #1080, the ship gate for epic #1068).
@@ -93,6 +93,7 @@ let bareOwnerPage: Page
 
 let teamId: string
 let bareTeamId: string
+let organizationId: string
 let providerId: string
 
 /** Every summary request each browser context has issued, in order. */
@@ -122,7 +123,7 @@ function uniqueWord(seed: string): string {
 
 async function send(
   page: Page,
-  method: 'POST' | 'PUT',
+  method: 'POST' | 'PUT' | 'PATCH',
   url: string,
   data: unknown
 ) {
@@ -203,11 +204,24 @@ const summaryTrigger = (page: Page) =>
 async function setProviderKey(key: string): Promise<void> {
   await send(
     ownerPage,
-    'PUT',
-    `/api/v1/${teamId}/model-providers/${providerId}`,
+    'PATCH',
+    `/api/v1/organizations/${organizationId}/settings/model-providers/${providerId}`,
     {
       api_key: key,
     }
+  )
+}
+
+async function cleanupOrgProvider(): Promise<void> {
+  if (!ownerPage || !organizationId) return
+  if (providerId) {
+    await ownerPage.request.delete(
+      `/api/v1/organizations/${organizationId}/settings/model-providers/${providerId}`
+    )
+    providerId = ''
+  }
+  await ownerPage.request.delete(
+    `/api/v1/organizations/${organizationId}/settings/ai-summary`
   )
 }
 
@@ -232,6 +246,7 @@ test.describe.serial('AI Summary journey', () => {
     // Log in once to create the teams, then pin a context per team.
     const setup = await openContext(browser, ownerEmail, 'Summary Owner')
     await becomeOrganizationAdmin(setup.page)
+    ;({ id: organizationId } = await currentOrganization(setup.page))
     teamId = await createTeam(setup.page, `AI Summary Team ${run}`)
     bareTeamId = await createTeam(setup.page, `AI Summary Bare Team ${run}`)
 
@@ -243,7 +258,7 @@ test.describe.serial('AI Summary journey', () => {
     const provider = await send(
       setup.page,
       'POST',
-      `/api/v1/${teamId}/model-providers`,
+      `/api/v1/organizations/${organizationId}/settings/model-providers`,
       {
         name: `E2E Stub Provider ${run}`,
         provider_type: 'openai_compatible',
@@ -303,9 +318,13 @@ test.describe.serial('AI Summary journey', () => {
   })
 
   test.afterAll(async () => {
-    await Promise.all(
-      [ownerCtx, bareOwnerCtx, memberCtx].map(ctx => ctx?.close())
-    )
+    try {
+      await cleanupOrgProvider()
+    } finally {
+      await Promise.all(
+        [ownerCtx, bareOwnerCtx, memberCtx].map(ctx => ctx?.close())
+      )
+    }
   })
 
   test('search renders the section collapsed and requests nothing', async () => {
@@ -399,7 +418,7 @@ test.describe.serial('AI Summary journey', () => {
   })
 
   test('a settings change reaches the next summary', async () => {
-    await ownerPage.goto(`/teams/${teamId}/settings/model-providers`)
+    await ownerPage.goto('/organization/settings/ai-summary')
     const card = ownerPage.getByTestId('ai-summary-settings')
     await expect(card).toBeVisible({ timeout: UI_TIMEOUT })
 
@@ -441,6 +460,9 @@ test.describe.serial('AI Summary journey', () => {
   })
 
   test('without a provider, an owner sees the configure hint', async () => {
+    // Remove the organization provider so teams have no provider available.
+    await cleanupOrgProvider()
+
     await openSearch(bareOwnerPage, QUERY)
     const hint = bareOwnerPage.getByRole('link', { name: CONFIGURE_HINT })
     await expect(hint).toBeVisible()

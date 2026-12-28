@@ -14611,6 +14611,20 @@ func (response UpdateOrganizationTeamOverridePolicy404ApplicationProblemPlusJSON
 	return err
 }
 
+type UpdateOrganizationTeamOverridePolicy409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationTeamOverridePolicy409ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UpdateOrganizationTeamOverridePolicy500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response UpdateOrganizationTeamOverridePolicy500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationTeamOverridePolicyResponse(w http.ResponseWriter) error {

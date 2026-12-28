@@ -166,6 +166,23 @@ func TestUpdateOrganizationTeamOverridePolicy_TrailingSlashIsTheSameOperation(t 
 	assert.JSONEq(t, orgOverridesJSON, rec.Body.String())
 }
 
+func TestUpdateOrganizationTeamOverridePolicy_RefusesTurningAGroupBackOn(t *testing.T) {
+	svc := mocks.NewMockTeamOverridePolicyServiceInterface(t)
+	svc.EXPECT().Update(mock.Anything, orgTestUserID, orgTestID, testTeamOverridePolicy()).
+		Return(nil, &services.TeamOverrideReenableError{
+			Groups: []models.OrganizationSettingGroup{
+				models.OrganizationSettingGroupModelProviders,
+				models.OrganizationSettingGroupAISummary,
+			},
+		})
+
+	rec := serveOrgSettings(t, svc, orgTestUserID, http.MethodPut, orgOverridesPath, orgOverridesJSON)
+
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "TEAM_OVERRIDE_SWITCH_IRREVERSIBLE")
+	assert.Contains(t, rec.Body.String(), "model_providers, ai_summary")
+}
+
 func TestOrganizationTeamOverridePolicy_ErrorMapping(t *testing.T) {
 	tests := []struct {
 		name     string

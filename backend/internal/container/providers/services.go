@@ -220,11 +220,14 @@ func ProvideTypeService(
 	repo repositories.TypeRepository,
 	teams repositories.TeamRepository,
 	authorizer services.AuthorizationServiceInterface,
+	overrides services.TeamOverrideChecker,
 	audit services.TeamSettingsAuditServiceInterface,
 	logger *slog.Logger,
 	recorder audit.Recorder,
 ) services.TypeServiceInterface {
-	return services.NewTypeService(repo, teams, authorizer, audit, logger, services.WithTypeAuditRecorder(recorder))
+	return services.NewTypeService(
+		repo, teams, authorizer, overrides, audit, logger, services.WithTypeAuditRecorder(recorder),
+	)
 }
 
 // ProvideStatusCatalogService creates a new StatusCatalogService.
@@ -239,11 +242,12 @@ func ProvideStatusManagementService(
 	repo repositories.TeamStatusRepository,
 	catalog services.StatusCatalogServiceInterface,
 	authorizer services.AuthorizationServiceInterface,
+	overrides services.TeamOverrideChecker,
 	audit services.TeamSettingsAuditServiceInterface,
 	logger *slog.Logger,
 	recorder audit.Recorder,
 ) services.StatusManagementServiceInterface {
-	return services.NewStatusManagementService(repo, catalog, authorizer, audit, logger,
+	return services.NewStatusManagementService(repo, catalog, authorizer, overrides, audit, logger,
 		services.WithStatusManagementAuditRecorder(recorder))
 }
 
