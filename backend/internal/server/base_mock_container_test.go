@@ -617,6 +617,10 @@ func (b *BaseMockContainer) TeamOverridePolicyService() services.TeamOverridePol
 	return nil
 }
 
+func (b *BaseMockContainer) OrganizationSettingsUsageService() services.OrganizationSettingsUsageServiceInterface {
+	return nil
+}
+
 func (b *BaseMockContainer) OrganizationFreshnessService() services.OrganizationFreshnessServiceInterface {
 	return nil
 }

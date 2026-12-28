@@ -120,6 +120,7 @@ type WireContainer struct {
 	organizationInvitationService    services.OrganizationInvitationServiceInterface
 	adminOrganizationService         services.AdminOrganizationServiceInterface
 	teamOverridePolicyService        services.TeamOverridePolicyServiceInterface
+	organizationSettingsUsageService services.OrganizationSettingsUsageServiceInterface
 
 	organizationModelProviderService     services.OrganizationModelProviderServiceInterface
 	organizationFreshnessService         services.OrganizationFreshnessServiceInterface
@@ -739,6 +740,12 @@ func (c *WireContainer) AdminOrganizationService() services.AdminOrganizationSer
 // override policy
 func (c *WireContainer) TeamOverridePolicyService() services.TeamOverridePolicyServiceInterface {
 	return c.teamOverridePolicyService
+}
+
+// OrganizationSettingsUsageService returns the service reporting which teams
+// still use their own settings (#1995).
+func (c *WireContainer) OrganizationSettingsUsageService() services.OrganizationSettingsUsageServiceInterface {
+	return c.organizationSettingsUsageService
 }
 
 // OrganizationModelProviderService returns the service behind the model

@@ -197,6 +197,7 @@ type Container interface {
 	OrganizationInvitationService() services.OrganizationInvitationServiceInterface
 	AdminOrganizationService() services.AdminOrganizationServiceInterface
 	TeamOverridePolicyService() services.TeamOverridePolicyServiceInterface
+	OrganizationSettingsUsageService() services.OrganizationSettingsUsageServiceInterface
 	OrganizationModelProviderService() services.OrganizationModelProviderServiceInterface
 	OrganizationEmailProviderService() services.OrganizationEmailProviderServiceInterface
 	OrganizationGitHubAppService() services.OrganizationGitHubAppServiceInterface

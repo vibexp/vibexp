@@ -3788,6 +3788,15 @@ type OrganizationFreshnessRepository interface {
 	DeleteRule(ctx context.Context, organizationID, ruleID string) (*models.OrganizationFreshnessRule, error)
 }
 
+// OrganizationSettingsUsageRepository reports, per setting group, whether an
+// organization already has its own setting, which shared teams still store
+// theirs, and how many private workspaces do (as a count only) (#1995).
+type OrganizationSettingsUsageRepository interface {
+	// GetSnapshot returns the raw presence flags, shared-team lists, and
+	// private-workspace counts for organizationID.
+	GetSnapshot(ctx context.Context, organizationID string) (*models.OrganizationSettingsUsageSnapshot, error)
+}
+
 // FreshnessCandidateRepository answers "which resources does this rule
 // currently consider stale" against the four resource tables (issue #732).
 //

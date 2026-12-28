@@ -672,6 +672,27 @@ func NewTeamOverrideSwitchIrreversibleError(groups []string) *APIError {
 	return err
 }
 
+// NewOrganizationSettingAlreadyExistsError reports a copy-from-team request
+// refused because the organization already has its own setting and replace was
+// not requested (#1995).
+func NewOrganizationSettingAlreadyExistsError(setting string) *APIError {
+	err := NewAPIError(CodeOrganizationSettingAlreadyExists, GetErrorTitle(CodeOrganizationSettingAlreadyExists),
+		fmt.Sprintf("The organization already has %s configured. Pass replace=true to overwrite it.", setting),
+		http.StatusConflict)
+	err.Metadata = map[string]any{"setting": setting}
+	return err
+}
+
+// NewSourceTeamSettingNotFoundError reports a copy-from-team request refused
+// because the source shared team has no stored value for that setting (#1995).
+func NewSourceTeamSettingNotFoundError(setting string) *APIError {
+	err := NewAPIError(CodeSourceTeamSettingNotFound, GetErrorTitle(CodeSourceTeamSettingNotFound),
+		fmt.Sprintf("The source team has no stored %s to copy.", setting),
+		http.StatusNotFound)
+	err.Metadata = map[string]any{"setting": setting}
+	return err
+}
+
 // Search summary errors (#1073)
 
 // NewAISummaryError builds one of the classified search summary errors. The

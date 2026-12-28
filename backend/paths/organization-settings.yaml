@@ -1,6 +1,71 @@
 # Organization tier of the search and AI summary settings (#1757, epic #1727).
 # The profiles and request bodies are those of the team settings.
 
+api-v1-organizations-organization_id-settings-team-usage:
+  get:
+    summary: Show which teams still use their own settings
+    description: |
+      Returns, per setting group, whether the organization already holds a value
+      of its own, whether the group is switched to organization-only, which
+      shared teams still have a stored value (and whether it is in use), and how
+      many private workspaces do (as a count only). For statuses and artifact
+      types, also lists each shared team's legacy definitions and how many
+      resources use them.
+
+      Requires `org.settings.update`. Never returns keys, passwords, encrypted
+      secrets, or private workspace identities.
+    operationId: getOrganizationSettingsTeamUsage
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: Per-group team settings usage inventory for the organization
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationSettingsTeamUsage'
+      '400':
+        description: Invalid organization id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, or the caller is not a member of it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
 api-v1-organizations-organization_id-settings-search:
   get:
     summary: Get the organization's search ranking settings

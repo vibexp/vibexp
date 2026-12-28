@@ -1578,6 +1578,16 @@ func ProvideTeamOverridePolicyService(
 	return services.NewTeamOverridePolicyService(organizations, authorizer, recorder, logger)
 }
 
+// ProvideOrganizationSettingsUsageService creates the service reporting which
+// teams still store their own settings (#1995).
+func ProvideOrganizationSettingsUsageService(
+	usage repositories.OrganizationSettingsUsageRepository,
+	organizations repositories.OrganizationRepository,
+	authorizer services.OrganizationAuthorizationServiceInterface,
+) services.OrganizationSettingsUsageServiceInterface {
+	return services.NewOrganizationSettingsUsageService(usage, organizations, authorizer)
+}
+
 // TeamServiceProviderDeps groups the dependencies of ProvideTeamService. Wire
 // fills it via wire.Struct (see the container ProviderSet).
 type TeamServiceProviderDeps struct {
