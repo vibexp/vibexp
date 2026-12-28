@@ -93,26 +93,6 @@ func (c *lockedSettingsContainer) TypeService() services.TypeServiceInterface {
 	return c.types
 }
 
-// permissiveTeamAuthz grants every team permission so the test reaches the
-// team-override lock for team owners, org owners and private workspace owners.
-type permissiveTeamAuthz struct {
-	role models.TeamMemberRole
-}
-
-func (a permissiveTeamAuthz) Can(context.Context, string, string, authz.Permission) error { return nil }
-func (a permissiveTeamAuthz) Authorize(context.Context, string, string, authz.Permission) (models.TeamMemberRole, error) {
-	return a.role, nil
-}
-func (a permissiveTeamAuthz) CanActOnResource(
-	context.Context, string, string, string, authz.Permission, authz.Permission,
-) error {
-	return nil
-}
-func (a permissiveTeamAuthz) IsMember(context.Context, string, string) error { return nil }
-func (a permissiveTeamAuthz) Allows(context.Context, string, string, authz.Permission) (bool, error) {
-	return true, nil
-}
-
 type staticTeamAccess struct {
 	access services.TeamAccess
 }
@@ -133,7 +113,7 @@ func mountLockedTeamSettingsRoutes(srv *Server, r chi.Router) {
 }
 
 func newLockedTeamSettingsServer(
-	t *testing.T, orgID, teamID string, privateWorkspace bool, role models.TeamMemberRole,
+	t *testing.T, orgID, teamID string, privateWorkspace bool, access services.TeamAccess,
 ) *Server {
 	t.Helper()
 	logger := slog.New(slog.DiscardHandler)
@@ -151,15 +131,8 @@ func newLockedTeamSettingsServer(
 
 	orgAuthz := services.NewOrganizationAuthorizationService(orgRepo, nil)
 	overrides := services.NewTeamOverridePolicyService(orgRepo, orgAuthz, nil, logger)
-	teamAuthz := permissiveTeamAuthz{role: role}
-	access := services.TeamAccess{Level: services.TeamAccessMember, Role: role}
-	if role == authz.RoleManager {
-		// An organization owner who is also a member of the team has owner
-		// access; test with member level so every operation reaches the
-		// service-level override lock (a non-member manager is already refused
-		// on content surfaces by teamValidationMiddleware).
-		access = services.TeamAccess{Level: services.TeamAccessMember, Role: models.TeamMemberRoleOwner}
-	}
+	resolver := staticTeamAccess{access: access}
+	teamAuthz := services.NewAuthorizationService(resolver, logger)
 
 	modelRepo := repomocks.NewMockModelProviderRepository(t)
 	enc, err := services.NewEncryptionService("12345678901234567890123456789012")
@@ -231,6 +204,7 @@ func newLockedTeamSettingsServer(
 	}
 
 	r := chi.NewRouter()
+	r.Use(recordRoutedPath)
 	srv := &Server{container: c, logger: logger, config: cfg, router: r}
 	mountLockedTeamSettingsRoutes(srv, r)
 	return srv
@@ -311,16 +285,16 @@ func TestTeamSettingsLocked_EveryOperationRefused(t *testing.T) {
 	callers := []struct {
 		name             string
 		privateWorkspace bool
-		role             models.TeamMemberRole
+		access           services.TeamAccess
 	}{
-		{"team owner", false, models.TeamMemberRoleOwner},
-		{"organization owner", false, authz.RoleManager},
-		{"private workspace", true, models.TeamMemberRoleOwner},
+		{"team owner", false, services.TeamAccess{Level: services.TeamAccessMember, Role: models.TeamMemberRoleOwner}},
+		{"organization owner", false, services.TeamAccess{Level: services.TeamAccessManager, Role: authz.RoleManager}},
+		{"private workspace", true, services.TeamAccess{Level: services.TeamAccessMember, Role: models.TeamMemberRoleOwner}},
 	}
 
 	for _, caller := range callers {
 		t.Run(caller.name, func(t *testing.T) {
-			srv := newLockedTeamSettingsServer(t, orgID, teamID, caller.privateWorkspace, caller.role)
+			srv := newLockedTeamSettingsServer(t, orgID, teamID, caller.privateWorkspace, caller.access)
 			for _, op := range operations {
 				t.Run(op.name, func(t *testing.T) {
 					req := httptest.NewRequest(op.meth, "/api/v1/"+teamID+op.path, strings.NewReader(op.body))
@@ -378,7 +352,10 @@ func TestTeamSettingsLocked_DeletesStillWorkBeforeAndAfterSwitch(t *testing.T) {
 			}, nil).Maybe()
 			overrides := services.NewTeamOverridePolicyService(
 				orgRepo, services.NewOrganizationAuthorizationService(orgRepo, nil), nil, logger)
-			teamAuthz := permissiveTeamAuthz{role: models.TeamMemberRoleOwner}
+			ownerAccess := staticTeamAccess{access: services.TeamAccess{
+				Level: services.TeamAccessMember, Role: models.TeamMemberRoleOwner,
+			}}
+			teamAuthz := services.NewAuthorizationService(ownerAccess, logger)
 			cfg := &config.Config{Security: config.SecurityConfig{EncryptionKey: "12345678901234567890123456789012"}}
 			enc, err := services.NewEncryptionService(cfg.Security.EncryptionKey)
 			require.NoError(t, err)
@@ -455,14 +432,13 @@ func TestTeamSettingsLocked_DeletesStillWorkBeforeAndAfterSwitch(t *testing.T) {
 			typeSvc := services.NewTypeService(typeRepo, repomocks.NewMockTeamRepository(t), teamAuthz, overrides, nil, logger)
 
 			c := &lockedSettingsContainer{
-				teamAccess: staticTeamAccess{access: services.TeamAccess{
-					Level: services.TeamAccessMember, Role: models.TeamMemberRoleOwner,
-				}},
-				authz: teamAuthz, overrides: overrides, modelProviders: mpSvc, emailProvider: emailSvc,
+				teamAccess: ownerAccess,
+				authz:      teamAuthz, overrides: overrides, modelProviders: mpSvc, emailProvider: emailSvc,
 				githubAppCfg: ghCfgSvc, githubApp: ghSvc, searchSettings: searchSvc, aiSummary: aiSvc,
 				freshness: freshnessSvc, statuses: statusSvc, types: typeSvc,
 			}
 			r := chi.NewRouter()
+			r.Use(recordRoutedPath)
 			srv := &Server{container: c, logger: logger, config: cfg, router: r}
 			mountLockedTeamSettingsRoutes(srv, r)
 

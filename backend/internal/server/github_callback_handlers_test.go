@@ -45,6 +45,7 @@ func makeCallbackRequest(body interface{}) *http.Request {
 // responds with 201 and {"reconnected": false}.
 func TestHandleGitHubCallback_NewInstallation(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	expectGitHubAppConfig(container)
@@ -84,6 +85,7 @@ func TestHandleGitHubCallback_NewInstallation(t *testing.T) {
 // responds with 201 and {"reconnected": true}.
 func TestHandleGitHubCallback_Reconnect(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	expectGitHubAppConfig(container)
@@ -122,6 +124,7 @@ func TestHandleGitHubCallback_Reconnect(t *testing.T) {
 // ErrInstallationAlreadyConnected, the handler responds with 409 and the correct error code.
 func TestHandleGitHubCallback_CrossTeamConflict(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	expectGitHubAppConfig(container)
@@ -161,6 +164,7 @@ func TestHandleGitHubCallback_CrossTeamConflict(t *testing.T) {
 // return 500.
 func TestHandleGitHubCallback_InternalError(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	expectGitHubAppConfig(container)
@@ -194,6 +198,7 @@ func TestHandleGitHubCallback_InternalError(t *testing.T) {
 // installation_id returns 400.
 func TestHandleGitHubCallback_MissingInstallationID(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	state := srv.signGitHubState(githubTestTeamID, githubTestAppConfigID, 0)
@@ -215,6 +220,7 @@ func TestHandleGitHubCallback_MissingInstallationID(t *testing.T) {
 // TestHandleGitHubCallback_MissingState verifies that a request without state returns 400.
 func TestHandleGitHubCallback_MissingState(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	reqBody := map[string]interface{}{
@@ -234,6 +240,7 @@ func TestHandleGitHubCallback_MissingState(t *testing.T) {
 // TestHandleGitHubCallback_InvalidState verifies that a tampered state returns 400.
 func TestHandleGitHubCallback_InvalidState(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	reqBody := map[string]interface{}{

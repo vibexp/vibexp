@@ -434,25 +434,6 @@ func TestHandleUpdateModelProvider_NotFound(t *testing.T) {
 	mockContainer.modelProviderService.AssertExpectations(t)
 }
 
-// TestHandleDeleteModelProvider_LastProvider maps the last-delete guard to 400.
-func TestHandleDeleteModelProvider_LastProvider(t *testing.T) {
-	mockContainer := newMockModelProviderContainer(t)
-	mockContainer.modelProviderService.
-		On("DeleteModelProvider", mock.Anything, testModelProviderTeamID, mock.Anything, "provider-1").
-		Return(services.ErrLastModelProviderDelete)
-
-	srv := createTestModelProviderServer(mockContainer)
-	req := makeAuthenticatedModelProviderRequest(
-		"DELETE", "/api/v1/"+testModelProviderTeamID+"/model-providers/provider-1", nil, "user-123",
-	)
-	w := httptest.NewRecorder()
-
-	srv.ServeHTTP(w, req)
-
-	assert.Equal(t, http.StatusBadRequest, w.Code)
-	mockContainer.modelProviderService.AssertExpectations(t)
-}
-
 // TestHandleValidateModelProvider_Invalid returns a 200 with is_valid=false for a
 // reachable-but-unauthorized provider.
 func TestHandleValidateModelProvider_Invalid(t *testing.T) {

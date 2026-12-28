@@ -269,23 +269,21 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 
 	// Refuse team-level GitHub connections before checking state or App config,
 	// matching handleGitHubInstallURL (#1994).
-	if s.container.AuthorizationService() != nil {
-		if err := s.container.AuthorizationService().Can(r.Context(), userID, teamID, authz.TeamUpdate); err != nil {
-			writeErrorResponse(w, r, "forbidden", githubMsgPermissionDenied, http.StatusForbidden)
-			return
-		}
+	if s.container.AuthorizationService().Can(
+		r.Context(), userID, teamID, authz.TeamUpdate,
+	) != nil {
+		writeErrorResponse(w, r, "forbidden", githubMsgPermissionDenied, http.StatusForbidden)
+		return
 	}
-	if s.container.TeamOverridePolicyService() != nil {
-		if err := s.container.TeamOverridePolicyService().AuthorizeTeamWrite(
-			r.Context(), teamID, models.OrganizationSettingGroupGitHub,
-		); err != nil {
-			if apiErr, ok := teamOverrideRefusedError(err); ok {
-				apierrors.WriteJSONError(w, r, apiErr)
-				return
-			}
-			s.writeGitHubInstallAppConfigError(w, r, "handleGitHubCallback", teamID, err)
+	if err := s.container.TeamOverridePolicyService().AuthorizeTeamWrite(
+		r.Context(), teamID, models.OrganizationSettingGroupGitHub,
+	); err != nil {
+		if apiErr, ok := teamOverrideRefusedError(err); ok {
+			apierrors.WriteJSONError(w, r, apiErr)
 			return
 		}
+		s.writeGitHubInstallAppConfigError(w, r, "handleGitHubCallback", teamID, err)
+		return
 	}
 
 	owner := models.TeamGitHubAppOwner(teamID)

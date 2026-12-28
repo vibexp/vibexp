@@ -218,7 +218,13 @@ async function search(page: Page, placeholder: string, value: string) {
   await page.getByPlaceholder(placeholder).fill(value)
 }
 
+const HAS_E2E_STACK = e2eStackAvailable()
+
 test.describe.serial('Organization record pages journey', () => {
+  test.skip(
+    !HAS_E2E_STACK && !process.env.CI,
+    'needs the docker e2e stack (make e2e) to seed legacy team settings'
+  )
   test.describe.configure({ timeout: 240_000 })
 
   test.beforeAll(async ({ browser }, testInfo) => {
@@ -251,10 +257,6 @@ test.describe.serial('Organization record pages journey', () => {
     // Team-level setting writes are locked (#1994); seed legacy pre-upgrade
     // rows directly in Postgres so the read-only Team Configuration tabs have
     // real team-owned values and secrets to render and redact.
-    expect(
-      e2eStackAvailable(),
-      'needs the docker e2e stack (make e2e) to seed legacy team settings'
-    ).toBe(true)
     seedLegacyTeamSettings(alphaTeamId, {
       modelProviderName,
       secret: SECRET,

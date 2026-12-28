@@ -255,12 +255,6 @@ api-v1-model-providers-id:
     responses:
       '204':
         description: Model provider deleted successfully (no body)
-      '400':
-        description: Cannot delete the last model provider (`MODEL_PROVIDER_LAST_DELETE_BLOCKED`)
-        content:
-          application/problem+json:
-            schema:
-              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '401':
         description: Unauthorized
         content:
@@ -343,7 +337,7 @@ api-v1-model-providers-validate:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -606,12 +600,6 @@ api-v1-settings-model-providers-id:
     responses:
       '204':
         description: Model provider deleted successfully (no body)
-      '400':
-        description: Cannot delete the last model provider (`MODEL_PROVIDER_LAST_DELETE_BLOCKED`)
-        content:
-          application/problem+json:
-            schema:
-              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '401':
         description: Unauthorized
         content:
@@ -693,7 +681,7 @@ api-v1-settings-model-providers-validate:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -767,7 +755,7 @@ api-v1-model-providers-models:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -849,7 +837,7 @@ api-v1-settings-model-providers-models:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:

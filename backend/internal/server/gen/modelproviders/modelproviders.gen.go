@@ -1428,20 +1428,6 @@ func (response DeleteModelProvider204Response) VisitDeleteModelProviderResponse(
 	return nil
 }
 
-type DeleteModelProvider400ApplicationProblemPlusJSONResponse ErrorResponse
-
-func (response DeleteModelProvider400ApplicationProblemPlusJSONResponse) VisitDeleteModelProviderResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type DeleteModelProvider401ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response DeleteModelProvider401ApplicationProblemPlusJSONResponse) VisitDeleteModelProviderResponse(w http.ResponseWriter) error {
@@ -1987,20 +1973,6 @@ type DeleteModelProviderSettings204Response struct {
 func (response DeleteModelProviderSettings204Response) VisitDeleteModelProviderSettingsResponse(w http.ResponseWriter) error {
 	w.WriteHeader(204)
 	return nil
-}
-
-type DeleteModelProviderSettings400ApplicationProblemPlusJSONResponse ErrorResponse
-
-func (response DeleteModelProviderSettings400ApplicationProblemPlusJSONResponse) VisitDeleteModelProviderSettingsResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(response); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(400)
-	_, err := buf.WriteTo(w)
-	return err
 }
 
 type DeleteModelProviderSettings401ApplicationProblemPlusJSONResponse ErrorResponse

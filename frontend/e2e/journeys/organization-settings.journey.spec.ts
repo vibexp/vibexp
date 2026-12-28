@@ -512,15 +512,16 @@ test.describe.serial('Organization settings journey', () => {
     expect(await reenable.text()).toContain('TEAM_OVERRIDE_SWITCH_IRREVERSIBLE')
 
     // Team-level writes are refused even for a group that has not switched yet.
+    expect(currentPolicy.search).toBe(true)
     const teamWrite = await owner.request.put(
-      `/api/v1/${teamId}/settings/ai-summary`,
+      `/api/v1/${teamId}/settings/search`,
       {
         data: {
-          enabled: true,
-          model_provider_id: null,
-          top_n: 5,
-          style: 'concise',
-          max_output_tokens: 512,
+          recency_ranking_enabled: true,
+          rank_weight_relevance: 1,
+          rank_weight_created: 0,
+          rank_weight_updated: 0,
+          rank_half_life_days: 30,
         },
       }
     )

@@ -23838,12 +23838,6 @@ paths:
       responses:
         '204':
           description: Model provider deleted successfully (no body)
-        '400':
-          description: Cannot delete the last model provider (`MODEL_PROVIDER_LAST_DELETE_BLOCKED`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Unauthorized
           content:
@@ -23923,7 +23917,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          description: Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)
           content:
             application/problem+json:
               schema:
@@ -23995,7 +23989,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          description: Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)
           content:
             application/problem+json:
               schema:
@@ -24257,12 +24251,6 @@ paths:
       responses:
         '204':
           description: Model provider deleted successfully (no body)
-        '400':
-          description: Cannot delete the last model provider (`MODEL_PROVIDER_LAST_DELETE_BLOCKED`)
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Unauthorized
           content:
@@ -24342,7 +24330,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          description: Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)
           content:
             application/problem+json:
               schema:
@@ -24414,7 +24402,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          description: Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)
           content:
             application/problem+json:
               schema:

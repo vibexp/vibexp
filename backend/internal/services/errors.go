@@ -101,9 +101,6 @@ var ErrModelProviderConflict = errors.New("model provider was modified concurren
 var ErrModelProviderKeyRequired = errors.New(
 	"api_key is required when base_url or provider_type differs from the stored provider")
 
-// ErrLastModelProviderDelete is returned when trying to delete the last model provider
-var ErrLastModelProviderDelete = errors.New("cannot delete the last model provider")
-
 // InviteesNotAllowedError is returned by Invite when the access allowlist
 // is active and does not admit some of the invited addresses (#1434). Such an
 // invitation could never be accepted, so the whole request is refused before

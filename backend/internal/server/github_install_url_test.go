@@ -174,6 +174,7 @@ func TestHandleGitHubInstallURL_LookupFailure(t *testing.T) {
 // its App.
 func TestHandleGitHubCallback_AppConfigReplaced(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	// The state was minted while the team had a different App registered.
@@ -198,6 +199,7 @@ func TestHandleGitHubCallback_AppConfigReplaced(t *testing.T) {
 // no App is a 409 rather than a confusing state-mismatch 400.
 func TestHandleGitHubCallback_NoAppConfigured(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	state := srv.signGitHubState(githubTestTeamID, githubTestAppConfigID, 0)
@@ -227,6 +229,7 @@ func TestHandleGitHubCallback_NoAppConfigured(t *testing.T) {
 // be redeemed on another team's callback.
 func TestHandleGitHubCallback_CrossTeamStateRejected(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	// Minted for a different team, submitted on githubTestTeamID's callback.

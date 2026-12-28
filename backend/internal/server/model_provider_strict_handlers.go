@@ -398,8 +398,6 @@ func (m *modelProvidersStrictServer) deleteError(userID, providerID string, err 
 	switch {
 	case stderrors.Is(err, services.ErrModelProviderNotFound):
 		return apierrors.NewModelProviderNotFoundError(providerID)
-	case stderrors.Is(err, services.ErrLastModelProviderDelete):
-		return apierrors.NewModelProviderLastDeleteBlockedError()
 	default:
 		return apierrors.NewModelProviderDeleteFailedError(
 			"Unable to delete model provider. Please try again later.",
