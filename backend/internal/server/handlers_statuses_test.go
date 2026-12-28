@@ -474,8 +474,11 @@ func TestStatusesWrites_RoleMatrixThroughTheRealServices(t *testing.T) {
 		authorizer := services.NewAuthorizationService(services.NewTeamAccessResolver(members), logger)
 		audit := services.NewTeamSettingsAuditService(repomocks.NewMockTeamSettingsAuditRepository(t), authorizer,
 			repomocks.NewMockUserRepository(t), repomocks.NewMockTeamRepository(t), logger)
+		overrides := servicesmocks.NewMockTeamOverrideChecker(t)
+		overrides.EXPECT().AuthorizeTeamWrite(mock.Anything, testStatusesTeamID, models.OrganizationSettingGroupStatuses).
+			Return(nil).Maybe()
 		svc := services.NewStatusManagementService(
-			repo, services.NewStatusCatalogService(repo), authorizer, audit, logger)
+			repo, services.NewStatusCatalogService(repo), authorizer, overrides, audit, logger)
 		return newStatusesTestServer(svc), repo
 	}
 

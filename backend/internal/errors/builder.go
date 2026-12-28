@@ -647,17 +647,28 @@ func NewLastOrganizationOwnerError() *APIError {
 const metadataOrganizationID = "organization_id"
 
 // NewTeamOverrideNotAllowedError reports a team settings write refused because
-// the team's organization does not let teams override that setting group
-// (#1753). The group and the organization are carried in the problem's
+// settings are managed at the organization level and locked at team level
+// (#1753, #1994). The group and the organization are carried in the problem's
 // metadata (setting_group, organization_id), so a client can say what the
 // organization manages without parsing detail.
 func NewTeamOverrideNotAllowedError(settingGroup, organizationID string) *APIError {
 	err := NewAPIError(CodeTeamOverrideNotAllowed, GetErrorTitle(CodeTeamOverrideNotAllowed),
-		fmt.Sprintf("The organization manages the %q settings for its teams and does not allow a team to "+
-			"override them. An organization admin can allow it in the organization's team override policy.",
-			settingGroup),
+		fmt.Sprintf("Team-level %q settings are locked. Manage %q in your organization's settings instead.",
+			settingGroup, settingGroup),
 		http.StatusForbidden)
 	err.Metadata = map[string]any{"setting_group": settingGroup, metadataOrganizationID: organizationID}
+	return err
+}
+
+// NewTeamOverrideSwitchIrreversibleError reports a team override policy update
+// refused because one or more groups were already switched to the organization
+// and cannot be turned back on (#1994).
+func NewTeamOverrideSwitchIrreversibleError(groups []string) *APIError {
+	err := NewAPIError(CodeTeamOverrideSwitchIrreversible, GetErrorTitle(CodeTeamOverrideSwitchIrreversible),
+		fmt.Sprintf("Switching to organization settings is one-way; cannot turn team overrides back on for: %s.",
+			strings.Join(groups, ", ")),
+		http.StatusConflict)
+	err.Metadata = map[string]any{"setting_groups": groups}
 	return err
 }
 

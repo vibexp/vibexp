@@ -166,8 +166,8 @@ func TestTeamSettingsAuditor_EveryRecorderOptionSetsTheRecorder(t *testing.T) {
 			WithGitHubAppConfigAuditRecorder(events)).teamSettingsAuditor,
 		"github_app": NewGitHubAppService(GitHubAppServiceDeps{AuditRecorder: events}).(*GitHubAppService).
 			teamSettingsAuditor,
-		"custom_types": NewTypeService(nil, nil, nil, nil, nil, WithTypeAuditRecorder(events)).teamSettingsAuditor,
-		"custom_statuses": NewStatusManagementService(nil, nil, nil, nil, nil,
+		"custom_types": NewTypeService(nil, nil, nil, nil, nil, nil, WithTypeAuditRecorder(events)).teamSettingsAuditor,
+		"custom_statuses": NewStatusManagementService(nil, nil, nil, nil, nil, nil,
 			WithStatusManagementAuditRecorder(events)).teamSettingsAuditor,
 	}
 	for name, auditor := range auditors {

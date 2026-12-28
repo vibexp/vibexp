@@ -73,6 +73,7 @@ type TypeService struct {
 	repo       repositories.TypeRepository
 	teams      repositories.TeamRepository
 	authorizer AuthorizationServiceInterface
+	overrides  TeamOverrideChecker
 	audit      TeamSettingsAuditServiceInterface
 	logger     *slog.Logger
 	teamSettingsAuditor
@@ -92,11 +93,14 @@ func NewTypeService(
 	repo repositories.TypeRepository,
 	teams repositories.TeamRepository,
 	authorizer AuthorizationServiceInterface,
+	overrides TeamOverrideChecker,
 	audit TeamSettingsAuditServiceInterface,
 	logger *slog.Logger,
 	opts ...TypeServiceOption,
 ) *TypeService {
-	s := &TypeService{repo: repo, teams: teams, authorizer: authorizer, audit: audit, logger: logger}
+	s := &TypeService{
+		repo: repo, teams: teams, authorizer: authorizer, overrides: overrides, audit: audit, logger: logger,
+	}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -111,6 +115,11 @@ func (s *TypeService) List(ctx context.Context, teamID, resourceType string) ([]
 }
 
 func (s *TypeService) CreateCustom(ctx context.Context, params CreateTypeParams) (*models.Type, error) {
+	if err := authorizeTeamOverride(
+		ctx, s.overrides, params.TeamID, models.OrganizationSettingGroupArtifactTypes,
+	); err != nil {
+		return nil, err
+	}
 	if _, ok := resourceTypeDefaultSlug[params.ResourceType]; !ok {
 		return nil, ErrTypeResourceTypeUnsupported
 	}
@@ -204,6 +213,11 @@ func customTypeAuditValues(t *models.Type) map[string]any {
 
 // CopyFromTeam merges another team's custom types into params.TeamID.
 func (s *TypeService) CopyFromTeam(ctx context.Context, params CopyTypesParams) (*CopyTypesResult, error) {
+	if err := authorizeTeamOverride(
+		ctx, s.overrides, params.TeamID, models.OrganizationSettingGroupArtifactTypes,
+	); err != nil {
+		return nil, err
+	}
 	if err := AuthorizeCrossTeamCopy(
 		ctx, s.authorizer, s.teams, params.UserID, params.TeamID, params.SourceTeamID,
 	); err != nil {

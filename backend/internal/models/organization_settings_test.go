@@ -86,6 +86,14 @@ func TestTeamOverridePolicy(t *testing.T) {
 		OrganizationSettingGroupSearch, OrganizationSettingGroupEmail, OrganizationSettingGroupFreshness,
 	}, policy.ChangedGroups(next), "in the published order")
 	assert.Equal(t, []OrganizationSettingGroup{}, policy.ChangedGroups(policy.Normalized()), "never nil")
+
+	assert.Equal(t, []OrganizationSettingGroup{
+		OrganizationSettingGroupEmail, OrganizationSettingGroupFreshness,
+	}, policy.ReenabledGroups(next), "groups turning from false to true, in published order")
+	assert.Equal(t, []OrganizationSettingGroup{},
+		policy.ReenabledGroups(TeamOverridePolicy{}), "turning groups off is allowed (never nil)")
+	assert.Equal(t, []OrganizationSettingGroup{},
+		policy.ReenabledGroups(policy.Normalized()), "keeping a group on is not re-enabling")
 }
 
 // Every combination of the three tiers, with the override on and off.

@@ -30,6 +30,7 @@ func runCallbackServiceErrorCase(
 	t.Helper()
 
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 	expectGitHubAppConfig(container)
 
@@ -92,6 +93,7 @@ func TestHandleGitHubCallback_UserAuthNotConfigured(t *testing.T) {
 // with no authorization code before reaching the service.
 func TestHandleGitHubCallback_MissingCode(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	req := makeCallbackRequest(map[string]interface{}{
@@ -111,6 +113,7 @@ func TestHandleGitHubCallback_MissingCode(t *testing.T) {
 // one installation cannot be replayed against another.
 func TestHandleGitHubCallback_StateInstallationMismatch(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	// State bound to installation 1111, submitted for 2222.
@@ -131,6 +134,7 @@ func TestHandleGitHubCallback_StateInstallationMismatch(t *testing.T) {
 // form is accepted when it does match, so the check is not a blanket refusal.
 func TestHandleGitHubCallback_StateBoundToMatchingInstallation(t *testing.T) {
 	container, _ := newGitHubTestContainer(t)
+	allowGitHubInstallURL(t, container, githubTestTeamID)
 	srv := createGitHubTestServer(container)
 
 	const installationID = int64(1111)

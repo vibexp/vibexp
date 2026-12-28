@@ -418,10 +418,6 @@ func (mps *ModelProviderService) DeleteModelProvider(
 		return fmt.Errorf("%w: %s", ErrModelProviderNotFound, providerID)
 	}
 
-	if err = mps.requireDeletableProvider(ctx, teamID); err != nil {
-		return err
-	}
-
 	err = mps.repo.Delete(ctx, teamID, providerID)
 	if err != nil {
 		return fmt.Errorf("failed to delete model provider: %w", err)
@@ -432,34 +428,6 @@ func (mps *ModelProviderService) DeleteModelProvider(
 		ProviderID: providerID, Before: modelProviderAuditValues(existing),
 	}))
 
-	return nil
-}
-
-// requireDeletableProvider keeps a team from deleting the last provider it can
-// use. The last one of its own may go when the organization has one to inherit,
-// and always while overrides are off, because it is not in use then.
-func (mps *ModelProviderService) requireDeletableProvider(ctx context.Context, teamID string) error {
-	scope, err := mps.providers.policy(ctx, teamID)
-	if err != nil {
-		return err
-	}
-	if !teamModelProvidersAllowed(scope) {
-		return nil
-	}
-	count, err := mps.repo.Count(ctx, teamID)
-	if err != nil {
-		return fmt.Errorf("failed to count model providers: %w", err)
-	}
-	if count > 1 {
-		return nil
-	}
-	inherits, err := organizationHasDefaultProvider(ctx, mps.repo, scope.OrganizationID)
-	if err != nil {
-		return err
-	}
-	if !inherits {
-		return ErrLastModelProviderDelete
-	}
 	return nil
 }
 
@@ -502,6 +470,9 @@ func (mps *ModelProviderService) ValidateModelProvider(
 	// a mutation even though it persists nothing (#464).
 	if authzErr := mps.authorizeProviderMutation(ctx, userID, teamID); authzErr != nil {
 		return nil, authzErr
+	}
+	if overrideErr := mps.authorizeProviderOverride(ctx, teamID); overrideErr != nil {
+		return nil, overrideErr
 	}
 	return mps.probeProvider(ctx, req)
 }
@@ -578,6 +549,9 @@ func (mps *ModelProviderService) ListProviderModels(
 
 	if authzErr := mps.authorizeProviderMutation(ctx, userID, teamID); authzErr != nil {
 		return nil, authzErr
+	}
+	if overrideErr := mps.authorizeProviderOverride(ctx, teamID); overrideErr != nil {
+		return nil, overrideErr
 	}
 
 	apiKey, err := mps.resolveListingAPIKey(ctx, teamID, req)

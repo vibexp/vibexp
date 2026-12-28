@@ -52,8 +52,12 @@ func mustExec(t *testing.T, query string, args ...any) {
 
 func allowFreshnessOverrides(t *testing.T, organizationID string, allowed bool) {
 	t.Helper()
+	if allowed {
+		seedTeamOverridePolicy(t, organizationID, models.TeamOverridePolicy{models.OrganizationSettingGroupFreshness: true})
+		return
+	}
 	_, err := NewOrganizationRepository(integrationDB).ReplaceTeamOverridePolicy(context.Background(), organizationID,
-		models.TeamOverridePolicy{models.OrganizationSettingGroupFreshness: allowed})
+		models.TeamOverridePolicy{models.OrganizationSettingGroupFreshness: false})
 	require.NoError(t, err)
 }
 
@@ -288,7 +292,10 @@ func TestIntegrationFreshnessSchedule_FollowsTheOverridePolicy(t *testing.T) {
 	ctx := context.Background()
 	organizationID := newTestOrganization(t)
 	teamID := insertOrganizationTeam(t, organizationID, false)
-	allowFreshnessOverrides(t, organizationID, true)
+	seedTeamOverridePolicy(t, organizationID, models.TeamOverridePolicy{
+		models.OrganizationSettingGroupFreshness: true,
+		models.OrganizationSettingGroupSearch:    true,
+	})
 	require.NoError(t, NewTeamFreshnessSettingsRepository(integrationDB).Upsert(ctx,
 		&models.TeamFreshnessSettings{TeamID: teamID, IntervalSeconds: 3600}))
 	addOrganizationRule(t, organizationID)
@@ -298,7 +305,7 @@ func TestIntegrationFreshnessSchedule_FollowsTheOverridePolicy(t *testing.T) {
 	before := freshnessSchedule(t, teamID)
 	_, err := NewOrganizationRepository(integrationDB).ReplaceTeamOverridePolicy(ctx, organizationID,
 		models.TeamOverridePolicy{
-			models.OrganizationSettingGroupFreshness: true, models.OrganizationSettingGroupSearch: true,
+			models.OrganizationSettingGroupFreshness: true, models.OrganizationSettingGroupSearch: false,
 		})
 	require.NoError(t, err)
 	assert.Equal(t, before, freshnessSchedule(t, teamID), "another group does not matter")

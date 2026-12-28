@@ -111,9 +111,7 @@ func (f *teamMoveFixture) seed(t *testing.T) {
 	mustExec(t, `INSERT INTO api_keys (user_id, organization_id, name, key_hash, key_prefix)
 		VALUES ($1, $3, 'k', 'h1', 'p'), ($2, $3, 'k', 'h2', 'p')`, f.ann, f.ben, f.from)
 
-	allowed := models.TeamOverridePolicy{models.OrganizationSettingGroupAISummary: true}
-	_, err := NewOrganizationRepository(integrationDB).ReplaceTeamOverridePolicy(context.Background(), f.from, allowed)
-	require.NoError(t, err)
+	seedTeamOverridePolicy(t, f.from, models.TeamOverridePolicy{models.OrganizationSettingGroupAISummary: true})
 	model := f.insert(t, `INSERT INTO model_providers (organization_id, name, provider_type, model)
 		VALUES ($1, 'M', 'openai', 'gpt') RETURNING id`, f.from)
 	mustExec(t, `INSERT INTO team_ai_summary_settings (team_id, enabled, top_n, style, max_output_tokens, model_provider_id)

@@ -1395,10 +1395,11 @@ api-v1-organizations-organization_id-settings-overrides:
       required: a body that leaves one out, or names a field that is not a
       group, is rejected and nothing is stored.
 
-      Turning a group off takes effect at once. The teams' own settings for
-      that group stay stored and apply again when the group is turned back on.
-      A team that then tries to change them gets `403` with the code
-      `TEAM_OVERRIDE_NOT_ALLOWED`.
+      Turning a group off takes effect at once and is one-way: once a group is
+      switched off it cannot be turned back on (`409` with code
+      `TEAM_OVERRIDE_SWITCH_IRREVERSIBLE`). Team-level writes are locked for
+      every group (`403` with code `TEAM_OVERRIDE_NOT_ALLOWED`), while values
+      already stored by a team keep applying until that group is switched off.
     operationId: updateOrganizationTeamOverridePolicy
     security:
       - ApiKeyAuth: []
@@ -1444,6 +1445,14 @@ api-v1-organizations-organization_id-settings-overrides:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '404':
         description: No such organization, or the caller is not a member of it
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: >-
+          One or more groups are already switched off and cannot be turned back
+          on (`TEAM_OVERRIDE_SWITCH_IRREVERSIBLE`)
         content:
           application/problem+json:
             schema:

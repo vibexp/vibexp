@@ -398,8 +398,6 @@ func (m *modelProvidersStrictServer) deleteError(userID, providerID string, err 
 	switch {
 	case stderrors.Is(err, services.ErrModelProviderNotFound):
 		return apierrors.NewModelProviderNotFoundError(providerID)
-	case stderrors.Is(err, services.ErrLastModelProviderDelete):
-		return apierrors.NewModelProviderLastDeleteBlockedError()
 	default:
 		return apierrors.NewModelProviderDeleteFailedError(
 			"Unable to delete model provider. Please try again later.",
@@ -434,6 +432,9 @@ func (m *modelProvidersStrictServer) validate(
 	if err != nil {
 		if forbidden := providerPermissionError(err); forbidden != nil {
 			return zero, forbidden
+		}
+		if refused, ok := teamOverrideRefusedError(err); ok {
+			return zero, refused
 		}
 		m.s.logger.With(
 			"service", serverLogServiceName,
@@ -502,6 +503,9 @@ func (m *modelProvidersStrictServer) listModels(
 func (m *modelProvidersStrictServer) listModelsError(userID, providerID string, err error) error {
 	if forbidden := providerPermissionError(err); forbidden != nil {
 		return forbidden
+	}
+	if refused, ok := teamOverrideRefusedError(err); ok {
+		return refused
 	}
 	m.s.logger.With(
 		"service", serverLogServiceName,

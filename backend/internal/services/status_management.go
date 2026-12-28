@@ -147,11 +147,12 @@ type StatusManagementServiceInterface interface {
 
 // StatusManagementService implements StatusManagementServiceInterface.
 type StatusManagementService struct {
-	repo    repositories.TeamStatusRepository
-	catalog StatusCatalogServiceInterface
-	authz   AuthorizationServiceInterface
-	audit   TeamSettingsAuditServiceInterface
-	logger  *slog.Logger
+	repo      repositories.TeamStatusRepository
+	catalog   StatusCatalogServiceInterface
+	authz     AuthorizationServiceInterface
+	overrides TeamOverrideChecker
+	audit     TeamSettingsAuditServiceInterface
+	logger    *slog.Logger
 	teamSettingsAuditor
 }
 
@@ -171,12 +172,13 @@ func NewStatusManagementService(
 	repo repositories.TeamStatusRepository,
 	catalog StatusCatalogServiceInterface,
 	authzService AuthorizationServiceInterface,
+	overrides TeamOverrideChecker,
 	audit TeamSettingsAuditServiceInterface,
 	logger *slog.Logger,
 	opts ...StatusManagementServiceOption,
 ) *StatusManagementService {
 	s := &StatusManagementService{
-		repo: repo, catalog: catalog, authz: authzService, audit: audit, logger: logger,
+		repo: repo, catalog: catalog, authz: authzService, overrides: overrides, audit: audit, logger: logger,
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -211,6 +213,9 @@ func (s *StatusManagementService) Create(
 	ctx context.Context, params CreateStatusParams,
 ) (*ManagedStatus, error) {
 	if err := s.authorizeWrite(ctx, params.UserID, params.TeamID); err != nil {
+		return nil, err
+	}
+	if err := authorizeTeamOverride(ctx, s.overrides, params.TeamID, models.OrganizationSettingGroupStatuses); err != nil {
 		return nil, err
 	}
 	if !models.IsStatusResourceType(params.ResourceType) {
@@ -254,6 +259,9 @@ func (s *StatusManagementService) Rename(
 	ctx context.Context, params RenameStatusParams,
 ) (*ManagedStatus, error) {
 	if err := s.authorizeWrite(ctx, params.UserID, params.TeamID); err != nil {
+		return nil, err
+	}
+	if err := authorizeTeamOverride(ctx, s.overrides, params.TeamID, models.OrganizationSettingGroupStatuses); err != nil {
 		return nil, err
 	}
 	name, err := normalizeStatusName(params.Name)

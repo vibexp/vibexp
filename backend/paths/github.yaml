@@ -49,11 +49,12 @@ api-v1-team_id-integrations-github-status:
 
 api-v1-team_id-integrations-github-install-url:
   get:
+    deprecated: true
     summary: Get GitHub App installation URL
     description: >-
-      Returns a signed GitHub App installation URL with CSRF protection. Requires team
-      owner/admin — the same permission as completing the callback, so a caller cannot
-      start an install they would be refused at the end of.
+      Deprecated: team-level GitHub App connections are locked; connect a GitHub
+      App in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
     operationId: getGitHubInstallURL
     security:
       - BearerAuth: []
@@ -104,8 +105,13 @@ api-v1-team_id-integrations-github-install-url:
 
 api-v1-team_id-integrations-github-callback:
   post:
+    deprecated: true
     summary: Handle GitHub App installation callback
     description: |
+      Deprecated: team-level GitHub App connections are locked; connect a GitHub
+      App in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Completes the GitHub App installation flow after the user authorizes the app on GitHub.
       The request must include the `installation_id` returned by GitHub, the signed `state`
       parameter from the install URL (CSRF protection), and the `code` GitHub appends to the

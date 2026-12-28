@@ -27,6 +27,16 @@ const (
 	OrganizationSettingGroupGitHub OrganizationSettingGroup = "github"
 	// OrganizationSettingGroupFreshness is the freshness settings and rules.
 	OrganizationSettingGroupFreshness OrganizationSettingGroup = "freshness"
+
+	// Non-switchable legacy setting groups: they are not keys of
+	// organizations.allow_team_overrides (so they stay out of
+	// allOrganizationSettingGroups), and are named here for TeamOverrideChecker
+	// refusals when a team tries to create or change them (#1994).
+	//
+	// OrganizationSettingGroupStatuses is custom resource statuses.
+	OrganizationSettingGroupStatuses OrganizationSettingGroup = "statuses"
+	// OrganizationSettingGroupArtifactTypes is custom artifact types.
+	OrganizationSettingGroupArtifactTypes OrganizationSettingGroup = "artifact_types"
 )
 
 // allOrganizationSettingGroups is the closed list, in the order it is published.
@@ -89,6 +99,19 @@ func (p TeamOverridePolicy) ChangedGroups(next TeamOverridePolicy) []Organizatio
 		}
 	}
 	return changed
+}
+
+// ReenabledGroups returns the groups that are off in p and on in next, in the
+// published order. Never nil. Switching a group off is one-way (#1994), so any
+// non-empty result is a disallowed transition.
+func (p TeamOverridePolicy) ReenabledGroups(next TeamOverridePolicy) []OrganizationSettingGroup {
+	reenabled := make([]OrganizationSettingGroup, 0)
+	for _, group := range allOrganizationSettingGroups {
+		if !p[group] && next[group] {
+			reenabled = append(reenabled, group)
+		}
+	}
+	return reenabled
 }
 
 // ParseTeamOverridePolicy reads organizations.allow_team_overrides. An empty

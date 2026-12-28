@@ -383,12 +383,36 @@ var restControls = func() map[string]expected {
 	state := expected{http.StatusBadRequest, "needs a state that the server signed and a code from GitHub"}
 	github := expected{http.StatusInternalServerError, "needs the private key of a GitHub App, to call GitHub"}
 	email := expected{http.StatusConflict, "needs an instance that can send email"}
-	return map[string]expected{
-		"createOrganizationGitHubApp": key, "createGitHubAppConfig": key, "createGitHubAppConfigSettings": key,
-		"handleOrganizationGitHubCallback": state, "handleGitHubCallback": state,
-		"importGitHubBlueprints": github, "listGitHubRepositories": github, "importGitHubProject": github,
-		"emailOrganizationMemberResetLink": email, "emailOrganizationMemberSetupLink": email,
+	locked := expected{http.StatusForbidden, "team-level settings are locked; manage settings at the organization level (#1994)"}
+	controls := map[string]expected{
+		"createOrganizationGitHubApp":      key,
+		"handleOrganizationGitHubCallback": state,
+		"importGitHubBlueprints":           github,
+		"listGitHubRepositories":           github,
+		"importGitHubProject":              github,
+		"emailOrganizationMemberResetLink": email,
+		"emailOrganizationMemberSetupLink": email,
 	}
+	for _, id := range []string{
+		"createModelProvider", "createModelProviderSettings",
+		"updateModelProvider", "updateModelProviderSettings",
+		"validateModelProvider", "validateModelProviderSettings",
+		"listProviderModels", "listProviderModelsSettings",
+		"upsertTeamEmailProvider", "upsertTeamEmailProviderSettings",
+		"testTeamEmailProvider", "testTeamEmailProviderSettings",
+		"createGitHubAppConfig", "createGitHubAppConfigSettings",
+		"updateGitHubAppConfig", "updateGitHubAppConfigSettings",
+		"validateGitHubAppConfig", "validateGitHubAppConfigSettings",
+		"rotateGitHubAppWebhookToken", "rotateGitHubAppWebhookTokenSettings",
+		"getGitHubInstallURL", "handleGitHubCallback",
+		"updateTeamSearchSettings", "updateTeamAISummarySettings",
+		"createFreshnessRule", "updateFreshnessRule", "updateTeamFreshnessSettings",
+		"createStatus", "updateStatus",
+		"createType", "copyTypesFromTeam",
+	} {
+		controls[id] = locked
+	}
+	return controls
 }()
 
 // showsNothing are the operations and tools that read and never answer with a

@@ -12,8 +12,13 @@ api-v1-model-providers:
         type: string
         format: uuid
   post:
+    deprecated: true
     summary: Create model provider
     description: |
+      Deprecated: team-level model providers are locked; manage model providers
+      in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Creates a new model provider configuration for the authenticated user.
       The `api_key` supplied in the request is encrypted at rest and is never
       returned by the API — responses expose only a `has_api_key` boolean.
@@ -160,8 +165,13 @@ api-v1-model-providers-id:
       - Model Providers
 
   put:
+    deprecated: true
     summary: Update model provider
     description: |
+      Deprecated: team-level model providers are locked; manage model providers
+      in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Updates an existing model provider. All fields are optional; only
       provided fields are changed. A supplied `api_key` replaces the stored
       (encrypted) key and is never echoed back in the response. A blank/omitted
@@ -229,10 +239,8 @@ api-v1-model-providers-id:
   delete:
     summary: Delete model provider
     description: |
-      Deletes one of the team's own model providers. Deleting the last one is
-      blocked with a 400 `MODEL_PROVIDER_LAST_DELETE_BLOCKED` error, unless the
-      team inherits a provider from its organization, or the organization does
-      not let its teams override model providers.
+      Deletes one of the team's own model providers. Teams can delete any stored
+      model provider before and after the switch to organization settings.
     operationId: deleteModelProvider
     security:
       - ApiKeyAuth: []
@@ -247,12 +255,6 @@ api-v1-model-providers-id:
     responses:
       '204':
         description: Model provider deleted successfully (no body)
-      '400':
-        description: Cannot delete the last model provider (`MODEL_PROVIDER_LAST_DELETE_BLOCKED`)
-        content:
-          application/problem+json:
-            schema:
-              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '401':
         description: Unauthorized
         content:
@@ -291,8 +293,13 @@ api-v1-model-providers-validate:
         type: string
         format: uuid
   post:
+    deprecated: true
     summary: Validate model provider configuration
     description: |
+      Deprecated: team-level model providers are locked; validate model
+      providers in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Validates a model provider configuration (connectivity/credentials)
       without persisting anything. The probe attempts `GET {base_url}/models`
       and falls back to `POST {base_url}/chat/completions`. Validation outcome —
@@ -330,7 +337,7 @@ api-v1-model-providers-validate:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -354,8 +361,13 @@ api-v1-settings-model-providers:
         type: string
         format: uuid
   post:
+    deprecated: true
     summary: Create model provider
     description: |
+      Deprecated: team-level model providers are locked; manage model providers
+      in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Creates a new model provider configuration for the authenticated user.
       The `api_key` supplied in the request is encrypted at rest and is never
       returned by the API — responses expose only a `has_api_key` boolean.
@@ -499,8 +511,13 @@ api-v1-settings-model-providers-id:
     tags:
       - Model Providers
   put:
+    deprecated: true
     summary: Update model provider
     description: |
+      Deprecated: team-level model providers are locked; manage model providers
+      in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Updates an existing model provider. All fields are optional; only
       provided fields are changed. A supplied `api_key` replaces the stored
       (encrypted) key and is never echoed back in the response. A blank/omitted
@@ -567,10 +584,8 @@ api-v1-settings-model-providers-id:
   delete:
     summary: Delete model provider
     description: |
-      Deletes one of the team's own model providers. Deleting the last one is
-      blocked with a 400 `MODEL_PROVIDER_LAST_DELETE_BLOCKED` error, unless the
-      team inherits a provider from its organization, or the organization does
-      not let its teams override model providers.
+      Deletes one of the team's own model providers. Teams can delete any stored
+      model provider before and after the switch to organization settings.
     operationId: deleteModelProviderSettings
     security:
       - ApiKeyAuth: []
@@ -585,12 +600,6 @@ api-v1-settings-model-providers-id:
     responses:
       '204':
         description: Model provider deleted successfully (no body)
-      '400':
-        description: Cannot delete the last model provider (`MODEL_PROVIDER_LAST_DELETE_BLOCKED`)
-        content:
-          application/problem+json:
-            schema:
-              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '401':
         description: Unauthorized
         content:
@@ -628,8 +637,13 @@ api-v1-settings-model-providers-validate:
         type: string
         format: uuid
   post:
+    deprecated: true
     summary: Validate model provider configuration
     description: |
+      Deprecated: team-level model providers are locked; validate model
+      providers in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Validates a model provider configuration (connectivity/credentials)
       without persisting anything. The probe attempts `GET {base_url}/models`
       and falls back to `POST {base_url}/chat/completions`. Validation outcome —
@@ -667,7 +681,7 @@ api-v1-settings-model-providers-validate:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -691,8 +705,13 @@ api-v1-model-providers-models:
         type: string
         format: uuid
   post:
+    deprecated: true
     summary: List a model provider's models
     description: |
+      Deprecated: team-level model providers are locked; list models from your
+      organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Lists the models an OpenAI-compatible provider exposes via
       `GET {base_url}/models`, so a model can be picked instead of typed. It
       takes inline connection details and persists nothing, so it works before
@@ -736,7 +755,7 @@ api-v1-model-providers-models:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:
@@ -768,8 +787,13 @@ api-v1-settings-model-providers-models:
         type: string
         format: uuid
   post:
+    deprecated: true
     summary: List a model provider's models
     description: |
+      Deprecated: team-level model providers are locked; list models from your
+      organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
+
       Lists the models an OpenAI-compatible provider exposes via
       `GET {base_url}/models`, so a model can be picked instead of typed. It
       takes inline connection details and persists nothing, so it works before
@@ -813,7 +837,7 @@ api-v1-settings-model-providers-models:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
         description: >-
-          Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)
+          Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)
         content:
           application/problem+json:
             schema:

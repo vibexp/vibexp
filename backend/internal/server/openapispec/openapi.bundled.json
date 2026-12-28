@@ -9274,8 +9274,9 @@
     },
     "/api/v1/{team_id}/integrations/github/install-url": {
       "get": {
+        "deprecated": true,
         "summary": "Get GitHub App installation URL",
-        "description": "Returns a signed GitHub App installation URL with CSRF protection. Requires team owner/admin — the same permission as completing the callback, so a caller cannot start an install they would be refused at the end of.",
+        "description": "Deprecated: team-level GitHub App connections are locked; connect a GitHub App in your organization's settings instead. Refused with `403` (`TEAM_OVERRIDE_NOT_ALLOWED`).",
         "operationId": "getGitHubInstallURL",
         "security": [
           {
@@ -9352,8 +9353,9 @@
     },
     "/api/v1/{team_id}/integrations/github/callback": {
       "post": {
+        "deprecated": true,
         "summary": "Handle GitHub App installation callback",
-        "description": "Completes the GitHub App installation flow after the user authorizes the app on GitHub.\nThe request must include the `installation_id` returned by GitHub, the signed `state`\nparameter from the install URL (CSRF protection), and the `code` GitHub appends to the\npost-install redirect. The `code` is exchanged for a user access token and the\ninstallation is only bound to the team when that user has access to it on GitHub — a valid\n`state` alone is not sufficient. Requires team owner/admin.\n",
+        "description": "Deprecated: team-level GitHub App connections are locked; connect a GitHub\nApp in your organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nCompletes the GitHub App installation flow after the user authorizes the app on GitHub.\nThe request must include the `installation_id` returned by GitHub, the signed `state`\nparameter from the install URL (CSRF protection), and the `code` GitHub appends to the\npost-install redirect. The `code` is exchanged for a user access token and the\ninstallation is only bound to the team when that user has access to it on GitHub — a valid\n`state` alone is not sufficient. Requires team owner/admin.\n",
         "operationId": "handleGitHubCallback",
         "security": [
           {
@@ -18831,7 +18833,7 @@
       },
       "put": {
         "summary": "Replace the team override policy",
-        "description": "Replaces the whole policy. Requires `org.settings.update`. Every group is\nrequired: a body that leaves one out, or names a field that is not a\ngroup, is rejected and nothing is stored.\n\nTurning a group off takes effect at once. The teams' own settings for\nthat group stay stored and apply again when the group is turned back on.\nA team that then tries to change them gets `403` with the code\n`TEAM_OVERRIDE_NOT_ALLOWED`.\n",
+        "description": "Replaces the whole policy. Requires `org.settings.update`. Every group is\nrequired: a body that leaves one out, or names a field that is not a\ngroup, is rejected and nothing is stored.\n\nTurning a group off takes effect at once and is one-way: once a group is\nswitched off it cannot be turned back on (`409` with code\n`TEAM_OVERRIDE_SWITCH_IRREVERSIBLE`). Team-level writes are locked for\nevery group (`403` with code `TEAM_OVERRIDE_NOT_ALLOWED`), while values\nalready stored by a team keep applying until that group is switched off.\n",
         "operationId": "updateOrganizationTeamOverridePolicy",
         "security": [
           {
@@ -18906,6 +18908,16 @@
           },
           "404": {
             "description": "No such organization, or the caller is not a member of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "One or more groups are already switched off and cannot be turned back on (`TEAM_OVERRIDE_SWITCH_IRREVERSIBLE`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24258,8 +24270,9 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "summary": "Create a custom type",
-        "description": "Creates a team-owned custom type for the given resource. The slug must be URL-safe (lowercase letters, numbers, hyphens) and unique within the team for the resource — a collision with a global default or an existing team type returns 409.\n",
+        "description": "Deprecated: team-level custom types are locked; manage artifact types in your organization's settings instead. Refused with `403` (`TEAM_OVERRIDE_NOT_ALLOWED`).\n",
         "operationId": "createType",
         "security": [
           {
@@ -24323,7 +24336,7 @@
             }
           },
           "403": {
-            "description": "Caller is not a member of the team",
+            "description": "Caller is not a member of the team, or team-level custom types are locked (`TEAM_OVERRIDE_NOT_ALLOWED`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24465,8 +24478,9 @@
     },
     "/api/v1/{team_id}/settings/types/copy": {
       "post": {
+        "deprecated": true,
         "summary": "Copy another team's custom types into this team",
-        "description": "Merges the custom types of `source_team_id` into the team named by `{team_id}`. The caller must be a member of BOTH teams — the same bar the destination's own create path sets — and the destination is checked first, so a caller who belongs to neither learns nothing about either. Both teams must belong to the same organization.\nThe copy is a snapshot: the destination fully owns the resulting rows and may edit or delete them with no effect on the source. Global system defaults are excluded (every team already has them), and a slug the destination already uses is reported as skipped rather than failing the whole copy.\n",
+        "description": "Deprecated: copying custom types between teams is no longer allowed; manage artifact types in your organization's settings instead. Refused with `403` (`TEAM_OVERRIDE_NOT_ALLOWED`).\n",
         "operationId": "copyTypesFromTeam",
         "security": [
           {
@@ -24530,7 +24544,7 @@
             }
           },
           "403": {
-            "description": "Caller is not a member of the destination team or of the source team, or the source team belongs to another organization. These are deliberately indistinguishable, so the response never reveals whether the source team exists.\n",
+            "description": "Team-level custom type copying is locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or the caller is not a member of the destination team.\n",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24646,8 +24660,9 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "summary": "Create a custom status",
-        "description": "Creates a status the team can give its resources of `resource_type`. Requires the `team.settings.update` permission (team owners and admins). A team may have at most 20 custom statuses of its own per resource type. A slug the team's organization already defines is rejected with `409`.\n",
+        "description": "Deprecated: team-level custom statuses are locked; manage statuses in your organization's settings instead. Refused with `403` (`TEAM_OVERRIDE_NOT_ALLOWED`).\n",
         "operationId": "createStatus",
         "security": [
           {
@@ -24711,7 +24726,7 @@
             }
           },
           "403": {
-            "description": "Caller is not a member of the team, or is a member whose role may not change team settings",
+            "description": "Caller is not a member of the team, lacks team.settings.update, or team-level status creation is locked (`TEAM_OVERRIDE_NOT_ALLOWED`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24748,8 +24763,9 @@
     },
     "/api/v1/{team_id}/statuses/{id}": {
       "patch": {
+        "deprecated": true,
         "summary": "Rename a custom status",
-        "description": "Changes the display name of a custom status. The slug never changes: resources store it. Requires the `team.settings.update` permission (team owners and admins).\n",
+        "description": "Deprecated: team-level custom statuses are locked; manage statuses in your organization's settings instead. Refused with `403` (`TEAM_OVERRIDE_NOT_ALLOWED`).\n",
         "operationId": "updateStatus",
         "security": [
           {
@@ -24823,7 +24839,7 @@
             }
           },
           "403": {
-            "description": "Caller is not a member of the team, or is a member whose role may not change team settings",
+            "description": "Caller is not a member of the team, lacks team.settings.update, or team-level status updates are locked (`TEAM_OVERRIDE_NOT_ALLOWED`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -31515,8 +31531,9 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "summary": "Override the team's search ranking settings",
-        "description": "Stores a complete ranking profile for the team, replacing any previous one. There is no partial update — the whole profile is required, and the team either owns all of it or (after a reset) none of it. Requires the `team.settings.update` permission, held by owners and admins.\n",
+        "description": "Deprecated: team-level search settings are locked; manage search ranking in your organization's settings instead. Refused with `403` (`TEAM_OVERRIDE_NOT_ALLOWED`).\n",
         "operationId": "updateTeamSearchSettings",
         "security": [
           {
@@ -31736,8 +31753,9 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "summary": "Override the team's AI summary settings",
-        "description": "Stores a complete AI summary profile for the team, replacing any previous one. There is no partial update — the whole profile is required, and the team either owns all of it or (after a reset) none of it. Requires the `team.settings.update` permission, held by owners and admins.\n",
+        "description": "Deprecated: team-level AI summary settings are locked; manage AI summary in your organization's settings instead. Refused with `403` (`TEAM_OVERRIDE_NOT_ALLOWED`).\n",
         "operationId": "updateTeamAISummarySettings",
         "security": [
           {
@@ -32176,8 +32194,9 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "summary": "Create a freshness rule",
-        "description": "Adds a rule to the team. Requires the `team.settings.update` permission. An omitted `mediums` matches any medium; an omitted or null `project_id` applies the rule to every project in the team. The team's first rule replaces the rules it inherits from its organization.\n",
+        "description": "Deprecated: team-level freshness rules are locked; manage freshness rules in your organization's settings instead. Refused with `403` (`TEAM_OVERRIDE_NOT_ALLOWED`).\n",
         "operationId": "createFreshnessRule",
         "security": [
           {
@@ -32278,8 +32297,9 @@
         }
       ],
       "put": {
+        "deprecated": true,
         "summary": "Replace a freshness rule",
-        "description": "Replaces the rule in full — every mutable field is required, because an omitted field would otherwise reset that dimension. Requires the `team.settings.update` permission.\n",
+        "description": "Deprecated: team-level freshness rules are locked; manage freshness rules in your organization's settings instead. Refused with `403` (`TEAM_OVERRIDE_NOT_ALLOWED`).\n",
         "operationId": "updateFreshnessRule",
         "security": [
           {
@@ -32519,8 +32539,9 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "summary": "Override the team's freshness settings",
-        "description": "Replaces the team's freshness settings in full. `interval_seconds` below 3600 (one hour) is rejected. Requires the `team.settings.update` permission.\n",
+        "description": "Deprecated: team-level freshness settings are locked; manage freshness settings in your organization's settings instead. Refused with `403` (`TEAM_OVERRIDE_NOT_ALLOWED`).\n",
         "operationId": "updateTeamFreshnessSettings",
         "security": [
           {
@@ -33539,8 +33560,9 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "summary": "Register the team's GitHub App",
-        "description": "Registers a GitHub App for the team. The `private_key` and `client_secret`\nare encrypted at rest and are never returned.\n\nThe webhook secret is **generated by the server**, not supplied by the\ncaller, and is returned in this response **once only**. It cannot be read\nback afterwards; a lost secret must be rotated. Returns 200 (not 201),\nmatching the provider convention.\n",
+        "description": "Deprecated: team-level GitHub Apps are locked; manage the GitHub App in\nyour organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nRegisters a GitHub App for the team. The `private_key` and `client_secret`\nare encrypted at rest and are never returned.\n\nThe webhook secret is **generated by the server**, not supplied by the\ncaller, and is returned in this response **once only**. It cannot be read\nback afterwards; a lost secret must be rotated. Returns 200 (not 201),\nmatching the provider convention.\n",
         "operationId": "createGitHubAppConfig",
         "security": [
           {
@@ -33617,8 +33639,9 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "summary": "Update the team's GitHub App configuration",
-        "description": "Updates the team's GitHub App registration. Every field is optional: an\nomitted field keeps the stored value, and an explicitly empty value is\nrejected rather than clearing the stored one. Secrets are never returned.\n\nThe webhook secret cannot be set here — it is server-generated and\nreplaced through rotation.\n",
+        "description": "Deprecated: team-level GitHub Apps are locked; manage the GitHub App in\nyour organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nUpdates the team's GitHub App registration. Every field is optional: an\nomitted field keeps the stored value, and an explicitly empty value is\nrejected rather than clearing the stored one. Secrets are never returned.\n\nThe webhook secret cannot be set here — it is server-generated and\nreplaced through rotation.\n",
         "operationId": "updateGitHubAppConfig",
         "security": [
           {
@@ -33760,8 +33783,9 @@
         }
       ],
       "post": {
+        "deprecated": true,
         "summary": "Validate the team's GitHub App configuration",
-        "description": "Probes GitHub with the stored credentials and reports whether they work.\nThis proves the private key belongs to the configured `app_id`, that the\nstored slug matches what GitHub reports (a typo there would otherwise\nproduce a broken install URL), and which permissions the App holds.\n\nA failed probe is reported in the body with `is_valid: false`, not as an\nHTTP error. `error_details` is always one of a fixed set of categories;\nthe real upstream error is logged server-side only.\n\nAuthorized as a mutation, because it makes the server perform an\nauthenticated outbound call on the team's behalf.\n",
+        "description": "Deprecated: team-level GitHub Apps are locked; validate the GitHub App in\nyour organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nProbes GitHub with the stored credentials and reports whether they work.\nThis proves the private key belongs to the configured `app_id`, that the\nstored slug matches what GitHub reports (a typo there would otherwise\nproduce a broken install URL), and which permissions the App holds.\n\nA failed probe is reported in the body with `is_valid: false`, not as an\nHTTP error. `error_details` is always one of a fixed set of categories;\nthe real upstream error is logged server-side only.\n\nAuthorized as a mutation, because it makes the server perform an\nauthenticated outbound call on the team's behalf.\n",
         "operationId": "validateGitHubAppConfig",
         "security": [
           {
@@ -33832,8 +33856,9 @@
         }
       ],
       "post": {
+        "deprecated": true,
         "summary": "Rotate the GitHub App webhook token",
-        "description": "Mints a new opaque routing token, which changes the App's `webhook_url`.\nThe previous URL stops resolving immediately, so the new one must be\npasted into the App's settings on GitHub or deliveries will stop.\n\nThis rotates the routing token only, not the webhook secret.\n",
+        "description": "Deprecated: team-level GitHub Apps are locked; manage the GitHub App in\nyour organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nMints a new opaque routing token, which changes the App's `webhook_url`.\nThe previous URL stops resolving immediately, so the new one must be\npasted into the App's settings on GitHub or deliveries will stop.\n\nThis rotates the routing token only, not the webhook secret.\n",
         "operationId": "rotateGitHubAppWebhookToken",
         "security": [
           {
@@ -33952,8 +33977,9 @@
         ]
       },
       "post": {
+        "deprecated": true,
         "summary": "Register the team's GitHub App",
-        "description": "Registers a GitHub App for the team. The `private_key` and `client_secret`\nare encrypted at rest and are never returned.\n\nThe webhook secret is **generated by the server**, not supplied by the\ncaller, and is returned in this response **once only**. It cannot be read\nback afterwards; a lost secret must be rotated. Returns 200 (not 201),\nmatching the provider convention.\n",
+        "description": "Deprecated: team-level GitHub Apps are locked; manage the GitHub App in\nyour organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nRegisters a GitHub App for the team. The `private_key` and `client_secret`\nare encrypted at rest and are never returned.\n\nThe webhook secret is **generated by the server**, not supplied by the\ncaller, and is returned in this response **once only**. It cannot be read\nback afterwards; a lost secret must be rotated. Returns 200 (not 201),\nmatching the provider convention.\n",
         "operationId": "createGitHubAppConfigSettings",
         "security": [
           {
@@ -34030,8 +34056,9 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "summary": "Update the team's GitHub App configuration",
-        "description": "Updates the team's GitHub App registration. Every field is optional: an\nomitted field keeps the stored value, and an explicitly empty value is\nrejected rather than clearing the stored one. Secrets are never returned.\n\nThe webhook secret cannot be set here — it is server-generated and\nreplaced through rotation.\n",
+        "description": "Deprecated: team-level GitHub Apps are locked; manage the GitHub App in\nyour organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nUpdates the team's GitHub App registration. Every field is optional: an\nomitted field keeps the stored value, and an explicitly empty value is\nrejected rather than clearing the stored one. Secrets are never returned.\n\nThe webhook secret cannot be set here — it is server-generated and\nreplaced through rotation.\n",
         "operationId": "updateGitHubAppConfigSettings",
         "security": [
           {
@@ -34173,8 +34200,9 @@
         }
       ],
       "post": {
+        "deprecated": true,
         "summary": "Validate the team's GitHub App configuration",
-        "description": "Probes GitHub with the stored credentials and reports whether they work.\nThis proves the private key belongs to the configured `app_id`, that the\nstored slug matches what GitHub reports (a typo there would otherwise\nproduce a broken install URL), and which permissions the App holds.\n\nA failed probe is reported in the body with `is_valid: false`, not as an\nHTTP error. `error_details` is always one of a fixed set of categories;\nthe real upstream error is logged server-side only.\n\nAuthorized as a mutation, because it makes the server perform an\nauthenticated outbound call on the team's behalf.\n",
+        "description": "Deprecated: team-level GitHub Apps are locked; validate the GitHub App in\nyour organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nProbes GitHub with the stored credentials and reports whether they work.\nThis proves the private key belongs to the configured `app_id`, that the\nstored slug matches what GitHub reports (a typo there would otherwise\nproduce a broken install URL), and which permissions the App holds.\n\nA failed probe is reported in the body with `is_valid: false`, not as an\nHTTP error. `error_details` is always one of a fixed set of categories;\nthe real upstream error is logged server-side only.\n\nAuthorized as a mutation, because it makes the server perform an\nauthenticated outbound call on the team's behalf.\n",
         "operationId": "validateGitHubAppConfigSettings",
         "security": [
           {
@@ -34245,8 +34273,9 @@
         }
       ],
       "post": {
+        "deprecated": true,
         "summary": "Rotate the GitHub App webhook token",
-        "description": "Mints a new opaque routing token, which changes the App's `webhook_url`.\nThe previous URL stops resolving immediately, so the new one must be\npasted into the App's settings on GitHub or deliveries will stop.\n\nThis rotates the routing token only, not the webhook secret.\n",
+        "description": "Deprecated: team-level GitHub Apps are locked; manage the GitHub App in\nyour organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nMints a new opaque routing token, which changes the App's `webhook_url`.\nThe previous URL stops resolving immediately, so the new one must be\npasted into the App's settings on GitHub or deliveries will stop.\n\nThis rotates the routing token only, not the webhook secret.\n",
         "operationId": "rotateGitHubAppWebhookTokenSettings",
         "security": [
           {
@@ -34355,8 +34384,9 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "summary": "Configure the team's email provider",
-        "description": "Creates or replaces the team's email provider. Idempotent: the same body\napplied twice leaves one row and returns 200 both times.\n\n`secret` is required the first time. On a team that already has a provider,\nomit it to keep the stored credential; sending an empty string is rejected\nrather than treated as \"clear\", because a provider without a credential\ncannot send and silently disabling a team's mail is worse than an error.\nThe stored credential is kept only for the destination it was saved for: it\nmust be sent again when the provider type, the SMTP host, port or username,\nor the Mailgun domain or base URL changes.\n\nA team-supplied `settings.smtp.host` or `settings.mailgun.base_url` that\nresolves into a reserved network range is rejected before anything is\nstored or dialled.\n",
+        "description": "Deprecated: team-level email providers are locked; manage the email\nprovider in your organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nCreates or replaces the team's email provider. Idempotent: the same body\napplied twice leaves one row and returns 200 both times.\n\n`secret` is required the first time. On a team that already has a provider,\nomit it to keep the stored credential; sending an empty string is rejected\nrather than treated as \"clear\", because a provider without a credential\ncannot send and silently disabling a team's mail is worse than an error.\nThe stored credential is kept only for the destination it was saved for: it\nmust be sent again when the provider type, the SMTP host, port or username,\nor the Mailgun domain or base URL changes.\n\nA team-supplied `settings.smtp.host` or `settings.mailgun.base_url` that\nresolves into a reserved network range is rejected before anything is\nstored or dialled.\n",
         "operationId": "upsertTeamEmailProvider",
         "security": [
           {
@@ -34488,8 +34518,9 @@
         }
       ],
       "post": {
+        "deprecated": true,
         "summary": "Send a test email with a candidate configuration",
-        "description": "Sends a real message using the configuration **in this request body**, not\nthe stored one, so credentials can be verified before they are saved. The\nbody therefore always requires `secret`.\n\nThe recipient is **always the acting user's own account email**. It cannot\nbe supplied by the caller, so this endpoint cannot be used to send mail to\nthird parties.\n\nA failed send is reported in the body with `is_valid: false` and a fixed\n`details.error_details` category, not as an HTTP error. A 500 means an\ninternal fault, not a bad configuration.\n\nAuthorized as a mutation, because it makes the server perform an outbound\nsend with team-supplied credentials.\n",
+        "description": "Deprecated: team-level email providers are locked; test the email\nprovider in your organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nSends a real message using the configuration **in this request body**, not\nthe stored one, so credentials can be verified before they are saved. The\nbody therefore always requires `secret`.\n\nThe recipient is **always the acting user's own account email**. It cannot\nbe supplied by the caller, so this endpoint cannot be used to send mail to\nthird parties.\n\nA failed send is reported in the body with `is_valid: false` and a fixed\n`details.error_details` category, not as an HTTP error. A 500 means an\ninternal fault, not a bad configuration.\n\nAuthorized as a mutation, because it makes the server perform an outbound\nsend with team-supplied credentials.\n",
         "operationId": "testTeamEmailProvider",
         "security": [
           {
@@ -34608,8 +34639,9 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "summary": "Configure the team's email provider",
-        "description": "Creates or replaces the team's email provider. Idempotent: the same body\napplied twice leaves one row and returns 200 both times.\n\n`secret` is required the first time. On a team that already has a provider,\nomit it to keep the stored credential; sending an empty string is rejected\nrather than treated as \"clear\", because a provider without a credential\ncannot send and silently disabling a team's mail is worse than an error.\nThe stored credential is kept only for the destination it was saved for: it\nmust be sent again when the provider type, the SMTP host, port or username,\nor the Mailgun domain or base URL changes.\n\nA team-supplied `settings.smtp.host` or `settings.mailgun.base_url` that\nresolves into a reserved network range is rejected before anything is\nstored or dialled.\n",
+        "description": "Deprecated: team-level email providers are locked; manage the email\nprovider in your organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nCreates or replaces the team's email provider. Idempotent: the same body\napplied twice leaves one row and returns 200 both times.\n\n`secret` is required the first time. On a team that already has a provider,\nomit it to keep the stored credential; sending an empty string is rejected\nrather than treated as \"clear\", because a provider without a credential\ncannot send and silently disabling a team's mail is worse than an error.\nThe stored credential is kept only for the destination it was saved for: it\nmust be sent again when the provider type, the SMTP host, port or username,\nor the Mailgun domain or base URL changes.\n\nA team-supplied `settings.smtp.host` or `settings.mailgun.base_url` that\nresolves into a reserved network range is rejected before anything is\nstored or dialled.\n",
         "operationId": "upsertTeamEmailProviderSettings",
         "security": [
           {
@@ -34741,8 +34773,9 @@
         }
       ],
       "post": {
+        "deprecated": true,
         "summary": "Send a test email with a candidate configuration",
-        "description": "Sends a real message using the configuration **in this request body**, not\nthe stored one, so credentials can be verified before they are saved. The\nbody therefore always requires `secret`.\n\nThe recipient is **always the acting user's own account email**. It cannot\nbe supplied by the caller, so this endpoint cannot be used to send mail to\nthird parties.\n\nA failed send is reported in the body with `is_valid: false` and a fixed\n`details.error_details` category, not as an HTTP error. A 500 means an\ninternal fault, not a bad configuration.\n\nAuthorized as a mutation, because it makes the server perform an outbound\nsend with team-supplied credentials.\n",
+        "description": "Deprecated: team-level email providers are locked; test the email\nprovider in your organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nSends a real message using the configuration **in this request body**, not\nthe stored one, so credentials can be verified before they are saved. The\nbody therefore always requires `secret`.\n\nThe recipient is **always the acting user's own account email**. It cannot\nbe supplied by the caller, so this endpoint cannot be used to send mail to\nthird parties.\n\nA failed send is reported in the body with `is_valid: false` and a fixed\n`details.error_details` category, not as an HTTP error. A 500 means an\ninternal fault, not a bad configuration.\n\nAuthorized as a mutation, because it makes the server perform an outbound\nsend with team-supplied credentials.\n",
         "operationId": "testTeamEmailProviderSettings",
         "security": [
           {
@@ -34823,8 +34856,9 @@
         }
       ],
       "post": {
+        "deprecated": true,
         "summary": "Create model provider",
-        "description": "Creates a new model provider configuration for the authenticated user.\nThe `api_key` supplied in the request is encrypted at rest and is never\nreturned by the API — responses expose only a `has_api_key` boolean.\nReturns 200 (not 201) on success.\n",
+        "description": "Deprecated: team-level model providers are locked; manage model providers\nin your organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nCreates a new model provider configuration for the authenticated user.\nThe `api_key` supplied in the request is encrypted at rest and is never\nreturned by the API — responses expose only a `has_api_key` boolean.\nReturns 200 (not 201) on success.\n",
         "operationId": "createModelProvider",
         "security": [
           {
@@ -35042,8 +35076,9 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "summary": "Update model provider",
-        "description": "Updates an existing model provider. All fields are optional; only\nprovided fields are changed. A supplied `api_key` replaces the stored\n(encrypted) key and is never echoed back in the response. A blank/omitted\n`api_key` preserves the stored key.\n",
+        "description": "Deprecated: team-level model providers are locked; manage model providers\nin your organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nUpdates an existing model provider. All fields are optional; only\nprovided fields are changed. A supplied `api_key` replaces the stored\n(encrypted) key and is never echoed back in the response. A blank/omitted\n`api_key` preserves the stored key.\n",
         "operationId": "updateModelProvider",
         "security": [
           {
@@ -35142,7 +35177,7 @@
       },
       "delete": {
         "summary": "Delete model provider",
-        "description": "Deletes one of the team's own model providers. Deleting the last one is\nblocked with a 400 `MODEL_PROVIDER_LAST_DELETE_BLOCKED` error, unless the\nteam inherits a provider from its organization, or the organization does\nnot let its teams override model providers.\n",
+        "description": "Deletes one of the team's own model providers. Teams can delete any stored\nmodel provider before and after the switch to organization settings.\n",
         "operationId": "deleteModelProvider",
         "security": [
           {
@@ -35166,16 +35201,6 @@
         "responses": {
           "204": {
             "description": "Model provider deleted successfully (no body)"
-          },
-          "400": {
-            "description": "Cannot delete the last model provider (`MODEL_PROVIDER_LAST_DELETE_BLOCKED`)",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
           },
           "401": {
             "description": "Unauthorized",
@@ -35237,8 +35262,9 @@
         }
       ],
       "post": {
+        "deprecated": true,
         "summary": "Validate model provider configuration",
-        "description": "Validates a model provider configuration (connectivity/credentials)\nwithout persisting anything. The probe attempts `GET {base_url}/models`\nand falls back to `POST {base_url}/chat/completions`. Validation outcome —\nincluding an invalid configuration — is reported in the 200 response body\n(`is_valid`, `message`, `details`); 500 is returned only for internal\nservice errors.\n",
+        "description": "Deprecated: team-level model providers are locked; validate model\nproviders in your organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nValidates a model provider configuration (connectivity/credentials)\nwithout persisting anything. The probe attempts `GET {base_url}/models`\nand falls back to `POST {base_url}/chat/completions`. Validation outcome —\nincluding an invalid configuration — is reported in the 200 response body\n(`is_valid`, `message`, `details`); 500 is returned only for internal\nservice errors.\n",
         "operationId": "validateModelProvider",
         "security": [
           {
@@ -35290,7 +35316,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)",
+            "description": "Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -35329,8 +35355,9 @@
         }
       ],
       "post": {
+        "deprecated": true,
         "summary": "List a model provider's models",
-        "description": "Lists the models an OpenAI-compatible provider exposes via\n`GET {base_url}/models`, so a model can be picked instead of typed. It\ntakes inline connection details and persists nothing, so it works before\nthe provider is saved; a blank `api_key` together with `provider_id`\nreuses that saved provider's stored key.\n\nThe outcome is reported in the 200 body, like validate: a provider that\ndoes not implement model listing, cannot be reached or rejects the key\nanswers `supported: false` with an empty `models` array, and `message`\ncarries a fixed failure category — never the provider's response or the\nURL. The list is the provider's own, sorted by `id` and unfiltered. 500 is\nreturned only for internal service errors.\n",
+        "description": "Deprecated: team-level model providers are locked; list models from your\norganization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nLists the models an OpenAI-compatible provider exposes via\n`GET {base_url}/models`, so a model can be picked instead of typed. It\ntakes inline connection details and persists nothing, so it works before\nthe provider is saved; a blank `api_key` together with `provider_id`\nreuses that saved provider's stored key.\n\nThe outcome is reported in the 200 body, like validate: a provider that\ndoes not implement model listing, cannot be reached or rejects the key\nanswers `supported: false` with an empty `models` array, and `message`\ncarries a fixed failure category — never the provider's response or the\nURL. The list is the provider's own, sorted by `id` and unfiltered. 500 is\nreturned only for internal service errors.\n",
         "operationId": "listProviderModels",
         "security": [
           {
@@ -35382,7 +35409,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)",
+            "description": "Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -35431,8 +35458,9 @@
         }
       ],
       "post": {
+        "deprecated": true,
         "summary": "Create model provider",
-        "description": "Creates a new model provider configuration for the authenticated user.\nThe `api_key` supplied in the request is encrypted at rest and is never\nreturned by the API — responses expose only a `has_api_key` boolean.\nReturns 200 (not 201) on success.\n",
+        "description": "Deprecated: team-level model providers are locked; manage model providers\nin your organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nCreates a new model provider configuration for the authenticated user.\nThe `api_key` supplied in the request is encrypted at rest and is never\nreturned by the API — responses expose only a `has_api_key` boolean.\nReturns 200 (not 201) on success.\n",
         "operationId": "createModelProviderSettings",
         "security": [
           {
@@ -35650,8 +35678,9 @@
         ]
       },
       "put": {
+        "deprecated": true,
         "summary": "Update model provider",
-        "description": "Updates an existing model provider. All fields are optional; only\nprovided fields are changed. A supplied `api_key` replaces the stored\n(encrypted) key and is never echoed back in the response. A blank/omitted\n`api_key` preserves the stored key.\n",
+        "description": "Deprecated: team-level model providers are locked; manage model providers\nin your organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nUpdates an existing model provider. All fields are optional; only\nprovided fields are changed. A supplied `api_key` replaces the stored\n(encrypted) key and is never echoed back in the response. A blank/omitted\n`api_key` preserves the stored key.\n",
         "operationId": "updateModelProviderSettings",
         "security": [
           {
@@ -35750,7 +35779,7 @@
       },
       "delete": {
         "summary": "Delete model provider",
-        "description": "Deletes one of the team's own model providers. Deleting the last one is\nblocked with a 400 `MODEL_PROVIDER_LAST_DELETE_BLOCKED` error, unless the\nteam inherits a provider from its organization, or the organization does\nnot let its teams override model providers.\n",
+        "description": "Deletes one of the team's own model providers. Teams can delete any stored\nmodel provider before and after the switch to organization settings.\n",
         "operationId": "deleteModelProviderSettings",
         "security": [
           {
@@ -35774,16 +35803,6 @@
         "responses": {
           "204": {
             "description": "Model provider deleted successfully (no body)"
-          },
-          "400": {
-            "description": "Cannot delete the last model provider (`MODEL_PROVIDER_LAST_DELETE_BLOCKED`)",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
           },
           "401": {
             "description": "Unauthorized",
@@ -35845,8 +35864,9 @@
         }
       ],
       "post": {
+        "deprecated": true,
         "summary": "Validate model provider configuration",
-        "description": "Validates a model provider configuration (connectivity/credentials)\nwithout persisting anything. The probe attempts `GET {base_url}/models`\nand falls back to `POST {base_url}/chat/completions`. Validation outcome —\nincluding an invalid configuration — is reported in the 200 response body\n(`is_valid`, `message`, `details`); 500 is returned only for internal\nservice errors.\n",
+        "description": "Deprecated: team-level model providers are locked; validate model\nproviders in your organization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nValidates a model provider configuration (connectivity/credentials)\nwithout persisting anything. The probe attempts `GET {base_url}/models`\nand falls back to `POST {base_url}/chat/completions`. Validation outcome —\nincluding an invalid configuration — is reported in the 200 response body\n(`is_valid`, `message`, `details`); 500 is returned only for internal\nservice errors.\n",
         "operationId": "validateModelProviderSettings",
         "security": [
           {
@@ -35898,7 +35918,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)",
+            "description": "Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -35937,8 +35957,9 @@
         }
       ],
       "post": {
+        "deprecated": true,
         "summary": "List a model provider's models",
-        "description": "Lists the models an OpenAI-compatible provider exposes via\n`GET {base_url}/models`, so a model can be picked instead of typed. It\ntakes inline connection details and persists nothing, so it works before\nthe provider is saved; a blank `api_key` together with `provider_id`\nreuses that saved provider's stored key.\n\nThe outcome is reported in the 200 body, like validate: a provider that\ndoes not implement model listing, cannot be reached or rejects the key\nanswers `supported: false` with an empty `models` array, and `message`\ncarries a fixed failure category — never the provider's response or the\nURL. The list is the provider's own, sorted by `id` and unfiltered. 500 is\nreturned only for internal service errors.\n",
+        "description": "Deprecated: team-level model providers are locked; list models from your\norganization's settings instead. Refused with `403`\n(`TEAM_OVERRIDE_NOT_ALLOWED`).\n\nLists the models an OpenAI-compatible provider exposes via\n`GET {base_url}/models`, so a model can be picked instead of typed. It\ntakes inline connection details and persists nothing, so it works before\nthe provider is saved; a blank `api_key` together with `provider_id`\nreuses that saved provider's stored key.\n\nThe outcome is reported in the 200 body, like validate: a provider that\ndoes not implement model listing, cannot be reached or rejects the key\nanswers `supported: false` with an empty `models` array, and `message`\ncarries a fixed failure category — never the provider's response or the\nURL. The list is the provider's own, sorted by `id` and unfiltered. 500 is\nreturned only for internal service errors.\n",
         "operationId": "listProviderModelsSettings",
         "security": [
           {
@@ -35990,7 +36011,7 @@
             }
           },
           "403": {
-            "description": "Forbidden - managing provider settings requires team owner/admin (`FORBIDDEN`)",
+            "description": "Forbidden - team-level model providers are locked (`TEAM_OVERRIDE_NOT_ALLOWED`), or managing provider settings requires team owner/admin (`FORBIDDEN`)",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -27,7 +27,9 @@ func newTypeService(t *testing.T) (*TypeService, *repomocks.MockTypeRepository) 
 	logger := slog.New(slog.DiscardHandler)
 	// The single-team operations reach for neither dependency; the copy tests in
 	// type_copy_test.go build their own service with explicit doubles.
-	return NewTypeService(repo, sameOrganizationTeams(t), allowAllAuthz{}, &recordingAuditService{}, logger), repo
+	return NewTypeService(
+		repo, sameOrganizationTeams(t), allowAllAuthz{}, stubOverrides(true), &recordingAuditService{}, logger,
+	), repo
 }
 
 func TestTypeService_List_UnsupportedResourceType(t *testing.T) {
@@ -165,4 +167,27 @@ func TestTypeService_ValidateType(t *testing.T) {
 		_, err := svc.ValidateType(context.Background(), testTypeTeamID, "artifacts", "x")
 		assert.Error(t, err)
 	})
+}
+
+func TestTypeService_TeamWriteLockedRefusesCreateAndCopyButAllowsDelete(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newTypeService(t)
+	svc.overrides = stubOverrides(false)
+
+	_, err := svc.CreateCustom(ctx, CreateTypeParams{
+		TeamID: testTypeTeamID, UserID: testTypeUserID, ResourceType: "artifacts", Slug: "rfc", Name: "RFC",
+	})
+	var refused *TeamOverrideRefusedError
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, models.OrganizationSettingGroupArtifactTypes, refused.Group)
+
+	_, err = svc.CopyFromTeam(ctx, CopyTypesParams{
+		TeamID: testTypeTeamID, SourceTeamID: testCopySourceTeamID, UserID: testTypeUserID,
+	})
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, models.OrganizationSettingGroupArtifactTypes, refused.Group)
+
+	// Delete still works even while overrides are off.
+	repo.EXPECT().DeleteCustom(mock.Anything, testTypeTeamID, "type-1", "general").Return(nil).Once()
+	require.NoError(t, svc.Delete(ctx, testTypeTeamID, "type-1"))
 }

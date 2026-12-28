@@ -9,6 +9,10 @@ import {
 import { ADMIN_EMAIL, ADMIN_NAME } from '../features/admin/admin-emails'
 import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
 import { ApiRecorder } from '../helpers/apiRecorder'
+import {
+  e2eStackAvailable,
+  seedLegacyTeamSettings,
+} from '../helpers/e2eDatabase'
 
 /**
  * The record pages of the organization, end to end (issue #1151, the ship gate
@@ -214,7 +218,13 @@ async function search(page: Page, placeholder: string, value: string) {
   await page.getByPlaceholder(placeholder).fill(value)
 }
 
+const HAS_E2E_STACK = e2eStackAvailable()
+
 test.describe.serial('Organization record pages journey', () => {
+  test.skip(
+    !HAS_E2E_STACK && !process.env.CI,
+    'needs the docker e2e stack (make e2e) to seed legacy team settings'
+  )
   test.describe.configure({ timeout: 240_000 })
 
   test.beforeAll(async ({ browser }, testInfo) => {
@@ -244,48 +254,14 @@ test.describe.serial('Organization record pages journey', () => {
     })
     await seedProject(pageA, alphaTeamId, alphaTwoSlug, { prompts: 1 })
 
-    const provider = await send(
-      pageA,
-      'POST',
-      `/api/v1/${alphaTeamId}/model-providers`,
-      {
-        name: modelProviderName,
-        provider_type: 'openai_compatible',
-        model: 'gpt-4o-mini',
-        base_url: 'https://api.openai.com/v1',
-        api_key: SECRET,
-        is_default: true,
-      }
-    )
-    const providerId = provider.id as string
-    expect(providerId).toBeTruthy()
-    await send(pageA, 'PUT', `/api/v1/${alphaTeamId}/settings/email-provider`, {
-      provider_type: 'sendgrid',
+    // Team-level setting writes are locked (#1994); seed legacy pre-upgrade
+    // rows directly in Postgres so the read-only Team Configuration tabs have
+    // real team-owned values and secrets to render and redact.
+    seedLegacyTeamSettings(alphaTeamId, {
+      modelProviderName,
       secret: SECRET,
-      from_address: 'noreply@example.com',
-    })
-    await send(pageA, 'PUT', `/api/v1/${alphaTeamId}/settings/search`, {
-      recency_ranking_enabled: true,
-      rank_weight_relevance: 1,
-      rank_weight_created: 0.5,
-      rank_weight_updated: 0.25,
-      rank_half_life_days: 30,
-    })
-    await send(pageA, 'PUT', `/api/v1/${alphaTeamId}/settings/ai-summary`, {
-      enabled: true,
-      model_provider_id: providerId,
-      top_n: 5,
-      style: 'concise',
-      max_output_tokens: 512,
-    })
-    await send(pageA, 'PUT', `/api/v1/${alphaTeamId}/settings/freshness`, {
-      interval_seconds: 7200,
-      reversibility_enabled: true,
-    })
-    await send(pageA, 'POST', `/api/v1/${alphaTeamId}/types`, {
-      resource_type: 'artifacts',
-      slug: `admin-v3-type-${TAG}`,
-      name: customTypeName,
+      customTypeSlug: `admin-v3-type-${TAG}`,
+      customTypeName,
     })
 
     // --- User B: team Beta with one small project. User C creates nothing.

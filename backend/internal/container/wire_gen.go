@@ -218,8 +218,8 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	attachmentServiceInterface := providers.ProvideAttachmentService(attachmentRepository, objectStore, logger)
 	typeRepository := providers.ProvideTypeRepository(db)
 	teamSettingsAuditServiceInterface := providers.ProvideTeamSettingsAuditService(teamSettingsAuditRepository, authorizationServiceInterface, userRepository, teamRepository, logger)
-	typeServiceInterface := providers.ProvideTypeService(typeRepository, teamRepository, authorizationServiceInterface, teamSettingsAuditServiceInterface, logger, recorder)
-	statusManagementServiceInterface := providers.ProvideStatusManagementService(teamStatusRepository, statusCatalogServiceInterface, authorizationServiceInterface, teamSettingsAuditServiceInterface, logger, recorder)
+	typeServiceInterface := providers.ProvideTypeService(typeRepository, teamRepository, authorizationServiceInterface, teamOverridePolicyServiceInterface, teamSettingsAuditServiceInterface, logger, recorder)
+	statusManagementServiceInterface := providers.ProvideStatusManagementService(teamStatusRepository, statusCatalogServiceInterface, authorizationServiceInterface, teamOverridePolicyServiceInterface, teamSettingsAuditServiceInterface, logger, recorder)
 	resourceLockEventRepository := providers.ProvideResourceLockEventRepository(db)
 	resourceLockServiceDeps := services.ResourceLockServiceDeps{
 		Prompts:    promptRepository,

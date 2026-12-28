@@ -7,7 +7,10 @@ import {
 } from '@playwright/test'
 
 import { becomeOrganizationAdmin, devLogin } from '../fixtures/auth'
-import { e2eStackAvailable } from '../helpers/e2eDatabase'
+import {
+  e2eStackAvailable,
+  restoreOrganizationOverridePolicy,
+} from '../helpers/e2eDatabase'
 import { currentOrganization } from '../helpers/organization'
 
 /**
@@ -168,6 +171,7 @@ async function runAll(steps: (() => Promise<unknown>)[]): Promise<void> {
  */
 async function cleanUp(
   page: Page,
+  organizationId: string,
   settings: string,
   original?: OrganizationState
 ): Promise<void> {
@@ -183,7 +187,9 @@ async function cleanUp(
   const aiSummary = `${settings}/ai-summary`
   const policy = original?.policy ?? { ...found.policy, ai_summary: true }
   await runAll([
-    () => api(page, 'PUT', `${settings}/overrides`, policy),
+    async () => {
+      restoreOrganizationOverridePolicy(organizationId, policy)
+    },
     async () => {
       if (original?.aiSummary.source === 'organization') {
         await api(page, 'PUT', aiSummary, original.aiSummary.values)
@@ -209,6 +215,7 @@ test.describe.serial('Organization settings journey', () => {
   let ownerCtx: BrowserContext | undefined
   let admin: Page // organization admin
   let owner: Page // plain organization member who owns the team
+  let organizationId = ''
   let settings = '' // the organization's settings API
   let original: OrganizationState | undefined
 
@@ -286,10 +293,10 @@ test.describe.serial('Organization settings journey', () => {
       'Settings Admin'
     ))
     await becomeOrganizationAdmin(admin)
-    const { id: organizationId } = await currentOrganization(admin)
+    ;({ id: organizationId } = await currentOrganization(admin))
     settings = `/api/v1/organizations/${organizationId}/settings`
 
-    await cleanUp(admin, settings)
+    await cleanUp(admin, organizationId, settings)
     const found = await readOrganization(admin, settings)
     expect(
       [found.embeddingProvider, ...found.modelProviders].filter(Boolean),
@@ -342,7 +349,7 @@ test.describe.serial('Organization settings journey', () => {
   test.afterAll(async () => {
     try {
       if (original) {
-        await cleanUp(admin, settings, original)
+        await cleanUp(admin, organizationId, settings, original)
         expect(await readOrganization(admin, settings)).toEqual(original)
         // The team is back on keyword search, not on a provider that is gone.
         if (projectId) expect(await foundTitles('automobile')).toEqual([])
@@ -489,30 +496,37 @@ test.describe.serial('Organization settings journey', () => {
     await expectSummaryStyle('detailed')
   })
 
-  test('with overrides on, the team can use its own settings and go back', async () => {
-    await openOrganizationPage('overrides', 'Team Overrides')
-    const override = admin.getByRole('switch', { name: 'AI summary' })
-    await expect(override).not.toBeChecked()
-    await override.click()
-    await expect(override).toBeChecked({ timeout: UI_TIMEOUT })
+  test('switching overrides off is one-way and team-level writes are refused', async () => {
+    const currentPolicy = await api<Policy>(
+      admin,
+      'GET',
+      `${settings}/overrides`
+    )
+    expect(currentPolicy.ai_summary).toBe(false)
 
-    let card = await openTeamAiSummary()
-    await card.getByLabel('Style').selectOption('concise')
-    await card.getByRole('button', { name: 'Save changes' }).click()
-    const reset = card.getByRole('button', {
-      name: 'Use organization settings',
+    // Turning a switched-off group back on is refused (#1994).
+    const reenable = await admin.request.put(`${settings}/overrides`, {
+      data: { ...currentPolicy, ai_summary: true },
     })
-    await expect(reset).toBeVisible({ timeout: UI_TIMEOUT })
-    await expect(card.getByText('From organization')).toHaveCount(0)
-    await expectSummaryStyle('concise')
+    expect(reenable.status()).toBe(409)
+    expect(await reenable.text()).toContain('TEAM_OVERRIDE_SWITCH_IRREVERSIBLE')
 
-    card = await openTeamAiSummary()
-    await reset.click()
-    await expect(card.getByText('From organization')).toBeVisible({
-      timeout: UI_TIMEOUT,
-    })
-    await expect(card.getByLabel('Style')).toHaveValue('detailed')
-    await expect(reset).toHaveCount(0)
+    // Team-level writes are refused even for a group that has not switched yet.
+    expect(currentPolicy.search).toBe(true)
+    const teamWrite = await owner.request.put(
+      `/api/v1/${teamId}/settings/search`,
+      {
+        data: {
+          recency_ranking_enabled: true,
+          rank_weight_relevance: 1,
+          rank_weight_created: 0,
+          rank_weight_updated: 0,
+          rank_half_life_days: 30,
+        },
+      }
+    )
+    expect(teamWrite.status()).toBe(403)
+    expect(await teamWrite.text()).toContain('TEAM_OVERRIDE_NOT_ALLOWED')
   })
 
   test('an organization status is selectable on an artifact of the team', async () => {

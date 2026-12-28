@@ -136,32 +136,14 @@ func TestModelProviderService_GetModelProvider_NotFound(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
-// TestModelProviderService_DeleteModelProvider_LastBlocked blocks deleting the
-// team's last remaining provider.
-func TestModelProviderService_DeleteModelProvider_LastBlocked(t *testing.T) {
-	mockRepo := mocks.NewMockModelProviderRepository(t)
-	svc := createTestModelProviderService(mockRepo)
-
-	mockRepo.On("GetByID", mock.Anything, "team-1", "provider-1").
-		Return(&models.ModelProvider{ID: "provider-1"}, nil)
-	mockRepo.On("Count", mock.Anything, "team-1").Return(1, nil)
-	mockRepo.On("GetDefaultForOrganization", mock.Anything, testProviderOrgID).
-		Return(nil, repositories.ErrDefaultModelProviderNotFound)
-
-	err := svc.DeleteModelProvider(context.Background(), "team-1", testProviderUserID, "provider-1")
-	require.ErrorIs(t, err, ErrLastModelProviderDelete)
-	mockRepo.AssertExpectations(t)
-}
-
-// TestModelProviderService_DeleteModelProvider_Success deletes when more than one
-// provider remains.
+// TestModelProviderService_DeleteModelProvider_Success deletes a team's stored
+// provider even when it is the last one remaining (#1994).
 func TestModelProviderService_DeleteModelProvider_Success(t *testing.T) {
 	mockRepo := mocks.NewMockModelProviderRepository(t)
 	svc := createTestModelProviderService(mockRepo)
 
 	mockRepo.On("GetByID", mock.Anything, "team-1", "provider-1").
 		Return(&models.ModelProvider{ID: "provider-1"}, nil)
-	mockRepo.On("Count", mock.Anything, "team-1").Return(2, nil)
 	mockRepo.On("Delete", mock.Anything, "team-1", "provider-1").Return(nil)
 
 	require.NoError(t, svc.DeleteModelProvider(context.Background(), "team-1", testProviderUserID, "provider-1"))

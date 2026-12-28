@@ -117,12 +117,12 @@ api-v1-team_id-settings-search:
       - TeamSettings
 
   put:
+    deprecated: true
     summary: Override the team's search ranking settings
     description: >
-      Stores a complete ranking profile for the team, replacing any previous one.
-      There is no partial update — the whole profile is required, and the team
-      either owns all of it or (after a reset) none of it. Requires the
-      `team.settings.update` permission, held by owners and admins.
+      Deprecated: team-level search settings are locked; manage search ranking
+      in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
     operationId: updateTeamSearchSettings
     security:
       - ApiKeyAuth: []
@@ -281,13 +281,12 @@ api-v1-team_id-settings-ai-summary:
       - TeamSettings
 
   put:
+    deprecated: true
     summary: Override the team's AI summary settings
     description: >
-      Stores a complete AI summary profile for the team, replacing any
-      previous one. There is no partial update — the whole profile is
-      required, and the team either owns all of it or (after a reset) none of
-      it. Requires the `team.settings.update` permission, held by owners and
-      admins.
+      Deprecated: team-level AI summary settings are locked; manage AI summary
+      in your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
     operationId: updateTeamAISummarySettings
     security:
       - ApiKeyAuth: []

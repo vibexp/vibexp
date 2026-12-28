@@ -64,12 +64,12 @@ api-v1-team_id-statuses:
       - Statuses
 
   post:
+    deprecated: true
     summary: Create a custom status
     description: >
-      Creates a status the team can give its resources of `resource_type`.
-      Requires the `team.settings.update` permission (team owners and admins).
-      A team may have at most 20 custom statuses of its own per resource type.
-      A slug the team's organization already defines is rejected with `409`.
+      Deprecated: team-level custom statuses are locked; manage statuses in
+      your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
     operationId: createStatus
     security:
       - ApiKeyAuth: []
@@ -108,7 +108,7 @@ api-v1-team_id-statuses:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Caller is not a member of the team, or is a member whose role may not change team settings
+        description: Caller is not a member of the team, lacks team.settings.update, or team-level status creation is locked (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
@@ -130,11 +130,12 @@ api-v1-team_id-statuses:
 
 api-v1-team_id-statuses-id:
   patch:
+    deprecated: true
     summary: Rename a custom status
     description: >
-      Changes the display name of a custom status. The slug never changes:
-      resources store it. Requires the `team.settings.update` permission (team
-      owners and admins).
+      Deprecated: team-level custom statuses are locked; manage statuses in
+      your organization's settings instead. Refused with `403`
+      (`TEAM_OVERRIDE_NOT_ALLOWED`).
     operationId: updateStatus
     security:
       - ApiKeyAuth: []
@@ -180,7 +181,7 @@ api-v1-team_id-statuses-id:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Caller is not a member of the team, or is a member whose role may not change team settings
+        description: Caller is not a member of the team, lacks team.settings.update, or team-level status updates are locked (`TEAM_OVERRIDE_NOT_ALLOWED`)
         content:
           application/problem+json:
             schema:
