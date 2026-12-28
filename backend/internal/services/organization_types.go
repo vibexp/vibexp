@@ -19,6 +19,25 @@ type CreateOrganizationTypeParams struct {
 	Name           string
 }
 
+// PromoteOrganizationTypeParams carries the inputs for promoting a legacy team
+// artifact type slug to the organization (#2000).
+type PromoteOrganizationTypeParams struct {
+	OrganizationID string
+	UserID         string
+	ResourceType   string
+	Slug           string
+	// Name overrides the display name when non-nil; required when multiple
+	// shared teams define the slug with different display names.
+	Name *string
+}
+
+// OrganizationTypePromotion is the outcome of promoting a team type (#2000).
+type OrganizationTypePromotion struct {
+	Type                  *models.Type
+	PromotedTeamsCount    int
+	AffectedResourceCount int
+}
+
 // OrganizationTypeServiceInterface manages the custom types an organization
 // defines for all of its teams (#1760). The rules for a slug and a name are those
 // of TypeServiceInterface.
@@ -39,6 +58,16 @@ type OrganizationTypeServiceInterface interface {
 	// *repositories.LockedResourcesCountError, changing nothing, while a locked
 	// artifact uses the type.
 	Delete(ctx context.Context, userID, organizationID, id string) error
+	// PreviewPromote returns which shared teams and how many resources are
+	// affected by promoting a legacy team artifact type slug to the organization
+	// (#2000).
+	PreviewPromote(
+		ctx context.Context, userID, organizationID, resourceType, slug string,
+	) (*models.PromoteOrganizationDefinitionPreview, error)
+	// Promote turns a legacy team artifact type into an organization type,
+	// removing matching shared teams' rows atomically without modifying resources
+	// (#2000).
+	Promote(ctx context.Context, params PromoteOrganizationTypeParams) (*OrganizationTypePromotion, error)
 }
 
 // OrganizationTypeService implements OrganizationTypeServiceInterface.
@@ -124,6 +153,78 @@ func (s *OrganizationTypeService) Delete(ctx context.Context, userID, organizati
 		},
 	})
 	return nil
+}
+
+// PreviewPromote implements OrganizationTypeServiceInterface (#2000).
+func (s *OrganizationTypeService) PreviewPromote(
+	ctx context.Context, userID, organizationID, resourceType, slug string,
+) (*models.PromoteOrganizationDefinitionPreview, error) {
+	if err := s.authorize(ctx, userID, organizationID); err != nil {
+		return nil, err
+	}
+	if _, ok := resourceTypeDefaultSlug[resourceType]; !ok {
+		return nil, ErrTypeResourceTypeUnsupported
+	}
+	if err := validateTypeSlug(slug); err != nil {
+		return nil, err
+	}
+	preview, err := s.repo.PreviewPromote(ctx, organizationID, resourceType, slug)
+	if err != nil {
+		return nil, organizationNotFound(err)
+	}
+	return preview, nil
+}
+
+// Promote implements OrganizationTypeServiceInterface (#2000).
+func (s *OrganizationTypeService) Promote(
+	ctx context.Context, params PromoteOrganizationTypeParams,
+) (*OrganizationTypePromotion, error) {
+	if err := s.authorize(ctx, params.UserID, params.OrganizationID); err != nil {
+		return nil, err
+	}
+	if _, ok := resourceTypeDefaultSlug[params.ResourceType]; !ok {
+		return nil, ErrTypeResourceTypeUnsupported
+	}
+	if err := validateTypeSlug(params.Slug); err != nil {
+		return nil, err
+	}
+	var name string
+	if params.Name != nil {
+		if err := validateTypeName(*params.Name); err != nil {
+			return nil, err
+		}
+		name = *params.Name
+	}
+
+	t := &models.Type{
+		OrganizationID: params.OrganizationID,
+		ResourceType:   params.ResourceType,
+		Slug:           params.Slug,
+		Name:           name,
+		CreatedBy:      params.UserID,
+	}
+	promoted, err := s.repo.Promote(ctx, t)
+	if err != nil {
+		return nil, organizationNotFound(err)
+	}
+	s.record(ctx, params.OrganizationID, teamSettingsChange{
+		ActorID: params.UserID,
+		Action:  teamSettingsActionPromote,
+		After:   customTypeAuditValues(promoted.Type),
+		Details: map[string]any{
+			teamSettingsMetaTypeID:                promoted.Type.ID,
+			teamSettingsMetaTypeSlug:              promoted.Type.Slug,
+			teamSettingsMetaPromotedTeamsCount:    promoted.PromotedTeamsCount,
+			teamSettingsMetaPromotedTeamIDs:       promoted.PromotedTeamIDs,
+			teamSettingsMetaPromotedTeamNames:     promoted.PromotedTeamNames,
+			teamSettingsMetaAffectedResourceCount: promoted.AffectedResourceCount,
+		},
+	})
+	return &OrganizationTypePromotion{
+		Type:                  promoted.Type,
+		PromotedTeamsCount:    promoted.PromotedTeamsCount,
+		AffectedResourceCount: promoted.AffectedResourceCount,
+	}, nil
 }
 
 func (s *OrganizationTypeService) authorize(ctx context.Context, userID, organizationID string) error {

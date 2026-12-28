@@ -3262,6 +3262,69 @@ type PostmarkProviderSettings struct {
 	MessageStream *string `json:"message_stream,omitempty"`
 }
 
+// PromoteDefinitionAffectedTeam One shared team whose legacy status or artifact type will be promoted to the organization (#2000). Private workspaces never appear here.
+type PromoteDefinitionAffectedTeam struct {
+	CurrentName   string             `json:"current_name"`
+	DefinitionId  openapi_types.UUID `json:"definition_id"`
+	ResourceCount int                `json:"resource_count"`
+	TeamId        openapi_types.UUID `json:"team_id"`
+	TeamName      string             `json:"team_name"`
+}
+
+// PromoteOrganizationDefinitionPreview Impact summary of promoting a legacy team status or artifact type slug to the organization (#2000).
+type PromoteOrganizationDefinitionPreview struct {
+	// AffectedTeams Shared teams whose rows will be taken over by the organization. Never null.
+	AffectedTeams []PromoteDefinitionAffectedTeam `json:"affected_teams"`
+
+	// DistinctNames Distinct display names used by affected shared teams. Never null.
+	DistinctNames []string `json:"distinct_names"`
+
+	// HasNameConflict True when affected shared teams use more than one display name for this slug.
+	HasNameConflict bool   `json:"has_name_conflict"`
+	ResourceType    string `json:"resource_type"`
+	Slug            string `json:"slug"`
+	SuggestedName   string `json:"suggested_name"`
+
+	// TotalResourceCount Total resources across affected shared teams currently using this slug.
+	TotalResourceCount int `json:"total_resource_count"`
+}
+
+// PromoteOrganizationStatusRequest Request body for promoting a legacy team status to the organization (#2000).
+type PromoteOrganizationStatusRequest struct {
+	// Name Display name for the organization status. Optional when all affected shared teams share the same name; required when their names differ.
+	Name *string `json:"name,omitempty"`
+
+	// ResourceType A resource type that carries a status. Singular, as in the comment and relation APIs.
+	ResourceType StatusResourceType `json:"resource_type"`
+	Slug         string             `json:"slug"`
+}
+
+// PromoteOrganizationStatusResponse Result of promoting a legacy team status to the organization (#2000).
+type PromoteOrganizationStatusResponse struct {
+	AffectedResourceCount int `json:"affected_resource_count"`
+	PromotedTeamsCount    int `json:"promoted_teams_count"`
+
+	// Status One status a team may give a resource of `resource_type`. A system status (`is_system: true`) is built in, identical for every team and cannot be renamed or deleted; it has no `id` and no timestamps. A custom status belongs to the team, or to its organization, whose teams all inherit it. `source` says which.
+	Status StatusDefinition `json:"status"`
+}
+
+// PromoteOrganizationTypeRequest Request body for promoting a legacy team artifact type to the organization (#2000).
+type PromoteOrganizationTypeRequest struct {
+	// Name Display name for the organization type. Optional when all affected shared teams share the same name; required when their names differ.
+	Name         *string `json:"name,omitempty"`
+	ResourceType string  `json:"resource_type"`
+	Slug         string  `json:"slug"`
+}
+
+// PromoteOrganizationTypeResponse Result of promoting a legacy team artifact type to the organization (#2000).
+type PromoteOrganizationTypeResponse struct {
+	AffectedResourceCount int `json:"affected_resource_count"`
+	PromotedTeamsCount    int `json:"promoted_teams_count"`
+
+	// Type A resource category. System defaults are global and read-only (is_system true); a custom type belongs to a team, or to an organization, whose teams all inherit it. `source` says which.
+	Type Type `json:"type"`
+}
+
 // ProviderModel defines model for ProviderModel.
 type ProviderModel struct {
 	// Id Model identifier, exactly as the provider reports it.
@@ -3950,10 +4013,28 @@ type ListOrganizationStatusesParams struct {
 	ResourceType StatusResourceType `form:"resource_type" json:"resource_type"`
 }
 
+// PreviewPromoteOrganizationStatusParams defines parameters for PreviewPromoteOrganizationStatus.
+type PreviewPromoteOrganizationStatusParams struct {
+	// ResourceType Resource type of the legacy status
+	ResourceType StatusResourceType `form:"resource_type" json:"resource_type"`
+
+	// Slug Slug of the legacy status to promote
+	Slug string `form:"slug" json:"slug"`
+}
+
 // ListOrganizationTypesParams defines parameters for ListOrganizationTypes.
 type ListOrganizationTypesParams struct {
 	// ResourceType Resource whose types to list (currently only "artifacts")
 	ResourceType string `form:"resource_type" json:"resource_type"`
+}
+
+// PreviewPromoteOrganizationTypeParams defines parameters for PreviewPromoteOrganizationType.
+type PreviewPromoteOrganizationTypeParams struct {
+	// ResourceType Resource type of the legacy type (currently "artifacts")
+	ResourceType string `form:"resource_type" json:"resource_type"`
+
+	// Slug Slug of the legacy type to promote
+	Slug string `form:"slug" json:"slug"`
 }
 
 // ListOrganizationTeamsParams defines parameters for ListOrganizationTeams.
@@ -4064,11 +4145,17 @@ type CopyOrganizationSearchSettingsFromTeamJSONRequestBody = CopyTeamSettingRequ
 // CreateOrganizationStatusJSONRequestBody defines body for CreateOrganizationStatus for application/json ContentType.
 type CreateOrganizationStatusJSONRequestBody = CreateStatusRequest
 
+// PromoteOrganizationStatusJSONRequestBody defines body for PromoteOrganizationStatus for application/json ContentType.
+type PromoteOrganizationStatusJSONRequestBody = PromoteOrganizationStatusRequest
+
 // UpdateOrganizationStatusJSONRequestBody defines body for UpdateOrganizationStatus for application/json ContentType.
 type UpdateOrganizationStatusJSONRequestBody = UpdateStatusRequest
 
 // CreateOrganizationTypeJSONRequestBody defines body for CreateOrganizationType for application/json ContentType.
 type CreateOrganizationTypeJSONRequestBody = CreateTypeRequest
+
+// PromoteOrganizationTypeJSONRequestBody defines body for PromoteOrganizationType for application/json ContentType.
+type PromoteOrganizationTypeJSONRequestBody = PromoteOrganizationTypeRequest
 
 // TransferOrganizationOwnershipJSONRequestBody defines body for TransferOrganizationOwnership for application/json ContentType.
 type TransferOrganizationOwnershipJSONRequestBody = TransferOrganizationOwnershipRequest
@@ -4300,6 +4387,12 @@ type ServerInterface interface {
 	// Create an organization status
 	// (POST /api/v1/organizations/{organization_id}/settings/statuses)
 	CreateOrganizationStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Promote a legacy team status to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/statuses/promote)
+	PromoteOrganizationStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Preview promoting a legacy team status to the organization
+	// (GET /api/v1/organizations/{organization_id}/settings/statuses/promote-preview)
+	PreviewPromoteOrganizationStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params PreviewPromoteOrganizationStatusParams)
 	// Delete an organization status
 	// (DELETE /api/v1/organizations/{organization_id}/settings/statuses/{id})
 	DeleteOrganizationStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, id openapi_types.UUID)
@@ -4315,6 +4408,12 @@ type ServerInterface interface {
 	// Create an organization type
 	// (POST /api/v1/organizations/{organization_id}/settings/types)
 	CreateOrganizationType(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Promote a legacy team artifact type to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/types/promote)
+	PromoteOrganizationType(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Preview promoting a legacy team artifact type to the organization
+	// (GET /api/v1/organizations/{organization_id}/settings/types/promote-preview)
+	PreviewPromoteOrganizationType(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params PreviewPromoteOrganizationTypeParams)
 	// Delete an organization type
 	// (DELETE /api/v1/organizations/{organization_id}/settings/types/{id})
 	DeleteOrganizationType(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, id openapi_types.UUID)
@@ -4807,6 +4906,18 @@ func (_ Unimplemented) CreateOrganizationStatus(w http.ResponseWriter, r *http.R
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// Promote a legacy team status to the organization
+// (POST /api/v1/organizations/{organization_id}/settings/statuses/promote)
+func (_ Unimplemented) PromoteOrganizationStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Preview promoting a legacy team status to the organization
+// (GET /api/v1/organizations/{organization_id}/settings/statuses/promote-preview)
+func (_ Unimplemented) PreviewPromoteOrganizationStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params PreviewPromoteOrganizationStatusParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // Delete an organization status
 // (DELETE /api/v1/organizations/{organization_id}/settings/statuses/{id})
 func (_ Unimplemented) DeleteOrganizationStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, id openapi_types.UUID) {
@@ -4834,6 +4945,18 @@ func (_ Unimplemented) ListOrganizationTypes(w http.ResponseWriter, r *http.Requ
 // Create an organization type
 // (POST /api/v1/organizations/{organization_id}/settings/types)
 func (_ Unimplemented) CreateOrganizationType(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Promote a legacy team artifact type to the organization
+// (POST /api/v1/organizations/{organization_id}/settings/types/promote)
+func (_ Unimplemented) PromoteOrganizationType(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Preview promoting a legacy team artifact type to the organization
+// (GET /api/v1/organizations/{organization_id}/settings/types/promote-preview)
+func (_ Unimplemented) PreviewPromoteOrganizationType(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params PreviewPromoteOrganizationTypeParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -8309,6 +8432,103 @@ func (siw *ServerInterfaceWrapper) CreateOrganizationStatus(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// PromoteOrganizationStatus operation middleware
+func (siw *ServerInterfaceWrapper) PromoteOrganizationStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PromoteOrganizationStatus(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewPromoteOrganizationStatus operation middleware
+func (siw *ServerInterfaceWrapper) PreviewPromoteOrganizationStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PreviewPromoteOrganizationStatusParams
+
+	// ------------- Required query parameter "resource_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "resource_type", r.URL.Query(), &params.ResourceType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "resource_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resource_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "slug" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "slug", r.URL.Query(), &params.Slug, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "slug"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewPromoteOrganizationStatus(w, r, organizationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteOrganizationStatus operation middleware
 func (siw *ServerInterfaceWrapper) DeleteOrganizationStatus(w http.ResponseWriter, r *http.Request) {
 
@@ -8504,6 +8724,103 @@ func (siw *ServerInterfaceWrapper) CreateOrganizationType(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateOrganizationType(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PromoteOrganizationType operation middleware
+func (siw *ServerInterfaceWrapper) PromoteOrganizationType(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PromoteOrganizationType(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewPromoteOrganizationType operation middleware
+func (siw *ServerInterfaceWrapper) PreviewPromoteOrganizationType(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PreviewPromoteOrganizationTypeParams
+
+	// ------------- Required query parameter "resource_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "resource_type", r.URL.Query(), &params.ResourceType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "resource_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "resource_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "slug" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "slug", r.URL.Query(), &params.Slug, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "slug"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewPromoteOrganizationType(w, r, organizationId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9421,6 +9738,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/statuses", wrapper.CreateOrganizationStatus)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/statuses/promote", wrapper.PromoteOrganizationStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/statuses/promote-preview", wrapper.PreviewPromoteOrganizationStatus)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/statuses/{id}", wrapper.DeleteOrganizationStatus)
 	})
 	r.Group(func(r chi.Router) {
@@ -9434,6 +9757,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/types", wrapper.CreateOrganizationType)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/types/promote", wrapper.PromoteOrganizationType)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/types/promote-preview", wrapper.PreviewPromoteOrganizationType)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/types/{id}", wrapper.DeleteOrganizationType)
@@ -16735,6 +17064,220 @@ func (response CreateOrganizationStatus500ApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type PromoteOrganizationStatusRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *PromoteOrganizationStatusJSONRequestBody
+}
+
+type PromoteOrganizationStatusResponseObject interface {
+	VisitPromoteOrganizationStatusResponse(w http.ResponseWriter) error
+}
+
+type PromoteOrganizationStatus201JSONResponse PromoteOrganizationStatusResponse
+
+func (response PromoteOrganizationStatus201JSONResponse) VisitPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationStatus400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PromoteOrganizationStatus400ApplicationProblemPlusJSONResponse) VisitPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationStatus401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PromoteOrganizationStatus401ApplicationProblemPlusJSONResponse) VisitPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationStatus403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PromoteOrganizationStatus403ApplicationProblemPlusJSONResponse) VisitPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationStatus404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PromoteOrganizationStatus404ApplicationProblemPlusJSONResponse) VisitPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationStatus409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PromoteOrganizationStatus409ApplicationProblemPlusJSONResponse) VisitPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationStatus500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PromoteOrganizationStatus500ApplicationProblemPlusJSONResponse) VisitPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationStatusRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Params         PreviewPromoteOrganizationStatusParams
+}
+
+type PreviewPromoteOrganizationStatusResponseObject interface {
+	VisitPreviewPromoteOrganizationStatusResponse(w http.ResponseWriter) error
+}
+
+type PreviewPromoteOrganizationStatus200JSONResponse PromoteOrganizationDefinitionPreview
+
+func (response PreviewPromoteOrganizationStatus200JSONResponse) VisitPreviewPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationStatus400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PreviewPromoteOrganizationStatus400ApplicationProblemPlusJSONResponse) VisitPreviewPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationStatus401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PreviewPromoteOrganizationStatus401ApplicationProblemPlusJSONResponse) VisitPreviewPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationStatus403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PreviewPromoteOrganizationStatus403ApplicationProblemPlusJSONResponse) VisitPreviewPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationStatus404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PreviewPromoteOrganizationStatus404ApplicationProblemPlusJSONResponse) VisitPreviewPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationStatus409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PreviewPromoteOrganizationStatus409ApplicationProblemPlusJSONResponse) VisitPreviewPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationStatus500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PreviewPromoteOrganizationStatus500ApplicationProblemPlusJSONResponse) VisitPreviewPromoteOrganizationStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteOrganizationStatusRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 	Id             openapi_types.UUID `json:"id"`
@@ -17217,6 +17760,220 @@ func (response CreateOrganizationType409ApplicationProblemPlusJSONResponse) Visi
 type CreateOrganizationType500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response CreateOrganizationType500ApplicationProblemPlusJSONResponse) VisitCreateOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationTypeRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *PromoteOrganizationTypeJSONRequestBody
+}
+
+type PromoteOrganizationTypeResponseObject interface {
+	VisitPromoteOrganizationTypeResponse(w http.ResponseWriter) error
+}
+
+type PromoteOrganizationType201JSONResponse PromoteOrganizationTypeResponse
+
+func (response PromoteOrganizationType201JSONResponse) VisitPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationType400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PromoteOrganizationType400ApplicationProblemPlusJSONResponse) VisitPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationType401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PromoteOrganizationType401ApplicationProblemPlusJSONResponse) VisitPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationType403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PromoteOrganizationType403ApplicationProblemPlusJSONResponse) VisitPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationType404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PromoteOrganizationType404ApplicationProblemPlusJSONResponse) VisitPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationType409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PromoteOrganizationType409ApplicationProblemPlusJSONResponse) VisitPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteOrganizationType500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PromoteOrganizationType500ApplicationProblemPlusJSONResponse) VisitPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationTypeRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Params         PreviewPromoteOrganizationTypeParams
+}
+
+type PreviewPromoteOrganizationTypeResponseObject interface {
+	VisitPreviewPromoteOrganizationTypeResponse(w http.ResponseWriter) error
+}
+
+type PreviewPromoteOrganizationType200JSONResponse PromoteOrganizationDefinitionPreview
+
+func (response PreviewPromoteOrganizationType200JSONResponse) VisitPreviewPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationType400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PreviewPromoteOrganizationType400ApplicationProblemPlusJSONResponse) VisitPreviewPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationType401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PreviewPromoteOrganizationType401ApplicationProblemPlusJSONResponse) VisitPreviewPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationType403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PreviewPromoteOrganizationType403ApplicationProblemPlusJSONResponse) VisitPreviewPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationType404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PreviewPromoteOrganizationType404ApplicationProblemPlusJSONResponse) VisitPreviewPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationType409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PreviewPromoteOrganizationType409ApplicationProblemPlusJSONResponse) VisitPreviewPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPromoteOrganizationType500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response PreviewPromoteOrganizationType500ApplicationProblemPlusJSONResponse) VisitPreviewPromoteOrganizationTypeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -18580,6 +19337,12 @@ type StrictServerInterface interface {
 	// Create an organization status
 	// (POST /api/v1/organizations/{organization_id}/settings/statuses)
 	CreateOrganizationStatus(ctx context.Context, request CreateOrganizationStatusRequestObject) (CreateOrganizationStatusResponseObject, error)
+	// Promote a legacy team status to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/statuses/promote)
+	PromoteOrganizationStatus(ctx context.Context, request PromoteOrganizationStatusRequestObject) (PromoteOrganizationStatusResponseObject, error)
+	// Preview promoting a legacy team status to the organization
+	// (GET /api/v1/organizations/{organization_id}/settings/statuses/promote-preview)
+	PreviewPromoteOrganizationStatus(ctx context.Context, request PreviewPromoteOrganizationStatusRequestObject) (PreviewPromoteOrganizationStatusResponseObject, error)
 	// Delete an organization status
 	// (DELETE /api/v1/organizations/{organization_id}/settings/statuses/{id})
 	DeleteOrganizationStatus(ctx context.Context, request DeleteOrganizationStatusRequestObject) (DeleteOrganizationStatusResponseObject, error)
@@ -18595,6 +19358,12 @@ type StrictServerInterface interface {
 	// Create an organization type
 	// (POST /api/v1/organizations/{organization_id}/settings/types)
 	CreateOrganizationType(ctx context.Context, request CreateOrganizationTypeRequestObject) (CreateOrganizationTypeResponseObject, error)
+	// Promote a legacy team artifact type to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/types/promote)
+	PromoteOrganizationType(ctx context.Context, request PromoteOrganizationTypeRequestObject) (PromoteOrganizationTypeResponseObject, error)
+	// Preview promoting a legacy team artifact type to the organization
+	// (GET /api/v1/organizations/{organization_id}/settings/types/promote-preview)
+	PreviewPromoteOrganizationType(ctx context.Context, request PreviewPromoteOrganizationTypeRequestObject) (PreviewPromoteOrganizationTypeResponseObject, error)
 	// Delete an organization type
 	// (DELETE /api/v1/organizations/{organization_id}/settings/types/{id})
 	DeleteOrganizationType(ctx context.Context, request DeleteOrganizationTypeRequestObject) (DeleteOrganizationTypeResponseObject, error)
@@ -20845,6 +21614,66 @@ func (sh *strictHandler) CreateOrganizationStatus(w http.ResponseWriter, r *http
 	}
 }
 
+// PromoteOrganizationStatus operation middleware
+func (sh *strictHandler) PromoteOrganizationStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request PromoteOrganizationStatusRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body PromoteOrganizationStatusJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PromoteOrganizationStatus(ctx, request.(PromoteOrganizationStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PromoteOrganizationStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PromoteOrganizationStatusResponseObject); ok {
+		if err := validResponse.VisitPromoteOrganizationStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewPromoteOrganizationStatus operation middleware
+func (sh *strictHandler) PreviewPromoteOrganizationStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params PreviewPromoteOrganizationStatusParams) {
+	var request PreviewPromoteOrganizationStatusRequestObject
+
+	request.OrganizationId = organizationId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PreviewPromoteOrganizationStatus(ctx, request.(PreviewPromoteOrganizationStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewPromoteOrganizationStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewPromoteOrganizationStatusResponseObject); ok {
+		if err := validResponse.VisitPreviewPromoteOrganizationStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteOrganizationStatus operation middleware
 func (sh *strictHandler) DeleteOrganizationStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, id openapi_types.UUID) {
 	var request DeleteOrganizationStatusRequestObject
@@ -20985,6 +21814,66 @@ func (sh *strictHandler) CreateOrganizationType(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateOrganizationTypeResponseObject); ok {
 		if err := validResponse.VisitCreateOrganizationTypeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PromoteOrganizationType operation middleware
+func (sh *strictHandler) PromoteOrganizationType(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request PromoteOrganizationTypeRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body PromoteOrganizationTypeJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PromoteOrganizationType(ctx, request.(PromoteOrganizationTypeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PromoteOrganizationType")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PromoteOrganizationTypeResponseObject); ok {
+		if err := validResponse.VisitPromoteOrganizationTypeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewPromoteOrganizationType operation middleware
+func (sh *strictHandler) PreviewPromoteOrganizationType(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params PreviewPromoteOrganizationTypeParams) {
+	var request PreviewPromoteOrganizationTypeRequestObject
+
+	request.OrganizationId = organizationId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PreviewPromoteOrganizationType(ctx, request.(PreviewPromoteOrganizationTypeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewPromoteOrganizationType")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewPromoteOrganizationTypeResponseObject); ok {
+		if err := validResponse.VisitPreviewPromoteOrganizationTypeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

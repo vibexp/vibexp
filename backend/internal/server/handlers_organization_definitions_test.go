@@ -251,7 +251,7 @@ func TestOrganizationDefinitions_ServiceErrors(t *testing.T) {
 		want int
 		body string
 	}{
-		{"create status", teams, http.StatusConflict, "Alpha, Beta. Delete it there first"},
+		{"create status", teams, http.StatusConflict, "Alpha, Beta. Promote it to the organization instead"},
 		{"create status", manyTeams, http.StatusConflict, "A, B, C, D, E and 3 more"},
 		{"create status", repositories.ErrTeamStatusExists, http.StatusConflict, "RESOURCE_EXISTS"},
 		{"create status", services.ErrStatusReserved, http.StatusConflict, "RESOURCE_EXISTS"},

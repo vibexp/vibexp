@@ -23269,6 +23269,240 @@
         ]
       }
     },
+    "/api/v1/organizations/{organization_id}/settings/statuses/promote-preview": {
+      "get": {
+        "summary": "Preview promoting a legacy team status to the organization",
+        "description": "Lists every shared team in the organization that defines the given legacy\n`(resource_type, slug)`, its current display name, and how many resources\nuse it (#2000). Private workspaces are excluded and keep their own\ndefinitions. Requires `org.settings.update`.\n",
+        "operationId": "previewPromoteOrganizationStatus",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "resource_type",
+            "in": "query",
+            "required": true,
+            "description": "Resource type of the legacy status",
+            "schema": {
+              "$ref": "#/components/schemas/StatusResourceType"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "query",
+            "required": true,
+            "description": "Slug of the legacy status to promote",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Promotion preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoteOrganizationDefinitionPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id, resource_type, or slug",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, caller is not a member, or no shared team defines this status",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The slug is a built-in status or the organization already defines it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/settings/statuses/promote": {
+      "post": {
+        "summary": "Promote a legacy team status to the organization",
+        "description": "Turns a legacy custom status owned by one or more shared teams into an\norganization status and removes those shared teams' rows in one\ntransaction (#2000). Resources store the slug, so no resource row is\nmodified. Private workspaces keep their own rows. Requires\n`org.settings.update`.\n",
+        "operationId": "promoteOrganizationStatus",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoteOrganizationStatusRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The promoted organization status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoteOrganizationStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id, missing/unknown fields, invalid slug or name, name required to resolve conflict, or organization status limit reached",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, caller is not a member, or no shared team defines this status",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The slug is a built-in status or the organization already defines it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
     "/api/v1/organizations/{organization_id}/settings/statuses/{id}": {
       "patch": {
         "summary": "Rename an organization status",
@@ -23678,6 +23912,240 @@
           },
           "409": {
             "description": "A system type, the organization or one of its teams already has a type with this slug for this resource",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/settings/types/promote-preview": {
+      "get": {
+        "summary": "Preview promoting a legacy team artifact type to the organization",
+        "description": "Lists every shared team in the organization that defines the given legacy\n`(resource_type, slug)`, its current display name, and how many artifacts\nuse it (#2000). Private workspaces are excluded and keep their own\ndefinitions. Requires `org.settings.update`.\n",
+        "operationId": "previewPromoteOrganizationType",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "resource_type",
+            "in": "query",
+            "required": true,
+            "description": "Resource type of the legacy type (currently \"artifacts\")",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "query",
+            "required": true,
+            "description": "Slug of the legacy type to promote",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Promotion preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoteOrganizationDefinitionPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id, resource_type, or slug",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, caller is not a member, or no shared team defines this type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A system type or the organization already defines this slug",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/settings/types/promote": {
+      "post": {
+        "summary": "Promote a legacy team artifact type to the organization",
+        "description": "Turns a legacy custom artifact type owned by one or more shared teams into\nan organization type and removes those shared teams' rows in one\ntransaction (#2000). Artifacts store the slug, so no artifact row is\nmodified. Private workspaces keep their own rows. Requires\n`org.settings.update`.\n",
+        "operationId": "promoteOrganizationType",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoteOrganizationTypeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The promoted organization type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromoteOrganizationTypeResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id, missing/unknown fields, invalid slug or name, or name required to resolve conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, caller is not a member, or no shared team defines this type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A system type or the organization already defines this slug",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -48655,6 +49123,183 @@
           },
           "artifact_types": {
             "$ref": "#/components/schemas/OrganizationLegacyDefinitionsGroupUsage"
+          }
+        }
+      },
+      "PromoteDefinitionAffectedTeam": {
+        "type": "object",
+        "description": "One shared team whose legacy status or artifact type will be promoted to the organization (#2000). Private workspaces never appear here.",
+        "additionalProperties": false,
+        "required": [
+          "team_id",
+          "team_name",
+          "definition_id",
+          "current_name",
+          "resource_count"
+        ],
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "team_name": {
+            "type": "string"
+          },
+          "definition_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "current_name": {
+            "type": "string"
+          },
+          "resource_count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PromoteOrganizationDefinitionPreview": {
+        "type": "object",
+        "description": "Impact summary of promoting a legacy team status or artifact type slug to the organization (#2000).",
+        "additionalProperties": false,
+        "required": [
+          "resource_type",
+          "slug",
+          "suggested_name",
+          "has_name_conflict",
+          "distinct_names",
+          "total_resource_count",
+          "affected_teams"
+        ],
+        "properties": {
+          "resource_type": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "suggested_name": {
+            "type": "string"
+          },
+          "has_name_conflict": {
+            "type": "boolean",
+            "description": "True when affected shared teams use more than one display name for this slug."
+          },
+          "distinct_names": {
+            "type": "array",
+            "description": "Distinct display names used by affected shared teams. Never null.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total_resource_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Total resources across affected shared teams currently using this slug."
+          },
+          "affected_teams": {
+            "type": "array",
+            "description": "Shared teams whose rows will be taken over by the organization. Never null.",
+            "items": {
+              "$ref": "#/components/schemas/PromoteDefinitionAffectedTeam"
+            }
+          }
+        }
+      },
+      "PromoteOrganizationStatusRequest": {
+        "type": "object",
+        "description": "Request body for promoting a legacy team status to the organization (#2000).",
+        "additionalProperties": false,
+        "required": [
+          "resource_type",
+          "slug"
+        ],
+        "properties": {
+          "resource_type": {
+            "$ref": "#/components/schemas/StatusResourceType"
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "Display name for the organization status. Optional when all affected shared teams share the same name; required when their names differ."
+          }
+        }
+      },
+      "PromoteOrganizationStatusResponse": {
+        "type": "object",
+        "description": "Result of promoting a legacy team status to the organization (#2000).",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "promoted_teams_count",
+          "affected_resource_count"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/StatusDefinition"
+          },
+          "promoted_teams_count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "affected_resource_count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PromoteOrganizationTypeRequest": {
+        "type": "object",
+        "description": "Request body for promoting a legacy team artifact type to the organization (#2000).",
+        "additionalProperties": false,
+        "required": [
+          "resource_type",
+          "slug"
+        ],
+        "properties": {
+          "resource_type": {
+            "type": "string",
+            "example": "artifacts"
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "Display name for the organization type. Optional when all affected shared teams share the same name; required when their names differ."
+          }
+        }
+      },
+      "PromoteOrganizationTypeResponse": {
+        "type": "object",
+        "description": "Result of promoting a legacy team artifact type to the organization (#2000).",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "promoted_teams_count",
+          "affected_resource_count"
+        ],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/Type"
+          },
+          "promoted_teams_count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "affected_resource_count": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

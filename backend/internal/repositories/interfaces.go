@@ -276,6 +276,17 @@ var (
 	// also the answer for another team's status.
 	ErrTeamStatusNotFound = errors.New("team status not found")
 
+	// ErrTeamStatusLimitReached is returned when an organization or team already
+	// has the maximum number of custom statuses for a resource type (#2000).
+	ErrTeamStatusLimitReached = errors.New("custom status limit reached for this resource type")
+
+	// ErrDefinitionPromotionNameRequired is returned when multiple shared teams
+	// define the same legacy slug with different display names and the caller
+	// did not specify which display name to use (#2000).
+	ErrDefinitionPromotionNameRequired = errors.New(
+		"multiple teams use this slug with different names; specify a display name",
+	)
+
 	// ErrTeamStatusExists is returned by TeamStatusRepository.Create when the
 	// team already has a status with the same (resource_type, slug).
 	ErrTeamStatusExists = errors.New("team status already exists")
@@ -3534,6 +3545,22 @@ type OrganizationStatusRepository interface {
 	// of the organization, in one transaction. While a locked resource would have
 	// to move it changes nothing and returns a *LockedResourcesCountError.
 	DeleteAndReassign(ctx context.Context, organizationID, id, defaultStatus string) (TeamStatusChange, error)
+	// PreviewPromote returns the shared teams and resource counts affected by
+	// promoting (resourceType, slug) to the organization (#2000). Private
+	// workspaces are excluded. Returns ErrTeamStatusExists if the organization
+	// already defines the slug, or ErrTeamStatusNotFound if no shared team does.
+	PreviewPromote(
+		ctx context.Context, organizationID, resourceType, slug string,
+	) (*models.PromoteOrganizationDefinitionPreview, error)
+	// Promote creates the organization status and removes every shared team's
+	// row for (resourceType, slug) in one transaction (#2000). Private workspaces
+	// keep their own rows, and no resource row is updated. When status.Name is
+	// empty, it uses the single shared name or returns
+	// ErrDefinitionPromotionNameRequired if teams disagree. Enforces
+	// maxCustomStatuses atomically under the organization lock.
+	Promote(
+		ctx context.Context, status *models.TeamStatus, maxCustomStatuses int,
+	) (*models.OrganizationStatusPromotionResult, error)
 }
 
 // OrganizationTypeRepository persists the custom types an organization defines
@@ -3552,6 +3579,20 @@ type OrganizationTypeRepository interface {
 	// organization. It returns the deleted type and how many resources moved to
 	// fallbackSlug, ErrTypeNotFound, or a *LockedResourcesCountError.
 	DeleteCustom(ctx context.Context, organizationID, id, fallbackSlug string) (*models.Type, int, error)
+	// PreviewPromote returns the shared teams and resource counts affected by
+	// promoting (resourceType, slug) to the organization (#2000). Private
+	// workspaces are excluded. Returns ErrTypeAlreadyExists if a system type or
+	// the organization already defines the slug, or ErrTypeNotFound if no shared
+	// team does.
+	PreviewPromote(
+		ctx context.Context, organizationID, resourceType, slug string,
+	) (*models.PromoteOrganizationDefinitionPreview, error)
+	// Promote creates the organization type and removes every shared team's row
+	// for (resourceType, slug) in one transaction (#2000). Private workspaces
+	// keep their own rows, and no artifact row is updated. When t.Name is empty,
+	// it uses the single shared name or returns
+	// ErrDefinitionPromotionNameRequired if teams disagree.
+	Promote(ctx context.Context, t *models.Type) (*models.OrganizationTypePromotionResult, error)
 }
 
 // TypeRepository persists the resource-type-agnostic, team-customizable type

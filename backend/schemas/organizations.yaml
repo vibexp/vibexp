@@ -1701,3 +1701,142 @@ OrganizationSettingsTeamUsage:
       $ref: '#/OrganizationLegacyDefinitionsGroupUsage'
     artifact_types:
       $ref: '#/OrganizationLegacyDefinitionsGroupUsage'
+
+PromoteDefinitionAffectedTeam:
+  type: object
+  description: One shared team whose legacy status or artifact type will be promoted to the organization (#2000). Private workspaces never appear here.
+  additionalProperties: false
+  required:
+    - team_id
+    - team_name
+    - definition_id
+    - current_name
+    - resource_count
+  properties:
+    team_id:
+      type: string
+      format: uuid
+    team_name:
+      type: string
+    definition_id:
+      type: string
+      format: uuid
+    current_name:
+      type: string
+    resource_count:
+      type: integer
+      minimum: 0
+
+PromoteOrganizationDefinitionPreview:
+  type: object
+  description: Impact summary of promoting a legacy team status or artifact type slug to the organization (#2000).
+  additionalProperties: false
+  required:
+    - resource_type
+    - slug
+    - suggested_name
+    - has_name_conflict
+    - distinct_names
+    - total_resource_count
+    - affected_teams
+  properties:
+    resource_type:
+      type: string
+    slug:
+      type: string
+    suggested_name:
+      type: string
+    has_name_conflict:
+      type: boolean
+      description: True when affected shared teams use more than one display name for this slug.
+    distinct_names:
+      type: array
+      description: Distinct display names used by affected shared teams. Never null.
+      items:
+        type: string
+    total_resource_count:
+      type: integer
+      minimum: 0
+      description: Total resources across affected shared teams currently using this slug.
+    affected_teams:
+      type: array
+      description: Shared teams whose rows will be taken over by the organization. Never null.
+      items:
+        $ref: '#/PromoteDefinitionAffectedTeam'
+
+PromoteOrganizationStatusRequest:
+  type: object
+  description: Request body for promoting a legacy team status to the organization (#2000).
+  additionalProperties: false
+  required:
+    - resource_type
+    - slug
+  properties:
+    resource_type:
+      $ref: '../openapi.yaml#/components/schemas/StatusResourceType'
+    slug:
+      type: string
+      minLength: 1
+      maxLength: 50
+    name:
+      type: string
+      minLength: 1
+      maxLength: 50
+      description: Display name for the organization status. Optional when all affected shared teams share the same name; required when their names differ.
+
+PromoteOrganizationStatusResponse:
+  type: object
+  description: Result of promoting a legacy team status to the organization (#2000).
+  additionalProperties: false
+  required:
+    - status
+    - promoted_teams_count
+    - affected_resource_count
+  properties:
+    status:
+      $ref: '../openapi.yaml#/components/schemas/StatusDefinition'
+    promoted_teams_count:
+      type: integer
+      minimum: 1
+    affected_resource_count:
+      type: integer
+      minimum: 0
+
+PromoteOrganizationTypeRequest:
+  type: object
+  description: Request body for promoting a legacy team artifact type to the organization (#2000).
+  additionalProperties: false
+  required:
+    - resource_type
+    - slug
+  properties:
+    resource_type:
+      type: string
+      example: artifacts
+    slug:
+      type: string
+      minLength: 1
+      maxLength: 255
+    name:
+      type: string
+      minLength: 1
+      maxLength: 255
+      description: Display name for the organization type. Optional when all affected shared teams share the same name; required when their names differ.
+
+PromoteOrganizationTypeResponse:
+  type: object
+  description: Result of promoting a legacy team artifact type to the organization (#2000).
+  additionalProperties: false
+  required:
+    - type
+    - promoted_teams_count
+    - affected_resource_count
+  properties:
+    type:
+      $ref: '../openapi.yaml#/components/schemas/Type'
+    promoted_teams_count:
+      type: integer
+      minimum: 1
+    affected_resource_count:
+      type: integer
+      minimum: 0
