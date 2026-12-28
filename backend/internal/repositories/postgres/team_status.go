@@ -439,18 +439,32 @@ func deleteAndReassignTeamStatus(
 	return repositories.TeamStatusChange{Status: &deleted, ReassignedCount: int(reassigned)}, nil
 }
 
+// ConfirmSlug verifies the status still exists for the team after a resource
+// write (#1332). Retrying once on sql.ErrNoRows closes a READ COMMITTED
+// EvalPlanQual race with OrganizationStatusRepository.Promote (#2000): when
+// ConfirmSlug blocks FOR KEY SHARE on a team row that Promote deletes while
+// inserting the replacement organization row in the same transaction, EPQ
+// discards the deleted team row without re-scanning for the newly committed
+// organization row. A second statement takes a fresh snapshot that sees and
+// locks the committed organization row, whereas a real delete still sees none.
 func (r *TeamStatusRepository) ConfirmSlug(
 	ctx context.Context, teamID, resourceType, slug string,
 ) (bool, error) {
-	var one int
-	err := r.db.QueryRowContext(ctx, teamStatusConfirmSlugSQL, teamID, resourceType, slug).Scan(&one)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+	for attempt := range 2 {
+		var one int
+		err := r.db.QueryRowContext(ctx, teamStatusConfirmSlugSQL, teamID, resourceType, slug).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			if attempt == 0 {
+				continue
+			}
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("failed to confirm team status: %w", err)
+		}
+		return true, nil
 	}
-	if err != nil {
-		return false, fmt.Errorf("failed to confirm team status: %w", err)
-	}
-	return true, nil
+	return false, nil
 }
 
 func (r *TeamStatusRepository) ReassignResource(

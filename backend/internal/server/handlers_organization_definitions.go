@@ -33,8 +33,9 @@ const (
 const organizationDefinitionResourceType = "resource_type"
 
 // organizationDefinitionBody names the fields of the status and type request
-// bodies, for requireCompleteBody: every field is required and no other is
-// accepted, so a rename that also sends a slug is refused, not half applied.
+// bodies, for requireCompleteBody: create and rename require every field and
+// reject unknown keys, while promote requires resource_type/slug and accepts
+// optional name.
 func organizationDefinitionBody(r *http.Request) (completeBody, bool) {
 	path := completeBodyPath(r)
 	switch r.Method {

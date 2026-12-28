@@ -41,14 +41,6 @@ type OrganizationStatusPromotion struct {
 	AffectedResourceCount int
 }
 
-const (
-	teamSettingsActionPromote             = "promote"
-	teamSettingsMetaPromotedTeamsCount    = "promoted_teams_count"
-	teamSettingsMetaPromotedTeamIDs       = "promoted_team_ids"
-	teamSettingsMetaPromotedTeamNames     = "promoted_team_names"
-	teamSettingsMetaAffectedResourceCount = "affected_resource_count"
-)
-
 // OrganizationStatusServiceInterface manages the custom statuses an organization
 // defines for all of its teams (#1760). The rules for a slug, a name and the limit
 // per resource type are those of StatusManagementServiceInterface.

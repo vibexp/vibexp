@@ -323,3 +323,54 @@ func TestIntegrationOrganizationPromote_UnpromotedLegacyKeepsWorkingAfterSwitch(
 	})
 	require.ErrorAs(t, err, &refused)
 }
+
+// Concurrent resource writes racing a status promotion must NOT be reassigned
+// to the system default (#2000 AC1).
+func TestIntegrationOrganizationPromoteStatus_ConfirmSlugSurvivesConcurrentPromote(t *testing.T) {
+	ctx := context.Background()
+	orgID := newPromoteTestOrg(t)
+	owner := createOrgTestUser(t, "promote-confirm-owner")
+	teamID := insertNamedOrgTeam(t, orgID, owner.ID, "Race Team", "race-team", false)
+	projID := insertTestProject(t, owner.ID, teamID)
+
+	teamStatusRepo := NewTeamStatusRepository(integrationDB)
+	require.NoError(t, teamStatusRepo.Create(ctx, &models.TeamStatus{
+		TeamID: teamID, ResourceType: models.StatusResourceTypePrompt, Slug: "in-review", Name: "In Review",
+	}, testStatusAudit))
+	promptID := insertTestPrompt(t, owner.ID, teamID, projID, "race-prompt", "body", "in-review")
+
+	// Hold Promote's DELETE + INSERT transaction open before COMMIT.
+	tx, err := integrationDB.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	require.NoError(t, lockOrganizationDefinitions(ctx, tx, orgID))
+	_, err = tx.ExecContext(ctx, orgStatusDeleteSharedTeamRowsSQL, orgID, models.StatusResourceTypePrompt, "in-review")
+	require.NoError(t, err)
+	var orgStatusID string
+	var createdAt, updatedAt time.Time
+	require.NoError(t, tx.QueryRowContext(
+		ctx, orgStatusInsertSQL, orgID, models.StatusResourceTypePrompt, "in-review", "Org Review", &owner.ID,
+	).Scan(&orgStatusID, &createdAt, &updatedAt))
+
+	// Concurrent ConfirmSlug blocks FOR KEY SHARE on the deleted team row.
+	done := confirmSlugAsync(ctx, teamID, models.StatusResourceTypePrompt, "in-review")
+	select {
+	case res := <-done:
+		t.Fatalf("ConfirmSlug returned before promote committed: confirmed=%v err=%v", res.confirmed, res.err)
+	case <-time.After(100 * time.Millisecond):
+	}
+
+	require.NoError(t, tx.Commit())
+
+	select {
+	case res := <-done:
+		require.NoError(t, res.err)
+		assert.True(t, res.confirmed, "ConfirmSlug must see the newly committed organization status")
+	case <-time.After(5 * time.Second):
+		t.Fatal("ConfirmSlug did not finish after promote committed")
+	}
+
+	var status string
+	require.NoError(t, integrationDB.QueryRow(`SELECT status FROM prompts WHERE id = $1`, promptID).Scan(&status))
+	assert.Equal(t, "in-review", status)
+}

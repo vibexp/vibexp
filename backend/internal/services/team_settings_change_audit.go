@@ -55,6 +55,7 @@ const (
 	teamSettingsActionReset      = "reset"
 	teamSettingsActionCopy       = "copy"
 	teamSettingsActionMove       = "move"
+	teamSettingsActionPromote    = "promote"
 	teamSettingsActionConnect    = "connect"
 	teamSettingsActionDisconnect = "disconnect"
 	teamSettingsActionRotate     = "rotate"
@@ -69,10 +70,14 @@ const (
 	teamSettingsMetaAfterSource   = "after_source"
 
 	// Keys shared by the custom status and custom type changes.
-	teamSettingsMetaResourceType    = "resource_type"
-	teamSettingsMetaReassignedCount = "reassigned_count"
-	teamSettingsMetaTypeID          = "type_id"
-	teamSettingsMetaTypeSlug        = "type_slug"
+	teamSettingsMetaResourceType          = "resource_type"
+	teamSettingsMetaReassignedCount       = "reassigned_count"
+	teamSettingsMetaTypeID                = "type_id"
+	teamSettingsMetaTypeSlug              = "type_slug"
+	teamSettingsMetaPromotedTeamsCount    = "promoted_teams_count"
+	teamSettingsMetaPromotedTeamIDs       = "promoted_team_ids"
+	teamSettingsMetaPromotedTeamNames     = "promoted_team_names"
+	teamSettingsMetaAffectedResourceCount = "affected_resource_count"
 	// teamSettingsSourceInstanceDefault and
 	// teamSettingsSourceOrganizationDefault mark a side holding values the team
 	// inherits from the instance or from its organization.

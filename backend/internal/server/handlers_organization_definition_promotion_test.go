@@ -151,6 +151,17 @@ func TestOrganizationDefinitions_PromoteErrors(t *testing.T) {
 		`{"resource_type":"artifacts"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 
+	// Missing required query params on both promote-preview endpoints return 400.
+	for _, missingQueryURL := range []string{
+		orgStatusesURL + "/promote-preview?slug=in-review",
+		orgStatusesURL + "/promote-preview?resource_type=prompt",
+		orgTypesURL + "/promote-preview?slug=rfc",
+		orgTypesURL + "/promote-preview?resource_type=artifacts",
+	} {
+		rec = serveOrgDefinition(t, newOrgDefinitionsContainer(t), orgTestUserID, http.MethodGet, missingQueryURL, "")
+		assert.Equal(t, http.StatusBadRequest, rec.Code, missingQueryURL)
+	}
+
 	for name, tt := range map[string]struct {
 		err    error
 		status int
