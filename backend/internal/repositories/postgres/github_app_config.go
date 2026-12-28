@@ -246,6 +246,12 @@ func (r *GitHubAppConfigRepository) Delete(
 }
 
 const (
+	lockMoveSourceTeamQuery = `
+		SELECT 1
+		  FROM teams
+		 WHERE id = $1 AND organization_id = $2 AND NOT is_personal
+		   FOR KEY SHARE`
+
 	moveTeamGitHubAppConfigQuery = `
 		UPDATE github_app_configs
 		SET team_id = NULL,
@@ -295,6 +301,14 @@ func (r *GitHubAppConfigRepository) MoveTeamAppToOrganization(
 			slog.Error("failed to rollback move GitHub App transaction", "error", rbErr)
 		}
 	}()
+
+	var ok int
+	if err = tx.QueryRowContext(ctx, lockMoveSourceTeamQuery, teamID, organizationID).Scan(&ok); err != nil {
+		return nil, nil, mapNoRows(
+			fmt.Errorf("verify source team tenancy for GitHub App move: %w", err),
+			repositories.ErrTeamNotFound,
+		)
+	}
 
 	movedConfig, err := scanGitHubAppConfig(tx.QueryRowContext(ctx, moveTeamGitHubAppConfigQuery, teamID, organizationID))
 	if err != nil {

@@ -137,8 +137,13 @@ func TestOrganizationGitHubApp_MoveFromTeam(t *testing.T) {
 		assert.Equal(t, []string{moveGHAppConfigID}, f.clients.evicted)
 
 		require.Len(t, f.events.got, 1)
-		meta := f.events.got[0].Metadata
+		ev := f.events.got[0]
+		assert.Equal(t, models.AuditOpOrganizationSettingsUpdated, ev.Operation)
+		assert.Equal(t, testAuthzOrgID, ev.OrganizationID)
+		assert.Empty(t, ev.TeamID)
+		meta := ev.Metadata
 		assert.Equal(t, "move", meta["action"])
+		assert.Equal(t, moveGHAppConfigID, meta["app_config_id"])
 		assert.Equal(t, moveGHSourceTeamID, meta["source_team_id"])
 		assert.Equal(t, "Core", meta["source_team_name"])
 		assert.Equal(t, true, meta["installation_moved"])
@@ -153,6 +158,30 @@ func TestOrganizationGitHubApp_MoveFromTeam(t *testing.T) {
 			assert.NotContains(t, string(respJSON), secret)
 			assert.NotContains(t, string(auditJSON), secret)
 		}
+		assert.NotContains(t, string(auditJSON), "tok-keep-same", "webhook token must not appear in audit log")
+	})
+
+	t.Run("moves App without an installation cleanly", func(t *testing.T) {
+		f := newMoveGHFixture(t, models.OrganizationRoleOwner)
+		f.teams.EXPECT().GetByID(mock.Anything, moveGHSourceTeamID).Return(&models.Team{
+			ID: moveGHSourceTeamID, Name: "Core", OrganizationID: testAuthzOrgID,
+		}, nil).Once()
+		f.apps.EXPECT().GetByOrganizationID(mock.Anything, testAuthzOrgID).
+			Return(nil, repositories.ErrGitHubAppConfigNotFound).Once()
+		f.apps.EXPECT().MoveTeamAppToOrganization(mock.Anything, moveGHSourceTeamID, testAuthzOrgID).
+			Return(&models.GitHubAppConfig{
+				ID: moveGHAppConfigID, OrganizationID: testAuthzOrgID, AppID: "12345", AppSlug: "acme-app",
+				ClientID: "Iv1.abc", WebhookToken: "tok-no-inst", CreatedAt: now, UpdatedAt: now, Version: 2,
+			}, nil, nil).Once()
+
+		res, err := f.svc.MoveFromTeam(ctx, testAuthzUserID, testAuthzOrgID, moveGHSourceTeamID)
+		require.NoError(t, err)
+		assert.Equal(t, moveGHAppConfigID, res.App.ID)
+		assert.False(t, res.Installation.Installed)
+		assert.Empty(t, res.Installation.AccountLogin)
+		assert.Zero(t, res.Installation.InstallationID)
+		require.Len(t, f.events.got, 1)
+		assert.Equal(t, false, f.events.got[0].Metadata["installation_moved"])
 	})
 
 	t.Run("refuses when organization already has an App", func(t *testing.T) {
@@ -208,7 +237,6 @@ func TestOrganizationGitHubApp_GetMigrationPreview(t *testing.T) {
 		ghClient.EXPECT().GetInstallationRepositories(mock.Anything, int64(777), 1).Return([]models.GitHubRepository{
 			{ID: 10, Name: "api", FullName: "acme/api", HTMLURL: "https://github.com/acme/api", Private: true},
 		}, 1, nil).Once()
-		ghClient.EXPECT().GetInstallationRepositories(mock.Anything, int64(777), 2).Return(nil, 1, nil).Once()
 		f.clients.resolveFn = func(_ context.Context, owner models.GitHubAppOwner) (*ResolvedGitHubApp, error) {
 			assert.Equal(t, moveGHSourceTeamID, owner.TeamID)
 			return &ResolvedGitHubApp{Client: ghClient, AppConfigID: moveGHAppConfigID}, nil
@@ -266,10 +294,53 @@ func TestOrganizationGitHubApp_GetMigrationPreview(t *testing.T) {
 		assert.Empty(t, preview.Repositories)
 	})
 
-	t.Run("authorizes before touching repositories", func(t *testing.T) {
-		f := newMoveGHFixture(t, models.OrganizationRoleMember)
-		_, err := f.svc.GetMigrationPreview(ctx, testAuthzUserID, testAuthzOrgID, "")
+	t.Run("marks repositories unavailable when installation is suspended", func(t *testing.T) {
+		f := newMoveGHFixture(t, models.OrganizationRoleOwner)
+		suspendedAt := time.Now()
+		f.apps.EXPECT().GetByOrganizationID(mock.Anything, testAuthzOrgID).Return(&models.GitHubAppConfig{
+			ID: moveGHAppConfigID, OrganizationID: testAuthzOrgID, AppID: "42", AppSlug: "acme-app",
+		}, nil).Once()
+		f.insts.EXPECT().GetByOrganizationID(mock.Anything, testAuthzOrgID).Return(&models.GitHubInstallation{
+			ID: "inst-1", OrganizationID: testAuthzOrgID, InstallationID: 777,
+			AccountLogin: "acme", SuspendedAt: &suspendedAt,
+		}, nil).Once()
+		f.apps.EXPECT().ListMigrationAffectedProjects(mock.Anything, testAuthzOrgID, "").
+			Return(nil, 2, nil).Once()
+
+		preview, err := f.svc.GetMigrationPreview(ctx, testAuthzUserID, testAuthzOrgID, "")
+		require.NoError(t, err)
+		assert.True(t, preview.Installed)
+		assert.True(t, preview.RepositoriesUnavailable)
+		assert.Empty(t, preview.Repositories)
+	})
+
+	t.Run("refuses private workspace, foreign org team, App-less team, and plain member", func(t *testing.T) {
+		memberF := newMoveGHFixture(t, models.OrganizationRoleMember)
+		_, err := memberF.svc.GetMigrationPreview(ctx, testAuthzUserID, testAuthzOrgID, "")
 		require.ErrorIs(t, err, ErrPermissionDenied)
+
+		f := newMoveGHFixture(t, models.OrganizationRoleOwner)
+		f.teams.EXPECT().GetByID(mock.Anything, moveGHSourceTeamID).Return(&models.Team{
+			ID: moveGHSourceTeamID, OrganizationID: testAuthzOrgID, IsPersonal: true,
+		}, nil).Once()
+		_, err = f.svc.GetMigrationPreview(ctx, testAuthzUserID, testAuthzOrgID, moveGHSourceTeamID)
+		require.ErrorIs(t, err, ErrOrganizationCopySourceTeamNotFound)
+
+		f.teams.EXPECT().GetByID(mock.Anything, moveGHSourceTeamID).Return(&models.Team{
+			ID: moveGHSourceTeamID, OrganizationID: "99999999-9999-4999-8999-999999999999", IsPersonal: false,
+		}, nil).Once()
+		_, err = f.svc.GetMigrationPreview(ctx, testAuthzUserID, testAuthzOrgID, moveGHSourceTeamID)
+		require.ErrorIs(t, err, ErrOrganizationCopySourceTeamNotFound)
+
+		f.teams.EXPECT().GetByID(mock.Anything, moveGHSourceTeamID).Return(&models.Team{
+			ID: moveGHSourceTeamID, Name: "NoApp", OrganizationID: testAuthzOrgID, IsPersonal: false,
+		}, nil).Once()
+		f.apps.EXPECT().GetByOrganizationID(mock.Anything, testAuthzOrgID).
+			Return(nil, repositories.ErrGitHubAppConfigNotFound).Once()
+		f.apps.EXPECT().GetByTeamID(mock.Anything, moveGHSourceTeamID).
+			Return(nil, repositories.ErrGitHubAppConfigNotFound).Once()
+		_, err = f.svc.GetMigrationPreview(ctx, testAuthzUserID, testAuthzOrgID, moveGHSourceTeamID)
+		require.ErrorIs(t, err, ErrSourceTeamSettingNotFound)
 	})
 }
 

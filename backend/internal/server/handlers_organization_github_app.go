@@ -30,14 +30,8 @@ func (o *organizationsStrictServer) GetOrganizationGitHubStatus(
 	if err != nil {
 		return nil, organizationGitHubError(err)
 	}
-	out := organizationsgen.GetOrganizationGitHubStatus200JSONResponse{Installed: status.Installed}
-	if status.Installed {
-		out.AccountLogin = &status.AccountLogin
-		out.InstallationId = &status.InstallationID
-		out.Suspended = &status.Suspended
-		out.InstalledAt = &status.InstalledAt
-	}
-	return out, nil
+	return organizationsgen.GetOrganizationGitHubStatus200JSONResponse(
+		toGenOrganizationGitHubInstallationStatus(status)), nil
 }
 
 // GetOrganizationGitHubInstallURL handles
@@ -328,17 +322,23 @@ func (o *organizationsStrictServer) MoveOrganizationGitHubAppFromTeam(
 	if err != nil {
 		return nil, err
 	}
-	instOut := organizationsgen.OrganizationGitHubInstallationStatus{Installed: res.Installation.Installed}
-	if res.Installation.Installed {
-		instOut.AccountLogin = &res.Installation.AccountLogin
-		instOut.InstallationId = &res.Installation.InstallationID
-		instOut.Suspended = &res.Installation.Suspended
-		instOut.InstalledAt = &res.Installation.InstalledAt
-	}
 	return organizationsgen.MoveOrganizationGitHubAppFromTeam200JSONResponse{
 		App:          appOut,
-		Installation: instOut,
+		Installation: toGenOrganizationGitHubInstallationStatus(res.Installation),
 	}, nil
+}
+
+func toGenOrganizationGitHubInstallationStatus(
+	status *models.GitHubInstallationStatus,
+) organizationsgen.OrganizationGitHubInstallationStatus {
+	out := organizationsgen.OrganizationGitHubInstallationStatus{Installed: status.Installed}
+	if status.Installed {
+		out.AccountLogin = &status.AccountLogin
+		out.InstallationId = &status.InstallationID
+		out.Suspended = &status.Suspended
+		out.InstalledAt = &status.InstalledAt
+	}
+	return out
 }
 
 func toGenOrganizationGitHubMigrationPreview(

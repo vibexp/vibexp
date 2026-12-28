@@ -233,4 +233,15 @@ func TestIntegrationOrganizationGitHubApp_MoveEndToEnd(t *testing.T) {
 	require.ErrorIs(t, err, services.ErrGitHubUnavailableForPrivateWorkspace)
 	_, err = instRepo.GetByTeamID(ctx, teamA)
 	require.ErrorIs(t, err, repositories.ErrGitHubInstallationNotFound)
+
+	// 9. Deleting the org App and moving Team C (which has NO installation) succeeds cleanly,
+	// and repo-level tenancy check rejects a private workspace directly.
+	require.NoError(t, orgGHSvc.DeleteApp(ctx, owner.ID, org.ID))
+	_, _, err = appRepo.MoveTeamAppToOrganization(ctx, privWS, org.ID)
+	require.ErrorIs(t, err, repositories.ErrTeamNotFound)
+
+	movedC, err := orgGHSvc.MoveFromTeam(ctx, owner.ID, org.ID, teamC)
+	require.NoError(t, err)
+	assert.Equal(t, appC, movedC.App.ID)
+	assert.False(t, movedC.Installation.Installed)
 }

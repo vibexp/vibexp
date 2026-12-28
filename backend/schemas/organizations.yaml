@@ -1448,7 +1448,7 @@ OrganizationGitHubMigrationPreview:
         $ref: '#/GitHubMigrationRepository'
     repositories_unavailable:
       type: boolean
-      description: True when an installation exists but GitHub could not be reached to list its repositories right now.
+      description: True when an installation exists but its repositories could not be listed right now (for example, GitHub is unreachable or the installation is suspended).
     affected_projects:
       type: array
       description: Projects linked through another shared team's GitHub App that stops applying at the switch.

@@ -2805,7 +2805,7 @@ type OrganizationGitHubMigrationPreview struct {
 	// Repositories Repositories accessible through the previewed installation that become available to every shared team.
 	Repositories []GitHubMigrationRepository `json:"repositories"`
 
-	// RepositoriesUnavailable True when an installation exists but GitHub could not be reached to list its repositories right now.
+	// RepositoriesUnavailable True when an installation exists but its repositories could not be listed right now (for example, GitHub is unreachable or the installation is suspended).
 	RepositoriesUnavailable bool `json:"repositories_unavailable"`
 
 	// SharedTeamsCount Number of shared teams in this organization that will share access to the organization's GitHub App.

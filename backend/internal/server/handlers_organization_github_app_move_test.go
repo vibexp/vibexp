@@ -78,6 +78,25 @@ func TestOrganizationGitHubMigrationHandlers(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), `"repositories":[]`)
 		assert.Contains(t, rec.Body.String(), `"affected_projects":[]`)
 
+		rec = serveOrgGitHub(t, srv, orgTestUserID, http.MethodGet, previewPath+"?source_team_id=not-a-uuid", "")
+		require.Equal(t, http.StatusBadRequest, rec.Code)
+
+		svc.EXPECT().GetMigrationPreview(mock.Anything, orgTestUserID, orgTestID, "").
+			Return(nil, services.ErrPermissionDenied).Once()
+		rec = serveOrgGitHub(t, srv, orgTestUserID, http.MethodGet, previewPath, "")
+		require.Equal(t, http.StatusForbidden, rec.Code)
+
+		svc.EXPECT().GetMigrationPreview(mock.Anything, orgTestUserID, orgTestID, sourceTeamID).
+			Return(nil, services.ErrOrganizationCopySourceTeamNotFound).Once()
+		rec = serveOrgGitHub(t, srv, orgTestUserID, http.MethodGet, previewPath+"?source_team_id="+sourceTeamID, "")
+		require.Equal(t, http.StatusNotFound, rec.Code)
+
+		svc.EXPECT().GetMigrationPreview(mock.Anything, orgTestUserID, orgTestID, sourceTeamID).
+			Return(nil, &services.SourceTeamSettingNotFoundError{Setting: "GitHub App"}).Once()
+		rec = serveOrgGitHub(t, srv, orgTestUserID, http.MethodGet, previewPath+"?source_team_id="+sourceTeamID, "")
+		require.Equal(t, http.StatusNotFound, rec.Code)
+		assert.Contains(t, rec.Body.String(), "SOURCE_TEAM_SETTING_NOT_FOUND")
+
 		svc.EXPECT().GetMigrationPreview(mock.Anything, orgTestUserID, orgTestID, "").
 			Return(nil, errors.New("pq: internal-preview-secret")).Once()
 		rec = serveOrgGitHub(t, srv, orgTestUserID, http.MethodGet, previewPath, "")
@@ -85,7 +104,7 @@ func TestOrganizationGitHubMigrationHandlers(t *testing.T) {
 		assert.NotContains(t, rec.Body.String(), "internal-preview-secret")
 	})
 
-	t.Run("POST move-from-team returns 200 and conforms to spec", func(t *testing.T) {
+	t.Run("POST move-from-team returns 200 with and without installation and conforms to spec", func(t *testing.T) {
 		svc := mocks.NewMockOrganizationGitHubAppServiceInterface(t)
 		srv := newOrgGitHubServer(svc)
 		now := time.Now()
@@ -108,6 +127,22 @@ func TestOrganizationGitHubMigrationHandlers(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
 		assert.Contains(t, rec.Body.String(), `"app_slug":"acme-app"`)
 		assert.Contains(t, rec.Body.String(), `"account_login":"acme"`)
+
+		svc.EXPECT().MoveFromTeam(mock.Anything, orgTestUserID, orgTestID, sourceTeamID).
+			Return(&models.MoveOrganizationGitHubAppResult{
+				App: &models.GitHubAppConfigResponse{
+					GitHubAppConfig: models.GitHubAppConfig{
+						ID: orgGitHubAppID, OrganizationID: orgTestID, AppID: "42", AppSlug: "acme-app",
+						ClientID: "Iv1.a", CreatedAt: now, UpdatedAt: now, Version: 2,
+					},
+					HasPrivateKey: true, HasClientSecret: true, HasWebhookSecret: true,
+					WebhookURL: "https://vibexp.test/api/v1/webhooks/github/tok",
+				},
+				Installation: &models.GitHubInstallationStatus{Installed: false},
+			}, nil).Once()
+		rec = serveOrgGitHub(t, srv, orgTestUserID, http.MethodPost, movePath, moveBody)
+		require.Equal(t, http.StatusOK, rec.Code, "body: %s", rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"installed":false`)
 	})
 
 	t.Run("POST move-from-team maps 400, 401, 403, 404, 409, and 500 without leaking", func(t *testing.T) {
@@ -194,7 +229,7 @@ func TestTeamGitHubHandlers_PrivateWorkspaceUnavailableReturns403WithClearMessag
 
 	gh.EXPECT().ImportProjectFromRepository(mock.Anything, orgTestUserID, teamID, int64(123)).
 		Return(nil, false, services.ErrGitHubUnavailableForPrivateWorkspace).Once()
-	rec = call(http.MethodPost, "/api/v1/"+teamID+"/integrations/github/repositories/123/import", "",
+	rec = call(http.MethodPost, "/api/v1/"+teamID+"/integrations/github/repositories/123/import-project", "",
 		srv.handleGitHubImportProject, map[string]string{"team_id": teamID, "repo_id": "123"})
 	require.Equal(t, http.StatusForbidden, rec.Code)
 	assert.Contains(t, rec.Body.String(), "github_unavailable_for_private_workspace")

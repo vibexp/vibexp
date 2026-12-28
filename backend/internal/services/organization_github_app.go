@@ -60,13 +60,12 @@ type OrganizationGitHubAppServiceInterface interface {
 
 // OrganizationGitHubAppService implements OrganizationGitHubAppServiceInterface.
 type OrganizationGitHubAppService struct {
-	authz            OrganizationAuthorizationServiceInterface
-	appRepo          repositories.GitHubAppConfigRepository
-	installationRepo repositories.GitHubInstallationRepository
-	teams            repositories.TeamRepository
-	clients          GitHubAppClientResolver
-	audit            audit.Recorder
-	logger           *slog.Logger
+	authz   OrganizationAuthorizationServiceInterface
+	appRepo repositories.GitHubAppConfigRepository
+	teams   repositories.TeamRepository
+	clients GitHubAppClientResolver
+	audit   audit.Recorder
+	logger  *slog.Logger
 	// apps and installations lend the parts that do not depend on the kind of
 	// owner. Their team operations are never called, so they have no team
 	// authorization service and refuse if one is.
@@ -98,13 +97,12 @@ func NewOrganizationGitHubAppService(deps OrganizationGitHubAppServiceDeps) *Org
 		logger = slog.New(slog.DiscardHandler)
 	}
 	return &OrganizationGitHubAppService{
-		authz:            deps.Authz,
-		appRepo:          deps.AppRepo,
-		installationRepo: deps.InstallationRepo,
-		teams:            deps.Teams,
-		clients:          deps.Clients,
-		audit:            deps.AuditRecorder,
-		logger:           logger,
+		authz:   deps.Authz,
+		appRepo: deps.AppRepo,
+		teams:   deps.Teams,
+		clients: deps.Clients,
+		audit:   deps.AuditRecorder,
+		logger:  logger,
 		apps: NewGitHubAppConfigService(deps.AppRepo, deps.Enc, nil, nil, deps.Clients,
 			deps.Config.Frontend.BaseURL, WithGitHubAppConfigAuditRecorder(deps.AuditRecorder)),
 		installations: &GitHubAppService{
@@ -265,6 +263,7 @@ func (s *OrganizationGitHubAppService) GetMigrationPreview(
 	preview.Installed = true
 	preview.AccountLogin = inst.AccountLogin
 	if inst.SuspendedAt != nil {
+		preview.RepositoriesUnavailable = true
 		return preview, nil
 	}
 
@@ -334,7 +333,7 @@ func (s *OrganizationGitHubAppService) fetchPreviewRepositories(
 	}
 	out := make([]models.GitHubMigrationRepository, 0)
 	for page := 1; page <= maxRepoPages; page++ {
-		batch, _, err := resolved.Client.GetInstallationRepositories(ctx, installationID, page)
+		batch, totalCount, err := resolved.Client.GetInstallationRepositories(ctx, installationID, page)
 		if err != nil {
 			s.logger.WarnContext(ctx, "GitHub migration preview could not fetch repositories",
 				"installation_id", installationID, "page", page, "error", err)
@@ -351,6 +350,9 @@ func (s *OrganizationGitHubAppService) fetchPreviewRepositories(
 				HTMLURL:  repo.HTMLURL,
 				Private:  repo.Private,
 			})
+		}
+		if totalCount > 0 && len(out) >= totalCount {
+			break
 		}
 	}
 	return out, false
@@ -373,6 +375,9 @@ func (s *OrganizationGitHubAppService) MoveFromTeam(
 	}
 
 	movedConfig, movedInst, err := s.appRepo.MoveTeamAppToOrganization(ctx, sourceTeam.ID, organizationID)
+	if errors.Is(err, repositories.ErrTeamNotFound) {
+		return nil, ErrOrganizationCopySourceTeamNotFound
+	}
 	if errors.Is(err, repositories.ErrGitHubAppConfigNotFound) {
 		return nil, &SourceTeamSettingNotFoundError{Setting: "GitHub App"}
 	}
@@ -413,6 +418,7 @@ func (s *OrganizationGitHubAppService) recordMoveAudit(
 	movedConfig *models.GitHubAppConfig, movedInst *models.GitHubInstallation,
 ) {
 	details := map[string]any{
+		"app_config_id":                   movedConfig.ID,
 		orgSettingsCopyMetaSourceTeamID:   sourceTeam.ID,
 		orgSettingsCopyMetaSourceTeamName: sourceTeam.Name,
 		"installation_moved":              movedInst != nil,
@@ -427,11 +433,7 @@ func (s *OrganizationGitHubAppService) recordMoveAudit(
 			ActorID: userID,
 			Surface: teamSettingsSurfaceGitHubApp,
 			Action:  teamSettingsActionMove,
-			After: map[string]any{
-				"app_id":    movedConfig.AppID,
-				"app_slug":  movedConfig.AppSlug,
-				"client_id": movedConfig.ClientID,
-			},
+			After:   gitHubAppConfigAuditValues(movedConfig),
 			Details: details,
 		},
 	)
