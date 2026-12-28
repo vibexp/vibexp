@@ -10,11 +10,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const migrationOwnerInvitations = 34
+const migrationOwnerInvitations = 32
 
 // An owner invitation can be stored after the upgrade; the downgrade deletes it
 // and keeps the others.
-func TestMigration034_OwnerInvitations(t *testing.T) {
+func TestMigration032_OwnerInvitations(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
