@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -112,6 +113,51 @@ func TestOrganizationModelProviders_CopyFromTeam_AllAndDefaultPromotion(t *testi
 	require.NoError(t, err)
 	assert.Equal(t, "sk-copy-secret-one", plain)
 	require.Len(t, f.events.got, 1)
+	meta := f.events.got[0].Metadata
+	assert.Equal(t, "copy", meta["action"])
+	assert.Equal(t, teamID, meta["source_team_id"])
+	assert.Equal(t, "Core", meta["source_team_name"])
+	assert.Equal(t, []string{"api_key"}, meta["changed_fields"])
+	assert.Equal(t, 2, meta["copied_count"])
+	assert.Equal(t, []string{"Primary", "Backup"}, meta["copied_names"])
+}
+
+func TestOrganizationModelProviders_CopyFromTeam_MidBatchErrorAuditsCommittedCopies(t *testing.T) {
+	ctx := context.Background()
+	f := newModelCopyFixture(t, models.OrganizationRoleOwner)
+	teamID := copyProvSourceTeamID
+	url1, url2 := "https://api.one.test/v1", "https://api.two.test/v1"
+	key1 := sealTestSecret(t, f.enc, "sk-partial-one")
+
+	f.teams.EXPECT().GetByID(mock.Anything, teamID).Return(&models.Team{
+		ID: teamID, Name: "Core", OrganizationID: testAuthzOrgID,
+	}, nil).Once()
+	f.repo.EXPECT().List(mock.Anything, teamID, repositories.ModelProviderFilters{Page: 1, Limit: 100}).
+		Return([]models.ModelProvider{
+			{
+				ID: copyProvID1, TeamID: &teamID, Name: "Primary", ProviderType: ProviderTypeOpenAICompatible,
+				Model: "gpt-4o", BaseURL: &url1, IsDefault: true, APIKeyEncrypted: &key1, Configuration: "{}",
+			},
+			{
+				ID: copyProvID2, TeamID: &teamID, Name: "Second", ProviderType: ProviderTypeOpenAICompatible,
+				Model: "gpt-4o-mini", BaseURL: &url2, IsDefault: false, Configuration: "{}",
+			},
+		}, 2, nil).Once()
+	f.repo.EXPECT().ListForOrganization(mock.Anything, testAuthzOrgID).Return(nil, nil).Once()
+	f.repo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(p *models.ModelProvider) bool {
+		return p.Name == "Primary"
+	})).Return(nil).Once()
+	f.repo.EXPECT().Create(mock.Anything, mock.MatchedBy(func(p *models.ModelProvider) bool {
+		return p.Name == "Second"
+	})).Return(errors.New("db write failed")).Once()
+
+	_, err := f.svc.CopyFromTeam(ctx, testAuthzUserID, testAuthzOrgID, CopyOrganizationModelProvidersInput{
+		OrganizationSettingsCopyInput: OrganizationSettingsCopyInput{SourceTeamID: teamID},
+	})
+	require.ErrorContains(t, err, "db write failed")
+	require.Len(t, f.events.got, 1, "already-committed provider copy must still be audited")
+	assert.Equal(t, 1, f.events.got[0].Metadata["copied_count"])
+	assert.Equal(t, []string{"Primary"}, f.events.got[0].Metadata["copied_names"])
 }
 
 func TestOrganizationModelProviders_CopyFromTeam_SubsetSkippedAndReplace(t *testing.T) {
@@ -711,6 +757,14 @@ func TestOrganizationEmailProvider_CopyFromTeam_GuardsAndReplace(t *testing.T) {
 		require.ErrorIs(t, err, ErrOrganizationCopySourceTeamNotFound)
 
 		teams.EXPECT().GetByID(mock.Anything, copyProvSourceTeamID).Return(&models.Team{
+			ID: copyProvSourceTeamID, OrganizationID: "99999999-9999-4999-8999-999999999999", IsPersonal: false,
+		}, nil).Once()
+		_, err = svc.CopyFromTeam(ctx, testAuthzUserID, testAuthzOrgID, OrganizationSettingsCopyInput{
+			SourceTeamID: copyProvSourceTeamID,
+		})
+		require.ErrorIs(t, err, ErrOrganizationCopySourceTeamNotFound)
+
+		teams.EXPECT().GetByID(mock.Anything, copyProvSourceTeamID).Return(&models.Team{
 			ID: copyProvSourceTeamID, OrganizationID: testAuthzOrgID, IsPersonal: false,
 		}, nil).Once()
 		teamRepo.EXPECT().GetByTeamID(mock.Anything, copyProvSourceTeamID).
@@ -728,6 +782,12 @@ func TestOrganizationEmailProvider_CopyFromTeam_GuardsAndReplace(t *testing.T) {
 func TestOrganizationModelProviders_CopyFromTeam_NoSecretLeak(t *testing.T) {
 	ctx := context.Background()
 	const rawKey = "sk-ultra-secret-model-key-never-leak"
+
+	var logBuf bytes.Buffer
+	prevLogger := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prevLogger) })
+
 	f := newModelCopyFixture(t, models.OrganizationRoleOwner)
 	teamID := copyProvSourceTeamID
 	url := "https://api.secret.test/v1"
@@ -765,5 +825,6 @@ func TestOrganizationModelProviders_CopyFromTeam_NoSecretLeak(t *testing.T) {
 	for _, secret := range []string{rawKey, srcCipher, dstCipher} {
 		assert.NotContains(t, string(respJSON), secret)
 		assert.NotContains(t, string(auditJSON), secret)
+		assert.NotContains(t, logBuf.String(), secret)
 	}
 }

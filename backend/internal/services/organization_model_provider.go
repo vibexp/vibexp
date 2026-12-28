@@ -308,11 +308,11 @@ func (s *OrganizationModelProviderService) CopyFromTeam(
 		return nil, err
 	}
 	res, auditMeta, err := s.applyModelProviderCopies(ctx, userID, organizationID, orgHasDefault, plans)
+	if res != nil && (len(res.Copied) > 0 || len(res.Replaced) > 0) {
+		s.recordCopyAudit(ctx, userID, organizationID, sourceTeam, res, auditMeta)
+	}
 	if err != nil {
 		return nil, err
-	}
-	if len(res.Copied) > 0 || len(res.Replaced) > 0 {
-		s.recordCopyAudit(ctx, userID, organizationID, sourceTeam, res, auditMeta)
 	}
 	return res, nil
 }
@@ -334,8 +334,6 @@ type modelProviderCopyPlan struct {
 }
 
 type modelProviderCopyAuditMeta struct {
-	before        map[string]any
-	after         map[string]any
 	anyAPIKeySet  bool
 	anyConfigSet  bool
 	copiedNames   []string
@@ -478,10 +476,7 @@ func (s *OrganizationModelProviderService) applyModelProviderCopies(
 		Replaced: make([]models.ModelProviderResponse, 0),
 		Skipped:  make([]models.SkippedModelProviderCopy, 0),
 	}
-	meta := modelProviderCopyAuditMeta{
-		before: make(map[string]any),
-		after:  make(map[string]any),
-	}
+	var meta modelProviderCopyAuditMeta
 	now := time.Now()
 	for i := range plans {
 		p := &plans[i]
@@ -497,21 +492,18 @@ func (s *OrganizationModelProviderService) applyModelProviderCopies(
 		case modelProviderCopyCreate:
 			dst, err := s.createCopiedProvider(ctx, userID, organizationID, p, &orgHasDefault, now)
 			if err != nil {
-				return nil, meta, err
+				return res, meta, err
 			}
 			res.Copied = append(res.Copied, maskedModelProvider(dst))
-			meta.after[dst.Name] = modelProviderAuditValues(dst)
 			meta.copiedNames = append(meta.copiedNames, dst.Name)
 			meta.anyAPIKeySet = meta.anyAPIKeySet || p.hasStoredAPIKey
 			meta.anyConfigSet = meta.anyConfigSet || configurationSet(dst.Configuration)
 		case modelProviderCopyReplace:
 			updated, err := s.replaceCopiedProvider(ctx, userID, p, &orgHasDefault, now)
 			if err != nil {
-				return nil, meta, err
+				return res, meta, err
 			}
 			res.Replaced = append(res.Replaced, maskedModelProvider(updated))
-			meta.before[p.existing.Name] = modelProviderAuditValues(p.existing)
-			meta.after[updated.Name] = modelProviderAuditValues(updated)
 			meta.replacedNames = append(meta.replacedNames, updated.Name)
 			meta.anyAPIKeySet = meta.anyAPIKeySet || p.hasStoredAPIKey
 			meta.anyConfigSet = meta.anyConfigSet || configurationSet(updated.Configuration)
@@ -582,9 +574,19 @@ func (s *OrganizationModelProviderService) recordCopyAudit(
 	if meta.anyConfigSet {
 		withheld = append(withheld, "configuration")
 	}
-	var before map[string]any
-	if len(meta.before) > 0 {
-		before = meta.before
+	extraDetails := map[string]any{
+		"copied_count":   len(res.Copied),
+		"replaced_count": len(res.Replaced),
+		"skipped_count":  len(res.Skipped),
+	}
+	if len(meta.copiedNames) > 0 {
+		extraDetails["copied_names"] = meta.copiedNames
+	}
+	if len(meta.replacedNames) > 0 {
+		extraDetails["replaced_names"] = meta.replacedNames
+	}
+	if len(meta.skippedNames) > 0 {
+		extraDetails["skipped_names"] = meta.skippedNames
 	}
 	recordOrganizationSettingsCopy(ctx, s.audit, organizationSettingsCopyAudit{
 		OrganizationID: organizationID,
@@ -592,14 +594,8 @@ func (s *OrganizationModelProviderService) recordCopyAudit(
 		Surface:        teamSettingsSurfaceModelProvider,
 		SourceTeam:     sourceTeam,
 		Replaced:       len(res.Replaced) > 0,
-		Before:         before,
-		After:          meta.after,
 		Withheld:       withheld,
-		ExtraDetails: map[string]any{
-			"copied_count":   len(res.Copied),
-			"replaced_count": len(res.Replaced),
-			"skipped_count":  len(res.Skipped),
-		},
+		ExtraDetails:   extraDetails,
 	})
 }
 
