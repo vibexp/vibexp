@@ -302,7 +302,7 @@ describe('AllowlistSection', () => {
         { organization_id: 'org-1', organization_name: 'Acme', count: 2 },
         { organization_id: 'org-2', organization_name: 'Beta', count: 1 },
       ],
-    } as never)
+    })
     const user = await renderSection(stored)
     await user.type(
       screen.getByLabelText('Allowed domains'),

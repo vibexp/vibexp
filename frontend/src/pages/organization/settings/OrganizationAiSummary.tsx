@@ -15,6 +15,8 @@ import { organizationModelProviderApi } from '@/services/modelProviderApi'
 import type { ModelProviderResponse } from '@/services/modelProviderService'
 import { getErrorMessage } from '@/utils/errorHandling'
 
+import { OrganizationSettingMigrationBanner } from './migration/OrganizationSettingMigrationBanner'
+
 const TEXTS: AiSummaryTexts = {
   description:
     'Let search summarize its top results in teams that do not use their own AI summary settings.',
@@ -28,10 +30,11 @@ type Providers =
   | { status: 'error'; message: string }
   | { status: 'ready'; list: ModelProviderResponse[] }
 
-/** The AI summary settings the organization's teams inherit (#1764). */
+/** The AI summary settings the organization's teams inherit (#1764, #2001). */
 export function OrganizationAiSummary({
   organization,
 }: Readonly<{ organization: CurrentUserOrganization }>) {
+  const [reloadKey, setReloadKey] = useState(0)
   const api = useMemo(
     () => organizationAISummarySettingsApi(organization.id),
     [organization.id]
@@ -53,13 +56,20 @@ export function OrganizationAiSummary({
     return () => {
       cancelled = true
     }
-  }, [organization.id])
+  }, [organization.id, reloadKey])
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="AI Summary"
         description="How search summarizes its results in the organization's teams."
+      />
+      <OrganizationSettingMigrationBanner
+        organization={organization}
+        group="ai_summary"
+        onMigrated={() => {
+          setReloadKey(k => k + 1)
+        }}
       />
       {providers.status === 'loading' && <Skeleton className="h-40 w-full" />}
       {/* Without the list, a stored provider would look like the default. */}
@@ -97,6 +107,7 @@ export function OrganizationAiSummary({
             ownSource="organization"
             canEdit
             providers={providers.list}
+            reloadKey={reloadKey}
             texts={TEXTS}
           />
         </>

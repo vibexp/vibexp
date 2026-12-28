@@ -131,5 +131,4 @@ export const STATIC_PAGE_LEAVES: ReadonlyMap<string, string> = new Map([
   ['/organization/settings/ai-summary', 'AI summary'],
   ['/organization/settings/email-provider', 'Email provider'],
   ['/organization/settings/freshness', 'Resource freshness'],
-  ['/organization/settings/overrides', 'Team overrides'],
 ])
