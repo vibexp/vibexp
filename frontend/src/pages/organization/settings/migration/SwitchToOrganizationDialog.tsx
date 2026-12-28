@@ -54,13 +54,18 @@ function GitHubSwitchPreview({
     )
   }
 
+  let sharedTeamAccessSummary =
+    "Every shared team gets access to the organization GitHub App's repositories."
+  if (preview) {
+    const accountSuffix = preview.account_login
+      ? ` (${preview.account_login})`
+      : ''
+    sharedTeamAccessSummary = `Every shared team (${String(preview.shared_teams_count)}) gets access to the organization GitHub App's repositories${accountSuffix}.`
+  }
+
   return (
     <div className="space-y-2 rounded-md border p-3 text-sm">
-      <p className="font-medium">
-        {preview
-          ? `Every shared team (${String(preview.shared_teams_count)}) gets access to the organization GitHub App's repositories${preview.account_login ? ` (${preview.account_login})` : ''}.`
-          : "Every shared team gets access to the organization GitHub App's repositories."}
-      </p>
+      <p className="font-medium">{sharedTeamAccessSummary}</p>
       {error && (
         <p className="text-warning text-xs">
           Repository and project details could not be loaded ({error}); verify

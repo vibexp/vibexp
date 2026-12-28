@@ -29,6 +29,9 @@ const overrideService = vi.hoisted(() => ({
 }))
 
 const teamSearchGet = vi.hoisted(() => vi.fn())
+const teamAiSummaryGet = vi.hoisted(() => vi.fn())
+const teamFreshnessGet = vi.hoisted(() => vi.fn())
+const teamEmailGet = vi.hoisted(() => vi.fn())
 const teamModelProvidersList = vi.hoisted(() => vi.fn())
 const orgModelProvidersList = vi.hoisted(() => vi.fn())
 
@@ -42,6 +45,18 @@ vi.mock('@/services/organizationOverridePolicyService', () => ({
 
 vi.mock('@/services/searchSettingsApi', () => ({
   teamSearchSettingsApi: () => ({ get: teamSearchGet }),
+}))
+
+vi.mock('@/services/aiSummarySettingsApi', () => ({
+  teamAISummarySettingsApi: () => ({ get: teamAiSummaryGet }),
+}))
+
+vi.mock('@/services/freshnessSettingsApi', () => ({
+  teamFreshnessSettingsApi: () => ({ getSettings: teamFreshnessGet }),
+}))
+
+vi.mock('@/services/emailProviderApi', () => ({
+  teamEmailProviderApi: () => ({ get: teamEmailGet }),
 }))
 
 vi.mock('@/services/modelProviderApi', () => ({
@@ -684,6 +699,153 @@ describe('OrganizationSettingMigrationBanner (#2001)', () => {
         'org-1',
         'team-1',
         { replace: true }
+      )
+    })
+  })
+
+  it('previews and copies AI summary, freshness defaults, and email provider', async () => {
+    const teamRow = {
+      team_id: 'team-1',
+      team_name: 'Alpha',
+      in_use: true,
+      item_count: 1,
+    }
+    teamAiSummaryGet.mockResolvedValue({
+      source: 'team',
+      values: {
+        enabled: true,
+        model_provider_id: null,
+        style: 'concise',
+        top_n: 4,
+        max_output_tokens: 600,
+      },
+      instance_defaults: {
+        enabled: false,
+        model_provider_id: null,
+        style: 'balanced',
+        top_n: 5,
+        max_output_tokens: 800,
+      },
+      available: true,
+    })
+    teamFreshnessGet.mockResolvedValue({
+      source: 'team',
+      interval_seconds: 86400,
+      reversibility_enabled: true,
+      defaults: { interval_seconds: 86400, reversibility_enabled: true },
+    })
+    teamEmailGet.mockResolvedValue({
+      configured: true,
+      source: 'team',
+      provider_type: 'smtp',
+      from_address: 'mail@alpha.test',
+      effective_from_address: 'mail@alpha.test',
+      has_credential: true,
+    })
+    migrationService.copyAiSummaryFromTeam.mockResolvedValue({
+      provider_mapping: 'fell_back_to_default',
+    })
+    migrationService.copyFreshnessDefaultsFromTeam.mockResolvedValue({})
+    migrationService.copyEmailProviderFromTeam.mockResolvedValue({})
+
+    const user = userEvent.setup()
+
+    // AI Summary
+    migrationService.getTeamUsage.mockResolvedValue(
+      makeUsage({
+        ai_summary: emptyGroup({
+          nothing_left_to_move: false,
+          teams: [teamRow],
+        }),
+      })
+    )
+    const { unmount } = render(
+      <OrganizationSettingMigrationBanner
+        organization={adminOrg}
+        group="ai_summary"
+      />
+    )
+    await user.click(
+      await screen.findByRole('button', { name: 'Copy from a team' })
+    )
+    let dialog = await screen.findByTestId('copy-from-team-to-org-dialog')
+    expect(
+      await within(dialog).findByTestId('copy-preview-details')
+    ).toHaveTextContent(/concise/i)
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Confirm copy' })
+    )
+    await waitFor(() => {
+      expect(migrationService.copyAiSummaryFromTeam).toHaveBeenCalledWith(
+        'org-1',
+        'team-1',
+        false
+      )
+    })
+    unmount()
+
+    // Freshness defaults
+    migrationService.getTeamUsage.mockResolvedValue(
+      makeUsage({
+        freshness: emptyGroup({
+          nothing_left_to_move: false,
+          teams: [{ ...teamRow, has_settings: true }],
+        }),
+      })
+    )
+    const freshRender = render(
+      <OrganizationSettingMigrationBanner
+        organization={adminOrg}
+        group="freshness"
+      />
+    )
+    await user.click(
+      await screen.findByRole('button', { name: 'Copy defaults from a team' })
+    )
+    dialog = await screen.findByTestId('copy-from-team-to-org-dialog')
+    expect(
+      await within(dialog).findByTestId('copy-preview-details')
+    ).toHaveTextContent(/Daily/i)
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Confirm copy' })
+    )
+    await waitFor(() => {
+      expect(
+        migrationService.copyFreshnessDefaultsFromTeam
+      ).toHaveBeenCalledWith('org-1', 'team-1', false)
+    })
+    freshRender.unmount()
+
+    // Email provider
+    migrationService.getTeamUsage.mockResolvedValue(
+      makeUsage({
+        email: emptyGroup({
+          nothing_left_to_move: false,
+          teams: [teamRow],
+        }),
+      })
+    )
+    render(
+      <OrganizationSettingMigrationBanner
+        organization={adminOrg}
+        group="email"
+      />
+    )
+    await user.click(
+      await screen.findByRole('button', { name: 'Copy from a team' })
+    )
+    dialog = await screen.findByTestId('copy-from-team-to-org-dialog')
+    expect(
+      await within(dialog).findByTestId('copy-preview-details')
+    ).toHaveTextContent(/mail@alpha.test/i)
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Confirm copy' })
+    )
+    await waitFor(() => {
+      expect(migrationService.copyEmailProviderFromTeam).toHaveBeenCalledWith(
+        'org-1',
+        'team-1',
+        false
       )
     })
   })

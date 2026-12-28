@@ -261,6 +261,11 @@ export function CopyFromTeamToOrgDialog({
     }
   }
 
+  let confirmLabel = group === 'github' ? 'Move GitHub App' : 'Confirm copy'
+  if (submitting) {
+    confirmLabel = group === 'github' ? 'Moving…' : 'Copying…'
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-testid="copy-from-team-to-org-dialog">
@@ -320,13 +325,7 @@ export function CopyFromTeamToOrgDialog({
               void handleConfirm()
             }}
           >
-            {submitting
-              ? group === 'github'
-                ? 'Moving…'
-                : 'Copying…'
-              : group === 'github'
-                ? 'Move GitHub App'
-                : 'Confirm copy'}
+            {confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>
