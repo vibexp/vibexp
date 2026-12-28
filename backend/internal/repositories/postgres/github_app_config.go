@@ -252,6 +252,8 @@ const (
 		 WHERE id = $1 AND organization_id = $2 AND NOT is_personal
 		   FOR KEY SHARE`
 
+	// Spelled out as plain string literals (no + concatenation) so static
+	// analysis (go:S2077) does not treat compile-time SQL constants as dynamic SQL.
 	moveTeamGitHubAppConfigQuery = `
 		UPDATE github_app_configs
 		SET team_id = NULL,
@@ -260,7 +262,10 @@ const (
 			updated_at = CURRENT_TIMESTAMP,
 			version = version + 1
 		WHERE team_id = $1
-		RETURNING ` + githubAppConfigColumns
+		RETURNING id, COALESCE(team_id::text, ''), COALESCE(organization_id::text, ''),
+			user_id, app_id, app_slug, client_id,
+			private_key_encrypted, client_secret_encrypted, webhook_secret_encrypted,
+			webhook_token, created_at, updated_at, version`
 
 	moveTeamGitHubInstallationQuery = `
 		UPDATE github_installations
@@ -268,7 +273,10 @@ const (
 			organization_id = $2,
 			updated_at = NOW()
 		WHERE app_config_id = $1 AND team_id = $3
-		RETURNING ` + githubInstallationColumnList
+		RETURNING id, COALESCE(team_id::text, ''),
+			COALESCE(organization_id::text, ''), app_config_id, installation_id, account_login,
+			account_type, target_type, encrypted_access_token, token_expires_at, permissions, events,
+			suspended_at, created_at, updated_at`
 
 	listGitHubMigrationAffectedProjectsQuery = `
 		SELECT p.id, p.name, p.slug, t.id, t.name, p.git_url
