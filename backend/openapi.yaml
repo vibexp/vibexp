@@ -830,6 +830,20 @@ components:
       $ref: "./schemas/organizations.yaml#/OrganizationAISummarySettings"
     OrganizationTeamOverridePolicy:
       $ref: "./schemas/organizations.yaml#/OrganizationTeamOverridePolicy"
+    CopyTeamSettingRequest:
+      $ref: "./schemas/organizations.yaml#/CopyTeamSettingRequest"
+    OrganizationSettingTeamUsage:
+      $ref: "./schemas/organizations.yaml#/OrganizationSettingTeamUsage"
+    OrganizationSettingGroupUsage:
+      $ref: "./schemas/organizations.yaml#/OrganizationSettingGroupUsage"
+    OrganizationLegacyDefinitionItem:
+      $ref: "./schemas/organizations.yaml#/OrganizationLegacyDefinitionItem"
+    OrganizationLegacyDefinitionTeamUsage:
+      $ref: "./schemas/organizations.yaml#/OrganizationLegacyDefinitionTeamUsage"
+    OrganizationLegacyDefinitionsGroupUsage:
+      $ref: "./schemas/organizations.yaml#/OrganizationLegacyDefinitionsGroupUsage"
+    OrganizationSettingsTeamUsage:
+      $ref: "./schemas/organizations.yaml#/OrganizationSettingsTeamUsage"
     OrganizationEmbeddingProvider:
       $ref: "./schemas/organizations.yaml#/OrganizationEmbeddingProvider"
     EmbeddingSwitchOver:
@@ -1711,6 +1725,8 @@ paths:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-embedding-provider-validate"
   /api/v1/organizations/{organization_id}/settings/overrides:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-overrides"
+  /api/v1/organizations/{organization_id}/settings/team-usage:
+    $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-team-usage"
   /api/v1/organizations/{organization_id}/settings/search:
     $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-search"
   /api/v1/organizations/{organization_id}/settings/ai-summary:

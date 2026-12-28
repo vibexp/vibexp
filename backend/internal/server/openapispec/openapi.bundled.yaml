@@ -12696,6 +12696,70 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       tags:
         - Organizations
+  /api/v1/organizations/{organization_id}/settings/team-usage:
+    get:
+      summary: Show which teams still use their own settings
+      description: |
+        Returns, per setting group, whether the organization already holds a value
+        of its own, whether the group is switched to organization-only, which
+        shared teams still have a stored value (and whether it is in use), and how
+        many private workspaces do (as a count only). For statuses and artifact
+        types, also lists each shared team's legacy definitions and how many
+        resources use them.
+
+        Requires `org.settings.update`. Never returns keys, passwords, encrypted
+        secrets, or private workspace identities.
+      operationId: getOrganizationSettingsTeamUsage
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Per-group team settings usage inventory for the organization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationSettingsTeamUsage'
+        '400':
+          description: Invalid organization id
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not change the organization's settings
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, or the caller is not a member of it
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
   /api/v1/organizations/{organization_id}/settings/search:
     get:
       summary: Get the organization's search ranking settings
@@ -32800,6 +32864,195 @@ components:
           type: boolean
           description: Freshness settings and rules.
           example: true
+    CopyTeamSettingRequest:
+      type: object
+      description: |
+        Common request body for copying a team-level setting to the organization
+        (#1995). Private workspaces and teams of other organizations are refused
+        with 404. An existing organization value is only overwritten when `replace`
+        is `true`; otherwise the request is refused with 409
+        (`ORGANIZATION_SETTING_ALREADY_EXISTS`).
+      additionalProperties: false
+      required:
+        - source_team_id
+      properties:
+        source_team_id:
+          type: string
+          format: uuid
+          description: Shared team in this organization to copy the setting from.
+        replace:
+          type: boolean
+          default: false
+          description: Must be true to overwrite an existing organization-level value.
+    OrganizationSettingTeamUsage:
+      type: object
+      description: A shared team that still has a stored value for a setting group.
+      additionalProperties: false
+      required:
+        - team_id
+        - team_name
+        - in_use
+        - item_count
+      properties:
+        team_id:
+          type: string
+          format: uuid
+        team_name:
+          type: string
+        in_use:
+          type: boolean
+          description: Whether the team's stored value is currently active (false once the group is switched).
+        item_count:
+          type: integer
+          minimum: 0
+          description: Number of stored items (e.g. model providers or freshness rules; 1 for single-record groups).
+        has_settings:
+          type: boolean
+          description: 'Populated for `freshness`: whether the team has a stored freshness settings row (interval/reversibility).'
+    OrganizationSettingGroupUsage:
+      type: object
+      description: Migration status of one switchable setting group across the organization's teams.
+      additionalProperties: false
+      required:
+        - organization_has_value
+        - switched
+        - nothing_left_to_move
+        - teams
+        - private_workspaces_count
+      properties:
+        organization_has_value:
+          type: boolean
+          description: Whether the organization already stores a value of its own for this group.
+        organization_has_default:
+          type: boolean
+          description: 'Populated for `model_providers`: whether the organization has a default model provider.'
+        switched:
+          type: boolean
+          description: Whether the group has been switched to organization-only (`allow_team_overrides.<group> == false`).
+        nothing_left_to_move:
+          type: boolean
+          description: True when the group is already switched or no team or private workspace has a stored value left.
+        teams:
+          type: array
+          description: Shared teams that still have a stored value for this group. Private workspaces never appear here.
+          items:
+            $ref: '#/components/schemas/OrganizationSettingTeamUsage'
+        private_workspaces_count:
+          type: integer
+          minimum: 0
+          description: Number of private workspaces in this organization that still have a stored value (count only).
+    OrganizationLegacyDefinitionItem:
+      type: object
+      description: One legacy status or artifact type owned by a shared team.
+      additionalProperties: false
+      required:
+        - id
+        - resource_type
+        - slug
+        - name
+        - resource_count
+      properties:
+        id:
+          type: string
+          format: uuid
+        resource_type:
+          type: string
+        slug:
+          type: string
+        name:
+          type: string
+        resource_count:
+          type: integer
+          minimum: 0
+          description: Number of resources in the team currently using this legacy slug.
+    OrganizationLegacyDefinitionTeamUsage:
+      type: object
+      description: A shared team with legacy custom statuses or artifact types.
+      additionalProperties: false
+      required:
+        - team_id
+        - team_name
+        - definition_count
+        - resource_count
+        - definitions
+      properties:
+        team_id:
+          type: string
+          format: uuid
+        team_name:
+          type: string
+        definition_count:
+          type: integer
+          minimum: 0
+        resource_count:
+          type: integer
+          minimum: 0
+        definitions:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganizationLegacyDefinitionItem'
+    OrganizationLegacyDefinitionsGroupUsage:
+      type: object
+      description: Legacy team statuses or artifact types remaining in the organization.
+      additionalProperties: false
+      required:
+        - organization_has_value
+        - nothing_left_to_move
+        - teams
+        - private_workspaces_count
+      properties:
+        organization_has_value:
+          type: boolean
+          description: Whether the organization already defines at least one custom status or artifact type.
+        nothing_left_to_move:
+          type: boolean
+          description: True when no shared team has legacy definitions left to promote.
+        teams:
+          type: array
+          description: Shared teams that have legacy definitions. Private workspaces never appear here.
+          items:
+            $ref: '#/components/schemas/OrganizationLegacyDefinitionTeamUsage'
+        private_workspaces_count:
+          type: integer
+          minimum: 0
+          description: Number of private workspaces that have legacy definitions (count only).
+    OrganizationSettingsTeamUsage:
+      type: object
+      description: |
+        Per-group inventory of which teams in the organization still hold their own
+        settings (#1995). Never includes secrets, keys, passwords, or private
+        workspace identities.
+      additionalProperties: false
+      required:
+        - nothing_left_to_move
+        - model_providers
+        - search
+        - ai_summary
+        - email
+        - github
+        - freshness
+        - statuses
+        - artifact_types
+      properties:
+        nothing_left_to_move:
+          type: boolean
+          description: True when every setting group has nothing left to move.
+        model_providers:
+          $ref: '#/components/schemas/OrganizationSettingGroupUsage'
+        search:
+          $ref: '#/components/schemas/OrganizationSettingGroupUsage'
+        ai_summary:
+          $ref: '#/components/schemas/OrganizationSettingGroupUsage'
+        email:
+          $ref: '#/components/schemas/OrganizationSettingGroupUsage'
+        github:
+          $ref: '#/components/schemas/OrganizationSettingGroupUsage'
+        freshness:
+          $ref: '#/components/schemas/OrganizationSettingGroupUsage'
+        statuses:
+          $ref: '#/components/schemas/OrganizationLegacyDefinitionsGroupUsage'
+        artifact_types:
+          $ref: '#/components/schemas/OrganizationLegacyDefinitionsGroupUsage'
     OrganizationEmbeddingProvider:
       type: object
       description: The embedding provider of an organization, used by its teams.

@@ -357,6 +357,11 @@ func ProvideOrganizationFreshnessRepository(db *database.DB) repositories.Organi
 	return postgres.NewOrganizationFreshnessRepository(db)
 }
 
+// ProvideOrganizationSettingsUsageRepository creates a new OrganizationSettingsUsageRepository
+func ProvideOrganizationSettingsUsageRepository(db *database.DB) repositories.OrganizationSettingsUsageRepository {
+	return postgres.NewOrganizationSettingsUsageRepository(db)
+}
+
 // ProvideOrganizationSearchSettingsRepository creates a new OrganizationSearchSettingsRepository
 func ProvideOrganizationSearchSettingsRepository(
 	db *database.DB,

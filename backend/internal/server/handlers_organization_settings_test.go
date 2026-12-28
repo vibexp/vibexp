@@ -45,6 +45,11 @@ type organizationSettingsContainer struct {
 	BaseMockContainer
 	overrides services.TeamOverridePolicyServiceInterface
 	embedding services.OrganizationEmbeddingProviderServiceInterface
+	usage     services.OrganizationSettingsUsageServiceInterface
+}
+
+func (c *organizationSettingsContainer) OrganizationSettingsUsageService() services.OrganizationSettingsUsageServiceInterface { //nolint:lll // interface name
+	return c.usage
 }
 
 func (c *organizationSettingsContainer) OrganizationEmbeddingProviderService() services.OrganizationEmbeddingProviderServiceInterface { //nolint:lll // the interface name alone nearly fills the line

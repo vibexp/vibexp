@@ -2684,6 +2684,41 @@ type OrganizationInvitationListResponse struct {
 // invites an owner, when creating the organization.
 type OrganizationInvitationRole string
 
+// OrganizationLegacyDefinitionItem One legacy status or artifact type owned by a shared team.
+type OrganizationLegacyDefinitionItem struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+
+	// ResourceCount Number of resources in the team currently using this legacy slug.
+	ResourceCount int    `json:"resource_count"`
+	ResourceType  string `json:"resource_type"`
+	Slug          string `json:"slug"`
+}
+
+// OrganizationLegacyDefinitionTeamUsage A shared team with legacy custom statuses or artifact types.
+type OrganizationLegacyDefinitionTeamUsage struct {
+	DefinitionCount int                                `json:"definition_count"`
+	Definitions     []OrganizationLegacyDefinitionItem `json:"definitions"`
+	ResourceCount   int                                `json:"resource_count"`
+	TeamId          openapi_types.UUID                 `json:"team_id"`
+	TeamName        string                             `json:"team_name"`
+}
+
+// OrganizationLegacyDefinitionsGroupUsage Legacy team statuses or artifact types remaining in the organization.
+type OrganizationLegacyDefinitionsGroupUsage struct {
+	// NothingLeftToMove True when no shared team has legacy definitions left to promote.
+	NothingLeftToMove bool `json:"nothing_left_to_move"`
+
+	// OrganizationHasValue Whether the organization already defines at least one custom status or artifact type.
+	OrganizationHasValue bool `json:"organization_has_value"`
+
+	// PrivateWorkspacesCount Number of private workspaces that have legacy definitions (count only).
+	PrivateWorkspacesCount int `json:"private_workspaces_count"`
+
+	// Teams Shared teams that have legacy definitions. Private workspaces never appear here.
+	Teams []OrganizationLegacyDefinitionTeamUsage `json:"teams"`
+}
+
 // OrganizationListResponse defines model for OrganizationListResponse.
 type OrganizationListResponse struct {
 	Organizations []Organization `json:"organizations"`
@@ -2856,6 +2891,73 @@ type OrganizationSearchSettings struct {
 
 // OrganizationSearchSettingsSource Where `values` come from: `organization` when the organization stored a profile, `instance` when it has none and the instance defaults apply.
 type OrganizationSearchSettingsSource string
+
+// OrganizationSettingGroupUsage Migration status of one switchable setting group across the organization's teams.
+type OrganizationSettingGroupUsage struct {
+	// NothingLeftToMove True when the group is already switched or no team or private workspace has a stored value left.
+	NothingLeftToMove bool `json:"nothing_left_to_move"`
+
+	// OrganizationHasDefault Populated for `model_providers`: whether the organization has a default model provider.
+	OrganizationHasDefault *bool `json:"organization_has_default,omitempty"`
+
+	// OrganizationHasValue Whether the organization already stores a value of its own for this group.
+	OrganizationHasValue bool `json:"organization_has_value"`
+
+	// PrivateWorkspacesCount Number of private workspaces in this organization that still have a stored value (count only).
+	PrivateWorkspacesCount int `json:"private_workspaces_count"`
+
+	// Switched Whether the group has been switched to organization-only (`allow_team_overrides.<group> == false`).
+	Switched bool `json:"switched"`
+
+	// Teams Shared teams that still have a stored value for this group. Private workspaces never appear here.
+	Teams []OrganizationSettingTeamUsage `json:"teams"`
+}
+
+// OrganizationSettingTeamUsage A shared team that still has a stored value for a setting group.
+type OrganizationSettingTeamUsage struct {
+	// HasSettings Populated for `freshness`: whether the team has a stored freshness settings row (interval/reversibility).
+	HasSettings *bool `json:"has_settings,omitempty"`
+
+	// InUse Whether the team's stored value is currently active (false once the group is switched).
+	InUse bool `json:"in_use"`
+
+	// ItemCount Number of stored items (e.g. model providers or freshness rules; 1 for single-record groups).
+	ItemCount int                `json:"item_count"`
+	TeamId    openapi_types.UUID `json:"team_id"`
+	TeamName  string             `json:"team_name"`
+}
+
+// OrganizationSettingsTeamUsage Per-group inventory of which teams in the organization still hold their own
+// settings (#1995). Never includes secrets, keys, passwords, or private
+// workspace identities.
+type OrganizationSettingsTeamUsage struct {
+	// AiSummary Migration status of one switchable setting group across the organization's teams.
+	AiSummary OrganizationSettingGroupUsage `json:"ai_summary"`
+
+	// ArtifactTypes Legacy team statuses or artifact types remaining in the organization.
+	ArtifactTypes OrganizationLegacyDefinitionsGroupUsage `json:"artifact_types"`
+
+	// Email Migration status of one switchable setting group across the organization's teams.
+	Email OrganizationSettingGroupUsage `json:"email"`
+
+	// Freshness Migration status of one switchable setting group across the organization's teams.
+	Freshness OrganizationSettingGroupUsage `json:"freshness"`
+
+	// Github Migration status of one switchable setting group across the organization's teams.
+	Github OrganizationSettingGroupUsage `json:"github"`
+
+	// ModelProviders Migration status of one switchable setting group across the organization's teams.
+	ModelProviders OrganizationSettingGroupUsage `json:"model_providers"`
+
+	// NothingLeftToMove True when every setting group has nothing left to move.
+	NothingLeftToMove bool `json:"nothing_left_to_move"`
+
+	// Search Migration status of one switchable setting group across the organization's teams.
+	Search OrganizationSettingGroupUsage `json:"search"`
+
+	// Statuses Legacy team statuses or artifact types remaining in the organization.
+	Statuses OrganizationLegacyDefinitionsGroupUsage `json:"statuses"`
+}
 
 // OrganizationTeam A team as the organization's team list shows it
 type OrganizationTeam struct {
@@ -3915,6 +4017,9 @@ type ServerInterface interface {
 	// Rename an organization status
 	// (PATCH /api/v1/organizations/{organization_id}/settings/statuses/{id})
 	UpdateOrganizationStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, id openapi_types.UUID)
+	// Show which teams still use their own settings
+	// (GET /api/v1/organizations/{organization_id}/settings/team-usage)
+	GetOrganizationSettingsTeamUsage(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// List the types an organization defines
 	// (GET /api/v1/organizations/{organization_id}/settings/types)
 	ListOrganizationTypes(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params ListOrganizationTypesParams)
@@ -4374,6 +4479,12 @@ func (_ Unimplemented) DeleteOrganizationStatus(w http.ResponseWriter, r *http.R
 // Rename an organization status
 // (PATCH /api/v1/organizations/{organization_id}/settings/statuses/{id})
 func (_ Unimplemented) UpdateOrganizationStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Show which teams still use their own settings
+// (GET /api/v1/organizations/{organization_id}/settings/team-usage)
+func (_ Unimplemented) GetOrganizationSettingsTeamUsage(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7659,6 +7770,40 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationStatus(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// GetOrganizationSettingsTeamUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationSettingsTeamUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationSettingsTeamUsage(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOrganizationTypes operation middleware
 func (siw *ServerInterfaceWrapper) ListOrganizationTypes(w http.ResponseWriter, r *http.Request) {
 
@@ -8631,6 +8776,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/statuses/{id}", wrapper.UpdateOrganizationStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/team-usage", wrapper.GetOrganizationSettingsTeamUsage)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/types", wrapper.ListOrganizationTypes)
@@ -15311,6 +15459,98 @@ func (response UpdateOrganizationStatus500ApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type GetOrganizationSettingsTeamUsageRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+}
+
+type GetOrganizationSettingsTeamUsageResponseObject interface {
+	VisitGetOrganizationSettingsTeamUsageResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationSettingsTeamUsage200JSONResponse OrganizationSettingsTeamUsage
+
+func (response GetOrganizationSettingsTeamUsage200JSONResponse) VisitGetOrganizationSettingsTeamUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationSettingsTeamUsage400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationSettingsTeamUsage400ApplicationProblemPlusJSONResponse) VisitGetOrganizationSettingsTeamUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationSettingsTeamUsage401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationSettingsTeamUsage401ApplicationProblemPlusJSONResponse) VisitGetOrganizationSettingsTeamUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationSettingsTeamUsage403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationSettingsTeamUsage403ApplicationProblemPlusJSONResponse) VisitGetOrganizationSettingsTeamUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationSettingsTeamUsage404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationSettingsTeamUsage404ApplicationProblemPlusJSONResponse) VisitGetOrganizationSettingsTeamUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationSettingsTeamUsage500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationSettingsTeamUsage500ApplicationProblemPlusJSONResponse) VisitGetOrganizationSettingsTeamUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationTypesRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 	Params         ListOrganizationTypesParams
@@ -16845,6 +17085,9 @@ type StrictServerInterface interface {
 	// Rename an organization status
 	// (PATCH /api/v1/organizations/{organization_id}/settings/statuses/{id})
 	UpdateOrganizationStatus(ctx context.Context, request UpdateOrganizationStatusRequestObject) (UpdateOrganizationStatusResponseObject, error)
+	// Show which teams still use their own settings
+	// (GET /api/v1/organizations/{organization_id}/settings/team-usage)
+	GetOrganizationSettingsTeamUsage(ctx context.Context, request GetOrganizationSettingsTeamUsageRequestObject) (GetOrganizationSettingsTeamUsageResponseObject, error)
 	// List the types an organization defines
 	// (GET /api/v1/organizations/{organization_id}/settings/types)
 	ListOrganizationTypes(ctx context.Context, request ListOrganizationTypesRequestObject) (ListOrganizationTypesResponseObject, error)
@@ -18897,6 +19140,32 @@ func (sh *strictHandler) UpdateOrganizationStatus(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationStatusResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationSettingsTeamUsage operation middleware
+func (sh *strictHandler) GetOrganizationSettingsTeamUsage(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request GetOrganizationSettingsTeamUsageRequestObject
+
+	request.OrganizationId = organizationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationSettingsTeamUsage(ctx, request.(GetOrganizationSettingsTeamUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationSettingsTeamUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationSettingsTeamUsageResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationSettingsTeamUsageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

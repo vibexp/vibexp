@@ -30,3 +30,24 @@ func TestNewTeamOverrideSwitchIrreversibleError(t *testing.T) {
 	assert.Contains(t, err.Detail, "search, email")
 	assert.Equal(t, map[string]any{"setting_groups": []string{"search", "email"}}, err.Metadata)
 }
+
+func TestNewOrganizationSettingAlreadyExistsError(t *testing.T) {
+	err := NewOrganizationSettingAlreadyExistsError("search settings")
+
+	assert.Equal(t, http.StatusConflict, err.Status)
+	assert.Equal(t, "ORGANIZATION_SETTING_ALREADY_EXISTS", err.Code)
+	assert.Equal(t, "Organization Setting Already Exists", err.Title)
+	assert.Contains(t, err.Detail, "search settings")
+	assert.Contains(t, err.Detail, "replace=true")
+	assert.Equal(t, map[string]any{"setting": "search settings"}, err.Metadata)
+}
+
+func TestNewSourceTeamSettingNotFoundError(t *testing.T) {
+	err := NewSourceTeamSettingNotFoundError("email provider")
+
+	assert.Equal(t, http.StatusNotFound, err.Status)
+	assert.Equal(t, "SOURCE_TEAM_SETTING_NOT_FOUND", err.Code)
+	assert.Equal(t, "Source Team Setting Not Found", err.Title)
+	assert.Contains(t, err.Detail, "email provider")
+	assert.Equal(t, map[string]any{"setting": "email provider"}, err.Metadata)
+}

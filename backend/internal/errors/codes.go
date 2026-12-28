@@ -169,6 +169,13 @@ const (
 	// refused because switching a setting group to the organization is one-way
 	// and a switched-off group cannot be turned back on (#1994).
 	CodeTeamOverrideSwitchIrreversible = "TEAM_OVERRIDE_SWITCH_IRREVERSIBLE"
+	// CodeOrganizationSettingAlreadyExists signals a copy-from-team request
+	// refused because the organization already holds a value and replace was
+	// not requested (#1995).
+	CodeOrganizationSettingAlreadyExists = "ORGANIZATION_SETTING_ALREADY_EXISTS"
+	// CodeSourceTeamSettingNotFound signals a copy-from-team request refused
+	// because the source shared team has no stored value for that setting (#1995).
+	CodeSourceTeamSettingNotFound = "SOURCE_TEAM_SETTING_NOT_FOUND"
 
 	// Model provider errors
 	CodeModelProviderNotFound          = "MODEL_PROVIDER_NOT_FOUND"
@@ -276,12 +283,14 @@ var errorTitles = map[string]string{
 	CodeInstanceSettingsVersionConflict:  "Instance Settings Version Conflict",
 
 	// Instance authentication settings errors (#1238)
-	CodeInstanceAuthProviderConflict:   "Instance Auth Provider Conflict",
-	CodeLockoutRisk:                    "Lockout Risk",
-	CodeLastOrganizationOwner:          "Last Organization Owner",
-	CodeInvitationNotPending:           "Invitation Not Pending",
-	CodeTeamOverrideNotAllowed:         "Team Override Not Allowed",
-	CodeTeamOverrideSwitchIrreversible: "Team Override Switch Is One-Way",
+	CodeInstanceAuthProviderConflict:     "Instance Auth Provider Conflict",
+	CodeLockoutRisk:                      "Lockout Risk",
+	CodeLastOrganizationOwner:            "Last Organization Owner",
+	CodeInvitationNotPending:             "Invitation Not Pending",
+	CodeTeamOverrideNotAllowed:           "Team Override Not Allowed",
+	CodeTeamOverrideSwitchIrreversible:   "Team Override Switch Is One-Way",
+	CodeOrganizationSettingAlreadyExists: "Organization Setting Already Exists",
+	CodeSourceTeamSettingNotFound:        "Source Team Setting Not Found",
 
 	// Resource lock errors (#1288)
 	CodeResourceLocked:    "Resource Locked",

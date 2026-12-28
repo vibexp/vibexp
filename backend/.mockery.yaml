@@ -46,6 +46,7 @@ packages:
       OrganizationInvitationServiceInterface:
       OrganizationAuthorizationServiceInterface:
       TeamOverridePolicyServiceInterface:
+      OrganizationSettingsUsageServiceInterface:
       OrganizationStatusServiceInterface:
       OrganizationTypeServiceInterface:
       TeamOverrideChecker:
@@ -229,6 +230,7 @@ packages:
       TeamAISummarySettingsRepository:
       TeamSearchSettingsRepository:
       OrganizationFreshnessRepository:
+      OrganizationSettingsUsageRepository:
       OrganizationSearchSettingsRepository:
       OrganizationAISummarySettingsRepository:
       TeamSettingsAuditRepository:
