@@ -868,6 +868,18 @@ components:
       $ref: "./schemas/organizations.yaml#/OrganizationLegacyDefinitionsGroupUsage"
     OrganizationSettingsTeamUsage:
       $ref: "./schemas/organizations.yaml#/OrganizationSettingsTeamUsage"
+    PromoteDefinitionAffectedTeam:
+      $ref: "./schemas/organizations.yaml#/PromoteDefinitionAffectedTeam"
+    PromoteOrganizationDefinitionPreview:
+      $ref: "./schemas/organizations.yaml#/PromoteOrganizationDefinitionPreview"
+    PromoteOrganizationStatusRequest:
+      $ref: "./schemas/organizations.yaml#/PromoteOrganizationStatusRequest"
+    PromoteOrganizationStatusResponse:
+      $ref: "./schemas/organizations.yaml#/PromoteOrganizationStatusResponse"
+    PromoteOrganizationTypeRequest:
+      $ref: "./schemas/organizations.yaml#/PromoteOrganizationTypeRequest"
+    PromoteOrganizationTypeResponse:
+      $ref: "./schemas/organizations.yaml#/PromoteOrganizationTypeResponse"
     OrganizationEmbeddingProvider:
       $ref: "./schemas/organizations.yaml#/OrganizationEmbeddingProvider"
     EmbeddingSwitchOver:
@@ -1805,10 +1817,18 @@ paths:
     $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-migration-preview"
   /api/v1/organizations/{organization_id}/settings/statuses:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-statuses"
+  /api/v1/organizations/{organization_id}/settings/statuses/promote-preview:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-statuses-promote-preview"
+  /api/v1/organizations/{organization_id}/settings/statuses/promote:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-statuses-promote"
   /api/v1/organizations/{organization_id}/settings/statuses/{id}:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-statuses-id"
   /api/v1/organizations/{organization_id}/settings/types:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-types"
+  /api/v1/organizations/{organization_id}/settings/types/promote-preview:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-types-promote-preview"
+  /api/v1/organizations/{organization_id}/settings/types/promote:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-types-promote"
   /api/v1/organizations/{organization_id}/settings/types/{id}:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-types-id"
   /api/v1/teams/{id}/members/{userId}/role:

@@ -804,10 +804,26 @@ func TestTeamStatusRepository_ConfirmSlug(t *testing.T) {
 		repo, mock := newTeamStatusMockRepo(t)
 		mock.ExpectQuery(confirmQuery).WithArgs("team-1", "artifact", "in-review").
 			WillReturnError(sql.ErrNoRows)
+		mock.ExpectQuery(confirmQuery).WithArgs("team-1", "artifact", "in-review").
+			WillReturnError(sql.ErrNoRows)
 
 		confirmed, err := repo.ConfirmSlug(ctx, "team-1", "artifact", "in-review")
 		require.NoError(t, err)
 		assert.False(t, confirmed)
+		assert.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("retry confirms status promoted during first snapshot", func(t *testing.T) {
+		repo, mock := newTeamStatusMockRepo(t)
+		mock.ExpectQuery(confirmQuery).WithArgs("team-1", "artifact", "in-review").
+			WillReturnError(sql.ErrNoRows)
+		mock.ExpectQuery(confirmQuery).WithArgs("team-1", "artifact", "in-review").
+			WillReturnRows(sqlmock.NewRows([]string{"?column?"}).AddRow(1))
+
+		confirmed, err := repo.ConfirmSlug(ctx, "team-1", "artifact", "in-review")
+		require.NoError(t, err)
+		assert.True(t, confirmed)
+		assert.NoError(t, mock.ExpectationsWereMet())
 	})
 
 	t.Run("a query error is wrapped and confirms nothing", func(t *testing.T) {

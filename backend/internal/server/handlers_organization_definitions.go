@@ -22,8 +22,10 @@ import (
 
 // The collections, under /api/v1/organizations/{organization_id}.
 const (
-	organizationStatusesPath = "/settings/statuses"
-	organizationTypesPath    = "/settings/types"
+	organizationStatusesPath        = "/settings/statuses"
+	organizationStatusesPromotePath = organizationStatusesPath + "/promote"
+	organizationTypesPath           = "/settings/types"
+	organizationTypesPromotePath    = organizationTypesPath + "/promote"
 )
 
 // organizationDefinitionResourceType is the body field naming the resource a
@@ -31,18 +33,26 @@ const (
 const organizationDefinitionResourceType = "resource_type"
 
 // organizationDefinitionBody names the fields of the status and type request
-// bodies, for requireCompleteBody: every field is required and no other is
-// accepted, so a rename that also sends a slug is refused, not half applied.
+// bodies, for requireCompleteBody: create and rename require every field and
+// reject unknown keys, while promote requires resource_type/slug and accepts
+// optional name.
 func organizationDefinitionBody(r *http.Request) (completeBody, bool) {
 	path := completeBodyPath(r)
 	switch r.Method {
 	case http.MethodPost:
 		if strings.HasSuffix(path, organizationStatusesPath) || strings.HasSuffix(path, organizationTypesPath) {
-			return completeBody{required: []string{organizationDefinitionResourceType, "slug", "name"}}, true
+			return completeBody{required: []string{organizationDefinitionResourceType, "slug", auditFieldName}}, true
+		}
+		if strings.HasSuffix(path, organizationStatusesPromotePath) ||
+			strings.HasSuffix(path, organizationTypesPromotePath) {
+			return completeBody{
+				required: []string{organizationDefinitionResourceType, "slug"},
+				optional: []string{auditFieldName},
+			}, true
 		}
 	case http.MethodPatch:
 		if strings.Contains(path, organizationStatusesPath+"/") {
-			return completeBody{required: []string{"name"}}, true
+			return completeBody{required: []string{auditFieldName}}, true
 		}
 	}
 	return completeBody{}, false
@@ -218,6 +228,151 @@ func (o *organizationsStrictServer) DeleteOrganizationType(
 	return organizationsgen.DeleteOrganizationType204Response{}, nil
 }
 
+// PreviewPromoteOrganizationStatus handles
+// GET /api/v1/organizations/{organization_id}/settings/statuses/promote-preview
+func (o *organizationsStrictServer) PreviewPromoteOrganizationStatus(
+	ctx context.Context, request organizationsgen.PreviewPromoteOrganizationStatusRequestObject,
+) (organizationsgen.PreviewPromoteOrganizationStatusResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	preview, err := o.s.container.OrganizationStatusService().PreviewPromote(
+		ctx, userID, request.OrganizationId.String(), string(request.Params.ResourceType), request.Params.Slug)
+	if err != nil {
+		return nil, organizationDefinitionError(err)
+	}
+	body, err := toGenPromoteDefinitionPreview(preview)
+	if err != nil {
+		return nil, err
+	}
+	return organizationsgen.PreviewPromoteOrganizationStatus200JSONResponse(body), nil
+}
+
+// PromoteOrganizationStatus handles
+// POST /api/v1/organizations/{organization_id}/settings/statuses/promote
+func (o *organizationsStrictServer) PromoteOrganizationStatus(
+	ctx context.Context, request organizationsgen.PromoteOrganizationStatusRequestObject,
+) (organizationsgen.PromoteOrganizationStatusResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, apierrors.NewBadRequestError(completeBodyMsgRequired)
+	}
+	promoted, err := o.s.container.OrganizationStatusService().Promote(ctx, services.PromoteOrganizationStatusParams{
+		OrganizationID: request.OrganizationId.String(),
+		UserID:         userID,
+		ResourceType:   string(request.Body.ResourceType),
+		Slug:           request.Body.Slug,
+		Name:           request.Body.Name,
+	})
+	if err != nil {
+		return nil, organizationDefinitionError(err)
+	}
+	status, err := toGenOrganizationStatus(promoted.Status)
+	if err != nil {
+		return nil, err
+	}
+	return organizationsgen.PromoteOrganizationStatus201JSONResponse{
+		Status:                status,
+		PromotedTeamsCount:    promoted.PromotedTeamsCount,
+		AffectedResourceCount: promoted.AffectedResourceCount,
+	}, nil
+}
+
+// PreviewPromoteOrganizationType handles
+// GET /api/v1/organizations/{organization_id}/settings/types/promote-preview
+func (o *organizationsStrictServer) PreviewPromoteOrganizationType(
+	ctx context.Context, request organizationsgen.PreviewPromoteOrganizationTypeRequestObject,
+) (organizationsgen.PreviewPromoteOrganizationTypeResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	preview, err := o.s.container.OrganizationTypeService().PreviewPromote(
+		ctx, userID, request.OrganizationId.String(), request.Params.ResourceType, request.Params.Slug)
+	if err != nil {
+		return nil, organizationDefinitionError(err)
+	}
+	body, err := toGenPromoteDefinitionPreview(preview)
+	if err != nil {
+		return nil, err
+	}
+	return organizationsgen.PreviewPromoteOrganizationType200JSONResponse(body), nil
+}
+
+// PromoteOrganizationType handles
+// POST /api/v1/organizations/{organization_id}/settings/types/promote
+func (o *organizationsStrictServer) PromoteOrganizationType(
+	ctx context.Context, request organizationsgen.PromoteOrganizationTypeRequestObject,
+) (organizationsgen.PromoteOrganizationTypeResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, apierrors.NewBadRequestError(completeBodyMsgRequired)
+	}
+	promoted, err := o.s.container.OrganizationTypeService().Promote(ctx, services.PromoteOrganizationTypeParams{
+		OrganizationID: request.OrganizationId.String(),
+		UserID:         userID,
+		ResourceType:   request.Body.ResourceType,
+		Slug:           request.Body.Slug,
+		Name:           request.Body.Name,
+	})
+	if err != nil {
+		return nil, organizationDefinitionError(err)
+	}
+	item, err := toGenOrganizationType(promoted.Type)
+	if err != nil {
+		return nil, err
+	}
+	return organizationsgen.PromoteOrganizationType201JSONResponse{
+		Type:                  item,
+		PromotedTeamsCount:    promoted.PromotedTeamsCount,
+		AffectedResourceCount: promoted.AffectedResourceCount,
+	}, nil
+}
+
+func toGenPromoteDefinitionPreview(
+	preview *models.PromoteOrganizationDefinitionPreview,
+) (organizationsgen.PromoteOrganizationDefinitionPreview, error) {
+	distinct := make([]string, 0, len(preview.DistinctNames))
+	distinct = append(distinct, preview.DistinctNames...)
+	teams := make([]organizationsgen.PromoteDefinitionAffectedTeam, 0, len(preview.AffectedTeams))
+	for i := range preview.AffectedTeams {
+		item := preview.AffectedTeams[i]
+		teamID, err := uuid.Parse(item.TeamID)
+		if err != nil {
+			return organizationsgen.PromoteOrganizationDefinitionPreview{},
+				fmt.Errorf("affected team id %q is not a UUID: %w", item.TeamID, err)
+		}
+		defID, err := uuid.Parse(item.DefinitionID)
+		if err != nil {
+			return organizationsgen.PromoteOrganizationDefinitionPreview{},
+				fmt.Errorf("affected definition id %q is not a UUID: %w", item.DefinitionID, err)
+		}
+		teams = append(teams, organizationsgen.PromoteDefinitionAffectedTeam{
+			TeamId:        teamID,
+			TeamName:      item.TeamName,
+			DefinitionId:  defID,
+			CurrentName:   item.CurrentName,
+			ResourceCount: item.ResourceCount,
+		})
+	}
+	return organizationsgen.PromoteOrganizationDefinitionPreview{
+		ResourceType:       preview.ResourceType,
+		Slug:               preview.Slug,
+		SuggestedName:      preview.SuggestedName,
+		HasNameConflict:    preview.HasNameConflict,
+		DistinctNames:      distinct,
+		TotalResourceCount: preview.TotalResourceCount,
+		AffectedTeams:      teams,
+	}, nil
+}
+
 // toGenOrganizationStatus converts a status to the spec type. A system status
 // has no id and no timestamps, so those keys are omitted for it.
 func toGenOrganizationStatus(item *services.ManagedStatus) (organizationsgen.StatusDefinition, error) {
@@ -273,7 +428,8 @@ func organizationDefinitionError(err error) error {
 		return apierrors.NewHasLockedResourcesCountError(lockedCountDetail(locked), locked.Count)
 	case errors.Is(err, services.ErrOrganizationNotFound), errors.Is(err, services.ErrPermissionDenied):
 		return organizationSettingsError(err)
-	case errors.Is(err, services.ErrOrganizationStatusLimitReached):
+	case errors.Is(err, services.ErrOrganizationStatusLimitReached),
+		errors.Is(err, repositories.ErrDefinitionPromotionNameRequired):
 		return apierrors.NewBadRequestError(err.Error())
 	}
 	if apiErr := statusesClientError(err); apiErr != nil {
@@ -292,7 +448,7 @@ func slugUsedByTeamsDetail(err *repositories.SlugUsedByTeamsError) string {
 		teams = fmt.Sprintf("%s and %d more", teams, more)
 	}
 	return "This slug is already used by teams of the organization: " + teams +
-		". Delete it there first, or choose another slug."
+		". Promote it to the organization instead, or choose another slug."
 }
 
 // lockedCountDetail says how many locked resources prevent a delete.

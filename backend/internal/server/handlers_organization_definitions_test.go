@@ -124,6 +124,34 @@ var orgDefinitionOps = map[string]struct {
 	"delete type": {http.MethodDelete, orgTypeURL, "", func(c *orgDefinitionsContainer, err error) {
 		c.types.EXPECT().Delete(mock.Anything, orgTestUserID, orgTestID, orgDefinitionID).Return(err)
 	}},
+	"preview promote status": {
+		http.MethodGet, orgStatusesURL + "/promote-preview?resource_type=artifact&slug=in-review", "",
+		func(c *orgDefinitionsContainer, err error) {
+			c.statuses.EXPECT().PreviewPromote(
+				mock.Anything, orgTestUserID, orgTestID, "artifact", "in-review",
+			).Return(nil, err)
+		},
+	},
+	"promote status": {
+		http.MethodPost, orgStatusesURL + "/promote", `{"resource_type":"artifact","slug":"in-review"}`,
+		func(c *orgDefinitionsContainer, err error) {
+			c.statuses.EXPECT().Promote(mock.Anything, mock.Anything).Return(nil, err)
+		},
+	},
+	"preview promote type": {
+		http.MethodGet, orgTypesURL + "/promote-preview?resource_type=artifacts&slug=runbook", "",
+		func(c *orgDefinitionsContainer, err error) {
+			c.types.EXPECT().PreviewPromote(
+				mock.Anything, orgTestUserID, orgTestID, "artifacts", "runbook",
+			).Return(nil, err)
+		},
+	},
+	"promote type": {
+		http.MethodPost, orgTypesURL + "/promote", `{"resource_type":"artifacts","slug":"runbook"}`,
+		func(c *orgDefinitionsContainer, err error) {
+			c.types.EXPECT().Promote(mock.Anything, mock.Anything).Return(nil, err)
+		},
+	},
 }
 
 func TestOrganizationStatuses_Success(t *testing.T) {
@@ -251,7 +279,7 @@ func TestOrganizationDefinitions_ServiceErrors(t *testing.T) {
 		want int
 		body string
 	}{
-		{"create status", teams, http.StatusConflict, "Alpha, Beta. Delete it there first"},
+		{"create status", teams, http.StatusConflict, "Alpha, Beta. Promote it to the organization instead"},
 		{"create status", manyTeams, http.StatusConflict, "A, B, C, D, E and 3 more"},
 		{"create status", repositories.ErrTeamStatusExists, http.StatusConflict, "RESOURCE_EXISTS"},
 		{"create status", services.ErrStatusReserved, http.StatusConflict, "RESOURCE_EXISTS"},

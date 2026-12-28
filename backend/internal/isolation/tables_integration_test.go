@@ -167,9 +167,11 @@ func requestValues(externalURL string) map[string]object {
 	types := object{"resource_type": "artifacts"}
 	relation := object{"from_type": "artifact", "to_type": "blueprint", "relation_type": "governed-by"}
 	return map[string]object{
-		"createTeam":               {"name": teamSlug},
-		"listStatuses":             {"resource_type": "artifact"},
-		"listOrganizationStatuses": {"resource_type": "artifact"},
+		"createTeam":                       {"name": teamSlug},
+		"listStatuses":                     {"resource_type": "artifact"},
+		"listOrganizationStatuses":         {"resource_type": "artifact"},
+		"previewPromoteOrganizationStatus": {"resource_type": "artifact", "slug": statusSlug},
+		"promoteOrganizationStatus":        {"resource_type": "artifact", "slug": statusSlug, "name": "Promoted Status"},
 
 		"createOrganizationInvitations": {"team_assignments": []any{object{"team_id": teamID, "role": "member"}}},
 		"migrateProject": {"resources": object{
@@ -184,6 +186,8 @@ func requestValues(externalURL string) map[string]object {
 		"createType":                                types,
 		"listOrganizationTypes":                     types,
 		"createOrganizationType":                    types,
+		"previewPromoteOrganizationType":            {"resource_type": "artifacts", "slug": typeSlug},
+		"promoteOrganizationType":                   {"resource_type": "artifacts", "slug": typeSlug, "name": "Promoted Type"},
 		"updateTeam":                                {"name": "isolation"},
 		"createAgent":                               card,
 		"updateAgent":                               {"name": "isolation"},

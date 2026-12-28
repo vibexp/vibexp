@@ -197,6 +197,126 @@ func (_c *MockOrganizationTypeRepository_List_Call) RunAndReturn(run func(contex
 	return _c
 }
 
+// PreviewPromote provides a mock function with given fields: ctx, organizationID, resourceType, slug
+func (_m *MockOrganizationTypeRepository) PreviewPromote(ctx context.Context, organizationID string, resourceType string, slug string) (*models.PromoteOrganizationDefinitionPreview, error) {
+	ret := _m.Called(ctx, organizationID, resourceType, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PreviewPromote")
+	}
+
+	var r0 *models.PromoteOrganizationDefinitionPreview
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) (*models.PromoteOrganizationDefinitionPreview, error)); ok {
+		return rf(ctx, organizationID, resourceType, slug)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) *models.PromoteOrganizationDefinitionPreview); ok {
+		r0 = rf(ctx, organizationID, resourceType, slug)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.PromoteOrganizationDefinitionPreview)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = rf(ctx, organizationID, resourceType, slug)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationTypeRepository_PreviewPromote_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PreviewPromote'
+type MockOrganizationTypeRepository_PreviewPromote_Call struct {
+	*mock.Call
+}
+
+// PreviewPromote is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - resourceType string
+//   - slug string
+func (_e *MockOrganizationTypeRepository_Expecter) PreviewPromote(ctx interface{}, organizationID interface{}, resourceType interface{}, slug interface{}) *MockOrganizationTypeRepository_PreviewPromote_Call {
+	return &MockOrganizationTypeRepository_PreviewPromote_Call{Call: _e.mock.On("PreviewPromote", ctx, organizationID, resourceType, slug)}
+}
+
+func (_c *MockOrganizationTypeRepository_PreviewPromote_Call) Run(run func(ctx context.Context, organizationID string, resourceType string, slug string)) *MockOrganizationTypeRepository_PreviewPromote_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationTypeRepository_PreviewPromote_Call) Return(_a0 *models.PromoteOrganizationDefinitionPreview, _a1 error) *MockOrganizationTypeRepository_PreviewPromote_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationTypeRepository_PreviewPromote_Call) RunAndReturn(run func(context.Context, string, string, string) (*models.PromoteOrganizationDefinitionPreview, error)) *MockOrganizationTypeRepository_PreviewPromote_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Promote provides a mock function with given fields: ctx, t
+func (_m *MockOrganizationTypeRepository) Promote(ctx context.Context, t *models.Type) (*models.OrganizationTypePromotionResult, error) {
+	ret := _m.Called(ctx, t)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Promote")
+	}
+
+	var r0 *models.OrganizationTypePromotionResult
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, *models.Type) (*models.OrganizationTypePromotionResult, error)); ok {
+		return rf(ctx, t)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, *models.Type) *models.OrganizationTypePromotionResult); ok {
+		r0 = rf(ctx, t)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.OrganizationTypePromotionResult)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, *models.Type) error); ok {
+		r1 = rf(ctx, t)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationTypeRepository_Promote_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Promote'
+type MockOrganizationTypeRepository_Promote_Call struct {
+	*mock.Call
+}
+
+// Promote is a helper method to define mock.On call
+//   - ctx context.Context
+//   - t *models.Type
+func (_e *MockOrganizationTypeRepository_Expecter) Promote(ctx interface{}, t interface{}) *MockOrganizationTypeRepository_Promote_Call {
+	return &MockOrganizationTypeRepository_Promote_Call{Call: _e.mock.On("Promote", ctx, t)}
+}
+
+func (_c *MockOrganizationTypeRepository_Promote_Call) Run(run func(ctx context.Context, t *models.Type)) *MockOrganizationTypeRepository_Promote_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(*models.Type))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationTypeRepository_Promote_Call) Return(_a0 *models.OrganizationTypePromotionResult, _a1 error) *MockOrganizationTypeRepository_Promote_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationTypeRepository_Promote_Call) RunAndReturn(run func(context.Context, *models.Type) (*models.OrganizationTypePromotionResult, error)) *MockOrganizationTypeRepository_Promote_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // NewMockOrganizationTypeRepository creates a new instance of MockOrganizationTypeRepository. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockOrganizationTypeRepository(t interface {

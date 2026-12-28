@@ -22,6 +22,25 @@ type CreateOrganizationStatusParams struct {
 	Name           string
 }
 
+// PromoteOrganizationStatusParams carries the inputs for promoting a legacy
+// team status slug to the organization (#2000).
+type PromoteOrganizationStatusParams struct {
+	OrganizationID string
+	UserID         string
+	ResourceType   string
+	Slug           string
+	// Name overrides the display name when non-nil; required when multiple
+	// shared teams define the slug with different display names.
+	Name *string
+}
+
+// OrganizationStatusPromotion is the outcome of promoting a team status (#2000).
+type OrganizationStatusPromotion struct {
+	Status                *ManagedStatus
+	PromotedTeamsCount    int
+	AffectedResourceCount int
+}
+
 // OrganizationStatusServiceInterface manages the custom statuses an organization
 // defines for all of its teams (#1760). The rules for a slug, a name and the limit
 // per resource type are those of StatusManagementServiceInterface.
@@ -50,6 +69,14 @@ type OrganizationStatusServiceInterface interface {
 	// *repositories.LockedResourcesCountError, changing nothing, while a locked
 	// resource carries the status.
 	Delete(ctx context.Context, userID, organizationID, id string) (*StatusDeletion, error)
+	// PreviewPromote returns which shared teams and how many resources are
+	// affected by promoting a legacy team status slug to the organization (#2000).
+	PreviewPromote(
+		ctx context.Context, userID, organizationID, resourceType, slug string,
+	) (*models.PromoteOrganizationDefinitionPreview, error)
+	// Promote turns a legacy team status into an organization status, removing
+	// matching shared teams' rows atomically without modifying resources (#2000).
+	Promote(ctx context.Context, params PromoteOrganizationStatusParams) (*OrganizationStatusPromotion, error)
 }
 
 // OrganizationStatusService implements OrganizationStatusServiceInterface.
@@ -200,6 +227,79 @@ func (s *OrganizationStatusService) Delete(
 		Details: map[string]any{teamSettingsMetaReassignedCount: deleted.ReassignedCount, "reassigned_to": reassignTo},
 	})
 	return &StatusDeletion{ReassignedCount: deleted.ReassignedCount, ReassignedTo: reassignTo}, nil
+}
+
+// PreviewPromote implements OrganizationStatusServiceInterface (#2000).
+func (s *OrganizationStatusService) PreviewPromote(
+	ctx context.Context, userID, organizationID, resourceType, slug string,
+) (*models.PromoteOrganizationDefinitionPreview, error) {
+	if err := s.authorize(ctx, userID, organizationID); err != nil {
+		return nil, err
+	}
+	if _, err := systemStatusesFor(resourceType); err != nil {
+		return nil, err
+	}
+	if err := validateStatusSlug(slug); err != nil {
+		return nil, err
+	}
+	preview, err := s.repo.PreviewPromote(ctx, organizationID, resourceType, slug)
+	if err != nil {
+		return nil, organizationNotFound(err)
+	}
+	return preview, nil
+}
+
+// Promote implements OrganizationStatusServiceInterface (#2000).
+func (s *OrganizationStatusService) Promote(
+	ctx context.Context, params PromoteOrganizationStatusParams,
+) (*OrganizationStatusPromotion, error) {
+	if err := s.authorize(ctx, params.UserID, params.OrganizationID); err != nil {
+		return nil, err
+	}
+	if _, err := systemStatusesFor(params.ResourceType); err != nil {
+		return nil, err
+	}
+	if err := validateStatusSlug(params.Slug); err != nil {
+		return nil, err
+	}
+	var name string
+	if params.Name != nil {
+		var err error
+		name, err = normalizeStatusName(*params.Name)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	row := &models.TeamStatus{
+		OrganizationID: params.OrganizationID,
+		ResourceType:   params.ResourceType,
+		Slug:           params.Slug,
+		Name:           name,
+		CreatedBy:      optionalID(params.UserID),
+	}
+	promoted, err := s.repo.Promote(ctx, row, MaxCustomStatusesPerResourceType)
+	if err != nil {
+		if errors.Is(err, repositories.ErrTeamStatusLimitReached) {
+			return nil, ErrOrganizationStatusLimitReached
+		}
+		return nil, organizationNotFound(err)
+	}
+	s.record(ctx, params.UserID, promoted.Status, teamSettingsChange{
+		Action: teamSettingsActionPromote,
+		After:  statusAuditValues(promoted.Status, promoted.Status.Name),
+		Details: map[string]any{
+			teamSettingsMetaPromotedTeamsCount:    promoted.PromotedTeamsCount,
+			teamSettingsMetaPromotedTeamIDs:       promoted.PromotedTeamIDs,
+			teamSettingsMetaPromotedTeamNames:     promoted.PromotedTeamNames,
+			teamSettingsMetaAffectedResourceCount: promoted.AffectedResourceCount,
+		},
+	})
+	return &OrganizationStatusPromotion{
+		Status:                managedStatus(promoted.Status, promoted.AffectedResourceCount),
+		PromotedTeamsCount:    promoted.PromotedTeamsCount,
+		AffectedResourceCount: promoted.AffectedResourceCount,
+	}, nil
 }
 
 func (s *OrganizationStatusService) authorize(ctx context.Context, userID, organizationID string) error {
