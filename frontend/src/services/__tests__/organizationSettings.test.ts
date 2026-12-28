@@ -188,27 +188,52 @@ describe('freshness', () => {
     expect(client.DELETE).toHaveBeenCalledWith(base, { params })
   })
 
-  it('never sends a project with a rule', async () => {
+  it('preserves and sends optional team and project targets on rules (#1999, #2002)', async () => {
     const rule = {
       resource_types: ['artifact' as const],
       mediums: [],
       threshold_days: 90,
       enabled: true,
     }
-    client.GET.mockResolvedValueOnce(respond({ rules: [{ id: 'r', ...rule }] }))
+    client.GET.mockResolvedValueOnce(
+      respond({
+        rules: [
+          {
+            id: 'r',
+            team_id: 'team-1',
+            team_name: 'Platform',
+            project_id: 'proj-1',
+            project_name: 'Core API',
+            ...rule,
+          },
+        ],
+      })
+    )
     await expect(api.getRules()).resolves.toEqual({
-      rules: [{ id: 'r', project_id: null, ...rule }],
+      rules: [
+        {
+          id: 'r',
+          team_id: 'team-1',
+          team_name: 'Platform',
+          project_id: 'proj-1',
+          project_name: 'Core API',
+          ...rule,
+        },
+      ],
       organization_rules: [],
     })
-    await api.createRule({ ...rule, project_id: null })
-    await api.updateRule('r', { ...rule, project_id: null })
+    await api.createRule({ ...rule, team_id: 'team-1', project_id: 'proj-1' })
+    await api.updateRule('r', { ...rule, team_id: null, project_id: null })
     await api.deleteRule('r')
     const base = `${ORG}/freshness/rules`
     const one = { params: { path: { ...path, rule_id: 'r' } } }
-    expect(client.POST).toHaveBeenCalledWith(base, { params, body: rule })
+    expect(client.POST).toHaveBeenCalledWith(base, {
+      params,
+      body: { ...rule, team_id: 'team-1', project_id: 'proj-1' },
+    })
     expect(client.PUT).toHaveBeenCalledWith(`${base}/{rule_id}`, {
       ...one,
-      body: rule,
+      body: { ...rule, team_id: null, project_id: null },
     })
     expect(client.DELETE).toHaveBeenCalledWith(`${base}/{rule_id}`, one)
   })
