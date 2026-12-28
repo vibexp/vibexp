@@ -34,6 +34,7 @@ const (
 	organizationFreshnessSettingsPathSuffix  = "/settings/freshness"
 	organizationFreshnessRulePathPart        = "/settings/freshness/rules/"
 	organizationFreshnessRulesPathSuffix     = organizationFreshnessSettingsPathSuffix + "/rules"
+	organizationFreshnessRulesCopyPathSuffix = organizationFreshnessRulesPathSuffix + "/copy-from-team"
 	organizationModelProvidersCopyPathSuffix = "/settings/model-providers/copy-from-team"
 	organizationGitHubMoveFromTeamPathSuffix = "/settings/integrations/github/app/move-from-team"
 	organizationCopyFromTeamPathSuffix       = "/copy-from-team"
@@ -53,6 +54,11 @@ var moveTeamGitHubAppBody = completeBody{
 var copyModelProvidersBody = completeBody{
 	required: []string{organizationCopySourceTeamField},
 	optional: []string{"provider_ids", "replace"},
+}
+
+var copyFreshnessRulesBody = completeBody{
+	required: []string{organizationCopySourceTeamField},
+	optional: []string{"whole_team_target", "rule_ids"},
 }
 
 // teamOverrideBodyFields are the fields a replacement policy must name: one per
@@ -86,6 +92,8 @@ func organizationSettingsPostBody(path string) (completeBody, bool) {
 		return startEmbeddingSwitchBody, true
 	case strings.HasSuffix(path, organizationFreshnessRulesPathSuffix):
 		return organizationFreshnessNewRuleBody, true
+	case strings.HasSuffix(path, organizationFreshnessRulesCopyPathSuffix):
+		return copyFreshnessRulesBody, true
 	case strings.HasSuffix(path, organizationModelProvidersCopyPathSuffix):
 		return copyModelProvidersBody, true
 	case strings.HasSuffix(path, organizationGitHubMoveFromTeamPathSuffix):

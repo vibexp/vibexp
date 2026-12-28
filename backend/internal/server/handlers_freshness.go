@@ -293,13 +293,21 @@ func toGenInheritedFreshnessRule(
 		return freshnessgen.OrganizationFreshnessRule{}, fmt.Errorf(
 			"freshness rule organization_id %q is not a UUID: %w", rule.OrganizationID, err)
 	}
-	// The organization's rule has the fields of a team rule but for the owner.
+	teamID, err := parseOptionalGenUUID(rule.TeamID)
+	if err != nil {
+		return freshnessgen.OrganizationFreshnessRule{}, fmt.Errorf(
+			"freshness rule team_id %q is not a UUID: %w", *rule.TeamID, err)
+	}
+	// The organization's rule has the fields of a team rule plus optional target info.
 	fields, err := toGenFreshnessRule(rule.ForTeam(rule.OrganizationID))
 	if err != nil {
 		return freshnessgen.OrganizationFreshnessRule{}, err
 	}
 	return freshnessgen.OrganizationFreshnessRule{
-		Id: fields.Id, OrganizationId: organizationID, ResourceTypes: fields.ResourceTypes, Mediums: fields.Mediums,
+		Id: fields.Id, OrganizationId: organizationID,
+		TeamId: teamID, TeamName: rule.TeamName,
+		ProjectId: fields.ProjectId, ProjectName: rule.ProjectName,
+		ResourceTypes: fields.ResourceTypes, Mediums: fields.Mediums,
 		ThresholdDays: fields.ThresholdDays, Enabled: fields.Enabled,
 		CreatedAt: fields.CreatedAt, UpdatedAt: fields.UpdatedAt,
 	}, nil

@@ -27,7 +27,11 @@ func NewFreshnessScheduleRepository(db *database.DB) *FreshnessScheduleRepositor
 // repositories.FreshnessScheduleRepository, for a team row t.
 const freshnessTeamNeedsSchedule = `(
 	EXISTS (SELECT 1 FROM freshness_rules fr WHERE fr.team_id = t.id)
-	OR EXISTS (SELECT 1 FROM organization_freshness_rules ofr WHERE ofr.organization_id = t.organization_id)
+	OR EXISTS (
+		SELECT 1 FROM organization_freshness_rules ofr
+		WHERE ofr.organization_id = t.organization_id
+			AND (ofr.team_id IS NULL OR ofr.team_id = t.id)
+	)
 	OR EXISTS (SELECT 1 FROM resource_freshness rf WHERE rf.team_id = t.id)
 )`
 

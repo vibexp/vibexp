@@ -1066,3 +1066,74 @@ api-v1-organizations-organization_id-settings-freshness-copy-from-team:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     tags:
       - Organizations
+
+api-v1-organizations-organization_id-settings-freshness-rules-copy-from-team:
+  post:
+    summary: Copy a shared team's freshness rules to the organization
+    description: |
+      Copies a shared team's freshness rules into the organization (#1999).
+      Requires `org.settings.update`.
+
+      Project-scoped team rules keep their project (and team) target on the
+      copied organization rule. Whole-team rules (without a project) target
+      `source_team` by default, or `all_teams` when `whole_team_target` is
+      `"all_teams"`. The team's own rules remain untouched until the
+      organization switches off team overrides. Private workspaces and teams of
+      other organizations are refused with 404.
+    operationId: copyOrganizationFreshnessRulesFromTeam
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/CopyOrganizationFreshnessRulesRequest'
+    responses:
+      '200':
+        description: The newly created organization freshness rules
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationFreshnessRuleListResponse'
+      '400':
+        description: Invalid organization id, malformed JSON body, or invalid target/rule definition
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization or source shared team (`RESOURCE_NOT_FOUND`), source team has no rules (`SOURCE_TEAM_SETTING_NOT_FOUND`), or a requested rule id does not belong to the source team
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

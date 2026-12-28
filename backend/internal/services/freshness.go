@@ -52,6 +52,7 @@ const (
 // update. A nil ProjectID means "every project in the team"; an empty Mediums
 // means "any medium".
 type FreshnessRuleInput struct {
+	TeamID        *string
 	ProjectID     *string
 	ResourceTypes []string
 	Mediums       []string

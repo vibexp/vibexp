@@ -119,7 +119,7 @@ func TestIntegrationOrganizationCopyDefaults_SecondTeamInheritsCopiedValues(t *t
 		orgAIRepo, teamAIRepo, teamsRepo, mpRepo, staticInstanceAISummaryReader{}, orgAuthz, nil,
 	)
 	freshSvc := services.NewOrganizationFreshnessService(
-		orgFreshRepo, teamFreshRepo, teamsRepo, orgAuthz, nil,
+		orgFreshRepo, teamFreshRepo, NewFreshnessRuleRepository(db), teamsRepo, orgAuthz, nil,
 	)
 
 	// Copy all three from Team A to Organization.

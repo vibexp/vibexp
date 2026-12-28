@@ -232,6 +232,10 @@ var (
 	// when no freshness rule row matches the given identifier for the team.
 	ErrFreshnessRuleNotFound = errors.New("freshness rule not found")
 
+	// ErrFreshnessRuleTargetProjectNotFound is returned when an organization
+	// freshness rule names a project_id that does not belong to its target team (#1999).
+	ErrFreshnessRuleTargetProjectNotFound = errors.New("freshness rule target project not found")
+
 	// ErrUnsupportedLastAccessedResource is returned by
 	// ResourceLastAccessedRepository.UpdateLastAccessed when the resource type
 	// or the access source has no denormalized last-accessed column — accesses
@@ -3790,6 +3794,9 @@ type OrganizationFreshnessRepository interface {
 	ListRules(ctx context.Context, organizationID string) ([]*models.OrganizationFreshnessRule, error)
 	// CreateRule inserts the rule and fills in ID and the timestamps.
 	CreateRule(ctx context.Context, rule *models.OrganizationFreshnessRule) error
+	// CreateRules inserts several organization rules in one transaction and
+	// syncs freshness schedules once (#1999).
+	CreateRules(ctx context.Context, organizationID string, rules []*models.OrganizationFreshnessRule) error
 	// UpdateRule replaces the mutable fields of (rule.OrganizationID, rule.ID),
 	// refreshes the timestamps, and returns the rule as it was before. It returns
 	// ErrFreshnessRuleNotFound when the organization has no such rule.

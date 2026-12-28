@@ -824,6 +824,10 @@ components:
       $ref: './schemas/organizations.yaml#/CreateOrganizationFreshnessRuleRequest'
     UpdateOrganizationFreshnessRuleRequest:
       $ref: './schemas/organizations.yaml#/UpdateOrganizationFreshnessRuleRequest'
+    FreshnessRuleCopyWholeTeamTarget:
+      $ref: './schemas/organizations.yaml#/FreshnessRuleCopyWholeTeamTarget'
+    CopyOrganizationFreshnessRulesRequest:
+      $ref: './schemas/organizations.yaml#/CopyOrganizationFreshnessRulesRequest'
     OrganizationSearchSettings:
       $ref: "./schemas/organizations.yaml#/OrganizationSearchSettings"
     OrganizationAISummarySettings:
@@ -1761,6 +1765,8 @@ paths:
     $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-freshness-copy-from-team"
   /api/v1/organizations/{organization_id}/settings/freshness/rules:
     $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-freshness-rules"
+  /api/v1/organizations/{organization_id}/settings/freshness/rules/copy-from-team:
+    $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-freshness-rules-copy-from-team"
   /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id}:
     $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-freshness-rules-rule_id"
   /api/v1/organizations/{organization_id}/settings/model-providers:

@@ -701,6 +701,24 @@ func (e EmbeddingSwitchTeamStatus) Valid() bool {
 	}
 }
 
+// Defines values for FreshnessRuleCopyWholeTeamTarget.
+const (
+	AllTeams   FreshnessRuleCopyWholeTeamTarget = "all_teams"
+	SourceTeam FreshnessRuleCopyWholeTeamTarget = "source_team"
+)
+
+// Valid indicates whether the value is a known member of the FreshnessRuleCopyWholeTeamTarget enum.
+func (e FreshnessRuleCopyWholeTeamTarget) Valid() bool {
+	switch e {
+	case AllTeams:
+		return true
+	case SourceTeam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FreshnessRuleMedium.
 const (
 	Cli FreshnessRuleMedium = "cli"
@@ -2159,6 +2177,21 @@ type CopyOrganizationAISummarySettingsResponse struct {
 	SourceProviderName *string `json:"source_provider_name,omitempty"`
 }
 
+// CopyOrganizationFreshnessRulesRequest Request body for copying a shared team's freshness rules to its
+// organization (#1999). Project-scoped rules always keep their project (and
+// team) target. Whole-team rules target `source_team` by default, or
+// `all_teams` when requested.
+type CopyOrganizationFreshnessRulesRequest struct {
+	// RuleIds Optional subset of rule IDs owned by `source_team_id`. Omit or pass empty to copy all rules.
+	RuleIds *[]openapi_types.UUID `json:"rule_ids,omitempty"`
+
+	// SourceTeamId Shared team in this organization whose freshness rules are copied.
+	SourceTeamId openapi_types.UUID `json:"source_team_id"`
+
+	// WholeTeamTarget Target scope for copied team freshness rules that had no project filter (#1999).
+	WholeTeamTarget *FreshnessRuleCopyWholeTeamTarget `json:"whole_team_target,omitempty"`
+}
+
 // CopyOrganizationModelProvidersRequest Request body for copying one or more model providers (with their stored
 // keys) from a shared team to its organization (#1997). Private workspaces
 // and teams of other organizations are refused with 404.
@@ -2237,8 +2270,14 @@ type CreateOrganizationFreshnessRuleRequest struct {
 	// Mediums Omit or send an empty array to match any medium.
 	Mediums *[]FreshnessRuleMedium `json:"mediums,omitempty"`
 
+	// ProjectId Optional target project belonging to `team_id`. Requires `team_id`.
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+
 	// ResourceTypes Resource types the rule applies to. Never empty.
 	ResourceTypes []FreshnessRuleResourceType `json:"resource_types"`
+
+	// TeamId Optional target shared team in this organization. Omit or pass null to target all teams.
+	TeamId *openapi_types.UUID `json:"team_id,omitempty"`
 
 	// ThresholdDays Days without a qualifying access after which a resource is stale.
 	ThresholdDays int32 `json:"threshold_days"`
@@ -2419,6 +2458,9 @@ type ErrorResponse struct {
 	// ValidationErrors Field-level validation errors (present for validation failures)
 	ValidationErrors *[]ValidationError `json:"validation_errors,omitempty"`
 }
+
+// FreshnessRuleCopyWholeTeamTarget Target scope for copied team freshness rules that had no project filter (#1999).
+type FreshnessRuleCopyWholeTeamTarget string
 
 // FreshnessRuleMedium An access medium that counts as "accessed" for a freshness rule. Note this is narrower than the set of mediums recorded on the access path — `api` accesses are stored but are deliberately not selectable as rule criteria.
 type FreshnessRuleMedium string
@@ -2677,7 +2719,7 @@ type OrganizationEmbeddingProvider struct {
 	UpdatedAt             time.Time `json:"updated_at"`
 }
 
-// OrganizationFreshnessRule A freshness rule an organization's teams inherit. It covers every project of a team; only a team's own rule can name one project.
+// OrganizationFreshnessRule A freshness rule owned by an organization (#1761, #1999). When `team_id` and `project_id` are null/omitted, it applies to every project of every team. When `team_id` is set without `project_id`, it applies only to that shared team. When both `team_id` and `project_id` are set, it applies only to that project of that team.
 type OrganizationFreshnessRule struct {
 	CreatedAt time.Time `json:"created_at"`
 
@@ -2693,8 +2735,20 @@ type OrganizationFreshnessRule struct {
 	// OrganizationId Organization the rule belongs to.
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 
+	// ProjectId Optional target project of `team_id`. Null means all projects in the target scope.
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+
+	// ProjectName Display name of the target project, when `project_id` is set.
+	ProjectName *string `json:"project_name,omitempty"`
+
 	// ResourceTypes Resource types the rule applies to. Never empty.
 	ResourceTypes []FreshnessRuleResourceType `json:"resource_types"`
+
+	// TeamId Optional target shared team. Null means all teams in the organization.
+	TeamId *openapi_types.UUID `json:"team_id,omitempty"`
+
+	// TeamName Display name of the target shared team, when `team_id` is set.
+	TeamName *string `json:"team_name,omitempty"`
 
 	// ThresholdDays Days without a qualifying access after which a resource is stale.
 	ThresholdDays int32     `json:"threshold_days"`
@@ -3506,8 +3560,14 @@ type UpdateOrganizationFreshnessRuleRequest struct {
 	// Mediums An empty array matches any medium.
 	Mediums []FreshnessRuleMedium `json:"mediums"`
 
+	// ProjectId Optional target project belonging to `team_id`. Requires `team_id`.
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+
 	// ResourceTypes Resource types the rule applies to. Never empty.
 	ResourceTypes []FreshnessRuleResourceType `json:"resource_types"`
+
+	// TeamId Optional target shared team in this organization. Omit or pass null to target all teams.
+	TeamId *openapi_types.UUID `json:"team_id,omitempty"`
 
 	// ThresholdDays Days without a qualifying access after which a resource is stale.
 	ThresholdDays int32 `json:"threshold_days"`
@@ -3959,6 +4019,9 @@ type CopyOrganizationFreshnessSettingsFromTeamJSONRequestBody = CopyTeamSettingR
 // CreateOrganizationFreshnessRuleJSONRequestBody defines body for CreateOrganizationFreshnessRule for application/json ContentType.
 type CreateOrganizationFreshnessRuleJSONRequestBody = CreateOrganizationFreshnessRuleRequest
 
+// CopyOrganizationFreshnessRulesFromTeamJSONRequestBody defines body for CopyOrganizationFreshnessRulesFromTeam for application/json ContentType.
+type CopyOrganizationFreshnessRulesFromTeamJSONRequestBody = CopyOrganizationFreshnessRulesRequest
+
 // UpdateOrganizationFreshnessRuleJSONRequestBody defines body for UpdateOrganizationFreshnessRule for application/json ContentType.
 type UpdateOrganizationFreshnessRuleJSONRequestBody = UpdateOrganizationFreshnessRuleRequest
 
@@ -4147,6 +4210,9 @@ type ServerInterface interface {
 	// Create an organization freshness rule
 	// (POST /api/v1/organizations/{organization_id}/settings/freshness/rules)
 	CreateOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Copy a shared team's freshness rules to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/freshness/rules/copy-from-team)
+	CopyOrganizationFreshnessRulesFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// Delete an organization freshness rule
 	// (DELETE /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id})
 	DeleteOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, ruleId openapi_types.UUID)
@@ -4558,6 +4624,12 @@ func (_ Unimplemented) ListOrganizationFreshnessRules(w http.ResponseWriter, r *
 // Create an organization freshness rule
 // (POST /api/v1/organizations/{organization_id}/settings/freshness/rules)
 func (_ Unimplemented) CreateOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Copy a shared team's freshness rules to the organization
+// (POST /api/v1/organizations/{organization_id}/settings/freshness/rules/copy-from-team)
+func (_ Unimplemented) CopyOrganizationFreshnessRulesFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7149,6 +7221,40 @@ func (siw *ServerInterfaceWrapper) CreateOrganizationFreshnessRule(w http.Respon
 	handler.ServeHTTP(w, r)
 }
 
+// CopyOrganizationFreshnessRulesFromTeam operation middleware
+func (siw *ServerInterfaceWrapper) CopyOrganizationFreshnessRulesFromTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CopyOrganizationFreshnessRulesFromTeam(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteOrganizationFreshnessRule operation middleware
 func (siw *ServerInterfaceWrapper) DeleteOrganizationFreshnessRule(w http.ResponseWriter, r *http.Request) {
 
@@ -9223,6 +9329,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness/rules", wrapper.CreateOrganizationFreshnessRule)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness/rules/copy-from-team", wrapper.CopyOrganizationFreshnessRulesFromTeam)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id}", wrapper.DeleteOrganizationFreshnessRule)
@@ -13640,6 +13749,99 @@ func (response CreateOrganizationFreshnessRule404ApplicationProblemPlusJSONRespo
 type CreateOrganizationFreshnessRule500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response CreateOrganizationFreshnessRule500ApplicationProblemPlusJSONResponse) VisitCreateOrganizationFreshnessRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessRulesFromTeamRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *CopyOrganizationFreshnessRulesFromTeamJSONRequestBody
+}
+
+type CopyOrganizationFreshnessRulesFromTeamResponseObject interface {
+	VisitCopyOrganizationFreshnessRulesFromTeamResponse(w http.ResponseWriter) error
+}
+
+type CopyOrganizationFreshnessRulesFromTeam200JSONResponse OrganizationFreshnessRuleListResponse
+
+func (response CopyOrganizationFreshnessRulesFromTeam200JSONResponse) VisitCopyOrganizationFreshnessRulesFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessRulesFromTeam400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationFreshnessRulesFromTeam400ApplicationProblemPlusJSONResponse) VisitCopyOrganizationFreshnessRulesFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessRulesFromTeam401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationFreshnessRulesFromTeam401ApplicationProblemPlusJSONResponse) VisitCopyOrganizationFreshnessRulesFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessRulesFromTeam403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationFreshnessRulesFromTeam403ApplicationProblemPlusJSONResponse) VisitCopyOrganizationFreshnessRulesFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessRulesFromTeam404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationFreshnessRulesFromTeam404ApplicationProblemPlusJSONResponse) VisitCopyOrganizationFreshnessRulesFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessRulesFromTeam500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationFreshnessRulesFromTeam500ApplicationProblemPlusJSONResponse) VisitCopyOrganizationFreshnessRulesFromTeamResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -18288,6 +18490,9 @@ type StrictServerInterface interface {
 	// Create an organization freshness rule
 	// (POST /api/v1/organizations/{organization_id}/settings/freshness/rules)
 	CreateOrganizationFreshnessRule(ctx context.Context, request CreateOrganizationFreshnessRuleRequestObject) (CreateOrganizationFreshnessRuleResponseObject, error)
+	// Copy a shared team's freshness rules to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/freshness/rules/copy-from-team)
+	CopyOrganizationFreshnessRulesFromTeam(ctx context.Context, request CopyOrganizationFreshnessRulesFromTeamRequestObject) (CopyOrganizationFreshnessRulesFromTeamResponseObject, error)
 	// Delete an organization freshness rule
 	// (DELETE /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id})
 	DeleteOrganizationFreshnessRule(ctx context.Context, request DeleteOrganizationFreshnessRuleRequestObject) (DeleteOrganizationFreshnessRuleResponseObject, error)
@@ -19742,6 +19947,39 @@ func (sh *strictHandler) CreateOrganizationFreshnessRule(w http.ResponseWriter, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateOrganizationFreshnessRuleResponseObject); ok {
 		if err := validResponse.VisitCreateOrganizationFreshnessRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CopyOrganizationFreshnessRulesFromTeam operation middleware
+func (sh *strictHandler) CopyOrganizationFreshnessRulesFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request CopyOrganizationFreshnessRulesFromTeamRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body CopyOrganizationFreshnessRulesFromTeamJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CopyOrganizationFreshnessRulesFromTeam(ctx, request.(CopyOrganizationFreshnessRulesFromTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CopyOrganizationFreshnessRulesFromTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CopyOrganizationFreshnessRulesFromTeamResponseObject); ok {
+		if err := validResponse.VisitCopyOrganizationFreshnessRulesFromTeamResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

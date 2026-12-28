@@ -122,7 +122,7 @@ func TestOrganizationFreshness_IncompleteBodies(t *testing.T) {
 		"settings, missing field": {orgFreshnessPath, `{"interval_seconds":7200}`, "reversibility_enabled"},
 		"settings, null":          {orgFreshnessPath, `{"interval_seconds":null,"reversibility_enabled":true}`, "interval_seconds"},
 		"rule, missing field":     {orgFreshnessRulePath, strings.Replace(orgFreshnessRuleBody, `,"enabled":false`, "", 1), "enabled"},
-		"rule, a project":         {orgFreshnessRulePath, strings.Replace(orgFreshnessRuleBody, "{", `{"project_id":null,`, 1), "project_id"},
+		"rule, unknown field":     {orgFreshnessRulePath, strings.Replace(orgFreshnessRuleBody, "{", `{"unknown_field":true,`, 1), "unknown_field"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := serveOrganizationFreshness(t, mocks.NewMockOrganizationFreshnessServiceInterface(t),
@@ -133,11 +133,10 @@ func TestOrganizationFreshness_IncompleteBodies(t *testing.T) {
 	}
 }
 
-// An organization has no projects: a project_id that was ignored would store a
-// rule for every project of every team.
+// A create body rejects unknown fields and missing required fields.
 func TestOrganizationFreshness_NewRuleBody(t *testing.T) {
 	for name, tt := range map[string]struct{ body, want string }{
-		"a project":        {`{"project_id":null,"resource_types":["memory"],"threshold_days":3}`, "project_id"},
+		"unknown field":    {`{"unknown_field":true,"resource_types":["memory"],"threshold_days":3}`, "unknown_field"},
 		"no threshold":     {`{"resource_types":["memory"]}`, "threshold_days"},
 		"null types":       {`{"resource_types":null,"threshold_days":3}`, "resource_types"},
 		"no resource type": {`{"threshold_days":3}`, "resource_types"},
