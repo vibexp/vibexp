@@ -11,11 +11,11 @@ import (
 )
 
 const (
-	migrationLastOrganizationBefore = 32
-	migrationLastOrganizationAfter  = 33
+	migrationLastOrganizationBefore = 31
+	migrationLastOrganizationAfter  = 32
 )
 
-func TestMigration033_LastOrganization(t *testing.T) {
+func TestMigration032_LastOrganization(t *testing.T) {
 	db, cleanup := newScratchMigrationDB(t)
 	defer cleanup()
 	m := newMigrator(t, db)
