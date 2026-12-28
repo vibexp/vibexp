@@ -448,12 +448,14 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	adminOrganizationServiceInterface := providers.ProvideAdminOrganizationService(adminOrganizationServiceDeps)
 	organizationSettingsUsageRepository := providers.ProvideOrganizationSettingsUsageRepository(db)
 	organizationSettingsUsageServiceInterface := providers.ProvideOrganizationSettingsUsageService(organizationSettingsUsageRepository, organizationRepository, organizationAuthorizationServiceInterface)
-	organizationModelProviderServiceInterface := providers.ProvideOrganizationModelProviderService(modelProviderRepository, encryptionServiceInterface, cfg, organizationAuthorizationServiceInterface, recorder)
+	organizationModelProviderServiceInterface := providers.ProvideOrganizationModelProviderService(modelProviderRepository, teamRepository, encryptionServiceInterface, cfg, organizationAuthorizationServiceInterface, recorder)
 	organizationFreshnessServiceInterface := providers.ProvideOrganizationFreshnessService(organizationFreshnessRepository, teamFreshnessSettingsRepository, teamRepository, organizationAuthorizationServiceInterface, recorder)
 	organizationSearchSettingsServiceInterface := providers.ProvideOrganizationSearchSettingsService(organizationSearchSettingsRepository, teamSearchSettingsRepository, teamRepository, instanceSearchSettingsService, organizationAuthorizationServiceInterface, recorder)
 	organizationAISummarySettingsServiceInterface := providers.ProvideOrganizationAISummarySettingsService(organizationAISummarySettingsRepository, teamAISummarySettingsRepository, teamRepository, modelProviderRepository, instanceAISummarySettingsService, organizationAuthorizationServiceInterface, recorder)
 	organizationEmailProviderServiceDeps := services.OrganizationEmailProviderServiceDeps{
 		Repo:          organizationEmailProviderRepository,
+		TeamRepo:      teamEmailProviderRepository,
+		Teams:         teamRepository,
 		InstanceRepo:  instanceEmailProviderRepository,
 		UserRepo:      userRepository,
 		Enc:           encryptionServiceInterface,

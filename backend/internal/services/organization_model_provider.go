@@ -47,12 +47,23 @@ type OrganizationModelProviderServiceInterface interface {
 	// otherwise.
 	ListModels(ctx context.Context, userID, organizationID string, req models.ListProviderModelsRequest,
 	) (*models.ProviderModelList, error)
+	// CopyFromTeam copies one or all of a shared team's model providers (with
+	// their stored keys) to the organization without re-entering keys (#1997).
+	CopyFromTeam(ctx context.Context, userID, organizationID string, input CopyOrganizationModelProvidersInput,
+	) (*models.CopyOrganizationModelProvidersResult, error)
+}
+
+// CopyOrganizationModelProvidersInput is the request for CopyFromTeam (#1997).
+type CopyOrganizationModelProvidersInput struct {
+	OrganizationSettingsCopyInput
+	ProviderIDs []string
 }
 
 // OrganizationModelProviderService implements
 // OrganizationModelProviderServiceInterface.
 type OrganizationModelProviderService struct {
 	repo  repositories.ModelProviderRepository
+	teams repositories.TeamRepository
 	authz OrganizationAuthorizationServiceInterface
 	audit audit.Recorder
 	// core lends the parts that do not depend on the owner: encryption, field
@@ -66,6 +77,7 @@ var _ OrganizationModelProviderServiceInterface = (*OrganizationModelProviderSer
 // audits nothing.
 func NewOrganizationModelProviderService(
 	repo repositories.ModelProviderRepository,
+	teams repositories.TeamRepository,
 	enc EncryptionServiceInterface,
 	cfg *config.Config,
 	authorizer OrganizationAuthorizationServiceInterface,
@@ -73,6 +85,7 @@ func NewOrganizationModelProviderService(
 ) *OrganizationModelProviderService {
 	return &OrganizationModelProviderService{
 		repo:  repo,
+		teams: teams,
 		authz: authorizer,
 		audit: recorder,
 		core:  &ModelProviderService{enc: enc, guard: ssrfGuardForConfig(cfg)},
@@ -269,4 +282,334 @@ func organizationModelProviderWriteError(err error, name string) error {
 		return fmt.Errorf("%w: %s", ErrModelProviderAlreadyExists, name)
 	}
 	return err
+}
+
+// CopyFromTeam implements OrganizationModelProviderServiceInterface (#1997).
+func (s *OrganizationModelProviderService) CopyFromTeam(
+	ctx context.Context, userID, organizationID string, input CopyOrganizationModelProvidersInput,
+) (*models.CopyOrganizationModelProvidersResult, error) {
+	sourceTeam, err := resolveCopySourceTeam(ctx, s.authz, s.teams, userID, organizationID, input.SourceTeamID)
+	if err != nil {
+		return nil, err
+	}
+	selected, err := s.selectSourceProviders(ctx, sourceTeam.ID, input.ProviderIDs)
+	if err != nil {
+		return nil, err
+	}
+	orgProviders, err := s.repo.ListForOrganization(ctx, organizationID)
+	if err != nil {
+		return nil, fmt.Errorf("list organization model providers: %w", err)
+	}
+	plans, orgHasDefault, err := planModelProviderCopies(selected, orgProviders, input.Replace)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.prepareCopiedKeys(plans); err != nil {
+		return nil, err
+	}
+	res, auditMeta, err := s.applyModelProviderCopies(ctx, userID, organizationID, orgHasDefault, plans)
+	if res != nil && (len(res.Copied) > 0 || len(res.Replaced) > 0) {
+		s.recordCopyAudit(ctx, userID, organizationID, sourceTeam, res, auditMeta)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
+type modelProviderCopyAction int
+
+const (
+	modelProviderCopyCreate modelProviderCopyAction = iota
+	modelProviderCopyReplace
+	modelProviderCopySkip
+)
+
+type modelProviderCopyPlan struct {
+	action          modelProviderCopyAction
+	source          models.ModelProvider
+	existing        *models.ModelProvider
+	reencryptedKey  *string
+	hasStoredAPIKey bool
+}
+
+type modelProviderCopyAuditMeta struct {
+	anyAPIKeySet  bool
+	anyConfigSet  bool
+	copiedNames   []string
+	replacedNames []string
+	skippedNames  []string
+}
+
+func (s *OrganizationModelProviderService) selectSourceProviders(
+	ctx context.Context, teamID string, requestedIDs []string,
+) ([]models.ModelProvider, error) {
+	all, err := listAllTeamModelProviders(ctx, s.repo, teamID)
+	if err != nil {
+		return nil, err
+	}
+	if len(requestedIDs) == 0 {
+		if len(all) == 0 {
+			return nil, &SourceTeamSettingNotFoundError{Setting: "model providers"}
+		}
+		return all, nil
+	}
+	byID := make(map[string]models.ModelProvider, len(all))
+	for i := range all {
+		byID[all[i].ID] = all[i]
+	}
+	seen := make(map[string]struct{}, len(requestedIDs))
+	selected := make([]models.ModelProvider, 0, len(requestedIDs))
+	for _, id := range requestedIDs {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		provider, ok := byID[id]
+		if !ok {
+			return nil, fmt.Errorf("%w: %s", ErrModelProviderNotFound, id)
+		}
+		selected = append(selected, provider)
+	}
+	return selected, nil
+}
+
+func listAllTeamModelProviders(
+	ctx context.Context, repo repositories.ModelProviderRepository, teamID string,
+) ([]models.ModelProvider, error) {
+	const pageSize = 100
+	var all []models.ModelProvider
+	for page := 1; ; page++ {
+		batch, total, err := repo.List(ctx, teamID, repositories.ModelProviderFilters{
+			Page: page, Limit: pageSize,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list source team model providers: %w", err)
+		}
+		all = append(all, batch...)
+		if len(batch) == 0 || len(all) >= total {
+			return all, nil
+		}
+	}
+}
+
+func planModelProviderCopies(
+	selected, orgProviders []models.ModelProvider, replace bool,
+) ([]modelProviderCopyPlan, bool, error) {
+	orgHasDefault := false
+	byName := make(map[string]*models.ModelProvider, len(orgProviders))
+	for i := range orgProviders {
+		if orgProviders[i].IsDefault {
+			orgHasDefault = true
+		}
+		byName[orgProviders[i].Name] = &orgProviders[i]
+	}
+
+	plans := make([]modelProviderCopyPlan, 0, len(selected))
+	for i := range selected {
+		src := selected[i]
+		existing := findMatchingOrgModelProvider(&src, orgProviders, byName)
+		if existing == nil {
+			plans = append(plans, modelProviderCopyPlan{action: modelProviderCopyCreate, source: src})
+			continue
+		}
+		if sameModelProviderIdentity(&src, existing) && !replace {
+			plans = append(plans, modelProviderCopyPlan{
+				action: modelProviderCopySkip, source: src, existing: existing,
+			})
+			continue
+		}
+		if !replace {
+			return nil, orgHasDefault, &OrganizationSettingAlreadyExistsError{Setting: "model provider"}
+		}
+		plans = append(plans, modelProviderCopyPlan{
+			action: modelProviderCopyReplace, source: src, existing: existing,
+		})
+	}
+	return plans, orgHasDefault, nil
+}
+
+func findMatchingOrgModelProvider(
+	src *models.ModelProvider, orgProviders []models.ModelProvider, byName map[string]*models.ModelProvider,
+) *models.ModelProvider {
+	if exact, ok := byName[src.Name]; ok {
+		return exact
+	}
+	for i := range orgProviders {
+		if sameModelProviderIdentity(src, &orgProviders[i]) {
+			return &orgProviders[i]
+		}
+	}
+	return nil
+}
+
+func (s *OrganizationModelProviderService) prepareCopiedKeys(plans []modelProviderCopyPlan) error {
+	for i := range plans {
+		if plans[i].action == modelProviderCopySkip {
+			continue
+		}
+		if !nonEmpty(plans[i].source.APIKeyEncrypted) {
+			continue
+		}
+		if s.core.enc == nil {
+			return ErrEncryptionUnavailable
+		}
+		plain, err := s.core.storedAPIKey(&plans[i].source)
+		if err != nil {
+			return fmt.Errorf("decrypt source model provider api key: %w", err)
+		}
+		sealed, err := s.core.encrypt(plain)
+		if err != nil {
+			return fmt.Errorf("encrypt copied model provider api key: %w", err)
+		}
+		plans[i].reencryptedKey = &sealed
+		plans[i].hasStoredAPIKey = true
+	}
+	return nil
+}
+
+func (s *OrganizationModelProviderService) applyModelProviderCopies(
+	ctx context.Context, userID, organizationID string, orgHasDefault bool, plans []modelProviderCopyPlan,
+) (*models.CopyOrganizationModelProvidersResult, modelProviderCopyAuditMeta, error) {
+	res := &models.CopyOrganizationModelProvidersResult{
+		Copied:   make([]models.ModelProviderResponse, 0),
+		Replaced: make([]models.ModelProviderResponse, 0),
+		Skipped:  make([]models.SkippedModelProviderCopy, 0),
+	}
+	var meta modelProviderCopyAuditMeta
+	now := time.Now()
+	for i := range plans {
+		p := &plans[i]
+		switch p.action {
+		case modelProviderCopySkip:
+			res.Skipped = append(res.Skipped, models.SkippedModelProviderCopy{
+				SourceProviderID:   p.source.ID,
+				ExistingProviderID: p.existing.ID,
+				Name:               p.existing.Name,
+				Reason:             models.SkippedModelProviderReasonAlreadyExists,
+			})
+			meta.skippedNames = append(meta.skippedNames, p.existing.Name)
+		case modelProviderCopyCreate:
+			dst, err := s.createCopiedProvider(ctx, userID, organizationID, p, &orgHasDefault, now)
+			if err != nil {
+				return res, meta, err
+			}
+			res.Copied = append(res.Copied, maskedModelProvider(dst))
+			meta.copiedNames = append(meta.copiedNames, dst.Name)
+			meta.anyAPIKeySet = meta.anyAPIKeySet || p.hasStoredAPIKey
+			meta.anyConfigSet = meta.anyConfigSet || configurationSet(dst.Configuration)
+		case modelProviderCopyReplace:
+			updated, err := s.replaceCopiedProvider(ctx, userID, p, &orgHasDefault, now)
+			if err != nil {
+				return res, meta, err
+			}
+			res.Replaced = append(res.Replaced, maskedModelProvider(updated))
+			meta.replacedNames = append(meta.replacedNames, updated.Name)
+			meta.anyAPIKeySet = meta.anyAPIKeySet || p.hasStoredAPIKey
+			meta.anyConfigSet = meta.anyConfigSet || configurationSet(updated.Configuration)
+		}
+	}
+	return res, meta, nil
+}
+
+func (s *OrganizationModelProviderService) createCopiedProvider(
+	ctx context.Context, userID, organizationID string,
+	p *modelProviderCopyPlan, orgHasDefault *bool, now time.Time,
+) (*models.ModelProvider, error) {
+	makeDefault := !*orgHasDefault && p.source.IsDefault
+	dst := &models.ModelProvider{
+		UserID:          userID,
+		OrganizationID:  &organizationID,
+		Name:            p.source.Name,
+		ProviderType:    p.source.ProviderType,
+		Model:           p.source.Model,
+		IsDefault:       makeDefault,
+		BaseURL:         cloneStringPtr(p.source.BaseURL),
+		APIKeyEncrypted: p.reencryptedKey,
+		Configuration:   defaultProviderConfiguration(p.source.Configuration),
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+	if err := s.repo.Create(ctx, dst); err != nil {
+		return nil, organizationModelProviderWriteError(err, dst.Name)
+	}
+	if makeDefault {
+		*orgHasDefault = true
+	}
+	return dst, nil
+}
+
+func (s *OrganizationModelProviderService) replaceCopiedProvider(
+	ctx context.Context, userID string, p *modelProviderCopyPlan, orgHasDefault *bool, now time.Time,
+) (*models.ModelProvider, error) {
+	updated := *p.existing
+	updated.UserID = userID
+	updated.Name = p.source.Name
+	updated.ProviderType = p.source.ProviderType
+	updated.Model = p.source.Model
+	updated.BaseURL = cloneStringPtr(p.source.BaseURL)
+	updated.APIKeyEncrypted = p.reencryptedKey
+	updated.Configuration = defaultProviderConfiguration(p.source.Configuration)
+	updated.UpdatedAt = now
+	if !*orgHasDefault && p.source.IsDefault {
+		updated.IsDefault = true
+	}
+	if err := s.repo.Update(ctx, &updated); err != nil {
+		return nil, organizationModelProviderWriteError(err, updated.Name)
+	}
+	if updated.IsDefault {
+		*orgHasDefault = true
+	}
+	return &updated, nil
+}
+
+func (s *OrganizationModelProviderService) recordCopyAudit(
+	ctx context.Context, userID, organizationID string, sourceTeam *models.Team,
+	res *models.CopyOrganizationModelProvidersResult, meta modelProviderCopyAuditMeta,
+) {
+	var withheld []string
+	if meta.anyAPIKeySet {
+		withheld = append(withheld, "api_key")
+	}
+	if meta.anyConfigSet {
+		withheld = append(withheld, "configuration")
+	}
+	extraDetails := map[string]any{
+		"copied_count":   len(res.Copied),
+		"replaced_count": len(res.Replaced),
+		"skipped_count":  len(res.Skipped),
+	}
+	if len(meta.copiedNames) > 0 {
+		extraDetails["copied_names"] = meta.copiedNames
+	}
+	if len(meta.replacedNames) > 0 {
+		extraDetails["replaced_names"] = meta.replacedNames
+	}
+	if len(meta.skippedNames) > 0 {
+		extraDetails["skipped_names"] = meta.skippedNames
+	}
+	recordOrganizationSettingsCopy(ctx, s.audit, organizationSettingsCopyAudit{
+		OrganizationID: organizationID,
+		ActorID:        userID,
+		Surface:        teamSettingsSurfaceModelProvider,
+		SourceTeam:     sourceTeam,
+		Replaced:       len(res.Replaced) > 0,
+		Withheld:       withheld,
+		ExtraDetails:   extraDetails,
+	})
+}
+
+func cloneStringPtr(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	v := *s
+	return &v
+}
+
+func defaultProviderConfiguration(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return "{}"
+	}
+	return raw
 }

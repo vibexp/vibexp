@@ -31,15 +31,21 @@ const (
 
 // The same for the freshness settings, and what the path of one rule contains (#1761).
 const (
-	organizationFreshnessSettingsPathSuffix = "/settings/freshness"
-	organizationFreshnessRulePathPart       = "/settings/freshness/rules/"
-	organizationFreshnessRulesPathSuffix    = organizationFreshnessSettingsPathSuffix + "/rules"
-	organizationCopyFromTeamPathSuffix      = "/copy-from-team"
+	organizationFreshnessSettingsPathSuffix  = "/settings/freshness"
+	organizationFreshnessRulePathPart        = "/settings/freshness/rules/"
+	organizationFreshnessRulesPathSuffix     = organizationFreshnessSettingsPathSuffix + "/rules"
+	organizationModelProvidersCopyPathSuffix = "/settings/model-providers/copy-from-team"
+	organizationCopyFromTeamPathSuffix       = "/copy-from-team"
 )
 
 var copyTeamSettingBody = completeBody{
 	required: []string{"source_team_id"},
 	optional: []string{"replace"},
+}
+
+var copyModelProvidersBody = completeBody{
+	required: []string{"source_team_id"},
+	optional: []string{"provider_ids", "replace"},
 }
 
 // teamOverrideBodyFields are the fields a replacement policy must name: one per
@@ -73,6 +79,8 @@ func organizationSettingsPostBody(path string) (completeBody, bool) {
 		return startEmbeddingSwitchBody, true
 	case strings.HasSuffix(path, organizationFreshnessRulesPathSuffix):
 		return organizationFreshnessNewRuleBody, true
+	case strings.HasSuffix(path, organizationModelProvidersCopyPathSuffix):
+		return copyModelProvidersBody, true
 	case strings.HasSuffix(path, organizationCopyFromTeamPathSuffix):
 		return copyTeamSettingBody, true
 	default:

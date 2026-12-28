@@ -1,7 +1,9 @@
 package services
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -38,12 +40,19 @@ type OrganizationEmailProviderServiceInterface interface {
 	// an error.
 	Test(ctx context.Context, userID, organizationID string, req models.UpsertTeamEmailProviderRequest,
 	) (*models.TeamEmailProviderTestResult, error)
+	// CopyFromTeam copies a shared team's email provider (all settings,
+	// including SMTP TLS mode, and its stored credential) to the organization
+	// without re-entering the secret (#1997).
+	CopyFromTeam(ctx context.Context, userID, organizationID string, input OrganizationSettingsCopyInput,
+	) (*models.OrganizationEmailProviderView, error)
 }
 
 // OrganizationEmailProviderService implements
 // OrganizationEmailProviderServiceInterface.
 type OrganizationEmailProviderService struct {
 	repo         repositories.OrganizationEmailProviderRepository
+	teamRepo     repositories.TeamEmailProviderRepository
+	teams        repositories.TeamRepository
 	instanceRepo repositories.InstanceEmailProviderRepository
 	authz        OrganizationAuthorizationServiceInterface
 	audit        audit.Recorder
@@ -59,6 +68,8 @@ var _ OrganizationEmailProviderServiceInterface = (*OrganizationEmailProviderSer
 // Wire fills it via wire.Struct. A nil AuditRecorder audits nothing.
 type OrganizationEmailProviderServiceDeps struct {
 	Repo          repositories.OrganizationEmailProviderRepository
+	TeamRepo      repositories.TeamEmailProviderRepository
+	Teams         repositories.TeamRepository
 	InstanceRepo  repositories.InstanceEmailProviderRepository
 	UserRepo      repositories.UserRepository
 	Enc           EncryptionServiceInterface
@@ -74,6 +85,8 @@ func NewOrganizationEmailProviderService(
 ) *OrganizationEmailProviderService {
 	return &OrganizationEmailProviderService{
 		repo:         deps.Repo,
+		teamRepo:     deps.TeamRepo,
+		teams:        deps.Teams,
 		instanceRepo: deps.InstanceRepo,
 		authz:        deps.Authz,
 		audit:        deps.AuditRecorder,
@@ -247,4 +260,89 @@ func (s *OrganizationEmailProviderService) record(
 // organizationEmailAuditValues never reads the credential.
 func organizationEmailAuditValues(row *models.OrganizationEmailProvider) map[string]any {
 	return storedEmailAuditValues(row.ProviderType, row.Settings, *row.Identity())
+}
+
+// CopyFromTeam implements OrganizationEmailProviderServiceInterface (#1997).
+func (s *OrganizationEmailProviderService) CopyFromTeam(
+	ctx context.Context, userID, organizationID string, input OrganizationSettingsCopyInput,
+) (*models.OrganizationEmailProviderView, error) {
+	sourceTeam, err := resolveCopySourceTeam(ctx, s.authz, s.teams, userID, organizationID, input.SourceTeamID)
+	if err != nil {
+		return nil, err
+	}
+	src, err := s.teamRepo.GetByTeamID(ctx, sourceTeam.ID)
+	if errors.Is(err, repositories.ErrTeamEmailProviderNotFound) || (err == nil && src == nil) {
+		return nil, &SourceTeamSettingNotFoundError{Setting: "email provider"}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read source team email provider: %w", err)
+	}
+	existing, err := organizationEmailRow(ctx, s.repo, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	if err = requireReplaceIfExists(existing != nil, input.Replace, "email provider"); err != nil {
+		return nil, err
+	}
+	secretEncrypted, err := s.reencryptEmailSecret(src.SecretEncrypted)
+	if err != nil {
+		return nil, err
+	}
+	settings := json.RawMessage(bytes.Clone(src.Settings))
+	if len(settings) == 0 {
+		settings = json.RawMessage(`{}`)
+	}
+	row := &models.OrganizationEmailProvider{
+		OrganizationID:  organizationID,
+		ProviderType:    src.ProviderType,
+		Settings:        settings,
+		SecretEncrypted: secretEncrypted,
+		FromAddress:     src.FromAddress,
+		FromName:        cloneStringPtr(src.FromName),
+		ReplyTo:         cloneStringPtr(src.ReplyTo),
+	}
+	if err = s.repo.Upsert(ctx, row); err != nil {
+		return nil, err
+	}
+	s.recordCopyAudit(ctx, userID, organizationID, sourceTeam, existing, row)
+	return organizationEmailView(row), nil
+}
+
+func (s *OrganizationEmailProviderService) recordCopyAudit(
+	ctx context.Context, userID, organizationID string, sourceTeam *models.Team,
+	existing, row *models.OrganizationEmailProvider,
+) {
+	var before map[string]any
+	if existing != nil {
+		before = organizationEmailAuditValues(existing)
+	}
+	var withheld []string
+	if row.SecretEncrypted != "" {
+		withheld = []string{emailFieldSecret}
+	}
+	recordOrganizationSettingsCopy(ctx, s.audit, organizationSettingsCopyAudit{
+		OrganizationID: organizationID,
+		ActorID:        userID,
+		Surface:        teamSettingsSurfaceEmailProvider,
+		SourceTeam:     sourceTeam,
+		Replaced:       existing != nil,
+		Before:         before,
+		After:          organizationEmailAuditValues(row),
+		Withheld:       withheld,
+	})
+}
+
+func (s *OrganizationEmailProviderService) reencryptEmailSecret(ciphertext string) (string, error) {
+	if ciphertext == "" {
+		return "", nil
+	}
+	plain, err := s.core.decrypt(ciphertext)
+	if err != nil {
+		return "", fmt.Errorf("decrypt source email provider secret: %w", err)
+	}
+	sealed, err := s.core.encrypt(plain)
+	if err != nil {
+		return "", fmt.Errorf("encrypt copied email provider secret: %w", err)
+	}
+	return sealed, nil
 }

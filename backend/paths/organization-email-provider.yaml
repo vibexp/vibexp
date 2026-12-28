@@ -242,3 +242,82 @@ api-v1-organizations-organization_id-settings-email-provider-test:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     tags:
       - Organizations
+
+api-v1-organizations-organization_id-settings-email-provider-copy-from-team:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  post:
+    summary: Copy an email provider from a shared team to the organization
+    description: |
+      Copies a shared team's email provider — including all settings (such as
+      the SMTP TLS mode) and its stored encrypted credential — to the
+      organization on the server without re-entering the secret (#1997).
+      Requires `org.settings.update`.
+
+      The stored credential stays bound to the exact destination it was entered
+      for. The team's own row remains untouched until the organization switches
+      off team overrides. Private workspaces and teams of other organizations
+      are refused with 404. An existing organization email provider is only
+      replaced when `replace` is `true` (409 `ORGANIZATION_SETTING_ALREADY_EXISTS`
+      otherwise).
+    operationId: copyOrganizationEmailProviderFromTeam
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/CopyTeamSettingRequest'
+    responses:
+      '200':
+        description: The copied organization email provider
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationEmailProviderResponse'
+      '400':
+        description: Invalid organization id or malformed JSON body (`BAD_REQUEST`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization or source shared team (`RESOURCE_NOT_FOUND`), or source team has no email provider (`SOURCE_TEAM_SETTING_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Organization already has an email provider and `replace` is not true (`ORGANIZATION_SETTING_ALREADY_EXISTS`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

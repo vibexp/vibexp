@@ -1100,6 +1100,21 @@ func (e SMTPTLSMode) Valid() bool {
 	}
 }
 
+// Defines values for SkippedModelProviderCopyReason.
+const (
+	AlreadyExists SkippedModelProviderCopyReason = "already_exists"
+)
+
+// Valid indicates whether the value is a known member of the SkippedModelProviderCopyReason enum.
+func (e SkippedModelProviderCopyReason) Valid() bool {
+	switch e {
+	case AlreadyExists:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StatusResourceType.
 const (
 	StatusResourceTypeArtifact  StatusResourceType = "artifact"
@@ -2144,6 +2159,32 @@ type CopyOrganizationAISummarySettingsResponse struct {
 	SourceProviderName *string `json:"source_provider_name,omitempty"`
 }
 
+// CopyOrganizationModelProvidersRequest Request body for copying one or more model providers (with their stored
+// keys) from a shared team to its organization (#1997). Private workspaces
+// and teams of other organizations are refused with 404.
+type CopyOrganizationModelProvidersRequest struct {
+	// ProviderIds Optional subset of model provider IDs belonging to `source_team_id`. Omit or pass empty to copy all of the team's model providers.
+	ProviderIds *[]openapi_types.UUID `json:"provider_ids,omitempty"`
+
+	// Replace Must be true to overwrite an existing organization provider with the same name.
+	Replace *bool `json:"replace,omitempty"`
+
+	// SourceTeamId Shared team in this organization to copy model providers from.
+	SourceTeamId openapi_types.UUID `json:"source_team_id"`
+}
+
+// CopyOrganizationModelProvidersResponse Outcome of copying model providers from a shared team to its organization (#1997). API keys are never returned.
+type CopyOrganizationModelProvidersResponse struct {
+	// Copied Newly created organization model providers.
+	Copied []ModelProviderResponse `json:"copied"`
+
+	// Replaced Existing organization model providers updated in place when `replace` is true.
+	Replaced []ModelProviderResponse `json:"replaced"`
+
+	// Skipped Team model providers the organization already had (same type, URL, and name) that were reported instead of duplicated.
+	Skipped []SkippedModelProviderCopy `json:"skipped"`
+}
+
 // CopyTeamSettingRequest Common request body for copying a team-level setting to the organization
 // (#1995). Private workspaces and teams of other organizations are refused
 // with 404. An existing organization value is only overwritten when `replace`
@@ -3138,6 +3179,17 @@ type SMTPProviderSettings struct {
 // SMTPTLSMode How the SMTP connection is secured. `opportunistic` upgrades with STARTTLS when the server offers it and otherwise sends in clear text; `starttls` requires the STARTTLS upgrade and fails the send when the server does not offer it; `implicit` speaks TLS from the first byte (SMTPS, usually port 465). The certificate is verified and TLS 1.2 is the minimum. Absent means `opportunistic`.
 type SMTPTLSMode string
 
+// SkippedModelProviderCopy A team model provider that was not duplicated because the organization already has a provider with the same type, normalized base URL, and name (#1997).
+type SkippedModelProviderCopy struct {
+	ExistingProviderId openapi_types.UUID             `json:"existing_provider_id"`
+	Name               string                         `json:"name"`
+	Reason             SkippedModelProviderCopyReason `json:"reason"`
+	SourceProviderId   openapi_types.UUID             `json:"source_provider_id"`
+}
+
+// SkippedModelProviderCopyReason defines model for SkippedModelProviderCopy.Reason.
+type SkippedModelProviderCopyReason string
+
 // StartEmbeddingSwitchOverRequest defines model for StartEmbeddingSwitchOverRequest.
 type StartEmbeddingSwitchOverRequest struct {
 	// TeamIds Teams to switch, or null for all teams and private workspaces
@@ -3806,6 +3858,9 @@ type CopyOrganizationAISummarySettingsFromTeamJSONRequestBody = CopyTeamSettingR
 // UpsertOrganizationEmailProviderJSONRequestBody defines body for UpsertOrganizationEmailProvider for application/json ContentType.
 type UpsertOrganizationEmailProviderJSONRequestBody = UpsertTeamEmailProviderRequest
 
+// CopyOrganizationEmailProviderFromTeamJSONRequestBody defines body for CopyOrganizationEmailProviderFromTeam for application/json ContentType.
+type CopyOrganizationEmailProviderFromTeamJSONRequestBody = CopyTeamSettingRequest
+
 // TestOrganizationEmailProviderJSONRequestBody defines body for TestOrganizationEmailProvider for application/json ContentType.
 type TestOrganizationEmailProviderJSONRequestBody = UpsertTeamEmailProviderRequest
 
@@ -3841,6 +3896,9 @@ type HandleOrganizationGitHubCallbackJSONRequestBody = OrganizationGitHubCallbac
 
 // CreateOrganizationModelProviderJSONRequestBody defines body for CreateOrganizationModelProvider for application/json ContentType.
 type CreateOrganizationModelProviderJSONRequestBody = CreateModelProviderRequest
+
+// CopyOrganizationModelProvidersFromTeamJSONRequestBody defines body for CopyOrganizationModelProvidersFromTeam for application/json ContentType.
+type CopyOrganizationModelProvidersFromTeamJSONRequestBody = CopyOrganizationModelProvidersRequest
 
 // ListOrganizationProviderModelsJSONRequestBody defines body for ListOrganizationProviderModels for application/json ContentType.
 type ListOrganizationProviderModelsJSONRequestBody = ListProviderModelsRequest
@@ -3967,6 +4025,9 @@ type ServerInterface interface {
 	// Configure the organization's email provider
 	// (PUT /api/v1/organizations/{organization_id}/settings/email-provider)
 	UpsertOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Copy an email provider from a shared team to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/email-provider/copy-from-team)
+	CopyOrganizationEmailProviderFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// Send a test email with a candidate configuration
 	// (POST /api/v1/organizations/{organization_id}/settings/email-provider/test)
 	TestOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -4048,6 +4109,9 @@ type ServerInterface interface {
 	// Create an organization model provider
 	// (POST /api/v1/organizations/{organization_id}/settings/model-providers)
 	CreateOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Copy model providers from a shared team to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/model-providers/copy-from-team)
+	CopyOrganizationModelProvidersFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// List the models of an organization model provider
 	// (POST /api/v1/organizations/{organization_id}/settings/model-providers/models)
 	ListOrganizationProviderModels(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -4327,6 +4391,12 @@ func (_ Unimplemented) UpsertOrganizationEmailProvider(w http.ResponseWriter, r 
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// Copy an email provider from a shared team to the organization
+// (POST /api/v1/organizations/{organization_id}/settings/email-provider/copy-from-team)
+func (_ Unimplemented) CopyOrganizationEmailProviderFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // Send a test email with a candidate configuration
 // (POST /api/v1/organizations/{organization_id}/settings/email-provider/test)
 func (_ Unimplemented) TestOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
@@ -4486,6 +4556,12 @@ func (_ Unimplemented) ListOrganizationModelProviders(w http.ResponseWriter, r *
 // Create an organization model provider
 // (POST /api/v1/organizations/{organization_id}/settings/model-providers)
 func (_ Unimplemented) CreateOrganizationModelProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Copy model providers from a shared team to the organization
+// (POST /api/v1/organizations/{organization_id}/settings/model-providers/copy-from-team)
+func (_ Unimplemented) CopyOrganizationModelProvidersFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6499,6 +6575,40 @@ func (siw *ServerInterfaceWrapper) UpsertOrganizationEmailProvider(w http.Respon
 	handler.ServeHTTP(w, r)
 }
 
+// CopyOrganizationEmailProviderFromTeam operation middleware
+func (siw *ServerInterfaceWrapper) CopyOrganizationEmailProviderFromTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CopyOrganizationEmailProviderFromTeam(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // TestOrganizationEmailProvider operation middleware
 func (siw *ServerInterfaceWrapper) TestOrganizationEmailProvider(w http.ResponseWriter, r *http.Request) {
 
@@ -7426,6 +7536,40 @@ func (siw *ServerInterfaceWrapper) CreateOrganizationModelProvider(w http.Respon
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateOrganizationModelProvider(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CopyOrganizationModelProvidersFromTeam operation middleware
+func (siw *ServerInterfaceWrapper) CopyOrganizationModelProvidersFromTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CopyOrganizationModelProvidersFromTeam(w, r, organizationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8857,6 +9001,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/email-provider", wrapper.UpsertOrganizationEmailProvider)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/email-provider/copy-from-team", wrapper.CopyOrganizationEmailProviderFromTeam)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/email-provider/test", wrapper.TestOrganizationEmailProvider)
 	})
 	r.Group(func(r chi.Router) {
@@ -8936,6 +9083,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/model-providers", wrapper.CreateOrganizationModelProvider)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/model-providers/copy-from-team", wrapper.CopyOrganizationModelProvidersFromTeam)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/model-providers/models", wrapper.ListOrganizationProviderModels)
@@ -12015,6 +12165,113 @@ func (response UpsertOrganizationEmailProvider500ApplicationProblemPlusJSONRespo
 	return err
 }
 
+type CopyOrganizationEmailProviderFromTeamRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *CopyOrganizationEmailProviderFromTeamJSONRequestBody
+}
+
+type CopyOrganizationEmailProviderFromTeamResponseObject interface {
+	VisitCopyOrganizationEmailProviderFromTeamResponse(w http.ResponseWriter) error
+}
+
+type CopyOrganizationEmailProviderFromTeam200JSONResponse OrganizationEmailProviderResponse
+
+func (response CopyOrganizationEmailProviderFromTeam200JSONResponse) VisitCopyOrganizationEmailProviderFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationEmailProviderFromTeam400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationEmailProviderFromTeam400ApplicationProblemPlusJSONResponse) VisitCopyOrganizationEmailProviderFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationEmailProviderFromTeam401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationEmailProviderFromTeam401ApplicationProblemPlusJSONResponse) VisitCopyOrganizationEmailProviderFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationEmailProviderFromTeam403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationEmailProviderFromTeam403ApplicationProblemPlusJSONResponse) VisitCopyOrganizationEmailProviderFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationEmailProviderFromTeam404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationEmailProviderFromTeam404ApplicationProblemPlusJSONResponse) VisitCopyOrganizationEmailProviderFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationEmailProviderFromTeam409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationEmailProviderFromTeam409ApplicationProblemPlusJSONResponse) VisitCopyOrganizationEmailProviderFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationEmailProviderFromTeam500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationEmailProviderFromTeam500ApplicationProblemPlusJSONResponse) VisitCopyOrganizationEmailProviderFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type TestOrganizationEmailProviderRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 	Body           *TestOrganizationEmailProviderJSONRequestBody
@@ -14612,6 +14869,113 @@ func (response CreateOrganizationModelProvider409ApplicationProblemPlusJSONRespo
 type CreateOrganizationModelProvider500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response CreateOrganizationModelProvider500ApplicationProblemPlusJSONResponse) VisitCreateOrganizationModelProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationModelProvidersFromTeamRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *CopyOrganizationModelProvidersFromTeamJSONRequestBody
+}
+
+type CopyOrganizationModelProvidersFromTeamResponseObject interface {
+	VisitCopyOrganizationModelProvidersFromTeamResponse(w http.ResponseWriter) error
+}
+
+type CopyOrganizationModelProvidersFromTeam200JSONResponse CopyOrganizationModelProvidersResponse
+
+func (response CopyOrganizationModelProvidersFromTeam200JSONResponse) VisitCopyOrganizationModelProvidersFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationModelProvidersFromTeam400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationModelProvidersFromTeam400ApplicationProblemPlusJSONResponse) VisitCopyOrganizationModelProvidersFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationModelProvidersFromTeam401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationModelProvidersFromTeam401ApplicationProblemPlusJSONResponse) VisitCopyOrganizationModelProvidersFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationModelProvidersFromTeam403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationModelProvidersFromTeam403ApplicationProblemPlusJSONResponse) VisitCopyOrganizationModelProvidersFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationModelProvidersFromTeam404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationModelProvidersFromTeam404ApplicationProblemPlusJSONResponse) VisitCopyOrganizationModelProvidersFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationModelProvidersFromTeam409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationModelProvidersFromTeam409ApplicationProblemPlusJSONResponse) VisitCopyOrganizationModelProvidersFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationModelProvidersFromTeam500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationModelProvidersFromTeam500ApplicationProblemPlusJSONResponse) VisitCopyOrganizationModelProvidersFromTeamResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -17494,6 +17858,9 @@ type StrictServerInterface interface {
 	// Configure the organization's email provider
 	// (PUT /api/v1/organizations/{organization_id}/settings/email-provider)
 	UpsertOrganizationEmailProvider(ctx context.Context, request UpsertOrganizationEmailProviderRequestObject) (UpsertOrganizationEmailProviderResponseObject, error)
+	// Copy an email provider from a shared team to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/email-provider/copy-from-team)
+	CopyOrganizationEmailProviderFromTeam(ctx context.Context, request CopyOrganizationEmailProviderFromTeamRequestObject) (CopyOrganizationEmailProviderFromTeamResponseObject, error)
 	// Send a test email with a candidate configuration
 	// (POST /api/v1/organizations/{organization_id}/settings/email-provider/test)
 	TestOrganizationEmailProvider(ctx context.Context, request TestOrganizationEmailProviderRequestObject) (TestOrganizationEmailProviderResponseObject, error)
@@ -17575,6 +17942,9 @@ type StrictServerInterface interface {
 	// Create an organization model provider
 	// (POST /api/v1/organizations/{organization_id}/settings/model-providers)
 	CreateOrganizationModelProvider(ctx context.Context, request CreateOrganizationModelProviderRequestObject) (CreateOrganizationModelProviderResponseObject, error)
+	// Copy model providers from a shared team to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/model-providers/copy-from-team)
+	CopyOrganizationModelProvidersFromTeam(ctx context.Context, request CopyOrganizationModelProvidersFromTeamRequestObject) (CopyOrganizationModelProvidersFromTeamResponseObject, error)
 	// List the models of an organization model provider
 	// (POST /api/v1/organizations/{organization_id}/settings/model-providers/models)
 	ListOrganizationProviderModels(ctx context.Context, request ListOrganizationProviderModelsRequestObject) (ListOrganizationProviderModelsResponseObject, error)
@@ -18565,6 +18935,39 @@ func (sh *strictHandler) UpsertOrganizationEmailProvider(w http.ResponseWriter, 
 	}
 }
 
+// CopyOrganizationEmailProviderFromTeam operation middleware
+func (sh *strictHandler) CopyOrganizationEmailProviderFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request CopyOrganizationEmailProviderFromTeamRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body CopyOrganizationEmailProviderFromTeamJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CopyOrganizationEmailProviderFromTeam(ctx, request.(CopyOrganizationEmailProviderFromTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CopyOrganizationEmailProviderFromTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CopyOrganizationEmailProviderFromTeamResponseObject); ok {
+		if err := validResponse.VisitCopyOrganizationEmailProviderFromTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // TestOrganizationEmailProvider operation middleware
 func (sh *strictHandler) TestOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	var request TestOrganizationEmailProviderRequestObject
@@ -19346,6 +19749,39 @@ func (sh *strictHandler) CreateOrganizationModelProvider(w http.ResponseWriter, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateOrganizationModelProviderResponseObject); ok {
 		if err := validResponse.VisitCreateOrganizationModelProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CopyOrganizationModelProvidersFromTeam operation middleware
+func (sh *strictHandler) CopyOrganizationModelProvidersFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request CopyOrganizationModelProvidersFromTeamRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body CopyOrganizationModelProvidersFromTeamJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CopyOrganizationModelProvidersFromTeam(ctx, request.(CopyOrganizationModelProvidersFromTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CopyOrganizationModelProvidersFromTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CopyOrganizationModelProvidersFromTeamResponseObject); ok {
+		if err := validResponse.VisitCopyOrganizationModelProvidersFromTeamResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

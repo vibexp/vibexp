@@ -103,6 +103,7 @@ var fieldKinds = map[string]kind{
 	"createTeam.owner_id":                                   userID,
 	"listOrganizationProviderModels.provider_id":            orgModelProviderID,
 	"updateOrganizationAISummarySettings.model_provider_id": orgModelProviderID,
+	"copyOrganizationModelProvidersFromTeam.provider_ids":   modelProviderID,
 }
 
 // notIdentifiers are the fields that look like identifiers and name no record
@@ -204,6 +205,8 @@ func requestValues(externalURL string) map[string]object {
 		"copyOrganizationSearchSettingsFromTeam":    {"replace": true},
 		"copyOrganizationAISummarySettingsFromTeam": {"replace": true},
 		"copyOrganizationFreshnessSettingsFromTeam": {"replace": true},
+		"copyOrganizationModelProvidersFromTeam":    {"replace": true},
+		"copyOrganizationEmailProviderFromTeam":     {"replace": true},
 	}
 }
 

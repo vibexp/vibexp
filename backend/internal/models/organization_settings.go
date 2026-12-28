@@ -214,3 +214,30 @@ type CopyOrganizationAISummarySettingsResult struct {
 	SourceProviderName *string
 	MappedProviderID   *string
 }
+
+// SkippedModelProviderReason explains why a team model provider was reported in
+// skipped instead of being duplicated during copy-from-team (#1997).
+type SkippedModelProviderReason string
+
+const (
+	// SkippedModelProviderReasonAlreadyExists means the organization already
+	// owns a model provider with the same type, normalized base URL, and name.
+	SkippedModelProviderReasonAlreadyExists SkippedModelProviderReason = "already_exists"
+)
+
+// SkippedModelProviderCopy describes one team model provider that was not
+// duplicated during copy-from-team (#1997).
+type SkippedModelProviderCopy struct {
+	SourceProviderID   string
+	ExistingProviderID string
+	Name               string
+	Reason             SkippedModelProviderReason
+}
+
+// CopyOrganizationModelProvidersResult is the outcome of copying model
+// providers from a shared team to its organization (#1997).
+type CopyOrganizationModelProvidersResult struct {
+	Copied   []ModelProviderResponse
+	Replaced []ModelProviderResponse
+	Skipped  []SkippedModelProviderCopy
+}

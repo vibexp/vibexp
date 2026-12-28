@@ -836,6 +836,12 @@ components:
       $ref: "./schemas/organizations.yaml#/AISummaryProviderMapping"
     CopyOrganizationAISummarySettingsResponse:
       $ref: "./schemas/organizations.yaml#/CopyOrganizationAISummarySettingsResponse"
+    CopyOrganizationModelProvidersRequest:
+      $ref: "./schemas/organizations.yaml#/CopyOrganizationModelProvidersRequest"
+    SkippedModelProviderCopy:
+      $ref: "./schemas/organizations.yaml#/SkippedModelProviderCopy"
+    CopyOrganizationModelProvidersResponse:
+      $ref: "./schemas/organizations.yaml#/CopyOrganizationModelProvidersResponse"
     OrganizationSettingTeamUsage:
       $ref: "./schemas/organizations.yaml#/OrganizationSettingTeamUsage"
     OrganizationSettingGroupUsage:
@@ -1755,10 +1761,14 @@ paths:
     $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers-validate"
   /api/v1/organizations/{organization_id}/settings/model-providers/models:
     $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers-models"
+  /api/v1/organizations/{organization_id}/settings/model-providers/copy-from-team:
+    $ref: "./paths/organization-model-providers.yaml#/api-v1-organizations-organization_id-settings-model-providers-copy-from-team"
   /api/v1/organizations/{organization_id}/settings/email-provider:
     $ref: "./paths/organization-email-provider.yaml#/api-v1-organizations-organization_id-settings-email-provider"
   /api/v1/organizations/{organization_id}/settings/email-provider/test:
     $ref: "./paths/organization-email-provider.yaml#/api-v1-organizations-organization_id-settings-email-provider-test"
+  /api/v1/organizations/{organization_id}/settings/email-provider/copy-from-team:
+    $ref: "./paths/organization-email-provider.yaml#/api-v1-organizations-organization_id-settings-email-provider-copy-from-team"
   /api/v1/organizations/{organization_id}/settings/integrations/github/status:
     $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-status"
   /api/v1/organizations/{organization_id}/settings/integrations/github/install-url:
