@@ -48,22 +48,22 @@ export function OrganizationEmailProvider({
   )
 
   return (
-    <div className="space-y-6">
-      <OrganizationSettingMigrationBanner
-        organization={organization}
-        group="email"
-        onMigrated={() => {
-          setReloadKey(k => k + 1)
-        }}
-      />
-      <EmailProviderManager
-        key={`${organization.id}-${String(reloadKey)}`}
-        api={api}
-        ownSource="organization"
-        canEdit
-        secretRule={secretRule}
-        texts={TEXTS}
-      />
-    </div>
+    <EmailProviderManager
+      key={`${organization.id}-${String(reloadKey)}`}
+      api={api}
+      ownSource="organization"
+      canEdit
+      notice={
+        <OrganizationSettingMigrationBanner
+          organization={organization}
+          group="email"
+          onMigrated={() => {
+            setReloadKey(k => k + 1)
+          }}
+        />
+      }
+      secretRule={secretRule}
+      texts={TEXTS}
+    />
   )
 }

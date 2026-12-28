@@ -17,21 +17,21 @@ export function OrganizationModelProviders({
   )
 
   return (
-    <div className="space-y-6">
-      <OrganizationSettingMigrationBanner
-        organization={organization}
-        group="model_providers"
-        onMigrated={() => {
-          setReloadKey(k => k + 1)
-        }}
-      />
-      <ModelProviderManager
-        key={`${organization.id}-${String(reloadKey)}`}
-        api={api}
-        description="LLM providers every team of the organization can use."
-        emptyDescription="Add a provider and every team of the organization can use it."
-        deleteConsequence="Teams that use it lose it as a model backend."
-      />
-    </div>
+    <ModelProviderManager
+      key={`${organization.id}-${String(reloadKey)}`}
+      api={api}
+      notice={
+        <OrganizationSettingMigrationBanner
+          organization={organization}
+          group="model_providers"
+          onMigrated={() => {
+            setReloadKey(k => k + 1)
+          }}
+        />
+      }
+      description="LLM providers every team of the organization can use."
+      emptyDescription="Add a provider and every team of the organization can use it."
+      deleteConsequence="Teams that use it lose it as a model backend."
+    />
   )
 }

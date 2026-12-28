@@ -16,8 +16,8 @@ import {
 import { CopyFromTeamToOrgDialog } from './CopyFromTeamToOrgDialog'
 import {
   formatPrivateWorkspaceCount,
+  getMigrationGroupMeta,
   getSwitchableGroupUsage,
-  MIGRATION_GROUPS,
 } from './migrationGroups'
 import { SwitchToOrganizationDialog } from './SwitchToOrganizationDialog'
 
@@ -26,8 +26,6 @@ interface OrganizationSettingMigrationBannerProps {
   group: SwitchableSettingGroup
   /** Called after a copy, move, or switch so the host page reloads its state. */
   onMigrated?: () => void
-  /** Bump to re-fetch usage when the host page edits its organization value. */
-  refreshKey?: number
 }
 
 /**
@@ -41,17 +39,18 @@ export function OrganizationSettingMigrationBanner({
   organization,
   group,
   onMigrated,
-  refreshKey = 0,
 }: Readonly<OrganizationSettingMigrationBannerProps>) {
   const { can } = useOrganizationPermissions(organization)
   const canManage = can('org.settings.update')
   const [groupUsage, setGroupUsage] =
     useState<OrganizationSettingGroupUsage | null>(null)
+  const [refreshingUsage, setRefreshingUsage] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
   const [switchOpen, setSwitchOpen] = useState(false)
 
   const loadUsage = useCallback(async () => {
     if (!canManage) return
+    setRefreshingUsage(true)
     try {
       const usage = await organizationSettingsMigrationService.getTeamUsage(
         organization.id
@@ -59,18 +58,20 @@ export function OrganizationSettingMigrationBanner({
       setGroupUsage(getSwitchableGroupUsage(usage, group))
     } catch {
       // Non-blocking: organization settings remain editable if usage fails.
+    } finally {
+      setRefreshingUsage(false)
     }
   }, [canManage, organization.id, group])
 
   useEffect(() => {
     void loadUsage()
-  }, [loadUsage, refreshKey])
+  }, [loadUsage])
 
   if (!canManage || !groupUsage || groupUsage.nothing_left_to_move) {
     return null
   }
 
-  const meta = MIGRATION_GROUPS[group]
+  const meta = getMigrationGroupMeta(group)
   const eligibleTeams =
     group === 'freshness'
       ? groupUsage.teams.filter(team => team.has_settings !== false)
@@ -117,6 +118,7 @@ export function OrganizationSettingMigrationBanner({
                 size="sm"
                 onClick={() => {
                   setCopyOpen(true)
+                  void loadUsage()
                 }}
               >
                 {meta.copyActionLabel}
@@ -128,6 +130,7 @@ export function OrganizationSettingMigrationBanner({
                 size="sm"
                 onClick={() => {
                   setSwitchOpen(true)
+                  void loadUsage()
                 }}
               >
                 Use organization settings for all teams
@@ -144,6 +147,7 @@ export function OrganizationSettingMigrationBanner({
         group={group}
         teams={eligibleTeams}
         organizationHasValue={groupUsage.organization_has_value}
+        loadingUsage={refreshingUsage}
         onCopied={handleCompleted}
       />
 
@@ -153,6 +157,7 @@ export function OrganizationSettingMigrationBanner({
         organizationId={organization.id}
         group={group}
         usage={groupUsage}
+        loadingUsage={refreshingUsage}
         onSwitched={handleCompleted}
       />
     </>

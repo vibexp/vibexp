@@ -23,7 +23,7 @@ import { getErrorMessage } from '@/utils/errorHandling'
 
 import {
   formatPrivateWorkspaceCount,
-  MIGRATION_GROUPS,
+  getMigrationGroupMeta,
 } from './migrationGroups'
 
 interface SwitchToOrganizationDialogProps {
@@ -32,15 +32,18 @@ interface SwitchToOrganizationDialogProps {
   organizationId: string
   group: SwitchableSettingGroup
   usage: OrganizationSettingGroupUsage
+  loadingUsage?: boolean
   onSwitched: () => void | Promise<void>
 }
 
 function GitHubSwitchPreview({
   preview,
   loading,
+  error,
 }: Readonly<{
   preview: OrganizationGitHubMigrationPreview | null
   loading: boolean
+  error: string | null
 }>) {
   if (loading) {
     return (
@@ -50,38 +53,44 @@ function GitHubSwitchPreview({
       </p>
     )
   }
-  if (!preview) return null
 
   return (
     <div className="space-y-2 rounded-md border p-3 text-sm">
       <p className="font-medium">
-        Every shared team ({String(preview.shared_teams_count)}) gets access to
-        the organization GitHub App&apos;s repositories
-        {preview.account_login ? ` (${preview.account_login})` : ''}.
+        {preview
+          ? `Every shared team (${String(preview.shared_teams_count)}) gets access to the organization GitHub App's repositories${preview.account_login ? ` (${preview.account_login})` : ''}.`
+          : "Every shared team gets access to the organization GitHub App's repositories."}
       </p>
-      {preview.repositories_unavailable ? (
-        <p className="text-muted-foreground">
-          The repository list could not be loaded right now; verify the
-          installation&apos;s repository access on GitHub.
+      {error && (
+        <p className="text-warning text-xs">
+          Repository and project details could not be loaded ({error}); verify
+          the installation&apos;s repository access on GitHub before switching.
         </p>
-      ) : (
-        preview.repositories.length > 0 && (
-          <div>
-            <p className="text-muted-foreground text-xs">
-              Accessible repositories ({String(preview.repositories.length)}):
-            </p>
-            <ul className="mt-1 max-h-28 list-disc overflow-y-auto pl-5 text-xs">
-              {preview.repositories.map(repo => (
-                <li key={repo.id}>
-                  {repo.full_name}
-                  {repo.private ? ' (private)' : ''}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )
       )}
-      {preview.affected_projects.length > 0 && (
+      {preview &&
+        (preview.repositories_unavailable ? (
+          <p className="text-muted-foreground">
+            The repository list could not be loaded right now; verify the
+            installation&apos;s repository access on GitHub.
+          </p>
+        ) : (
+          preview.repositories.length > 0 && (
+            <div>
+              <p className="text-muted-foreground text-xs">
+                Accessible repositories ({String(preview.repositories.length)}):
+              </p>
+              <ul className="mt-1 max-h-28 list-disc overflow-y-auto pl-5 text-xs">
+                {preview.repositories.map(repo => (
+                  <li key={repo.id}>
+                    {repo.full_name}
+                    {repo.private ? ' (private)' : ''}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
+        ))}
+      {preview && preview.affected_projects.length > 0 && (
         <div>
           <p className="text-warning text-xs font-medium">
             Projects linked through other teams&apos; GitHub Apps (
@@ -115,14 +124,16 @@ export function SwitchToOrganizationDialog({
   organizationId,
   group,
   usage,
+  loadingUsage = false,
   onSwitched,
 }: Readonly<SwitchToOrganizationDialogProps>) {
   const [submitting, setSubmitting] = useState(false)
   const [githubPreview, setGithubPreview] =
     useState<OrganizationGitHubMigrationPreview | null>(null)
+  const [previewError, setPreviewError] = useState<string | null>(null)
   const [loadingPreview, setLoadingPreview] = useState(false)
 
-  const meta = MIGRATION_GROUPS[group]
+  const meta = getMigrationGroupMeta(group)
   const missingOrgValue = meta.requiresDefault
     ? usage.organization_has_default !== true
     : !usage.organization_has_value
@@ -131,13 +142,17 @@ export function SwitchToOrganizationDialog({
     if (!open || group !== 'github') return
     let cancelled = false
     setLoadingPreview(true)
+    setPreviewError(null)
     organizationSettingsMigrationService
       .getGitHubMigrationPreview(organizationId)
       .then(preview => {
         if (!cancelled) setGithubPreview(preview)
       })
-      .catch(() => {
-        if (!cancelled) setGithubPreview(null)
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setGithubPreview(null)
+          setPreviewError(getErrorMessage(error))
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingPreview(false)
@@ -211,6 +226,7 @@ export function SwitchToOrganizationDialog({
             <GitHubSwitchPreview
               preview={githubPreview}
               loading={loadingPreview}
+              error={previewError}
             />
           )}
 
@@ -232,7 +248,11 @@ export function SwitchToOrganizationDialog({
           </Button>
           <Button
             variant="destructive"
-            disabled={submitting || (group === 'github' && loadingPreview)}
+            disabled={
+              submitting ||
+              loadingUsage ||
+              (group === 'github' && loadingPreview)
+            }
             onClick={() => {
               void handleConfirm()
             }}

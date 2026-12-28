@@ -71,6 +71,35 @@ function ReplaceWarning({
   )
 }
 
+export function normalizeProviderUrl(url?: string | null): string {
+  return (url ?? '').trim().replace(/\/+$/, '').toLowerCase()
+}
+
+export function classifyModelProviderMatches(
+  teamProviders: ModelProviderResponse[],
+  orgProviders: ModelProviderResponse[]
+) {
+  const orgByName = new Map(
+    orgProviders.map(provider => [provider.name.toLowerCase(), provider])
+  )
+  const conflicting: ModelProviderResponse[] = []
+  const identical: ModelProviderResponse[] = []
+  for (const provider of teamProviders) {
+    const match = orgByName.get(provider.name.toLowerCase())
+    if (!match) continue
+    const sameEndpoint =
+      match.provider_type === provider.provider_type &&
+      normalizeProviderUrl(match.base_url) ===
+        normalizeProviderUrl(provider.base_url)
+    if (sameEndpoint) {
+      identical.push(provider)
+    } else {
+      conflicting.push(provider)
+    }
+  }
+  return { conflicting, identical }
+}
+
 function ModelProvidersPreview({
   teamProviders,
   orgProviders,
@@ -82,9 +111,9 @@ function ModelProvidersPreview({
   replaceExisting: boolean
   onReplaceChange: (replace: boolean) => void
 }>) {
-  const orgNames = new Set(orgProviders.map(p => p.name.toLowerCase()))
-  const conflicting = teamProviders.filter(p =>
-    orgNames.has(p.name.toLowerCase())
+  const { conflicting, identical } = classifyModelProviderMatches(
+    teamProviders,
+    orgProviders
   )
 
   return (
@@ -106,7 +135,14 @@ function ModelProvidersPreview({
       </div>
       {conflicting.length > 0 && (
         <ReplaceWarning
-          message={`The organization already has ${String(conflicting.length)} provider(s) with the same name (${conflicting.map(p => p.name).join(', ')}). Check below to overwrite them, or leave unchecked to skip identical matches.`}
+          message={`The organization already has ${String(conflicting.length)} provider(s) with the same name but different endpoint settings (${conflicting.map(p => p.name).join(', ')}). Check below to overwrite them.`}
+          replaceExisting={replaceExisting}
+          onReplaceChange={onReplaceChange}
+        />
+      )}
+      {conflicting.length === 0 && identical.length > 0 && (
+        <ReplaceWarning
+          message={`The organization already has ${String(identical.length)} matching provider(s) (${identical.map(p => p.name).join(', ')}). Leave unchecked to skip them, or check below to overwrite them with the team's keys.`}
           replaceExisting={replaceExisting}
           onReplaceChange={onReplaceChange}
         />
@@ -117,12 +153,8 @@ function ModelProvidersPreview({
 
 function GitHubMovePreview({
   preview,
-  replaceExisting,
-  onReplaceChange,
 }: Readonly<{
   preview: OrganizationGitHubMigrationPreview
-  replaceExisting: boolean
-  onReplaceChange: (replace: boolean) => void
 }>) {
   return (
     <div className="space-y-3 text-sm">
@@ -163,11 +195,19 @@ function GitHubMovePreview({
       </div>
 
       {preview.organization_has_app && (
-        <ReplaceWarning
-          message="Your organization already has a GitHub App. Moving this team's App will replace it."
-          replaceExisting={replaceExisting}
-          onReplaceChange={onReplaceChange}
-        />
+        <Alert
+          variant="destructive"
+          data-testid="github-move-remove-existing-warning"
+        >
+          <AlertTriangle className="size-4" />
+          <AlertTitle>
+            Remove the organization&apos;s GitHub App first
+          </AlertTitle>
+          <AlertDescription>
+            Your organization already has a GitHub App. Remove the existing
+            organization GitHub App before moving this team&apos;s App.
+          </AlertDescription>
+        </Alert>
       )}
     </div>
   )
@@ -213,13 +253,7 @@ export function CopyFromTeamPreview({
   }
 
   if (preview.kind === 'github') {
-    return (
-      <GitHubMovePreview
-        preview={preview.preview}
-        replaceExisting={replaceExisting}
-        onReplaceChange={onReplaceChange}
-      />
-    )
+    return <GitHubMovePreview preview={preview.preview} />
   }
 
   return (

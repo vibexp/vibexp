@@ -17,22 +17,22 @@ export function OrganizationSearchSettings({
   )
 
   return (
-    <div className="space-y-6">
-      <OrganizationSettingMigrationBanner
-        organization={organization}
-        group="search"
-        onMigrated={() => {
-          setReloadKey(k => k + 1)
-        }}
-      />
-      <SearchSettingsForm
-        key={`${organization.id}-${String(reloadKey)}`}
-        api={api}
-        ownSource="organization"
-        canEdit
-        description="Choose how search results are ordered in teams that do not use their own search settings."
-        audience="every team that does not use its own search settings"
-      />
-    </div>
+    <SearchSettingsForm
+      key={`${organization.id}-${String(reloadKey)}`}
+      api={api}
+      ownSource="organization"
+      canEdit
+      notice={
+        <OrganizationSettingMigrationBanner
+          organization={organization}
+          group="search"
+          onMigrated={() => {
+            setReloadKey(k => k + 1)
+          }}
+        />
+      }
+      description="Choose how search results are ordered in teams that do not use their own search settings."
+      audience="every team that does not use its own search settings"
+    />
   )
 }

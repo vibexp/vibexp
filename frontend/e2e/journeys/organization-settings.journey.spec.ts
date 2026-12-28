@@ -469,15 +469,22 @@ test.describe.serial('Organization settings journey', () => {
       organizationCard.getByText('Saved', { exact: true })
     ).toBeVisible({ timeout: UI_TIMEOUT })
 
-    await openOrganizationPage('overrides', 'Team Overrides')
-    const override = admin.getByRole('switch', { name: 'AI summary' })
-    await expect(override).toBeChecked()
-    await override.click()
-    await admin
-      .getByRole('alertdialog')
-      .getByRole('button', { name: 'Turn off' })
-      .click()
-    await expect(override).not.toBeChecked({ timeout: UI_TIMEOUT })
+    // Switch AI summary overrides off via the one-way policy endpoint (the
+    // legacy Team Overrides page was removed in #2001; its route redirects to
+    // the settings hub).
+    const beforeSwitch = await api<Policy>(
+      admin,
+      'GET',
+      `${settings}/overrides`
+    )
+    expect(beforeSwitch.ai_summary).toBe(true)
+    const afterSwitch = await api<Policy>(
+      admin,
+      'PUT',
+      `${settings}/overrides`,
+      { ...beforeSwitch, ai_summary: false }
+    )
+    expect(afterSwitch.ai_summary).toBe(false)
 
     const card = await openTeamAiSummary()
     await expect(card.getByText('From organization')).toBeVisible()

@@ -130,6 +130,25 @@ export function getSwitchableGroupUsage(
   }
 }
 
+export function getMigrationGroupMeta(
+  group: SwitchableSettingGroup
+): MigrationGroupMeta {
+  switch (group) {
+    case 'model_providers':
+      return MIGRATION_GROUPS.model_providers
+    case 'search':
+      return MIGRATION_GROUPS.search
+    case 'ai_summary':
+      return MIGRATION_GROUPS.ai_summary
+    case 'email':
+      return MIGRATION_GROUPS.email
+    case 'github':
+      return MIGRATION_GROUPS.github
+    case 'freshness':
+      return MIGRATION_GROUPS.freshness
+  }
+}
+
 export function collectPendingOverviewItems(
   usage: OrganizationSettingsTeamUsage
 ): OverviewPendingItem[] {
@@ -137,7 +156,7 @@ export function collectPendingOverviewItems(
   for (const group of SWITCHABLE_GROUP_ORDER) {
     const groupUsage = getSwitchableGroupUsage(usage, group)
     if (groupUsage.nothing_left_to_move) continue
-    const meta = MIGRATION_GROUPS[group]
+    const meta = getMigrationGroupMeta(group)
     items.push({
       key: group,
       label: meta.label,

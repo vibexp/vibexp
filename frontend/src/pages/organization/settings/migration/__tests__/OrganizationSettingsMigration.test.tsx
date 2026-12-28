@@ -291,26 +291,26 @@ describe('OrganizationSettingMigrationBanner (#2001)', () => {
   })
 
   it('warns that AI features stop when switching model providers without an organization default', async () => {
+    const pendingModelProviders = makeUsage({
+      model_providers: emptyGroup({
+        organization_has_value: true,
+        organization_has_default: false,
+        switched: false,
+        nothing_left_to_move: false,
+        teams: [
+          {
+            team_id: 'team-1',
+            team_name: 'Alpha',
+            in_use: true,
+            item_count: 2,
+          },
+        ],
+        private_workspaces_count: 3,
+      }),
+    })
     migrationService.getTeamUsage
-      .mockResolvedValueOnce(
-        makeUsage({
-          model_providers: emptyGroup({
-            organization_has_value: true,
-            organization_has_default: false,
-            switched: false,
-            nothing_left_to_move: false,
-            teams: [
-              {
-                team_id: 'team-1',
-                team_name: 'Alpha',
-                in_use: true,
-                item_count: 2,
-              },
-            ],
-            private_workspaces_count: 3,
-          }),
-        })
-      )
+      .mockResolvedValueOnce(pendingModelProviders)
+      .mockResolvedValueOnce(pendingModelProviders)
       .mockResolvedValueOnce(makeUsage({ nothing_left_to_move: true }))
     overrideService.setGroup.mockResolvedValue({})
 
@@ -489,14 +489,108 @@ describe('OrganizationSettingMigrationBanner (#2001)', () => {
     await waitFor(() => {
       expect(migrationService.moveGitHubAppFromTeam).toHaveBeenCalledWith(
         'org-1',
-        'team-1',
-        false
+        'team-1'
       )
     })
     expect(onMigrated).toHaveBeenCalledTimes(1)
   })
 
-  it('previews copying model providers and warns on name conflicts', async () => {
+  it('blocks moving a team GitHub App when the organization already has one', async () => {
+    migrationService.getTeamUsage.mockResolvedValue(
+      makeUsage({
+        github: emptyGroup({
+          organization_has_value: true,
+          switched: false,
+          nothing_left_to_move: false,
+          teams: [
+            {
+              team_id: 'team-1',
+              team_name: 'Alpha',
+              in_use: true,
+              item_count: 1,
+            },
+          ],
+        }),
+      })
+    )
+    migrationService.getGitHubMigrationPreview.mockResolvedValue({
+      organization_has_app: true,
+      app_slug: 'alpha-app',
+      installed: true,
+      account_login: 'alpha-gh',
+      shared_teams_count: 3,
+      repositories: [],
+      repositories_unavailable: false,
+      affected_projects: [],
+    })
+
+    const user = userEvent.setup()
+    render(
+      <OrganizationSettingMigrationBanner
+        organization={adminOrg}
+        group="github"
+      />
+    )
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Move from a team' })
+    )
+
+    const dialog = await screen.findByTestId('copy-from-team-to-org-dialog')
+    expect(
+      await within(dialog).findByTestId('github-move-remove-existing-warning')
+    ).toHaveTextContent(/Remove the existing organization GitHub App/i)
+    expect(
+      within(dialog).getByRole('button', { name: 'Move GitHub App' })
+    ).toBeDisabled()
+  })
+
+  it('keeps the shared-team repository-access statement on GitHub switch even if preview fails', async () => {
+    migrationService.getTeamUsage.mockResolvedValue(
+      makeUsage({
+        github: emptyGroup({
+          organization_has_value: true,
+          switched: false,
+          nothing_left_to_move: false,
+          teams: [
+            {
+              team_id: 'team-1',
+              team_name: 'Alpha',
+              in_use: true,
+              item_count: 1,
+            },
+          ],
+        }),
+      })
+    )
+    migrationService.getGitHubMigrationPreview.mockRejectedValue(
+      new Error('GitHub unreachable')
+    )
+
+    const user = userEvent.setup()
+    render(
+      <OrganizationSettingMigrationBanner
+        organization={adminOrg}
+        group="github"
+      />
+    )
+
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Use organization settings for all teams',
+      })
+    )
+
+    const dialog = await screen.findByTestId('switch-to-organization-dialog')
+    expect(
+      await within(dialog).findByText(
+        /Every shared team gets access to the organization GitHub App's repositories/i
+      )
+    ).toBeInTheDocument()
+    expect(dialog).toHaveTextContent(/GitHub unreachable/i)
+  })
+
+  it('filters out inherited org providers and requires replace only for conflicting endpoints', async () => {
     migrationService.getTeamUsage.mockResolvedValue(
       makeUsage({
         model_providers: emptyGroup({
@@ -517,12 +611,24 @@ describe('OrganizationSettingMigrationBanner (#2001)', () => {
     )
     teamModelProvidersList.mockResolvedValue([
       {
+        id: 'org-inherited-1',
+        name: 'Shared Org Provider',
+        provider_type: 'openai',
+        base_url: 'https://api.openai.com/v1',
+        model: 'gpt-4o',
+        is_default: false,
+        has_api_key: true,
+        inherited: true,
+      },
+      {
         id: 'mp-1',
         name: 'Primary OpenAI',
         provider_type: 'openai',
+        base_url: 'https://custom.example/v1',
         model: 'gpt-4o',
         is_default: true,
         has_api_key: true,
+        inherited: false,
       },
     ])
     orgModelProvidersList.mockResolvedValue([
@@ -530,6 +636,7 @@ describe('OrganizationSettingMigrationBanner (#2001)', () => {
         id: 'org-mp-1',
         name: 'Primary OpenAI',
         provider_type: 'openai',
+        base_url: 'https://api.openai.com/v1',
         model: 'gpt-4o-mini',
         is_default: true,
         has_api_key: true,
@@ -557,15 +664,21 @@ describe('OrganizationSettingMigrationBanner (#2001)', () => {
     expect(
       await within(dialog).findByText('Primary OpenAI')
     ).toBeInTheDocument()
+    expect(dialog).not.toHaveTextContent('Shared Org Provider')
     expect(dialog).toHaveTextContent(/Stored API key copied on server/i)
-    expect(dialog).toHaveTextContent(/same name \(Primary OpenAI\)/i)
+    expect(dialog).toHaveTextContent(
+      /different endpoint settings \(Primary OpenAI\)/i
+    )
+    const confirmBtn = within(dialog).getByRole('button', {
+      name: 'Confirm copy',
+    })
+    expect(confirmBtn).toBeDisabled()
 
     await user.click(
       within(dialog).getByLabelText(/Replace the organization's current value/i)
     )
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Confirm copy' })
-    )
+    expect(confirmBtn).toBeEnabled()
+    await user.click(confirmBtn)
     await waitFor(() => {
       expect(migrationService.copyModelProvidersFromTeam).toHaveBeenCalledWith(
         'org-1',

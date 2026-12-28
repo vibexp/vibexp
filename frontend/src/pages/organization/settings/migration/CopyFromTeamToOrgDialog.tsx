@@ -27,10 +27,11 @@ import { teamSearchSettingsApi } from '@/services/searchSettingsApi'
 import { getErrorMessage } from '@/utils/errorHandling'
 
 import {
+  classifyModelProviderMatches,
   CopyFromTeamPreview,
   type CopyPreviewData,
 } from './CopyFromTeamPreview'
-import { MIGRATION_GROUPS } from './migrationGroups'
+import { getMigrationGroupMeta } from './migrationGroups'
 
 interface CopyFromTeamToOrgDialogProps {
   open: boolean
@@ -39,6 +40,7 @@ interface CopyFromTeamToOrgDialogProps {
   group: SwitchableSettingGroup
   teams: OrganizationSettingTeamUsage[]
   organizationHasValue: boolean
+  loadingUsage?: boolean
   onCopied: () => void | Promise<void>
 }
 
@@ -65,7 +67,11 @@ async function loadPreview(
         teamModelProviderApi(teamId).list(),
         organizationModelProviderApi(organizationId).list(),
       ])
-      return { kind: 'model_providers', teamProviders, orgProviders }
+      return {
+        kind: 'model_providers',
+        teamProviders: teamProviders.filter(provider => !provider.inherited),
+        orgProviders,
+      }
     }
     case 'email':
       return { kind: 'email', team: await teamEmailProviderApi(teamId).get() }
@@ -135,21 +141,24 @@ async function executeCopy(
     case 'github':
       await organizationSettingsMigrationService.moveGitHubAppFromTeam(
         organizationId,
-        teamId,
-        replace
+        teamId
       )
       return 'GitHub App moved to the organization'
   }
 }
 
 function requiresReplaceConfirmation(
-  group: SwitchableSettingGroup,
   organizationHasValue: boolean,
   preview: CopyPreviewData | null
 ): boolean {
   if (!preview) return false
-  if (group === 'model_providers') return false
-  if (preview.kind === 'github') return preview.preview.organization_has_app
+  if (preview.kind === 'model_providers') {
+    return (
+      classifyModelProviderMatches(preview.teamProviders, preview.orgProviders)
+        .conflicting.length > 0
+    )
+  }
+  if (preview.kind === 'github') return false
   return organizationHasValue
 }
 
@@ -164,6 +173,7 @@ export function CopyFromTeamToOrgDialog({
   group,
   teams,
   organizationHasValue,
+  loadingUsage = false,
   onCopied,
 }: Readonly<CopyFromTeamToOrgDialogProps>) {
   const [selectedTeamId, setSelectedTeamId] = useState('')
@@ -173,7 +183,7 @@ export function CopyFromTeamToOrgDialog({
   const [replaceExisting, setReplaceExisting] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
-  const meta = MIGRATION_GROUPS[group]
+  const meta = getMigrationGroupMeta(group)
 
   useEffect(() => {
     if (!open) {
@@ -217,15 +227,18 @@ export function CopyFromTeamToOrgDialog({
   }, [open, organizationId, group, selectedTeamId])
 
   const needsReplaceCheck = requiresReplaceConfirmation(
-    group,
     organizationHasValue,
     preview
   )
+  const githubBlockedByExisting =
+    preview?.kind === 'github' && preview.preview.organization_has_app
   const canConfirm =
     Boolean(selectedTeamId) &&
+    !loadingUsage &&
     !loadingPreview &&
     preview !== null &&
     !submitting &&
+    !githubBlockedByExisting &&
     (!needsReplaceCheck || replaceExisting)
 
   const handleConfirm = async () => {

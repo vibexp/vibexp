@@ -137,15 +137,14 @@ class OrganizationSettingsMigrationService {
 
   async moveGitHubAppFromTeam(
     organizationId: string,
-    sourceTeamId: string,
-    replace: boolean
+    sourceTeamId: string
   ): Promise<MoveOrganizationGitHubAppResponse> {
     return unwrap(
       generatedClient.POST(
         '/api/v1/organizations/{organization_id}/settings/integrations/github/app/move-from-team',
         {
           params: { path: { organization_id: organizationId } },
-          body: { source_team_id: sourceTeamId, replace },
+          body: { source_team_id: sourceTeamId },
         }
       )
     )
