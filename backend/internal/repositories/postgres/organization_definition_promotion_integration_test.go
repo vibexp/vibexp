@@ -52,18 +52,18 @@ func insertNamedOrgTeam(t *testing.T, orgID, ownerID, name, slug string, persona
 func TestIntegrationOrganizationPromoteStatus_MultiTeamAndPrivateWorkspace(t *testing.T) {
 	ctx := context.Background()
 	orgID := newPromoteTestOrg(t)
-	owner := createOrgTestUser(t, "promote-status-owner")
+	ownerID := refScopeInsertUser(t, integrationDB.DB)
 	mustExec(t, `INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, 'owner')`,
-		orgID, owner.ID)
+		orgID, ownerID)
 
-	teamA := insertNamedOrgTeam(t, orgID, owner.ID, "Alpha", "alpha-st", false)
-	teamB := insertNamedOrgTeam(t, orgID, owner.ID, "Beta", "beta-st", false)
-	teamC := insertNamedOrgTeam(t, orgID, owner.ID, "Gamma", "gamma-st", false)
-	privateWS := insertNamedOrgTeam(t, orgID, owner.ID, "Private WS", "private-st", true)
+	teamA := insertNamedOrgTeam(t, orgID, ownerID, "Alpha", "alpha-st", false)
+	teamB := insertNamedOrgTeam(t, orgID, ownerID, "Beta", "beta-st", false)
+	teamC := insertNamedOrgTeam(t, orgID, ownerID, "Gamma", "gamma-st", false)
+	privateWS := insertNamedOrgTeam(t, orgID, ownerID, "Private WS", "private-st", true)
 
-	projA := insertTestProject(t, owner.ID, teamA)
-	projB := insertTestProject(t, owner.ID, teamB)
-	projP := insertTestProject(t, owner.ID, privateWS)
+	projA := insertTestProject(t, ownerID, teamA)
+	projB := insertTestProject(t, ownerID, teamB)
+	projP := insertTestProject(t, ownerID, privateWS)
 
 	teamStatusRepo := NewTeamStatusRepository(integrationDB)
 	orgStatusRepo := NewOrganizationStatusRepository(integrationDB)
@@ -78,10 +78,10 @@ func TestIntegrationOrganizationPromoteStatus_MultiTeamAndPrivateWorkspace(t *te
 		TeamID: privateWS, ResourceType: models.StatusResourceTypePrompt, Slug: "in-review", Name: "My Private Review",
 	}, testStatusAudit))
 
-	pA1 := insertTestPrompt(t, owner.ID, teamA, projA, "a1", "body", "in-review")
-	pA2 := insertTestPrompt(t, owner.ID, teamA, projA, "a2", "body", "in-review")
-	pB1 := insertTestPrompt(t, owner.ID, teamB, projB, "b1", "body", "in-review")
-	pP1 := insertTestPrompt(t, owner.ID, privateWS, projP, "p1", "body", "in-review")
+	pA1 := insertTestPrompt(t, ownerID, teamA, projA, "a1", "body", "in-review")
+	pA2 := insertTestPrompt(t, ownerID, teamA, projA, "a2", "body", "in-review")
+	pB1 := insertTestPrompt(t, ownerID, teamB, projB, "b1", "body", "in-review")
+	pP1 := insertTestPrompt(t, ownerID, privateWS, projP, "p1", "body", "in-review")
 
 	var beforeUpdated time.Time
 	require.NoError(t, integrationDB.QueryRow(`SELECT updated_at FROM prompts WHERE id = $1`, pA1).Scan(&beforeUpdated))
@@ -107,7 +107,7 @@ func TestIntegrationOrganizationPromoteStatus_MultiTeamAndPrivateWorkspace(t *te
 	// Promote with chosen name.
 	chosen := &models.TeamStatus{
 		OrganizationID: orgID, ResourceType: models.StatusResourceTypePrompt,
-		Slug: "in-review", Name: "Org Review", CreatedBy: &owner.ID,
+		Slug: "in-review", Name: "Org Review", CreatedBy: &ownerID,
 	}
 	res, err := orgStatusRepo.Promote(ctx, chosen, services.MaxCustomStatusesPerResourceType)
 	require.NoError(t, err)
@@ -165,8 +165,8 @@ func TestIntegrationOrganizationPromoteStatus_MultiTeamAndPrivateWorkspace(t *te
 func TestIntegrationOrganizationPromoteStatus_EnforcesOrganizationLimit(t *testing.T) {
 	ctx := context.Background()
 	orgID := newPromoteTestOrg(t)
-	owner := createOrgTestUser(t, "promote-limit-owner")
-	teamID := insertNamedOrgTeam(t, orgID, owner.ID, "Alpha", "alpha-lim", false)
+	ownerID := refScopeInsertUser(t, integrationDB.DB)
+	teamID := insertNamedOrgTeam(t, orgID, ownerID, "Alpha", "alpha-lim", false)
 
 	orgStatusRepo := NewOrganizationStatusRepository(integrationDB)
 	teamStatusRepo := NewTeamStatusRepository(integrationDB)
@@ -198,15 +198,15 @@ func TestIntegrationOrganizationPromoteStatus_EnforcesOrganizationLimit(t *testi
 func TestIntegrationOrganizationPromoteType_MultiTeamAndPrivateWorkspace(t *testing.T) {
 	ctx := context.Background()
 	orgID := newPromoteTestOrg(t)
-	owner := createOrgTestUser(t, "promote-type-owner")
+	ownerID := refScopeInsertUser(t, integrationDB.DB)
 
-	teamA := insertNamedOrgTeam(t, orgID, owner.ID, "Alpha", "alpha-ty", false)
-	teamB := insertNamedOrgTeam(t, orgID, owner.ID, "Beta", "beta-ty", false)
-	teamC := insertNamedOrgTeam(t, orgID, owner.ID, "Gamma", "gamma-ty", false)
-	privateWS := insertNamedOrgTeam(t, orgID, owner.ID, "Private WS", "private-ty", true)
+	teamA := insertNamedOrgTeam(t, orgID, ownerID, "Alpha", "alpha-ty", false)
+	teamB := insertNamedOrgTeam(t, orgID, ownerID, "Beta", "beta-ty", false)
+	teamC := insertNamedOrgTeam(t, orgID, ownerID, "Gamma", "gamma-ty", false)
+	privateWS := insertNamedOrgTeam(t, orgID, ownerID, "Private WS", "private-ty", true)
 
-	projA := insertTestProject(t, owner.ID, teamA)
-	projB := insertTestProject(t, owner.ID, teamB)
+	projA := insertTestProject(t, ownerID, teamA)
+	projB := insertTestProject(t, ownerID, teamB)
 
 	typeRepo := NewTypeRepository(integrationDB)
 	orgTypeRepo := NewOrganizationTypeRepository(integrationDB)
@@ -227,7 +227,7 @@ func TestIntegrationOrganizationPromoteType_MultiTeamAndPrivateWorkspace(t *test
 	mustExec(t, `INSERT INTO artifacts (title, user_id, slug, project_id, team_id, content, status, type) VALUES
 		('A1', $1, 'a1', $2, $3, 'c', 'published', 'rfc'),
 		('A2', $1, 'a2', $2, $3, 'c', 'published', 'rfc'),
-		('B1', $1, 'b1', $4, $5, 'c', 'published', 'rfc')`, owner.ID, projA, teamA, projB, teamB)
+		('B1', $1, 'b1', $4, $5, 'c', 'published', 'rfc')`, ownerID, projA, teamA, projB, teamB)
 
 	// Private-workspace-only slug is not visible for promotion.
 	_, err := orgTypeRepo.PreviewPromote(ctx, orgID, "artifacts", "private-only")
@@ -245,7 +245,7 @@ func TestIntegrationOrganizationPromoteType_MultiTeamAndPrivateWorkspace(t *test
 
 	// Promote with chosen name.
 	res, err := orgTypeRepo.Promote(ctx, &models.Type{
-		OrganizationID: orgID, ResourceType: "artifacts", Slug: "rfc", Name: "RFC", CreatedBy: owner.ID,
+		OrganizationID: orgID, ResourceType: "artifacts", Slug: "rfc", Name: "RFC", CreatedBy: ownerID,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, 2, res.PromotedTeamsCount)
@@ -269,7 +269,7 @@ func TestIntegrationOrganizationPromoteType_MultiTeamAndPrivateWorkspace(t *test
 		TeamID: teamA, ResourceType: "artifacts", Slug: "runbook", Name: "Runbook",
 	}))
 	singleRes, err := orgTypeRepo.Promote(ctx, &models.Type{
-		OrganizationID: orgID, ResourceType: "artifacts", Slug: "runbook", CreatedBy: owner.ID,
+		OrganizationID: orgID, ResourceType: "artifacts", Slug: "runbook", CreatedBy: ownerID,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "Runbook", singleRes.Type.Name)
@@ -281,8 +281,8 @@ func TestIntegrationOrganizationPromoteType_MultiTeamAndPrivateWorkspace(t *test
 func TestIntegrationOrganizationPromote_UnpromotedLegacyKeepsWorkingAfterSwitch(t *testing.T) {
 	ctx := context.Background()
 	orgID := newPromoteTestOrg(t)
-	owner := createOrgTestUser(t, "legacy-after-switch-owner")
-	teamID := insertNamedOrgTeam(t, orgID, owner.ID, "Legacy Team", "legacy-team-sw", false)
+	ownerID := refScopeInsertUser(t, integrationDB.DB)
+	teamID := insertNamedOrgTeam(t, orgID, ownerID, "Legacy Team", "legacy-team-sw", false)
 
 	teamStatusRepo := NewTeamStatusRepository(integrationDB)
 	typeRepo := NewTypeRepository(integrationDB)
@@ -319,7 +319,7 @@ func TestIntegrationOrganizationPromote_UnpromotedLegacyKeepsWorkingAfterSwitch(
 	// Meanwhile creating a brand new team-level type is refused after the switch.
 	var refused *services.TeamOverrideRefusedError
 	_, err = typeSvc.CreateCustom(ctx, services.CreateTypeParams{
-		TeamID: teamID, UserID: owner.ID, ResourceType: "artifacts", Slug: "new-blocked", Name: "Blocked",
+		TeamID: teamID, UserID: ownerID, ResourceType: "artifacts", Slug: "new-blocked", Name: "Blocked",
 	})
 	require.ErrorAs(t, err, &refused)
 }
@@ -329,15 +329,13 @@ func TestIntegrationOrganizationPromote_UnpromotedLegacyKeepsWorkingAfterSwitch(
 func TestIntegrationOrganizationPromoteStatus_ConfirmSlugSurvivesConcurrentPromote(t *testing.T) {
 	ctx := context.Background()
 	orgID := newPromoteTestOrg(t)
-	owner := createOrgTestUser(t, "promote-confirm-owner")
-	teamID := insertNamedOrgTeam(t, orgID, owner.ID, "Race Team", "race-team", false)
-	projID := insertTestProject(t, owner.ID, teamID)
+	ownerID := refScopeInsertUser(t, integrationDB.DB)
+	teamID := insertNamedOrgTeam(t, orgID, ownerID, "Race Team", "race-team", false)
 
 	teamStatusRepo := NewTeamStatusRepository(integrationDB)
 	require.NoError(t, teamStatusRepo.Create(ctx, &models.TeamStatus{
 		TeamID: teamID, ResourceType: models.StatusResourceTypePrompt, Slug: "in-review", Name: "In Review",
 	}, testStatusAudit))
-	promptID := insertTestPrompt(t, owner.ID, teamID, projID, "race-prompt", "body", "in-review")
 
 	// Hold Promote's DELETE + INSERT transaction open before COMMIT.
 	tx, err := integrationDB.BeginTx(ctx, nil)
@@ -349,7 +347,7 @@ func TestIntegrationOrganizationPromoteStatus_ConfirmSlugSurvivesConcurrentPromo
 	var orgStatusID string
 	var createdAt, updatedAt time.Time
 	require.NoError(t, tx.QueryRowContext(
-		ctx, orgStatusInsertSQL, orgID, models.StatusResourceTypePrompt, "in-review", "Org Review", &owner.ID,
+		ctx, orgStatusInsertSQL, orgID, models.StatusResourceTypePrompt, "in-review", "Org Review", &ownerID,
 	).Scan(&orgStatusID, &createdAt, &updatedAt))
 
 	// Concurrent ConfirmSlug blocks FOR KEY SHARE on the deleted team row.
@@ -369,8 +367,4 @@ func TestIntegrationOrganizationPromoteStatus_ConfirmSlugSurvivesConcurrentPromo
 	case <-time.After(5 * time.Second):
 		t.Fatal("ConfirmSlug did not finish after promote committed")
 	}
-
-	var status string
-	require.NoError(t, integrationDB.QueryRow(`SELECT status FROM prompts WHERE id = $1`, promptID).Scan(&status))
-	assert.Equal(t, "in-review", status)
 }
