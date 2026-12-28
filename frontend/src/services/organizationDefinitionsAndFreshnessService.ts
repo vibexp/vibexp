@@ -18,7 +18,66 @@ export type PromoteOrganizationTypeResponse =
   components['schemas']['PromoteOrganizationTypeResponse']
 export type StatusResourceType = components['schemas']['StatusResourceType']
 
+const TARGET_PAGE_SIZE = 100
+const MAX_TARGET_PAGES = 100
+
 class OrganizationDefinitionsAndFreshnessService {
+  async listAllTeams(
+    organizationId: string
+  ): Promise<{ id: string; name: string }[]> {
+    const collected: { id: string; name: string }[] = []
+    for (let page = 1; page <= MAX_TARGET_PAGES; page += 1) {
+      const response = await unwrap(
+        generatedClient.GET('/api/v1/organizations/{organization_id}/teams', {
+          params: {
+            path: { organization_id: organizationId },
+            query: { page, limit: TARGET_PAGE_SIZE },
+          },
+        })
+      )
+      for (const team of response.teams) {
+        collected.push({ id: team.id, name: team.name })
+      }
+      if (response.teams.length === 0 || page >= (response.total_pages || 1)) {
+        break
+      }
+    }
+    return collected
+  }
+
+  async listAllProjects(
+    organizationId: string
+  ): Promise<{ id: string; teamId: string; name: string }[]> {
+    const collected: { id: string; teamId: string; name: string }[] = []
+    for (let page = 1; page <= MAX_TARGET_PAGES; page += 1) {
+      const response = await unwrap(
+        generatedClient.GET(
+          '/api/v1/organizations/{organization_id}/projects',
+          {
+            params: {
+              path: { organization_id: organizationId },
+              query: { page, limit: TARGET_PAGE_SIZE },
+            },
+          }
+        )
+      )
+      for (const project of response.projects) {
+        collected.push({
+          id: project.id,
+          teamId: project.team.id,
+          name: project.name,
+        })
+      }
+      if (
+        response.projects.length === 0 ||
+        page >= (response.total_pages || 1)
+      ) {
+        break
+      }
+    }
+    return collected
+  }
+
   async getTeamUsage(
     organizationId: string
   ): Promise<OrganizationSettingsTeamUsage> {

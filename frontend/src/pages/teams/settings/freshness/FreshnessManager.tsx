@@ -545,6 +545,16 @@ export function FreshnessManager({
         onFormChange={setRuleForm}
         projects={projects}
         organizationTargets={organizationTargets}
+        fallbackTarget={
+          editingRule
+            ? {
+                teamId: editingRule.team_id,
+                teamName: editingRule.team_name,
+                projectId: editingRule.project_id,
+                projectName: editingRule.project_name,
+              }
+            : null
+        }
         submitting={savingRule}
         serverError={ruleError}
         onSubmit={() => {

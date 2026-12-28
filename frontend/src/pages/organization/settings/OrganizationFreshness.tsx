@@ -1,11 +1,9 @@
 import { Copy } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions'
-import { organizationTeamsService } from '@/pages/organization/organizationTeamsService'
-import { organizationProjectsService } from '@/pages/organization/projects/organizationProjectsService'
 import { FreshnessManager } from '@/pages/teams/settings/freshness/FreshnessManager'
 import type { OrganizationFreshnessTargets } from '@/pages/teams/settings/freshness/FreshnessRuleDialog'
 import { organizationFreshnessSettingsApi } from '@/services/freshnessSettingsApi'
@@ -35,43 +33,48 @@ export function OrganizationFreshness({
     [organization.id]
   )
 
-  const loadMetadata = useCallback(async () => {
-    try {
-      const [teamsRes, projectsRes, usageRes] = await Promise.all([
-        organizationTeamsService.list(organization.id, { page: 1 }),
-        organizationProjectsService.list(organization.id, {
-          page: 1,
-          limit: 100,
-        }),
+  useEffect(() => {
+    let cancelled = false
+    const loadMetadata = async () => {
+      const [teamsRes, projectsRes, usageRes] = await Promise.allSettled([
+        organizationDefinitionsAndFreshnessService.listAllTeams(
+          organization.id
+        ),
+        organizationDefinitionsAndFreshnessService.listAllProjects(
+          organization.id
+        ),
         organizationDefinitionsAndFreshnessService.getTeamUsage(
           organization.id
         ),
       ])
-      setTargets({
-        teams: teamsRes.teams.map(t => ({ id: t.id, name: t.name })),
-        projects: projectsRes.projects.map(p => ({
-          id: p.id,
-          teamId: p.team.id,
-          name: p.name,
-        })),
-      })
-      setCopyableTeams(
-        usageRes.freshness.teams
-          .filter(t => t.item_count > 0)
-          .map(t => ({
-            team_id: t.team_id,
-            team_name: t.team_name,
-            item_count: t.item_count,
-          }))
-      )
-    } catch {
-      // Non-blocking: organization freshness rules stay usable.
-    }
-  }, [organization.id])
+      if (cancelled) return
 
-  useEffect(() => {
+      setTargets(prev => ({
+        teams: teamsRes.status === 'fulfilled' ? teamsRes.value : prev.teams,
+        projects:
+          projectsRes.status === 'fulfilled'
+            ? projectsRes.value
+            : prev.projects,
+      }))
+
+      if (usageRes.status === 'fulfilled') {
+        setCopyableTeams(
+          usageRes.value.freshness.teams
+            .filter(t => t.item_count > 0)
+            .map(t => ({
+              team_id: t.team_id,
+              team_name: t.team_name,
+              item_count: t.item_count,
+            }))
+        )
+      }
+    }
+
     void loadMetadata()
-  }, [loadMetadata, reloadKey])
+    return () => {
+      cancelled = true
+    }
+  }, [organization.id, reloadKey])
 
   const projectNames = useMemo(
     () => new Map(targets.projects.map(p => [p.id, p.name])),

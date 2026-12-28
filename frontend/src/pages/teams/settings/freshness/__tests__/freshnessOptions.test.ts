@@ -2,8 +2,10 @@ import type { FreshnessRule } from '@/services/freshnessService'
 
 import {
   ANY_PROJECT,
+  ANY_TEAM,
   describeInterval,
   describeRule,
+  describeRuleTarget,
   emptyRuleForm,
   formToRequest,
   MAX_THRESHOLD_DAYS,
@@ -182,5 +184,132 @@ describe('describeRule', () => {
 
   it('singularises a one-day threshold', () => {
     expect(describeRule(rule({ threshold_days: 1 }))).toContain('for 1 day')
+  })
+})
+
+describe('organization rule targets (#2002)', () => {
+  it('validates target team and project when org targeting is enabled', () => {
+    expect(validateRule(form({ targetScope: 'all_teams' }), true)).toBeNull()
+    expect(
+      validateRule(form({ targetScope: 'team', teamId: ANY_TEAM }), true)
+    ).toMatch(/select a target team/i)
+    expect(
+      validateRule(form({ targetScope: 'team', teamId: 'team-1' }), true)
+    ).toBeNull()
+    expect(
+      validateRule(
+        form({
+          targetScope: 'project',
+          teamId: 'team-1',
+          projectId: ANY_PROJECT,
+        }),
+        true
+      )
+    ).toMatch(/select a team and project/i)
+    expect(
+      validateRule(
+        form({
+          targetScope: 'project',
+          teamId: 'team-1',
+          projectId: 'proj-1',
+        }),
+        true
+      )
+    ).toBeNull()
+  })
+
+  it('serializes all_teams, team, and project scopes with team_id included', () => {
+    expect(
+      formToRequest(
+        form({
+          targetScope: 'all_teams',
+          teamId: 'team-1',
+          projectId: 'proj-1',
+        }),
+        true
+      )
+    ).toMatchObject({ team_id: null, project_id: null })
+
+    expect(
+      formToRequest(
+        form({ targetScope: 'team', teamId: 'team-1', projectId: 'proj-1' }),
+        true
+      )
+    ).toMatchObject({ team_id: 'team-1', project_id: null })
+
+    expect(
+      formToRequest(
+        form({ targetScope: 'project', teamId: 'team-1', projectId: 'proj-1' }),
+        true
+      )
+    ).toMatchObject({ team_id: 'team-1', project_id: 'proj-1' })
+  })
+
+  it('infers targetScope in ruleToForm from team_id and project_id', () => {
+    expect(
+      ruleToForm({
+        ...rule(),
+        team_id: null,
+        project_id: null,
+      }).targetScope
+    ).toBe('all_teams')
+    expect(
+      ruleToForm({
+        ...rule(),
+        team_id: 'team-1',
+        project_id: null,
+      }).targetScope
+    ).toBe('team')
+    expect(
+      ruleToForm({
+        ...rule(),
+        team_id: 'team-1',
+        project_id: 'proj-1',
+      }).targetScope
+    ).toBe('project')
+  })
+
+  it('describes organization rule targets with name fallbacks', () => {
+    const teamNames = new Map([['team-1', 'Platform']])
+    const projectNames = new Map([['proj-1', 'Core API']])
+
+    expect(describeRuleTarget({ team_id: null, project_id: null })).toBe(
+      'All teams'
+    )
+    expect(
+      describeRuleTarget({
+        team_id: 'team-1',
+        team_name: 'Explicit Team',
+        project_id: null,
+      })
+    ).toBe('Team: Explicit Team')
+    expect(
+      describeRuleTarget({ team_id: 'team-1', project_id: null }, teamNames)
+    ).toBe('Team: Platform')
+    expect(describeRuleTarget({ team_id: 'team-x', project_id: null })).toBe(
+      'Team: Selected team'
+    )
+    expect(
+      describeRuleTarget(
+        {
+          team_id: 'team-1',
+          team_name: 'Platform',
+          project_id: 'proj-1',
+          project_name: 'Core API',
+        },
+        teamNames,
+        projectNames
+      )
+    ).toBe('Platform / Core API')
+    expect(
+      describeRuleTarget(
+        { team_id: 'team-1', project_id: 'proj-1' },
+        teamNames,
+        projectNames
+      )
+    ).toBe('Platform / Core API')
+    expect(
+      describeRuleTarget({ team_id: 'team-x', project_id: 'proj-x' })
+    ).toBe('Selected team / Selected project')
   })
 })

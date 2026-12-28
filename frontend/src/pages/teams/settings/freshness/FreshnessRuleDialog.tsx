@@ -29,6 +29,47 @@ export interface OrganizationFreshnessTargets {
   projects: { id: string; teamId: string; name: string }[]
 }
 
+export interface FallbackRuleTarget {
+  teamId?: string | null
+  teamName?: string | null
+  projectId?: string | null
+  projectName?: string | null
+}
+
+function buildTeamOptions(
+  targets: OrganizationFreshnessTargets | undefined,
+  teamId: string,
+  fallbackTarget?: FallbackRuleTarget | null
+): { id: string; name: string }[] {
+  if (!targets) return []
+  if (teamId === ANY_TEAM || targets.teams.some(t => t.id === teamId)) {
+    return targets.teams
+  }
+  const fallbackLabel =
+    fallbackTarget?.teamId === teamId && fallbackTarget.teamName
+      ? fallbackTarget.teamName
+      : 'Selected team'
+  return [{ id: teamId, name: fallbackLabel }, ...targets.teams]
+}
+
+function buildProjectOptions(
+  targets: OrganizationFreshnessTargets | undefined,
+  teamId: string,
+  projectId: string,
+  fallbackTarget?: FallbackRuleTarget | null
+): { id: string; teamId: string; name: string }[] {
+  if (!targets) return []
+  const matching = targets.projects.filter(p => p.teamId === teamId)
+  if (projectId === ANY_PROJECT || matching.some(p => p.id === projectId)) {
+    return matching
+  }
+  const fallbackLabel =
+    fallbackTarget?.projectId === projectId && fallbackTarget.projectName
+      ? fallbackTarget.projectName
+      : 'Selected project'
+  return [{ id: projectId, teamId, name: fallbackLabel }, ...matching]
+}
+
 // Matches `RelationComposer`'s native select — the app has no Select-free
 // styled primitive, and a Radix `Select` must not be used here: inside a Dialog
 // it drives jsdom into an infinite focus-scope loop that OOMs the whole test
@@ -47,6 +88,8 @@ interface FreshnessRuleDialogProps {
   projects: Project[] | null
   /** Present on the organization freshness page to pick all teams, one team, or one project (#2002). */
   organizationTargets?: OrganizationFreshnessTargets
+  /** Preserves an edited rule's existing team/project label if it is missing from `organizationTargets`. */
+  fallbackTarget?: FallbackRuleTarget | null
   submitting: boolean
   /** A server-side rejection, surfaced verbatim beside the local validation. */
   serverError: string | null
@@ -68,14 +111,23 @@ export function FreshnessRuleDialog({
   onFormChange,
   projects,
   organizationTargets,
+  fallbackTarget,
   submitting,
   serverError,
   onSubmit,
 }: Readonly<FreshnessRuleDialogProps>) {
   const validationError = validateRule(form, Boolean(organizationTargets))
-  const teamProjects = organizationTargets
-    ? organizationTargets.projects.filter(p => p.teamId === form.teamId)
-    : []
+  const teamOptions = buildTeamOptions(
+    organizationTargets,
+    form.teamId,
+    fallbackTarget
+  )
+  const teamProjects = buildProjectOptions(
+    organizationTargets,
+    form.teamId,
+    form.projectId,
+    fallbackTarget
+  )
   let submitLabel: string
   if (submitting) {
     submitLabel = 'Saving…'
@@ -187,7 +239,7 @@ export function FreshnessRuleDialog({
                     }}
                   >
                     <option value={ANY_TEAM}>Select a team…</option>
-                    {organizationTargets.teams.map(team => (
+                    {teamOptions.map(team => (
                       <option key={team.id} value={team.id}>
                         {team.name}
                       </option>

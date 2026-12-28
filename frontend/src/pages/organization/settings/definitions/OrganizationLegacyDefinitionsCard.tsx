@@ -67,7 +67,6 @@ interface OrganizationLegacyDefinitionsCardProps {
   organization: CurrentUserOrganization
   kind: LegacyDefinitionKind
   onPromoted: () => void
-  refreshKey?: number
 }
 
 /**
@@ -80,7 +79,6 @@ export function OrganizationLegacyDefinitionsCard({
   organization,
   kind,
   onPromoted,
-  refreshKey = 0,
 }: Readonly<OrganizationLegacyDefinitionsCardProps>) {
   const { can } = useOrganizationPermissions(organization)
   const canManage = can('org.settings.update')
@@ -105,7 +103,7 @@ export function OrganizationLegacyDefinitionsCard({
 
   useEffect(() => {
     void load()
-  }, [load, refreshKey])
+  }, [load])
 
   if (!canManage || !groupUsage) {
     return null

@@ -26,7 +26,6 @@ export function OrganizationStatuses({
       <OrganizationLegacyDefinitionsCard
         organization={organization}
         kind="status"
-        refreshKey={reloadKey}
         onPromoted={() => {
           setReloadKey(k => k + 1)
         }}

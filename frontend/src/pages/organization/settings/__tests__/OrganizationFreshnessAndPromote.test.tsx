@@ -22,15 +22,9 @@ const teamFreshnessApi = vi.hoisted(() => ({
   getRules: vi.fn(),
 }))
 
-const orgTeamsService = vi.hoisted(() => ({
-  list: vi.fn(),
-}))
-
-const orgProjectsService = vi.hoisted(() => ({
-  list: vi.fn(),
-}))
-
 const migrationService = vi.hoisted(() => ({
+  listAllTeams: vi.fn(),
+  listAllProjects: vi.fn(),
   getTeamUsage: vi.fn(),
   copyFreshnessRulesFromTeam: vi.fn(),
   previewPromoteStatus: vi.fn(),
@@ -42,14 +36,6 @@ const migrationService = vi.hoisted(() => ({
 vi.mock('@/services/freshnessSettingsApi', () => ({
   organizationFreshnessSettingsApi: () => freshnessApi,
   teamFreshnessSettingsApi: () => teamFreshnessApi,
-}))
-
-vi.mock('@/pages/organization/organizationTeamsService', () => ({
-  organizationTeamsService: orgTeamsService,
-}))
-
-vi.mock('@/pages/organization/projects/organizationProjectsService', () => ({
-  organizationProjectsService: orgProjectsService,
 }))
 
 vi.mock('@/services/organizationDefinitionsAndFreshnessService', () => ({
@@ -115,26 +101,14 @@ beforeEach(() => {
     rules: sampleRules,
     organization_rules: [],
   })
-  orgTeamsService.list.mockResolvedValue({
-    teams: [
-      { id: 'team-1', name: 'Platform' },
-      { id: 'team-2', name: 'Design' },
-    ],
-  })
-  orgProjectsService.list.mockResolvedValue({
-    projects: [
-      {
-        id: 'proj-1',
-        team: { id: 'team-1', name: 'Platform' },
-        name: 'Core API',
-      },
-      {
-        id: 'proj-2',
-        team: { id: 'team-2', name: 'Design' },
-        name: 'Brand Kit',
-      },
-    ],
-  })
+  migrationService.listAllTeams.mockResolvedValue([
+    { id: 'team-1', name: 'Platform' },
+    { id: 'team-2', name: 'Design' },
+  ])
+  migrationService.listAllProjects.mockResolvedValue([
+    { id: 'proj-1', teamId: 'team-1', name: 'Core API' },
+    { id: 'proj-2', teamId: 'team-2', name: 'Brand Kit' },
+  ])
   migrationService.getTeamUsage.mockResolvedValue({
     nothing_left_to_move: false,
     freshness: {
@@ -276,6 +250,83 @@ describe('OrganizationFreshness targets & copy rules (#2002)', () => {
         }
       )
     })
+  })
+
+  it('allows switching whole-team rules to all_teams while keeping project-scoped rules on their project', async () => {
+    teamFreshnessApi.getRules.mockResolvedValue({
+      rules: [
+        {
+          id: 'team-r-1',
+          project_id: null,
+          resource_types: ['artifact'],
+          mediums: [],
+          threshold_days: 45,
+          enabled: true,
+        },
+        {
+          id: 'team-r-2',
+          project_id: 'proj-1',
+          resource_types: ['prompt'],
+          mediums: ['mcp'],
+          threshold_days: 15,
+          enabled: true,
+        },
+      ],
+      organization_rules: [],
+    })
+    migrationService.copyFreshnessRulesFromTeam.mockResolvedValue({
+      rules: [{ id: 'org-r-1' }, { id: 'org-r-2' }],
+    })
+
+    const user = userEvent.setup()
+    render(<OrganizationFreshness organization={org} />)
+
+    await user.click(await screen.findByTestId('copy-freshness-rules-button'))
+    const dialog = await screen.findByTestId('copy-freshness-rules-dialog')
+    await user.click(within(dialog).getByRole('radio', { name: /All teams/i }))
+
+    expect(
+      await within(dialog).findByText(/applies to all teams/i)
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(/keeps project target/i)
+    ).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Copy rules' }))
+
+    await waitFor(() => {
+      expect(migrationService.copyFreshnessRulesFromTeam).toHaveBeenCalledWith(
+        'org-1',
+        {
+          source_team_id: 'team-1',
+          whole_team_target: 'all_teams',
+        }
+      )
+    })
+  })
+
+  it('keeps copy action working and preserves edited rule target fallback if team/project list fails', async () => {
+    migrationService.listAllTeams.mockRejectedValue(new Error('Forbidden'))
+    migrationService.listAllProjects.mockRejectedValue(new Error('Forbidden'))
+
+    const user = userEvent.setup()
+    render(<OrganizationFreshness organization={org} />)
+
+    expect(
+      await screen.findByTestId('copy-freshness-rules-button')
+    ).toBeVisible()
+
+    // Edit the project-targeted rule even though targets list failed to load:
+    // fallback <option> keeps the team and project selectable without losing them.
+    const editButtons = screen.getAllByRole('button', { name: 'Edit rule' })
+    await user.click(editButtons[2])
+    const editDialog = await screen.findByRole('dialog')
+    expect(
+      within(editDialog).getByTestId('rule-target-team-select')
+    ).toHaveValue('team-1')
+    expect(
+      within(editDialog).getByTestId('rule-target-project-select')
+    ).toHaveValue('proj-1')
   })
 })
 
@@ -454,5 +505,113 @@ describe('OrganizationLegacyDefinitionsCard (#2002)', () => {
     expect(
       screen.queryByTestId('legacy-team-artifact_type-list')
     ).not.toBeInTheDocument()
+  })
+
+  it('promotes a non-conflicting artifact type with suggested name prefilled', async () => {
+    const onPromoted = vi.fn()
+    migrationService.getTeamUsage
+      .mockResolvedValueOnce({
+        statuses: {
+          organization_has_value: false,
+          nothing_left_to_move: true,
+          teams: [],
+          private_workspaces_count: 0,
+        },
+        artifact_types: {
+          organization_has_value: false,
+          nothing_left_to_move: false,
+          teams: [
+            {
+              team_id: 'team-1',
+              team_name: 'Platform',
+              definition_count: 1,
+              resource_count: 2,
+              definitions: [
+                {
+                  id: 'tp-1',
+                  resource_type: 'artifact',
+                  slug: 'runbook',
+                  name: 'Runbook',
+                  resource_count: 2,
+                },
+              ],
+            },
+          ],
+          private_workspaces_count: 0,
+        },
+      })
+      .mockResolvedValueOnce({
+        statuses: {
+          organization_has_value: false,
+          nothing_left_to_move: true,
+          teams: [],
+          private_workspaces_count: 0,
+        },
+        artifact_types: {
+          organization_has_value: true,
+          nothing_left_to_move: true,
+          teams: [],
+          private_workspaces_count: 0,
+        },
+      })
+
+    migrationService.previewPromoteType.mockResolvedValue({
+      resource_type: 'artifact',
+      slug: 'runbook',
+      suggested_name: 'Runbook',
+      has_name_conflict: false,
+      distinct_names: ['Runbook'],
+      total_resource_count: 2,
+      affected_teams: [
+        {
+          team_id: 'team-1',
+          team_name: 'Platform',
+          definition_id: 'tp-1',
+          current_name: 'Runbook',
+          resource_count: 2,
+        },
+      ],
+    })
+    migrationService.promoteType.mockResolvedValue({
+      promoted_teams_count: 1,
+      affected_resource_count: 2,
+    })
+
+    const user = userEvent.setup()
+    render(
+      <OrganizationLegacyDefinitionsCard
+        organization={org}
+        kind="artifact_type"
+        onPromoted={onPromoted}
+      />
+    )
+
+    const card = await screen.findByTestId('legacy-team-artifact_type-list')
+    await user.click(
+      within(card).getByRole('button', { name: 'Promote to organization' })
+    )
+
+    const dialog = await screen.findByTestId('promote-definition-dialog')
+    const nameInput = await within(dialog).findByLabelText(
+      'Organization display name'
+    )
+    expect(nameInput).toHaveValue('Runbook')
+    expect(
+      within(dialog).queryByTestId('promote-name-conflict-warning')
+    ).not.toBeInTheDocument()
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Promote to organization' })
+    )
+
+    await waitFor(() => {
+      expect(migrationService.promoteType).toHaveBeenCalledWith('org-1', {
+        resource_type: 'artifact',
+        slug: 'runbook',
+        name: 'Runbook',
+      })
+    })
+    expect(onPromoted).toHaveBeenCalledTimes(1)
+    expect(migrationService.getTeamUsage).toHaveBeenCalledTimes(2)
   })
 })

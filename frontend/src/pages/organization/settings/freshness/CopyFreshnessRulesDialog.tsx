@@ -39,6 +39,18 @@ interface CopyFreshnessRulesDialogProps {
   onCopied: () => void | Promise<void>
 }
 
+function describeCopyRuleTarget(
+  rule: FreshnessRuleView,
+  wholeTeamTarget: FreshnessRuleCopyWholeTeamTarget
+): string {
+  if (rule.project_id !== null) {
+    return ' — keeps project target'
+  }
+  return wholeTeamTarget === 'source_team'
+    ? ' — scoped to this team'
+    : ' — applies to all teams'
+}
+
 /**
  * Copies a shared team's freshness rules to the organization (#2002).
  *
@@ -103,7 +115,6 @@ export function CopyFreshnessRulesDialog({
   }, [open, sourceTeamId])
 
   const selectedTeam = teams.find(t => t.team_id === sourceTeamId)
-  const hasWholeTeamRules = (rules ?? []).some(rule => rule.project_id === null)
   const canSubmit =
     Boolean(sourceTeamId) &&
     !loadingRules &&
@@ -254,11 +265,7 @@ export function CopyFreshnessRulesDialog({
                         ? undefined
                         : projectNames.get(rule.project_id)
                     )}
-                    {rule.project_id === null && hasWholeTeamRules
-                      ? wholeTeamTarget === 'source_team'
-                        ? ' — scoped to this team'
-                        : ' — applies to all teams'
-                      : ' — keeps project target'}
+                    {describeCopyRuleTarget(rule, wholeTeamTarget)}
                   </li>
                 ))}
               </ul>

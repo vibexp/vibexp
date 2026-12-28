@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 
 import { PageHeader } from '@/components/PageHeader'
 import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions'
@@ -12,7 +12,6 @@ import { OrganizationLegacyDefinitionsCard } from './definitions/OrganizationLeg
 export function OrganizationArtifactTypes({
   organization,
 }: Readonly<{ organization: CurrentUserOrganization }>) {
-  const [refreshKey, setRefreshKey] = useState(0)
   const api = useMemo(
     () => organizationTypeApi(organization.id),
     [organization.id]
@@ -28,9 +27,7 @@ export function OrganizationArtifactTypes({
       <OrganizationLegacyDefinitionsCard
         organization={organization}
         kind="artifact_type"
-        refreshKey={refreshKey}
         onPromoted={() => {
-          setRefreshKey(k => k + 1)
           void reload()
         }}
       />
