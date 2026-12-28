@@ -100,6 +100,11 @@ func TestSpecEnumsMatchServiceAllowlists(t *testing.T) {
 			goName:  "models.AllDefinitionSources (internal/models/definition_source.go)",
 			goValue: definitionSourceNames(),
 		},
+		{
+			schema:  "FreshnessRuleCopyWholeTeamTarget",
+			goName:  "models.FreshnessRuleCopyWholeTeamTargets (internal/models/organization_freshness.go)",
+			goValue: models.FreshnessRuleCopyWholeTeamTargets,
+		},
 	}
 
 	for _, tc := range cases {

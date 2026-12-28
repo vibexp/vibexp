@@ -24,14 +24,13 @@ var organizationFreshnessRuleBody = completeBody{
 		freshnessFieldResourceTypes, freshnessFieldMediums, freshnessFieldThreshold, freshnessFieldEnabled,
 	},
 	optional: []string{"team_id", "project_id"},
-	nullable: []string{freshnessFieldMediums, "team_id", "project_id"},
+	nullable: []string{freshnessFieldMediums},
 }
 
 // organizationFreshnessNewRuleBody is a new organization freshness rule.
 var organizationFreshnessNewRuleBody = completeBody{
 	required: []string{freshnessFieldResourceTypes, freshnessFieldThreshold},
 	optional: []string{freshnessFieldMediums, freshnessFieldEnabled, "team_id", "project_id"},
-	nullable: []string{freshnessFieldMediums, "team_id", "project_id"},
 }
 
 // GetOrganizationFreshnessSettings handles
@@ -151,8 +150,8 @@ func (o *organizationsStrictServer) CreateOrganizationFreshnessRule(
 		return nil, apierrors.NewBadRequestError(completeBodyMsgRequired)
 	}
 	input := services.FreshnessRuleInput{
-		TeamID:        optionalUUIDString(request.Body.TeamId),
-		ProjectID:     optionalUUIDString(request.Body.ProjectId),
+		TeamID:        uuidPtrToStringPtr(request.Body.TeamId),
+		ProjectID:     uuidPtrToStringPtr(request.Body.ProjectId),
 		ResourceTypes: stringsOf(request.Body.ResourceTypes),
 		ThresholdDays: int(request.Body.ThresholdDays),
 		Enabled:       request.Body.Enabled == nil || *request.Body.Enabled,
@@ -186,6 +185,9 @@ func (o *organizationsStrictServer) CopyOrganizationFreshnessRulesFromTeam(
 	}
 	var wholeTeamTarget models.FreshnessRuleCopyWholeTeamTarget
 	if request.Body.WholeTeamTarget != nil {
+		if !request.Body.WholeTeamTarget.Valid() {
+			return nil, apierrors.NewBadRequestError("whole_team_target must be source_team or all_teams")
+		}
 		wholeTeamTarget = models.FreshnessRuleCopyWholeTeamTarget(*request.Body.WholeTeamTarget)
 	}
 	var ruleIDs []string
@@ -229,8 +231,8 @@ func (o *organizationsStrictServer) UpdateOrganizationFreshnessRule(
 	}
 	rule, err := o.s.container.OrganizationFreshnessService().UpdateRule(
 		ctx, userID, request.OrganizationId.String(), request.RuleId.String(), services.FreshnessRuleInput{
-			TeamID:        optionalUUIDString(request.Body.TeamId),
-			ProjectID:     optionalUUIDString(request.Body.ProjectId),
+			TeamID:        uuidPtrToStringPtr(request.Body.TeamId),
+			ProjectID:     uuidPtrToStringPtr(request.Body.ProjectId),
 			ResourceTypes: stringsOf(request.Body.ResourceTypes),
 			Mediums:       stringsOf(request.Body.Mediums),
 			ThresholdDays: int(request.Body.ThresholdDays),
@@ -283,11 +285,11 @@ func toGenOrganizationFreshnessRule(
 	if err != nil {
 		return organizationsgen.OrganizationFreshnessRule{}, err
 	}
-	teamID, err := parseOptionalGenUUID(rule.TeamID)
+	teamID, err := optionalGenUUID(rule.TeamID)
 	if err != nil {
 		return organizationsgen.OrganizationFreshnessRule{}, err
 	}
-	projectID, err := parseOptionalGenUUID(rule.ProjectID)
+	projectID, err := optionalGenUUID(rule.ProjectID)
 	if err != nil {
 		return organizationsgen.OrganizationFreshnessRule{}, err
 	}
@@ -305,25 +307,6 @@ func toGenOrganizationFreshnessRule(
 		CreatedAt:      rule.CreatedAt,
 		UpdatedAt:      rule.UpdatedAt,
 	}, nil
-}
-
-func optionalUUIDString(id *uuid.UUID) *string {
-	if id == nil {
-		return nil
-	}
-	s := id.String()
-	return &s
-}
-
-func parseOptionalGenUUID(raw *string) (*uuid.UUID, error) {
-	if raw == nil || *raw == "" {
-		return nil, nil
-	}
-	parsed, err := uuid.Parse(*raw)
-	if err != nil {
-		return nil, err
-	}
-	return &parsed, nil
 }
 
 // stringsOf and enumsOf convert between the lists of a generated enum type and

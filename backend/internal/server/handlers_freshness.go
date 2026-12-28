@@ -293,7 +293,7 @@ func toGenInheritedFreshnessRule(
 		return freshnessgen.OrganizationFreshnessRule{}, fmt.Errorf(
 			"freshness rule organization_id %q is not a UUID: %w", rule.OrganizationID, err)
 	}
-	teamID, err := parseOptionalGenUUID(rule.TeamID)
+	teamID, err := optionalGenUUID(rule.TeamID)
 	if err != nil {
 		return freshnessgen.OrganizationFreshnessRule{}, fmt.Errorf(
 			"freshness rule team_id %q is not a UUID: %w", *rule.TeamID, err)

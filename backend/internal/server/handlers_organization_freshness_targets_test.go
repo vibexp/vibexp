@@ -118,6 +118,14 @@ func TestOrganizationFreshness_CopyRulesFromTeamErrors(t *testing.T) {
 		orgTestUserID, http.MethodPost, orgFreshnessRulesCopyPath, `{}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 
+	for _, badTarget := range []string{"", "everyone"} {
+		rec = serveOrganizationFreshness(t, mocks.NewMockOrganizationFreshnessServiceInterface(t),
+			orgTestUserID, http.MethodPost, orgFreshnessRulesCopyPath,
+			`{"source_team_id":"`+orgFreshnessTargetTeamID+`","whole_team_target":"`+badTarget+`"}`)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "whole_team_target")
+	}
+
 	for name, tt := range map[string]struct {
 		err    error
 		status int

@@ -137,7 +137,7 @@ const (
 	verifyRuleTargetTeamSQL = `
 		SELECT name FROM teams WHERE id = $1 AND organization_id = $2 AND NOT is_personal`
 	verifyRuleTargetProjectSQL = `
-		SELECT name FROM projects WHERE id = $1 AND team_id = $2`
+		SELECT name FROM projects WHERE id = $1 AND team_id = $2 FOR KEY SHARE`
 )
 
 func scanOrganizationFreshnessRule(scan func(dest ...any) error, rule *models.OrganizationFreshnessRule) error {

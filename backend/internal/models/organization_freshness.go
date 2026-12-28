@@ -49,6 +49,13 @@ const (
 	FreshnessRuleCopyWholeTeamTargetAllTeams FreshnessRuleCopyWholeTeamTarget = "all_teams"
 )
 
+// FreshnessRuleCopyWholeTeamTargets is the complete set of valid
+// FreshnessRuleCopyWholeTeamTarget values, pinned to the OpenAPI spec.
+var FreshnessRuleCopyWholeTeamTargets = []string{
+	string(FreshnessRuleCopyWholeTeamTargetSourceTeam),
+	string(FreshnessRuleCopyWholeTeamTargetAllTeams),
+}
+
 // OrganizationFreshnessSettingsView is the freshness settings an organization's
 // teams inherit: its own (SettingSourceOrganization) or the built-in defaults
 // (SettingSourceInstance).

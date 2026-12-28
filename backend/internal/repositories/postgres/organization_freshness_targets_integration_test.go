@@ -302,3 +302,71 @@ func TestIntegrationOrganizationFreshnessTargets_RefusesInvalidTargets(t *testin
 	})
 	require.ErrorIs(t, err, repositories.ErrFreshnessRuleTargetProjectNotFound)
 }
+
+func TestIntegrationOrganizationFreshnessTargets_UpdateRuleTargets(t *testing.T) {
+	resetFreshnessTables(t)
+	ctx := context.Background()
+	repo := NewOrganizationFreshnessRepository(integrationDB)
+	orgA := newTestOrganization(t)
+	orgB := newTestOrganization(t)
+
+	teamA := insertOrganizationTeam(t, orgA, false)
+	teamB := insertOrganizationTeam(t, orgA, false)
+	privateA := insertOrganizationTeam(t, orgA, true)
+	foreignB := insertOrganizationTeam(t, orgB, false)
+	projA1 := insertTeamProject(t, teamA)
+	projA2 := insertTeamProject(t, teamA)
+	projB1 := insertTeamProject(t, teamB)
+	projForeign := insertTeamProject(t, foreignB)
+
+	promptA1 := insertOldPromptInProject(t, teamA, projA1, "upd-a1")
+	promptA2 := insertOldPromptInProject(t, teamA, projA2, "upd-a2")
+	promptB1 := insertOldPromptInProject(t, teamB, projB1, "upd-b1")
+
+	// Start untargeted: marks all three prompts.
+	rule := addOrganizationRule(t, orgA)
+	assert.Equal(t, []string{rule.ID}, staleRules(t, teamA, promptA1))
+	assert.Equal(t, []string{rule.ID}, markedBy(t, promptA2))
+	assert.Equal(t, []string{rule.ID}, staleRules(t, teamB, promptB1))
+
+	// Narrow target to (teamA, projA1): returns TeamName/ProjectName and clears other marks on re-eval.
+	rule.TeamID, rule.ProjectID = &teamA, &projA1
+	previous, err := repo.UpdateRule(ctx, rule)
+	require.NoError(t, err)
+	assert.Nil(t, previous.TeamID)
+	assert.Nil(t, previous.ProjectID)
+	require.NotNil(t, rule.TeamName)
+	require.NotNil(t, rule.ProjectName)
+	assert.Equal(t, []string{rule.ID}, staleRules(t, teamA, promptA1))
+	assert.Nil(t, markedBy(t, promptA2), "narrowing target must clear other project in Team A")
+	assert.Nil(t, staleRules(t, teamB, promptB1), "narrowing target must clear Team B")
+
+	// Clear target back to all teams: TeamName/ProjectName reset to nil and all teams evaluate it again.
+	rule.TeamID, rule.ProjectID = nil, nil
+	previous, err = repo.UpdateRule(ctx, rule)
+	require.NoError(t, err)
+	assert.Equal(t, &teamA, previous.TeamID)
+	assert.Equal(t, &projA1, previous.ProjectID)
+	assert.Nil(t, rule.TeamName)
+	assert.Nil(t, rule.ProjectName)
+	assert.Equal(t, []string{rule.ID}, staleRules(t, teamA, promptA1))
+	assert.Equal(t, []string{rule.ID}, markedBy(t, promptA2))
+	assert.Equal(t, []string{rule.ID}, staleRules(t, teamB, promptB1))
+
+	// Invalid targets on UpdateRule are refused.
+	for name, tt := range map[string]struct {
+		teamID, projectID *string
+		wantErr           error
+	}{
+		"private workspace":  {&privateA, nil, repositories.ErrTeamNotFound},
+		"foreign org team":   {&foreignB, &projForeign, repositories.ErrTeamNotFound},
+		"mismatched project": {&teamA, &projB1, repositories.ErrFreshnessRuleTargetProjectNotFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			attempt := *rule
+			attempt.TeamID, attempt.ProjectID = tt.teamID, tt.projectID
+			_, updateErr := repo.UpdateRule(ctx, &attempt)
+			require.ErrorIs(t, updateErr, tt.wantErr)
+		})
+	}
+}
