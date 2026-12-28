@@ -488,18 +488,19 @@ test.describe.serial('Organization settings journey', () => {
 
     const card = await openTeamAiSummary()
     await expect(card.getByText('From organization')).toBeVisible()
-    await expect(
-      card.getByText(/^Your organization sets this for its teams\./)
-    ).toBeVisible()
+    await expect(card.getByTestId('team-managed-by-org-notice')).toBeVisible()
     await expect(card.getByLabel('Style')).toHaveValue('detailed')
-    await expect(card.getByLabel('Style')).toBeDisabled()
+    await expect(card.getByLabel('Style')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
     await expect(
       card.getByRole('button', { name: 'Save changes' })
     ).toHaveCount(0)
-    // Only this group is off: the same page still takes a provider.
+    // Team settings are read-only legacy views (#2003): no Add provider action on team pages.
     await expect(
-      owner.getByRole('button', { name: 'Add provider' }).first()
-    ).toBeEnabled()
+      owner.getByRole('button', { name: 'Add provider' })
+    ).toHaveCount(0)
     await expectSummaryStyle('detailed')
   })
 

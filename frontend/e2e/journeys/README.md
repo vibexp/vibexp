@@ -448,15 +448,15 @@ The ship gate for epic #1727: what an organization sets reaches its teams. An
 organization **admin** and the **owner** of a team, who is a plain organization
 member. The team has two documents and no provider.
 
-| Test                 | What it proves                                                                                                                             |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| without providers    | Searching "car" finds the document, "automobile" finds nothing (keyword search), and the owner sees the hint to configure a model provider |
-| add the providers    | The admin adds a model and an embedding provider on the organization's pages; the first model provider becomes the default                 |
-| switch-over          | The team is "Not switched" and keeps keyword search until the admin switches it; the page follows the switch to "Switched", 2 of 2         |
-| semantic, AI summary | "automobile" now finds the car document first, and the organization's model summarises it; the team has no provider of its own             |
-| overrides off        | The organization's AI summary style reaches the team; its card reads "From organization", its fields are disabled and it cannot save       |
-| overrides on         | The team saves a style of its own, the next summary uses it, and "Use organization settings" goes back                                     |
-| organization status  | A status created for the organization is selectable on the team's artifact, and its badge shows the name                                   |
+| Test                 | What it proves                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| without providers    | Searching "car" finds the document, "automobile" finds nothing (keyword search), and the owner sees the hint to configure a model provider                                            |
+| add the providers    | The admin adds a model and an embedding provider on the organization's pages; the first model provider becomes the default                                                            |
+| switch-over          | The team is "Not switched" and keeps keyword search until the admin switches it; the page follows the switch to "Switched", 2 of 2                                                    |
+| semantic, AI summary | "automobile" now finds the car document first, and the organization's model summarises it; the team has no provider of its own                                                        |
+| overrides off        | The organization's AI summary style reaches the team; its card reads "From organization", its fields are read-only (`aria-disabled`), and no save or add-provider buttons are offered |
+| one-way & locked     | Switching overrides off is one-way (409 on re-enable) and team-level setting writes are refused (403)                                                                                 |
+| organization status  | A status created for the organization is selectable on the team's artifact, and its badge shows the name                                                                              |
 
 **Telling semantic from keyword search.** The stack's `llm-test-provider`
 answers `/v1/embeddings` with vectors computed from the words, and embeds
@@ -478,6 +478,21 @@ anything, because their keys cannot be read back.
 
 **Not covered:** the read-only pages of the other groups (search ranking, email, freshness,
 GitHub App) and "Switch all"; their own tests cover them.
+
+## Team settings to organization settings (`team-to-organization-settings.journey.spec.ts`)
+
+The ship gate for epic #1993: migrating a team's legacy settings onto the
+organization. Seeds a shared team directly in Postgres with a model provider,
+search settings, a freshness rule, and a custom status in an isolated temporary
+organization.
+
+| Test                 | What it proves                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| legacy & read-only   | Team settings pages mark legacy values read-only with no write actions, while search, AI summary, and custom status selection still work          |
+| team admin refused   | A team admin without an organization role gets 403 on team-usage, copy, promote, and switch APIs and sees no migration notice                     |
+| copy & promote       | An organization admin sees the overview notice, copies the model provider and search settings, copies the freshness rule, and promotes the status |
+| switch & notice gone | Switching each group moves both the source team and a second shared team to the organization's values, and the overview notice disappears         |
+| private workspace    | A private workspace inherits the organization's model provider, search settings, freshness rule, and status, and never gets GitHub access         |
 
 ## Organization record pages (`admin-panel-v3.journey.spec.ts`)
 

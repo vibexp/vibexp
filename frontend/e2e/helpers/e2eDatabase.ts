@@ -377,3 +377,88 @@ export function seedLegacyTeamSettings(
     );
   `)
 }
+
+export interface LegacyMigrationTeamSeed {
+  modelProviderName: string
+  providerBaseUrl: string
+  providerModel: string
+  apiKey: string
+  searchHalfLifeDays: number
+  freshnessThresholdDays: number
+  statusSlug: string
+  statusName: string
+}
+
+/**
+ * Seeds a shared team with pre-upgrade model provider, search settings,
+ * freshness rule, and custom artifact status directly in Postgres for the
+ * team-to-organization migration journey (#2004).
+ */
+export function seedLegacyMigrationTeam(
+  teamId: string,
+  seed: LegacyMigrationTeamSeed
+): void {
+  if (!UUID_PATTERN.test(teamId)) {
+    throw new Error(
+      `refusing to seed legacy migration team for non-uuid team ${teamId}`
+    )
+  }
+  if (
+    !Number.isInteger(seed.searchHalfLifeDays) ||
+    seed.searchHalfLifeDays <= 0
+  ) {
+    throw new Error(
+      `searchHalfLifeDays must be a positive integer, got ${String(seed.searchHalfLifeDays)}`
+    )
+  }
+  if (
+    !Number.isInteger(seed.freshnessThresholdDays) ||
+    seed.freshnessThresholdDays <= 0
+  ) {
+    throw new Error(
+      `freshnessThresholdDays must be a positive integer, got ${String(seed.freshnessThresholdDays)}`
+    )
+  }
+  const encryptedKey = encryptForE2EStack(seed.apiKey)
+  const ownerRows = runSql(`
+    SELECT user_id FROM team_members WHERE team_id = '${teamId}' LIMIT 1;
+  `)
+  const ownerUserId = ownerRows[0]
+  if (!ownerUserId || !UUID_PATTERN.test(ownerUserId)) {
+    throw new Error(
+      `seeding legacy migration team found no member user_id for team ${teamId}`
+    )
+  }
+
+  runSql(`
+    INSERT INTO model_providers (
+      user_id, team_id, name, provider_type, model, base_url, api_key_encrypted, configuration, is_default
+    ) VALUES (
+      '${ownerUserId}',
+      '${teamId}',
+      ${sqlLiteral(seed.modelProviderName)},
+      'openai_compatible',
+      ${sqlLiteral(seed.providerModel)},
+      ${sqlLiteral(seed.providerBaseUrl)},
+      ${sqlLiteral(encryptedKey)},
+      '{}',
+      true
+    );
+    INSERT INTO team_search_settings (
+      team_id, recency_ranking_enabled, rank_weight_relevance,
+      rank_weight_created, rank_weight_updated, rank_half_life_days
+    ) VALUES (
+      '${teamId}', true, 0.6, 0.2, 0.2, ${String(seed.searchHalfLifeDays)}
+    );
+    INSERT INTO freshness_rules (
+      team_id, project_id, resource_types, mediums, threshold_days, enabled
+    ) VALUES (
+      '${teamId}', NULL, ARRAY['artifact'], ARRAY['web'], ${String(seed.freshnessThresholdDays)}, true
+    );
+    INSERT INTO team_statuses (
+      team_id, resource_type, slug, name, created_by
+    ) VALUES (
+      '${teamId}', 'artifact', ${sqlLiteral(seed.statusSlug)}, ${sqlLiteral(seed.statusName)}, '${ownerUserId}'
+    );
+  `)
+}
