@@ -42,6 +42,21 @@ vi.mock('@/services/organizationDefinitionsAndFreshnessService', () => ({
   organizationDefinitionsAndFreshnessService: migrationService,
 }))
 
+vi.mock('@/services/organizationSettingsMigrationService', () => ({
+  organizationSettingsMigrationService: {
+    getTeamUsage: vi.fn().mockResolvedValue({
+      nothing_left_to_move: true,
+      freshness: {
+        organization_has_value: true,
+        switched: true,
+        nothing_left_to_move: true,
+        teams: [],
+        private_workspaces_count: 0,
+      },
+    }),
+  },
+}))
+
 vi.mock('@/lib/toast', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
