@@ -21,7 +21,8 @@ const maxRepoPages = 100
 func (s *GitHubAppService) GetAccessibleRepoURLs(ctx context.Context, teamID string) (map[string]bool, error) {
 	installation, err := s.installationForTeam(ctx, teamID)
 	if err != nil {
-		if errors.Is(err, repositories.ErrGitHubInstallationNotFound) {
+		if errors.Is(err, repositories.ErrGitHubInstallationNotFound) ||
+			errors.Is(err, ErrGitHubUnavailableForPrivateWorkspace) {
 			return map[string]bool{}, nil
 		}
 		return nil, fmt.Errorf("failed to get installation: %w", err)

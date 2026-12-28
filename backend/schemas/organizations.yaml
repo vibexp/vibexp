@@ -1326,6 +1326,135 @@ CopyOrganizationModelProvidersResponse:
       items:
         $ref: '#/SkippedModelProviderCopy'
 
+MoveTeamGitHubAppRequest:
+  type: object
+  description: |
+    Request body for moving a shared team's GitHub App (and its installation,
+    if connected) to the organization (#1998). Refused with 409 if the
+    organization already has a GitHub App configured. Private workspaces and
+    teams of other organizations are refused with 404.
+  additionalProperties: false
+  required:
+    - source_team_id
+  properties:
+    source_team_id:
+      type: string
+      format: uuid
+      description: Shared team in this organization whose GitHub App is moved to the organization.
+
+MoveOrganizationGitHubAppResponse:
+  type: object
+  description: Result of moving a shared team's GitHub App and installation to its organization (#1998). Secrets are never returned.
+  additionalProperties: false
+  required:
+    - app
+    - installation
+  properties:
+    app:
+      $ref: '../openapi.yaml#/components/schemas/OrganizationGitHubAppConfig'
+    installation:
+      $ref: '../openapi.yaml#/components/schemas/OrganizationGitHubInstallationStatus'
+
+GitHubMigrationRepository:
+  type: object
+  description: A repository accessible through the GitHub App installation that becomes available to every shared team in the organization (#1998).
+  additionalProperties: false
+  required:
+    - id
+    - name
+    - full_name
+    - html_url
+    - private
+  properties:
+    id:
+      type: integer
+      format: int64
+    name:
+      type: string
+    full_name:
+      type: string
+    html_url:
+      type: string
+    private:
+      type: boolean
+
+GitHubMigrationAffectedProject:
+  type: object
+  description: A project on another shared team linked through that team's own GitHub App, which will stop applying when the organization switches to organization-level GitHub settings (#1998).
+  additionalProperties: false
+  required:
+    - project_id
+    - project_name
+    - project_slug
+    - team_id
+    - team_name
+    - git_url
+  properties:
+    project_id:
+      type: string
+      format: uuid
+    project_name:
+      type: string
+    project_slug:
+      type: string
+    team_id:
+      type: string
+      format: uuid
+    team_name:
+      type: string
+    git_url:
+      type: string
+
+OrganizationGitHubMigrationPreview:
+  type: object
+  description: |
+    Preview of moving a team's GitHub App to the organization and/or switching
+    all shared teams onto the organization's GitHub App (#1998). Lists the
+    repositories that become available to every shared team and the projects on
+    other shared teams linked through a team-level GitHub App that will stop
+    applying at the switch.
+  additionalProperties: false
+  required:
+    - organization_has_app
+    - installed
+    - shared_teams_count
+    - repositories
+    - repositories_unavailable
+    - affected_projects
+  properties:
+    organization_has_app:
+      type: boolean
+      description: Whether the organization already owns a GitHub App registration.
+    app_id:
+      type: string
+      description: GitHub App ID of the previewed App (source team's App when `source_team_id` is passed, else organization's App).
+    app_slug:
+      type: string
+      description: GitHub App slug of the previewed App.
+    installed:
+      type: boolean
+      description: Whether the previewed App has an active GitHub installation.
+    account_login:
+      type: string
+      description: GitHub account or organization where the previewed App is installed.
+    shared_teams_count:
+      type: integer
+      minimum: 0
+      description: Number of shared teams in this organization that will share access to the organization's GitHub App.
+    repositories:
+      type: array
+      description: Repositories accessible through the previewed installation that become available to every shared team.
+      items:
+        $ref: '#/GitHubMigrationRepository'
+    repositories_unavailable:
+      type: boolean
+      description: True when an installation exists but GitHub could not be reached to list its repositories right now.
+    affected_projects:
+      type: array
+      description: Projects linked through another shared team's GitHub App that stops applying at the switch.
+      items:
+        $ref: '#/GitHubMigrationAffectedProject'
+
 OrganizationSettingTeamUsage:
   type: object
   description: A shared team that still has a stored value for a setting group.

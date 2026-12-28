@@ -25,6 +25,13 @@ var _ GitHubAppServiceInterface = (*GitHubAppService)(nil)
 var ErrInstallationAlreadyConnected = errors.New(
 	"this GitHub organization is already connected to another team or organization")
 
+// ErrGitHubUnavailableForPrivateWorkspace is returned when a private workspace
+// attempts to list, import, or sync from GitHub after its organization switched
+// GitHub settings to organization-only (#1998).
+var ErrGitHubUnavailableForPrivateWorkspace = errors.New(
+	"GitHub integrations are managed at the organization level and are not available in private workspaces; " +
+		"existing imported content remains available")
+
 // GitHubAppService implements GitHubAppServiceInterface. Its unexported methods
 // that take an owner check no permission; OrganizationGitHubAppService uses them
 // for the installation of an organization's App (#1759).
@@ -149,6 +156,9 @@ func (s *GitHubAppService) installationForTeam(
 		return nil, err
 	}
 	if app.Owner.IsZero() {
+		if !app.TeamOverrideAllowed && !app.InheritsOrganizationApp {
+			return nil, ErrGitHubUnavailableForPrivateWorkspace
+		}
 		return nil, repositories.ErrGitHubInstallationNotFound
 	}
 	return s.installationOf(ctx, app.Owner)

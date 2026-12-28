@@ -187,6 +187,7 @@ var adHocRequiredArrayAllowlist = map[string]string{
 	"OrganizationMemberListResponse":          "generated strict-server type (internal/server/gen/organizations); handler builds members via make(...,0) — handlers_organization_members.go ListOrganizationMembers",
 	"OrganizationListResponse":                "generated strict-server type (internal/server/gen/organizations); handler builds organizations via make(...,0) — handlers_organizations.go ListOrganizations",
 	"CopyOrganizationModelProvidersResponse":  "generated strict-server type (internal/server/gen/organizations); handler builds copied/replaced/skipped via make(...,0) — handlers_organization_model_providers.go toGenCopyOrganizationModelProvidersResponse",
+	"OrganizationGitHubMigrationPreview":      "generated strict-server type (internal/server/gen/organizations); handler builds repositories/affected_projects via make(...,0) — handlers_organization_github_app.go toGenOrganizationGitHubMigrationPreview",
 	"TypeListResponse":                        "generated strict-server type (internal/server/gen/types); handler builds via make(...,0) — handlers_types.go toGenTypes",
 	"CopyTypesResponse":                       "generated strict-server type (internal/server/gen/types); handler builds added via make(...,0) — handlers_types.go toGenTypes, skipped via toGenSkippedTypes",
 	"StatusListResponse":                      "generated strict-server type (internal/server/gen/statuses); handler builds via make(...,0) — handlers_statuses.go ListStatuses",

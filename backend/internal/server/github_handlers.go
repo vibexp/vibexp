@@ -452,6 +452,11 @@ func (s *Server) handleGitHubRepositories(w http.ResponseWriter, r *http.Request
 
 	repos, err := s.container.GitHubAppService().GetRepositories(r.Context(), teamID, userID, page)
 	if err != nil {
+		if errors.Is(err, services.ErrGitHubUnavailableForPrivateWorkspace) {
+			writeErrorResponse(w, r, "github_unavailable_for_private_workspace",
+				services.ErrGitHubUnavailableForPrivateWorkspace.Error(), http.StatusForbidden)
+			return
+		}
 		if errors.Is(err, external.ErrGitHubInstallationGone) ||
 			errors.Is(err, repositories.ErrGitHubInstallationNotFound) {
 			writeErrorResponse(w, r, "github_not_installed", githubMsgAppNotInstalled, http.StatusNotFound)
@@ -540,6 +545,11 @@ func (s *Server) handleGitHubImportProject(w http.ResponseWriter, r *http.Reques
 
 // handleImportProjectError handles errors from the import project service call
 func (s *Server) handleImportProjectError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, services.ErrGitHubUnavailableForPrivateWorkspace) {
+		writeErrorResponse(w, r, "github_unavailable_for_private_workspace",
+			services.ErrGitHubUnavailableForPrivateWorkspace.Error(), http.StatusForbidden)
+		return
+	}
 	if errors.Is(err, repositories.ErrGitHubInstallationNotFound) {
 		writeErrorResponse(w, r, "github_not_installed", githubMsgAppNotInstalled, http.StatusNotFound)
 		return
@@ -676,6 +686,11 @@ func normalizeReplaceBlueprintIDs(ids []string) error {
 
 // handleImportBlueprintsError handles errors from the import blueprints service call
 func (s *Server) handleImportBlueprintsError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, services.ErrGitHubUnavailableForPrivateWorkspace) {
+		writeErrorResponse(w, r, "github_unavailable_for_private_workspace",
+			services.ErrGitHubUnavailableForPrivateWorkspace.Error(), http.StatusForbidden)
+		return
+	}
 	if errors.Is(err, repositories.ErrGitHubInstallationNotFound) {
 		writeErrorResponse(w, r, "github_not_installed", githubMsgAppNotInstalled, http.StatusNotFound)
 		return

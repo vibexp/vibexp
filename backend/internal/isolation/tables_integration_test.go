@@ -392,7 +392,10 @@ var restControls = func() map[string]expected {
 	email := expected{http.StatusConflict, "needs an instance that can send email"}
 	locked := expected{http.StatusForbidden, "team-level settings are locked; manage settings at the organization level (#1994)"}
 	controls := map[string]expected{
-		"createOrganizationGitHubApp":      key,
+		"createOrganizationGitHubApp": key,
+		"moveOrganizationGitHubAppFromTeam": {
+			http.StatusConflict, "the organization already has a GitHub App configured; remove it before moving",
+		},
 		"handleOrganizationGitHubCallback": state,
 		"importGitHubBlueprints":           github,
 		"listGitHubRepositories":           github,

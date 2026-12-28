@@ -635,3 +635,152 @@ api-v1-organizations-organization_id-settings-integrations-github-app-rotate-web
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     tags:
       - Organizations
+
+api-v1-organizations-organization_id-settings-integrations-github-migration-preview:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  get:
+    summary: Preview moving a team's GitHub App or switching to the organization's App
+    description: |
+      Returns the repositories that become available to every shared team in the
+      organization and the projects on other shared teams linked through a team
+      GitHub App that will stop applying when the organization switches to
+      organization-level GitHub settings (#1998). Requires `org.settings.update`.
+
+      Pass `source_team_id` to preview moving that shared team's GitHub App to
+      the organization, or omit it to preview switching using the organization's
+      existing GitHub App. Private workspaces are never listed or accepted.
+    operationId: getOrganizationGitHubMigrationPreview
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: source_team_id
+        in: query
+        required: false
+        description: Optional shared team in this organization whose GitHub App is being previewed for moving.
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: Repositories exposed to shared teams and projects affected by switching off other teams' Apps
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationGitHubMigrationPreview'
+      '400':
+        description: Invalid organization or source team id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization or source shared team (`RESOURCE_NOT_FOUND`), or the source team has no GitHub App (`SOURCE_TEAM_SETTING_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-integrations-github-app-move-from-team:
+  parameters:
+    - name: organization_id
+      in: path
+      required: true
+      description: Organization identifier
+      schema:
+        type: string
+        format: uuid
+  post:
+    summary: Move a shared team's GitHub App and installation to the organization
+    description: |
+      Atomically transfers ownership of a shared team's GitHub App registration
+      and its connected installation (if any) to the organization in one
+      transaction (#1998). Requires `org.settings.update`.
+
+      This is a move, not a copy: the webhook URL, routing token, and secrets
+      stay unchanged so GitHub deliveries continue working without edits on
+      GitHub. Refused with 409 (`GITHUB_APP_CONFIG_EXISTS`) if the organization
+      already has a GitHub App; remove that one first. Private workspaces and
+      teams of other organizations are refused with 404.
+    operationId: moveOrganizationGitHubAppFromTeam
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/MoveTeamGitHubAppRequest'
+    responses:
+      '200':
+        description: The moved organization GitHub App and installation status
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/MoveOrganizationGitHubAppResponse'
+      '400':
+        description: Invalid organization id or malformed JSON body (`BAD_REQUEST`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings (`FORBIDDEN`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization or source shared team (`RESOURCE_NOT_FOUND`), or the source team has no GitHub App (`SOURCE_TEAM_SETTING_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: The organization already has a GitHub App configured (`GITHUB_APP_CONFIG_EXISTS`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

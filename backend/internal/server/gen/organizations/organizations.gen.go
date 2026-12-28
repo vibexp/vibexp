@@ -2447,6 +2447,25 @@ type GitHubInstallURL struct {
 	InstallUrl string `json:"install_url"`
 }
 
+// GitHubMigrationAffectedProject A project on another shared team linked through that team's own GitHub App, which will stop applying when the organization switches to organization-level GitHub settings (#1998).
+type GitHubMigrationAffectedProject struct {
+	GitUrl      string             `json:"git_url"`
+	ProjectId   openapi_types.UUID `json:"project_id"`
+	ProjectName string             `json:"project_name"`
+	ProjectSlug string             `json:"project_slug"`
+	TeamId      openapi_types.UUID `json:"team_id"`
+	TeamName    string             `json:"team_name"`
+}
+
+// GitHubMigrationRepository A repository accessible through the GitHub App installation that becomes available to every shared team in the organization (#1998).
+type GitHubMigrationRepository struct {
+	FullName string `json:"full_name"`
+	HtmlUrl  string `json:"html_url"`
+	Id       int64  `json:"id"`
+	Name     string `json:"name"`
+	Private  bool   `json:"private"`
+}
+
 // ListProviderModelsRequest Inline connection details for the provider whose models to list. The provider does not have to be saved yet: this is what lets a model be picked while the base URL and key are still being entered.
 type ListProviderModelsRequest struct {
 	// ApiKey Bearer key for the provider. Leave it blank together with `provider_id` to reuse that saved provider's stored key — the same rule an update applies to a blank key.
@@ -2523,6 +2542,24 @@ type ModelProviderResponse struct {
 
 // ModelProviderResponseList defines model for ModelProviderResponseList.
 type ModelProviderResponseList = []ModelProviderResponse
+
+// MoveOrganizationGitHubAppResponse Result of moving a shared team's GitHub App and installation to its organization (#1998). Secrets are never returned.
+type MoveOrganizationGitHubAppResponse struct {
+	// App The GitHub App registration of an organization. Never carries secret values.
+	App OrganizationGitHubAppConfig `json:"app"`
+
+	// Installation Status of the installation of an organization's GitHub App
+	Installation OrganizationGitHubInstallationStatus `json:"installation"`
+}
+
+// MoveTeamGitHubAppRequest Request body for moving a shared team's GitHub App (and its installation,
+// if connected) to the organization (#1998). Refused with 409 if the
+// organization already has a GitHub App configured. Private workspaces and
+// teams of other organizations are refused with 404.
+type MoveTeamGitHubAppRequest struct {
+	// SourceTeamId Shared team in this organization whose GitHub App is moved to the organization.
+	SourceTeamId openapi_types.UUID `json:"source_team_id"`
+}
 
 // Organization An organization, the level above teams: every team belongs to exactly one.
 // `role` and `permissions` describe the requesting user, not the organization.
@@ -2739,6 +2776,40 @@ type OrganizationGitHubInstallationStatus struct {
 
 	// Suspended Whether the installation is currently suspended
 	Suspended *bool `json:"suspended,omitempty"`
+}
+
+// OrganizationGitHubMigrationPreview Preview of moving a team's GitHub App to the organization and/or switching
+// all shared teams onto the organization's GitHub App (#1998). Lists the
+// repositories that become available to every shared team and the projects on
+// other shared teams linked through a team-level GitHub App that will stop
+// applying at the switch.
+type OrganizationGitHubMigrationPreview struct {
+	// AccountLogin GitHub account or organization where the previewed App is installed.
+	AccountLogin *string `json:"account_login,omitempty"`
+
+	// AffectedProjects Projects linked through another shared team's GitHub App that stops applying at the switch.
+	AffectedProjects []GitHubMigrationAffectedProject `json:"affected_projects"`
+
+	// AppId GitHub App ID of the previewed App (source team's App when `source_team_id` is passed, else organization's App).
+	AppId *string `json:"app_id,omitempty"`
+
+	// AppSlug GitHub App slug of the previewed App.
+	AppSlug *string `json:"app_slug,omitempty"`
+
+	// Installed Whether the previewed App has an active GitHub installation.
+	Installed bool `json:"installed"`
+
+	// OrganizationHasApp Whether the organization already owns a GitHub App registration.
+	OrganizationHasApp bool `json:"organization_has_app"`
+
+	// Repositories Repositories accessible through the previewed installation that become available to every shared team.
+	Repositories []GitHubMigrationRepository `json:"repositories"`
+
+	// RepositoriesUnavailable True when an installation exists but GitHub could not be reached to list its repositories right now.
+	RepositoriesUnavailable bool `json:"repositories_unavailable"`
+
+	// SharedTeamsCount Number of shared teams in this organization that will share access to the organization's GitHub App.
+	SharedTeamsCount int `json:"shared_teams_count"`
 }
 
 // OrganizationInvitation defines model for OrganizationInvitation.
@@ -3807,6 +3878,12 @@ type GetOrganizationProjectResourceCreationMetricsParams struct {
 // GetOrganizationProjectResourceCreationMetricsParamsGranularity defines parameters for GetOrganizationProjectResourceCreationMetrics.
 type GetOrganizationProjectResourceCreationMetricsParamsGranularity string
 
+// GetOrganizationGitHubMigrationPreviewParams defines parameters for GetOrganizationGitHubMigrationPreview.
+type GetOrganizationGitHubMigrationPreviewParams struct {
+	// SourceTeamId Optional shared team in this organization whose GitHub App is being previewed for moving.
+	SourceTeamId *openapi_types.UUID `form:"source_team_id,omitempty" json:"source_team_id,omitempty"`
+}
+
 // ListOrganizationStatusesParams defines parameters for ListOrganizationStatuses.
 type ListOrganizationStatusesParams struct {
 	// ResourceType Resource type whose statuses to list
@@ -3890,6 +3967,9 @@ type CreateOrganizationGitHubAppJSONRequestBody = CreateGitHubAppConfigRequest
 
 // UpdateOrganizationGitHubAppJSONRequestBody defines body for UpdateOrganizationGitHubApp for application/json ContentType.
 type UpdateOrganizationGitHubAppJSONRequestBody = UpdateGitHubAppConfigRequest
+
+// MoveOrganizationGitHubAppFromTeamJSONRequestBody defines body for MoveOrganizationGitHubAppFromTeam for application/json ContentType.
+type MoveOrganizationGitHubAppFromTeamJSONRequestBody = MoveTeamGitHubAppRequest
 
 // HandleOrganizationGitHubCallbackJSONRequestBody defines body for HandleOrganizationGitHubCallback for application/json ContentType.
 type HandleOrganizationGitHubCallbackJSONRequestBody = OrganizationGitHubCallbackRequest
@@ -4085,6 +4165,9 @@ type ServerInterface interface {
 	// Update the organization's GitHub App
 	// (PUT /api/v1/organizations/{organization_id}/settings/integrations/github/app)
 	UpdateOrganizationGitHubApp(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Move a shared team's GitHub App and installation to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/move-from-team)
+	MoveOrganizationGitHubAppFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// Rotate the webhook token of the organization's GitHub App
 	// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/rotate-webhook-token)
 	RotateOrganizationGitHubAppWebhookToken(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -4100,6 +4183,9 @@ type ServerInterface interface {
 	// Get the install URL of the organization's GitHub App
 	// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/install-url)
 	GetOrganizationGitHubInstallURL(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Preview moving a team's GitHub App or switching to the organization's App
+	// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/migration-preview)
+	GetOrganizationGitHubMigrationPreview(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params GetOrganizationGitHubMigrationPreviewParams)
 	// Get the status of the organization's GitHub installation
 	// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/status)
 	GetOrganizationGitHubStatus(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -4511,6 +4597,12 @@ func (_ Unimplemented) UpdateOrganizationGitHubApp(w http.ResponseWriter, r *htt
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// Move a shared team's GitHub App and installation to the organization
+// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/move-from-team)
+func (_ Unimplemented) MoveOrganizationGitHubAppFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // Rotate the webhook token of the organization's GitHub App
 // (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/rotate-webhook-token)
 func (_ Unimplemented) RotateOrganizationGitHubAppWebhookToken(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
@@ -4538,6 +4630,12 @@ func (_ Unimplemented) DisconnectOrganizationGitHub(w http.ResponseWriter, r *ht
 // Get the install URL of the organization's GitHub App
 // (GET /api/v1/organizations/{organization_id}/settings/integrations/github/install-url)
 func (_ Unimplemented) GetOrganizationGitHubInstallURL(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Preview moving a team's GitHub App or switching to the organization's App
+// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/migration-preview)
+func (_ Unimplemented) GetOrganizationGitHubMigrationPreview(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params GetOrganizationGitHubMigrationPreviewParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -7273,6 +7371,40 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationGitHubApp(w http.ResponseWr
 	handler.ServeHTTP(w, r)
 }
 
+// MoveOrganizationGitHubAppFromTeam operation middleware
+func (siw *ServerInterfaceWrapper) MoveOrganizationGitHubAppFromTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MoveOrganizationGitHubAppFromTeam(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RotateOrganizationGitHubAppWebhookToken operation middleware
 func (siw *ServerInterfaceWrapper) RotateOrganizationGitHubAppWebhookToken(w http.ResponseWriter, r *http.Request) {
 
@@ -7434,6 +7566,56 @@ func (siw *ServerInterfaceWrapper) GetOrganizationGitHubInstallURL(w http.Respon
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetOrganizationGitHubInstallURL(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationGitHubMigrationPreview operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationGitHubMigrationPreview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetOrganizationGitHubMigrationPreviewParams
+
+	// ------------- Optional query parameter "source_team_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source_team_id", r.URL.Query(), &params.SourceTeamId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source_team_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source_team_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationGitHubMigrationPreview(w, r, organizationId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9061,6 +9243,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/app", wrapper.UpdateOrganizationGitHubApp)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/app/move-from-team", wrapper.MoveOrganizationGitHubAppFromTeam)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/app/rotate-webhook-token", wrapper.RotateOrganizationGitHubAppWebhookToken)
 	})
 	r.Group(func(r chi.Router) {
@@ -9074,6 +9259,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/install-url", wrapper.GetOrganizationGitHubInstallURL)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/migration-preview", wrapper.GetOrganizationGitHubMigrationPreview)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/integrations/github/status", wrapper.GetOrganizationGitHubStatus)
@@ -14064,6 +14252,113 @@ func (response UpdateOrganizationGitHubApp500ApplicationProblemPlusJSONResponse)
 	return err
 }
 
+type MoveOrganizationGitHubAppFromTeamRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *MoveOrganizationGitHubAppFromTeamJSONRequestBody
+}
+
+type MoveOrganizationGitHubAppFromTeamResponseObject interface {
+	VisitMoveOrganizationGitHubAppFromTeamResponse(w http.ResponseWriter) error
+}
+
+type MoveOrganizationGitHubAppFromTeam200JSONResponse MoveOrganizationGitHubAppResponse
+
+func (response MoveOrganizationGitHubAppFromTeam200JSONResponse) VisitMoveOrganizationGitHubAppFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveOrganizationGitHubAppFromTeam400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response MoveOrganizationGitHubAppFromTeam400ApplicationProblemPlusJSONResponse) VisitMoveOrganizationGitHubAppFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveOrganizationGitHubAppFromTeam401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response MoveOrganizationGitHubAppFromTeam401ApplicationProblemPlusJSONResponse) VisitMoveOrganizationGitHubAppFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveOrganizationGitHubAppFromTeam403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response MoveOrganizationGitHubAppFromTeam403ApplicationProblemPlusJSONResponse) VisitMoveOrganizationGitHubAppFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveOrganizationGitHubAppFromTeam404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response MoveOrganizationGitHubAppFromTeam404ApplicationProblemPlusJSONResponse) VisitMoveOrganizationGitHubAppFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveOrganizationGitHubAppFromTeam409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response MoveOrganizationGitHubAppFromTeam409ApplicationProblemPlusJSONResponse) VisitMoveOrganizationGitHubAppFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveOrganizationGitHubAppFromTeam500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response MoveOrganizationGitHubAppFromTeam500ApplicationProblemPlusJSONResponse) VisitMoveOrganizationGitHubAppFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RotateOrganizationGitHubAppWebhookTokenRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 }
@@ -14578,6 +14873,99 @@ func (response GetOrganizationGitHubInstallURL409ApplicationProblemPlusJSONRespo
 type GetOrganizationGitHubInstallURL500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response GetOrganizationGitHubInstallURL500ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubInstallURLResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubMigrationPreviewRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Params         GetOrganizationGitHubMigrationPreviewParams
+}
+
+type GetOrganizationGitHubMigrationPreviewResponseObject interface {
+	VisitGetOrganizationGitHubMigrationPreviewResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationGitHubMigrationPreview200JSONResponse OrganizationGitHubMigrationPreview
+
+func (response GetOrganizationGitHubMigrationPreview200JSONResponse) VisitGetOrganizationGitHubMigrationPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubMigrationPreview400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubMigrationPreview400ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubMigrationPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubMigrationPreview401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubMigrationPreview401ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubMigrationPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubMigrationPreview403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubMigrationPreview403ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubMigrationPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubMigrationPreview404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubMigrationPreview404ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubMigrationPreviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationGitHubMigrationPreview500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationGitHubMigrationPreview500ApplicationProblemPlusJSONResponse) VisitGetOrganizationGitHubMigrationPreviewResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -17918,6 +18306,9 @@ type StrictServerInterface interface {
 	// Update the organization's GitHub App
 	// (PUT /api/v1/organizations/{organization_id}/settings/integrations/github/app)
 	UpdateOrganizationGitHubApp(ctx context.Context, request UpdateOrganizationGitHubAppRequestObject) (UpdateOrganizationGitHubAppResponseObject, error)
+	// Move a shared team's GitHub App and installation to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/move-from-team)
+	MoveOrganizationGitHubAppFromTeam(ctx context.Context, request MoveOrganizationGitHubAppFromTeamRequestObject) (MoveOrganizationGitHubAppFromTeamResponseObject, error)
 	// Rotate the webhook token of the organization's GitHub App
 	// (POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/rotate-webhook-token)
 	RotateOrganizationGitHubAppWebhookToken(ctx context.Context, request RotateOrganizationGitHubAppWebhookTokenRequestObject) (RotateOrganizationGitHubAppWebhookTokenResponseObject, error)
@@ -17933,6 +18324,9 @@ type StrictServerInterface interface {
 	// Get the install URL of the organization's GitHub App
 	// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/install-url)
 	GetOrganizationGitHubInstallURL(ctx context.Context, request GetOrganizationGitHubInstallURLRequestObject) (GetOrganizationGitHubInstallURLResponseObject, error)
+	// Preview moving a team's GitHub App or switching to the organization's App
+	// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/migration-preview)
+	GetOrganizationGitHubMigrationPreview(ctx context.Context, request GetOrganizationGitHubMigrationPreviewRequestObject) (GetOrganizationGitHubMigrationPreviewResponseObject, error)
 	// Get the status of the organization's GitHub installation
 	// (GET /api/v1/organizations/{organization_id}/settings/integrations/github/status)
 	GetOrganizationGitHubStatus(ctx context.Context, request GetOrganizationGitHubStatusRequestObject) (GetOrganizationGitHubStatusResponseObject, error)
@@ -19534,6 +19928,39 @@ func (sh *strictHandler) UpdateOrganizationGitHubApp(w http.ResponseWriter, r *h
 	}
 }
 
+// MoveOrganizationGitHubAppFromTeam operation middleware
+func (sh *strictHandler) MoveOrganizationGitHubAppFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request MoveOrganizationGitHubAppFromTeamRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body MoveOrganizationGitHubAppFromTeamJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.MoveOrganizationGitHubAppFromTeam(ctx, request.(MoveOrganizationGitHubAppFromTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MoveOrganizationGitHubAppFromTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MoveOrganizationGitHubAppFromTeamResponseObject); ok {
+		if err := validResponse.VisitMoveOrganizationGitHubAppFromTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RotateOrganizationGitHubAppWebhookToken operation middleware
 func (sh *strictHandler) RotateOrganizationGitHubAppWebhookToken(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	var request RotateOrganizationGitHubAppWebhookTokenRequestObject
@@ -19664,6 +20091,33 @@ func (sh *strictHandler) GetOrganizationGitHubInstallURL(w http.ResponseWriter, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOrganizationGitHubInstallURLResponseObject); ok {
 		if err := validResponse.VisitGetOrganizationGitHubInstallURLResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationGitHubMigrationPreview operation middleware
+func (sh *strictHandler) GetOrganizationGitHubMigrationPreview(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params GetOrganizationGitHubMigrationPreviewParams) {
+	var request GetOrganizationGitHubMigrationPreviewRequestObject
+
+	request.OrganizationId = organizationId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationGitHubMigrationPreview(ctx, request.(GetOrganizationGitHubMigrationPreviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationGitHubMigrationPreview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationGitHubMigrationPreviewResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationGitHubMigrationPreviewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

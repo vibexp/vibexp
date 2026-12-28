@@ -468,6 +468,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	organizationGitHubAppServiceDeps := services.OrganizationGitHubAppServiceDeps{
 		AppRepo:          gitHubAppConfigRepository,
 		InstallationRepo: gitHubInstallationRepository,
+		Teams:            teamRepository,
 		Clients:          gitHubAppClientResolver,
 		Enc:              encryptionServiceInterface,
 		Authz:            organizationAuthorizationServiceInterface,

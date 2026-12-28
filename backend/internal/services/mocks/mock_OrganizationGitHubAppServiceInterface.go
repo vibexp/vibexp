@@ -299,6 +299,67 @@ func (_c *MockOrganizationGitHubAppServiceInterface_GetInstallationStatus_Call) 
 	return _c
 }
 
+// GetMigrationPreview provides a mock function with given fields: ctx, userID, organizationID, sourceTeamID
+func (_m *MockOrganizationGitHubAppServiceInterface) GetMigrationPreview(ctx context.Context, userID string, organizationID string, sourceTeamID string) (*models.OrganizationGitHubMigrationPreview, error) {
+	ret := _m.Called(ctx, userID, organizationID, sourceTeamID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetMigrationPreview")
+	}
+
+	var r0 *models.OrganizationGitHubMigrationPreview
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) (*models.OrganizationGitHubMigrationPreview, error)); ok {
+		return rf(ctx, userID, organizationID, sourceTeamID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) *models.OrganizationGitHubMigrationPreview); ok {
+		r0 = rf(ctx, userID, organizationID, sourceTeamID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.OrganizationGitHubMigrationPreview)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = rf(ctx, userID, organizationID, sourceTeamID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationGitHubAppServiceInterface_GetMigrationPreview_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetMigrationPreview'
+type MockOrganizationGitHubAppServiceInterface_GetMigrationPreview_Call struct {
+	*mock.Call
+}
+
+// GetMigrationPreview is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - sourceTeamID string
+func (_e *MockOrganizationGitHubAppServiceInterface_Expecter) GetMigrationPreview(ctx interface{}, userID interface{}, organizationID interface{}, sourceTeamID interface{}) *MockOrganizationGitHubAppServiceInterface_GetMigrationPreview_Call {
+	return &MockOrganizationGitHubAppServiceInterface_GetMigrationPreview_Call{Call: _e.mock.On("GetMigrationPreview", ctx, userID, organizationID, sourceTeamID)}
+}
+
+func (_c *MockOrganizationGitHubAppServiceInterface_GetMigrationPreview_Call) Run(run func(ctx context.Context, userID string, organizationID string, sourceTeamID string)) *MockOrganizationGitHubAppServiceInterface_GetMigrationPreview_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationGitHubAppServiceInterface_GetMigrationPreview_Call) Return(_a0 *models.OrganizationGitHubMigrationPreview, _a1 error) *MockOrganizationGitHubAppServiceInterface_GetMigrationPreview_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationGitHubAppServiceInterface_GetMigrationPreview_Call) RunAndReturn(run func(context.Context, string, string, string) (*models.OrganizationGitHubMigrationPreview, error)) *MockOrganizationGitHubAppServiceInterface_GetMigrationPreview_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // HandleInstallationCallback provides a mock function with given fields: ctx, userID, organizationID, installationID, code
 func (_m *MockOrganizationGitHubAppServiceInterface) HandleInstallationCallback(ctx context.Context, userID string, organizationID string, installationID int64, code string) (bool, error) {
 	ret := _m.Called(ctx, userID, organizationID, installationID, code)
@@ -355,6 +416,67 @@ func (_c *MockOrganizationGitHubAppServiceInterface_HandleInstallationCallback_C
 }
 
 func (_c *MockOrganizationGitHubAppServiceInterface_HandleInstallationCallback_Call) RunAndReturn(run func(context.Context, string, string, int64, string) (bool, error)) *MockOrganizationGitHubAppServiceInterface_HandleInstallationCallback_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// MoveFromTeam provides a mock function with given fields: ctx, userID, organizationID, sourceTeamID
+func (_m *MockOrganizationGitHubAppServiceInterface) MoveFromTeam(ctx context.Context, userID string, organizationID string, sourceTeamID string) (*models.MoveOrganizationGitHubAppResult, error) {
+	ret := _m.Called(ctx, userID, organizationID, sourceTeamID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MoveFromTeam")
+	}
+
+	var r0 *models.MoveOrganizationGitHubAppResult
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) (*models.MoveOrganizationGitHubAppResult, error)); ok {
+		return rf(ctx, userID, organizationID, sourceTeamID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) *models.MoveOrganizationGitHubAppResult); ok {
+		r0 = rf(ctx, userID, organizationID, sourceTeamID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.MoveOrganizationGitHubAppResult)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = rf(ctx, userID, organizationID, sourceTeamID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationGitHubAppServiceInterface_MoveFromTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MoveFromTeam'
+type MockOrganizationGitHubAppServiceInterface_MoveFromTeam_Call struct {
+	*mock.Call
+}
+
+// MoveFromTeam is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - sourceTeamID string
+func (_e *MockOrganizationGitHubAppServiceInterface_Expecter) MoveFromTeam(ctx interface{}, userID interface{}, organizationID interface{}, sourceTeamID interface{}) *MockOrganizationGitHubAppServiceInterface_MoveFromTeam_Call {
+	return &MockOrganizationGitHubAppServiceInterface_MoveFromTeam_Call{Call: _e.mock.On("MoveFromTeam", ctx, userID, organizationID, sourceTeamID)}
+}
+
+func (_c *MockOrganizationGitHubAppServiceInterface_MoveFromTeam_Call) Run(run func(ctx context.Context, userID string, organizationID string, sourceTeamID string)) *MockOrganizationGitHubAppServiceInterface_MoveFromTeam_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationGitHubAppServiceInterface_MoveFromTeam_Call) Return(_a0 *models.MoveOrganizationGitHubAppResult, _a1 error) *MockOrganizationGitHubAppServiceInterface_MoveFromTeam_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationGitHubAppServiceInterface_MoveFromTeam_Call) RunAndReturn(run func(context.Context, string, string, string) (*models.MoveOrganizationGitHubAppResult, error)) *MockOrganizationGitHubAppServiceInterface_MoveFromTeam_Call {
 	_c.Call.Return(run)
 	return _c
 }

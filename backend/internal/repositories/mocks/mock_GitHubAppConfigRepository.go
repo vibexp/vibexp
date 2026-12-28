@@ -354,6 +354,142 @@ func (_c *MockGitHubAppConfigRepository_GetByWebhookToken_Call) RunAndReturn(run
 	return _c
 }
 
+// ListMigrationAffectedProjects provides a mock function with given fields: ctx, organizationID, excludeTeamID
+func (_m *MockGitHubAppConfigRepository) ListMigrationAffectedProjects(ctx context.Context, organizationID string, excludeTeamID string) ([]models.GitHubMigrationAffectedProject, int, error) {
+	ret := _m.Called(ctx, organizationID, excludeTeamID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListMigrationAffectedProjects")
+	}
+
+	var r0 []models.GitHubMigrationAffectedProject
+	var r1 int
+	var r2 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) ([]models.GitHubMigrationAffectedProject, int, error)); ok {
+		return rf(ctx, organizationID, excludeTeamID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) []models.GitHubMigrationAffectedProject); ok {
+		r0 = rf(ctx, organizationID, excludeTeamID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.GitHubMigrationAffectedProject)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) int); ok {
+		r1 = rf(ctx, organizationID, excludeTeamID)
+	} else {
+		r1 = ret.Get(1).(int)
+	}
+
+	if rf, ok := ret.Get(2).(func(context.Context, string, string) error); ok {
+		r2 = rf(ctx, organizationID, excludeTeamID)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
+}
+
+// MockGitHubAppConfigRepository_ListMigrationAffectedProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListMigrationAffectedProjects'
+type MockGitHubAppConfigRepository_ListMigrationAffectedProjects_Call struct {
+	*mock.Call
+}
+
+// ListMigrationAffectedProjects is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - excludeTeamID string
+func (_e *MockGitHubAppConfigRepository_Expecter) ListMigrationAffectedProjects(ctx interface{}, organizationID interface{}, excludeTeamID interface{}) *MockGitHubAppConfigRepository_ListMigrationAffectedProjects_Call {
+	return &MockGitHubAppConfigRepository_ListMigrationAffectedProjects_Call{Call: _e.mock.On("ListMigrationAffectedProjects", ctx, organizationID, excludeTeamID)}
+}
+
+func (_c *MockGitHubAppConfigRepository_ListMigrationAffectedProjects_Call) Run(run func(ctx context.Context, organizationID string, excludeTeamID string)) *MockGitHubAppConfigRepository_ListMigrationAffectedProjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockGitHubAppConfigRepository_ListMigrationAffectedProjects_Call) Return(_a0 []models.GitHubMigrationAffectedProject, _a1 int, _a2 error) *MockGitHubAppConfigRepository_ListMigrationAffectedProjects_Call {
+	_c.Call.Return(_a0, _a1, _a2)
+	return _c
+}
+
+func (_c *MockGitHubAppConfigRepository_ListMigrationAffectedProjects_Call) RunAndReturn(run func(context.Context, string, string) ([]models.GitHubMigrationAffectedProject, int, error)) *MockGitHubAppConfigRepository_ListMigrationAffectedProjects_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// MoveTeamAppToOrganization provides a mock function with given fields: ctx, teamID, organizationID
+func (_m *MockGitHubAppConfigRepository) MoveTeamAppToOrganization(ctx context.Context, teamID string, organizationID string) (*models.GitHubAppConfig, *models.GitHubInstallation, error) {
+	ret := _m.Called(ctx, teamID, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MoveTeamAppToOrganization")
+	}
+
+	var r0 *models.GitHubAppConfig
+	var r1 *models.GitHubInstallation
+	var r2 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.GitHubAppConfig, *models.GitHubInstallation, error)); ok {
+		return rf(ctx, teamID, organizationID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.GitHubAppConfig); ok {
+		r0 = rf(ctx, teamID, organizationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.GitHubAppConfig)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) *models.GitHubInstallation); ok {
+		r1 = rf(ctx, teamID, organizationID)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*models.GitHubInstallation)
+		}
+	}
+
+	if rf, ok := ret.Get(2).(func(context.Context, string, string) error); ok {
+		r2 = rf(ctx, teamID, organizationID)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
+}
+
+// MockGitHubAppConfigRepository_MoveTeamAppToOrganization_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MoveTeamAppToOrganization'
+type MockGitHubAppConfigRepository_MoveTeamAppToOrganization_Call struct {
+	*mock.Call
+}
+
+// MoveTeamAppToOrganization is a helper method to define mock.On call
+//   - ctx context.Context
+//   - teamID string
+//   - organizationID string
+func (_e *MockGitHubAppConfigRepository_Expecter) MoveTeamAppToOrganization(ctx interface{}, teamID interface{}, organizationID interface{}) *MockGitHubAppConfigRepository_MoveTeamAppToOrganization_Call {
+	return &MockGitHubAppConfigRepository_MoveTeamAppToOrganization_Call{Call: _e.mock.On("MoveTeamAppToOrganization", ctx, teamID, organizationID)}
+}
+
+func (_c *MockGitHubAppConfigRepository_MoveTeamAppToOrganization_Call) Run(run func(ctx context.Context, teamID string, organizationID string)) *MockGitHubAppConfigRepository_MoveTeamAppToOrganization_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockGitHubAppConfigRepository_MoveTeamAppToOrganization_Call) Return(_a0 *models.GitHubAppConfig, _a1 *models.GitHubInstallation, _a2 error) *MockGitHubAppConfigRepository_MoveTeamAppToOrganization_Call {
+	_c.Call.Return(_a0, _a1, _a2)
+	return _c
+}
+
+func (_c *MockGitHubAppConfigRepository_MoveTeamAppToOrganization_Call) RunAndReturn(run func(context.Context, string, string) (*models.GitHubAppConfig, *models.GitHubInstallation, error)) *MockGitHubAppConfigRepository_MoveTeamAppToOrganization_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Update provides a mock function with given fields: ctx, config
 func (_m *MockGitHubAppConfigRepository) Update(ctx context.Context, config *models.GitHubAppConfig) error {
 	ret := _m.Called(ctx, config)

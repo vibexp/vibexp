@@ -54,6 +54,7 @@ const (
 	teamSettingsActionDelete     = "delete"
 	teamSettingsActionReset      = "reset"
 	teamSettingsActionCopy       = "copy"
+	teamSettingsActionMove       = "move"
 	teamSettingsActionConnect    = "connect"
 	teamSettingsActionDisconnect = "disconnect"
 	teamSettingsActionRotate     = "rotate"

@@ -842,6 +842,16 @@ components:
       $ref: "./schemas/organizations.yaml#/SkippedModelProviderCopy"
     CopyOrganizationModelProvidersResponse:
       $ref: "./schemas/organizations.yaml#/CopyOrganizationModelProvidersResponse"
+    MoveTeamGitHubAppRequest:
+      $ref: "./schemas/organizations.yaml#/MoveTeamGitHubAppRequest"
+    MoveOrganizationGitHubAppResponse:
+      $ref: "./schemas/organizations.yaml#/MoveOrganizationGitHubAppResponse"
+    GitHubMigrationRepository:
+      $ref: "./schemas/organizations.yaml#/GitHubMigrationRepository"
+    GitHubMigrationAffectedProject:
+      $ref: "./schemas/organizations.yaml#/GitHubMigrationAffectedProject"
+    OrganizationGitHubMigrationPreview:
+      $ref: "./schemas/organizations.yaml#/OrganizationGitHubMigrationPreview"
     OrganizationSettingTeamUsage:
       $ref: "./schemas/organizations.yaml#/OrganizationSettingTeamUsage"
     OrganizationSettingGroupUsage:
@@ -1783,6 +1793,10 @@ paths:
     $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-app-validate"
   /api/v1/organizations/{organization_id}/settings/integrations/github/app/rotate-webhook-token:
     $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-app-rotate-webhook-token"
+  /api/v1/organizations/{organization_id}/settings/integrations/github/app/move-from-team:
+    $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-app-move-from-team"
+  /api/v1/organizations/{organization_id}/settings/integrations/github/migration-preview:
+    $ref: "./paths/organization-github-app.yaml#/api-v1-organizations-organization_id-settings-integrations-github-migration-preview"
   /api/v1/organizations/{organization_id}/settings/statuses:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-settings-statuses"
   /api/v1/organizations/{organization_id}/settings/statuses/{id}:

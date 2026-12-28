@@ -35,12 +35,17 @@ const (
 	organizationFreshnessRulePathPart        = "/settings/freshness/rules/"
 	organizationFreshnessRulesPathSuffix     = organizationFreshnessSettingsPathSuffix + "/rules"
 	organizationModelProvidersCopyPathSuffix = "/settings/model-providers/copy-from-team"
+	organizationGitHubMoveFromTeamPathSuffix = "/settings/integrations/github/app/move-from-team"
 	organizationCopyFromTeamPathSuffix       = "/copy-from-team"
 )
 
 var copyTeamSettingBody = completeBody{
 	required: []string{"source_team_id"},
 	optional: []string{"replace"},
+}
+
+var moveTeamGitHubAppBody = completeBody{
+	required: []string{"source_team_id"},
 }
 
 var copyModelProvidersBody = completeBody{
@@ -81,6 +86,8 @@ func organizationSettingsPostBody(path string) (completeBody, bool) {
 		return organizationFreshnessNewRuleBody, true
 	case strings.HasSuffix(path, organizationModelProvidersCopyPathSuffix):
 		return copyModelProvidersBody, true
+	case strings.HasSuffix(path, organizationGitHubMoveFromTeamPathSuffix):
+		return moveTeamGitHubAppBody, true
 	case strings.HasSuffix(path, organizationCopyFromTeamPathSuffix):
 		return copyTeamSettingBody, true
 	default:

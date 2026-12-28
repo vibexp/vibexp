@@ -22740,6 +22740,222 @@
         ]
       }
     },
+    "/api/v1/organizations/{organization_id}/settings/integrations/github/app/move-from-team": {
+      "parameters": [
+        {
+          "name": "organization_id",
+          "in": "path",
+          "required": true,
+          "description": "Organization identifier",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "summary": "Move a shared team's GitHub App and installation to the organization",
+        "description": "Atomically transfers ownership of a shared team's GitHub App registration\nand its connected installation (if any) to the organization in one\ntransaction (#1998). Requires `org.settings.update`.\n\nThis is a move, not a copy: the webhook URL, routing token, and secrets\nstay unchanged so GitHub deliveries continue working without edits on\nGitHub. Refused with 409 (`GITHUB_APP_CONFIG_EXISTS`) if the organization\nalready has a GitHub App; remove that one first. Private workspaces and\nteams of other organizations are refused with 404.\n",
+        "operationId": "moveOrganizationGitHubAppFromTeam",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveTeamGitHubAppRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The moved organization GitHub App and installation status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoveOrganizationGitHubAppResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id or malformed JSON body (`BAD_REQUEST`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings (`FORBIDDEN`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization or source shared team (`RESOURCE_NOT_FOUND`), or the source team has no GitHub App (`SOURCE_TEAM_SETTING_NOT_FOUND`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The organization already has a GitHub App configured (`GITHUB_APP_CONFIG_EXISTS`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization_id}/settings/integrations/github/migration-preview": {
+      "parameters": [
+        {
+          "name": "organization_id",
+          "in": "path",
+          "required": true,
+          "description": "Organization identifier",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Preview moving a team's GitHub App or switching to the organization's App",
+        "description": "Returns the repositories that become available to every shared team in the\norganization and the projects on other shared teams linked through a team\nGitHub App that will stop applying when the organization switches to\norganization-level GitHub settings (#1998). Requires `org.settings.update`.\n\nPass `source_team_id` to preview moving that shared team's GitHub App to\nthe organization, or omit it to preview switching using the organization's\nexisting GitHub App. Private workspaces are never listed or accepted.\n",
+        "operationId": "getOrganizationGitHubMigrationPreview",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "source_team_id",
+            "in": "query",
+            "required": false,
+            "description": "Optional shared team in this organization whose GitHub App is being previewed for moving.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Repositories exposed to shared teams and projects affected by switching off other teams' Apps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationGitHubMigrationPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization or source team id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller may not change the organization's settings (`FORBIDDEN`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization or source shared team (`RESOURCE_NOT_FOUND`), or the source team has no GitHub App (`SOURCE_TEAM_SETTING_NOT_FOUND`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
     "/api/v1/organizations/{organization_id}/settings/statuses": {
       "get": {
         "summary": "List the statuses an organization defines",
@@ -47880,6 +48096,161 @@
             "description": "Team model providers the organization already had (same type, URL, and name) that were reported instead of duplicated.",
             "items": {
               "$ref": "#/components/schemas/SkippedModelProviderCopy"
+            }
+          }
+        }
+      },
+      "MoveTeamGitHubAppRequest": {
+        "type": "object",
+        "description": "Request body for moving a shared team's GitHub App (and its installation,\nif connected) to the organization (#1998). Refused with 409 if the\norganization already has a GitHub App configured. Private workspaces and\nteams of other organizations are refused with 404.\n",
+        "additionalProperties": false,
+        "required": [
+          "source_team_id"
+        ],
+        "properties": {
+          "source_team_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Shared team in this organization whose GitHub App is moved to the organization."
+          }
+        }
+      },
+      "MoveOrganizationGitHubAppResponse": {
+        "type": "object",
+        "description": "Result of moving a shared team's GitHub App and installation to its organization (#1998). Secrets are never returned.",
+        "additionalProperties": false,
+        "required": [
+          "app",
+          "installation"
+        ],
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/OrganizationGitHubAppConfig"
+          },
+          "installation": {
+            "$ref": "#/components/schemas/OrganizationGitHubInstallationStatus"
+          }
+        }
+      },
+      "GitHubMigrationRepository": {
+        "type": "object",
+        "description": "A repository accessible through the GitHub App installation that becomes available to every shared team in the organization (#1998).",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "full_name",
+          "html_url",
+          "private"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "html_url": {
+            "type": "string"
+          },
+          "private": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GitHubMigrationAffectedProject": {
+        "type": "object",
+        "description": "A project on another shared team linked through that team's own GitHub App, which will stop applying when the organization switches to organization-level GitHub settings (#1998).",
+        "additionalProperties": false,
+        "required": [
+          "project_id",
+          "project_name",
+          "project_slug",
+          "team_id",
+          "team_name",
+          "git_url"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "project_slug": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "team_name": {
+            "type": "string"
+          },
+          "git_url": {
+            "type": "string"
+          }
+        }
+      },
+      "OrganizationGitHubMigrationPreview": {
+        "type": "object",
+        "description": "Preview of moving a team's GitHub App to the organization and/or switching\nall shared teams onto the organization's GitHub App (#1998). Lists the\nrepositories that become available to every shared team and the projects on\nother shared teams linked through a team-level GitHub App that will stop\napplying at the switch.\n",
+        "additionalProperties": false,
+        "required": [
+          "organization_has_app",
+          "installed",
+          "shared_teams_count",
+          "repositories",
+          "repositories_unavailable",
+          "affected_projects"
+        ],
+        "properties": {
+          "organization_has_app": {
+            "type": "boolean",
+            "description": "Whether the organization already owns a GitHub App registration."
+          },
+          "app_id": {
+            "type": "string",
+            "description": "GitHub App ID of the previewed App (source team's App when `source_team_id` is passed, else organization's App)."
+          },
+          "app_slug": {
+            "type": "string",
+            "description": "GitHub App slug of the previewed App."
+          },
+          "installed": {
+            "type": "boolean",
+            "description": "Whether the previewed App has an active GitHub installation."
+          },
+          "account_login": {
+            "type": "string",
+            "description": "GitHub account or organization where the previewed App is installed."
+          },
+          "shared_teams_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Number of shared teams in this organization that will share access to the organization's GitHub App."
+          },
+          "repositories": {
+            "type": "array",
+            "description": "Repositories accessible through the previewed installation that become available to every shared team.",
+            "items": {
+              "$ref": "#/components/schemas/GitHubMigrationRepository"
+            }
+          },
+          "repositories_unavailable": {
+            "type": "boolean",
+            "description": "True when an installation exists but GitHub could not be reached to list its repositories right now."
+          },
+          "affected_projects": {
+            "type": "array",
+            "description": "Projects linked through another shared team's GitHub App that stops applying at the switch.",
+            "items": {
+              "$ref": "#/components/schemas/GitHubMigrationAffectedProject"
             }
           }
         }
