@@ -121,9 +121,11 @@ const (
 		  FROM teams t
 		  LEFT JOIN team_freshness_settings fs ON fs.team_id = t.id
 		  LEFT JOIN (
-		      SELECT team_id, COUNT(*)::int AS rule_count
-		        FROM freshness_rules
-		       GROUP BY team_id
+		      SELECT fr.team_id, COUNT(*)::int AS rule_count
+		        FROM freshness_rules fr
+		        JOIN teams ft ON ft.id = fr.team_id
+		       WHERE ft.organization_id = $1 AND NOT ft.is_personal
+		       GROUP BY fr.team_id
 		  ) rc ON rc.team_id = t.id
 		 WHERE t.organization_id = $1 AND NOT t.is_personal
 		   AND (fs.team_id IS NOT NULL OR COALESCE(rc.rule_count, 0) > 0)

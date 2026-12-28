@@ -41,6 +41,8 @@ func TestResolveCopySourceTeam(t *testing.T) {
 
 		team, err := resolveCopySourceTeam(context.Background(), authzSvc, teamRepo, userID, orgA, teamID)
 		require.NoError(t, err)
+		assert.Equal(t, userID, authzSvc.lastUser)
+		assert.Equal(t, orgA, authzSvc.lastOrgID)
 		assert.Equal(t, authz.OrganizationSettingsUpdate, authzSvc.lastPerm)
 		assert.Equal(t, teamID, team.ID)
 		assert.Equal(t, "Core", team.Name)
@@ -126,19 +128,27 @@ func TestRecordOrganizationSettingsCopy(t *testing.T) {
 		SourceTeam:     &models.Team{ID: teamID, Name: "Core"},
 		Replaced:       true,
 		Before:         map[string]any{"rank_half_life_days": 30},
+		BeforeSource:   teamSettingsSourceInstanceDefault,
 		After:          map[string]any{"rank_half_life_days": 14},
 		Withheld:       []string{"api_key"},
+		ExtraDetails:   map[string]any{"provider_mapped": true},
 	})
 
 	require.Len(t, rec.events, 1)
 	ev := rec.events[0]
 	assert.Equal(t, models.AuditOpOrganizationSettingsUpdated, ev.Operation)
+	assert.Equal(t, auditActorID(userID), ev.Actor)
 	assert.Equal(t, orgID, ev.OrganizationID)
 	assert.Equal(t, models.AuditResourceTypeOrganizationSettings, ev.ResourceType)
 	assert.Equal(t, "Search settings", ev.ResourceName)
 	assert.Equal(t, teamSettingsSurfaceSearch, ev.Metadata[teamSettingsMetaSurface])
 	assert.Equal(t, teamSettingsActionCopy, ev.Metadata[teamSettingsMetaAction])
+	assert.Equal(t, teamSettingsSourceInstanceDefault, ev.Metadata[teamSettingsMetaBeforeSource])
 	assert.Equal(t, teamID, ev.Metadata[orgSettingsCopyMetaSourceTeamID])
 	assert.Equal(t, "Core", ev.Metadata[orgSettingsCopyMetaSourceTeamName])
 	assert.Equal(t, true, ev.Metadata[orgSettingsCopyMetaReplaced])
+	assert.Equal(t, true, ev.Metadata["provider_mapped"])
+	assert.ElementsMatch(t, []string{"api_key", "rank_half_life_days"}, ev.Metadata[teamSettingsMetaChangedFields])
+	assert.Equal(t, map[string]any{"old": 30, "new": 14}, ev.Metadata["rank_half_life_days"])
+	assert.NotContains(t, ev.Metadata, "api_key")
 }

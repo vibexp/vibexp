@@ -39,13 +39,6 @@ func (s *stubOrgSettingsAuthorizer) Authorize(
 	return models.OrganizationRoleOwner, nil
 }
 
-func (s *stubOrgSettingsAuthorizer) Allows(
-	ctx context.Context, userID, organizationID string, permission authz.OrganizationPermission,
-) (bool, error) {
-	err := s.Can(ctx, userID, organizationID, permission)
-	return err == nil, err
-}
-
 func TestOrganizationSettingsUsageService_GetUsage_RequiresOrgSettingsUpdate(t *testing.T) {
 	const (
 		orgID  = "11111111-1111-4111-8111-111111111111"
@@ -71,6 +64,8 @@ func TestOrganizationSettingsUsageService_GetUsage_RequiresOrgSettingsUpdate(t *
 			got, err := svc.GetUsage(context.Background(), userID, orgID)
 			require.ErrorIs(t, err, tc.wantErr)
 			assert.Nil(t, got)
+			assert.Equal(t, userID, authzSvc.lastUser)
+			assert.Equal(t, orgID, authzSvc.lastOrgID)
 			assert.Equal(t, authz.OrganizationSettingsUpdate, authzSvc.lastPerm)
 		})
 	}
@@ -133,6 +128,8 @@ func TestOrganizationSettingsUsageService_GetUsage_SwitchedVsUnswitchedAndEmpty(
 	svc := NewOrganizationSettingsUsageService(usageRepo, orgRepo, authzSvc)
 	got, err := svc.GetUsage(context.Background(), userID, orgID)
 	require.NoError(t, err)
+	assert.Equal(t, userID, authzSvc.lastUser)
+	assert.Equal(t, orgID, authzSvc.lastOrgID)
 	assert.Equal(t, authz.OrganizationSettingsUpdate, authzSvc.lastPerm)
 
 	// Overall still has work left.
