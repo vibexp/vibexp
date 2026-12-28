@@ -39,17 +39,19 @@ const (
 	organizationCopyFromTeamPathSuffix       = "/copy-from-team"
 )
 
+const organizationCopySourceTeamField = "source_team_id"
+
 var copyTeamSettingBody = completeBody{
-	required: []string{"source_team_id"},
+	required: []string{organizationCopySourceTeamField},
 	optional: []string{"replace"},
 }
 
 var moveTeamGitHubAppBody = completeBody{
-	required: []string{"source_team_id"},
+	required: []string{organizationCopySourceTeamField},
 }
 
 var copyModelProvidersBody = completeBody{
-	required: []string{"source_team_id"},
+	required: []string{organizationCopySourceTeamField},
 	optional: []string{"provider_ids", "replace"},
 }
 

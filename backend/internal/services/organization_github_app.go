@@ -298,7 +298,9 @@ func (s *OrganizationGitHubAppService) resolveMigrationPreviewTarget(
 	}
 	teamApp, err := s.appRepo.GetByTeamID(ctx, sourceTeam.ID)
 	if errors.Is(err, repositories.ErrGitHubAppConfigNotFound) {
-		return models.GitHubAppOwner{}, "", false, nil, &SourceTeamSettingNotFoundError{Setting: "GitHub App"}
+		return models.GitHubAppOwner{}, "", false, nil, &SourceTeamSettingNotFoundError{
+			Setting: teamSettingsSurfaceLabels[teamSettingsSurfaceGitHubApp],
+		}
 	}
 	if err != nil {
 		return models.GitHubAppOwner{}, "", false, nil, fmt.Errorf("load source team GitHub App: %w", err)
@@ -379,7 +381,9 @@ func (s *OrganizationGitHubAppService) MoveFromTeam(
 		return nil, ErrOrganizationCopySourceTeamNotFound
 	}
 	if errors.Is(err, repositories.ErrGitHubAppConfigNotFound) {
-		return nil, &SourceTeamSettingNotFoundError{Setting: "GitHub App"}
+		return nil, &SourceTeamSettingNotFoundError{
+			Setting: teamSettingsSurfaceLabels[teamSettingsSurfaceGitHubApp],
+		}
 	}
 	if errors.Is(err, repositories.ErrGitHubAppConfigOwnerTaken) {
 		return nil, ErrGitHubAppConfigExists

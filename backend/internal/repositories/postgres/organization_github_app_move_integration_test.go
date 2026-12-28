@@ -60,10 +60,16 @@ func TestIntegrationOrganizationGitHubApp_MoveEndToEnd(t *testing.T) {
 		`INSERT INTO teams (name, slug, owner_id, organization_id, is_personal)
 		 VALUES ('Private WS', 'gh-priv-ws', $1, $2, true) RETURNING id`, owner.ID, org.ID,
 	).Scan(&privWS))
+	var origOverrides string
+	require.NoError(t, db.QueryRowContext(ctx,
+		`SELECT allow_team_overrides::text FROM organizations WHERE id = $1`, org.ID,
+	).Scan(&origOverrides))
+
 	t.Cleanup(func() {
 		cctx := context.Background()
 		_, _ = db.ExecContext(cctx, `DELETE FROM github_app_configs WHERE organization_id = $1`, org.ID)
-		_, _ = db.ExecContext(cctx, `UPDATE organizations SET allow_team_overrides = '{}' WHERE id = $1`, org.ID)
+		_, _ = db.ExecContext(cctx, `UPDATE organizations SET allow_team_overrides = $2::jsonb WHERE id = $1`,
+			org.ID, origOverrides)
 	})
 
 	// Allow overrides before switch so team Apps are initially active.
