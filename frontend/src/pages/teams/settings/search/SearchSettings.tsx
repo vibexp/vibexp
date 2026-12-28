@@ -25,6 +25,7 @@ export function SearchSettings({ team }: Readonly<{ team: Team }>) {
       api={api}
       ownSource="team"
       canEdit={can('team.settings.update')}
+      readOnlyLegacy
       description="Choose how search results are ordered for everyone in this team."
       audience="everyone in this team"
     />

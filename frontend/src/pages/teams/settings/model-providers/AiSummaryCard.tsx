@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ReadOnlyReason,
   SettingSourceBadge,
+  TeamLegacySettingsNotice,
 } from '@/components/settings/SettingSource'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -64,6 +65,7 @@ interface FieldsProps {
   form: AISummaryForm
   providers: ModelProviderResponse[]
   disabled: boolean
+  describedBy?: string
   texts: AiSummaryTexts
   onChange: (patch: Partial<AISummaryForm>) => void
 }
@@ -72,6 +74,7 @@ function AiSummaryFields({
   form,
   providers,
   disabled,
+  describedBy,
   texts,
   onChange,
 }: Readonly<FieldsProps>) {
@@ -79,6 +82,8 @@ function AiSummaryFields({
     <fieldset
       className="space-y-4"
       disabled={disabled}
+      aria-disabled={disabled || undefined}
+      aria-describedby={describedBy}
       aria-label="AI Summary settings"
     >
       <div className="flex items-center justify-between gap-3 rounded-md border p-3">
@@ -182,6 +187,72 @@ function AiSummaryFields({
   )
 }
 
+interface AiSummaryActionBarProps {
+  settings: AISummarySettingsView
+  isOwn: boolean
+  canChange: boolean
+  canReset: boolean
+  hasChanges: boolean
+  busy: boolean
+  saving: boolean
+  resetting: boolean
+  validationError: string | null
+  providerName: (id: string | null) => string
+  onReset: () => void
+  onSave: () => void
+}
+
+function AiSummaryActionBar({
+  settings,
+  isOwn,
+  canChange,
+  canReset,
+  hasChanges,
+  busy,
+  saving,
+  resetting,
+  validationError,
+  providerName,
+  onReset,
+  onSave,
+}: Readonly<AiSummaryActionBarProps>) {
+  if (!canChange && !canReset) return null
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+      <div className="text-muted-foreground space-y-1 text-sm">
+        {canChange && hasChanges && <p>You have unsaved changes.</p>}
+        {isOwn && (
+          <p>
+            Reset would restore {resetTarget(settings)}:{' '}
+            {describeValues(
+              settings.organization_defaults ?? settings.instance_defaults,
+              providerName
+            )}
+            .
+          </p>
+        )}
+      </div>
+      <div className="flex gap-2">
+        {canReset && (
+          <Button variant="outline" size="sm" disabled={busy} onClick={onReset}>
+            <RotateCcw className="mr-2 size-4" />
+            {resetting ? 'Resetting…' : resetLabel(settings)}
+          </Button>
+        )}
+        {canChange && (
+          <Button
+            size="sm"
+            disabled={busy || !hasChanges || validationError !== null}
+            onClick={onSave}
+          >
+            {saving ? 'Saving…' : 'Save changes'}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 interface AiSummaryCardProps {
   /** Must be referentially stable: a new object loads the settings again. */
   api: AISummarySettingsApi
@@ -194,6 +265,8 @@ interface AiSummaryCardProps {
   reloadKey?: number
   /** Shown while no model provider can be used. */
   unavailableHint?: string
+  /** Team settings are read-only and legacy (#2003); only resetting stays enabled. */
+  readOnlyLegacy?: boolean
   texts: AiSummaryTexts
 }
 
@@ -205,6 +278,7 @@ export function AiSummaryCard({
   providers,
   reloadKey,
   unavailableHint = 'AI Summary needs a model provider. Add one above, then come back here to turn it on.',
+  readOnlyLegacy = false,
   texts,
 }: Readonly<AiSummaryCardProps>) {
   const { handleError } = useErrorHandler()
@@ -313,11 +387,13 @@ export function AiSummaryCard({
     }
   }
 
-  const canChange = canEdit && canOverride(settings)
+  const canChange = !readOnlyLegacy && canEdit && canOverride(settings)
   const isOwn = settings.source === ownSource
+  const canReset = canEdit && isOwn && (canChange || readOnlyLegacy)
   const busy = saving || resetting
   const validationError = validate(form)
   const hasChanges = !sameValues(toValues(form), settings.values)
+  const noticeId = readOnlyLegacy ? 'ai-summary-legacy-notice' : undefined
 
   return (
     <Card data-testid="ai-summary-settings">
@@ -327,7 +403,7 @@ export function AiSummaryCard({
             <Sparkles className="size-4" />
             AI Summary
           </CardTitle>
-          {isOwn ? (
+          {isOwn && !readOnlyLegacy ? (
             <Badge variant="secondary">{texts.customized}</Badge>
           ) : (
             <SettingSourceBadge
@@ -339,6 +415,15 @@ export function AiSummaryCard({
         <CardDescription>{texts.description}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {readOnlyLegacy && (
+          <TeamLegacySettingsNotice
+            id={noticeId}
+            hasOwnValue={isOwn}
+            inUse={canOverride(settings)}
+            organizationPath="/organization/settings/ai-summary"
+            organizationLabel="organization AI summary settings"
+          />
+        )}
         {!settings.available ? (
           <p
             className="text-muted-foreground text-sm"
@@ -348,14 +433,17 @@ export function AiSummaryCard({
           </p>
         ) : (
           <>
-            <ReadOnlyReason
-              canEdit={canEdit}
-              overrideAllowed={canOverride(settings)}
-            />
+            {!readOnlyLegacy && (
+              <ReadOnlyReason
+                canEdit={canEdit}
+                overrideAllowed={canOverride(settings)}
+              />
+            )}
             <AiSummaryFields
               form={form}
               providers={providers}
               disabled={!canChange || busy}
+              describedBy={noticeId}
               texts={texts}
               onChange={handleChange}
             />
@@ -377,48 +465,24 @@ export function AiSummaryCard({
                 <AlertDescription>{successMessage}</AlertDescription>
               </Alert>
             )}
-            {canChange && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-                <div className="text-muted-foreground space-y-1 text-sm">
-                  {hasChanges && <p>You have unsaved changes.</p>}
-                  {isOwn && (
-                    <p>
-                      Reset would restore {resetTarget(settings)}:{' '}
-                      {describeValues(
-                        settings.organization_defaults ??
-                          settings.instance_defaults,
-                        providerName
-                      )}
-                      .
-                    </p>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  {isOwn && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => {
-                        void handleReset()
-                      }}
-                    >
-                      <RotateCcw className="mr-2 size-4" />
-                      {resetting ? 'Resetting…' : resetLabel(settings)}
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    disabled={busy || !hasChanges || validationError !== null}
-                    onClick={() => {
-                      void handleSave()
-                    }}
-                  >
-                    {saving ? 'Saving…' : 'Save changes'}
-                  </Button>
-                </div>
-              </div>
-            )}
+            <AiSummaryActionBar
+              settings={settings}
+              isOwn={isOwn}
+              canChange={canChange}
+              canReset={canReset}
+              hasChanges={hasChanges}
+              busy={busy}
+              saving={saving}
+              resetting={resetting}
+              validationError={validationError}
+              providerName={providerName}
+              onReset={() => {
+                void handleReset()
+              }}
+              onSave={() => {
+                void handleSave()
+              }}
+            />
           </>
         )}
       </CardContent>

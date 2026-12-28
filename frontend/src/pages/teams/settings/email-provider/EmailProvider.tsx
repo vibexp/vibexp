@@ -62,6 +62,7 @@ export function EmailProvider({ team }: Readonly<{ team: Team }>) {
       api={api}
       ownSource="team"
       canEdit={can('team.update')}
+      readOnlyLegacy
       secretRule={secretRule}
       texts={TEXTS}
     />

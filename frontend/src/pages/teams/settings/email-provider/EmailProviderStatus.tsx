@@ -76,11 +76,13 @@ function InheritedStatusCard({
   provider,
   ownSource,
   canEdit,
+  hideReadOnlyReason = false,
   texts,
 }: Readonly<{
   provider: EmailProviderView
   ownSource: SettingSource
   canEdit: boolean
+  hideReadOnlyReason?: boolean
   texts: EmailProviderTexts
 }>) {
   const { title, description } = inheritedCopy(provider, texts)
@@ -109,7 +111,9 @@ function InheritedStatusCard({
           )}
           {canEdit && overridable && texts.configureHint}
         </p>
-        <ReadOnlyReason canEdit overrideAllowed={overridable} />
+        {!hideReadOnlyReason && (
+          <ReadOnlyReason canEdit overrideAllowed={overridable} />
+        )}
       </CardContent>
     </Card>
   )
@@ -183,11 +187,13 @@ export function StatusCard({
   provider,
   ownSource,
   canEdit,
+  hideReadOnlyReason = false,
   texts,
 }: Readonly<{
   provider: EmailProviderView
   ownSource: SettingSource
   canEdit: boolean
+  hideReadOnlyReason?: boolean
   texts: EmailProviderTexts
 }>) {
   if (provider.source !== ownSource) {
@@ -196,6 +202,7 @@ export function StatusCard({
         provider={provider}
         ownSource={ownSource}
         canEdit={canEdit}
+        hideReadOnlyReason={hideReadOnlyReason}
         texts={texts}
       />
     )
@@ -254,7 +261,18 @@ export function UnusedProviderCard({
 export function ReadOnlyCard({
   provider,
   ownSource,
-}: Readonly<{ provider: EmailProviderView; ownSource: SettingSource }>) {
+  description = 'Only team owners and admins can change the email provider.',
+  onRemove,
+  removeLabel = 'Remove provider',
+  busy = false,
+}: Readonly<{
+  provider: EmailProviderView
+  ownSource: SettingSource
+  description?: string
+  onRemove?: () => void
+  removeLabel?: string
+  busy?: boolean
+}>) {
   const rows: { label: string; value: string }[] =
     provider.source === ownSource
       ? [
@@ -276,11 +294,9 @@ export function ReadOnlyCard({
     <Card>
       <CardHeader>
         <CardTitle>Configuration</CardTitle>
-        <CardDescription>
-          Only team owners and admins can change the email provider.
-        </CardDescription>
+        <CardDescription>{description}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-4">
         <dl className="grid gap-3 sm:grid-cols-2">
           {rows.map(row => (
             <div key={row.label} className="space-y-1">
@@ -289,6 +305,19 @@ export function ReadOnlyCard({
             </div>
           ))}
         </dl>
+        {onRemove && (
+          <div className="border-t pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={onRemove}
+            >
+              {removeLabel}
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   )

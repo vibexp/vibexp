@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/PageHeader'
 import {
   ReadOnlyReason,
   SettingSourceBadge,
+  TeamLegacySettingsNotice,
 } from '@/components/settings/SettingSource'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -51,6 +52,7 @@ interface ProfileCardProps {
   selectedPreset: RankingPresetId
   canEdit: boolean
   busy: boolean
+  describedBy?: string
   sourceBadge: ReactNode
   readOnlyReason: ReactNode
   audience: string
@@ -61,11 +63,13 @@ function ProfileCard({
   selectedPreset,
   canEdit,
   busy,
+  describedBy,
   sourceBadge,
   readOnlyReason,
   audience,
   onSelect,
 }: Readonly<ProfileCardProps>) {
+  const disabled = !canEdit || busy
   return (
     <Card>
       <CardHeader>
@@ -83,7 +87,9 @@ function ProfileCard({
 
         <fieldset
           className="space-y-3"
-          disabled={!canEdit || busy}
+          disabled={disabled}
+          aria-disabled={disabled || undefined}
+          aria-describedby={describedBy}
           aria-label="Ranking profile"
         >
           {RANKING_PRESETS.map(preset => (
@@ -157,6 +163,7 @@ interface AdvancedCardProps {
   candidateCap: number | null
   canEdit: boolean
   busy: boolean
+  describedBy?: string
   validationError: string | null
   onNumericChange: (key: NumericField, value: string) => void
 }
@@ -166,10 +173,12 @@ function AdvancedCard({
   candidateCap,
   canEdit,
   busy,
+  describedBy,
   validationError,
   onNumericChange,
 }: Readonly<AdvancedCardProps>) {
   const [open, setOpen] = useState(false)
+  const disabled = !canEdit || busy
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
@@ -213,7 +222,10 @@ function AdvancedCard({
 
             <fieldset
               className="grid gap-4 sm:grid-cols-2"
-              disabled={!canEdit || busy}
+              disabled={disabled}
+              aria-disabled={disabled || undefined}
+              aria-describedby={describedBy}
+              aria-label="Advanced search weights"
             >
               {NUMERIC_FIELDS.map(field => (
                 <div key={field.key} className="space-y-1">
@@ -254,6 +266,7 @@ interface ActionFooterProps {
   settings: SearchSettingsView
   hasOverride: boolean
   hasChanges: boolean
+  showSave: boolean
   canSave: boolean
   saving: boolean
   resetting: boolean
@@ -266,6 +279,7 @@ function ActionFooter({
   settings,
   hasOverride,
   hasChanges,
+  showSave,
   canSave,
   saving,
   resetting,
@@ -277,7 +291,7 @@ function ActionFooter({
     <Card>
       <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4">
         <div className="text-muted-foreground space-y-1 text-sm">
-          {hasChanges && <p>You have unsaved changes.</p>}
+          {showSave && hasChanges && <p>You have unsaved changes.</p>}
           {hasOverride && (
             <p>
               Reset would restore {resetTarget(settings)}:{' '}
@@ -300,9 +314,11 @@ function ActionFooter({
               {resetting ? 'Resetting…' : resetLabel(settings)}
             </Button>
           )}
-          <Button size="sm" disabled={!canSave} onClick={onSave}>
-            {saving ? 'Saving…' : 'Save changes'}
-          </Button>
+          {showSave && (
+            <Button size="sm" disabled={!canSave} onClick={onSave}>
+              {saving ? 'Saving…' : 'Save changes'}
+            </Button>
+          )}
         </div>
       </CardContent>
     </Card>
@@ -322,6 +338,8 @@ interface SearchSettingsFormProps {
   description: string
   /** Who the ranking applies to, e.g. "everyone in this team". */
   audience: string
+  /** Team settings are read-only and legacy (#2003); only resetting stays enabled. */
+  readOnlyLegacy?: boolean
 }
 
 /** The search ranking form of a team or an organization, page title included. */
@@ -331,6 +349,7 @@ export function SearchSettingsForm({
   canEdit,
   description,
   audience,
+  readOnlyLegacy = false,
 }: Readonly<SearchSettingsFormProps>) {
   const [settings, setSettings] = useState<SearchSettingsView | null>(null)
   const [form, setForm] = useState<RankingForm | null>(null)
@@ -467,11 +486,23 @@ export function SearchSettingsForm({
   const validationError = validate(form)
   const hasChanges = !sameValues(currentValues, settings.values)
   const busy = saving || resetting
-  const canChange = canEdit && canOverride(settings)
+  const isOwn = settings.source === ownSource
+  const canChange = !readOnlyLegacy && canEdit && canOverride(settings)
+  const canReset = canEdit && isOwn && (canChange || readOnlyLegacy)
+  const noticeId = readOnlyLegacy ? 'search-legacy-notice' : undefined
 
   return (
     <div className="space-y-6">
       {header}
+      {readOnlyLegacy && (
+        <TeamLegacySettingsNotice
+          id={noticeId}
+          hasOwnValue={isOwn}
+          inUse={canOverride(settings)}
+          organizationPath="/organization/settings/search"
+          organizationLabel="organization search settings"
+        />
+      )}
       {errorAlert}
 
       {successMessage && (
@@ -485,14 +516,17 @@ export function SearchSettingsForm({
         selectedPreset={detectPreset(currentValues)}
         canEdit={canChange}
         busy={busy}
+        describedBy={noticeId}
         sourceBadge={
           <SettingSourceBadge source={settings.source} ownSource={ownSource} />
         }
         readOnlyReason={
-          <ReadOnlyReason
-            canEdit={canEdit}
-            overrideAllowed={canOverride(settings)}
-          />
+          readOnlyLegacy ? null : (
+            <ReadOnlyReason
+              canEdit={canEdit}
+              overrideAllowed={canOverride(settings)}
+            />
+          )
         }
         audience={audience}
         onSelect={selectPreset}
@@ -503,15 +537,17 @@ export function SearchSettingsForm({
         candidateCap={settings.rank_candidate_cap}
         canEdit={canChange}
         busy={busy}
+        describedBy={noticeId}
         validationError={validationError}
         onNumericChange={handleNumericChange}
       />
 
-      {canChange && (
+      {(canChange || canReset) && (
         <ActionFooter
           settings={settings}
-          hasOverride={settings.source === ownSource}
+          hasOverride={isOwn}
           hasChanges={hasChanges}
+          showSave={canChange}
           canSave={!busy && hasChanges && validationError === null}
           saving={saving}
           resetting={resetting}

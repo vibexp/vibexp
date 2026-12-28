@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { Fragment } from 'react'
 
+import { TeamLegacySettingsNotice } from '@/components/settings/SettingSource'
+
 import { GitHubAppConfigCard } from './app/GitHubAppConfigCard'
 import { githubAccessOf } from './githubAccess'
 import { GitHubConnectionCard } from './GitHubConnectionCard'
@@ -12,6 +14,7 @@ interface GitHubSetupSectionsProps {
   owner: GitHubOwner
   setup: GitHubSetup
   canManageApp: boolean
+  readOnlyLegacy?: boolean
   isLoading: boolean
   reload: () => Promise<void>
   onDisconnect: () => void
@@ -24,6 +27,7 @@ export function GitHubSetupSections({
   owner,
   setup,
   canManageApp,
+  readOnlyLegacy = false,
   isLoading,
   reload,
   onDisconnect,
@@ -37,6 +41,7 @@ export function GitHubSetupSections({
       status={status}
       notConnectedText={owner.text.notConnected}
       inherited={access.inherited}
+      readOnlyLegacy={readOnlyLegacy}
       canManage={canManageApp}
       onDisconnect={onDisconnect}
       isLoading={isLoading}
@@ -47,13 +52,25 @@ export function GitHubSetupSections({
     <Fragment key={status.installation_id}>{children}</Fragment>
   )
   // Without an App of its own, the owner gets the setup guide, unless there is
-  // nothing the viewer could set up.
+  // nothing the viewer could set up (or this is a legacy read-only team page).
   const showSetupGuide =
-    access.canUseOwnApp && (canManageApp || !access.inherited)
+    !readOnlyLegacy &&
+    access.canUseOwnApp &&
+    (canManageApp || !access.inherited)
 
   return (
     <>
-      {!access.canUseOwnApp && <OrganizationManagedNotice access={access} />}
+      {readOnlyLegacy ? (
+        <TeamLegacySettingsNotice
+          hasOwnValue={app !== null}
+          inUse={access.canUseOwnApp}
+          organizationPath="/organization/settings/github"
+          organizationLabel="organization GitHub App settings"
+          privateWorkspaceGitHub={access.privateWorkspace}
+        />
+      ) : (
+        !access.canUseOwnApp && <OrganizationManagedNotice access={access} />
+      )}
 
       {access.inherited && (
         <>
@@ -69,6 +86,7 @@ export function GitHubSetupSections({
           config={app}
           access={access}
           canManage={canManageApp}
+          readOnlyLegacy={readOnlyLegacy}
           onChanged={reload}
         />
       )}

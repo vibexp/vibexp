@@ -78,6 +78,11 @@ function buildProviderColumns(
           {row.original.inherited && (
             <StatusBadge tone="neutral">From organization</StatusBadge>
           )}
+          {!row.original.inherited &&
+            access.ownInUse === true &&
+            !access.canChange && (
+              <StatusBadge tone="warning">Legacy</StatusBadge>
+            )}
           {!row.original.inherited && access.ownInUse === false && (
             <StatusBadge tone="warning">Not in use</StatusBadge>
           )}
@@ -175,7 +180,7 @@ interface ModelProviderManagerProps {
   /** Keep it stable between renders. Everything is allowed without it. */
   access?: ModelProviderAccess
   /** Shown above the list, e.g. why nothing can be added. */
-  notice?: ReactNode
+  notice?: ReactNode | ((providers: ModelProviderResponse[]) => ReactNode)
   /**
    * Shown under the list. `reloadKey` changes after every create, update and
    * delete, for content that depends on the providers.
@@ -308,7 +313,7 @@ export function ModelProviderManager({
         actions={addButton}
       />
 
-      {notice}
+      {typeof notice === 'function' ? notice(providers) : notice}
 
       {loading && (
         <Card>

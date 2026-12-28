@@ -4,6 +4,7 @@ import { useState } from 'react'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DataTable } from '@/components/DataTable'
+import { TeamLegacySettingsNotice } from '@/components/settings/SettingSource'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -40,7 +41,7 @@ const SKELETON_ROWS = ['r1', 'r2', 'r3', 'r4']
 type SetFormError = (target: StatusFormErrorTarget, message: string) => void
 
 interface RowActions {
-  onRename: (status: StatusDefinition) => void
+  onRename?: (status: StatusDefinition) => void
   onDelete: (status: StatusDefinition) => void
 }
 
@@ -97,17 +98,19 @@ function buildColumns(
       // deleted here, whatever the caller may do.
       !isOwnDefinition(row.original, owner) ? null : (
         <div className="flex justify-end gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            data-testid="rename-status-button"
-            aria-label={`Rename ${row.original.name}`}
-            onClick={() => {
-              actions.onRename(row.original)
-            }}
-          >
-            <Pencil className="size-4" />
-          </Button>
+          {actions.onRename && (
+            <Button
+              variant="ghost"
+              size="icon"
+              data-testid="rename-status-button"
+              aria-label={`Rename ${row.original.name}`}
+              onClick={() => {
+                actions.onRename?.(row.original)
+              }}
+            >
+              <Pencil className="size-4" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -157,10 +160,12 @@ function StatusPanel({
   api,
   type,
   canManage,
+  readOnlyLegacy = false,
 }: Readonly<{
   api: StatusApi
   type: StatusResourceTypeLabel
   canManage: boolean
+  readOnlyLegacy?: boolean
 }>) {
   const { handleError } = useErrorHandler()
   const { statuses, isLoading, error, reload } = useStatuses(api, type.value)
@@ -259,7 +264,7 @@ function StatusPanel({
     api.owner,
     canManage
       ? {
-          onRename: setRenameTarget,
+          onRename: readOnlyLegacy ? undefined : setRenameTarget,
           onDelete: status => {
             setDeleteTarget(status)
             // The count on screen may be minutes old; refresh it for the
@@ -310,17 +315,28 @@ function StatusPanel({
   }
 
   const usage = deleteRow?.usage_count ?? 0
+  const hasOwnStatuses = statuses.some(status =>
+    isOwnDefinition(status, api.owner)
+  )
 
   return (
     <section className="space-y-4">
+      {readOnlyLegacy && !isLoading && (
+        <TeamLegacySettingsNotice
+          hasOwnValue={hasOwnStatuses}
+          inUse={hasOwnStatuses}
+          organizationPath="/organization/settings/statuses"
+          organizationLabel="organization statuses"
+        />
+      )}
       <div className="flex items-center justify-between gap-4">
         <p className="text-muted-foreground text-sm">
           The statuses a {type.singular} can have.{' '}
           {api.owner === 'team'
-            ? 'Those built in or from your organization can’t be renamed or removed here.'
+            ? 'Custom statuses are managed at the organization level; legacy team statuses can only be removed here.'
             : 'System statuses are built in and can’t be renamed or removed.'}
         </p>
-        {canManage && (
+        {canManage && !readOnlyLegacy && (
           <Button
             data-testid="create-status-button"
             onClick={() => {
@@ -396,10 +412,13 @@ function StatusPanel({
 export function StatusManager({
   api,
   canManage,
+  readOnlyLegacy = false,
 }: Readonly<{
   /** Memoize it: a new one reloads the list. */
   api: StatusApi
   canManage: boolean
+  /** Team settings are read-only and legacy (#2003); only deleting stays enabled. */
+  readOnlyLegacy?: boolean
 }>) {
   return (
     <Tabs defaultValue={STATUS_RESOURCE_TYPES[0].value} className="space-y-6">
@@ -413,7 +432,12 @@ export function StatusManager({
 
       {STATUS_RESOURCE_TYPES.map(type => (
         <TabsContent key={type.value} value={type.value}>
-          <StatusPanel api={api} type={type} canManage={canManage} />
+          <StatusPanel
+            api={api}
+            type={type}
+            canManage={canManage}
+            readOnlyLegacy={readOnlyLegacy}
+          />
         </TabsContent>
       ))}
     </Tabs>

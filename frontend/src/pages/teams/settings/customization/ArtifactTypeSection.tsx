@@ -84,6 +84,8 @@ interface ArtifactTypeSectionProps {
   description: string
   /** What deleting a type does to the artifacts that use it. */
   deleteScope: string
+  /** Team settings are read-only and legacy (#2003); only deleting stays enabled. */
+  readOnlyLegacy?: boolean
 }
 
 /** The artifact types of a team or an organization (#1765). */
@@ -95,6 +97,7 @@ export function ArtifactTypeSection({
   title,
   description,
   deleteScope,
+  readOnlyLegacy = false,
 }: Readonly<ArtifactTypeSectionProps>) {
   const { handleError } = useErrorHandler()
   const [createOpen, setCreateOpen] = useState(false)
@@ -156,16 +159,22 @@ export function ArtifactTypeSection({
         <EmptyState
           icon={Shapes}
           title="No artifact types"
-          description="Create your first custom type to organize artifacts your way."
+          description={
+            readOnlyLegacy
+              ? 'Custom artifact types are managed at the organization level.'
+              : 'Create your first custom type to organize artifacts your way.'
+          }
           actions={
-            <Button
-              onClick={() => {
-                setCreateOpen(true)
-              }}
-            >
-              <Plus className="mr-2 size-4" />
-              Create type
-            </Button>
+            readOnlyLegacy ? undefined : (
+              <Button
+                onClick={() => {
+                  setCreateOpen(true)
+                }}
+              >
+                <Plus className="mr-2 size-4" />
+                Create type
+              </Button>
+            )
           }
         />
       )
@@ -183,15 +192,17 @@ export function ArtifactTypeSection({
             <h2 className="text-lg font-semibold">{title}</h2>
             <p className="text-muted-foreground text-sm">{description}</p>
           </div>
-          <Button
-            data-testid="create-type-button"
-            onClick={() => {
-              setCreateOpen(true)
-            }}
-          >
-            <Plus className="mr-2 size-4" />
-            Create type
-          </Button>
+          {!readOnlyLegacy && (
+            <Button
+              data-testid="create-type-button"
+              onClick={() => {
+                setCreateOpen(true)
+              }}
+            >
+              <Plus className="mr-2 size-4" />
+              Create type
+            </Button>
+          )}
         </div>
 
         {isLoading ? (

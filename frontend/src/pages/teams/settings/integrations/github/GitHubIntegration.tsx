@@ -49,6 +49,7 @@ export function GitHubIntegration({ team }: Readonly<{ team: Team }>) {
       title="GitHub Integration"
       description="Connect GitHub repositories to your team workspace."
       canManageApp={can('team.update')}
+      readOnlyLegacy
       accountType={account?.teamId === team.id ? account.type : undefined}
     >
       {canListRepositories && (

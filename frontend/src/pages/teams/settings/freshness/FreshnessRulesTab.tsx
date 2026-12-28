@@ -56,6 +56,7 @@ export function FreshnessRulesTab({ team }: Readonly<{ team: Team }>) {
       api={api}
       ownSource="team"
       canEdit={can('team.settings.update')}
+      readOnlyLegacy
       projects={projects}
       rulesDescription="Every rule is evaluated independently; a resource is stale if any rule matches it."
     />
