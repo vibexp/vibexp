@@ -31,6 +31,8 @@ export interface GitHubAppConfigCardProps {
   readonly access: GitHubAccess
   /** Whether the viewer may mutate the registration (owner/admin). */
   readonly canManage: boolean
+  /** Team settings are read-only and legacy (#2003); only removing stays enabled. */
+  readonly readOnlyLegacy?: boolean
   /** Re-fetch after any mutation. */
   readonly onChanged: () => void | Promise<void>
 }
@@ -49,6 +51,7 @@ export function GitHubAppConfigCard({
   config,
   access,
   canManage,
+  readOnlyLegacy = false,
   onChanged,
 }: GitHubAppConfigCardProps) {
   const { api, text } = owner
@@ -198,7 +201,7 @@ export function GitHubAppConfigCard({
 
           {canManage ? (
             <GitHubAppActions
-              canUseOwnApp={access.canUseOwnApp}
+              canUseOwnApp={!readOnlyLegacy && access.canUseOwnApp}
               verifying={verifying}
               onEdit={() => {
                 setDialogOpen(true)
@@ -215,7 +218,9 @@ export function GitHubAppConfigCard({
             />
           ) : (
             <p className="text-muted-foreground text-sm">
-              Only a team owner or admin can change these settings.
+              {readOnlyLegacy
+                ? 'Only a team owner or admin can remove this GitHub App.'
+                : 'Only a team owner or admin can change these settings.'}
             </p>
           )}
         </CardContent>

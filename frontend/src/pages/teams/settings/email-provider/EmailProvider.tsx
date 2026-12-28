@@ -14,7 +14,7 @@ import type { EmailProviderTexts } from './EmailProviderStatus'
 
 const TEXTS: EmailProviderTexts = {
   description:
-    "Send this team's invitations, notifications and digests through your own email provider.",
+    'Email delivery settings for this team. Email providers are managed at the organization level.',
   inheriting:
     'This team has no email provider of its own, so its mail is sent by the provider the instance operator configured.',
   none: 'This team has no email provider of its own.',
@@ -62,6 +62,7 @@ export function EmailProvider({ team }: Readonly<{ team: Team }>) {
       api={api}
       ownSource="team"
       canEdit={can('team.update')}
+      readOnlyLegacy
       secretRule={secretRule}
       texts={TEXTS}
     />

@@ -1,16 +1,14 @@
-import { Pencil, Plus, RotateCcw, Timer, Trash2 } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { EmptyState } from '@/components/EmptyState'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import {
   ReadOnlyReason,
   SettingSourceBadge,
+  TeamLegacySettingsNotice,
 } from '@/components/settings/SettingSource'
-import { StatusBadge } from '@/components/StatusBadge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -34,7 +32,6 @@ import type { Project } from '@/services/projectService'
 import {
   DEFAULT_INTERVAL_SECONDS,
   describeInterval,
-  describeRule,
   emptyRuleForm,
   formToRequest,
   INTERVAL_PRESETS,
@@ -42,6 +39,7 @@ import {
   ruleToForm,
 } from './freshnessOptions'
 import { FreshnessRuleDialog } from './FreshnessRuleDialog'
+import { FreshnessRulesSection } from './FreshnessRulesSection'
 
 const errorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error ? error.message : fallback
@@ -55,9 +53,11 @@ interface EvaluationCardProps {
   hasOverride: boolean
   sourceBadge: ReactNode
   readOnlyReason: ReactNode
+  describedBy?: string
   intervalSeconds: number
   reversibility: boolean
   canEdit: boolean
+  canReset: boolean
   saving: boolean
   resetting: boolean
   hasChanges: boolean
@@ -72,9 +72,11 @@ function EvaluationCard({
   hasOverride,
   sourceBadge,
   readOnlyReason,
+  describedBy,
   intervalSeconds,
   reversibility,
   canEdit,
+  canReset,
   saving,
   resetting,
   hasChanges,
@@ -120,7 +122,9 @@ function EvaluationCard({
 
         <fieldset
           className="space-y-3"
-          disabled={!canEdit || busy}
+          disabled={busy}
+          aria-disabled={!canEdit || busy || undefined}
+          aria-describedby={describedBy}
           aria-label="Evaluation interval"
         >
           <legend className="text-sm font-medium">Run rules</legend>
@@ -132,8 +136,28 @@ function EvaluationCard({
                 name="freshness-interval"
                 value={preset.seconds}
                 checked={intervalSeconds === preset.seconds}
+                aria-disabled={!canEdit || undefined}
+                aria-describedby={describedBy}
+                onClick={e => {
+                  if (!canEdit) e.preventDefault()
+                }}
+                onKeyDown={e => {
+                  if (
+                    !canEdit &&
+                    [
+                      ' ',
+                      'Enter',
+                      'ArrowUp',
+                      'ArrowDown',
+                      'ArrowLeft',
+                      'ArrowRight',
+                    ].includes(e.key)
+                  ) {
+                    e.preventDefault()
+                  }
+                }}
                 onChange={() => {
-                  onIntervalChange(preset.seconds)
+                  if (canEdit) onIntervalChange(preset.seconds)
                 }}
               />
               <Label
@@ -156,12 +180,19 @@ function EvaluationCard({
           <Switch
             id="reversibility"
             checked={reversibility}
-            disabled={!canEdit || busy}
-            onCheckedChange={onReversibilityChange}
+            disabled={busy}
+            aria-disabled={!canEdit || undefined}
+            aria-describedby={describedBy}
+            onClick={e => {
+              if (!canEdit) e.preventDefault()
+            }}
+            onCheckedChange={checked => {
+              if (canEdit) onReversibilityChange(checked)
+            }}
           />
         </div>
 
-        {canEdit && (
+        {(canEdit || canReset) && (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-muted-foreground text-sm">
               {hasOverride
@@ -171,7 +202,7 @@ function EvaluationCard({
                 : ''}
             </p>
             <div className="flex gap-2">
-              {hasOverride && (
+              {canReset && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -182,9 +213,15 @@ function EvaluationCard({
                   {resetting ? 'Resetting…' : resetLabel(settings)}
                 </Button>
               )}
-              <Button size="sm" disabled={busy || !hasChanges} onClick={onSave}>
-                {saving ? 'Saving…' : 'Save evaluation settings'}
-              </Button>
+              {canEdit && (
+                <Button
+                  size="sm"
+                  disabled={busy || !hasChanges}
+                  onClick={onSave}
+                >
+                  {saving ? 'Saving…' : 'Save evaluation settings'}
+                </Button>
+              )}
             </div>
           </div>
         )}
@@ -194,118 +231,8 @@ function EvaluationCard({
 }
 
 // ---------------------------------------------------------------------------
-// Rules card
-// ---------------------------------------------------------------------------
-
-interface RulesCardProps {
-  rules: FreshnessRuleView[]
-  projectNames: Map<string, string>
-  canEdit: boolean
-  canDelete: boolean
-  /** Whether only the organization can add a rule. */
-  setByOrganization?: boolean
-  /** Beside every rule, e.g. whose it is. */
-  label?: ReactNode
-  onCreate: () => void
-  onEdit: (rule: FreshnessRuleView) => void
-  onDelete: (rule: FreshnessRuleView) => void
-}
-
-const NO_RULES =
-  'A rule marks resources stale when nobody has accessed them for a while — for example, artifacts nobody has opened in 90 days. Nothing is flagged until '
-
-function RulesCard({
-  rules,
-  projectNames,
-  canEdit,
-  canDelete,
-  setByOrganization = false,
-  label,
-  onCreate,
-  onEdit,
-  onDelete,
-}: Readonly<RulesCardProps>) {
-  if (rules.length === 0) {
-    return (
-      <EmptyState
-        icon={Timer}
-        title="No freshness rules"
-        description={`${NO_RULES}${setByOrganization ? 'your organization adds one' : 'you add one'}.`}
-        actions={
-          canEdit ? (
-            <Button onClick={onCreate} data-testid="create-rule-button">
-              <Plus className="mr-2 size-4" />
-              New rule
-            </Button>
-          ) : undefined
-        }
-      />
-    )
-  }
-
-  return (
-    <div className="space-y-3">
-      {rules.map(rule => (
-        <Card key={rule.id} data-testid="freshness-rule-row">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <div className="space-y-1">
-              <p className="text-sm">
-                {describeRule(
-                  rule,
-                  rule.project_id === null
-                    ? undefined
-                    : projectNames.get(rule.project_id)
-                )}
-              </p>
-              <div className="flex gap-2">
-                {!rule.enabled && <Badge variant="outline">Disabled</Badge>}
-                {label}
-              </div>
-            </div>
-            {canDelete && (
-              <div className="flex gap-1">
-                {canEdit && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Edit rule"
-                    onClick={() => {
-                      onEdit(rule)
-                    }}
-                  >
-                    <Pencil className="size-4" />
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Delete rule"
-                  onClick={() => {
-                    onDelete(rule)
-                  }}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------
-
-/** A team's rules and its organization's are never combined. */
-function inheritedRulesNote(ownCount: number, ownInUse: boolean): string {
-  if (!ownInUse) return 'Your organization sets the rules for its teams.'
-  return ownCount === 0
-    ? "Your organization's rules apply. As soon as this team has a rule of its own, even a disabled one, none of them do."
-    : 'Your organization has rules too. They do not apply while this team has a rule of its own, even a disabled one.'
-}
 
 interface FreshnessManagerProps {
   /** Must be referentially stable: a new object loads everything again. */
@@ -317,6 +244,8 @@ interface FreshnessManagerProps {
   projects: Project[] | null
   /** What the rules apply to, under their heading. */
   rulesDescription: string
+  /** Team settings are read-only and legacy (#2003); only removing stays enabled. */
+  readOnlyLegacy?: boolean
 }
 
 /**
@@ -331,6 +260,7 @@ export function FreshnessManager({
   canEdit,
   projects,
   rulesDescription,
+  readOnlyLegacy = false,
 }: Readonly<FreshnessManagerProps>) {
   const [settings, setSettings] = useState<FreshnessSettingsView | null>(null)
   const [ruleLists, setRuleLists] = useState<FreshnessRulesView>({
@@ -515,36 +445,52 @@ export function FreshnessManager({
     return <div className="space-y-6">{errorAlert}</div>
   }
 
-  const canChange = canEdit && canOverride(settings)
+  const isOwnSettings = settings.source === ownSource
+  const canChange = !readOnlyLegacy && canEdit && canOverride(settings)
+  const canResetSettings =
+    canEdit && isOwnSettings && (canChange || readOnlyLegacy)
   const { rules, organization_rules: organizationRules } = ruleLists
   const rulesInUse = canOverride(ruleLists)
-  const inheritsRules =
-    organizationRules.length > 0 && (rules.length === 0 || !rulesInUse)
-  const canChangeRules = canEdit && rulesInUse
+  const canChangeRules = !readOnlyLegacy && canEdit && rulesInUse
   const projectNames = new Map(projects?.map(p => [p.id, p.name]))
   const hasSettingsChanges =
     intervalSeconds !== settings.interval_seconds ||
     reversibility !== settings.reversibility_enabled
+  const hasOwnFreshness = isOwnSettings || rules.length > 0
+  const noticeId = readOnlyLegacy ? 'freshness-legacy-notice' : undefined
 
   return (
     <div className="space-y-6">
+      {readOnlyLegacy && (
+        <TeamLegacySettingsNotice
+          id={noticeId}
+          hasOwnValue={hasOwnFreshness}
+          inUse={canOverride(settings) && rulesInUse}
+          organizationPath="/organization/settings/freshness"
+          organizationLabel="organization freshness settings"
+        />
+      )}
       {errorAlert}
 
       <EvaluationCard
         settings={settings}
-        hasOverride={settings.source === ownSource}
+        hasOverride={isOwnSettings}
         intervalSeconds={intervalSeconds}
         reversibility={reversibility}
+        describedBy={noticeId}
         sourceBadge={
           <SettingSourceBadge source={settings.source} ownSource={ownSource} />
         }
         readOnlyReason={
-          <ReadOnlyReason
-            canEdit={canEdit}
-            overrideAllowed={canOverride(settings)}
-          />
+          readOnlyLegacy ? null : (
+            <ReadOnlyReason
+              canEdit={canEdit}
+              overrideAllowed={canOverride(settings)}
+            />
+          )
         }
         canEdit={canChange}
+        canReset={canResetSettings}
         saving={savingSettings}
         resetting={resettingSettings}
         hasChanges={hasSettingsChanges}
@@ -558,59 +504,20 @@ export function FreshnessManager({
         }}
       />
 
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-semibold">Rules</h2>
-            <p className="text-muted-foreground text-sm">{rulesDescription}</p>
-          </div>
-          {canChangeRules && rules.length + organizationRules.length > 0 && (
-            <Button onClick={openCreate} data-testid="create-rule-button">
-              <Plus className="mr-2 size-4" />
-              New rule
-            </Button>
-          )}
-        </div>
-
-        {(organizationRules.length > 0 || !rulesInUse) && (
-          <p className="text-muted-foreground text-sm">
-            {inheritedRulesNote(rules.length, rulesInUse)}
-          </p>
-        )}
-
-        {inheritsRules && (
-          <RulesCard
-            rules={organizationRules}
-            projectNames={projectNames}
-            canEdit={false}
-            canDelete={false}
-            label={
-              <SettingSourceBadge source="organization" ownSource={ownSource} />
-            }
-            onCreate={openCreate}
-            onEdit={openEdit}
-            onDelete={setRuleToDelete}
-          />
-        )}
-
-        {(rules.length > 0 || !inheritsRules) && (
-          <RulesCard
-            rules={rules}
-            projectNames={projectNames}
-            canEdit={canChangeRules}
-            canDelete={canEdit}
-            setByOrganization={!rulesInUse}
-            label={
-              rulesInUse ? undefined : (
-                <StatusBadge tone="warning">Not in use</StatusBadge>
-              )
-            }
-            onCreate={openCreate}
-            onEdit={openEdit}
-            onDelete={setRuleToDelete}
-          />
-        )}
-      </section>
+      <FreshnessRulesSection
+        rules={rules}
+        organizationRules={organizationRules}
+        rulesDescription={rulesDescription}
+        rulesInUse={rulesInUse}
+        canEdit={canEdit}
+        canChangeRules={canChangeRules}
+        readOnlyLegacy={readOnlyLegacy}
+        ownSource={ownSource}
+        projectNames={projectNames}
+        onCreate={openCreate}
+        onEdit={openEdit}
+        onDelete={setRuleToDelete}
+      />
 
       <FreshnessRuleDialog
         open={dialogOpen}

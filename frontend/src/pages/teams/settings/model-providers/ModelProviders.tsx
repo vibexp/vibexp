@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 
-import { ReadOnlyReason } from '@/components/settings/SettingSource'
+import { TeamLegacySettingsNotice } from '@/components/settings/SettingSource'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useTeamOverridePolicy } from '@/hooks/useTeamOverridePolicy'
 import { AiSummarySettings } from '@/pages/teams/settings/model-providers/AiSummarySettings'
@@ -22,49 +22,45 @@ export function ModelProviders({ team }: Readonly<{ team: Team }>) {
   const { can } = usePermissions(team)
   const { policy, loading } = useTeamOverridePolicy(team.id)
 
-  const canEdit = can('team.update')
+  const canDelete = can('team.update')
   // Null while the policy is not known: the page then claims nothing about it.
   const ownInUse = policy ? policy.model_providers : null
   const refused = ownInUse === false
-  const canChange = canEdit && !refused && !loading
+  // Team-level model providers are legacy and read-only (#2003): creating and
+  // editing are disabled, while deleting a stored team provider stays possible.
   const access = useMemo(
-    () => ({ canChange, canDelete: canEdit, ownInUse }),
-    [canChange, canEdit, ownInUse]
+    () => ({ canChange: false, canDelete, ownInUse }),
+    [canDelete, ownInUse]
   )
 
-  let unavailableHint = 'AI Summary needs a model provider. '
-  if (refused) {
-    unavailableHint += "Your organization sets this team's, and has none yet."
-  } else if (canEdit && policy?.ai_summary === false) {
-    unavailableHint +=
-      'Add one above. Your organization decides whether the summary is on.'
-  } else if (canEdit) {
-    unavailableHint += 'Add one above, then come back here to turn it on.'
-  } else {
-    unavailableHint += 'An owner or admin of this team can add one.'
-  }
+  const unavailableHint = refused
+    ? "AI Summary needs a model provider. Your organization sets this team's, and has none yet."
+    : 'AI Summary needs a model provider. Configure one in your organization settings.'
 
   return (
     <ModelProviderManager
       api={api}
       access={access}
-      notice={
-        <>
-          <ReadOnlyReason canEdit={canEdit} overrideAllowed={!refused} />
+      notice={providers => (
+        <div className="space-y-3">
+          {!loading && policy !== null && (
+            <TeamLegacySettingsNotice
+              hasOwnValue={providers.some(p => !p.inherited)}
+              inUse={ownInUse === true}
+              organizationPath="/organization/settings/model-providers"
+              organizationLabel="organization model providers"
+            />
+          )}
           {!policy && !loading && (
             <p role="status" className="text-muted-foreground text-sm">
               Could not check whether your organization lets this team use its
               own providers, so this page cannot tell which ones are in use.
             </p>
           )}
-        </>
-      }
-      description="The LLM providers this team's AI features can use: its own, and those of its organization."
-      emptyDescription={
-        canChange
-          ? 'Add your first provider to point VibeXP at your own model backend.'
-          : 'Neither this team nor its organization has a provider it can use.'
-      }
+        </div>
+      )}
+      description="The LLM providers this team's AI features can use. Model providers are managed at the organization level."
+      emptyDescription="Neither this team nor its organization has a model provider configured."
       deleteConsequence={
         !refused
           ? 'Anything using it as a model backend will stop working.'

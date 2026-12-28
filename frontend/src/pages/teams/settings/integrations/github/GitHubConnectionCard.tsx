@@ -21,6 +21,8 @@ interface GitHubConnectionCardProps {
   notConnectedText: string
   /** The connection is the organization's, seen from a team. */
   inherited: boolean
+  /** Team settings are read-only and legacy (#2003). */
+  readOnlyLegacy?: boolean
   /** Whether the viewer may connect and disconnect. */
   canManage: boolean
   onDisconnect: () => void
@@ -37,12 +39,21 @@ function formatDate(dateString: string) {
   })
 }
 
-function ConnectionTitle({ inherited }: Readonly<{ inherited: boolean }>) {
+function ConnectionTitle({
+  inherited,
+  readOnlyLegacy,
+}: Readonly<{ inherited: boolean; readOnlyLegacy: boolean }>) {
   return (
     <CardTitle className="flex items-center gap-2 text-base">
       <GitHubIcon className="size-5" />
       GitHub Connection
-      {inherited && <StatusBadge tone="neutral">From organization</StatusBadge>}
+      {inherited ? (
+        <StatusBadge tone="neutral">From organization</StatusBadge>
+      ) : (
+        readOnlyLegacy && (
+          <StatusBadge tone="warning">Legacy (team)</StatusBadge>
+        )
+      )}
     </CardTitle>
   )
 }
@@ -64,8 +75,15 @@ export function GitHubConnectionSkeleton() {
   )
 }
 
-function notConnectedHint(inherited: boolean, canManage: boolean): string {
+function notConnectedHint(
+  inherited: boolean,
+  canManage: boolean,
+  readOnlyLegacy: boolean
+): string {
   if (inherited) return 'Ask an organization owner or admin to install it.'
+  if (readOnlyLegacy) {
+    return 'This legacy GitHub App cannot be connected here. Remove it or manage GitHub at the organization level.'
+  }
   if (!canManage) return 'Ask a team owner or admin to connect it.'
   return 'Connect your GitHub account to access repositories and enable GitHub-powered features.'
 }
@@ -74,6 +92,7 @@ export function GitHubConnectionCard({
   status,
   notConnectedText,
   inherited,
+  readOnlyLegacy = false,
   canManage,
   onDisconnect,
   isLoading,
@@ -88,7 +107,10 @@ export function GitHubConnectionCard({
     return (
       <Card>
         <CardHeader>
-          <ConnectionTitle inherited={inherited} />
+          <ConnectionTitle
+            inherited={inherited}
+            readOnlyLegacy={readOnlyLegacy}
+          />
           <CardDescription>
             {inherited
               ? 'Your organization has a GitHub App, but it is not connected to GitHub yet.'
@@ -97,7 +119,7 @@ export function GitHubConnectionCard({
         </CardHeader>
         <CardContent>
           <p className="text-muted-foreground text-sm">
-            {notConnectedHint(inherited, canManage)}
+            {notConnectedHint(inherited, canManage, readOnlyLegacy)}
           </p>
         </CardContent>
       </Card>
@@ -121,7 +143,10 @@ export function GitHubConnectionCard({
   return (
     <Card>
       <CardHeader>
-        <ConnectionTitle inherited={inherited} />
+        <ConnectionTitle
+          inherited={inherited}
+          readOnlyLegacy={readOnlyLegacy}
+        />
       </CardHeader>
       <CardContent>
         <button

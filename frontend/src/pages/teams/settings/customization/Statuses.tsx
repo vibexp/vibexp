@@ -27,10 +27,10 @@ export function Statuses({ team }: Readonly<{ team: Team }>) {
     <div className="space-y-6">
       <PageHeader
         title="Statuses"
-        description="Add your own statuses to the built-in ones, per resource type."
+        description="View the statuses available to this team's resources. Custom statuses are managed at the organization level."
       />
 
-      <StatusManager api={api} canManage={canManage} />
+      <StatusManager api={api} canManage={canManage} readOnlyLegacy />
     </div>
   )
 }

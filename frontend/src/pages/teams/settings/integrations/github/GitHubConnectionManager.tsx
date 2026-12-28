@@ -30,6 +30,8 @@ interface GitHubConnectionManagerProps {
   accountType?: string
   /** Shown under the header, before anything is connected and after. */
   notice?: ReactNode
+  /** Team settings are read-only and legacy (#2003); only removing/disconnecting stays enabled. */
+  readOnlyLegacy?: boolean
   /** Shown while an active installation is connected. */
   children?: ReactNode
 }
@@ -45,6 +47,7 @@ export function GitHubConnectionManager({
   canManageApp,
   accountType,
   notice,
+  readOnlyLegacy = false,
   children,
 }: Readonly<GitHubConnectionManagerProps>) {
   const { trackEvent } = useAnalytics()
@@ -80,6 +83,7 @@ export function GitHubConnectionManager({
   // to point at and the callback would 409. An owner that has not registered an
   // App must never be offered "Connect GitHub" (#484).
   const canConnect =
+    !readOnlyLegacy &&
     canManageApp &&
     setup?.app &&
     githubAccessOf(setup.status).canUseOwnApp &&
@@ -132,6 +136,7 @@ export function GitHubConnectionManager({
           owner={owner}
           setup={setup}
           canManageApp={canManageApp}
+          readOnlyLegacy={readOnlyLegacy}
           isLoading={isLoading}
           reload={reload}
           onDisconnect={() => {

@@ -1,11 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Info, Loader2, RotateCcw, Send } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
 import { PageHeader } from '@/components/PageHeader'
+import { TeamLegacySettingsNotice } from '@/components/settings/SettingSource'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -52,6 +54,78 @@ interface EmailProviderManagerProps {
     values: EmailProviderFormValues
   ) => string | null
   texts: EmailProviderTexts
+  /** Team settings are read-only and legacy (#2003); only removing stays enabled. */
+  readOnlyLegacy?: boolean
+}
+
+interface LegacyEmailProviderViewProps {
+  header: ReactNode
+  provider: EmailProviderView
+  ownSource: 'team' | 'organization'
+  canEdit: boolean
+  texts: EmailProviderTexts
+  busy: boolean
+  inherited: string
+  revertDialog: ReactNode
+  onRequestRevert: () => void
+}
+
+function LegacyEmailProviderView({
+  header,
+  provider,
+  ownSource,
+  canEdit,
+  texts,
+  busy,
+  inherited,
+  revertDialog,
+  onRequestRevert,
+}: Readonly<LegacyEmailProviderViewProps>) {
+  const overridable = canOverride(provider)
+  return (
+    <div className="space-y-6">
+      {header}
+      <TeamLegacySettingsNotice
+        hasOwnValue={provider.configured}
+        inUse={overridable}
+        organizationPath="/organization/settings/email-provider"
+        organizationLabel="organization email provider settings"
+      />
+      <StatusCard
+        provider={provider}
+        ownSource={ownSource}
+        canEdit={false}
+        hideReadOnlyReason
+        readOnlyLegacy
+        texts={texts}
+      />
+      {provider.configured && !overridable ? (
+        <UnusedProviderCard
+          provider={provider}
+          busy={busy}
+          onRemove={canEdit ? onRequestRevert : undefined}
+        />
+      ) : (
+        (provider.configured || Boolean(provider.effective_from_address)) && (
+          <ReadOnlyCard
+            provider={provider}
+            ownSource={ownSource}
+            description={
+              provider.configured
+                ? 'Stored team email provider configuration (read-only). Keys and credentials are never shown.'
+                : 'Email delivery settings provided for this team (read-only). Keys and credentials are never shown.'
+            }
+            onRemove={
+              provider.configured && canEdit ? onRequestRevert : undefined
+            }
+            removeLabel={`Revert to ${inherited}`}
+            busy={busy}
+          />
+        )
+      )}
+      {revertDialog}
+    </div>
+  )
 }
 
 /**
@@ -66,6 +140,7 @@ export function EmailProviderManager({
   canEdit,
   secretRule,
   texts,
+  readOnlyLegacy = false,
 }: Readonly<EmailProviderManagerProps>) {
   const { handleError } = useErrorHandler()
 
@@ -227,6 +302,24 @@ export function EmailProviderManager({
       onConfirm={handleRevert}
     />
   )
+
+  if (readOnlyLegacy) {
+    return (
+      <LegacyEmailProviderView
+        header={header}
+        provider={provider}
+        ownSource={ownSource}
+        canEdit={canEdit}
+        texts={texts}
+        busy={busy}
+        inherited={inherited}
+        revertDialog={revertDialog}
+        onRequestRevert={() => {
+          setConfirmRevert(true)
+        }}
+      />
+    )
+  }
 
   if (!canOverride(provider)) {
     return (

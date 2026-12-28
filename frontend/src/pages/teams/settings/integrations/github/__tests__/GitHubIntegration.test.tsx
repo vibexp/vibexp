@@ -232,11 +232,10 @@ beforeEach(() => {
 })
 
 /**
- * The precondition #484 adds: installing needs an App to install. Without one
- * the install URL has no slug to point at and the callback 409s, so offering
- * "Connect GitHub" to an unconfigured team is an action guaranteed to fail.
+ * Team GitHub settings are read-only legacy (#2003): no setup guide, no
+ * Register, and no Connect GitHub CTA on the team page.
  */
-describe('GitHubIntegration — GitHub App precondition', () => {
+describe('GitHubIntegration — read-only legacy (#2003)', () => {
   const notConfigured = () =>
     new ApiError({
       status: 409,
@@ -247,7 +246,7 @@ describe('GitHubIntegration — GitHub App precondition', () => {
       type: 'about:blank',
     } as ConstructorParameters<typeof ApiError>[0])
 
-  it('hides the install button and shows the setup guide when no App is configured', async () => {
+  it('hides the setup guide and Connect button when no App is configured', async () => {
     mockedGetAppConfig.mockRejectedValue(notConfigured())
 
     render(
@@ -256,12 +255,14 @@ describe('GitHubIntegration — GitHub App precondition', () => {
       </MemoryRouter>
     )
 
-    expect(await screen.findByText('Connect a GitHub App')).toBeVisible()
-    await waitFor(() => {
-      expect(
-        screen.queryByRole('button', { name: /Connect GitHub/i })
-      ).toBeNull()
-    })
+    expect(
+      await screen.findByTestId('team-managed-by-org-notice')
+    ).toBeVisible()
+    expect(screen.queryByText('Connect a GitHub App')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Connect GitHub/i })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: /Register GitHub App/i })
+    ).toBeNull()
   })
 
   it('does not report the 409 as an error — it is the empty state', async () => {
@@ -273,28 +274,50 @@ describe('GitHubIntegration — GitHub App precondition', () => {
       </MemoryRouter>
     )
 
-    await screen.findByText('Connect a GitHub App')
+    await screen.findByTestId('team-managed-by-org-notice')
     expect(handleError).not.toHaveBeenCalledWith(
       expect.anything(),
       'Failed to load the GitHub App configuration'
     )
   })
 
-  it('offers the install button once an App is configured', async () => {
+  it('shows the legacy warning and never offers Connect or Edit even when a legacy App is stored', async () => {
     render(
       <MemoryRouter>
         <GitHubIntegration team={urlTeam} />
       </MemoryRouter>
     )
 
-    expect(
-      await screen.findByRole('button', { name: /Connect GitHub/i })
-    ).toBeVisible()
+    expect(await screen.findByTestId('team-legacy-warning')).toBeVisible()
+    expect(screen.getByText(/Legacy \(team\)/i)).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Connect GitHub/i })).toBeNull()
+    for (const name of [
+      'Edit',
+      'Verify',
+      'Rotate URL',
+      'Register GitHub App',
+    ]) {
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    }
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled()
+  })
+
+  it('warns a private workspace that GitHub stops working once the organization switches', async () => {
+    render(
+      <MemoryRouter>
+        <GitHubIntegration team={urlTeam} />
+      </MemoryRouter>
+    )
+
+    const warning = await screen.findByTestId('team-legacy-warning')
+    expect(warning).toHaveTextContent(
+      /Private workspaces never use the organization’s GitHub App, so GitHub will stop working here once your organization switches/i
+    )
   })
 })
 
 describe('GitHubIntegration — not installed', () => {
-  it('shows the not-connected card and the Connect CTA, without fetching repos', async () => {
+  it('shows the not-connected card without a Connect CTA or fetching repos', async () => {
     renderPage()
 
     expect(
@@ -303,74 +326,11 @@ describe('GitHubIntegration — not installed', () => {
       )
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: /connect github/i })
-    ).toBeInTheDocument()
+      screen.queryByRole('button', { name: /connect github/i })
+    ).not.toBeInTheDocument()
     expect(githubIntegrationService.getStatus).toHaveBeenCalledWith('team-1')
     expect(githubIntegrationService.getRepositories).not.toHaveBeenCalled()
-  })
-
-  it('launching the install fetches the install URL and redirects via safeRedirect pinned to github.com', async () => {
-    ;(githubIntegrationService.getInstallUrl as Mock).mockResolvedValue({
-      install_url:
-        'https://github.com/apps/vibexp-app/installations/new?state=team-1%3Asig',
-    })
-
-    renderPage()
-    await screen.findByText(
-      'No GitHub account connected to this team workspace.'
-    )
-
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: /connect github/i }))
-
-    // Install modal opens with the step-by-step instructions.
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Connect GitHub')).toBeInTheDocument()
-
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Install GitHub App' })
-    )
-
-    await waitFor(() => {
-      expect(githubIntegrationService.getInstallUrl).toHaveBeenCalledWith(
-        'team-1'
-      )
-    })
-    await waitFor(() => {
-      expect(safeRedirect).toHaveBeenCalledWith(
-        'https://github.com/apps/vibexp-app/installations/new?state=team-1%3Asig',
-        ['github.com']
-      )
-    })
-  })
-
-  it('reports an install-URL failure and re-enables the launch button', async () => {
-    ;(githubIntegrationService.getInstallUrl as Mock).mockRejectedValue(
-      new Error('boom')
-    )
-
-    renderPage()
-    await screen.findByText(
-      'No GitHub account connected to this team workspace.'
-    )
-
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: /connect github/i }))
-    const dialog = await screen.findByRole('dialog')
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Install GitHub App' })
-    )
-
-    await waitFor(() => {
-      expect(handleError).toHaveBeenCalledWith(
-        expect.any(Error),
-        'Failed to get GitHub install URL'
-      )
-    })
     expect(safeRedirect).not.toHaveBeenCalled()
-    expect(
-      within(dialog).getByRole('button', { name: 'Install GitHub App' })
-    ).toBeEnabled()
   })
 
   it('reports a status load failure', async () => {
@@ -987,7 +947,7 @@ describe('GitHubIntegration — the App of the organization (#1766)', () => {
     }))
   })
 
-  it('shows the connection and repositories without Disconnect, and warns before replacing the App', async () => {
+  it('shows the inherited connection and repositories without Disconnect or Register', async () => {
     ;(githubIntegrationService.getRepositories as Mock).mockResolvedValue({
       repositories: [buildRepo()],
       total_count: 1,
@@ -999,22 +959,15 @@ describe('GitHubIntegration — the App of the organization (#1766)', () => {
     await userEvent.click(screen.getByRole('button', { expanded: false }))
     expect(screen.getByText('Installation ID')).toBeInTheDocument()
     expect(button('Disconnect GitHub')).toBeNull()
-    expect(
-      screen.getByText(/As soon as you register one here, it stops using/)
-    ).toBeInTheDocument()
-    const register = screen.getByRole('button', { name: 'Register GitHub App' })
-    expect(
-      screen.getByText('awesome-repo').compareDocumentPosition(register)
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(button('Register GitHub App')).toBeNull()
+    expect(screen.getByTestId('team-managed-by-org-notice')).toBeInTheDocument()
   })
 
   it('offers no way to add an App when the organization does not allow it', async () => {
     show({ ...inherited, team_override_allowed: false })
 
     expect(
-      await screen.findByText(
-        'Your organization sets the GitHub App for its teams'
-      )
+      await screen.findByTestId('team-managed-by-org-notice')
     ).toBeInTheDocument()
     expect(screen.getByText('orgco')).toBeInTheDocument()
     expect(button('Register GitHub App')).toBeNull()
@@ -1035,18 +988,18 @@ describe('GitHubIntegration — the App of the organization (#1766)', () => {
     [
       'the organization has none and teams may not add one',
       { ...none, team_override_allowed: false },
-      /has not set one up yet/,
+      /Managed by your organization/i,
     ],
     [
       'a private workspace whose organization allows no own App',
       { ...notInstalled, team_override_allowed: false },
-      /a private workspace never uses the organization/,
+      /a private workspace never uses the organization/i,
     ],
-    ['nobody has an App', none, /Neither this team nor its organization/],
+    ['nobody has an App', none, /Managed by your organization/i],
     [
       'a private workspace without an App',
       notInstalled,
-      /This is a private workspace/,
+      /a private workspace never uses the organization/i,
     ],
     [
       'the App of the organization is not installed',
@@ -1074,12 +1027,14 @@ describe('GitHubIntegration — the App of the organization (#1766)', () => {
     expect(button('Register GitHub App')).toBeNull()
   })
 
-  it('offers a member neither Connect nor Disconnect for the App of the team', async () => {
+  it('offers a member neither Connect nor Disconnect for the legacy App of the team', async () => {
     asMember()
     show({ ...none, source: 'team' }, true)
 
     expect(
-      await screen.findByText('Ask a team owner or admin to connect it.')
+      await screen.findByText(
+        /This legacy GitHub App cannot be connected here/i
+      )
     ).toBeInTheDocument()
     expect(button('Connect GitHub')).toBeNull()
   })
@@ -1156,46 +1111,12 @@ describe('GitHubIntegration — the App of the organization (#1766)', () => {
     ).toBeInTheDocument()
   })
 
-  it.each([
-    ['works', false],
-    ['fails', true],
-  ])(
-    'shows the one-time secret after registering over the inherited App when the reload %s',
-    async (_name, reloadFails) => {
-      show(inherited)
-      const user = userEvent.setup()
-      await user.click(
-        await screen.findByRole('button', { name: 'Register GitHub App' })
-      )
-      for (const [label, value] of [
-        ['App ID', '123456'],
-        ['App slug', 'acme-app'],
-        ['Client ID', 'Iv1.abc'],
-        ['Client secret', 'cs-value'],
-        ['Private key', 'key-value'],
-      ]) {
-        await user.type(screen.getByLabelText(label), value)
-      }
-      ;(githubAppConfigService.createAppConfig as Mock).mockResolvedValue({
-        ...appConfigured,
-        webhook_secret: 'shown-once',
-      })
-      ;(githubAppConfigService.validateAppConfig as Mock).mockResolvedValue({
-        is_valid: true,
-      })
-      serve({ ...none, source: 'team' }, true)
-      mockedGetAppConfig.mockResolvedValue(appConfigured)
-      if (reloadFails) {
-        ;(githubIntegrationService.getStatus as Mock).mockRejectedValue(
-          new Error('down')
-        )
-      }
-      const form = screen.getByRole('dialog')
-      await user.click(within(form).getByRole('button', { name: /register/i }))
+  it('does not offer registering a new team App even over an inherited App', async () => {
+    show(inherited)
 
-      expect(await screen.findByText('shown-once')).toBeInTheDocument()
-    }
-  )
+    expect(await screen.findByText('From organization')).toBeInTheDocument()
+    expect(button('Register GitHub App')).toBeNull()
+  })
 
   it('starts over for another team', async () => {
     serve(installed, true)

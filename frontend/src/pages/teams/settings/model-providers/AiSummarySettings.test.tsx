@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
 import type { Mocked } from 'vitest'
 
 import {
@@ -8,24 +9,21 @@ import {
 } from '@/services/aiSummarySettingsService'
 import type { ModelProviderResponse } from '@/services/modelProviderService'
 import type { Team } from '@/services/teamService'
-import { ApiError } from '@/types/errors'
 
 import { AiSummarySettings } from './AiSummarySettings'
 
-// Stable handleError reference, like the real useCallback-backed hook, so the
-// load callback is not recreated every render.
 const mockHandleError = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/useErrorHandler', () => ({
   useErrorHandler: () => ({ handleError: mockHandleError }),
 }))
 
-// usePermissions reads the membership list from TeamContext.
 vi.mock('@/contexts/TeamContext', () => ({
   useTeam: () => ({ currentTeam: null, teams: [] }),
 }))
 
+const mockUseAuth = vi.hoisted(() => vi.fn())
 vi.mock('@/contexts/useAuth', () => ({
-  useAuth: () => ({ user: { id: 'user-1' } }),
+  useAuth: () => mockUseAuth(),
 }))
 
 vi.mock('@/services/aiSummarySettingsService', () => ({
@@ -40,8 +38,6 @@ const service = aiSummarySettingsService as Mocked<
   typeof aiSummarySettingsService
 >
 
-// `permissions` is what usePermissions reads — deliberately NOT mocked, so the
-// edit gate is exercised through the real hook.
 const admin = {
   id: 'team-1',
   name: 'Team',
@@ -79,8 +75,6 @@ const instanceSettings: TeamAISummarySettings = {
   instance_defaults: defaults,
   organization_defaults: null,
   team_override_allowed: true,
-  // The deprecated ceilings (#1199) are deliberately NOT the hard limits here,
-  // so the tests below prove the form ignores them.
   max_top_n: 3,
   max_output_tokens_ceiling: 4096,
   available: true,
@@ -94,96 +88,104 @@ const teamSettings: TeamAISummarySettings = {
 
 const renderCard = (team: Team = admin, reloadKey = 0) =>
   render(
-    <AiSummarySettings
-      team={team}
-      providers={[provider]}
-      reloadKey={reloadKey}
-    />
+    <MemoryRouter>
+      <AiSummarySettings
+        team={team}
+        providers={[provider]}
+        reloadKey={reloadKey}
+      />
+    </MemoryRouter>
   )
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockUseAuth.mockReturnValue({ user: { id: 'user-1', organizations: [] } })
   service.getAISummarySettings.mockResolvedValue(instanceSettings)
 })
 
-describe('AiSummarySettings', () => {
-  it('renders the instance defaults with no reset action', async () => {
+describe('AiSummarySettings (read-only legacy #2003)', () => {
+  it('renders inherited instance defaults read-only with managed-by-org notice and no save/reset', async () => {
     renderCard()
 
     expect(
       await screen.findByText('Using instance defaults')
     ).toBeInTheDocument()
-    expect(screen.getByLabelText('Results to read')).toHaveValue(5)
+    expect(screen.getByTestId('team-managed-by-org-notice')).toBeInTheDocument()
+    expect(screen.queryByTestId('team-legacy-warning')).not.toBeInTheDocument()
+
+    const fieldset = screen.getByRole('group', { name: 'AI Summary settings' })
+    expect(fieldset).toHaveAttribute('aria-disabled', 'true')
+    expect(fieldset).toHaveAttribute(
+      'aria-describedby',
+      'ai-summary-legacy-notice'
+    )
+
+    const topN = screen.getByLabelText('Results to read')
+    expect(topN).toHaveValue(5)
+    expect(topN).toHaveAttribute('readonly')
+    expect(topN).toHaveAttribute('aria-disabled', 'true')
+    topN.focus()
+    expect(topN).toHaveFocus()
     expect(screen.getByLabelText('Response length (tokens)')).toHaveValue(800)
     expect(screen.getByLabelText('Style')).toHaveValue('balanced')
-    expect(screen.getByLabelText('Provider')).toHaveValue('')
+    expect(screen.getByLabelText('Style')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    const toggle = screen.getByRole('switch')
+    expect(toggle).toHaveAttribute('aria-disabled', 'true')
+    expect(toggle).toHaveAttribute(
+      'aria-describedby',
+      'ai-summary-legacy-notice'
+    )
+    toggle.focus()
+    expect(toggle).toHaveFocus()
     expect(
-      screen.getByRole('option', { name: 'OpenAI — gpt-4o-mini' })
-    ).toBeInTheDocument()
-    expect(screen.getByRole('switch')).not.toBeChecked()
+      screen.queryByRole('button', { name: 'Save changes' })
+    ).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: /Reset to defaults/ })
     ).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
-    expect(service.getAISummarySettings).toHaveBeenCalledWith('team-1')
   })
 
-  it('saves the whole profile and flips to the team indicator', async () => {
+  it('shows legacy warning and reset (no save) when the team has its own settings', async () => {
     const user = userEvent.setup()
-    service.updateAISummarySettings.mockResolvedValue(teamSettings)
-    renderCard()
-
-    await screen.findByText('Using instance defaults')
-    await user.click(screen.getByRole('switch'))
-    await user.selectOptions(screen.getByLabelText('Provider'), 'provider-1')
-    await user.selectOptions(screen.getByLabelText('Style'), 'detailed')
-    const tokens = screen.getByLabelText('Response length (tokens)')
-    await user.clear(tokens)
-    await user.type(tokens, '400')
-    expect(screen.getByText('You have unsaved changes.')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Save changes' }))
-
-    expect(service.updateAISummarySettings).toHaveBeenCalledWith('team-1', {
-      enabled: true,
-      model_provider_id: 'provider-1',
-      top_n: 5,
-      style: 'detailed',
-      max_output_tokens: 400,
+    mockUseAuth.mockReturnValue({
+      user: {
+        id: 'user-1',
+        organizations: [
+          { id: 'org-1', name: 'Acme', permissions: ['org.settings.update'] },
+        ],
+      },
     })
-    expect(
-      await screen.findByText('Customized for this team')
-    ).toBeInTheDocument()
-    expect(screen.getByText('AI Summary settings saved.')).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: /Reset to defaults/ })
-    ).toBeInTheDocument()
-  })
-
-  it('resets to the instance defaults and hides the reset action', async () => {
-    const user = userEvent.setup()
     service.getAISummarySettings
       .mockResolvedValueOnce(teamSettings)
       .mockResolvedValueOnce(instanceSettings)
     service.resetAISummarySettings.mockResolvedValue(undefined)
     renderCard()
 
-    await screen.findByText('Customized for this team')
+    expect(await screen.findByText('Legacy (team)')).toBeInTheDocument()
+    expect(screen.getByTestId('team-legacy-warning')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', {
+        name: /Manage in organization AI summary settings/i,
+      })
+    ).toHaveAttribute('href', '/organization/settings/ai-summary')
+    expect(
+      screen.queryByRole('button', { name: 'Save changes' })
+    ).not.toBeInTheDocument()
     expect(
       screen.getByText(/Reset would restore the instance defaults: off/)
     ).toBeInTheDocument()
+
     await user.click(screen.getByRole('button', { name: /Reset to defaults/ }))
 
     expect(
       await screen.findByText('Using instance defaults')
     ).toBeInTheDocument()
     expect(service.resetAISummarySettings).toHaveBeenCalledWith('team-1')
-    expect(service.getAISummarySettings).toHaveBeenCalledTimes(2)
-    expect(
-      screen.getByText('Reset to the instance defaults.')
-    ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: /Reset to defaults/ })
-    ).not.toBeInTheDocument()
+    expect(screen.queryByTestId('team-legacy-warning')).not.toBeInTheDocument()
+    expect(screen.getByTestId('team-managed-by-org-notice')).toBeInTheDocument()
   })
 
   it('surfaces a failed reset', async () => {
@@ -195,94 +197,20 @@ describe('AiSummarySettings', () => {
     await user.click(
       await screen.findByRole('button', { name: /Reset to defaults/ })
     )
-
     expect(await screen.findByText('reset boom')).toBeInTheDocument()
   })
 
-  it('clamps results-to-read to the hard limit of 10, not the deprecated ceiling', async () => {
-    const user = userEvent.setup()
-    renderCard()
-
-    const topN = await screen.findByLabelText('Results to read')
-    expect(topN).toHaveAttribute('max', '10')
-    await user.clear(topN)
-    await user.type(topN, '42')
-    expect(topN).toHaveValue(10)
-
-    await user.clear(topN)
-    await user.type(topN, '0')
-    expect(topN).toHaveValue(1)
-  })
-
-  it('clamps response length to the hard limit of 32768, not the deprecated ceiling', async () => {
-    const user = userEvent.setup()
-    renderCard()
-
-    const tokens = await screen.findByLabelText('Response length (tokens)')
-    expect(tokens).toHaveAttribute('max', '32768')
-    expect(screen.getByText(/\(1–32768\)/)).toBeInTheDocument()
-    await user.clear(tokens)
-    await user.type(tokens, '9999')
-    expect(tokens).toHaveValue(9999)
-    await user.clear(tokens)
-    await user.type(tokens, '99999')
-    expect(tokens).toHaveValue(32768)
-
-    await user.clear(tokens)
-    await user.type(tokens, '0')
-    expect(tokens).toHaveValue(1)
-  })
-
-  it('blocks saving an invalid response length', async () => {
-    const user = userEvent.setup()
-    renderCard()
-
-    const tokens = await screen.findByLabelText('Response length (tokens)')
-    await user.clear(tokens)
-
-    expect(
-      screen.getByText(
-        'Response length must be a whole number between 1 and 32768.'
-      )
-    ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
-  })
-
-  it('shows the API message on a rejected save and keeps the edits', async () => {
-    const user = userEvent.setup()
-    service.updateAISummarySettings.mockRejectedValue(
-      new ApiError({
-        type: 'about:blank',
-        title: 'invalid_request',
-        status: 400,
-        detail: 'model_provider_id does not belong to this team',
-        code: 'invalid_request',
-      } as ConstructorParameters<typeof ApiError>[0])
-    )
-    renderCard()
-
-    await screen.findByText('Using instance defaults')
-    await user.selectOptions(screen.getByLabelText('Style'), 'concise')
-    await user.click(screen.getByRole('button', { name: 'Save changes' }))
-
-    expect(
-      await screen.findByText('model_provider_id does not belong to this team')
-    ).toBeInTheDocument()
-    expect(screen.getByLabelText('Style')).toHaveValue('concise')
-    expect(screen.getByText('Using instance defaults')).toBeInTheDocument()
-  })
-
-  it('shows a member the values read-only with no save or reset', async () => {
+  it('hides reset for members while keeping fields readable', async () => {
     service.getAISummarySettings.mockResolvedValue(teamSettings)
     renderCard(member)
 
-    await screen.findByText('Customized for this team')
-    expect(
-      screen.getByText('Only team owners and admins can change these settings.')
-    ).toBeInTheDocument()
-    expect(screen.getByLabelText('Style')).toBeDisabled()
-    expect(screen.getByLabelText('Results to read')).toBeDisabled()
-    expect(screen.getByRole('switch')).toBeDisabled()
+    expect(await screen.findByText('Legacy (team)')).toBeInTheDocument()
+    expect(screen.getByLabelText('Style')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    expect(screen.getByLabelText('Results to read')).toHaveAttribute('readonly')
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-disabled', 'true')
     expect(
       screen.queryByRole('button', { name: 'Save changes' })
     ).not.toBeInTheDocument()
@@ -302,12 +230,9 @@ describe('AiSummarySettings', () => {
       await screen.findByTestId('ai-summary-unavailable')
     ).toHaveTextContent('AI Summary needs a model provider')
     expect(screen.queryByLabelText('Results to read')).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: 'Save changes' })
-    ).not.toBeInTheDocument()
   })
 
-  it('re-fetches when the page bumps reloadKey', async () => {
+  it('re-fetches when reloadKey bumps and routes load failure to error handler', async () => {
     service.getAISummarySettings
       .mockResolvedValueOnce({ ...instanceSettings, available: false })
       .mockResolvedValueOnce(instanceSettings)
@@ -315,26 +240,20 @@ describe('AiSummarySettings', () => {
 
     await screen.findByTestId('ai-summary-unavailable')
     rerender(
-      <AiSummarySettings team={admin} providers={[provider]} reloadKey={1} />
+      <MemoryRouter>
+        <AiSummarySettings team={admin} providers={[provider]} reloadKey={1} />
+      </MemoryRouter>
     )
-
     expect(await screen.findByLabelText('Results to read')).toBeInTheDocument()
-    expect(service.getAISummarySettings).toHaveBeenCalledTimes(2)
-  })
 
-  it('routes a load failure through the error handler', async () => {
     const failure = new Error('load boom')
-    service.getAISummarySettings.mockRejectedValue(failure)
-    renderCard()
-
+    service.getAISummarySettings.mockRejectedValueOnce(failure)
+    renderCard(admin, 2)
     await waitFor(() => {
       expect(mockHandleError).toHaveBeenCalledWith(
         failure,
         'Failed to load AI Summary settings'
       )
     })
-    expect(
-      await screen.findByTestId('ai-summary-load-failed')
-    ).toBeInTheDocument()
   })
 })

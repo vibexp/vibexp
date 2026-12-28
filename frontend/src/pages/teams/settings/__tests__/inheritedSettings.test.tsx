@@ -41,7 +41,6 @@ vi.mock('@/lib/toast', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }))
 
-const SET_BY_ORGANIZATION = /Your organization sets this for its teams/
 const T = '/api/v1/{team_id}'
 
 const team = {
@@ -107,14 +106,14 @@ describe('search', () => {
     show(<SearchSettings team={team} />)
 
     expect(await screen.findByText('From organization')).toBeInTheDocument()
-    expect(screen.getByText(SET_BY_ORGANIZATION)).toBeInTheDocument()
+    expect(screen.getByTestId('team-managed-by-org-notice')).toBeInTheDocument()
     expect(
       screen.getByRole('group', { name: 'Ranking profile' })
-    ).toBeDisabled()
+    ).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
   })
 
-  it('can be overridden, and reset to what the organization has', async () => {
+  it('shows legacy team profile as read-only and lets it reset to what the organization has', async () => {
     const user = userEvent.setup()
     responses[`${T}/settings/search`] = settings({
       source: 'team',
@@ -125,6 +124,8 @@ describe('search', () => {
     const reset = await screen.findByRole('button', {
       name: 'Use organization settings',
     })
+    expect(screen.getByTestId('team-legacy-warning')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
     expect(screen.queryByText('From organization')).toBeNull()
     expect(
       screen.getByText(/Reset would restore your organization's settings/)
@@ -136,7 +137,8 @@ describe('search', () => {
       await screen.findByText("Reset to your organization's settings.")
     ).toBeInTheDocument()
     expect(screen.getByText('From organization')).toBeInTheDocument()
-    expect(screen.queryByText(SET_BY_ORGANIZATION)).toBeNull()
+    expect(screen.queryByTestId('team-legacy-warning')).toBeNull()
+    expect(screen.getByTestId('team-managed-by-org-notice')).toBeInTheDocument()
   })
 })
 
@@ -199,7 +201,7 @@ describe('model providers', () => {
     expect(inherited.getByText('Default')).toBeInTheDocument()
     expect(inherited.queryByRole('button')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Add provider' })).toBeNull()
-    expect(screen.getAllByText(SET_BY_ORGANIZATION)).toHaveLength(2)
+    expect(screen.getAllByTestId('team-managed-by-org-notice')).toHaveLength(2)
     expect(
       screen.queryByRole('option', { name: /Own LLM/ })
     ).not.toBeInTheDocument()
@@ -210,7 +212,7 @@ describe('model providers', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByRole('switch', { name: 'Enable AI Summary' })
-    ).toBeDisabled()
+    ).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
   })
 
@@ -246,6 +248,7 @@ describe('model providers', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(
       'cannot tell which ones are in use'
     )
+    expect(screen.queryByTestId('team-legacy-warning')).toBeNull()
     for (const name of ['Own LLM', 'Company LLM']) {
       const provider = await row(name)
       expect(provider.queryByText('Default')).toBeNull()
@@ -254,15 +257,14 @@ describe('model providers', () => {
     log.mockRestore()
   })
 
-  it('prefers the default of the team where it may have one', async () => {
+  it('prefers the default of the team while not switched, without offering Add provider', async () => {
     setUp(true)
     show(<ModelProviders team={team} />)
 
-    expect(
-      await screen.findByRole('button', { name: 'Add provider' })
-    ).toBeInTheDocument()
     expect((await row('Own LLM')).getByText('Default')).toBeInTheDocument()
+    expect((await row('Own LLM')).getByText('Legacy')).toBeInTheDocument()
     expect((await row('Company LLM')).queryByText('Default')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add provider' })).toBeNull()
   })
 
   it('offers a member no action the server refuses', async () => {
@@ -290,7 +292,7 @@ describe('email', () => {
     ...overrides,
   })
 
-  it('says that the organization sends the mail', async () => {
+  it('says that the organization sends the mail and shows no editable form', async () => {
     responses[`${T}/settings/email-provider`] = responses[
       `${T}/email-provider`
     ] = email({})
@@ -299,11 +301,10 @@ describe('email', () => {
     expect(
       await screen.findByText("Using the organization's provider")
     ).toBeInTheDocument()
-    expect(screen.getByText('mail@acme.test')).toBeInTheDocument()
+    expect(screen.getAllByText('mail@acme.test').length).toBeGreaterThan(0)
     expect(screen.queryByText('Using the instance default')).toBeNull()
-    expect(
-      screen.getByRole('button', { name: 'Save changes' })
-    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
+    expect(screen.getByTestId('team-managed-by-org-notice')).toBeInTheDocument()
   })
 
   it('does not point a member to a form that is not there', async () => {
@@ -345,7 +346,7 @@ describe('email', () => {
     show(<EmailProvider team={team} />)
 
     expect(await screen.findByText('Not in use')).toBeInTheDocument()
-    expect(screen.getByText(SET_BY_ORGANIZATION)).toBeInTheDocument()
+    expect(screen.getByTestId('team-managed-by-org-notice')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
 
     await user.click(
@@ -396,7 +397,7 @@ describe('freshness', () => {
     }
   }
 
-  it('shows inherited rules, and what a first own rule does to them', async () => {
+  it('shows inherited rules read-only with no create button', async () => {
     setUp(true, [])
     show(<FreshnessRulesTab team={team} />)
 
@@ -404,10 +405,7 @@ describe('freshness', () => {
     expect(row).toHaveTextContent('30 days')
     expect(within(row).getByText('From organization')).toBeInTheDocument()
     expect(within(row).queryByRole('button')).toBeNull()
-    expect(
-      screen.getByText(/As soon as this team has a rule of its own/)
-    ).toBeInTheDocument()
-    expect(screen.getByTestId('create-rule-button')).toBeInTheDocument()
+    expect(screen.queryByTestId('create-rule-button')).toBeNull()
   })
 
   it('warns that deleting the last own rule brings them back', async () => {
@@ -437,9 +435,9 @@ describe('freshness', () => {
     expect(screen.queryByTestId('create-rule-button')).toBeNull()
 
     for (const radio of screen.getAllByRole('radio')) {
-      expect(radio).toBeDisabled()
+      expect(radio).toHaveAttribute('aria-disabled', 'true')
     }
-    expect(screen.getByRole('switch')).toBeDisabled()
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-disabled', 'true')
     expect(
       screen.queryByRole('button', { name: 'Save evaluation settings' })
     ).toBeNull()

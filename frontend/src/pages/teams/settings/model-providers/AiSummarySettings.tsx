@@ -58,6 +58,7 @@ export function AiSummarySettings({
       api={api}
       ownSource="team"
       canEdit={can('team.settings.update')}
+      readOnlyLegacy
       providers={providers}
       reloadKey={reloadKey}
       unavailableHint={unavailableHint}

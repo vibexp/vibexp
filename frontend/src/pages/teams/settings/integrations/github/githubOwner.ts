@@ -54,9 +54,9 @@ const TEAM_TEXT: GitHubOwnerText = {
   app: 'The team’s own GitHub App.',
   notConnected: 'No GitHub account connected to this team workspace.',
   removeConsequence:
-    'The team’s installation is disconnected. If your organization has a GitHub App, the team uses that one from then on. If it has none, the team’s repositories are unreachable until you register an App and install it again.',
+    'The team’s installation is disconnected. If your organization has a GitHub App, the team uses that one from then on. If it has none, the team’s repositories are unreachable until an organization owner or admin connects a GitHub App.',
   removeConsequencePrivate:
-    'The installation is disconnected, and its repositories are unreachable until you register an App and install it again. A private workspace never uses the organization’s App.',
+    'The installation is disconnected and cannot be re-added here. A private workspace never uses the organization’s GitHub App.',
   disconnectConsequence:
     'Are you sure you want to disconnect GitHub? You will lose access to all connected repositories and GitHub-powered features.',
   callbackStepTitle: '2. Point the App back at this team',
