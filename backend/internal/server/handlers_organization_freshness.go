@@ -23,14 +23,14 @@ var organizationFreshnessRuleBody = completeBody{
 	required: []string{
 		freshnessFieldResourceTypes, freshnessFieldMediums, freshnessFieldThreshold, freshnessFieldEnabled,
 	},
-	optional: []string{"team_id", freshnessFieldProjectID},
+	optional: []string{teamIDParam, freshnessFieldProjectID},
 	nullable: []string{freshnessFieldMediums},
 }
 
 // organizationFreshnessNewRuleBody is a new organization freshness rule.
 var organizationFreshnessNewRuleBody = completeBody{
 	required: []string{freshnessFieldResourceTypes, freshnessFieldThreshold},
-	optional: []string{freshnessFieldMediums, freshnessFieldEnabled, "team_id", freshnessFieldProjectID},
+	optional: []string{freshnessFieldMediums, freshnessFieldEnabled, teamIDParam, freshnessFieldProjectID},
 }
 
 // GetOrganizationFreshnessSettings handles
