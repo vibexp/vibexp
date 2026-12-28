@@ -90,6 +90,7 @@ it('lists system and legacy team types with no create or copy-from-team controls
   expect(screen.queryByTestId('create-type-button')).not.toBeInTheDocument()
   expect(screen.queryByTestId('copy-types-button')).not.toBeInTheDocument()
   expect(screen.getByTestId('team-legacy-warning')).toBeInTheDocument()
+  expect(screen.getByText('Legacy (team)')).toBeInTheDocument()
 
   // Exactly one delete button — the legacy team type (system default is read-only).
   const deleteButtons = screen.getAllByTestId('delete-type-button')

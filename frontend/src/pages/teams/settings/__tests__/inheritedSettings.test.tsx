@@ -109,7 +109,7 @@ describe('search', () => {
     expect(screen.getByTestId('team-managed-by-org-notice')).toBeInTheDocument()
     expect(
       screen.getByRole('group', { name: 'Ranking profile' })
-    ).toBeDisabled()
+    ).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
   })
 
@@ -212,7 +212,7 @@ describe('model providers', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByRole('switch', { name: 'Enable AI Summary' })
-    ).toBeDisabled()
+    ).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
   })
 
@@ -248,6 +248,7 @@ describe('model providers', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(
       'cannot tell which ones are in use'
     )
+    expect(screen.queryByTestId('team-legacy-warning')).toBeNull()
     for (const name of ['Own LLM', 'Company LLM']) {
       const provider = await row(name)
       expect(provider.queryByText('Default')).toBeNull()
@@ -434,9 +435,9 @@ describe('freshness', () => {
     expect(screen.queryByTestId('create-rule-button')).toBeNull()
 
     for (const radio of screen.getAllByRole('radio')) {
-      expect(radio).toBeDisabled()
+      expect(radio).toHaveAttribute('aria-disabled', 'true')
     }
-    expect(screen.getByRole('switch')).toBeDisabled()
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-disabled', 'true')
     expect(
       screen.queryByRole('button', { name: 'Save evaluation settings' })
     ).toBeNull()

@@ -43,12 +43,14 @@ export function ModelProviders({ team }: Readonly<{ team: Team }>) {
       access={access}
       notice={providers => (
         <div className="space-y-3">
-          <TeamLegacySettingsNotice
-            hasOwnValue={providers.some(p => !p.inherited)}
-            inUse={ownInUse !== false}
-            organizationPath="/organization/settings/model-providers"
-            organizationLabel="organization model providers"
-          />
+          {!loading && policy !== null && (
+            <TeamLegacySettingsNotice
+              hasOwnValue={providers.some(p => !p.inherited)}
+              inUse={ownInUse === true}
+              organizationPath="/organization/settings/model-providers"
+              organizationLabel="organization model providers"
+            />
+          )}
           {!policy && !loading && (
             <p role="status" className="text-muted-foreground text-sm">
               Could not check whether your organization lets this team use its

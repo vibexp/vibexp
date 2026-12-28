@@ -18,7 +18,11 @@ export function DefinitionOrigin({
     return <Badge variant="secondary">{systemLabel}</Badge>
   }
   if (isOwnDefinition(definition, owner)) {
-    return <Badge variant="outline">Custom</Badge>
+    return owner === 'team' ? (
+      <StatusBadge tone="warning">Legacy (team)</StatusBadge>
+    ) : (
+      <Badge variant="outline">Custom</Badge>
+    )
   }
   return <StatusBadge tone="neutral">From organization</StatusBadge>
 }

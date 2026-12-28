@@ -64,7 +64,8 @@ export interface AiSummaryTexts {
 interface FieldsProps {
   form: AISummaryForm
   providers: ModelProviderResponse[]
-  disabled: boolean
+  readOnly: boolean
+  busy: boolean
   describedBy?: string
   texts: AiSummaryTexts
   onChange: (patch: Partial<AISummaryForm>) => void
@@ -73,16 +74,33 @@ interface FieldsProps {
 function AiSummaryFields({
   form,
   providers,
-  disabled,
+  readOnly,
+  busy,
   describedBy,
   texts,
   onChange,
 }: Readonly<FieldsProps>) {
+  const blockSelectKey = (event: React.KeyboardEvent) => {
+    if (
+      readOnly &&
+      [
+        ' ',
+        'Enter',
+        'ArrowUp',
+        'ArrowDown',
+        'ArrowLeft',
+        'ArrowRight',
+      ].includes(event.key)
+    ) {
+      event.preventDefault()
+    }
+  }
+
   return (
     <fieldset
       className="space-y-4"
-      disabled={disabled}
-      aria-disabled={disabled || undefined}
+      disabled={busy}
+      aria-disabled={readOnly || busy || undefined}
       aria-describedby={describedBy}
       aria-label="AI Summary settings"
     >
@@ -94,9 +112,14 @@ function AiSummaryFields({
         <Switch
           id="ai-summary-enabled"
           checked={form.enabled}
-          disabled={disabled}
+          disabled={busy}
+          aria-disabled={readOnly || undefined}
+          aria-describedby={describedBy}
+          onClick={e => {
+            if (readOnly) e.preventDefault()
+          }}
           onCheckedChange={checked => {
-            onChange({ enabled: checked })
+            if (!readOnly) onChange({ enabled: checked })
           }}
         />
       </div>
@@ -106,10 +129,18 @@ function AiSummaryFields({
           <Label htmlFor="ai-summary-provider">Provider</Label>
           <select
             id="ai-summary-provider"
-            className={selectClass}
+            className={`${selectClass}${readOnly ? ' bg-muted/50 cursor-default' : ''}`}
             value={form.model_provider_id ?? DEFAULT_PROVIDER}
+            aria-disabled={readOnly || undefined}
+            aria-describedby={describedBy}
+            onMouseDown={e => {
+              if (readOnly) e.preventDefault()
+            }}
+            onKeyDown={blockSelectKey}
             onChange={e => {
-              onChange({ model_provider_id: e.target.value || null })
+              if (!readOnly) {
+                onChange({ model_provider_id: e.target.value || null })
+              }
             }}
           >
             <option value={DEFAULT_PROVIDER}>{texts.defaultProvider}</option>
@@ -128,10 +159,18 @@ function AiSummaryFields({
           <Label htmlFor="ai-summary-style">Style</Label>
           <select
             id="ai-summary-style"
-            className={selectClass}
+            className={`${selectClass}${readOnly ? ' bg-muted/50 cursor-default' : ''}`}
             value={form.style}
+            aria-disabled={readOnly || undefined}
+            aria-describedby={describedBy}
+            onMouseDown={e => {
+              if (readOnly) e.preventDefault()
+            }}
+            onKeyDown={blockSelectKey}
             onChange={e => {
-              onChange({ style: e.target.value as AISummaryStyle })
+              if (!readOnly) {
+                onChange({ style: e.target.value as AISummaryStyle })
+              }
             }}
           >
             {AI_SUMMARY_STYLES.map(style => (
@@ -151,8 +190,12 @@ function AiSummaryFields({
             max={TOP_N_MAX}
             step={1}
             value={form.top_n}
+            readOnly={readOnly}
+            aria-disabled={readOnly || undefined}
+            aria-describedby={describedBy}
+            className={readOnly ? 'bg-muted/50 cursor-default' : undefined}
             onChange={e => {
-              onChange({ top_n: clampTopN(e.target.value) })
+              if (!readOnly) onChange({ top_n: clampTopN(e.target.value) })
             }}
           />
           <p className="text-muted-foreground text-xs">
@@ -171,10 +214,16 @@ function AiSummaryFields({
             max={MAX_OUTPUT_TOKENS_MAX}
             step={1}
             value={form.max_output_tokens}
+            readOnly={readOnly}
+            aria-disabled={readOnly || undefined}
+            aria-describedby={describedBy}
+            className={readOnly ? 'bg-muted/50 cursor-default' : undefined}
             onChange={e => {
-              onChange({
-                max_output_tokens: clampMaxOutputTokens(e.target.value),
-              })
+              if (!readOnly) {
+                onChange({
+                  max_output_tokens: clampMaxOutputTokens(e.target.value),
+                })
+              }
             }}
           />
           <p className="text-muted-foreground text-xs">
@@ -442,7 +491,8 @@ export function AiSummaryCard({
             <AiSummaryFields
               form={form}
               providers={providers}
-              disabled={!canChange || busy}
+              readOnly={!canChange}
+              busy={busy}
               describedBy={noticeId}
               texts={texts}
               onChange={handleChange}

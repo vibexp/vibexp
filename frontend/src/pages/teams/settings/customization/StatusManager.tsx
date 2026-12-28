@@ -321,7 +321,7 @@ function StatusPanel({
 
   return (
     <section className="space-y-4">
-      {readOnlyLegacy && !isLoading && (
+      {readOnlyLegacy && !isLoading && !error && (
         <TeamLegacySettingsNotice
           hasOwnValue={hasOwnStatuses}
           inUse={hasOwnStatuses}

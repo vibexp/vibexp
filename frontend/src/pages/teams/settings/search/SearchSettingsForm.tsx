@@ -69,7 +69,22 @@ function ProfileCard({
   audience,
   onSelect,
 }: Readonly<ProfileCardProps>) {
-  const disabled = !canEdit || busy
+  const readOnly = !canEdit
+  const blockReadOnlyKey = (event: React.KeyboardEvent) => {
+    if (
+      readOnly &&
+      [
+        ' ',
+        'Enter',
+        'ArrowUp',
+        'ArrowDown',
+        'ArrowLeft',
+        'ArrowRight',
+      ].includes(event.key)
+    ) {
+      event.preventDefault()
+    }
+  }
   return (
     <Card>
       <CardHeader>
@@ -87,8 +102,8 @@ function ProfileCard({
 
         <fieldset
           className="space-y-3"
-          disabled={disabled}
-          aria-disabled={disabled || undefined}
+          disabled={busy}
+          aria-disabled={readOnly || busy || undefined}
           aria-describedby={describedBy}
           aria-label="Ranking profile"
         >
@@ -104,8 +119,14 @@ function ProfileCard({
                 className="mt-1"
                 value={preset.id}
                 checked={selectedPreset === preset.id}
+                aria-disabled={readOnly || undefined}
+                aria-describedby={describedBy}
+                onClick={e => {
+                  if (readOnly) e.preventDefault()
+                }}
+                onKeyDown={blockReadOnlyKey}
                 onChange={() => {
-                  onSelect(preset.id)
+                  if (!readOnly) onSelect(preset.id)
                 }}
               />
               <div className="space-y-1">
@@ -178,7 +199,7 @@ function AdvancedCard({
   onNumericChange,
 }: Readonly<AdvancedCardProps>) {
   const [open, setOpen] = useState(false)
-  const disabled = !canEdit || busy
+  const readOnly = !canEdit
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
@@ -222,8 +243,8 @@ function AdvancedCard({
 
             <fieldset
               className="grid gap-4 sm:grid-cols-2"
-              disabled={disabled}
-              aria-disabled={disabled || undefined}
+              disabled={busy}
+              aria-disabled={readOnly || busy || undefined}
               aria-describedby={describedBy}
               aria-label="Advanced search weights"
             >
@@ -236,8 +257,14 @@ function AdvancedCard({
                     min={0}
                     step={field.step}
                     value={form[field.key]}
+                    readOnly={readOnly}
+                    aria-disabled={readOnly || undefined}
+                    aria-describedby={describedBy}
+                    className={
+                      readOnly ? 'bg-muted/50 cursor-default' : undefined
+                    }
                     onChange={e => {
-                      onNumericChange(field.key, e.target.value)
+                      if (!readOnly) onNumericChange(field.key, e.target.value)
                     }}
                   />
                   <p className="text-muted-foreground text-xs">{field.hint}</p>

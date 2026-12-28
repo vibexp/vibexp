@@ -101,7 +101,7 @@ export function TeamLegacySettingsNotice({
       <Alert
         id={id}
         data-testid="team-legacy-warning"
-        className="border-amber-500/50 bg-amber-50/50 dark:bg-amber-950/20"
+        className="border-warning/30 bg-warning-subtle text-foreground [&>svg]:text-warning"
       >
         <AlertTriangle className="size-4" />
         <AlertTitle>Legacy team setting — read-only</AlertTitle>

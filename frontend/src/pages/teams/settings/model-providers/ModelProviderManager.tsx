@@ -313,7 +313,7 @@ export function ModelProviderManager({
         actions={addButton}
       />
 
-      {typeof notice === 'function' ? notice(providers) : notice}
+      {typeof notice === 'function' ? !loading && notice(providers) : notice}
 
       {loading && (
         <Card>

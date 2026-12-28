@@ -156,6 +156,8 @@ describe('EmailProvider — read-only legacy (#2003)', () => {
     ).toHaveAttribute('href', '/organization/settings/email-provider')
     expect(screen.getByText('hello@acme.test')).toBeInTheDocument()
     expect(screen.getByText('Stored')).toBeInTheDocument()
+    expect(screen.getByText('Legacy (team)')).toBeInTheDocument()
+    expect(screen.queryByText(/Send test email/i)).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: /save changes/i })
     ).not.toBeInTheDocument()

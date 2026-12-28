@@ -96,6 +96,7 @@ function LegacyEmailProviderView({
         ownSource={ownSource}
         canEdit={false}
         hideReadOnlyReason
+        readOnlyLegacy
         texts={texts}
       />
       {provider.configured && !overridable ? (
@@ -105,20 +106,22 @@ function LegacyEmailProviderView({
           onRemove={canEdit ? onRequestRevert : undefined}
         />
       ) : (
-        <ReadOnlyCard
-          provider={provider}
-          ownSource={ownSource}
-          description={
-            provider.configured
-              ? 'Stored team email provider configuration (read-only). Keys and credentials are never shown.'
-              : 'Email delivery settings provided for this team (read-only). Keys and credentials are never shown.'
-          }
-          onRemove={
-            provider.configured && canEdit ? onRequestRevert : undefined
-          }
-          removeLabel={`Revert to ${inherited}`}
-          busy={busy}
-        />
+        (provider.configured || Boolean(provider.effective_from_address)) && (
+          <ReadOnlyCard
+            provider={provider}
+            ownSource={ownSource}
+            description={
+              provider.configured
+                ? 'Stored team email provider configuration (read-only). Keys and credentials are never shown.'
+                : 'Email delivery settings provided for this team (read-only). Keys and credentials are never shown.'
+            }
+            onRemove={
+              provider.configured && canEdit ? onRequestRevert : undefined
+            }
+            removeLabel={`Revert to ${inherited}`}
+            busy={busy}
+          />
+        )
       )}
       {revertDialog}
     </div>

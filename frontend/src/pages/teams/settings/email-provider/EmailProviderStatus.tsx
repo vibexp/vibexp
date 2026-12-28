@@ -122,8 +122,15 @@ function InheritedStatusCard({
 /** The status card for the team's own provider, healthy or failing. */
 function OwnStatusCard({
   provider,
+  ownSource,
+  readOnlyLegacy = false,
   texts,
-}: Readonly<{ provider: EmailProviderView; texts: EmailProviderTexts }>) {
+}: Readonly<{
+  provider: EmailProviderView
+  ownSource: SettingSource
+  readOnlyLegacy?: boolean
+  texts: EmailProviderTexts
+}>) {
   // `is_healthy` is the verdict, NOT `last_error != null`: the backend keeps the
   // last error after a recovery so it stays readable for diagnosis, so treating
   // its presence as "currently broken" would pin a stale failure to a working
@@ -135,9 +142,15 @@ function OwnStatusCard({
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>{texts.ownTitle}</CardTitle>
-          <Badge variant={healthy ? 'secondary' : 'destructive'}>
-            {healthy ? 'Healthy' : 'Delivery failing'}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <SettingSourceBadge
+              source={provider.source}
+              ownSource={ownSource}
+            />
+            <Badge variant={healthy ? 'secondary' : 'destructive'}>
+              {healthy ? 'Healthy' : 'Delivery failing'}
+            </Badge>
+          </div>
         </div>
         <CardDescription>
           Sending through{' '}
@@ -170,7 +183,9 @@ function OwnStatusCard({
             <AlertDescription>
               {provider.last_error
                 ? `An earlier send failed (${provider.last_error}), but the provider has since recovered.`
-                : 'Use “Send test email” below to confirm delivery works.'}
+                : readOnlyLegacy
+                  ? 'Delivery status is updated automatically when mail is sent.'
+                  : 'Use “Send test email” below to confirm delivery works.'}
             </AlertDescription>
           </Alert>
         )}
@@ -188,12 +203,14 @@ export function StatusCard({
   ownSource,
   canEdit,
   hideReadOnlyReason = false,
+  readOnlyLegacy = false,
   texts,
 }: Readonly<{
   provider: EmailProviderView
   ownSource: SettingSource
   canEdit: boolean
   hideReadOnlyReason?: boolean
+  readOnlyLegacy?: boolean
   texts: EmailProviderTexts
 }>) {
   if (provider.source !== ownSource) {
@@ -207,7 +224,14 @@ export function StatusCard({
       />
     )
   }
-  return <OwnStatusCard provider={provider} texts={texts} />
+  return (
+    <OwnStatusCard
+      provider={provider}
+      ownSource={ownSource}
+      readOnlyLegacy={readOnlyLegacy}
+      texts={texts}
+    />
+  )
 }
 
 /**
@@ -233,8 +257,8 @@ export function UnusedProviderCard({
         </div>
         <CardDescription>
           {providerTypeMeta(provider.provider_type ?? 'smtp').label} as{' '}
-          {provider.from_address ?? 'an unknown address'}. It is used again if
-          your organization lets teams have their own provider.
+          {provider.from_address ?? 'an unknown address'}. This legacy provider
+          is no longer in use and can be removed.
         </CardDescription>
       </CardHeader>
       {onRemove && (
@@ -288,7 +312,12 @@ export function ReadOnlyCard({
             value: provider.has_credential ? 'Stored' : 'Not set',
           },
         ]
-      : [{ label: 'From address', value: provider.effective_from_address }]
+      : [
+          {
+            label: 'From address',
+            value: provider.effective_from_address || '—',
+          },
+        ]
 
   return (
     <Card>

@@ -134,12 +134,21 @@ describe('SearchSettings (read-only legacy #2003)', () => {
     expect(screen.queryByTestId('team-legacy-warning')).not.toBeInTheDocument()
 
     const profile = screen.getByRole('group', { name: 'Ranking profile' })
-    expect(profile).toBeDisabled()
     expect(profile).toHaveAttribute('aria-disabled', 'true')
     expect(profile).toHaveAttribute('aria-describedby', 'search-legacy-notice')
-    expect(
-      within(profile).getByRole('radio', { name: /balanced/i })
-    ).toBeChecked()
+    const balancedRadio = within(profile).getByRole('radio', {
+      name: /balanced/i,
+    })
+    const relevanceRadio = within(profile).getByRole('radio', {
+      name: /relevance only/i,
+    })
+    expect(balancedRadio).toBeChecked()
+    expect(balancedRadio).toHaveAttribute('aria-disabled', 'true')
+    // Keyboard users can focus read-only controls without mutating them.
+    balancedRadio.focus()
+    expect(balancedRadio).toHaveFocus()
+    await user.click(relevanceRadio)
+    expect(balancedRadio).toBeChecked()
     expect(
       screen.queryByRole('button', { name: /save changes/i })
     ).not.toBeInTheDocument()
@@ -148,7 +157,12 @@ describe('SearchSettings (read-only legacy #2003)', () => {
     ).not.toBeInTheDocument()
 
     await openAdvanced(user)
-    expect(screen.getByLabelText(/half-life \(days\)/i)).toBeDisabled()
+    const halfLife = screen.getByLabelText(/half-life \(days\)/i)
+    expect(halfLife).toHaveAttribute('readonly')
+    expect(halfLife).toHaveAttribute('aria-disabled', 'true')
+    expect(halfLife).toHaveAttribute('aria-describedby', 'search-legacy-notice')
+    halfLife.focus()
+    expect(halfLife).toHaveFocus()
   })
 
   it('shows legacy warning with org link and allows resetting own profile (no save)', async () => {

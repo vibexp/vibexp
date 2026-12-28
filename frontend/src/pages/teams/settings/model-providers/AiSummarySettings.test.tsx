@@ -114,17 +114,32 @@ describe('AiSummarySettings (read-only legacy #2003)', () => {
     expect(screen.queryByTestId('team-legacy-warning')).not.toBeInTheDocument()
 
     const fieldset = screen.getByRole('group', { name: 'AI Summary settings' })
-    expect(fieldset).toBeDisabled()
     expect(fieldset).toHaveAttribute('aria-disabled', 'true')
     expect(fieldset).toHaveAttribute(
       'aria-describedby',
       'ai-summary-legacy-notice'
     )
 
-    expect(screen.getByLabelText('Results to read')).toHaveValue(5)
+    const topN = screen.getByLabelText('Results to read')
+    expect(topN).toHaveValue(5)
+    expect(topN).toHaveAttribute('readonly')
+    expect(topN).toHaveAttribute('aria-disabled', 'true')
+    topN.focus()
+    expect(topN).toHaveFocus()
     expect(screen.getByLabelText('Response length (tokens)')).toHaveValue(800)
     expect(screen.getByLabelText('Style')).toHaveValue('balanced')
-    expect(screen.getByRole('switch')).toBeDisabled()
+    expect(screen.getByLabelText('Style')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    const toggle = screen.getByRole('switch')
+    expect(toggle).toHaveAttribute('aria-disabled', 'true')
+    expect(toggle).toHaveAttribute(
+      'aria-describedby',
+      'ai-summary-legacy-notice'
+    )
+    toggle.focus()
+    expect(toggle).toHaveFocus()
     expect(
       screen.queryByRole('button', { name: 'Save changes' })
     ).not.toBeInTheDocument()
@@ -190,9 +205,12 @@ describe('AiSummarySettings (read-only legacy #2003)', () => {
     renderCard(member)
 
     expect(await screen.findByText('Legacy (team)')).toBeInTheDocument()
-    expect(screen.getByLabelText('Style')).toBeDisabled()
-    expect(screen.getByLabelText('Results to read')).toBeDisabled()
-    expect(screen.getByRole('switch')).toBeDisabled()
+    expect(screen.getByLabelText('Style')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+    expect(screen.getByLabelText('Results to read')).toHaveAttribute('readonly')
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-disabled', 'true')
     expect(
       screen.queryByRole('button', { name: 'Save changes' })
     ).not.toBeInTheDocument()

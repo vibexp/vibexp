@@ -86,7 +86,6 @@ function EvaluationCard({
   onReset,
 }: Readonly<EvaluationCardProps>) {
   const busy = saving || resetting
-  const disabled = !canEdit || busy
   const target = settings.organization_defaults ?? settings.defaults
   const defaultStaleFlags = target.reversibility_enabled
     ? 'stale flags cleared on use'
@@ -123,8 +122,8 @@ function EvaluationCard({
 
         <fieldset
           className="space-y-3"
-          disabled={disabled}
-          aria-disabled={disabled || undefined}
+          disabled={busy}
+          aria-disabled={!canEdit || busy || undefined}
           aria-describedby={describedBy}
           aria-label="Evaluation interval"
         >
@@ -137,8 +136,28 @@ function EvaluationCard({
                 name="freshness-interval"
                 value={preset.seconds}
                 checked={intervalSeconds === preset.seconds}
+                aria-disabled={!canEdit || undefined}
+                aria-describedby={describedBy}
+                onClick={e => {
+                  if (!canEdit) e.preventDefault()
+                }}
+                onKeyDown={e => {
+                  if (
+                    !canEdit &&
+                    [
+                      ' ',
+                      'Enter',
+                      'ArrowUp',
+                      'ArrowDown',
+                      'ArrowLeft',
+                      'ArrowRight',
+                    ].includes(e.key)
+                  ) {
+                    e.preventDefault()
+                  }
+                }}
                 onChange={() => {
-                  onIntervalChange(preset.seconds)
+                  if (canEdit) onIntervalChange(preset.seconds)
                 }}
               />
               <Label
@@ -161,8 +180,15 @@ function EvaluationCard({
           <Switch
             id="reversibility"
             checked={reversibility}
-            disabled={!canEdit || busy}
-            onCheckedChange={onReversibilityChange}
+            disabled={busy}
+            aria-disabled={!canEdit || undefined}
+            aria-describedby={describedBy}
+            onClick={e => {
+              if (!canEdit) e.preventDefault()
+            }}
+            onCheckedChange={checked => {
+              if (canEdit) onReversibilityChange(checked)
+            }}
           />
         </div>
 

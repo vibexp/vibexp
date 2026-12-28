@@ -165,7 +165,7 @@ describe('Statuses — reading and legacy notices (#2003)', () => {
     expect(within(draft).getByTestId('status-usage')).toHaveTextContent('4')
     expect(within(published).getByText('System')).toBeInTheDocument()
     expect(within(inReview).getByText('in-review')).toBeInTheDocument()
-    expect(within(inReview).getByText('Custom')).toBeInTheDocument()
+    expect(within(inReview).getByText('Legacy (team)')).toBeInTheDocument()
     expect(within(inReview).getByTestId('status-usage')).toHaveTextContent('12')
   })
 

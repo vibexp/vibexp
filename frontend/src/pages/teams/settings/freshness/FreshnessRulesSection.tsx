@@ -110,8 +110,17 @@ function RulesCard({
 }
 
 /** A team's rules and its organization's are never combined. */
-function inheritedRulesNote(ownCount: number, ownInUse: boolean): string {
+function inheritedRulesNote(
+  ownCount: number,
+  ownInUse: boolean,
+  readOnlyLegacy: boolean
+): string {
   if (!ownInUse) return 'Your organization sets the rules for its teams.'
+  if (readOnlyLegacy) {
+    return ownCount === 0
+      ? "Your organization's rules apply to this team."
+      : 'Your organization has rules too. They do not apply while this team still has legacy rules of its own.'
+  }
   return ownCount === 0
     ? "Your organization's rules apply. As soon as this team has a rule of its own, even a disabled one, none of them do."
     : 'Your organization has rules too. They do not apply while this team has a rule of its own, even a disabled one.'
@@ -173,7 +182,7 @@ export function FreshnessRulesSection({
 
       {(organizationRules.length > 0 || !rulesInUse) && (
         <p className="text-muted-foreground text-sm">
-          {inheritedRulesNote(rules.length, rulesInUse)}
+          {inheritedRulesNote(rules.length, rulesInUse, readOnlyLegacy)}
         </p>
       )}
 

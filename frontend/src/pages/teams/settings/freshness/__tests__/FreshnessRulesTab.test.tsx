@@ -147,13 +147,19 @@ describe('FreshnessRulesTab (read-only legacy #2003)', () => {
     expect(screen.queryByTestId('team-legacy-warning')).not.toBeInTheDocument()
 
     const fieldset = screen.getByRole('group', { name: 'Evaluation interval' })
-    expect(fieldset).toBeDisabled()
     expect(fieldset).toHaveAttribute('aria-disabled', 'true')
     expect(fieldset).toHaveAttribute(
       'aria-describedby',
       'freshness-legacy-notice'
     )
-    expect(screen.getByRole('switch')).toBeDisabled()
+    const toggle = screen.getByRole('switch')
+    expect(toggle).toHaveAttribute('aria-disabled', 'true')
+    expect(toggle).toHaveAttribute(
+      'aria-describedby',
+      'freshness-legacy-notice'
+    )
+    toggle.focus()
+    expect(toggle).toHaveFocus()
     expect(
       screen.queryByRole('button', { name: /save evaluation settings/i })
     ).not.toBeInTheDocument()
