@@ -16,11 +16,59 @@ import type { Project } from '@/services/projectService'
 
 import {
   ANY_PROJECT,
+  ANY_TEAM,
   MEDIUM_OPTIONS,
+  type OrganizationRuleTargetScope,
   RESOURCE_TYPE_OPTIONS,
   type RuleFormValues,
   validateRule,
 } from './freshnessOptions'
+
+export interface OrganizationFreshnessTargets {
+  teams: { id: string; name: string }[]
+  projects: { id: string; teamId: string; name: string }[]
+}
+
+export interface FallbackRuleTarget {
+  teamId?: string | null
+  teamName?: string | null
+  projectId?: string | null
+  projectName?: string | null
+}
+
+function buildTeamOptions(
+  targets: OrganizationFreshnessTargets | undefined,
+  teamId: string,
+  fallbackTarget?: FallbackRuleTarget | null
+): { id: string; name: string }[] {
+  if (!targets) return []
+  if (teamId === ANY_TEAM || targets.teams.some(t => t.id === teamId)) {
+    return targets.teams
+  }
+  const fallbackLabel =
+    fallbackTarget?.teamId === teamId && fallbackTarget.teamName
+      ? fallbackTarget.teamName
+      : 'Selected team'
+  return [{ id: teamId, name: fallbackLabel }, ...targets.teams]
+}
+
+function buildProjectOptions(
+  targets: OrganizationFreshnessTargets | undefined,
+  teamId: string,
+  projectId: string,
+  fallbackTarget?: FallbackRuleTarget | null
+): { id: string; teamId: string; name: string }[] {
+  if (!targets) return []
+  const matching = targets.projects.filter(p => p.teamId === teamId)
+  if (projectId === ANY_PROJECT || matching.some(p => p.id === projectId)) {
+    return matching
+  }
+  const fallbackLabel =
+    fallbackTarget?.projectId === projectId && fallbackTarget.projectName
+      ? fallbackTarget.projectName
+      : 'Selected project'
+  return [{ id: projectId, teamId, name: fallbackLabel }, ...matching]
+}
 
 // Matches `RelationComposer`'s native select — the app has no Select-free
 // styled primitive, and a Radix `Select` must not be used here: inside a Dialog
@@ -38,6 +86,10 @@ interface FreshnessRuleDialogProps {
   onFormChange: (form: RuleFormValues) => void
   /** Null when the rule cannot name a project; the field is then left out. */
   projects: Project[] | null
+  /** Present on the organization freshness page to pick all teams, one team, or one project (#2002). */
+  organizationTargets?: OrganizationFreshnessTargets
+  /** Preserves an edited rule's existing team/project label if it is missing from `organizationTargets`. */
+  fallbackTarget?: FallbackRuleTarget | null
   submitting: boolean
   /** A server-side rejection, surfaced verbatim beside the local validation. */
   serverError: string | null
@@ -58,11 +110,24 @@ export function FreshnessRuleDialog({
   form,
   onFormChange,
   projects,
+  organizationTargets,
+  fallbackTarget,
   submitting,
   serverError,
   onSubmit,
 }: Readonly<FreshnessRuleDialogProps>) {
-  const validationError = validateRule(form)
+  const validationError = validateRule(form, Boolean(organizationTargets))
+  const teamOptions = buildTeamOptions(
+    organizationTargets,
+    form.teamId,
+    fallbackTarget
+  )
+  const teamProjects = buildProjectOptions(
+    organizationTargets,
+    form.teamId,
+    form.projectId,
+    fallbackTarget
+  )
   let submitLabel: string
   if (submitting) {
     submitLabel = 'Saving…'
@@ -126,7 +191,93 @@ export function FreshnessRuleDialog({
             </div>
           </fieldset>
 
-          {projects && (
+          {organizationTargets && (
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label htmlFor="rule-target-scope">Applies to</Label>
+                <select
+                  id="rule-target-scope"
+                  className={selectClass}
+                  value={form.targetScope}
+                  disabled={submitting}
+                  data-testid="rule-target-scope-select"
+                  onChange={e => {
+                    const nextScope = e.target
+                      .value as OrganizationRuleTargetScope
+                    onFormChange({
+                      ...form,
+                      targetScope: nextScope,
+                      teamId:
+                        nextScope === 'all_teams' ? ANY_TEAM : form.teamId,
+                      projectId:
+                        nextScope === 'project' ? form.projectId : ANY_PROJECT,
+                    })
+                  }}
+                >
+                  <option value="all_teams">All teams</option>
+                  <option value="team">One team</option>
+                  <option value="project">One project</option>
+                </select>
+              </div>
+
+              {(form.targetScope === 'team' ||
+                form.targetScope === 'project') && (
+                <div className="space-y-1">
+                  <Label htmlFor="rule-target-team">Team</Label>
+                  <select
+                    id="rule-target-team"
+                    className={selectClass}
+                    value={form.teamId}
+                    disabled={submitting}
+                    data-testid="rule-target-team-select"
+                    onChange={e => {
+                      onFormChange({
+                        ...form,
+                        teamId: e.target.value,
+                        projectId: ANY_PROJECT,
+                      })
+                    }}
+                  >
+                    <option value={ANY_TEAM}>Select a team…</option>
+                    {teamOptions.map(team => (
+                      <option key={team.id} value={team.id}>
+                        {team.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {form.targetScope === 'project' && (
+                <div className="space-y-1">
+                  <Label htmlFor="rule-target-project">Project</Label>
+                  <select
+                    id="rule-target-project"
+                    className={selectClass}
+                    value={form.projectId}
+                    disabled={submitting || form.teamId === ANY_TEAM}
+                    data-testid="rule-target-project-select"
+                    onChange={e => {
+                      onFormChange({ ...form, projectId: e.target.value })
+                    }}
+                  >
+                    <option value={ANY_PROJECT}>
+                      {form.teamId === ANY_TEAM
+                        ? 'Select a team first…'
+                        : 'Select a project…'}
+                    </option>
+                    {teamProjects.map(project => (
+                      <option key={project.id} value={project.id}>
+                        {project.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!organizationTargets && projects && (
             <div className="space-y-1">
               <Label htmlFor="rule-project">Project</Label>
               <select

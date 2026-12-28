@@ -6,7 +6,9 @@ import { ArtifactTypeSection } from '@/pages/teams/settings/customization/Artifa
 import { useArtifactTypes } from '@/pages/teams/settings/customization/useArtifactTypes'
 import { organizationTypeApi } from '@/services/typeApi'
 
-/** The artifact types every team of the organization can use (#1765). */
+import { OrganizationLegacyDefinitionsCard } from './definitions/OrganizationLegacyDefinitionsCard'
+
+/** The artifact types every team of the organization can use (#1765, #2002). */
 export function OrganizationArtifactTypes({
   organization,
 }: Readonly<{ organization: CurrentUserOrganization }>) {
@@ -21,6 +23,13 @@ export function OrganizationArtifactTypes({
       <PageHeader
         title="Artifact types"
         description="Add types every team can use beside its own."
+      />
+      <OrganizationLegacyDefinitionsCard
+        organization={organization}
+        kind="artifact_type"
+        onPromoted={() => {
+          void reload()
+        }}
       />
       <ArtifactTypeSection
         api={api}

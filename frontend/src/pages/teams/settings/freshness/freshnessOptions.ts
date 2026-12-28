@@ -1,9 +1,11 @@
 import type {
   FreshnessRuleMedium,
   FreshnessRuleResourceType,
-  UpdateFreshnessRuleRequest,
 } from '@/services/freshnessService'
-import type { FreshnessRuleView } from '@/services/freshnessSettingsApi'
+import type {
+  FreshnessRuleView,
+  SaveFreshnessRuleRequest,
+} from '@/services/freshnessSettingsApi'
 
 /**
  * Options, formatting and validation for the freshness rule editor.
@@ -59,8 +61,12 @@ export const DEFAULT_INTERVAL_SECONDS = 86400
 /** The server's threshold cap, mirrored so a bad value is caught before the call. */
 export const MAX_THRESHOLD_DAYS = 36500
 
+export type OrganizationRuleTargetScope = 'all_teams' | 'team' | 'project'
+
 /** The rule editor's form state — strings, because the inputs produce strings. */
 export interface RuleFormValues {
+  targetScope: OrganizationRuleTargetScope
+  teamId: string
   projectId: string
   resourceTypes: FreshnessRuleResourceType[]
   mediums: FreshnessRuleMedium[]
@@ -68,11 +74,14 @@ export interface RuleFormValues {
   enabled: boolean
 }
 
-/** `''` is the form's "any project" sentinel; the wire format uses `null`. */
+/** `''` is the form's "any project / any team" sentinel; the wire format uses `null`. */
 export const ANY_PROJECT = ''
+export const ANY_TEAM = ''
 
 export function emptyRuleForm(): RuleFormValues {
   return {
+    targetScope: 'all_teams',
+    teamId: ANY_TEAM,
     projectId: ANY_PROJECT,
     resourceTypes: [],
     mediums: [],
@@ -82,8 +91,18 @@ export function emptyRuleForm(): RuleFormValues {
 }
 
 export function ruleToForm(rule: FreshnessRuleView): RuleFormValues {
+  const teamId = rule.team_id ?? ANY_TEAM
+  const projectId = rule.project_id ?? ANY_PROJECT
+  let targetScope: OrganizationRuleTargetScope = 'all_teams'
+  if (projectId !== ANY_PROJECT) {
+    targetScope = 'project'
+  } else if (teamId !== ANY_TEAM) {
+    targetScope = 'team'
+  }
   return {
-    projectId: rule.project_id ?? ANY_PROJECT,
+    targetScope,
+    teamId,
+    projectId,
     resourceTypes: [...rule.resource_types],
     mediums: [...rule.mediums],
     thresholdDays: String(rule.threshold_days),
@@ -93,18 +112,29 @@ export function ruleToForm(rule: FreshnessRuleView): RuleFormValues {
 
 /**
  * Converts form state to the wire shape.
- *
- * Typed as the UPDATE request — the one whose fields are all required — because
- * the PUT is a complete replacement and an omitted field would reset that
- * dimension of the rule. That shape is also assignable to the create request,
- * whose `project_id` and `mediums` are merely optional, so one converter serves
- * both calls without either being able to drop a field.
  */
 export function formToRequest(
-  form: RuleFormValues
-): UpdateFreshnessRuleRequest {
+  form: RuleFormValues,
+  includeTeamTarget = false
+): SaveFreshnessRuleRequest {
+  if (!includeTeamTarget) {
+    return {
+      project_id: form.projectId === ANY_PROJECT ? null : form.projectId,
+      resource_types: form.resourceTypes,
+      mediums: form.mediums,
+      threshold_days: Number(form.thresholdDays),
+      enabled: form.enabled,
+    }
+  }
+  const isAll = form.targetScope === 'all_teams'
+  const teamId = isAll || form.teamId === ANY_TEAM ? null : form.teamId
+  const projectId =
+    form.targetScope !== 'project' || form.projectId === ANY_PROJECT
+      ? null
+      : form.projectId
   return {
-    project_id: form.projectId === ANY_PROJECT ? null : form.projectId,
+    team_id: teamId,
+    project_id: projectId,
     resource_types: form.resourceTypes,
     mediums: form.mediums,
     threshold_days: Number(form.thresholdDays),
@@ -114,13 +144,23 @@ export function formToRequest(
 
 /**
  * Mirrors the server's validation so an invalid rule is caught before the
- * round trip. It deliberately mirrors the server's PARSER too: `Number()`
- * accepts `1e3`, `0x1f` and `90.`, which Go's integer parsing does not, so the
- * digits-only test is what keeps the two in agreement.
- *
- * Returns `null` when the form is valid.
+ * round trip. Returns `null` when the form is valid.
  */
-export function validateRule(form: RuleFormValues): string | null {
+export function validateRule(
+  form: RuleFormValues,
+  validateOrgTarget = false
+): string | null {
+  if (validateOrgTarget) {
+    if (form.targetScope === 'team' && form.teamId === ANY_TEAM) {
+      return 'Select a target team.'
+    }
+    if (
+      form.targetScope === 'project' &&
+      (form.teamId === ANY_TEAM || form.projectId === ANY_PROJECT)
+    ) {
+      return 'Select a team and project.'
+    }
+  }
   if (form.resourceTypes.length === 0) {
     return 'Select at least one resource type.'
   }
@@ -195,4 +235,24 @@ export function describeRule(
   return `${types} ${scope} not accessed ${mediums} for ${String(days)} day${
     days === 1 ? '' : 's'
   }`
+}
+
+/** Human-readable target label for an organization freshness rule (#1999, #2002). */
+export function describeRuleTarget(
+  rule: Pick<
+    FreshnessRuleView,
+    'team_id' | 'team_name' | 'project_id' | 'project_name'
+  >,
+  teamNames?: Map<string, string>,
+  projectNames?: Map<string, string>
+): string {
+  if (!rule.team_id) return 'All teams'
+  const teamLabel =
+    rule.team_name ?? teamNames?.get(rule.team_id) ?? 'Selected team'
+  if (!rule.project_id) return `Team: ${teamLabel}`
+  const projectLabel =
+    rule.project_name ??
+    projectNames?.get(rule.project_id) ??
+    'Selected project'
+  return `${teamLabel} / ${projectLabel}`
 }

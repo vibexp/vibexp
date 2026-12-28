@@ -364,6 +364,8 @@ describe('freshness', () => {
       expect(client.POST).toHaveBeenCalledWith(`${ORG}/freshness/rules`, {
         params,
         body: {
+          team_id: null,
+          project_id: null,
           resource_types: ['artifact'],
           mediums: [],
           threshold_days: 90,

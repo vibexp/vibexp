@@ -9,11 +9,13 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import type { FreshnessRuleView } from '@/services/freshnessSettingsApi'
 
-import { describeRule } from './freshnessOptions'
+import { describeRule, describeRuleTarget } from './freshnessOptions'
 
 interface RulesCardProps {
   rules: FreshnessRuleView[]
   projectNames: Map<string, string>
+  teamNames?: Map<string, string>
+  showTargetBadge?: boolean
   canEdit: boolean
   canDelete: boolean
   /** Whether only the organization can add a rule. */
@@ -31,6 +33,8 @@ const NO_RULES =
 function RulesCard({
   rules,
   projectNames,
+  teamNames,
+  showTargetBadge = false,
   canEdit,
   canDelete,
   setByOrganization = false,
@@ -68,10 +72,18 @@ function RulesCard({
                   rule,
                   rule.project_id === null
                     ? undefined
-                    : projectNames.get(rule.project_id)
+                    : (rule.project_name ?? projectNames.get(rule.project_id))
                 )}
               </p>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {showTargetBadge && (
+                  <Badge
+                    variant="secondary"
+                    data-testid="freshness-rule-target"
+                  >
+                    {describeRuleTarget(rule, teamNames, projectNames)}
+                  </Badge>
+                )}
                 {!rule.enabled && <Badge variant="outline">Disabled</Badge>}
                 {label}
               </div>
@@ -136,6 +148,8 @@ export interface FreshnessRulesSectionProps {
   readOnlyLegacy: boolean
   ownSource: 'team' | 'organization'
   projectNames: Map<string, string>
+  teamNames?: Map<string, string>
+  rulesHeaderAction?: ReactNode
   onCreate: () => void
   onEdit: (rule: FreshnessRuleView) => void
   onDelete: (rule: FreshnessRuleView) => void
@@ -151,6 +165,8 @@ export function FreshnessRulesSection({
   readOnlyLegacy,
   ownSource,
   projectNames,
+  teamNames,
+  rulesHeaderAction,
   onCreate,
   onEdit,
   onDelete,
@@ -172,12 +188,15 @@ export function FreshnessRulesSection({
           <h2 className="text-lg font-semibold">Rules</h2>
           <p className="text-muted-foreground text-sm">{rulesDescription}</p>
         </div>
-        {canChangeRules && rules.length + organizationRules.length > 0 && (
-          <Button onClick={onCreate} data-testid="create-rule-button">
-            <Plus className="mr-2 size-4" />
-            New rule
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {rulesHeaderAction}
+          {canChangeRules && rules.length + organizationRules.length > 0 && (
+            <Button onClick={onCreate} data-testid="create-rule-button">
+              <Plus className="mr-2 size-4" />
+              New rule
+            </Button>
+          )}
+        </div>
       </div>
 
       {(organizationRules.length > 0 || !rulesInUse) && (
@@ -205,6 +224,8 @@ export function FreshnessRulesSection({
         <RulesCard
           rules={rules}
           projectNames={projectNames}
+          teamNames={teamNames}
+          showTargetBadge={ownSource === 'organization'}
           canEdit={canChangeRules}
           canDelete={canEdit}
           setByOrganization={readOnlyLegacy || !rulesInUse}

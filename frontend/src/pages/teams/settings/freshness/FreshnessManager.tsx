@@ -38,7 +38,10 @@ import {
   type RuleFormValues,
   ruleToForm,
 } from './freshnessOptions'
-import { FreshnessRuleDialog } from './FreshnessRuleDialog'
+import {
+  FreshnessRuleDialog,
+  type OrganizationFreshnessTargets,
+} from './FreshnessRuleDialog'
 import { FreshnessRulesSection } from './FreshnessRulesSection'
 
 const errorMessage = (error: unknown, fallback: string): string =>
@@ -242,6 +245,10 @@ interface FreshnessManagerProps {
   canEdit: boolean
   /** The projects a rule can name, or null when its rules cannot name one. */
   projects: Project[] | null
+  /** Shared teams and projects for organization rule targets (#2002). */
+  organizationTargets?: OrganizationFreshnessTargets
+  /** Extra action rendered in the Rules section header (e.g. copy rules from a team). */
+  rulesHeaderAction?: ReactNode
   /** What the rules apply to, under their heading. */
   rulesDescription: string
   /** Team settings are read-only and legacy (#2003); only removing stays enabled. */
@@ -259,6 +266,8 @@ export function FreshnessManager({
   ownSource,
   canEdit,
   projects,
+  organizationTargets,
+  rulesHeaderAction,
   rulesDescription,
   readOnlyLegacy = false,
 }: Readonly<FreshnessManagerProps>) {
@@ -393,7 +402,7 @@ export function FreshnessManager({
     try {
       setSavingRule(true)
       setRuleError(null)
-      const request = formToRequest(ruleForm)
+      const request = formToRequest(ruleForm, Boolean(organizationTargets))
       if (editingRule) {
         await api.updateRule(editingRule.id, request)
       } else {
@@ -452,7 +461,14 @@ export function FreshnessManager({
   const { rules, organization_rules: organizationRules } = ruleLists
   const rulesInUse = canOverride(ruleLists)
   const canChangeRules = !readOnlyLegacy && canEdit && rulesInUse
-  const projectNames = new Map(projects?.map(p => [p.id, p.name]))
+  const projectNames = new Map(
+    organizationTargets
+      ? organizationTargets.projects.map(p => [p.id, p.name])
+      : projects?.map(p => [p.id, p.name])
+  )
+  const teamNames = organizationTargets
+    ? new Map(organizationTargets.teams.map(t => [t.id, t.name]))
+    : undefined
   const hasSettingsChanges =
     intervalSeconds !== settings.interval_seconds ||
     reversibility !== settings.reversibility_enabled
@@ -514,6 +530,8 @@ export function FreshnessManager({
         readOnlyLegacy={readOnlyLegacy}
         ownSource={ownSource}
         projectNames={projectNames}
+        teamNames={teamNames}
+        rulesHeaderAction={rulesHeaderAction}
         onCreate={openCreate}
         onEdit={openEdit}
         onDelete={setRuleToDelete}
@@ -526,6 +544,17 @@ export function FreshnessManager({
         form={ruleForm}
         onFormChange={setRuleForm}
         projects={projects}
+        organizationTargets={organizationTargets}
+        fallbackTarget={
+          editingRule
+            ? {
+                teamId: editingRule.team_id,
+                teamName: editingRule.team_name,
+                projectId: editingRule.project_id,
+                projectName: editingRule.project_name,
+              }
+            : null
+        }
         submitting={savingRule}
         serverError={ruleError}
         onSubmit={() => {
