@@ -488,9 +488,7 @@ test.describe.serial('Organization settings journey', () => {
 
     const card = await openTeamAiSummary()
     await expect(card.getByText('From organization')).toBeVisible()
-    await expect(
-      owner.getByTestId('team-managed-by-org-notice').first()
-    ).toBeVisible()
+    await expect(card.getByTestId('team-managed-by-org-notice')).toBeVisible()
     await expect(card.getByLabel('Style')).toHaveValue('detailed')
     await expect(card.getByLabel('Style')).toHaveAttribute(
       'aria-disabled',

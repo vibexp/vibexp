@@ -56,6 +56,7 @@ interface SearchSettingsView {
 }
 
 interface FreshnessRulesView {
+  source: string
   rules: { id: string; threshold_days: number }[]
   organization_rules: { id: string; threshold_days: number }[]
 }
@@ -334,7 +335,7 @@ test.describe.serial('Team settings to organization settings journey', () => {
     await expect(teamAdmin.getByTestId('create-status-button')).toHaveCount(0)
 
     // Verify legacy settings STILL WORK before migration:
-    // (a) search resolves Team A's own 77-day half-life
+    // (a) search resolves Team A's own 77-day half-life and freshness resolves team rules
     const teamSearch = await api<SearchSettingsView>(
       teamAdmin,
       'GET',
@@ -342,6 +343,16 @@ test.describe.serial('Team settings to organization settings journey', () => {
     )
     expect(teamSearch.source).toBe('team')
     expect(teamSearch.rank_half_life_days).toBe(SEARCH_HALF_LIFE)
+
+    const teamFreshness = await api<FreshnessRulesView>(
+      teamAdmin,
+      'GET',
+      `/api/v1/${teamAId}/freshness/rules`
+    )
+    expect(teamFreshness.source).toBe('team')
+    expect(
+      teamFreshness.rules.some(r => r.threshold_days === FRESHNESS_DAYS)
+    ).toBe(true)
 
     // (b) AI summary works using Team A's legacy model provider
     await teamAdmin.addInitScript(tid => {
@@ -425,6 +436,9 @@ test.describe.serial('Team settings to organization settings journey', () => {
     expect(switchRes.status()).toBe(403)
 
     await teamAdmin.goto('/organization/settings')
+    await expect(
+      teamAdmin.getByRole('heading', { level: 1, name: 'Page not found' })
+    ).toBeVisible({ timeout: UI_TIMEOUT })
     await expect(
       teamAdmin.getByTestId('organization-migration-overview-notice')
     ).toHaveCount(0)
@@ -548,7 +562,16 @@ test.describe.serial('Team settings to organization settings journey', () => {
     await switchGroup('search', 'search')
     await switchGroup('freshness', 'freshness')
 
-    // Notice is gone on the organization settings overview.
+    // Notice is gone on the organization settings overview and switched flags are false.
+    const policy = await api<Record<string, boolean>>(
+      orgAdmin,
+      'GET',
+      `/api/v1/organizations/${orgId}/settings/overrides`
+    )
+    expect(policy.model_providers).toBe(false)
+    expect(policy.search).toBe(false)
+    expect(policy.freshness).toBe(false)
+
     const usage = await api<TeamUsageView>(
       orgAdmin,
       'GET',
@@ -556,7 +579,16 @@ test.describe.serial('Team settings to organization settings journey', () => {
     )
     expect(usage.nothing_left_to_move).toBe(true)
 
+    const usageLoaded = orgAdmin.waitForResponse(
+      r =>
+        r
+          .url()
+          .includes(`/api/v1/organizations/${orgId}/settings/team-usage`) &&
+        r.request().method() === 'GET' &&
+        r.ok()
+    )
     await orgAdmin.goto('/organization/settings')
+    await usageLoaded
     await expect(
       orgAdmin.getByRole('heading', { level: 1, name: 'Organization settings' })
     ).toBeVisible({ timeout: UI_TIMEOUT })
@@ -588,6 +620,7 @@ test.describe.serial('Team settings to organization settings journey', () => {
         'GET',
         `/api/v1/${tid}/freshness/rules`
       )
+      expect(freshness.source).toBe('organization')
       expect(
         freshness.organization_rules.some(
           r => r.threshold_days === FRESHNESS_DAYS
@@ -602,11 +635,17 @@ test.describe.serial('Team settings to organization settings journey', () => {
       expect(statuses.some(s => s.slug === statusSlug)).toBe(true)
     }
 
-    // Team A's UI now shows "From organization" on Search settings.
+    // Team A's UI now shows "From organization" on Search and "Managed by your organization"
+    // (not the legacy-in-use warning) on Model Providers.
     await teamAdmin.goto(`/teams/${teamAId}/settings/search`)
     await expect(teamAdmin.getByText('From organization')).toBeVisible({
       timeout: UI_TIMEOUT,
     })
+    await teamAdmin.goto(`/teams/${teamAId}/settings/model-providers`)
+    await expect(
+      teamAdmin.getByTestId('team-managed-by-org-notice').first()
+    ).toBeVisible({ timeout: UI_TIMEOUT })
+    await expect(teamAdmin.getByTestId('team-legacy-warning')).toHaveCount(0)
   })
 
   test('5. private workspace uses organization values too, without GitHub', async () => {
@@ -634,6 +673,18 @@ test.describe.serial('Team settings to organization settings journey', () => {
       `/api/v1/${privateWorkspaceId}/statuses?resource_type=artifact`
     )
     expect(statuses.some(s => s.slug === statusSlug)).toBe(true)
+
+    const freshness = await api<FreshnessRulesView>(
+      orgAdmin,
+      'GET',
+      `/api/v1/${privateWorkspaceId}/freshness/rules`
+    )
+    expect(freshness.source).toBe('organization')
+    expect(
+      freshness.organization_rules.some(
+        r => r.threshold_days === FRESHNESS_DAYS
+      )
+    ).toBe(true)
 
     // Switch GitHub to organization-only and verify the private workspace has
     // no GitHub integration (private workspaces never inherit the org App).
