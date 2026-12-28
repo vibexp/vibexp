@@ -33,7 +33,11 @@ func TestIntegrationOrganizationSettingsUsage_GetSnapshot(t *testing.T) {
 		`INSERT INTO organizations (name, slug, is_default) VALUES ('Usage Org B', 'usage-org-b', false) RETURNING id`,
 	).Scan(&orgB))
 	t.Cleanup(func() {
-		_, _ = db.ExecContext(context.Background(), `DELETE FROM organizations WHERE id IN ($1, $2)`, orgA, orgB)
+		cleanupCtx := context.Background()
+		_, err := db.ExecContext(cleanupCtx, `DELETE FROM teams WHERE organization_id IN ($1, $2)`, orgA, orgB)
+		require.NoError(t, err)
+		_, err = db.ExecContext(cleanupCtx, `DELETE FROM organizations WHERE id IN ($1, $2)`, orgA, orgB)
+		require.NoError(t, err)
 	})
 
 	var userA, userB string

@@ -644,7 +644,10 @@ func NewLastOrganizationOwnerError() *APIError {
 }
 
 // metadataOrganizationID names the organization in a problem's metadata.
-const metadataOrganizationID = "organization_id"
+const (
+	metadataOrganizationID = "organization_id"
+	metadataSetting        = "setting"
+)
 
 // NewTeamOverrideNotAllowedError reports a team settings write refused because
 // settings are managed at the organization level and locked at team level
@@ -679,7 +682,7 @@ func NewOrganizationSettingAlreadyExistsError(setting string) *APIError {
 	err := NewAPIError(CodeOrganizationSettingAlreadyExists, GetErrorTitle(CodeOrganizationSettingAlreadyExists),
 		fmt.Sprintf("The organization already has %s configured. Pass replace=true to overwrite it.", setting),
 		http.StatusConflict)
-	err.Metadata = map[string]any{"setting": setting}
+	err.Metadata = map[string]any{metadataSetting: setting}
 	return err
 }
 
@@ -689,7 +692,7 @@ func NewSourceTeamSettingNotFoundError(setting string) *APIError {
 	err := NewAPIError(CodeSourceTeamSettingNotFound, GetErrorTitle(CodeSourceTeamSettingNotFound),
 		fmt.Sprintf("The source team has no stored %s to copy.", setting),
 		http.StatusNotFound)
-	err.Metadata = map[string]any{"setting": setting}
+	err.Metadata = map[string]any{metadataSetting: setting}
 	return err
 }
 
