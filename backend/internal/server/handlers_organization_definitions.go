@@ -41,18 +41,18 @@ func organizationDefinitionBody(r *http.Request) (completeBody, bool) {
 	switch r.Method {
 	case http.MethodPost:
 		if strings.HasSuffix(path, organizationStatusesPath) || strings.HasSuffix(path, organizationTypesPath) {
-			return completeBody{required: []string{organizationDefinitionResourceType, "slug", "name"}}, true
+			return completeBody{required: []string{organizationDefinitionResourceType, "slug", auditFieldName}}, true
 		}
 		if strings.HasSuffix(path, organizationStatusesPromotePath) ||
 			strings.HasSuffix(path, organizationTypesPromotePath) {
 			return completeBody{
 				required: []string{organizationDefinitionResourceType, "slug"},
-				optional: []string{"name"},
+				optional: []string{auditFieldName},
 			}, true
 		}
 	case http.MethodPatch:
 		if strings.Contains(path, organizationStatusesPath+"/") {
-			return completeBody{required: []string{"name"}}, true
+			return completeBody{required: []string{auditFieldName}}, true
 		}
 	}
 	return completeBody{}, false
