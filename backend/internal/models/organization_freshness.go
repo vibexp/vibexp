@@ -2,12 +2,17 @@ package models
 
 import "time"
 
-// OrganizationFreshnessRule is a freshness rule an organization's teams inherit
-// (#1761). Its fields mean what those of FreshnessRule mean. It has no project,
-// because projects belong to teams.
+// OrganizationFreshnessRule is a freshness rule owned by an organization
+// (#1761, #1999). Without TeamID/ProjectID it applies to every project of every
+// team; with TeamID only it applies to that shared team; with both it applies
+// only to that project of that team.
 type OrganizationFreshnessRule struct {
 	ID             string
 	OrganizationID string
+	TeamID         *string
+	TeamName       *string
+	ProjectID      *string
+	ProjectName    *string
 	ResourceTypes  []string
 	Mediums        []string
 	ThresholdDays  int
@@ -16,12 +21,39 @@ type OrganizationFreshnessRule struct {
 	UpdatedAt      time.Time
 }
 
-// ForTeam returns the rule as it applies to one team: to all of its projects.
+// AppliesToTeam reports whether this organization rule applies to teamID.
+func (r *OrganizationFreshnessRule) AppliesToTeam(teamID string) bool {
+	return r.TeamID == nil || *r.TeamID == teamID
+}
+
+// ForTeam returns the rule as it applies to one team, preserving any project
+// target.
 func (r *OrganizationFreshnessRule) ForTeam(teamID string) *FreshnessRule {
 	return &FreshnessRule{
-		ID: r.ID, TeamID: teamID, ResourceTypes: r.ResourceTypes, Mediums: r.Mediums,
+		ID: r.ID, TeamID: teamID, ProjectID: r.ProjectID,
+		ResourceTypes: r.ResourceTypes, Mediums: r.Mediums,
 		ThresholdDays: r.ThresholdDays, Enabled: r.Enabled, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
+}
+
+// FreshnessRuleCopyWholeTeamTarget controls what target copied whole-team
+// freshness rules receive on the organization (#1999).
+type FreshnessRuleCopyWholeTeamTarget string
+
+const (
+	// FreshnessRuleCopyWholeTeamTargetSourceTeam scopes copied whole-team rules
+	// to the source shared team only (default).
+	FreshnessRuleCopyWholeTeamTargetSourceTeam FreshnessRuleCopyWholeTeamTarget = "source_team"
+	// FreshnessRuleCopyWholeTeamTargetAllTeams makes copied whole-team rules
+	// apply to all teams in the organization.
+	FreshnessRuleCopyWholeTeamTargetAllTeams FreshnessRuleCopyWholeTeamTarget = "all_teams"
+)
+
+// FreshnessRuleCopyWholeTeamTargets is the complete set of valid
+// FreshnessRuleCopyWholeTeamTarget values, pinned to the OpenAPI spec.
+var FreshnessRuleCopyWholeTeamTargets = []string{
+	string(FreshnessRuleCopyWholeTeamTargetSourceTeam),
+	string(FreshnessRuleCopyWholeTeamTargetAllTeams),
 }
 
 // OrganizationFreshnessSettingsView is the freshness settings an organization's

@@ -424,7 +424,8 @@ func TestOrganizationFreshnessSettings_CopyFromTeam(t *testing.T) {
 	}).Return(nil).Once()
 
 	svc := NewOrganizationFreshnessService(
-		orgRepo, teamRepo, teams, organizationAuthorizer(t, models.OrganizationRoleOwner), events,
+		orgRepo, teamRepo, repomocks.NewMockFreshnessRuleRepository(t),
+		teams, organizationAuthorizer(t, models.OrganizationRoleOwner), events,
 	)
 	got, err := svc.CopySettingsFromTeam(ctx, testAuthzUserID, testAuthzOrgID, OrganizationSettingsCopyInput{
 		SourceTeamID: sourceTeamID,

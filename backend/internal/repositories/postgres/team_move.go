@@ -41,6 +41,9 @@ func (r *AdminOrganizationRepository) MoveTeam(
 		if err := run.lock(ctx); err != nil {
 			return err
 		}
+		if err := run.deleteTargetedOrganizationFreshnessRules(ctx); err != nil {
+			return err
+		}
 		if err := run.moveMembers(ctx, chooseOwner); err != nil {
 			return err
 		}
@@ -360,6 +363,48 @@ func (m *teamMoveRun) settings(ctx context.Context) error {
 	}
 	_, _, err = freshnessScheduleSync{teamID: &m.req.TeamID, makeDue: true}.run(ctx, m.tx)
 	return err
+}
+
+// deleteTargetedOrganizationFreshnessRules removes organization freshness rules
+// in the source organization that targeted the moved team (or one of its
+// projects), along with any stale references to them (#1999).
+func (m *teamMoveRun) deleteTargetedOrganizationFreshnessRules(ctx context.Context) error {
+	deletedIDs, err := m.collectDeletedTargetedOrgRules(ctx)
+	if err != nil {
+		return err
+	}
+	for _, ruleID := range deletedIDs {
+		if _, err = removeFreshnessRule(ctx, m.tx, ruleID); err != nil {
+			return fmt.Errorf("failed to strip deleted organization freshness rule %s: %w", ruleID, err)
+		}
+	}
+	return nil
+}
+
+func (m *teamMoveRun) collectDeletedTargetedOrgRules(ctx context.Context) (deletedIDs []string, err error) {
+	rows, err := m.tx.QueryContext(ctx, `
+		DELETE FROM organization_freshness_rules
+		WHERE organization_id = $1 AND team_id = $2
+		RETURNING id`, m.req.FromOrganizationID, m.req.TeamID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to delete targeted organization freshness rules for moved team: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("failed to close deleted organization freshness rule rows: %w", closeErr)
+		}
+	}()
+	for rows.Next() {
+		var ruleID string
+		if scanErr := rows.Scan(&ruleID); scanErr != nil {
+			return nil, fmt.Errorf("failed to scan deleted organization freshness rule id: %w", scanErr)
+		}
+		deletedIDs = append(deletedIDs, ruleID)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating deleted organization freshness rules: %w", err)
+	}
+	return deletedIDs, nil
 }
 
 func (m *teamMoveRun) countOldCredentials(ctx context.Context) error {

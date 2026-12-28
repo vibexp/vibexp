@@ -110,7 +110,11 @@ func TestFreshnessResolver_Rules(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.source, view.Source)
 			assert.Equal(t, tt.own, view.Rules, "listed even without effect")
-			assert.Equal(t, tt.inherited, view.OrganizationRules)
+			if len(tt.inherited) == 0 {
+				assert.Empty(t, view.OrganizationRules)
+			} else {
+				assert.Equal(t, tt.inherited, view.OrganizationRules)
+			}
 
 			rules, err := f.svc.resolver.EnabledRules(context.Background(), settingsAuditTeam)
 			require.NoError(t, err)
@@ -203,8 +207,8 @@ func newOrganizationFreshness(t *testing.T, role models.OrganizationRole) (
 	t.Helper()
 	repo, events := mocks.NewMockOrganizationFreshnessRepository(t), &auditEvents{}
 	return NewOrganizationFreshnessService(
-		repo, mocks.NewMockTeamFreshnessSettingsRepository(t), mocks.NewMockTeamRepository(t),
-		organizationAuthorizer(t, role), events,
+		repo, mocks.NewMockTeamFreshnessSettingsRepository(t), mocks.NewMockFreshnessRuleRepository(t),
+		mocks.NewMockTeamRepository(t), organizationAuthorizer(t, role), events,
 	), repo, events
 }
 
@@ -282,7 +286,8 @@ func TestOrganizationFreshness_RulesLifecycle(t *testing.T) {
 	assert.Equal(t, testAuthzOrgID, event.OrganizationID)
 	assert.Equal(t, teamSettingsActionCreate, event.Metadata["action"])
 	assert.Equal(t, "rule-1", event.Metadata["rule_id"])
-	assert.NotContains(t, event.Metadata, "project_id")
+	assert.Equal(t, map[string]any{"new": nil}, event.Metadata["team_id"])
+	assert.Equal(t, map[string]any{"new": nil}, event.Metadata["project_id"])
 
 	events.got = nil
 	previous := *rule

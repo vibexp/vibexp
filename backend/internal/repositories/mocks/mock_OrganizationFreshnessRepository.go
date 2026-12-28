@@ -69,6 +69,54 @@ func (_c *MockOrganizationFreshnessRepository_CreateRule_Call) RunAndReturn(run 
 	return _c
 }
 
+// CreateRules provides a mock function with given fields: ctx, organizationID, rules
+func (_m *MockOrganizationFreshnessRepository) CreateRules(ctx context.Context, organizationID string, rules []*models.OrganizationFreshnessRule) error {
+	ret := _m.Called(ctx, organizationID, rules)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateRules")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, []*models.OrganizationFreshnessRule) error); ok {
+		r0 = rf(ctx, organizationID, rules)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockOrganizationFreshnessRepository_CreateRules_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateRules'
+type MockOrganizationFreshnessRepository_CreateRules_Call struct {
+	*mock.Call
+}
+
+// CreateRules is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - rules []*models.OrganizationFreshnessRule
+func (_e *MockOrganizationFreshnessRepository_Expecter) CreateRules(ctx interface{}, organizationID interface{}, rules interface{}) *MockOrganizationFreshnessRepository_CreateRules_Call {
+	return &MockOrganizationFreshnessRepository_CreateRules_Call{Call: _e.mock.On("CreateRules", ctx, organizationID, rules)}
+}
+
+func (_c *MockOrganizationFreshnessRepository_CreateRules_Call) Run(run func(ctx context.Context, organizationID string, rules []*models.OrganizationFreshnessRule)) *MockOrganizationFreshnessRepository_CreateRules_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].([]*models.OrganizationFreshnessRule))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationFreshnessRepository_CreateRules_Call) Return(_a0 error) *MockOrganizationFreshnessRepository_CreateRules_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockOrganizationFreshnessRepository_CreateRules_Call) RunAndReturn(run func(context.Context, string, []*models.OrganizationFreshnessRule) error) *MockOrganizationFreshnessRepository_CreateRules_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // DeleteRule provides a mock function with given fields: ctx, organizationID, ruleID
 func (_m *MockOrganizationFreshnessRepository) DeleteRule(ctx context.Context, organizationID string, ruleID string) (*models.OrganizationFreshnessRule, error) {
 	ret := _m.Called(ctx, organizationID, ruleID)

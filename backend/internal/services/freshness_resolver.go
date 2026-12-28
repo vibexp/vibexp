@@ -84,9 +84,15 @@ func (r *FreshnessResolver) Rules(ctx context.Context, teamID string) (*models.T
 	if err != nil {
 		return nil, fmt.Errorf("read the team's freshness rules: %w", err)
 	}
-	inherited, err := r.organizations.ListRules(ctx, scope.OrganizationID)
+	allOrgRules, err := r.organizations.ListRules(ctx, scope.OrganizationID)
 	if err != nil {
 		return nil, fmt.Errorf("read the organization's freshness rules: %w", err)
+	}
+	inherited := make([]*models.OrganizationFreshnessRule, 0, len(allOrgRules))
+	for _, rule := range allOrgRules {
+		if rule.AppliesToTeam(teamID) {
+			inherited = append(inherited, rule)
+		}
 	}
 	group := models.OrganizationSettingGroupFreshness
 	return &models.TeamFreshnessRulesView{

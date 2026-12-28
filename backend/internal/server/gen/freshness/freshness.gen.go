@@ -447,7 +447,7 @@ type FreshnessTypeCount struct {
 	ResourceType FreshnessRuleResourceType `json:"resource_type"`
 }
 
-// OrganizationFreshnessRule A freshness rule an organization's teams inherit. It covers every project of a team; only a team's own rule can name one project.
+// OrganizationFreshnessRule A freshness rule owned by an organization (#1761, #1999). When `team_id` and `project_id` are null/omitted, it applies to every project of every team. When `team_id` is set without `project_id`, it applies only to that shared team. When both `team_id` and `project_id` are set, it applies only to that project of that team.
 type OrganizationFreshnessRule struct {
 	CreatedAt time.Time `json:"created_at"`
 
@@ -463,8 +463,20 @@ type OrganizationFreshnessRule struct {
 	// OrganizationId Organization the rule belongs to.
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 
+	// ProjectId Optional target project of `team_id`. Null means all projects in the target scope.
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+
+	// ProjectName Display name of the target project, when `project_id` is set.
+	ProjectName *string `json:"project_name,omitempty"`
+
 	// ResourceTypes Resource types the rule applies to. Never empty.
 	ResourceTypes []FreshnessRuleResourceType `json:"resource_types"`
+
+	// TeamId Optional target shared team. Null means all teams in the organization.
+	TeamId *openapi_types.UUID `json:"team_id,omitempty"`
+
+	// TeamName Display name of the target shared team, when `team_id` is set.
+	TeamName *string `json:"team_name,omitempty"`
 
 	// ThresholdDays Days without a qualifying access after which a resource is stale.
 	ThresholdDays int32     `json:"threshold_days"`

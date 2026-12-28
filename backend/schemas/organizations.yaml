@@ -778,8 +778,11 @@ OrganizationFreshnessSettings:
 OrganizationFreshnessRule:
   type: object
   description: >
-    A freshness rule an organization's teams inherit. It covers every project of
-    a team; only a team's own rule can name one project.
+    A freshness rule owned by an organization (#1761, #1999). When `team_id`
+    and `project_id` are null/omitted, it applies to every project of every
+    team. When `team_id` is set without `project_id`, it applies only to that
+    shared team. When both `team_id` and `project_id` are set, it applies only
+    to that project of that team.
   additionalProperties: false
   required:
     - id
@@ -799,6 +802,24 @@ OrganizationFreshnessRule:
       type: string
       format: uuid
       description: Organization the rule belongs to.
+    team_id:
+      type: string
+      format: uuid
+      nullable: true
+      description: Optional target shared team. Null means all teams in the organization.
+    team_name:
+      type: string
+      nullable: true
+      description: Display name of the target shared team, when `team_id` is set.
+    project_id:
+      type: string
+      format: uuid
+      nullable: true
+      description: Optional target project of `team_id`. Null means all projects in the target scope.
+    project_name:
+      type: string
+      nullable: true
+      description: Display name of the target project, when `project_id` is set.
     resource_types:
       type: array
       description: Resource types the rule applies to. Never empty.
@@ -870,6 +891,16 @@ CreateOrganizationFreshnessRuleRequest:
       type: boolean
       default: true
       description: Defaults to true when omitted.
+    team_id:
+      type: string
+      format: uuid
+      nullable: true
+      description: Optional target shared team in this organization. Omit or pass null to target all teams.
+    project_id:
+      type: string
+      format: uuid
+      nullable: true
+      description: Optional target project belonging to `team_id`. Requires `team_id`.
 
 UpdateOrganizationFreshnessRuleRequest:
   type: object
@@ -902,6 +933,47 @@ UpdateOrganizationFreshnessRuleRequest:
     enabled:
       type: boolean
       description: Whether evaluation runs apply this rule.
+    team_id:
+      type: string
+      format: uuid
+      nullable: true
+      description: Optional target shared team in this organization. Omit or pass null to target all teams.
+    project_id:
+      type: string
+      format: uuid
+      nullable: true
+      description: Optional target project belonging to `team_id`. Requires `team_id`.
+
+FreshnessRuleCopyWholeTeamTarget:
+  type: string
+  description: Target scope for copied team freshness rules that had no project filter (#1999).
+  enum:
+    - source_team
+    - all_teams
+
+CopyOrganizationFreshnessRulesRequest:
+  type: object
+  description: |
+    Request body for copying a shared team's freshness rules to its
+    organization (#1999). Project-scoped rules always keep their project (and
+    team) target. Whole-team rules target `source_team` by default, or
+    `all_teams` when requested.
+  additionalProperties: false
+  required:
+    - source_team_id
+  properties:
+    source_team_id:
+      type: string
+      format: uuid
+      description: Shared team in this organization whose freshness rules are copied.
+    whole_team_target:
+      $ref: '#/FreshnessRuleCopyWholeTeamTarget'
+    rule_ids:
+      type: array
+      description: Optional subset of rule IDs owned by `source_team_id`. Omit or pass empty to copy all rules.
+      items:
+        type: string
+        format: uuid
 
 OrganizationSearchSettings:
   type: object

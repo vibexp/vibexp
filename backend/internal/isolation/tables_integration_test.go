@@ -104,6 +104,7 @@ var fieldKinds = map[string]kind{
 	"listOrganizationProviderModels.provider_id":            orgModelProviderID,
 	"updateOrganizationAISummarySettings.model_provider_id": orgModelProviderID,
 	"copyOrganizationModelProvidersFromTeam.provider_ids":   modelProviderID,
+	"copyOrganizationFreshnessRulesFromTeam.rule_ids":       freshnessRuleID,
 }
 
 // notIdentifiers are the fields that look like identifiers and name no record

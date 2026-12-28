@@ -877,10 +877,11 @@ func ProvideFreshnessResolver(
 func ProvideOrganizationFreshnessService(
 	repo repositories.OrganizationFreshnessRepository,
 	teamSettings repositories.TeamFreshnessSettingsRepository,
+	teamRules repositories.FreshnessRuleRepository,
 	teams repositories.TeamRepository,
 	authorizer services.OrganizationAuthorizationServiceInterface, recorder audit.Recorder,
 ) services.OrganizationFreshnessServiceInterface {
-	return services.NewOrganizationFreshnessService(repo, teamSettings, teams, authorizer, recorder)
+	return services.NewOrganizationFreshnessService(repo, teamSettings, teamRules, teams, authorizer, recorder)
 }
 
 // ProvideFreshnessClearer creates the freshness reversal helper (#733), shared
