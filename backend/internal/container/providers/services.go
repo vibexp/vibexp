@@ -311,12 +311,13 @@ func ProvideModelProviderResolver(
 // providers an organization owns (#1754).
 func ProvideOrganizationModelProviderService(
 	repo repositories.ModelProviderRepository,
+	teams repositories.TeamRepository,
 	enc services.EncryptionServiceInterface,
 	cfg *config.Config,
 	authorizer services.OrganizationAuthorizationServiceInterface,
 	recorder audit.Recorder,
 ) services.OrganizationModelProviderServiceInterface {
-	return services.NewOrganizationModelProviderService(repo, enc, cfg, authorizer, recorder)
+	return services.NewOrganizationModelProviderService(repo, teams, enc, cfg, authorizer, recorder)
 }
 
 // ProvideModelProviderService creates a new ModelProviderService. Secret

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
+
 	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
 	modelprovidersgen "github.com/vibexp/vibexp/internal/server/gen/modelproviders"
@@ -179,6 +181,79 @@ func (o *organizationsStrictServer) ListOrganizationProviderModels(
 		out.Message = &message
 	}
 	return out, nil
+}
+
+// CopyOrganizationModelProvidersFromTeam handles
+// POST /api/v1/organizations/{organization_id}/settings/model-providers/copy-from-team
+func (o *organizationsStrictServer) CopyOrganizationModelProvidersFromTeam(
+	ctx context.Context, request organizationsgen.CopyOrganizationModelProvidersFromTeamRequestObject,
+) (organizationsgen.CopyOrganizationModelProvidersFromTeamResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, apierrors.NewBadRequestError(completeBodyMsgRequired)
+	}
+	var providerIDs []string
+	if request.Body.ProviderIds != nil {
+		providerIDs = make([]string, 0, len(*request.Body.ProviderIds))
+		for _, id := range *request.Body.ProviderIds {
+			providerIDs = append(providerIDs, id.String())
+		}
+	}
+	input := services.CopyOrganizationModelProvidersInput{
+		OrganizationSettingsCopyInput: services.OrganizationSettingsCopyInput{
+			SourceTeamID: request.Body.SourceTeamId.String(),
+			Replace:      request.Body.Replace != nil && *request.Body.Replace,
+		},
+		ProviderIDs: providerIDs,
+	}
+	res, err := o.s.container.OrganizationModelProviderService().CopyFromTeam(
+		ctx, userID, request.OrganizationId.String(), input)
+	if err != nil {
+		return nil, organizationModelProviderError(err, "")
+	}
+	out, err := toGenCopyOrganizationModelProvidersResponse(res)
+	if err != nil {
+		return nil, err
+	}
+	return organizationsgen.CopyOrganizationModelProvidersFromTeam200JSONResponse(out), nil
+}
+
+func toGenCopyOrganizationModelProvidersResponse(
+	res *models.CopyOrganizationModelProvidersResult,
+) (organizationsgen.CopyOrganizationModelProvidersResponse, error) {
+	copied := make([]organizationsgen.ModelProviderResponse, 0, len(res.Copied))
+	for i := range res.Copied {
+		copied = append(copied, toGenOrganizationModelProvider(res.Copied[i]))
+	}
+	replaced := make([]organizationsgen.ModelProviderResponse, 0, len(res.Replaced))
+	for i := range res.Replaced {
+		replaced = append(replaced, toGenOrganizationModelProvider(res.Replaced[i]))
+	}
+	skipped := make([]organizationsgen.SkippedModelProviderCopy, 0, len(res.Skipped))
+	for _, s := range res.Skipped {
+		srcID, err := uuid.Parse(s.SourceProviderID)
+		if err != nil {
+			return organizationsgen.CopyOrganizationModelProvidersResponse{}, err
+		}
+		dstID, err := uuid.Parse(s.ExistingProviderID)
+		if err != nil {
+			return organizationsgen.CopyOrganizationModelProvidersResponse{}, err
+		}
+		skipped = append(skipped, organizationsgen.SkippedModelProviderCopy{
+			SourceProviderId:   srcID,
+			ExistingProviderId: dstID,
+			Name:               s.Name,
+			Reason:             organizationsgen.SkippedModelProviderCopyReason(s.Reason),
+		})
+	}
+	return organizationsgen.CopyOrganizationModelProvidersResponse{
+		Copied:   copied,
+		Replaced: replaced,
+		Skipped:  skipped,
+	}, nil
 }
 
 func toGenOrganizationModelProvider(provider models.ModelProviderResponse) organizationsgen.ModelProviderResponse {

@@ -96,6 +96,27 @@ func (o *organizationsStrictServer) TestOrganizationEmailProvider(
 	return out, nil
 }
 
+// CopyOrganizationEmailProviderFromTeam handles
+// POST /api/v1/organizations/{organization_id}/settings/email-provider/copy-from-team
+func (o *organizationsStrictServer) CopyOrganizationEmailProviderFromTeam(
+	ctx context.Context, request organizationsgen.CopyOrganizationEmailProviderFromTeamRequestObject,
+) (organizationsgen.CopyOrganizationEmailProviderFromTeamResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, apierrors.NewBadRequestError(completeBodyMsgRequired)
+	}
+	view, err := o.s.container.OrganizationEmailProviderService().CopyFromTeam(
+		ctx, userID, request.OrganizationId.String(), copyTeamSettingInput(request.Body))
+	if err != nil {
+		return nil, organizationEmailProviderError(err)
+	}
+	return organizationsgen.CopyOrganizationEmailProviderFromTeam200JSONResponse(
+		toGenOrganizationEmailProvider(view)), nil
+}
+
 // organizationEmailProviderError maps an invalid configuration to a 400 naming
 // the fields, and everything else like the other organization settings.
 func organizationEmailProviderError(err error) error {

@@ -14139,6 +14139,87 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       tags:
         - Organizations
+  /api/v1/organizations/{organization_id}/settings/model-providers/copy-from-team:
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Copy model providers from a shared team to the organization
+      description: |
+        Copies one or all of a shared team's model providers — including their
+        stored encrypted API keys — to the organization on the server without
+        re-entering keys (#1997). Requires `org.settings.update`.
+
+        Each stored key stays bound to the exact `provider_type` and `base_url`
+        it was entered for. The team's own provider rows remain untouched until
+        the organization switches off team overrides.
+
+        When `replace` is false (default), a provider the organization already
+        has (same type, normalized base URL, and name) is reported in `skipped`
+        instead of duplicated, while a same-name provider with a different
+        endpoint is refused with 409 (`ORGANIZATION_SETTING_ALREADY_EXISTS`).
+        When the organization has no default model provider yet and the team's
+        default is copied, it becomes the organization's default.
+      operationId: copyOrganizationModelProvidersFromTeam
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopyOrganizationModelProvidersRequest'
+      responses:
+        '200':
+          description: Providers copied, replaced, or reported as already present
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CopyOrganizationModelProvidersResponse'
+        '400':
+          description: Invalid organization id or malformed JSON body (`BAD_REQUEST`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not change the organization's settings (`FORBIDDEN`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization or source shared team (`RESOURCE_NOT_FOUND`), source team has no model providers (`SOURCE_TEAM_SETTING_NOT_FOUND`), or a requested provider id is not owned by the source team (`MODEL_PROVIDER_NOT_FOUND`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Organization already has a provider with the same name and `replace` is not true (`ORGANIZATION_SETTING_ALREADY_EXISTS`), or concurrent write conflict (`RESOURCE_CONFLICT`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
   /api/v1/organizations/{organization_id}/settings/email-provider:
     parameters:
       - name: organization_id
@@ -14367,6 +14448,84 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: No such organization, or the caller is not a member of it (`RESOURCE_NOT_FOUND`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+  /api/v1/organizations/{organization_id}/settings/email-provider/copy-from-team:
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    post:
+      summary: Copy an email provider from a shared team to the organization
+      description: |
+        Copies a shared team's email provider — including all settings (such as
+        the SMTP TLS mode) and its stored encrypted credential — to the
+        organization on the server without re-entering the secret (#1997).
+        Requires `org.settings.update`.
+
+        The stored credential stays bound to the exact destination it was entered
+        for. The team's own row remains untouched until the organization switches
+        off team overrides. Private workspaces and teams of other organizations
+        are refused with 404. An existing organization email provider is only
+        replaced when `replace` is `true` (409 `ORGANIZATION_SETTING_ALREADY_EXISTS`
+        otherwise).
+      operationId: copyOrganizationEmailProviderFromTeam
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopyTeamSettingRequest'
+      responses:
+        '200':
+          description: The copied organization email provider
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationEmailProviderResponse'
+        '400':
+          description: Invalid organization id or malformed JSON body (`BAD_REQUEST`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The caller may not change the organization's settings (`FORBIDDEN`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization or source shared team (`RESOURCE_NOT_FOUND`), or source team has no email provider (`SOURCE_TEAM_SETTING_NOT_FOUND`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Organization already has an email provider and `replace` is not true (`ORGANIZATION_SETTING_ALREADY_EXISTS`)
           content:
             application/problem+json:
               schema:
@@ -33134,6 +33293,76 @@ components:
           type: string
           format: uuid
           description: ID of the organization model provider matched when `provider_mapping` is `mapped`.
+    CopyOrganizationModelProvidersRequest:
+      type: object
+      description: |
+        Request body for copying one or more model providers (with their stored
+        keys) from a shared team to its organization (#1997). Private workspaces
+        and teams of other organizations are refused with 404.
+      additionalProperties: false
+      required:
+        - source_team_id
+      properties:
+        source_team_id:
+          type: string
+          format: uuid
+          description: Shared team in this organization to copy model providers from.
+        provider_ids:
+          type: array
+          description: Optional subset of model provider IDs belonging to `source_team_id`. Omit or pass empty to copy all of the team's model providers.
+          items:
+            type: string
+            format: uuid
+        replace:
+          type: boolean
+          default: false
+          description: Must be true to overwrite an existing organization provider with the same name.
+    SkippedModelProviderCopy:
+      type: object
+      description: A team model provider that was not duplicated because the organization already has a provider with the same type, normalized base URL, and name (#1997).
+      additionalProperties: false
+      required:
+        - source_provider_id
+        - existing_provider_id
+        - name
+        - reason
+      properties:
+        source_provider_id:
+          type: string
+          format: uuid
+        existing_provider_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        reason:
+          type: string
+          enum:
+            - already_exists
+    CopyOrganizationModelProvidersResponse:
+      type: object
+      description: Outcome of copying model providers from a shared team to its organization (#1997). API keys are never returned.
+      additionalProperties: false
+      required:
+        - copied
+        - replaced
+        - skipped
+      properties:
+        copied:
+          type: array
+          description: Newly created organization model providers.
+          items:
+            $ref: '#/components/schemas/ModelProviderResponse'
+        replaced:
+          type: array
+          description: Existing organization model providers updated in place when `replace` is true.
+          items:
+            $ref: '#/components/schemas/ModelProviderResponse'
+        skipped:
+          type: array
+          description: Team model providers the organization already had (same type, URL, and name) that were reported instead of duplicated.
+          items:
+            $ref: '#/components/schemas/SkippedModelProviderCopy'
     OrganizationSettingTeamUsage:
       type: object
       description: A shared team that still has a stored value for a setting group.

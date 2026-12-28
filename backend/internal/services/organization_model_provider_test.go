@@ -28,7 +28,7 @@ func newOrgProviders(
 	require.NoError(t, err)
 	repo, events := mocks.NewMockModelProviderRepository(t), &auditEvents{}
 	// Denials go to their own recorder, so events holds settings changes only.
-	return NewOrganizationModelProviderService(repo, enc, localDevProviderConfig(),
+	return NewOrganizationModelProviderService(repo, mocks.NewMockTeamRepository(t), enc, localDevProviderConfig(),
 		NewOrganizationAuthorizationService(orgs, &auditEvents{}), events), repo, events
 }
 

@@ -1253,6 +1253,79 @@ CopyOrganizationAISummarySettingsResponse:
       format: uuid
       description: ID of the organization model provider matched when `provider_mapping` is `mapped`.
 
+CopyOrganizationModelProvidersRequest:
+  type: object
+  description: |
+    Request body for copying one or more model providers (with their stored
+    keys) from a shared team to its organization (#1997). Private workspaces
+    and teams of other organizations are refused with 404.
+  additionalProperties: false
+  required:
+    - source_team_id
+  properties:
+    source_team_id:
+      type: string
+      format: uuid
+      description: Shared team in this organization to copy model providers from.
+    provider_ids:
+      type: array
+      description: Optional subset of model provider IDs belonging to `source_team_id`. Omit or pass empty to copy all of the team's model providers.
+      items:
+        type: string
+        format: uuid
+    replace:
+      type: boolean
+      default: false
+      description: Must be true to overwrite an existing organization provider with the same name.
+
+SkippedModelProviderCopy:
+  type: object
+  description: A team model provider that was not duplicated because the organization already has a provider with the same type, normalized base URL, and name (#1997).
+  additionalProperties: false
+  required:
+    - source_provider_id
+    - existing_provider_id
+    - name
+    - reason
+  properties:
+    source_provider_id:
+      type: string
+      format: uuid
+    existing_provider_id:
+      type: string
+      format: uuid
+    name:
+      type: string
+    reason:
+      type: string
+      enum:
+        - already_exists
+
+CopyOrganizationModelProvidersResponse:
+  type: object
+  description: Outcome of copying model providers from a shared team to its organization (#1997). API keys are never returned.
+  additionalProperties: false
+  required:
+    - copied
+    - replaced
+    - skipped
+  properties:
+    copied:
+      type: array
+      description: Newly created organization model providers.
+      items:
+        $ref: '../openapi.yaml#/components/schemas/ModelProviderResponse'
+    replaced:
+      type: array
+      description: Existing organization model providers updated in place when `replace` is true.
+      items:
+        $ref: '../openapi.yaml#/components/schemas/ModelProviderResponse'
+    skipped:
+      type: array
+      description: Team model providers the organization already had (same type, URL, and name) that were reported instead of duplicated.
+      items:
+        $ref: '#/SkippedModelProviderCopy'
+
 OrganizationSettingTeamUsage:
   type: object
   description: A shared team that still has a stored value for a setting group.
