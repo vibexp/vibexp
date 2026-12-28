@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 import {
   type EmailProviderFormValues,
@@ -9,6 +9,8 @@ import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions
 import { EmailProviderManager } from '@/pages/teams/settings/email-provider/EmailProviderManager'
 import type { EmailProviderTexts } from '@/pages/teams/settings/email-provider/EmailProviderStatus'
 import { organizationEmailProviderApi } from '@/services/emailProviderApi'
+
+import { OrganizationSettingMigrationBanner } from './migration/OrganizationSettingMigrationBanner'
 
 const TEXTS: EmailProviderTexts = {
   description:
@@ -35,10 +37,11 @@ const secretRule = (
   values: EmailProviderFormValues
 ) => organizationSecretError(stored, values)
 
-/** The email provider of the organization, which its teams inherit (#1764). */
+/** The email provider of the organization, which its teams inherit (#1764, #2001). */
 export function OrganizationEmailProvider({
   organization,
 }: Readonly<{ organization: CurrentUserOrganization }>) {
+  const [reloadKey, setReloadKey] = useState(0)
   const api = useMemo(
     () => organizationEmailProviderApi(organization.id),
     [organization.id]
@@ -46,9 +49,19 @@ export function OrganizationEmailProvider({
 
   return (
     <EmailProviderManager
+      key={`${organization.id}-${String(reloadKey)}`}
       api={api}
       ownSource="organization"
       canEdit
+      notice={
+        <OrganizationSettingMigrationBanner
+          organization={organization}
+          group="email"
+          onMigrated={() => {
+            setReloadKey(k => k + 1)
+          }}
+        />
+      }
       secretRule={secretRule}
       texts={TEXTS}
     />

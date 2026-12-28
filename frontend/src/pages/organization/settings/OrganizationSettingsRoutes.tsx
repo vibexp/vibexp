@@ -1,10 +1,11 @@
-import { Route, Routes } from 'react-router'
+import { Navigate, Route, Routes } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
 import { SettingSection } from '@/components/settings/SettingsGrid'
 import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions'
 import { NotFound } from '@/pages/errors/NotFound'
 
+import { OrganizationMigrationOverviewNotice } from './migration/OrganizationMigrationOverviewNotice'
 import { ORGANIZATION_SETTINGS_CARDS } from './organization-settings-cards'
 import { OrganizationAiSummary } from './OrganizationAiSummary'
 import { OrganizationArtifactTypes } from './OrganizationArtifactTypes'
@@ -15,7 +16,6 @@ import { OrganizationGitHubApp } from './OrganizationGitHubApp'
 import { OrganizationModelProviders } from './OrganizationModelProviders'
 import { OrganizationSearchSettings } from './OrganizationSearchSettings'
 import { OrganizationStatuses } from './OrganizationStatuses'
-import { OrganizationTeamOverrides } from './OrganizationTeamOverrides'
 
 /**
  * `/organization/settings/*` (#1763): the hub and one route per page.
@@ -34,6 +34,7 @@ export function OrganizationSettingsRoutes({
               title="Organization settings"
               description={`Settings for every team of ${organization.name}.`}
             />
+            <OrganizationMigrationOverviewNotice organization={organization} />
             <SettingSection
               title="Configuration"
               items={ORGANIZATION_SETTINGS_CARDS}
@@ -79,7 +80,7 @@ export function OrganizationSettingsRoutes({
       />
       <Route
         path="overrides"
-        element={<OrganizationTeamOverrides organization={organization} />}
+        element={<Navigate to="/organization/settings" replace />}
       />
       <Route path="*" element={<NotFound />} />
     </Routes>

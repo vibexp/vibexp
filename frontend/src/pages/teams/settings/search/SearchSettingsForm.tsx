@@ -367,6 +367,8 @@ interface SearchSettingsFormProps {
   audience: string
   /** Team settings are read-only and legacy (#2003); only resetting stays enabled. */
   readOnlyLegacy?: boolean
+  /** Optional banner rendered directly under the page header (#2001). */
+  notice?: ReactNode
 }
 
 /** The search ranking form of a team or an organization, page title included. */
@@ -377,6 +379,7 @@ export function SearchSettingsForm({
   description,
   audience,
   readOnlyLegacy = false,
+  notice,
 }: Readonly<SearchSettingsFormProps>) {
   const [settings, setSettings] = useState<SearchSettingsView | null>(null)
   const [form, setForm] = useState<RankingForm | null>(null)
@@ -530,6 +533,7 @@ export function SearchSettingsForm({
           organizationLabel="organization search settings"
         />
       )}
+      {notice}
       {errorAlert}
 
       {successMessage && (

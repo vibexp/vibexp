@@ -2,7 +2,6 @@ import {
   Bot,
   Cpu,
   Mail,
-  Network,
   Shapes,
   SlidersHorizontal,
   Sparkles,
@@ -82,11 +81,5 @@ export const ORGANIZATION_SETTINGS_CARDS: SettingItem[] = [
     description: 'Flag resources that teams have stopped using.',
     icon: Timer,
     href: `${BASE}/freshness`,
-  },
-  {
-    title: 'Team Overrides',
-    description: 'Which settings a team may replace with its own.',
-    icon: Network,
-    href: `${BASE}/overrides`,
   },
 ]

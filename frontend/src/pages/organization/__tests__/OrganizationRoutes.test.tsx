@@ -56,9 +56,6 @@ vi.mock('../settings/OrganizationEmailProvider', () => ({
 vi.mock('../settings/OrganizationFreshness', () => ({
   OrganizationFreshness: () => <div data-testid="freshness" />,
 }))
-vi.mock('../settings/OrganizationTeamOverrides', () => ({
-  OrganizationTeamOverrides: () => <div data-testid="overrides" />,
-}))
 vi.mock('@/pages/errors/NotFound', () => ({
   NotFound: () => <div data-testid="not-found" />,
 }))
@@ -192,7 +189,6 @@ describe('OrganizationRoutes', () => {
       ['/organization/settings/ai-summary', 'ai-summary'],
       ['/organization/settings/email-provider', 'email-provider'],
       ['/organization/settings/freshness', 'freshness'],
-      ['/organization/settings/overrides', 'overrides'],
     ])('serves %s to a holder of org.settings.update', (path, page) => {
       auth.organizations = [
         organization({ permissions: ['org.settings.update'] }),
@@ -212,6 +208,16 @@ describe('OrganizationRoutes', () => {
       renderAt('/organization/settings')
       expect(screen.getByText('Model Providers')).toBeInTheDocument()
       expect(screen.getByText('Embedding Provider')).toBeInTheDocument()
+      expect(screen.queryByText('Team Overrides')).not.toBeInTheDocument()
+    })
+
+    it('redirects the legacy /organization/settings/overrides route to the settings hub', () => {
+      auth.organizations = [
+        organization({ permissions: ['org.settings.update'] }),
+      ]
+      renderAt('/organization/settings/overrides')
+      expect(screen.getByText('Organization settings')).toBeInTheDocument()
+      expect(screen.queryByText('Team Overrides')).not.toBeInTheDocument()
     })
 
     it.each([

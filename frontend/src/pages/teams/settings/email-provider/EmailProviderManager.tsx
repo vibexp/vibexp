@@ -56,6 +56,8 @@ interface EmailProviderManagerProps {
   texts: EmailProviderTexts
   /** Team settings are read-only and legacy (#2003); only removing stays enabled. */
   readOnlyLegacy?: boolean
+  /** Optional banner rendered directly under the page header (#2001). */
+  notice?: ReactNode
 }
 
 interface LegacyEmailProviderViewProps {
@@ -141,6 +143,7 @@ export function EmailProviderManager({
   secretRule,
   texts,
   readOnlyLegacy = false,
+  notice,
 }: Readonly<EmailProviderManagerProps>) {
   const { handleError } = useErrorHandler()
 
@@ -250,7 +253,10 @@ export function EmailProviderManager({
   }
 
   const header = (
-    <PageHeader title="Email Provider" description={texts.description} />
+    <>
+      <PageHeader title="Email Provider" description={texts.description} />
+      {notice}
+    </>
   )
 
   if (loading) {
