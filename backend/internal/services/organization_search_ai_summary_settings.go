@@ -312,13 +312,7 @@ func (s *OrganizationSearchSettingsService) CopyFromTeam(
 			if err != nil || row == nil {
 				return nil, err
 			}
-			v := models.TeamSearchSettingsValues{
-				RecencyRankingEnabled: row.RecencyRankingEnabled,
-				RankWeightRelevance:   row.RankWeightRelevance,
-				RankWeightCreated:     row.RankWeightCreated,
-				RankWeightUpdated:     row.RankWeightUpdated,
-				RankHalfLifeDays:      row.RankHalfLifeDays,
-			}
+			v := valuesFromStored(row)
 			return &v, nil
 		},
 		func(_ context.Context, _ *models.Team, values models.TeamSearchSettingsValues) (
@@ -444,13 +438,7 @@ func (s *OrganizationAISummarySettingsService) CopyFromTeam(
 			if err != nil || row == nil {
 				return nil, err
 			}
-			v := models.TeamAISummarySettingsValues{
-				Enabled:         row.Enabled,
-				ModelProviderID: row.ModelProviderID,
-				TopN:            row.TopN,
-				Style:           row.Style,
-				MaxOutputTokens: row.MaxOutputTokens,
-			}
+			v := aiSummaryValuesFromStored(row)
 			return &v, nil
 		},
 		func(ctx context.Context, sourceTeam *models.Team, values models.TeamAISummarySettingsValues) (

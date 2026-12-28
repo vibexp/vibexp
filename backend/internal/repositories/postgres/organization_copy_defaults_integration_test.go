@@ -145,16 +145,28 @@ func TestIntegrationOrganizationCopyDefaults_SecondTeamInheritsCopiedValues(t *t
 	assert.False(t, copiedFresh.Values.ReversibilityEnabled)
 
 	// Verify Team B (no own settings) resolves all three from the organization.
-	orgSearchRow, err := orgSearchRepo.Get(ctx, org.ID)
+	teamSearchSvc := services.NewTeamSearchSettingsService(
+		teamSearchRepo, orgSearchRepo, overrides, nil, staticInstanceSearchReader{}, logger,
+	)
+	resolvedSearch, err := teamSearchSvc.Get(ctx, teamB)
 	require.NoError(t, err)
-	require.NotNil(t, orgSearchRow)
-	assert.Equal(t, float64(21), orgSearchRow.Values.RankHalfLifeDays)
+	assert.Equal(t, string(models.SettingSourceOrganization), resolvedSearch.Source)
+	assert.Equal(t, float64(21), resolvedSearch.Values.RankHalfLifeDays)
+	assert.Equal(t, 0.7, resolvedSearch.Values.RankWeightRelevance)
 
-	orgAIRow, err := orgAIRepo.Get(ctx, org.ID)
+	teamAISvc := services.NewTeamAISummarySettingsService(
+		teamAIRepo, orgAIRepo, overrides, services.NewModelProviderResolver(mpRepo, overrides),
+		nil, staticInstanceAISummaryReader{},
+	)
+	resolvedAI, err := teamAISvc.Get(ctx, teamB)
 	require.NoError(t, err)
-	require.NotNil(t, orgAIRow)
-	require.NotNil(t, orgAIRow.Values.ModelProviderID)
-	assert.Equal(t, orgProvID, *orgAIRow.Values.ModelProviderID)
+	assert.Equal(t, string(models.SettingSourceOrganization), resolvedAI.Source)
+	require.NotNil(t, resolvedAI.Values.ModelProviderID)
+	assert.Equal(t, orgProvID, *resolvedAI.Values.ModelProviderID)
+	assert.Equal(t, 7, resolvedAI.Values.TopN)
+	assert.Equal(t, models.AISummaryStyleDetailed, resolvedAI.Values.Style)
+	assert.Equal(t, 950, resolvedAI.Values.MaxOutputTokens)
+	assert.True(t, resolvedAI.Available)
 
 	freshResolver := services.NewFreshnessResolver(teamFreshRepo, NewFreshnessRuleRepository(db), orgFreshRepo, overrides)
 	resolvedFresh, err := freshResolver.Settings(ctx, teamB)

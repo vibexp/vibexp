@@ -235,6 +235,172 @@ func TestOrganizationAISummarySettings_CopyFromTeam_ProviderMapping(t *testing.T
 		require.Len(t, events.got, 1)
 		assert.Equal(t, "fell_back_to_default", events.got[0].Metadata["provider_mapping"])
 	})
+
+	t.Run("keeps nil provider unchanged", func(t *testing.T) {
+		orgRepo := repomocks.NewMockOrganizationAISummarySettingsRepository(t)
+		teamRepo := repomocks.NewMockTeamAISummarySettingsRepository(t)
+		teams := repomocks.NewMockTeamRepository(t)
+		providers := repomocks.NewMockModelProviderRepository(t)
+		events := &auditEvents{}
+
+		teams.EXPECT().GetByID(mock.Anything, sourceTeamID).Return(&models.Team{
+			ID: sourceTeamID, Name: "Alpha", OrganizationID: testAuthzOrgID,
+		}, nil).Once()
+		teamRepo.EXPECT().Get(mock.Anything, sourceTeamID).Return(&models.TeamAISummarySettings{
+			TeamID: sourceTeamID, Enabled: true, ModelProviderID: nil,
+			TopN: 5, Style: models.AISummaryStyleConcise, MaxOutputTokens: 512,
+		}, nil).Once()
+		orgRepo.EXPECT().Get(mock.Anything, testAuthzOrgID).Return(nil, nil).Once()
+		orgRepo.EXPECT().Upsert(mock.Anything, mock.MatchedBy(func(s *models.OrganizationAISummarySettings) bool {
+			return s.Values.ModelProviderID == nil && s.Values.TopN == 5
+		})).Return(nil).Once()
+
+		svc := NewOrganizationAISummarySettingsService(
+			orgRepo, teamRepo, teams, providers, instanceAISummaryDefaults{},
+			organizationAuthorizer(t, models.OrganizationRoleOwner), events,
+		)
+		res, err := svc.CopyFromTeam(ctx, testAuthzUserID, testAuthzOrgID, OrganizationSettingsCopyInput{
+			SourceTeamID: sourceTeamID,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, models.AISummaryProviderMappingUnchanged, res.ProviderMapping)
+		assert.Nil(t, res.MappedProviderID)
+		assert.Nil(t, res.SourceProviderName)
+		assert.Nil(t, res.Settings.Values.ModelProviderID)
+		require.Len(t, events.got, 1)
+		assert.Equal(t, "unchanged", events.got[0].Metadata["provider_mapping"])
+	})
+
+	t.Run("keeps provider already owned by organization unchanged", func(t *testing.T) {
+		orgRepo := repomocks.NewMockOrganizationAISummarySettingsRepository(t)
+		teamRepo := repomocks.NewMockTeamAISummarySettingsRepository(t)
+		teams := repomocks.NewMockTeamRepository(t)
+		providers := repomocks.NewMockModelProviderRepository(t)
+		events := &auditEvents{}
+		existingOrgProvID := orgProviderID
+
+		teams.EXPECT().GetByID(mock.Anything, sourceTeamID).Return(&models.Team{
+			ID: sourceTeamID, Name: "Alpha", OrganizationID: testAuthzOrgID,
+		}, nil).Once()
+		teamRepo.EXPECT().Get(mock.Anything, sourceTeamID).Return(&models.TeamAISummarySettings{
+			TeamID: sourceTeamID, Enabled: true, ModelProviderID: &existingOrgProvID,
+			TopN: 5, Style: models.AISummaryStyleConcise, MaxOutputTokens: 512,
+		}, nil).Once()
+		orgRepo.EXPECT().Get(mock.Anything, testAuthzOrgID).Return(nil, nil).Once()
+		providers.EXPECT().GetByIDForOrganization(mock.Anything, testAuthzOrgID, orgProviderID).
+			Return(&models.ModelProvider{ID: orgProviderID, Name: "Org LLM"}, nil).Once()
+		orgRepo.EXPECT().Upsert(mock.Anything, mock.MatchedBy(func(s *models.OrganizationAISummarySettings) bool {
+			return s.Values.ModelProviderID != nil && *s.Values.ModelProviderID == orgProviderID
+		})).Return(nil).Once()
+
+		svc := NewOrganizationAISummarySettingsService(
+			orgRepo, teamRepo, teams, providers, instanceAISummaryDefaults{},
+			organizationAuthorizer(t, models.OrganizationRoleOwner), events,
+		)
+		res, err := svc.CopyFromTeam(ctx, testAuthzUserID, testAuthzOrgID, OrganizationSettingsCopyInput{
+			SourceTeamID: sourceTeamID,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, models.AISummaryProviderMappingUnchanged, res.ProviderMapping)
+		assert.Nil(t, res.MappedProviderID)
+		require.NotNil(t, res.SourceProviderName)
+		assert.Equal(t, "Org LLM", *res.SourceProviderName)
+		require.NotNil(t, res.Settings.Values.ModelProviderID)
+		assert.Equal(t, orgProviderID, *res.Settings.Values.ModelProviderID)
+		require.Len(t, events.got, 1)
+		assert.Equal(t, "unchanged", events.got[0].Metadata["provider_mapping"])
+	})
+
+	t.Run("falls back to default when referenced provider is missing or unowned", func(t *testing.T) {
+		orgRepo := repomocks.NewMockOrganizationAISummarySettingsRepository(t)
+		teamRepo := repomocks.NewMockTeamAISummarySettingsRepository(t)
+		teams := repomocks.NewMockTeamRepository(t)
+		providers := repomocks.NewMockModelProviderRepository(t)
+		events := &auditEvents{}
+
+		teams.EXPECT().GetByID(mock.Anything, sourceTeamID).Return(&models.Team{
+			ID: sourceTeamID, Name: "Alpha", OrganizationID: testAuthzOrgID,
+		}, nil).Once()
+		teamRepo.EXPECT().Get(mock.Anything, sourceTeamID).Return(&models.TeamAISummarySettings{
+			TeamID: sourceTeamID, Enabled: true, ModelProviderID: &tpID,
+			TopN: 5, Style: models.AISummaryStyleConcise, MaxOutputTokens: 512,
+		}, nil).Once()
+		orgRepo.EXPECT().Get(mock.Anything, testAuthzOrgID).Return(nil, nil).Once()
+		providers.EXPECT().GetByIDForOrganization(mock.Anything, testAuthzOrgID, teamProviderID).
+			Return(nil, repositories.ErrModelProviderNotFound).Once()
+		providers.EXPECT().GetByID(mock.Anything, sourceTeamID, teamProviderID).
+			Return(nil, repositories.ErrModelProviderNotFound).Once()
+		orgRepo.EXPECT().Upsert(mock.Anything, mock.MatchedBy(func(s *models.OrganizationAISummarySettings) bool {
+			return s.Values.ModelProviderID == nil
+		})).Return(nil).Once()
+
+		svc := NewOrganizationAISummarySettingsService(
+			orgRepo, teamRepo, teams, providers, instanceAISummaryDefaults{},
+			organizationAuthorizer(t, models.OrganizationRoleOwner), events,
+		)
+		res, err := svc.CopyFromTeam(ctx, testAuthzUserID, testAuthzOrgID, OrganizationSettingsCopyInput{
+			SourceTeamID: sourceTeamID,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, models.AISummaryProviderMappingFellBackToDefault, res.ProviderMapping)
+		assert.Nil(t, res.MappedProviderID)
+		assert.Nil(t, res.SourceProviderName)
+		assert.Nil(t, res.Settings.Values.ModelProviderID)
+		require.Len(t, events.got, 1)
+		assert.Equal(t, "fell_back_to_default", events.got[0].Metadata["provider_mapping"])
+	})
+}
+
+func TestSameModelProviderIdentity(t *testing.T) {
+	strPtr := func(s string) *string { return &s }
+	base := func(name, pType string, url *string) *models.ModelProvider {
+		return &models.ModelProvider{Name: name, ProviderType: pType, BaseURL: url}
+	}
+
+	cases := []struct {
+		name string
+		a, b *models.ModelProvider
+		want bool
+	}{
+		{
+			name: "matching normalized url and case-folded type",
+			a:    base("Primary", "openai_compatible", strPtr("https://api.example.com/v1/")),
+			b:    base("Primary", "OPENAI_COMPATIBLE", strPtr(" https://api.example.com/v1 ")),
+			want: true,
+		},
+		{
+			name: "nil base url matches empty base url",
+			a:    base("Anthropic", "anthropic", nil),
+			b:    base("Anthropic", "anthropic", strPtr("  ")),
+			want: true,
+		},
+		{
+			name: "mismatched provider type",
+			a:    base("Primary", "openai", strPtr("https://api.example.com/v1")),
+			b:    base("Primary", "anthropic", strPtr("https://api.example.com/v1")),
+			want: false,
+		},
+		{
+			name: "mismatched base url",
+			a:    base("Primary", "openai_compatible", strPtr("https://api.a.example/v1")),
+			b:    base("Primary", "openai_compatible", strPtr("https://api.b.example/v1")),
+			want: false,
+		},
+		{
+			name: "mismatched name",
+			a:    base("Primary", "openai_compatible", strPtr("https://api.example.com/v1")),
+			b:    base("Secondary", "openai_compatible", strPtr("https://api.example.com/v1")),
+			want: false,
+		},
+		{name: "nil left pointer", a: nil, b: base("A", "openai", nil), want: false},
+		{name: "nil right pointer", a: base("A", "openai", nil), b: nil, want: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, sameModelProviderIdentity(tc.a, tc.b))
+		})
+	}
 }
 
 func TestOrganizationFreshnessSettings_CopyFromTeam(t *testing.T) {
