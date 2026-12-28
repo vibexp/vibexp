@@ -1221,6 +1221,38 @@ CopyTeamSettingRequest:
       default: false
       description: Must be true to overwrite an existing organization-level value.
 
+AISummaryProviderMapping:
+  type: string
+  description: |
+    How a copied team AI summary setting's model provider was resolved for the
+    organization (#1996).
+  enum:
+    - unchanged
+    - mapped
+    - fell_back_to_default
+
+CopyOrganizationAISummarySettingsResponse:
+  type: object
+  description: |
+    Result of copying a team's AI summary settings to its organization (#1996).
+    The stored organization settings never point at a team-owned model provider.
+  additionalProperties: false
+  required:
+    - settings
+    - provider_mapping
+  properties:
+    settings:
+      $ref: '../openapi.yaml#/components/schemas/OrganizationAISummarySettings'
+    provider_mapping:
+      $ref: '#/AISummaryProviderMapping'
+    source_provider_name:
+      type: string
+      description: Display name of the provider the source team referenced, when applicable.
+    mapped_provider_id:
+      type: string
+      format: uuid
+      description: ID of the organization model provider matched when `provider_mapping` is `mapped`.
+
 OrganizationSettingTeamUsage:
   type: object
   description: A shared team that still has a stored value for a setting group.

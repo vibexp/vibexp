@@ -70,6 +70,29 @@ func (o *organizationsStrictServer) ResetOrganizationSearchSettings(
 	return organizationsgen.ResetOrganizationSearchSettings204Response{}, nil
 }
 
+// CopyOrganizationSearchSettingsFromTeam handles
+// POST /api/v1/organizations/{organization_id}/settings/search/copy-from-team
+func (o *organizationsStrictServer) CopyOrganizationSearchSettingsFromTeam(
+	ctx context.Context, request organizationsgen.CopyOrganizationSearchSettingsFromTeamRequestObject,
+) (organizationsgen.CopyOrganizationSearchSettingsFromTeamResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, apierrors.NewBadRequestError(completeBodyMsgRequired)
+	}
+	view, err := o.s.container.OrganizationSearchSettingsService().CopyFromTeam(
+		ctx, userID, request.OrganizationId.String(), copyTeamSettingInput(request.Body),
+	)
+	if err != nil {
+		return nil, organizationProfileError(err)
+	}
+	return organizationsgen.CopyOrganizationSearchSettingsFromTeam200JSONResponse(
+		toGenOrganizationSearchSettings(view),
+	), nil
+}
+
 func toGenOrganizationSearchSettings(
 	view *models.OrganizationSearchSettingsView,
 ) organizationsgen.OrganizationSearchSettings {
@@ -137,6 +160,39 @@ func (o *organizationsStrictServer) ResetOrganizationAISummarySettings(
 		return nil, organizationProfileError(err)
 	}
 	return organizationsgen.ResetOrganizationAISummarySettings204Response{}, nil
+}
+
+// CopyOrganizationAISummarySettingsFromTeam handles
+// POST /api/v1/organizations/{organization_id}/settings/ai-summary/copy-from-team
+func (o *organizationsStrictServer) CopyOrganizationAISummarySettingsFromTeam(
+	ctx context.Context, request organizationsgen.CopyOrganizationAISummarySettingsFromTeamRequestObject,
+) (organizationsgen.CopyOrganizationAISummarySettingsFromTeamResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, apierrors.NewBadRequestError(completeBodyMsgRequired)
+	}
+	res, err := o.s.container.OrganizationAISummarySettingsService().CopyFromTeam(
+		ctx, userID, request.OrganizationId.String(), copyTeamSettingInput(request.Body),
+	)
+	if err != nil {
+		return nil, organizationProfileError(err)
+	}
+	return organizationsgen.CopyOrganizationAISummarySettingsFromTeam200JSONResponse{
+		Settings:           toGenOrganizationAISummarySettings(res.Settings),
+		ProviderMapping:    organizationsgen.AISummaryProviderMapping(res.ProviderMapping),
+		SourceProviderName: res.SourceProviderName,
+		MappedProviderId:   parseOptionalUUID(res.MappedProviderID),
+	}, nil
+}
+
+func copyTeamSettingInput(body *organizationsgen.CopyTeamSettingRequest) services.OrganizationSettingsCopyInput {
+	return services.OrganizationSettingsCopyInput{
+		SourceTeamID: body.SourceTeamId.String(),
+		Replace:      body.Replace != nil && *body.Replace,
+	}
 }
 
 func toGenOrganizationAISummarySettings(

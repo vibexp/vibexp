@@ -832,6 +832,10 @@ components:
       $ref: "./schemas/organizations.yaml#/OrganizationTeamOverridePolicy"
     CopyTeamSettingRequest:
       $ref: "./schemas/organizations.yaml#/CopyTeamSettingRequest"
+    AISummaryProviderMapping:
+      $ref: "./schemas/organizations.yaml#/AISummaryProviderMapping"
+    CopyOrganizationAISummarySettingsResponse:
+      $ref: "./schemas/organizations.yaml#/CopyOrganizationAISummarySettingsResponse"
     OrganizationSettingTeamUsage:
       $ref: "./schemas/organizations.yaml#/OrganizationSettingTeamUsage"
     OrganizationSettingGroupUsage:
@@ -1729,10 +1733,16 @@ paths:
     $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-team-usage"
   /api/v1/organizations/{organization_id}/settings/search:
     $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-search"
+  /api/v1/organizations/{organization_id}/settings/search/copy-from-team:
+    $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-search-copy-from-team"
   /api/v1/organizations/{organization_id}/settings/ai-summary:
     $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-ai-summary"
+  /api/v1/organizations/{organization_id}/settings/ai-summary/copy-from-team:
+    $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-ai-summary-copy-from-team"
   /api/v1/organizations/{organization_id}/settings/freshness:
     $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-freshness"
+  /api/v1/organizations/{organization_id}/settings/freshness/copy-from-team:
+    $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-freshness-copy-from-team"
   /api/v1/organizations/{organization_id}/settings/freshness/rules:
     $ref: "./paths/organization-settings.yaml#/api-v1-organizations-organization_id-settings-freshness-rules"
   /api/v1/organizations/{organization_id}/settings/freshness/rules/{rule_id}:

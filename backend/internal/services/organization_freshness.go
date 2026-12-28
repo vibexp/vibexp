@@ -25,6 +25,11 @@ type OrganizationFreshnessServiceInterface interface {
 	// ResetSettings removes the settings, so the built-in defaults apply. It is a
 	// no-op when there are none.
 	ResetSettings(ctx context.Context, userID, organizationID string) error
+	// CopySettingsFromTeam copies a shared team's stored freshness settings
+	// (interval and reversibility, not rules) into the organization (#1996).
+	CopySettingsFromTeam(
+		ctx context.Context, userID, organizationID string, input OrganizationSettingsCopyInput,
+	) (*models.OrganizationFreshnessSettingsView, error)
 
 	// ListRules returns the rules, oldest first, never nil.
 	ListRules(ctx context.Context, userID, organizationID string) ([]*models.OrganizationFreshnessRule, error)
@@ -44,19 +49,26 @@ type OrganizationFreshnessServiceInterface interface {
 
 // OrganizationFreshnessService implements OrganizationFreshnessServiceInterface.
 type OrganizationFreshnessService struct {
-	repo     repositories.OrganizationFreshnessRepository
-	settings organizationProfile[models.FreshnessSettingsValues]
+	repo         repositories.OrganizationFreshnessRepository
+	teams        repositories.TeamRepository
+	teamSettings repositories.TeamFreshnessSettingsRepository
+	settings     organizationProfile[models.FreshnessSettingsValues]
 }
 
 var _ OrganizationFreshnessServiceInterface = (*OrganizationFreshnessService)(nil)
 
 // NewOrganizationFreshnessService creates the service; a nil recorder audits nothing.
 func NewOrganizationFreshnessService(
-	repo repositories.OrganizationFreshnessRepository, authorizer OrganizationAuthorizationServiceInterface,
+	repo repositories.OrganizationFreshnessRepository,
+	teamSettings repositories.TeamFreshnessSettingsRepository,
+	teams repositories.TeamRepository,
+	authorizer OrganizationAuthorizationServiceInterface,
 	recorder audit.Recorder,
 ) *OrganizationFreshnessService {
 	return &OrganizationFreshnessService{
-		repo: repo,
+		repo:         repo,
+		teams:        teams,
+		teamSettings: teamSettings,
 		settings: organizationProfile[models.FreshnessSettingsValues]{
 			authorizer: authorizer, recorder: recorder,
 			surface: teamSettingsSurfaceFreshness, audited: freshnessSettingsAuditValues,
@@ -108,6 +120,38 @@ func (s *OrganizationFreshnessService) UpdateSettings(
 // ResetSettings implements OrganizationFreshnessServiceInterface.
 func (s *OrganizationFreshnessService) ResetSettings(ctx context.Context, userID, organizationID string) error {
 	return s.settings.reset(ctx, userID, organizationID)
+}
+
+// CopySettingsFromTeam implements OrganizationFreshnessServiceInterface.
+func (s *OrganizationFreshnessService) CopySettingsFromTeam(
+	ctx context.Context, userID, organizationID string, input OrganizationSettingsCopyInput,
+) (*models.OrganizationFreshnessSettingsView, error) {
+	state, err := s.settings.copyFromTeam(
+		ctx, userID, organizationID, input, "freshness settings", s.teams,
+		func(ctx context.Context, teamID string) (*models.FreshnessSettingsValues, error) {
+			row, err := s.teamSettings.Get(ctx, teamID)
+			if err != nil || row == nil {
+				return nil, err
+			}
+			v := models.FreshnessSettingsValues{
+				IntervalSeconds:      row.IntervalSeconds,
+				ReversibilityEnabled: row.ReversibilityEnabled,
+			}
+			return &v, nil
+		},
+		func(_ context.Context, _ *models.Team, values models.FreshnessSettingsValues) (
+			models.FreshnessSettingsValues, map[string]any, error,
+		) {
+			if err := ValidateFreshnessSettings(values); err != nil {
+				return values, nil, err
+			}
+			return values, nil, nil
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	return organizationFreshnessView(state), nil
 }
 
 // ListRules implements OrganizationFreshnessServiceInterface.

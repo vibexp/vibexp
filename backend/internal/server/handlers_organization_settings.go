@@ -34,7 +34,13 @@ const (
 	organizationFreshnessSettingsPathSuffix = "/settings/freshness"
 	organizationFreshnessRulePathPart       = "/settings/freshness/rules/"
 	organizationFreshnessRulesPathSuffix    = organizationFreshnessSettingsPathSuffix + "/rules"
+	organizationCopyFromTeamPathSuffix      = "/copy-from-team"
 )
+
+var copyTeamSettingBody = completeBody{
+	required: []string{"source_team_id"},
+	optional: []string{"replace"},
+}
 
 // teamOverrideBodyFields are the fields a replacement policy must name: one per
 // setting group, as the spec's OrganizationTeamOverridePolicy lists them.
@@ -51,15 +57,30 @@ var teamOverrideBodyFields = func() []string {
 // must be sent in full, for requireCompleteBody.
 func organizationSettingsBody(r *http.Request) (completeBody, bool) {
 	path := completeBodyPath(r)
-	if r.Method == http.MethodPost && strings.HasSuffix(path, organizationEmbeddingSwitchPathSuffix) {
-		return startEmbeddingSwitchBody, true
-	}
-	if r.Method == http.MethodPost && strings.HasSuffix(path, organizationFreshnessRulesPathSuffix) {
-		return organizationFreshnessNewRuleBody, true
-	}
-	if r.Method != http.MethodPut {
+	switch r.Method {
+	case http.MethodPost:
+		return organizationSettingsPostBody(path)
+	case http.MethodPut:
+		return organizationSettingsPutBody(path)
+	default:
 		return completeBody{}, false
 	}
+}
+
+func organizationSettingsPostBody(path string) (completeBody, bool) {
+	switch {
+	case strings.HasSuffix(path, organizationEmbeddingSwitchPathSuffix):
+		return startEmbeddingSwitchBody, true
+	case strings.HasSuffix(path, organizationFreshnessRulesPathSuffix):
+		return organizationFreshnessNewRuleBody, true
+	case strings.HasSuffix(path, organizationCopyFromTeamPathSuffix):
+		return copyTeamSettingBody, true
+	default:
+		return completeBody{}, false
+	}
+}
+
+func organizationSettingsPutBody(path string) (completeBody, bool) {
 	switch {
 	case strings.HasSuffix(path, organizationTeamOverridesPathSuffix):
 		return completeBody{required: teamOverrideBodyFields}, true
@@ -73,8 +94,9 @@ func organizationSettingsBody(r *http.Request) (completeBody, bool) {
 		return freshnessSettingsBody, true
 	case strings.Contains(path, organizationFreshnessRulePathPart):
 		return organizationFreshnessRuleBody, true
+	default:
+		return completeBody{}, false
 	}
-	return completeBody{}, false
 }
 
 // GetOrganizationTeamOverridePolicy handles

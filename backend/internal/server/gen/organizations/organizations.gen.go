@@ -23,6 +23,27 @@ const (
 	CookieAuthScopes cookieAuthContextKey = "CookieAuth.Scopes"
 )
 
+// Defines values for AISummaryProviderMapping.
+const (
+	FellBackToDefault AISummaryProviderMapping = "fell_back_to_default"
+	Mapped            AISummaryProviderMapping = "mapped"
+	Unchanged         AISummaryProviderMapping = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the AISummaryProviderMapping enum.
+func (e AISummaryProviderMapping) Valid() bool {
+	switch e {
+	case FellBackToDefault:
+		return true
+	case Mapped:
+		return true
+	case Unchanged:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminAISummaryValuesStyle.
 const (
 	AdminAISummaryValuesStyleBalanced AdminAISummaryValuesStyle = "balanced"
@@ -1355,6 +1376,10 @@ func (e GetOrganizationProjectResourceCreationMetricsParamsGranularity) Valid() 
 	}
 }
 
+// AISummaryProviderMapping How a copied team AI summary setting's model provider was resolved for the
+// organization (#1996).
+type AISummaryProviderMapping string
+
 // AdminAISummaryValues A complete AI summary profile.
 type AdminAISummaryValues struct {
 	Enabled         bool `json:"enabled"`
@@ -2101,6 +2126,36 @@ type AdminUserResourceCreationMetrics struct {
 
 // AdminUserResourceCreationMetricsGranularity Bucket size actually used.
 type AdminUserResourceCreationMetricsGranularity string
+
+// CopyOrganizationAISummarySettingsResponse Result of copying a team's AI summary settings to its organization (#1996).
+// The stored organization settings never point at a team-owned model provider.
+type CopyOrganizationAISummarySettingsResponse struct {
+	// MappedProviderId ID of the organization model provider matched when `provider_mapping` is `mapped`.
+	MappedProviderId *openapi_types.UUID `json:"mapped_provider_id,omitempty"`
+
+	// ProviderMapping How a copied team AI summary setting's model provider was resolved for the
+	// organization (#1996).
+	ProviderMapping AISummaryProviderMapping `json:"provider_mapping"`
+
+	// Settings The AI summary settings an organization's teams inherit.
+	Settings OrganizationAISummarySettings `json:"settings"`
+
+	// SourceProviderName Display name of the provider the source team referenced, when applicable.
+	SourceProviderName *string `json:"source_provider_name,omitempty"`
+}
+
+// CopyTeamSettingRequest Common request body for copying a team-level setting to the organization
+// (#1995). Private workspaces and teams of other organizations are refused
+// with 404. An existing organization value is only overwritten when `replace`
+// is `true`; otherwise the request is refused with 409
+// (`ORGANIZATION_SETTING_ALREADY_EXISTS`).
+type CopyTeamSettingRequest struct {
+	// Replace Must be true to overwrite an existing organization-level value.
+	Replace *bool `json:"replace,omitempty"`
+
+	// SourceTeamId Shared team in this organization to copy the setting from.
+	SourceTeamId openapi_types.UUID `json:"source_team_id"`
+}
 
 // CreateGitHubAppConfigRequest Registers a team's GitHub App. There is deliberately no webhook_secret field — the server generates it and returns it once.
 type CreateGitHubAppConfigRequest struct {
@@ -3745,6 +3800,9 @@ type TransferOrganizationMemberWorkspaceJSONRequestBody = TransferOrganizationMe
 // UpdateOrganizationAISummarySettingsJSONRequestBody defines body for UpdateOrganizationAISummarySettings for application/json ContentType.
 type UpdateOrganizationAISummarySettingsJSONRequestBody = UpdateTeamAISummarySettingsRequest
 
+// CopyOrganizationAISummarySettingsFromTeamJSONRequestBody defines body for CopyOrganizationAISummarySettingsFromTeam for application/json ContentType.
+type CopyOrganizationAISummarySettingsFromTeamJSONRequestBody = CopyTeamSettingRequest
+
 // UpsertOrganizationEmailProviderJSONRequestBody defines body for UpsertOrganizationEmailProvider for application/json ContentType.
 type UpsertOrganizationEmailProviderJSONRequestBody = UpsertTeamEmailProviderRequest
 
@@ -3762,6 +3820,9 @@ type ValidateOrganizationEmbeddingProviderJSONRequestBody = ValidateEmbeddingPro
 
 // UpdateOrganizationFreshnessSettingsJSONRequestBody defines body for UpdateOrganizationFreshnessSettings for application/json ContentType.
 type UpdateOrganizationFreshnessSettingsJSONRequestBody = UpdateTeamFreshnessSettingsRequest
+
+// CopyOrganizationFreshnessSettingsFromTeamJSONRequestBody defines body for CopyOrganizationFreshnessSettingsFromTeam for application/json ContentType.
+type CopyOrganizationFreshnessSettingsFromTeamJSONRequestBody = CopyTeamSettingRequest
 
 // CreateOrganizationFreshnessRuleJSONRequestBody defines body for CreateOrganizationFreshnessRule for application/json ContentType.
 type CreateOrganizationFreshnessRuleJSONRequestBody = CreateOrganizationFreshnessRuleRequest
@@ -3795,6 +3856,9 @@ type UpdateOrganizationTeamOverridePolicyJSONRequestBody = OrganizationTeamOverr
 
 // UpdateOrganizationSearchSettingsJSONRequestBody defines body for UpdateOrganizationSearchSettings for application/json ContentType.
 type UpdateOrganizationSearchSettingsJSONRequestBody = UpdateTeamSearchSettingsRequest
+
+// CopyOrganizationSearchSettingsFromTeamJSONRequestBody defines body for CopyOrganizationSearchSettingsFromTeam for application/json ContentType.
+type CopyOrganizationSearchSettingsFromTeamJSONRequestBody = CopyTeamSettingRequest
 
 // CreateOrganizationStatusJSONRequestBody defines body for CreateOrganizationStatus for application/json ContentType.
 type CreateOrganizationStatusJSONRequestBody = CreateStatusRequest
@@ -3891,6 +3955,9 @@ type ServerInterface interface {
 	// Replace the organization's AI summary settings
 	// (PUT /api/v1/organizations/{organization_id}/settings/ai-summary)
 	UpdateOrganizationAISummarySettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Copy AI summary settings from a team to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/ai-summary/copy-from-team)
+	CopyOrganizationAISummarySettingsFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// Remove the organization's email provider
 	// (DELETE /api/v1/organizations/{organization_id}/settings/email-provider)
 	DeleteOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -3930,6 +3997,9 @@ type ServerInterface interface {
 	// Replace the organization's freshness settings
 	// (PUT /api/v1/organizations/{organization_id}/settings/freshness)
 	UpdateOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Copy freshness defaults from a team to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/freshness/copy-from-team)
+	CopyOrganizationFreshnessSettingsFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// List the organization's freshness rules
 	// (GET /api/v1/organizations/{organization_id}/settings/freshness/rules)
 	ListOrganizationFreshnessRules(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -4005,6 +4075,9 @@ type ServerInterface interface {
 	// Replace the organization's search ranking settings
 	// (PUT /api/v1/organizations/{organization_id}/settings/search)
 	UpdateOrganizationSearchSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
+	// Copy search ranking settings from a team to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/search/copy-from-team)
+	CopyOrganizationSearchSettingsFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
 	// List the statuses an organization defines
 	// (GET /api/v1/organizations/{organization_id}/settings/statuses)
 	ListOrganizationStatuses(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, params ListOrganizationStatusesParams)
@@ -4230,6 +4303,12 @@ func (_ Unimplemented) UpdateOrganizationAISummarySettings(w http.ResponseWriter
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// Copy AI summary settings from a team to the organization
+// (POST /api/v1/organizations/{organization_id}/settings/ai-summary/copy-from-team)
+func (_ Unimplemented) CopyOrganizationAISummarySettingsFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // Remove the organization's email provider
 // (DELETE /api/v1/organizations/{organization_id}/settings/email-provider)
 func (_ Unimplemented) DeleteOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
@@ -4305,6 +4384,12 @@ func (_ Unimplemented) GetOrganizationFreshnessSettings(w http.ResponseWriter, r
 // Replace the organization's freshness settings
 // (PUT /api/v1/organizations/{organization_id}/settings/freshness)
 func (_ Unimplemented) UpdateOrganizationFreshnessSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Copy freshness defaults from a team to the organization
+// (POST /api/v1/organizations/{organization_id}/settings/freshness/copy-from-team)
+func (_ Unimplemented) CopyOrganizationFreshnessSettingsFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -4455,6 +4540,12 @@ func (_ Unimplemented) GetOrganizationSearchSettings(w http.ResponseWriter, r *h
 // Replace the organization's search ranking settings
 // (PUT /api/v1/organizations/{organization_id}/settings/search)
 func (_ Unimplemented) UpdateOrganizationSearchSettings(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Copy search ranking settings from a team to the organization
+// (POST /api/v1/organizations/{organization_id}/settings/search/copy-from-team)
+func (_ Unimplemented) CopyOrganizationSearchSettingsFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -6272,6 +6363,40 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationAISummarySettings(w http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// CopyOrganizationAISummarySettingsFromTeam operation middleware
+func (siw *ServerInterfaceWrapper) CopyOrganizationAISummarySettingsFromTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CopyOrganizationAISummarySettingsFromTeam(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteOrganizationEmailProvider operation middleware
 func (siw *ServerInterfaceWrapper) DeleteOrganizationEmailProvider(w http.ResponseWriter, r *http.Request) {
 
@@ -6705,6 +6830,40 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationFreshnessSettings(w http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganizationFreshnessSettings(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CopyOrganizationFreshnessSettingsFromTeam operation middleware
+func (siw *ServerInterfaceWrapper) CopyOrganizationFreshnessSettingsFromTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CopyOrganizationFreshnessSettingsFromTeam(w, r, organizationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7591,6 +7750,40 @@ func (siw *ServerInterfaceWrapper) UpdateOrganizationSearchSettings(w http.Respo
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateOrganizationSearchSettings(w, r, organizationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CopyOrganizationSearchSettingsFromTeam operation middleware
+func (siw *ServerInterfaceWrapper) CopyOrganizationSearchSettingsFromTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CopyOrganizationSearchSettingsFromTeam(w, r, organizationId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8652,6 +8845,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/ai-summary", wrapper.UpdateOrganizationAISummarySettings)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/ai-summary/copy-from-team", wrapper.CopyOrganizationAISummarySettingsFromTeam)
+	})
+	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/email-provider", wrapper.DeleteOrganizationEmailProvider)
 	})
 	r.Group(func(r chi.Router) {
@@ -8689,6 +8885,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness", wrapper.UpdateOrganizationFreshnessSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness/copy-from-team", wrapper.CopyOrganizationFreshnessSettingsFromTeam)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/freshness/rules", wrapper.ListOrganizationFreshnessRules)
@@ -8764,6 +8963,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/search", wrapper.UpdateOrganizationSearchSettings)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/search/copy-from-team", wrapper.CopyOrganizationSearchSettingsFromTeam)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/settings/statuses", wrapper.ListOrganizationStatuses)
@@ -11435,6 +11637,113 @@ func (response UpdateOrganizationAISummarySettings500ApplicationProblemPlusJSONR
 	return err
 }
 
+type CopyOrganizationAISummarySettingsFromTeamRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *CopyOrganizationAISummarySettingsFromTeamJSONRequestBody
+}
+
+type CopyOrganizationAISummarySettingsFromTeamResponseObject interface {
+	VisitCopyOrganizationAISummarySettingsFromTeamResponse(w http.ResponseWriter) error
+}
+
+type CopyOrganizationAISummarySettingsFromTeam200JSONResponse CopyOrganizationAISummarySettingsResponse
+
+func (response CopyOrganizationAISummarySettingsFromTeam200JSONResponse) VisitCopyOrganizationAISummarySettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationAISummarySettingsFromTeam400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationAISummarySettingsFromTeam400ApplicationProblemPlusJSONResponse) VisitCopyOrganizationAISummarySettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationAISummarySettingsFromTeam401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationAISummarySettingsFromTeam401ApplicationProblemPlusJSONResponse) VisitCopyOrganizationAISummarySettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationAISummarySettingsFromTeam403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationAISummarySettingsFromTeam403ApplicationProblemPlusJSONResponse) VisitCopyOrganizationAISummarySettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationAISummarySettingsFromTeam404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationAISummarySettingsFromTeam404ApplicationProblemPlusJSONResponse) VisitCopyOrganizationAISummarySettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationAISummarySettingsFromTeam409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationAISummarySettingsFromTeam409ApplicationProblemPlusJSONResponse) VisitCopyOrganizationAISummarySettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationAISummarySettingsFromTeam500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationAISummarySettingsFromTeam500ApplicationProblemPlusJSONResponse) VisitCopyOrganizationAISummarySettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteOrganizationEmailProviderRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 }
@@ -12594,6 +12903,113 @@ func (response UpdateOrganizationFreshnessSettings404ApplicationProblemPlusJSONR
 type UpdateOrganizationFreshnessSettings500ApplicationProblemPlusJSONResponse ErrorResponse
 
 func (response UpdateOrganizationFreshnessSettings500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationFreshnessSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessSettingsFromTeamRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *CopyOrganizationFreshnessSettingsFromTeamJSONRequestBody
+}
+
+type CopyOrganizationFreshnessSettingsFromTeamResponseObject interface {
+	VisitCopyOrganizationFreshnessSettingsFromTeamResponse(w http.ResponseWriter) error
+}
+
+type CopyOrganizationFreshnessSettingsFromTeam200JSONResponse OrganizationFreshnessSettings
+
+func (response CopyOrganizationFreshnessSettingsFromTeam200JSONResponse) VisitCopyOrganizationFreshnessSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessSettingsFromTeam400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationFreshnessSettingsFromTeam400ApplicationProblemPlusJSONResponse) VisitCopyOrganizationFreshnessSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessSettingsFromTeam401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationFreshnessSettingsFromTeam401ApplicationProblemPlusJSONResponse) VisitCopyOrganizationFreshnessSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessSettingsFromTeam403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationFreshnessSettingsFromTeam403ApplicationProblemPlusJSONResponse) VisitCopyOrganizationFreshnessSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessSettingsFromTeam404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationFreshnessSettingsFromTeam404ApplicationProblemPlusJSONResponse) VisitCopyOrganizationFreshnessSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessSettingsFromTeam409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationFreshnessSettingsFromTeam409ApplicationProblemPlusJSONResponse) VisitCopyOrganizationFreshnessSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationFreshnessSettingsFromTeam500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationFreshnessSettingsFromTeam500ApplicationProblemPlusJSONResponse) VisitCopyOrganizationFreshnessSettingsFromTeamResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -15058,6 +15474,113 @@ func (response UpdateOrganizationSearchSettings500ApplicationProblemPlusJSONResp
 	return err
 }
 
+type CopyOrganizationSearchSettingsFromTeamRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	Body           *CopyOrganizationSearchSettingsFromTeamJSONRequestBody
+}
+
+type CopyOrganizationSearchSettingsFromTeamResponseObject interface {
+	VisitCopyOrganizationSearchSettingsFromTeamResponse(w http.ResponseWriter) error
+}
+
+type CopyOrganizationSearchSettingsFromTeam200JSONResponse OrganizationSearchSettings
+
+func (response CopyOrganizationSearchSettingsFromTeam200JSONResponse) VisitCopyOrganizationSearchSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationSearchSettingsFromTeam400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationSearchSettingsFromTeam400ApplicationProblemPlusJSONResponse) VisitCopyOrganizationSearchSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationSearchSettingsFromTeam401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationSearchSettingsFromTeam401ApplicationProblemPlusJSONResponse) VisitCopyOrganizationSearchSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationSearchSettingsFromTeam403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationSearchSettingsFromTeam403ApplicationProblemPlusJSONResponse) VisitCopyOrganizationSearchSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationSearchSettingsFromTeam404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationSearchSettingsFromTeam404ApplicationProblemPlusJSONResponse) VisitCopyOrganizationSearchSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationSearchSettingsFromTeam409ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationSearchSettingsFromTeam409ApplicationProblemPlusJSONResponse) VisitCopyOrganizationSearchSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CopyOrganizationSearchSettingsFromTeam500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response CopyOrganizationSearchSettingsFromTeam500ApplicationProblemPlusJSONResponse) VisitCopyOrganizationSearchSettingsFromTeamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOrganizationStatusesRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 	Params         ListOrganizationStatusesParams
@@ -16959,6 +17482,9 @@ type StrictServerInterface interface {
 	// Replace the organization's AI summary settings
 	// (PUT /api/v1/organizations/{organization_id}/settings/ai-summary)
 	UpdateOrganizationAISummarySettings(ctx context.Context, request UpdateOrganizationAISummarySettingsRequestObject) (UpdateOrganizationAISummarySettingsResponseObject, error)
+	// Copy AI summary settings from a team to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/ai-summary/copy-from-team)
+	CopyOrganizationAISummarySettingsFromTeam(ctx context.Context, request CopyOrganizationAISummarySettingsFromTeamRequestObject) (CopyOrganizationAISummarySettingsFromTeamResponseObject, error)
 	// Remove the organization's email provider
 	// (DELETE /api/v1/organizations/{organization_id}/settings/email-provider)
 	DeleteOrganizationEmailProvider(ctx context.Context, request DeleteOrganizationEmailProviderRequestObject) (DeleteOrganizationEmailProviderResponseObject, error)
@@ -16998,6 +17524,9 @@ type StrictServerInterface interface {
 	// Replace the organization's freshness settings
 	// (PUT /api/v1/organizations/{organization_id}/settings/freshness)
 	UpdateOrganizationFreshnessSettings(ctx context.Context, request UpdateOrganizationFreshnessSettingsRequestObject) (UpdateOrganizationFreshnessSettingsResponseObject, error)
+	// Copy freshness defaults from a team to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/freshness/copy-from-team)
+	CopyOrganizationFreshnessSettingsFromTeam(ctx context.Context, request CopyOrganizationFreshnessSettingsFromTeamRequestObject) (CopyOrganizationFreshnessSettingsFromTeamResponseObject, error)
 	// List the organization's freshness rules
 	// (GET /api/v1/organizations/{organization_id}/settings/freshness/rules)
 	ListOrganizationFreshnessRules(ctx context.Context, request ListOrganizationFreshnessRulesRequestObject) (ListOrganizationFreshnessRulesResponseObject, error)
@@ -17073,6 +17602,9 @@ type StrictServerInterface interface {
 	// Replace the organization's search ranking settings
 	// (PUT /api/v1/organizations/{organization_id}/settings/search)
 	UpdateOrganizationSearchSettings(ctx context.Context, request UpdateOrganizationSearchSettingsRequestObject) (UpdateOrganizationSearchSettingsResponseObject, error)
+	// Copy search ranking settings from a team to the organization
+	// (POST /api/v1/organizations/{organization_id}/settings/search/copy-from-team)
+	CopyOrganizationSearchSettingsFromTeam(ctx context.Context, request CopyOrganizationSearchSettingsFromTeamRequestObject) (CopyOrganizationSearchSettingsFromTeamResponseObject, error)
 	// List the statuses an organization defines
 	// (GET /api/v1/organizations/{organization_id}/settings/statuses)
 	ListOrganizationStatuses(ctx context.Context, request ListOrganizationStatusesRequestObject) (ListOrganizationStatusesResponseObject, error)
@@ -17915,6 +18447,39 @@ func (sh *strictHandler) UpdateOrganizationAISummarySettings(w http.ResponseWrit
 	}
 }
 
+// CopyOrganizationAISummarySettingsFromTeam operation middleware
+func (sh *strictHandler) CopyOrganizationAISummarySettingsFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request CopyOrganizationAISummarySettingsFromTeamRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body CopyOrganizationAISummarySettingsFromTeamJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CopyOrganizationAISummarySettingsFromTeam(ctx, request.(CopyOrganizationAISummarySettingsFromTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CopyOrganizationAISummarySettingsFromTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CopyOrganizationAISummarySettingsFromTeamResponseObject); ok {
+		if err := validResponse.VisitCopyOrganizationAISummarySettingsFromTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteOrganizationEmailProvider operation middleware
 func (sh *strictHandler) DeleteOrganizationEmailProvider(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
 	var request DeleteOrganizationEmailProviderRequestObject
@@ -18288,6 +18853,39 @@ func (sh *strictHandler) UpdateOrganizationFreshnessSettings(w http.ResponseWrit
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationFreshnessSettingsResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationFreshnessSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CopyOrganizationFreshnessSettingsFromTeam operation middleware
+func (sh *strictHandler) CopyOrganizationFreshnessSettingsFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request CopyOrganizationFreshnessSettingsFromTeamRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body CopyOrganizationFreshnessSettingsFromTeamJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CopyOrganizationFreshnessSettingsFromTeam(ctx, request.(CopyOrganizationFreshnessSettingsFromTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CopyOrganizationFreshnessSettingsFromTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CopyOrganizationFreshnessSettingsFromTeamResponseObject); ok {
+		if err := validResponse.VisitCopyOrganizationFreshnessSettingsFromTeamResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -19019,6 +19617,39 @@ func (sh *strictHandler) UpdateOrganizationSearchSettings(w http.ResponseWriter,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateOrganizationSearchSettingsResponseObject); ok {
 		if err := validResponse.VisitUpdateOrganizationSearchSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CopyOrganizationSearchSettingsFromTeam operation middleware
+func (sh *strictHandler) CopyOrganizationSearchSettingsFromTeam(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID) {
+	var request CopyOrganizationSearchSettingsFromTeamRequestObject
+
+	request.OrganizationId = organizationId
+
+	var body CopyOrganizationSearchSettingsFromTeamJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CopyOrganizationSearchSettingsFromTeam(ctx, request.(CopyOrganizationSearchSettingsFromTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CopyOrganizationSearchSettingsFromTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CopyOrganizationSearchSettingsFromTeamResponseObject); ok {
+		if err := validResponse.VisitCopyOrganizationSearchSettingsFromTeamResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

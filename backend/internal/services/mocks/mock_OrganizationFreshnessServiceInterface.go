@@ -24,6 +24,67 @@ func (_m *MockOrganizationFreshnessServiceInterface) EXPECT() *MockOrganizationF
 	return &MockOrganizationFreshnessServiceInterface_Expecter{mock: &_m.Mock}
 }
 
+// CopySettingsFromTeam provides a mock function with given fields: ctx, userID, organizationID, input
+func (_m *MockOrganizationFreshnessServiceInterface) CopySettingsFromTeam(ctx context.Context, userID string, organizationID string, input services.OrganizationSettingsCopyInput) (*models.OrganizationFreshnessSettingsView, error) {
+	ret := _m.Called(ctx, userID, organizationID, input)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CopySettingsFromTeam")
+	}
+
+	var r0 *models.OrganizationFreshnessSettingsView
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, services.OrganizationSettingsCopyInput) (*models.OrganizationFreshnessSettingsView, error)); ok {
+		return rf(ctx, userID, organizationID, input)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, services.OrganizationSettingsCopyInput) *models.OrganizationFreshnessSettingsView); ok {
+		r0 = rf(ctx, userID, organizationID, input)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.OrganizationFreshnessSettingsView)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, services.OrganizationSettingsCopyInput) error); ok {
+		r1 = rf(ctx, userID, organizationID, input)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockOrganizationFreshnessServiceInterface_CopySettingsFromTeam_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CopySettingsFromTeam'
+type MockOrganizationFreshnessServiceInterface_CopySettingsFromTeam_Call struct {
+	*mock.Call
+}
+
+// CopySettingsFromTeam is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - input services.OrganizationSettingsCopyInput
+func (_e *MockOrganizationFreshnessServiceInterface_Expecter) CopySettingsFromTeam(ctx interface{}, userID interface{}, organizationID interface{}, input interface{}) *MockOrganizationFreshnessServiceInterface_CopySettingsFromTeam_Call {
+	return &MockOrganizationFreshnessServiceInterface_CopySettingsFromTeam_Call{Call: _e.mock.On("CopySettingsFromTeam", ctx, userID, organizationID, input)}
+}
+
+func (_c *MockOrganizationFreshnessServiceInterface_CopySettingsFromTeam_Call) Run(run func(ctx context.Context, userID string, organizationID string, input services.OrganizationSettingsCopyInput)) *MockOrganizationFreshnessServiceInterface_CopySettingsFromTeam_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(services.OrganizationSettingsCopyInput))
+	})
+	return _c
+}
+
+func (_c *MockOrganizationFreshnessServiceInterface_CopySettingsFromTeam_Call) Return(_a0 *models.OrganizationFreshnessSettingsView, _a1 error) *MockOrganizationFreshnessServiceInterface_CopySettingsFromTeam_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockOrganizationFreshnessServiceInterface_CopySettingsFromTeam_Call) RunAndReturn(run func(context.Context, string, string, services.OrganizationSettingsCopyInput) (*models.OrganizationFreshnessSettingsView, error)) *MockOrganizationFreshnessServiceInterface_CopySettingsFromTeam_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateRule provides a mock function with given fields: ctx, userID, organizationID, input
 func (_m *MockOrganizationFreshnessServiceInterface) CreateRule(ctx context.Context, userID string, organizationID string, input services.FreshnessRuleInput) (*models.OrganizationFreshnessRule, error) {
 	ret := _m.Called(ctx, userID, organizationID, input)
