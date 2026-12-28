@@ -2,7 +2,10 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/vibexp/vibexp/internal/database"
@@ -240,4 +243,142 @@ func (r *GitHubAppConfigRepository) Delete(
 	}
 
 	return nil
+}
+
+const (
+	lockMoveSourceTeamQuery = `
+		SELECT 1
+		  FROM teams
+		 WHERE id = $1 AND organization_id = $2 AND NOT is_personal
+		   FOR KEY SHARE`
+
+	// Spelled out as plain string literals (no + concatenation) so static
+	// analysis (go:S2077) does not treat compile-time SQL constants as dynamic SQL.
+	moveTeamGitHubAppConfigQuery = `
+		UPDATE github_app_configs
+		SET team_id = NULL,
+			organization_id = $2,
+			user_id = NULL,
+			updated_at = CURRENT_TIMESTAMP,
+			version = version + 1
+		WHERE team_id = $1
+		RETURNING id, COALESCE(team_id::text, ''), COALESCE(organization_id::text, ''),
+			user_id, app_id, app_slug, client_id,
+			private_key_encrypted, client_secret_encrypted, webhook_secret_encrypted,
+			webhook_token, created_at, updated_at, version`
+
+	moveTeamGitHubInstallationQuery = `
+		UPDATE github_installations
+		SET team_id = NULL,
+			organization_id = $2,
+			updated_at = NOW()
+		WHERE app_config_id = $1 AND team_id = $3
+		RETURNING id, COALESCE(team_id::text, ''),
+			COALESCE(organization_id::text, ''), app_config_id, installation_id, account_login,
+			account_type, target_type, encrypted_access_token, token_expires_at, permissions, events,
+			suspended_at, created_at, updated_at`
+
+	listGitHubMigrationAffectedProjectsQuery = `
+		SELECT p.id, p.name, p.slug, t.id, t.name, p.git_url
+		  FROM projects p
+		  JOIN teams t ON t.id = p.team_id
+		 WHERE t.organization_id = $1
+		   AND NOT t.is_personal
+		   AND ($2 = '' OR t.id::text <> $2)
+		   AND TRIM(COALESCE(p.git_url, '')) <> ''
+		   AND (EXISTS (SELECT 1 FROM github_app_configs g WHERE g.team_id = t.id)
+		     OR EXISTS (SELECT 1 FROM github_installations gi WHERE gi.team_id = t.id))
+		 ORDER BY t.name ASC, p.name ASC, p.id ASC`
+
+	countOrganizationSharedTeamsQuery = `
+		SELECT COUNT(*)::int
+		  FROM teams
+		 WHERE organization_id = $1 AND NOT is_personal`
+)
+
+// MoveTeamAppToOrganization implements repositories.GitHubAppConfigRepository (#1998).
+func (r *GitHubAppConfigRepository) MoveTeamAppToOrganization(
+	ctx context.Context, teamID, organizationID string,
+) (*models.GitHubAppConfig, *models.GitHubInstallation, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("begin move GitHub App transaction: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) {
+			slog.Error("failed to rollback move GitHub App transaction", "error", rbErr)
+		}
+	}()
+
+	var ok int
+	if err = tx.QueryRowContext(ctx, lockMoveSourceTeamQuery, teamID, organizationID).Scan(&ok); err != nil {
+		return nil, nil, mapNoRows(
+			fmt.Errorf("verify source team tenancy for GitHub App move: %w", err),
+			repositories.ErrTeamNotFound,
+		)
+	}
+
+	movedConfig, err := scanGitHubAppConfig(tx.QueryRowContext(ctx, moveTeamGitHubAppConfigQuery, teamID, organizationID))
+	if err != nil {
+		if mapped := mapGitHubAppConfigUniqueViolation(err); mapped != err {
+			return nil, nil, mapped
+		}
+		return nil, nil, mapNoRows(
+			fmt.Errorf("move team GitHub App config to organization: %w", err),
+			repositories.ErrGitHubAppConfigNotFound,
+		)
+	}
+
+	movedInst, err := scanInstallation(
+		tx.QueryRowContext(ctx, moveTeamGitHubInstallationQuery, movedConfig.ID, organizationID, teamID))
+	if err != nil {
+		if errors.Is(err, repositories.ErrGitHubInstallationNotFound) {
+			movedInst = nil
+		} else if pqErr := uniqueViolation(err); pqErr != nil &&
+			strings.Contains(pqErr.Constraint, "unique_organization_installation") {
+			return nil, nil, repositories.ErrGitHubAppConfigOwnerTaken
+		} else {
+			return nil, nil, fmt.Errorf("move team GitHub installation to organization: %w", err)
+		}
+	}
+
+	if err = tx.Commit(); err != nil {
+		return nil, nil, fmt.Errorf("commit move GitHub App transaction: %w", err)
+	}
+	return movedConfig, movedInst, nil
+}
+
+// ListMigrationAffectedProjects implements repositories.GitHubAppConfigRepository (#1998).
+func (r *GitHubAppConfigRepository) ListMigrationAffectedProjects(
+	ctx context.Context, organizationID, excludeTeamID string,
+) (projects []models.GitHubMigrationAffectedProject, sharedTeamsCount int, err error) {
+	if err = r.db.QueryRowContext(ctx, countOrganizationSharedTeamsQuery, organizationID).
+		Scan(&sharedTeamsCount); err != nil {
+		return nil, 0, fmt.Errorf("count shared teams for GitHub migration preview: %w", err)
+	}
+
+	rows, err := r.db.QueryContext(ctx, listGitHubMigrationAffectedProjectsQuery, organizationID, excludeTeamID)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list GitHub migration affected projects: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && err == nil {
+			err = fmt.Errorf("close GitHub migration affected projects rows: %w", closeErr)
+		}
+	}()
+
+	projects = make([]models.GitHubMigrationAffectedProject, 0)
+	for rows.Next() {
+		var p models.GitHubMigrationAffectedProject
+		if scanErr := rows.Scan(
+			&p.ProjectID, &p.ProjectName, &p.ProjectSlug, &p.TeamID, &p.TeamName, &p.GitURL,
+		); scanErr != nil {
+			return nil, 0, fmt.Errorf("scan GitHub migration affected project: %w", scanErr)
+		}
+		projects = append(projects, p)
+	}
+	if err = rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("iterate GitHub migration affected projects: %w", err)
+	}
+	return projects, sharedTeamsCount, nil
 }

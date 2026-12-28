@@ -30,14 +30,8 @@ func (o *organizationsStrictServer) GetOrganizationGitHubStatus(
 	if err != nil {
 		return nil, organizationGitHubError(err)
 	}
-	out := organizationsgen.GetOrganizationGitHubStatus200JSONResponse{Installed: status.Installed}
-	if status.Installed {
-		out.AccountLogin = &status.AccountLogin
-		out.InstallationId = &status.InstallationID
-		out.Suspended = &status.Suspended
-		out.InstalledAt = &status.InstalledAt
-	}
-	return out, nil
+	return organizationsgen.GetOrganizationGitHubStatus200JSONResponse(
+		toGenOrganizationGitHubInstallationStatus(status)), nil
 }
 
 // GetOrganizationGitHubInstallURL handles
@@ -280,6 +274,116 @@ func (o *organizationsStrictServer) RotateOrganizationGitHubAppWebhookToken(
 		return nil, err
 	}
 	return organizationsgen.RotateOrganizationGitHubAppWebhookToken200JSONResponse(out), nil
+}
+
+// GetOrganizationGitHubMigrationPreview handles
+// GET /api/v1/organizations/{organization_id}/settings/integrations/github/migration-preview
+func (o *organizationsStrictServer) GetOrganizationGitHubMigrationPreview(
+	ctx context.Context, request organizationsgen.GetOrganizationGitHubMigrationPreviewRequestObject,
+) (organizationsgen.GetOrganizationGitHubMigrationPreviewResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sourceTeamID := ""
+	if request.Params.SourceTeamId != nil {
+		sourceTeamID = request.Params.SourceTeamId.String()
+	}
+	preview, err := o.s.container.OrganizationGitHubAppService().GetMigrationPreview(
+		ctx, userID, request.OrganizationId.String(), sourceTeamID)
+	if err != nil {
+		return nil, organizationGitHubError(err)
+	}
+	out, err := toGenOrganizationGitHubMigrationPreview(preview)
+	if err != nil {
+		return nil, err
+	}
+	return organizationsgen.GetOrganizationGitHubMigrationPreview200JSONResponse(out), nil
+}
+
+// MoveOrganizationGitHubAppFromTeam handles
+// POST /api/v1/organizations/{organization_id}/settings/integrations/github/app/move-from-team
+func (o *organizationsStrictServer) MoveOrganizationGitHubAppFromTeam(
+	ctx context.Context, request organizationsgen.MoveOrganizationGitHubAppFromTeamRequestObject,
+) (organizationsgen.MoveOrganizationGitHubAppFromTeamResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, apierrors.NewBadRequestError(completeBodyMsgRequired)
+	}
+	res, err := o.s.container.OrganizationGitHubAppService().MoveFromTeam(
+		ctx, userID, request.OrganizationId.String(), request.Body.SourceTeamId.String())
+	if err != nil {
+		return nil, organizationGitHubError(err)
+	}
+	appOut, err := toGenOrganizationGitHubApp(res.App)
+	if err != nil {
+		return nil, err
+	}
+	return organizationsgen.MoveOrganizationGitHubAppFromTeam200JSONResponse{
+		App:          appOut,
+		Installation: toGenOrganizationGitHubInstallationStatus(res.Installation),
+	}, nil
+}
+
+func toGenOrganizationGitHubInstallationStatus(
+	status *models.GitHubInstallationStatus,
+) organizationsgen.OrganizationGitHubInstallationStatus {
+	out := organizationsgen.OrganizationGitHubInstallationStatus{Installed: status.Installed}
+	if status.Installed {
+		out.AccountLogin = &status.AccountLogin
+		out.InstallationId = &status.InstallationID
+		out.Suspended = &status.Suspended
+		out.InstalledAt = &status.InstalledAt
+	}
+	return out
+}
+
+func toGenOrganizationGitHubMigrationPreview(
+	preview *models.OrganizationGitHubMigrationPreview,
+) (organizationsgen.OrganizationGitHubMigrationPreview, error) {
+	repos := make([]organizationsgen.GitHubMigrationRepository, 0, len(preview.Repositories))
+	for _, r := range preview.Repositories {
+		repos = append(repos, organizationsgen.GitHubMigrationRepository{
+			Id:       r.ID,
+			Name:     r.Name,
+			FullName: r.FullName,
+			HtmlUrl:  r.HTMLURL,
+			Private:  r.Private,
+		})
+	}
+	affected := make([]organizationsgen.GitHubMigrationAffectedProject, 0, len(preview.AffectedProjects))
+	for _, p := range preview.AffectedProjects {
+		projectUUID, err := uuid.Parse(p.ProjectID)
+		if err != nil {
+			return organizationsgen.OrganizationGitHubMigrationPreview{}, err
+		}
+		teamUUID, err := uuid.Parse(p.TeamID)
+		if err != nil {
+			return organizationsgen.OrganizationGitHubMigrationPreview{}, err
+		}
+		affected = append(affected, organizationsgen.GitHubMigrationAffectedProject{
+			ProjectId:   projectUUID,
+			ProjectName: p.ProjectName,
+			ProjectSlug: p.ProjectSlug,
+			TeamId:      teamUUID,
+			TeamName:    p.TeamName,
+			GitUrl:      p.GitURL,
+		})
+	}
+	return organizationsgen.OrganizationGitHubMigrationPreview{
+		OrganizationHasApp:      preview.OrganizationHasApp,
+		AppId:                   optionalString(preview.AppID),
+		AppSlug:                 optionalString(preview.AppSlug),
+		Installed:               preview.Installed,
+		AccountLogin:            optionalString(preview.AccountLogin),
+		SharedTeamsCount:        preview.SharedTeamsCount,
+		Repositories:            repos,
+		RepositoriesUnavailable: preview.RepositoriesUnavailable,
+		AffectedProjects:        affected,
+	}, nil
 }
 
 // organizationGitHubError maps the errors of the GitHub App and its

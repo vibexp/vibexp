@@ -241,3 +241,45 @@ type CopyOrganizationModelProvidersResult struct {
 	Replaced []ModelProviderResponse
 	Skipped  []SkippedModelProviderCopy
 }
+
+// GitHubMigrationRepository is one repository exposed to shared teams by an
+// organization GitHub App (#1998).
+type GitHubMigrationRepository struct {
+	ID       int64
+	Name     string
+	FullName string
+	HTMLURL  string
+	Private  bool
+}
+
+// GitHubMigrationAffectedProject is a project on another shared team linked
+// through that team's own GitHub App, which stops applying at the switch (#1998).
+type GitHubMigrationAffectedProject struct {
+	ProjectID   string
+	ProjectName string
+	ProjectSlug string
+	TeamID      string
+	TeamName    string
+	GitURL      string
+}
+
+// OrganizationGitHubMigrationPreview describes what moving a team's GitHub App
+// or switching to organization-level GitHub settings exposes and affects (#1998).
+type OrganizationGitHubMigrationPreview struct {
+	OrganizationHasApp      bool
+	AppID                   string
+	AppSlug                 string
+	Installed               bool
+	AccountLogin            string
+	SharedTeamsCount        int
+	Repositories            []GitHubMigrationRepository
+	RepositoriesUnavailable bool
+	AffectedProjects        []GitHubMigrationAffectedProject
+}
+
+// MoveOrganizationGitHubAppResult is the outcome of atomically moving a shared
+// team's GitHub App and installation to its organization (#1998).
+type MoveOrganizationGitHubAppResult struct {
+	App          *GitHubAppConfigResponse
+	Installation *GitHubInstallationStatus
+}

@@ -2419,6 +2419,20 @@ type GitHubAppConfigRepository interface {
 	// webhook route has no owner context until this lookup supplies it. Returns
 	// ErrGitHubAppConfigNotFound for an unknown token.
 	GetByWebhookToken(ctx context.Context, token string) (*models.GitHubAppConfig, error)
+	// MoveTeamAppToOrganization atomically transfers teamID's GitHub App config
+	// and its connected installation (if any) to organizationID in one
+	// transaction (#1998). Returns ErrGitHubAppConfigNotFound if teamID has no
+	// App, and ErrGitHubAppConfigOwnerTaken if organizationID already owns one.
+	MoveTeamAppToOrganization(
+		ctx context.Context, teamID, organizationID string,
+	) (*models.GitHubAppConfig, *models.GitHubInstallation, error)
+	// ListMigrationAffectedProjects returns projects with a git_url on shared
+	// teams (excluding excludeTeamID when non-empty) that have their own GitHub
+	// App or installation, plus the total number of shared teams in
+	// organizationID (#1998). Private workspaces are excluded.
+	ListMigrationAffectedProjects(
+		ctx context.Context, organizationID, excludeTeamID string,
+	) ([]models.GitHubMigrationAffectedProject, int, error)
 }
 
 // TeamEmailProviderRepository defines the data access operations for a team's
