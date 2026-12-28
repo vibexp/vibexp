@@ -27,6 +27,11 @@ type OrganizationSearchSettingsServiceInterface interface {
 	// Reset removes the profile, so the instance defaults apply. It is a no-op
 	// when there is none.
 	Reset(ctx context.Context, userID, organizationID string) error
+	// CopyFromTeam copies a shared team's stored search settings into the
+	// organization (#1996).
+	CopyFromTeam(
+		ctx context.Context, userID, organizationID string, input OrganizationSettingsCopyInput,
+	) (*models.OrganizationSearchSettingsView, error)
 }
 
 // OrganizationAISummarySettingsServiceInterface manages the AI summary profile
@@ -41,6 +46,12 @@ type OrganizationAISummarySettingsServiceInterface interface {
 		ctx context.Context, userID, organizationID string, values models.TeamAISummarySettingsValues,
 	) (*models.OrganizationAISummarySettingsView, error)
 	Reset(ctx context.Context, userID, organizationID string) error
+	// CopyFromTeam copies a shared team's stored AI summary settings into the
+	// organization, mapping any team-owned model provider or falling back to
+	// the organization's default (#1996).
+	CopyFromTeam(
+		ctx context.Context, userID, organizationID string, input OrganizationSettingsCopyInput,
+	) (*models.CopyOrganizationAISummarySettingsResult, error)
 }
 
 // organizationProfile is what the two services share: one whole-row profile V
@@ -135,6 +146,69 @@ func (p organizationProfile[V]) record(ctx context.Context, organizationID strin
 	recordOrganizationSettingsChange(ctx, p.recorder, organizationID, teamSettingsSurfaceLabels[p.surface], change)
 }
 
+// copyFromTeam copies one shared team's stored profile into the organization
+// using the #1995 copy contract: authorize org.settings.update, verify the
+// source is a shared team of the organization, require a stored team row,
+// refuse overwriting an existing organization row unless replace is true,
+// transform/validate the copied values, store, and record one copy audit event.
+func (p organizationProfile[V]) copyFromTeam(
+	ctx context.Context,
+	userID, organizationID string,
+	input OrganizationSettingsCopyInput,
+	settingName string,
+	teams repositories.TeamRepository,
+	loadSource func(ctx context.Context, teamID string) (*V, error),
+	transform func(ctx context.Context, sourceTeam *models.Team, values V) (V, map[string]any, error),
+) (organizationProfileState[V], error) {
+	sourceTeam, err := resolveCopySourceTeam(ctx, p.authorizer, teams, userID, organizationID, input.SourceTeamID)
+	if err != nil {
+		return organizationProfileState[V]{}, err
+	}
+	sourceValues, err := loadSource(ctx, sourceTeam.ID)
+	if err != nil {
+		return organizationProfileState[V]{}, fmt.Errorf("read source team %s: %w", settingName, err)
+	}
+	if sourceValues == nil {
+		return organizationProfileState[V]{}, &SourceTeamSettingNotFoundError{Setting: settingName}
+	}
+	before, err := p.read(ctx, organizationID)
+	if err != nil {
+		return organizationProfileState[V]{}, err
+	}
+	alreadyExists := before.Source == models.SettingSourceOrganization
+	if err = requireReplaceIfExists(alreadyExists, input.Replace, settingName); err != nil {
+		return organizationProfileState[V]{}, err
+	}
+
+	nextValues := *sourceValues
+	var extraDetails map[string]any
+	if transform != nil {
+		nextValues, extraDetails, err = transform(ctx, sourceTeam, nextValues)
+		if err != nil {
+			return organizationProfileState[V]{}, err
+		}
+	}
+	if err = p.store(ctx, organizationID, nextValues); err != nil {
+		return organizationProfileState[V]{}, fmt.Errorf("store the organization's %s settings: %w", p.surface, err)
+	}
+	recordOrganizationSettingsCopy(ctx, p.recorder, organizationSettingsCopyAudit{
+		OrganizationID: organizationID,
+		ActorID:        userID,
+		Surface:        p.surface,
+		SourceTeam:     sourceTeam,
+		Replaced:       alreadyExists,
+		Before:         p.audited(before.Values),
+		BeforeSource:   inheritedMarker(before.Source),
+		After:          p.audited(nextValues),
+		ExtraDetails:   extraDetails,
+	})
+	return organizationProfileState[V]{
+		Source:           models.SettingSourceOrganization,
+		Values:           nextValues,
+		InstanceDefaults: before.InstanceDefaults,
+	}, nil
+}
+
 // inheritedMarker is the audit marker of a side that comes from source; empty
 // for values the organization stored itself.
 func inheritedMarker(source models.SettingSource) string {
@@ -146,38 +220,47 @@ func inheritedMarker(source models.SettingSource) string {
 
 // OrganizationSearchSettingsService implements OrganizationSearchSettingsServiceInterface.
 type OrganizationSearchSettingsService struct {
-	profile organizationProfile[models.TeamSearchSettingsValues]
+	profile      organizationProfile[models.TeamSearchSettingsValues]
+	teams        repositories.TeamRepository
+	teamSettings repositories.TeamSearchSettingsRepository
 }
 
 var _ OrganizationSearchSettingsServiceInterface = (*OrganizationSearchSettingsService)(nil)
 
 // NewOrganizationSearchSettingsService creates the service; a nil recorder audits nothing.
 func NewOrganizationSearchSettingsService(
-	repo repositories.OrganizationSearchSettingsRepository, instance InstanceSearchSettingsReader,
+	repo repositories.OrganizationSearchSettingsRepository,
+	teamSettings repositories.TeamSearchSettingsRepository,
+	teams repositories.TeamRepository,
+	instance InstanceSearchSettingsReader,
 	authorizer OrganizationAuthorizationServiceInterface, recorder audit.Recorder,
 ) *OrganizationSearchSettingsService {
-	return &OrganizationSearchSettingsService{profile: organizationProfile[models.TeamSearchSettingsValues]{
-		authorizer: authorizer, recorder: recorder,
-		surface: teamSettingsSurfaceSearch, audited: searchSettingsAuditValues,
-		load: func(ctx context.Context, organizationID string) (*models.TeamSearchSettingsValues, error) {
-			row, err := repo.Get(ctx, organizationID)
-			if err != nil || row == nil {
-				return nil, err
-			}
-			return &row.Values, nil
+	return &OrganizationSearchSettingsService{
+		teams:        teams,
+		teamSettings: teamSettings,
+		profile: organizationProfile[models.TeamSearchSettingsValues]{
+			authorizer: authorizer, recorder: recorder,
+			surface: teamSettingsSurfaceSearch, audited: searchSettingsAuditValues,
+			load: func(ctx context.Context, organizationID string) (*models.TeamSearchSettingsValues, error) {
+				row, err := repo.Get(ctx, organizationID)
+				if err != nil || row == nil {
+					return nil, err
+				}
+				return &row.Values, nil
+			},
+			store: func(ctx context.Context, organizationID string, values models.TeamSearchSettingsValues) error {
+				return repo.Upsert(ctx, &models.OrganizationSearchSettings{OrganizationID: organizationID, Values: values})
+			},
+			remove: repo.Delete,
+			instance: func(ctx context.Context) (models.TeamSearchSettingsValues, error) {
+				view, err := instance.Get(ctx)
+				if err != nil {
+					return models.TeamSearchSettingsValues{}, err
+				}
+				return view.Values.TeamValues(), nil
+			},
 		},
-		store: func(ctx context.Context, organizationID string, values models.TeamSearchSettingsValues) error {
-			return repo.Upsert(ctx, &models.OrganizationSearchSettings{OrganizationID: organizationID, Values: values})
-		},
-		remove: repo.Delete,
-		instance: func(ctx context.Context) (models.TeamSearchSettingsValues, error) {
-			view, err := instance.Get(ctx)
-			if err != nil {
-				return models.TeamSearchSettingsValues{}, err
-			}
-			return view.Values.TeamValues(), nil
-		},
-	}}
+	}
 }
 
 // Get implements OrganizationSearchSettingsServiceInterface.
@@ -218,10 +301,42 @@ func (s *OrganizationSearchSettingsService) Reset(ctx context.Context, userID, o
 	return s.profile.reset(ctx, userID, organizationID)
 }
 
+// CopyFromTeam implements OrganizationSearchSettingsServiceInterface.
+func (s *OrganizationSearchSettingsService) CopyFromTeam(
+	ctx context.Context, userID, organizationID string, input OrganizationSettingsCopyInput,
+) (*models.OrganizationSearchSettingsView, error) {
+	state, err := s.profile.copyFromTeam(
+		ctx, userID, organizationID, input, "search settings", s.teams,
+		func(ctx context.Context, teamID string) (*models.TeamSearchSettingsValues, error) {
+			row, err := s.teamSettings.Get(ctx, teamID)
+			if err != nil || row == nil {
+				return nil, err
+			}
+			v := valuesFromStored(row)
+			return &v, nil
+		},
+		func(_ context.Context, _ *models.Team, values models.TeamSearchSettingsValues) (
+			models.TeamSearchSettingsValues, map[string]any, error,
+		) {
+			if err := ValidateSearchSettings(values); err != nil {
+				return values, nil, err
+			}
+			return values, nil, nil
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	view := models.OrganizationSearchSettingsView(state)
+	return &view, nil
+}
+
 // OrganizationAISummarySettingsService implements
 // OrganizationAISummarySettingsServiceInterface.
 type OrganizationAISummarySettingsService struct {
-	profile organizationProfile[models.TeamAISummarySettingsValues]
+	profile      organizationProfile[models.TeamAISummarySettingsValues]
+	teams        repositories.TeamRepository
+	teamSettings repositories.TeamAISummarySettingsRepository
 	// providers is the ownership check on a submitted model_provider_id: the
 	// column's foreign key only proves that the provider exists.
 	providers repositories.ModelProviderRepository
@@ -231,7 +346,10 @@ var _ OrganizationAISummarySettingsServiceInterface = (*OrganizationAISummarySet
 
 // NewOrganizationAISummarySettingsService creates the service; a nil recorder audits nothing.
 func NewOrganizationAISummarySettingsService(
-	repo repositories.OrganizationAISummarySettingsRepository, providers repositories.ModelProviderRepository,
+	repo repositories.OrganizationAISummarySettingsRepository,
+	teamSettings repositories.TeamAISummarySettingsRepository,
+	teams repositories.TeamRepository,
+	providers repositories.ModelProviderRepository,
 	instance InstanceAISummarySettingsReader, authorizer OrganizationAuthorizationServiceInterface,
 	recorder audit.Recorder,
 ) *OrganizationAISummarySettingsService {
@@ -257,7 +375,12 @@ func NewOrganizationAISummarySettingsService(
 			return view.Values.TeamValues(), nil
 		},
 	}
-	return &OrganizationAISummarySettingsService{profile: profile, providers: providers}
+	return &OrganizationAISummarySettingsService{
+		profile:      profile,
+		teams:        teams,
+		teamSettings: teamSettings,
+		providers:    providers,
+	}
 }
 
 // Get implements OrganizationAISummarySettingsServiceInterface.
@@ -299,6 +422,109 @@ func (s *OrganizationAISummarySettingsService) Update(
 // Reset implements OrganizationAISummarySettingsServiceInterface.
 func (s *OrganizationAISummarySettingsService) Reset(ctx context.Context, userID, organizationID string) error {
 	return s.profile.reset(ctx, userID, organizationID)
+}
+
+// CopyFromTeam implements OrganizationAISummarySettingsServiceInterface.
+func (s *OrganizationAISummarySettingsService) CopyFromTeam(
+	ctx context.Context, userID, organizationID string, input OrganizationSettingsCopyInput,
+) (*models.CopyOrganizationAISummarySettingsResult, error) {
+	result := &models.CopyOrganizationAISummarySettingsResult{
+		ProviderMapping: models.AISummaryProviderMappingUnchanged,
+	}
+	state, err := s.profile.copyFromTeam(
+		ctx, userID, organizationID, input, "AI summary settings", s.teams,
+		func(ctx context.Context, teamID string) (*models.TeamAISummarySettingsValues, error) {
+			row, err := s.teamSettings.Get(ctx, teamID)
+			if err != nil || row == nil {
+				return nil, err
+			}
+			v := aiSummaryValuesFromStored(row)
+			return &v, nil
+		},
+		func(ctx context.Context, sourceTeam *models.Team, values models.TeamAISummarySettingsValues) (
+			models.TeamAISummarySettingsValues, map[string]any, error,
+		) {
+			if err := ValidateAISummarySettings(values); err != nil {
+				return values, nil, err
+			}
+			mapped, err := s.mapCopiedProvider(ctx, organizationID, sourceTeam.ID, values.ModelProviderID)
+			if err != nil {
+				return values, nil, err
+			}
+			values.ModelProviderID = mapped.providerID
+			result.ProviderMapping = mapped.mapping
+			result.SourceProviderName = mapped.sourceName
+			result.MappedProviderID = mapped.mappedID
+			return values, map[string]any{"provider_mapping": string(mapped.mapping)}, nil
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	view := models.OrganizationAISummarySettingsView(state)
+	result.Settings = &view
+	return result, nil
+}
+
+type copiedAISummaryProvider struct {
+	providerID *string
+	mapping    models.AISummaryProviderMapping
+	sourceName *string
+	mappedID   *string
+}
+
+// mapCopiedProvider guarantees a copied AI summary setting never points at a
+// team-owned provider: an existing org provider stays as is, a team provider is
+// matched to the org's copy by (type, base_url, name) when present, and any
+// unmatched provider falls back to the organization's default (nil).
+func (s *OrganizationAISummarySettingsService) mapCopiedProvider(
+	ctx context.Context, organizationID, sourceTeamID string, sourceProviderID *string,
+) (copiedAISummaryProvider, error) {
+	if sourceProviderID == nil || *sourceProviderID == "" {
+		return copiedAISummaryProvider{mapping: models.AISummaryProviderMappingUnchanged}, nil
+	}
+	orgProv, err := s.providers.GetByIDForOrganization(ctx, organizationID, *sourceProviderID)
+	if err == nil && orgProv != nil {
+		id := orgProv.ID
+		name := orgProv.Name
+		return copiedAISummaryProvider{
+			providerID: &id,
+			mapping:    models.AISummaryProviderMappingUnchanged,
+			sourceName: &name,
+		}, nil
+	}
+	if err != nil && !errors.Is(err, repositories.ErrModelProviderNotFound) {
+		return copiedAISummaryProvider{}, fmt.Errorf("lookup organization model provider: %w", err)
+	}
+
+	teamProv, err := s.providers.GetByID(ctx, sourceTeamID, *sourceProviderID)
+	if errors.Is(err, repositories.ErrModelProviderNotFound) {
+		return copiedAISummaryProvider{mapping: models.AISummaryProviderMappingFellBackToDefault}, nil
+	}
+	if err != nil {
+		return copiedAISummaryProvider{}, fmt.Errorf("lookup source team model provider: %w", err)
+	}
+
+	name := teamProv.Name
+	orgProviders, err := s.providers.ListForOrganization(ctx, organizationID)
+	if err != nil {
+		return copiedAISummaryProvider{}, fmt.Errorf("list organization model providers: %w", err)
+	}
+	for i := range orgProviders {
+		if sameModelProviderIdentity(teamProv, &orgProviders[i]) {
+			id := orgProviders[i].ID
+			return copiedAISummaryProvider{
+				providerID: &id,
+				mapping:    models.AISummaryProviderMappingMapped,
+				sourceName: &name,
+				mappedID:   &id,
+			}, nil
+		}
+	}
+	return copiedAISummaryProvider{
+		mapping:    models.AISummaryProviderMappingFellBackToDefault,
+		sourceName: &name,
+	}, nil
 }
 
 // requireOwnProvider refuses a provider the organization does not own itself,

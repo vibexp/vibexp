@@ -875,9 +875,11 @@ func ProvideFreshnessResolver(
 // organization's freshness settings and rules.
 func ProvideOrganizationFreshnessService(
 	repo repositories.OrganizationFreshnessRepository,
+	teamSettings repositories.TeamFreshnessSettingsRepository,
+	teams repositories.TeamRepository,
 	authorizer services.OrganizationAuthorizationServiceInterface, recorder audit.Recorder,
 ) services.OrganizationFreshnessServiceInterface {
-	return services.NewOrganizationFreshnessService(repo, authorizer, recorder)
+	return services.NewOrganizationFreshnessService(repo, teamSettings, teams, authorizer, recorder)
 }
 
 // ProvideFreshnessClearer creates the freshness reversal helper (#733), shared
@@ -1021,23 +1023,29 @@ type TeamAISummarySettingsProviderDeps struct {
 // search ranking profile an organization's teams inherit (#1757).
 func ProvideOrganizationSearchSettingsService(
 	repo repositories.OrganizationSearchSettingsRepository,
+	teamSettings repositories.TeamSearchSettingsRepository,
+	teams repositories.TeamRepository,
 	instance services.InstanceSearchSettingsReader,
 	authorizer services.OrganizationAuthorizationServiceInterface,
 	recorder audit.Recorder,
 ) services.OrganizationSearchSettingsServiceInterface {
-	return services.NewOrganizationSearchSettingsService(repo, instance, authorizer, recorder)
+	return services.NewOrganizationSearchSettingsService(repo, teamSettings, teams, instance, authorizer, recorder)
 }
 
 // ProvideOrganizationAISummarySettingsService creates the service behind the AI
 // summary profile an organization's teams inherit (#1757).
 func ProvideOrganizationAISummarySettingsService(
 	repo repositories.OrganizationAISummarySettingsRepository,
+	teamSettings repositories.TeamAISummarySettingsRepository,
+	teams repositories.TeamRepository,
 	providers repositories.ModelProviderRepository,
 	instance services.InstanceAISummarySettingsReader,
 	authorizer services.OrganizationAuthorizationServiceInterface,
 	recorder audit.Recorder,
 ) services.OrganizationAISummarySettingsServiceInterface {
-	return services.NewOrganizationAISummarySettingsService(repo, providers, instance, authorizer, recorder)
+	return services.NewOrganizationAISummarySettingsService(
+		repo, teamSettings, teams, providers, instance, authorizer, recorder,
+	)
 }
 
 // ProvideTeamSettingsAuditService creates the team settings audit log service

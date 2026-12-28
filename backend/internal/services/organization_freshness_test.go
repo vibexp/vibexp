@@ -202,7 +202,10 @@ func newOrganizationFreshness(t *testing.T, role models.OrganizationRole) (
 ) {
 	t.Helper()
 	repo, events := mocks.NewMockOrganizationFreshnessRepository(t), &auditEvents{}
-	return NewOrganizationFreshnessService(repo, organizationAuthorizer(t, role), events), repo, events
+	return NewOrganizationFreshnessService(
+		repo, mocks.NewMockTeamFreshnessSettingsRepository(t), mocks.NewMockTeamRepository(t),
+		organizationAuthorizer(t, role), events,
+	), repo, events
 }
 
 // The strict mock fails the test when a member reaches the store.

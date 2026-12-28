@@ -88,6 +88,29 @@ func (o *organizationsStrictServer) ResetOrganizationFreshnessSettings(
 	return organizationsgen.ResetOrganizationFreshnessSettings204Response{}, nil
 }
 
+// CopyOrganizationFreshnessSettingsFromTeam handles
+// POST /api/v1/organizations/{organization_id}/settings/freshness/copy-from-team
+func (o *organizationsStrictServer) CopyOrganizationFreshnessSettingsFromTeam(
+	ctx context.Context, request organizationsgen.CopyOrganizationFreshnessSettingsFromTeamRequestObject,
+) (organizationsgen.CopyOrganizationFreshnessSettingsFromTeamResponseObject, error) {
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, apierrors.NewBadRequestError(completeBodyMsgRequired)
+	}
+	view, err := o.s.container.OrganizationFreshnessService().CopySettingsFromTeam(
+		ctx, userID, request.OrganizationId.String(), copyTeamSettingInput(request.Body),
+	)
+	if err != nil {
+		return nil, organizationFreshnessError(err)
+	}
+	return organizationsgen.CopyOrganizationFreshnessSettingsFromTeam200JSONResponse(
+		toGenOrganizationFreshnessSettings(view),
+	), nil
+}
+
 // ListOrganizationFreshnessRules handles
 // GET /api/v1/organizations/{organization_id}/settings/freshness/rules
 func (o *organizationsStrictServer) ListOrganizationFreshnessRules(

@@ -843,3 +843,226 @@ api-v1-organizations-organization_id-settings-freshness-rules-rule_id:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     tags:
       - Organizations
+
+api-v1-organizations-organization_id-settings-search-copy-from-team:
+  post:
+    summary: Copy search ranking settings from a team to the organization
+    description: |
+      Copies one shared team's stored search ranking profile to the organization
+      (#1996). Requires `org.settings.update`. Private workspaces, teams of
+      other organizations, and teams without stored search settings are refused
+      with `404` and nothing changes. An existing organization profile is only
+      overwritten when `replace` is `true` (`409 ORGANIZATION_SETTING_ALREADY_EXISTS`
+      otherwise). Records an `organization.settings.updated` audit event naming
+      the source team.
+    operationId: copyOrganizationSearchSettingsFromTeam
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/CopyTeamSettingRequest'
+    responses:
+      '200':
+        description: The stored organization search ranking settings
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationSearchSettings'
+      '400':
+        description: Invalid organization id or malformed request body
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Organization or shared source team not found, or source team has no stored search settings (`SOURCE_TEAM_SETTING_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Organization already has search settings and `replace` was not true (`ORGANIZATION_SETTING_ALREADY_EXISTS`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-ai-summary-copy-from-team:
+  post:
+    summary: Copy AI summary settings from a team to the organization
+    description: |
+      Copies one shared team's stored AI summary profile to the organization
+      (#1996). Requires `org.settings.update`. If the team's profile named a
+      team-owned model provider, it is mapped to the organization's matching
+      copy (same type, URL and name) when present, or cleared to use the
+      organization's default provider (`fell_back_to_default`) — never left
+      pointing at a team's provider.
+    operationId: copyOrganizationAISummarySettingsFromTeam
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/CopyTeamSettingRequest'
+    responses:
+      '200':
+        description: The stored organization AI summary settings and provider mapping outcome
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/CopyOrganizationAISummarySettingsResponse'
+      '400':
+        description: Invalid organization id or malformed request body
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Organization or shared source team not found, or source team has no stored AI summary settings (`SOURCE_TEAM_SETTING_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Organization already has AI summary settings and `replace` was not true (`ORGANIZATION_SETTING_ALREADY_EXISTS`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+
+api-v1-organizations-organization_id-settings-freshness-copy-from-team:
+  post:
+    summary: Copy freshness defaults from a team to the organization
+    description: |
+      Copies one shared team's stored freshness settings (evaluation interval
+      and reversibility, not rules) to the organization (#1996). Requires
+      `org.settings.update`. Private workspaces, teams of other organizations,
+      and teams without stored freshness settings are refused with `404` and
+      nothing changes. An existing organization value is only overwritten when
+      `replace` is `true` (`409 ORGANIZATION_SETTING_ALREADY_EXISTS` otherwise).
+    operationId: copyOrganizationFreshnessSettingsFromTeam
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/CopyTeamSettingRequest'
+    responses:
+      '200':
+        description: The stored organization freshness settings
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationFreshnessSettings'
+      '400':
+        description: Invalid organization id or malformed request body
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: The caller may not change the organization's settings
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: Organization or shared source team not found, or source team has no stored freshness settings (`SOURCE_TEAM_SETTING_NOT_FOUND`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Organization already has freshness settings and `replace` was not true (`ORGANIZATION_SETTING_ALREADY_EXISTS`)
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

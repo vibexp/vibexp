@@ -27,8 +27,10 @@ func newOrganizationSearch(
 ) (*OrganizationSearchSettingsService, *mocks.MockOrganizationSearchSettingsRepository, *auditEvents) {
 	t.Helper()
 	repo, events := mocks.NewMockOrganizationSearchSettingsRepository(t), &auditEvents{}
-	return NewOrganizationSearchSettingsService(repo, instanceSearchDefaults{}, organizationAuthorizer(t, role), events),
-		repo, events
+	return NewOrganizationSearchSettingsService(
+		repo, mocks.NewMockTeamSearchSettingsRepository(t), mocks.NewMockTeamRepository(t),
+		instanceSearchDefaults{}, organizationAuthorizer(t, role), events,
+	), repo, events
 }
 
 func newOrganizationAISummary(t *testing.T, role models.OrganizationRole) (
@@ -38,8 +40,10 @@ func newOrganizationAISummary(t *testing.T, role models.OrganizationRole) (
 	t.Helper()
 	repo, providers := mocks.NewMockOrganizationAISummarySettingsRepository(t), mocks.NewMockModelProviderRepository(t)
 	events := &auditEvents{}
-	return NewOrganizationAISummarySettingsService(repo, providers, instanceAISummaryDefaults{},
-		organizationAuthorizer(t, role), events), repo, providers, events
+	return NewOrganizationAISummarySettingsService(
+		repo, mocks.NewMockTeamAISummarySettingsRepository(t), mocks.NewMockTeamRepository(t),
+		providers, instanceAISummaryDefaults{}, organizationAuthorizer(t, role), events,
+	), repo, providers, events
 }
 
 func organizationSummaryProfile(providerID *string) models.TeamAISummarySettingsValues {
@@ -127,8 +131,10 @@ func TestOrganizationSearchSettings_RejectsAndFails(t *testing.T) {
 	require.ErrorIs(t, svc.Reset(ctx, testAuthzUserID, testAuthzOrgID), down)
 	assert.Empty(t, events.got)
 
-	unreadable := NewOrganizationSearchSettingsService(repo, unreadableInstanceSearch{},
-		organizationAuthorizer(t, models.OrganizationRoleOwner), events)
+	unreadable := NewOrganizationSearchSettingsService(
+		repo, mocks.NewMockTeamSearchSettingsRepository(t), mocks.NewMockTeamRepository(t),
+		unreadableInstanceSearch{}, organizationAuthorizer(t, models.OrganizationRoleOwner), events,
+	)
 	_, err = unreadable.Get(ctx, testAuthzUserID, testAuthzOrgID)
 	require.Error(t, err, "guessed instance defaults are not reported")
 }

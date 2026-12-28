@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 
 	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/models"
@@ -162,4 +163,23 @@ func recordOrganizationSettingsCopy(
 		Withheld:     entry.Withheld,
 		Details:      details,
 	})
+}
+
+// sameModelProviderIdentity reports whether two model providers represent the
+// same endpoint and display name (provider_type, normalized base_url, name)
+// (#1996, #1997).
+func sameModelProviderIdentity(a, b *models.ModelProvider) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(a.ProviderType), strings.TrimSpace(b.ProviderType)) &&
+		normalizeProviderBaseURL(a.BaseURL) == normalizeProviderBaseURL(b.BaseURL) &&
+		strings.TrimSpace(a.Name) == strings.TrimSpace(b.Name)
+}
+
+func normalizeProviderBaseURL(raw *string) string {
+	if raw == nil {
+		return ""
+	}
+	return strings.TrimRight(strings.TrimSpace(*raw), "/")
 }

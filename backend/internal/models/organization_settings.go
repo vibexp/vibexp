@@ -187,3 +187,30 @@ func ResolveSettingSource(
 		return SettingSourceBuiltIn
 	}
 }
+
+// AISummaryProviderMapping reports how a copied team AI summary setting's
+// model_provider_id was resolved for the organization (#1996).
+type AISummaryProviderMapping string
+
+const (
+	// AISummaryProviderMappingUnchanged means the source setting had no
+	// explicit provider (uses default) or already pointed at an organization
+	// provider.
+	AISummaryProviderMappingUnchanged AISummaryProviderMapping = "unchanged"
+	// AISummaryProviderMappingMapped means the source team's provider was
+	// matched to an organization provider with the same type, URL, and name.
+	AISummaryProviderMappingMapped AISummaryProviderMapping = "mapped"
+	// AISummaryProviderMappingFellBackToDefault means the source team named a
+	// provider the organization does not have a copy of, so the copied setting
+	// uses the organization's default provider (model_provider_id = nil).
+	AISummaryProviderMappingFellBackToDefault AISummaryProviderMapping = "fell_back_to_default"
+)
+
+// CopyOrganizationAISummarySettingsResult is the result of copying a team's AI
+// summary settings to its organization (#1996).
+type CopyOrganizationAISummarySettingsResult struct {
+	Settings           *OrganizationAISummarySettingsView
+	ProviderMapping    AISummaryProviderMapping
+	SourceProviderName *string
+	MappedProviderID   *string
+}
