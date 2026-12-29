@@ -32,7 +32,10 @@ AdminOrganization:
         when no deletion is scheduled.
     is_default:
       type: boolean
-      description: Whether this is the organization the instance started with.
+      description: |
+        Whether this is the instance's default organization, which cannot be
+        suspended or deleted. It is the one the instance started with until an
+        instance admin makes another organization the default.
       example: false
     owners:
       type: array

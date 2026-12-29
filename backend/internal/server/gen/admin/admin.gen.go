@@ -2145,7 +2145,9 @@ type AdminOrganization struct {
 	CreatedAt time.Time          `json:"created_at"`
 	Id        openapi_types.UUID `json:"id"`
 
-	// IsDefault Whether this is the organization the instance started with.
+	// IsDefault Whether this is the instance's default organization, which cannot be
+	// suspended or deleted. It is the one the instance started with until an
+	// instance admin makes another organization the default.
 	IsDefault bool   `json:"is_default"`
 	Name      string `json:"name"`
 

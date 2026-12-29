@@ -53335,7 +53335,7 @@
           },
           "is_default": {
             "type": "boolean",
-            "description": "Whether this is the organization the instance started with.",
+            "description": "Whether this is the instance's default organization, which cannot be\nsuspended or deleted. It is the one the instance started with until an\ninstance admin makes another organization the default.\n",
             "example": false
           },
           "owners": {
