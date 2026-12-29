@@ -22,6 +22,7 @@ vi.mock('@/services/adminOrganizationService', () => ({
     listOrganizations: vi.fn(),
     createOrganization: vi.fn(),
     updateOrganization: vi.fn(),
+    makeDefault: vi.fn(),
     suspendOrganization: vi.fn(),
     reactivateOrganization: vi.fn(),
     scheduleDeletion: vi.fn(),
@@ -304,15 +305,16 @@ describe('AdminOrganizations', () => {
       screen.getByRole('button', { name: 'Actions for Default Org' })
     )
     expect(
-      await screen.findByRole('menuitem', { name: /rename/i })
+      await screen.findByRole('menuitem', { name: /^edit$/i })
     ).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /make default/i })).toBeNull()
     expect(screen.queryByRole('menuitem', { name: /suspend/i })).toBeNull()
     expect(
       screen.queryByRole('menuitem', { name: /schedule deletion/i })
     ).toBeNull()
   })
 
-  it('renames an organization and appoints an owner', async () => {
+  it('edits an organization and appoints an owner', async () => {
     const user = userEvent.setup()
     mockService.updateOrganization.mockResolvedValue({
       ...acmeOrg,
@@ -341,12 +343,12 @@ describe('AdminOrganizations', () => {
     await user.click(
       screen.getByRole('button', { name: 'Actions for Acme Corp' })
     )
-    await user.click(await screen.findByRole('menuitem', { name: /rename/i }))
-    const renameDialog = await screen.findByRole('dialog')
-    const nameInput = within(renameDialog).getByLabelText('Name')
+    await user.click(await screen.findByRole('menuitem', { name: /^edit$/i }))
+    const editDialog = await screen.findByRole('dialog')
+    const nameInput = within(editDialog).getByLabelText('Name')
     await user.clear(nameInput)
     await user.type(nameInput, 'Acme Renamed')
-    await user.click(within(renameDialog).getByRole('button', { name: 'Save' }))
+    await user.click(within(editDialog).getByRole('button', { name: 'Save' }))
 
     expect(mockService.updateOrganization).toHaveBeenCalledWith('org-acme', {
       name: 'Acme Renamed',
@@ -377,6 +379,98 @@ describe('AdminOrganizations', () => {
       'appointed-owner-invitation-link'
     )
     expect(appointedLink.value).toContain('/invitations/accept/owner-token-456')
+  })
+
+  it('offers Make default only on active, non-default organizations', async () => {
+    const user = userEvent.setup()
+    const suspendedOrg = makeOrg({
+      id: 'org-suspended',
+      name: 'Suspended Org',
+      slug: 'suspended',
+      status: 'suspended',
+      is_default: false,
+    })
+    mockService.listOrganizations.mockResolvedValue(
+      listResponse([defaultOrg, acmeOrg, suspendedOrg])
+    )
+    render(<AdminOrganizations />)
+    await screen.findByText('Acme Corp')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Actions for Acme Corp' })
+    )
+    expect(
+      await screen.findByRole('menuitem', { name: /make default/i })
+    ).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Actions for Suspended Org' })
+    )
+    expect(
+      await screen.findByRole('menuitem', { name: /^edit$/i })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /make default/i })).toBeNull()
+  })
+
+  it('makes another organization the default, refreshes the list, and moves suspend/delete to the former default', async () => {
+    const user = userEvent.setup()
+    const newDefault = { ...acmeOrg, is_default: true }
+    const formerDefault = { ...defaultOrg, is_default: false }
+    mockService.makeDefault.mockResolvedValue(newDefault)
+    mockService.listOrganizations
+      .mockResolvedValueOnce(listResponse([defaultOrg, acmeOrg]))
+      .mockResolvedValue(listResponse([newDefault, formerDefault]))
+
+    render(<AdminOrganizations />)
+    await screen.findByText('Acme Corp')
+
+    await user.click(
+      screen.getByRole('button', { name: 'Actions for Acme Corp' })
+    )
+    await user.click(
+      await screen.findByRole('menuitem', { name: /make default/i })
+    )
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText(/only the default flag moves/i)
+    ).toBeInTheDocument()
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Make default' })
+    )
+
+    expect(mockService.makeDefault).toHaveBeenCalledWith('org-acme')
+    await waitFor(() => {
+      expect(mockService.listOrganizations).toHaveBeenCalledTimes(2)
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    const rows = screen.getAllByTestId(/^admin-org-row-/)
+    expect(rows[0]).toHaveAttribute('data-testid', 'admin-org-row-org-acme')
+    expect(within(rows[0]).getByText('Default')).toBeInTheDocument()
+    expect(within(rows[1]).queryByText('Default')).toBeNull()
+
+    // The new default can no longer be suspended…
+    await user.click(
+      screen.getByRole('button', { name: 'Actions for Acme Corp' })
+    )
+    await screen.findByRole('menuitem', { name: /^edit$/i })
+    expect(screen.queryByRole('menuitem', { name: /suspend/i })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: /make default/i })).toBeNull()
+    await user.keyboard('{Escape}')
+
+    // …and the former default can.
+    await user.click(
+      screen.getByRole('button', { name: 'Actions for Default Org' })
+    )
+    expect(
+      await screen.findByRole('menuitem', { name: /suspend/i })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('menuitem', { name: /make default/i })
+    ).toBeInTheDocument()
   })
 
   it('requires a dry run before allowing a team move to be confirmed', async () => {

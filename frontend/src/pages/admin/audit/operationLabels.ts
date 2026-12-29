@@ -201,6 +201,10 @@ export const AUDIT_OPERATIONS: Record<AuditOperation, AuditOperationInfo> = {
     label: 'Organization deletion cancelled',
     group: 'organization',
   },
+  'organization.updated': {
+    label: 'Organization slug changed',
+    group: 'organization',
+  },
   'instance.settings.updated': {
     label: 'Instance settings updated',
     group: 'instance',
@@ -233,6 +237,10 @@ export const AUDIT_OPERATIONS: Record<AuditOperation, AuditOperationInfo> = {
   },
   'admin.organization.owner_appointed': {
     label: 'Organization owner appointed',
+    group: 'instance',
+  },
+  'admin.organization.default_changed': {
+    label: 'Default organization changed',
     group: 'instance',
   },
   'admin.team.moved': {
