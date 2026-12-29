@@ -23,29 +23,104 @@ import (
 func TestOrganizationsAreIsolated(t *testing.T) {
 	w := newWorld(t)
 	orgA, orgB := w.a.ids[organizationID], w.b.ids[organizationID]
-	session := w.both.session("session of a member of both")
-	key, tokenA, tokenB := w.apiKey(t, w.both, orgA), w.oauthToken(t, w.both, orgA), w.oauthToken(t, w.both, orgB)
-	tokenB.name = "OAuth token for B"
-	keyB := w.apiKey(t, w.both, orgB)
-	keyB.name = "API key for B"
-	boundToA := []credential{
+	s := &isolationSuite{w: w, session: w.both.session("session of a member of both")}
+	key, tokenA := w.apiKey(t, w.both, orgA), w.oauthToken(t, w.both, orgA)
+	s.key, s.tokenA, s.tokenB = key, tokenA, w.oauthToken(t, w.both, orgB)
+	s.tokenB.name = "OAuth token for B"
+	s.keyB = w.apiKey(t, w.both, orgB)
+	s.keyB.name = "API key for B"
+	s.boundToA = []credential{
 		w.anna.session("session of an admin of A"), w.former.session("session of a former member of B"), key, tokenA,
 	}
 	document := loadSpec(t)
 	granted := w.newGrants(t, document, key, tokenA)
-	mcpSessions := map[string]*mcp.ClientSession{tokenA.name: w.connect(t, tokenA), tokenB.name: w.connect(t, tokenB)}
+	mcpSessions := map[string]*mcp.ClientSession{tokenA.name: w.connect(t, tokenA), s.tokenB.name: w.connect(t, s.tokenB)}
+	s.rest, s.restOwn = restOperations(t, w, document)
+	s.tools, s.toolsOwn = toolOperations(t, w, mcpSessions, tokenA.name)
 
-	var rest, restOwn []operation
+	t.Run("every entry of the tables is used", checkEntriesUsed)
+	t.Run("every table has something of B", func(t *testing.T) { checkSeed(t) })
+	watchChanges(t)
+
+	t.Run("reach for B", func(t *testing.T) { s.reach(t, s.boundToA...) })
+
+	// What A gets about itself must not depend on B: first with B, then with B as
+	// the default organization, then without B.
+	s.about = &aboutA{answers: map[string]string{}}
+	s.undecided = &aboutA{answers: map[string]string{}, ignoreDefault: true}
+	t.Run("about A", s.aboutAlone)
+	w.settle(t)
+	granted.check(t, w)
+
+	// The same requests with B's own credentials. They prove that a refusal above
+	// is about the caller, and that the suite sees what comes from B.
+	t.Run("controls", s.controls)
+	time.Sleep(time.Second) // for what the server records after it answers
+	w.takeChanges(t)
+
+	makeDefault(t, w.b)
+	s.about.ignoreDefault = true
+	t.Run("with B as the default organization", func(t *testing.T) {
+		// An instance admin sees B in the administration, and nowhere else.
+		t.Run("reach for B", func(t *testing.T) {
+			s.reach(t, key, granted.root, w.root.session("session of an instance admin"))
+		})
+		w.settle(t)
+		granted.check(t, w)
+		t.Run("about A", s.aboutAlone)
+		w.settle(t)
+		w.withoutChoices(t, func() { t.Run("about A without choices", s.aboutAWithoutChoices) })
+		w.settle(t)
+	})
+	makeDefault(t, w.a)
+	s.about.ignoreDefault = false
+	setStatusOfB := func(status string) {
+		inBothCopies(t, `UPDATE %s.organizations SET status = '`+status+`' WHERE id = '`+orgB+`'`)
+	}
+	setStatusOfB("suspended")
+	t.Run("with B suspended", s.suspended)
+	setStatusOfB("active")
+	t.Run("with B reactivated", func(t *testing.T) { w.checkReactivated(t, s.keyB, s.tokenB) })
+	w.dropLate(t)
+	setStatusOfB("suspended")
+	t.Run("B is purged", w.checkPurge)
+	removeB(t)
+	t.Run("without B, about A", s.aboutAlone)
+	w.withoutChoices(t, func() { t.Run("without B, about A without choices", s.aboutAWithoutChoices) })
+}
+
+// isolationSuite holds the credentials and operations TestOrganizationsAreIsolated
+// runs its phases with.
+type isolationSuite struct {
+	w                    *world
+	session, key         credential
+	tokenA, tokenB, keyB credential
+	boundToA             []credential
+	rest, restOwn        []operation
+	tools, toolsOwn      []operation
+	about, undecided     *aboutA
+}
+
+// restOperations builds the REST requests for every operation that is not exempt:
+// those that reach for B, and those about A alone.
+func restOperations(t *testing.T, w *world, document spec) (rest, restOwn []operation) {
+	t.Helper()
 	for _, op := range document.operations(t) {
 		if exemption(op.path) == "" {
 			reaching, own := buildREST(t, w, document, op)
 			rest, restOwn = append(rest, reaching...), append(restOwn, own...)
 		}
 	}
-	tools := w.promptOperations()
-	var toolsOwn []operation
-	for _, tool := range listTools(t, mcpSessions[tokenA.name]) {
-		for _, op := range buildTool(t, mcpSessions, tool) {
+	return rest, restOwn
+}
+
+// toolOperations builds the prompt operations and the calls of every MCP tool:
+// those that reach for B, and those about A alone.
+func toolOperations(t *testing.T, w *world, sessions map[string]*mcp.ClientSession, listWith string) (tools, toolsOwn []operation) {
+	t.Helper()
+	tools = w.promptOperations()
+	for _, tool := range listTools(t, sessions[listWith]) {
+		for _, op := range buildTool(t, sessions, tool) {
 			if op.ownOnly {
 				toolsOwn = append(toolsOwn, op)
 			} else {
@@ -53,125 +128,91 @@ func TestOrganizationsAreIsolated(t *testing.T) {
 			}
 		}
 	}
+	return tools, toolsOwn
+}
 
-	t.Run("every entry of the tables is used", func(t *testing.T) {
-		entries := slices.Concat(slices.Collect(maps.Keys(pathKinds)), slices.Collect(maps.Keys(fieldKinds)),
-			slices.Collect(maps.Keys(notIdentifiers)))
-		for _, entry := range entries {
-			assert.Truef(t, usedEntries[entry], "no request needs %q any more", entry)
-		}
-	})
-	t.Run("every table has something of B", func(t *testing.T) { checkSeed(t) })
-	watchChanges(t)
-
-	reach := func(t *testing.T, credentials ...credential) {
-		for _, op := range rest {
-			t.Run(op.name, func(t *testing.T) {
-				for _, cred := range credentials {
-					w.check(t, op, cred, op.attempts())
-				}
-				// Both organizations are open to this one, but not B in a request about A.
-				if op.scoped {
-					w.check(t, op, session, op.attempts()[1:])
-				}
-			})
-		}
-		for _, op := range tools {
-			t.Run("MCP "+op.name, func(t *testing.T) { w.check(t, op, tokenA, op.attempts()) })
-		}
+// checkEntriesUsed requires every entry of the tables to be needed by a request.
+func checkEntriesUsed(t *testing.T) {
+	entries := slices.Concat(slices.Collect(maps.Keys(pathKinds)), slices.Collect(maps.Keys(fieldKinds)),
+		slices.Collect(maps.Keys(notIdentifiers)))
+	for _, entry := range entries {
+		assert.Truef(t, usedEntries[entry], "no request needs %q any more", entry)
 	}
-	t.Run("reach for B", func(t *testing.T) { reach(t, boundToA...) })
+}
 
-	// What A gets about itself must not depend on B: first with B, then with B as
-	// the default organization, then without B.
-	about := aboutA{answers: map[string]string{}}
-	aboutAlone := func(t *testing.T) {
-		for _, op := range slices.Concat(rest, restOwn) {
-			t.Run(op.name, func(t *testing.T) {
-				for _, cred := range boundToA {
-					about.check(t, w, op, cred, cred.bearer != "")
-				}
-				if op.scoped {
-					about.check(t, w, op, session, false)
-				}
-			})
-		}
-		for _, op := range slices.Concat(tools, toolsOwn) {
-			t.Run("MCP "+op.name, func(t *testing.T) { about.check(t, w, op, tokenA, true) })
-		}
-	}
-	undecided := aboutA{answers: map[string]string{}, ignoreDefault: true}
-	aboutAWithoutChoices := func(t *testing.T) {
-		undecided.checkReads(t, w, slices.Concat(rest, restOwn), key)
-		undecided.checkReads(t, w, slices.Concat(tools, toolsOwn), tokenA)
-	}
-	t.Run("about A", aboutAlone)
-	w.settle(t)
-	granted.check(t, w)
-
-	// The same requests with B's own credentials. They prove that a refusal above
-	// is about the caller, and that the suite sees what comes from B.
-	t.Run("controls", func(t *testing.T) {
-		seen := map[string]int{}
-		for _, op := range rest {
-			t.Run(op.name, func(t *testing.T) { w.control(t, op, session, restControls[op.id], seen) })
-		}
-		for _, op := range tools {
-			t.Run("MCP "+op.name, func(t *testing.T) { w.control(t, op, tokenB, expected{}, seen) })
-		}
-		// This is where resources of several teams come together.
-		for _, name := range []string{"POST /api/v1/{team_id}/search", "vibexp_io_search", "prompts/list"} {
-			assert.Positivef(t, seen[name], "%s finds nothing of B even for a member of B", name)
-		}
-		assert.Greater(t, seen["answers"], 180, "the suite recognizes too few answers with something of B")
-		assert.Greater(t, seen["changes"], 130, "the suite recognizes too few changes of B")
-		assert.Greater(t, seen["external"], 5, "the suite recognizes too few requests with something of B")
-	})
-	time.Sleep(time.Second) // for what the server records after it answers
-	w.takeChanges(t)
-
-	makeDefault(t, w.b)
-	about.ignoreDefault = true
-	t.Run("with B as the default organization", func(t *testing.T) {
-		// An instance admin sees B in the administration, and nowhere else.
-		t.Run("reach for B", func(t *testing.T) {
-			reach(t, key, granted.root, w.root.session("session of an instance admin"))
+// reach makes every attempt to reach B with each credential.
+func (s *isolationSuite) reach(t *testing.T, credentials ...credential) {
+	for _, op := range s.rest {
+		t.Run(op.name, func(t *testing.T) {
+			for _, cred := range credentials {
+				s.w.check(t, op, cred, op.attempts())
+			}
+			// Both organizations are open to this one, but not B in a request about A.
+			if op.scoped {
+				s.w.check(t, op, s.session, op.attempts()[1:])
+			}
 		})
-		w.settle(t)
-		granted.check(t, w)
-		t.Run("about A", aboutAlone)
-		w.settle(t)
-		w.withoutChoices(t, func() { t.Run("about A without choices", aboutAWithoutChoices) })
-		w.settle(t)
-	})
-	makeDefault(t, w.a)
-	about.ignoreDefault = false
-	setStatusOfB := func(status string) {
-		inBothCopies(t, `UPDATE %s.organizations SET status = '`+status+`' WHERE id = '`+orgB+`'`)
 	}
-	setStatusOfB("suspended")
-	t.Run("with B suspended", func(t *testing.T) {
-		for _, op := range rest {
-			t.Run(op.name, func(t *testing.T) {
-				w.checkSuspended(t, op, session, op.scoped)
-				w.checkSuspended(t, op, keyB, true)
-			})
-		}
-		for _, op := range tools {
-			t.Run("MCP "+op.name, func(t *testing.T) { w.checkSuspendedMCP(t, op.id, tokenB) })
-		}
-		_, err := w.tryConnect(t, tokenB)
-		assert.ErrorContains(t, err, http.StatusText(http.StatusForbidden))
-		w.settle(t)
-	})
-	setStatusOfB("active")
-	t.Run("with B reactivated", func(t *testing.T) { w.checkReactivated(t, keyB, tokenB) })
-	w.dropLate(t)
-	setStatusOfB("suspended")
-	t.Run("B is purged", w.checkPurge)
-	removeB(t)
-	t.Run("without B, about A", aboutAlone)
-	w.withoutChoices(t, func() { t.Run("without B, about A without choices", aboutAWithoutChoices) })
+	for _, op := range s.tools {
+		t.Run("MCP "+op.name, func(t *testing.T) { s.w.check(t, op, s.tokenA, op.attempts()) })
+	}
+}
+
+// aboutAlone calls every operation about A alone and compares the answers.
+func (s *isolationSuite) aboutAlone(t *testing.T) {
+	for _, op := range slices.Concat(s.rest, s.restOwn) {
+		t.Run(op.name, func(t *testing.T) {
+			for _, cred := range s.boundToA {
+				s.about.check(t, s.w, op, cred, cred.bearer != "")
+			}
+			if op.scoped {
+				s.about.check(t, s.w, op, s.session, false)
+			}
+		})
+	}
+	for _, op := range slices.Concat(s.tools, s.toolsOwn) {
+		t.Run("MCP "+op.name, func(t *testing.T) { s.about.check(t, s.w, op, s.tokenA, true) })
+	}
+}
+
+// aboutAWithoutChoices compares what the operations that read answer about A.
+func (s *isolationSuite) aboutAWithoutChoices(t *testing.T) {
+	s.undecided.checkReads(t, s.w, slices.Concat(s.rest, s.restOwn), s.key)
+	s.undecided.checkReads(t, s.w, slices.Concat(s.tools, s.toolsOwn), s.tokenA)
+}
+
+// controls makes the requests for B with B's own credentials.
+func (s *isolationSuite) controls(t *testing.T) {
+	seen := map[string]int{}
+	for _, op := range s.rest {
+		t.Run(op.name, func(t *testing.T) { s.w.control(t, op, s.session, restControls[op.id], seen) })
+	}
+	for _, op := range s.tools {
+		t.Run("MCP "+op.name, func(t *testing.T) { s.w.control(t, op, s.tokenB, expected{}, seen) })
+	}
+	// This is where resources of several teams come together.
+	for _, name := range []string{"POST /api/v1/{team_id}/search", "vibexp_io_search", "prompts/list"} {
+		assert.Positivef(t, seen[name], "%s finds nothing of B even for a member of B", name)
+	}
+	assert.Greater(t, seen["answers"], 180, "the suite recognizes too few answers with something of B")
+	assert.Greater(t, seen["changes"], 130, "the suite recognizes too few changes of B")
+	assert.Greater(t, seen["external"], 5, "the suite recognizes too few requests with something of B")
+}
+
+// suspended checks every operation and tool while B is suspended.
+func (s *isolationSuite) suspended(t *testing.T) {
+	for _, op := range s.rest {
+		t.Run(op.name, func(t *testing.T) {
+			s.w.checkSuspended(t, op, s.session, op.scoped)
+			s.w.checkSuspended(t, op, s.keyB, true)
+		})
+	}
+	for _, op := range s.tools {
+		t.Run("MCP "+op.name, func(t *testing.T) { s.w.checkSuspendedMCP(t, op.id, s.tokenB) })
+	}
+	_, err := s.w.tryConnect(t, s.tokenB)
+	assert.ErrorContains(t, err, http.StatusText(http.StatusForbidden))
+	s.w.settle(t)
 }
 
 // check makes the attempts.
@@ -214,33 +255,15 @@ var defaultFlag = regexp.MustCompile(`\\?"is_default\\?":(true|false)`)
 func (a *aboutA) check(t *testing.T, w *world, op operation, cred credential, mustWork bool) {
 	t.Helper()
 	const retries = 5
-	key := cred.name + ", " + op.name
-	first, compare := a.answers[key]
+	first, compare := a.answers[cred.name+", "+op.name]
+	if !compare {
+		a.record(t, w, op, cred, mustWork)
+		return
+	}
 	for try := 0; ; try++ {
-		got, answer, problems := w.callOwn(t, op, cred)
-		for _, problem := range problems {
-			t.Errorf("%s: %s", cred.name, problem)
-		}
-		if !compare {
-			// An earlier call can still be adding to a list of events. Wait for that,
-			// so that later answers are compared with a clean one.
-			if listsEvents.MatchString(answer) {
-				time.Sleep(50 * time.Millisecond)
-				assert.Empty(t, w.effectsOnB(w.takeChanges(t)))
-				_, answer, _ = w.callOwn(t, op, cred)
-			}
-			a.answers[key] = answer
-			if want, ok := ownFailures[op.id]; mustWork && !op.mayFail && (!ok || want.status != got.status) {
-				assert.Truef(t, got.status >= http.StatusOK && got.status < http.StatusMultipleChoices,
-					"%s: a request about A gets %d %s\nGive it valid values, or say in ownFailures why it cannot succeed",
-					cred.name, got.status, got.body)
-			}
-			return
-		}
-		if a.ignoreDefault {
-			first, answer = defaultFlag.ReplaceAllString(first, ""), defaultFlag.ReplaceAllString(answer, "")
-		}
-		if first == answer {
+		_, answer, problems := w.callOwn(t, op, cred)
+		reportProblems(t, cred, problems)
+		if a.same(first, answer) {
 			return
 		}
 		// A record an earlier call left late can be in the answer; B is there to stay.
@@ -250,6 +273,43 @@ func (a *aboutA) check(t *testing.T, w *world, op operation, cred credential, mu
 		}
 		time.Sleep(50 * time.Millisecond)
 		assert.Empty(t, w.effectsOnB(w.takeChanges(t)))
+	}
+}
+
+// record keeps the first answer A gets about itself, which has to succeed when
+// it must work.
+func (a *aboutA) record(t *testing.T, w *world, op operation, cred credential, mustWork bool) {
+	t.Helper()
+	got, answer, problems := w.callOwn(t, op, cred)
+	reportProblems(t, cred, problems)
+	// An earlier call can still be adding to a list of events. Wait for that,
+	// so that later answers are compared with a clean one.
+	if listsEvents.MatchString(answer) {
+		time.Sleep(50 * time.Millisecond)
+		assert.Empty(t, w.effectsOnB(w.takeChanges(t)))
+		_, answer, _ = w.callOwn(t, op, cred)
+	}
+	a.answers[cred.name+", "+op.name] = answer
+	if want, ok := ownFailures[op.id]; mustWork && !op.mayFail && (!ok || want.status != got.status) {
+		assert.Truef(t, got.status >= http.StatusOK && got.status < http.StatusMultipleChoices,
+			"%s: a request about A gets %d %s\nGive it valid values, or say in ownFailures why it cannot succeed",
+			cred.name, got.status, got.body)
+	}
+}
+
+// same compares two answers, without the default flag when it is ignored.
+func (a *aboutA) same(first, answer string) bool {
+	if a.ignoreDefault {
+		first, answer = defaultFlag.ReplaceAllString(first, ""), defaultFlag.ReplaceAllString(answer, "")
+	}
+	return first == answer
+}
+
+// reportProblems fails the test with every problem of an answer.
+func reportProblems(t *testing.T, cred credential, problems []string) {
+	t.Helper()
+	for _, problem := range problems {
+		t.Errorf("%s: %s", cred.name, problem)
 	}
 }
 
