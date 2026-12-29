@@ -60,6 +60,20 @@ function formatTimestamp(value: string | null | undefined): string {
 }
 
 /** The badge beside an inherited provider's title: whose provider sends. */
+/** The healthy own provider's description: a past failure first, then what to do next. */
+function recoveryHint(
+  provider: EmailProviderView,
+  readOnlyLegacy: boolean
+): string {
+  if (provider.last_error) {
+    return `An earlier send failed (${provider.last_error}), but the provider has since recovered.`
+  }
+  if (readOnlyLegacy) {
+    return 'Delivery status is updated automatically when mail is sent.'
+  }
+  return 'Use “Send test email” below to confirm delivery works.'
+}
+
 function InheritedSourceBadge({
   provider,
   ownSource,
@@ -181,11 +195,7 @@ function OwnStatusCard({
                 : 'No mail sent through this provider yet'}
             </AlertTitle>
             <AlertDescription>
-              {provider.last_error
-                ? `An earlier send failed (${provider.last_error}), but the provider has since recovered.`
-                : readOnlyLegacy
-                  ? 'Delivery status is updated automatically when mail is sent.'
-                  : 'Use “Send test email” below to confirm delivery works.'}
+              {recoveryHint(provider, readOnlyLegacy)}
             </AlertDescription>
           </Alert>
         )}
