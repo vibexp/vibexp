@@ -5,6 +5,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Star,
   Trash2,
   UserPlus,
   XCircle,
@@ -43,58 +44,10 @@ import { formatFileSize } from '@/utils/formatFileSize'
 
 import { AppointOwnerDialog } from './AppointOwnerDialog'
 import { CreateOrganizationDialog } from './CreateOrganizationDialog'
+import { EditOrganizationDialog } from './EditOrganizationDialog'
+import { MakeDefaultOrganizationDialog } from './MakeDefaultOrganizationDialog'
 import { MoveTeamDialog } from './MoveTeamDialog'
-import { RenameOrganizationDialog } from './RenameOrganizationDialog'
-
-type LifecycleAction =
-  | { kind: 'suspend'; organization: AdminOrganization }
-  | { kind: 'reactivate'; organization: AdminOrganization }
-  | { kind: 'schedule_deletion'; organization: AdminOrganization }
-  | { kind: 'cancel_deletion'; organization: AdminOrganization }
-
-function lifecycleCopy(action: LifecycleAction): {
-  title: string
-  description: string
-  confirmLabel: string
-  variant: 'default' | 'destructive'
-} {
-  const { organization } = action
-  switch (action.kind) {
-    case 'suspend':
-      return {
-        title: `Suspend "${organization.name}"?`,
-        description:
-          'Every request about this organization will be refused — sessions, API keys, MCP connections, invitations and public share links stop working immediately. Nothing is deleted, and everything works again if you reactivate it.',
-        confirmLabel: 'Suspend organization',
-        variant: 'destructive',
-      }
-    case 'reactivate':
-      return {
-        title: `Reactivate "${organization.name}"?`,
-        description:
-          'Members, API keys, MCP connections, invitations and public share links for this organization will start working again immediately.',
-        confirmLabel: 'Reactivate organization',
-        variant: 'default',
-      }
-    case 'schedule_deletion':
-      return {
-        title: `Schedule deletion of "${organization.name}"?`,
-        description:
-          'This organization will be permanently deleted in 30 days along with all of its teams, private workspaces, files, search index, settings, API keys and audit log. User accounts are not deleted. You can cancel the deletion any time before the purge date.',
-        confirmLabel: 'Schedule deletion',
-        variant: 'destructive',
-      }
-    case 'cancel_deletion':
-      return {
-        title: `Cancel scheduled deletion of "${organization.name}"?`,
-        description: organization.purge_after
-          ? `The scheduled purge on ${formatDate(organization.purge_after)} will be cancelled. The organization remains suspended until you reactivate it.`
-          : 'The scheduled deletion will be cancelled. The organization remains suspended until you reactivate it.',
-        confirmLabel: 'Cancel deletion',
-        variant: 'default',
-      }
-  }
-}
+import { type LifecycleAction, lifecycleCopy } from './organizationLifecycle'
 
 function OrganizationStatusCell({
   organization,
@@ -186,7 +139,8 @@ interface OrganizationRowProps {
   org: AdminOrganization
   now: number
   canMoveTeam: boolean
-  onRename: (org: AdminOrganization) => void
+  onEdit: (org: AdminOrganization) => void
+  onMakeDefault: (org: AdminOrganization) => void
   onAppointOwner: (org: AdminOrganization) => void
   onMoveTeam: (orgId: string) => void
   onLifecycleAction: (action: LifecycleAction) => void
@@ -196,7 +150,8 @@ function OrganizationRow({
   org,
   now,
   canMoveTeam,
-  onRename,
+  onEdit,
+  onMakeDefault,
   onAppointOwner,
   onMoveTeam,
   onLifecycleAction,
@@ -235,12 +190,22 @@ function OrganizationRow({
           <DropdownMenuContent align="end">
             <DropdownMenuItem
               onClick={() => {
-                onRename(org)
+                onEdit(org)
               }}
             >
               <Pencil className="mr-2 size-4" aria-hidden />
-              Rename
+              Edit
             </DropdownMenuItem>
+            {org.status === 'active' && !org.is_default && (
+              <DropdownMenuItem
+                onClick={() => {
+                  onMakeDefault(org)
+                }}
+              >
+                <Star className="mr-2 size-4" aria-hidden />
+                Make default
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               onClick={() => {
                 onAppointOwner(org)
@@ -330,9 +295,9 @@ export function AdminOrganizations() {
   const [error, setError] = useState<string | null>(null)
 
   const [createOpen, setCreateOpen] = useState(false)
-  const [renameTarget, setRenameTarget] = useState<AdminOrganization | null>(
-    null
-  )
+  const [editTarget, setEditTarget] = useState<AdminOrganization | null>(null)
+  const [makeDefaultTarget, setMakeDefaultTarget] =
+    useState<AdminOrganization | null>(null)
   const [appointTarget, setAppointTarget] = useState<AdminOrganization | null>(
     null
   )
@@ -505,7 +470,8 @@ export function AdminOrganizations() {
                     org={org}
                     now={now}
                     canMoveTeam={canMoveTeam}
-                    onRename={setRenameTarget}
+                    onEdit={setEditTarget}
+                    onMakeDefault={setMakeDefaultTarget}
                     onAppointOwner={setAppointTarget}
                     onMoveTeam={orgId => {
                       setMoveSourceId(orgId)
@@ -558,12 +524,22 @@ export function AdminOrganizations() {
         }}
       />
 
-      <RenameOrganizationDialog
-        organization={renameTarget}
+      <EditOrganizationDialog
+        organization={editTarget}
         onOpenChange={open => {
-          if (!open) setRenameTarget(null)
+          if (!open) setEditTarget(null)
         }}
-        onRenamed={replaceOrganization}
+        onUpdated={replaceOrganization}
+      />
+
+      <MakeDefaultOrganizationDialog
+        organization={makeDefaultTarget}
+        onOpenChange={open => {
+          if (!open) setMakeDefaultTarget(null)
+        }}
+        onChanged={() => {
+          void loadOrganizations(page)
+        }}
       />
 
       <AppointOwnerDialog

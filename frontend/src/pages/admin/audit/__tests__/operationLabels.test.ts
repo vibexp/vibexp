@@ -105,6 +105,7 @@ describe('audit operation labels', () => {
       'admin.organization.deletion_scheduled',
       'admin.organization.deletion_cancelled',
       'admin.organization.owner_appointed',
+      'admin.organization.default_changed',
       'admin.team.moved',
       'audit.settings.updated',
     ])

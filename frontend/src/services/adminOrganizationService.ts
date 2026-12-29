@@ -62,6 +62,17 @@ class AdminOrganizationService {
     )
   }
 
+  async makeDefault(organizationId: string): Promise<AdminOrganization> {
+    return unwrap(
+      generatedClient.POST(
+        '/api/v1/admin/organizations/{organization_id}/default',
+        {
+          params: { path: { organization_id: organizationId } },
+        }
+      )
+    )
+  }
+
   async suspendOrganization(
     organizationId: string
   ): Promise<AdminOrganization> {

@@ -22,7 +22,7 @@ import {
 import { getErrorMessage } from '@/utils/errorHandling'
 import { invitationAcceptUrl } from '@/utils/invitationDisplay'
 
-const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
+import { organizationSlugError } from './organizationSlug'
 
 function slugifyName(value: string): string {
   return value
@@ -82,10 +82,9 @@ export function CreateOrganizationDialog({
       setError('Organization name is required.')
       return
     }
-    if (!SLUG_PATTERN.test(trimmedSlug)) {
-      setError(
-        'Slug must contain lowercase letters, digits and single hyphens between them.'
-      )
+    const slugError = organizationSlugError(trimmedSlug)
+    if (slugError) {
+      setError(slugError)
       return
     }
     if (!trimmedEmail) {
@@ -207,8 +206,8 @@ export function CreateOrganizationDialog({
                   className="font-mono"
                 />
                 <p className="text-muted-foreground text-xs">
-                  Lowercase letters, digits and single hyphens. Cannot be
-                  changed after creation.
+                  Lowercase letters, digits and single hyphens. An instance
+                  admin can change it later.
                 </p>
               </div>
               <div className="space-y-2">
