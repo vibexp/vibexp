@@ -142,18 +142,29 @@ type promotionPlan struct {
 	resolvedName string
 }
 
-func loadPromotionPlan(
-	ctx context.Context, tx *sql.Tx, query, what, orgID, resourceType, slug, requestedName string, notFound error,
-) (*promotionPlan, error) {
-	teams, err := queryRows(ctx, tx, what, scanPromoteAffectedTeam, query, orgID, resourceType, slug)
+// promotionLookup names what loadPromotionPlan reads: the candidate query and
+// its label, the definition it promotes, the display name the caller asked
+// for, and the not-found error of that definition's kind.
+type promotionLookup struct {
+	query         string
+	what          string
+	orgID         string
+	resourceType  string
+	slug          string
+	requestedName string
+	notFound      error
+}
+
+func loadPromotionPlan(ctx context.Context, tx *sql.Tx, l promotionLookup) (*promotionPlan, error) {
+	teams, err := queryRows(ctx, tx, l.what, scanPromoteAffectedTeam, l.query, l.orgID, l.resourceType, l.slug)
 	if err != nil {
 		return nil, err
 	}
 	if len(teams) == 0 {
-		return nil, notFound
+		return nil, l.notFound
 	}
-	preview := buildPromotePreview(resourceType, slug, teams)
-	resolvedName, err := resolvePromotionDisplayName(requestedName, preview)
+	preview := buildPromotePreview(l.resourceType, l.slug, teams)
+	resolvedName, err := resolvePromotionDisplayName(l.requestedName, preview)
 	if err != nil {
 		return nil, err
 	}
@@ -223,11 +234,11 @@ func (r *OrganizationStatusRepository) Promote(
 		); err != nil {
 			return err
 		}
-		plan, err := loadPromotionPlan(
-			ctx, tx, orgStatusPromoteCandidatesSQL, "promotable team statuses",
-			created.OrganizationID, created.ResourceType, created.Slug, created.Name,
-			repositories.ErrTeamStatusNotFound,
-		)
+		plan, err := loadPromotionPlan(ctx, tx, promotionLookup{
+			query: orgStatusPromoteCandidatesSQL, what: "promotable team statuses",
+			orgID: created.OrganizationID, resourceType: created.ResourceType, slug: created.Slug,
+			requestedName: created.Name, notFound: repositories.ErrTeamStatusNotFound,
+		})
 		if err != nil {
 			return err
 		}
@@ -304,11 +315,11 @@ func (r *OrganizationTypeRepository) Promote(
 		); err != nil {
 			return err
 		}
-		plan, err := loadPromotionPlan(
-			ctx, tx, orgTypePromoteCandidatesSQL, "promotable team types",
-			created.OrganizationID, created.ResourceType, created.Slug, created.Name,
-			repositories.ErrTypeNotFound,
-		)
+		plan, err := loadPromotionPlan(ctx, tx, promotionLookup{
+			query: orgTypePromoteCandidatesSQL, what: "promotable team types",
+			orgID: created.OrganizationID, resourceType: created.ResourceType, slug: created.Slug,
+			requestedName: created.Name, notFound: repositories.ErrTypeNotFound,
+		})
 		if err != nil {
 			return err
 		}

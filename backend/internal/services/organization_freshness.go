@@ -145,9 +145,9 @@ func (s *OrganizationFreshnessService) ResetSettings(ctx context.Context, userID
 func (s *OrganizationFreshnessService) CopySettingsFromTeam(
 	ctx context.Context, userID, organizationID string, input OrganizationSettingsCopyInput,
 ) (*models.OrganizationFreshnessSettingsView, error) {
-	state, err := s.settings.copyFromTeam(
-		ctx, userID, organizationID, input, "freshness settings", s.teams,
-		func(ctx context.Context, teamID string) (*models.FreshnessSettingsValues, error) {
+	src := copySource[models.FreshnessSettingsValues]{
+		settingName: "freshness settings", teams: s.teams,
+		load: func(ctx context.Context, teamID string) (*models.FreshnessSettingsValues, error) {
 			row, err := s.teamSettings.Get(ctx, teamID)
 			if err != nil || row == nil {
 				return nil, err
@@ -158,7 +158,7 @@ func (s *OrganizationFreshnessService) CopySettingsFromTeam(
 			}
 			return &v, nil
 		},
-		func(_ context.Context, _ *models.Team, values models.FreshnessSettingsValues) (
+		transform: func(_ context.Context, _ *models.Team, values models.FreshnessSettingsValues) (
 			models.FreshnessSettingsValues, map[string]any, error,
 		) {
 			if err := ValidateFreshnessSettings(values); err != nil {
@@ -166,7 +166,8 @@ func (s *OrganizationFreshnessService) CopySettingsFromTeam(
 			}
 			return values, nil, nil
 		},
-	)
+	}
+	state, err := s.settings.copyFromTeam(ctx, userID, organizationID, input, src)
 	if err != nil {
 		return nil, err
 	}

@@ -146,44 +146,49 @@ func (p organizationProfile[V]) record(ctx context.Context, organizationID strin
 	recordOrganizationSettingsChange(ctx, p.recorder, organizationID, teamSettingsSurfaceLabels[p.surface], change)
 }
 
+// copySource is the per-setting half of copyFromTeam: the setting's name in
+// errors, the team repository the source team is resolved through, how the
+// source team's stored values are read, and an optional transform that
+// validates (and may rewrite) them before they are stored.
+type copySource[V any] struct {
+	settingName string
+	teams       repositories.TeamRepository
+	load        func(ctx context.Context, teamID string) (*V, error)
+	transform   func(ctx context.Context, sourceTeam *models.Team, values V) (V, map[string]any, error)
+}
+
 // copyFromTeam copies one shared team's stored profile into the organization
 // using the #1995 copy contract: authorize org.settings.update, verify the
 // source is a shared team of the organization, require a stored team row,
 // refuse overwriting an existing organization row unless replace is true,
 // transform/validate the copied values, store, and record one copy audit event.
 func (p organizationProfile[V]) copyFromTeam(
-	ctx context.Context,
-	userID, organizationID string,
-	input OrganizationSettingsCopyInput,
-	settingName string,
-	teams repositories.TeamRepository,
-	loadSource func(ctx context.Context, teamID string) (*V, error),
-	transform func(ctx context.Context, sourceTeam *models.Team, values V) (V, map[string]any, error),
+	ctx context.Context, userID, organizationID string, input OrganizationSettingsCopyInput, src copySource[V],
 ) (organizationProfileState[V], error) {
-	sourceTeam, err := resolveCopySourceTeam(ctx, p.authorizer, teams, userID, organizationID, input.SourceTeamID)
+	sourceTeam, err := resolveCopySourceTeam(ctx, p.authorizer, src.teams, userID, organizationID, input.SourceTeamID)
 	if err != nil {
 		return organizationProfileState[V]{}, err
 	}
-	sourceValues, err := loadSource(ctx, sourceTeam.ID)
+	sourceValues, err := src.load(ctx, sourceTeam.ID)
 	if err != nil {
-		return organizationProfileState[V]{}, fmt.Errorf("read source team %s: %w", settingName, err)
+		return organizationProfileState[V]{}, fmt.Errorf("read source team %s: %w", src.settingName, err)
 	}
 	if sourceValues == nil {
-		return organizationProfileState[V]{}, &SourceTeamSettingNotFoundError{Setting: settingName}
+		return organizationProfileState[V]{}, &SourceTeamSettingNotFoundError{Setting: src.settingName}
 	}
 	before, err := p.read(ctx, organizationID)
 	if err != nil {
 		return organizationProfileState[V]{}, err
 	}
 	alreadyExists := before.Source == models.SettingSourceOrganization
-	if err = requireReplaceIfExists(alreadyExists, input.Replace, settingName); err != nil {
+	if err = requireReplaceIfExists(alreadyExists, input.Replace, src.settingName); err != nil {
 		return organizationProfileState[V]{}, err
 	}
 
 	nextValues := *sourceValues
 	var extraDetails map[string]any
-	if transform != nil {
-		nextValues, extraDetails, err = transform(ctx, sourceTeam, nextValues)
+	if src.transform != nil {
+		nextValues, extraDetails, err = src.transform(ctx, sourceTeam, nextValues)
 		if err != nil {
 			return organizationProfileState[V]{}, err
 		}
@@ -305,9 +310,9 @@ func (s *OrganizationSearchSettingsService) Reset(ctx context.Context, userID, o
 func (s *OrganizationSearchSettingsService) CopyFromTeam(
 	ctx context.Context, userID, organizationID string, input OrganizationSettingsCopyInput,
 ) (*models.OrganizationSearchSettingsView, error) {
-	state, err := s.profile.copyFromTeam(
-		ctx, userID, organizationID, input, "search settings", s.teams,
-		func(ctx context.Context, teamID string) (*models.TeamSearchSettingsValues, error) {
+	src := copySource[models.TeamSearchSettingsValues]{
+		settingName: "search settings", teams: s.teams,
+		load: func(ctx context.Context, teamID string) (*models.TeamSearchSettingsValues, error) {
 			row, err := s.teamSettings.Get(ctx, teamID)
 			if err != nil || row == nil {
 				return nil, err
@@ -315,7 +320,7 @@ func (s *OrganizationSearchSettingsService) CopyFromTeam(
 			v := valuesFromStored(row)
 			return &v, nil
 		},
-		func(_ context.Context, _ *models.Team, values models.TeamSearchSettingsValues) (
+		transform: func(_ context.Context, _ *models.Team, values models.TeamSearchSettingsValues) (
 			models.TeamSearchSettingsValues, map[string]any, error,
 		) {
 			if err := ValidateSearchSettings(values); err != nil {
@@ -323,7 +328,8 @@ func (s *OrganizationSearchSettingsService) CopyFromTeam(
 			}
 			return values, nil, nil
 		},
-	)
+	}
+	state, err := s.profile.copyFromTeam(ctx, userID, organizationID, input, src)
 	if err != nil {
 		return nil, err
 	}
@@ -431,9 +437,9 @@ func (s *OrganizationAISummarySettingsService) CopyFromTeam(
 	result := &models.CopyOrganizationAISummarySettingsResult{
 		ProviderMapping: models.AISummaryProviderMappingUnchanged,
 	}
-	state, err := s.profile.copyFromTeam(
-		ctx, userID, organizationID, input, "AI summary settings", s.teams,
-		func(ctx context.Context, teamID string) (*models.TeamAISummarySettingsValues, error) {
+	src := copySource[models.TeamAISummarySettingsValues]{
+		settingName: "AI summary settings", teams: s.teams,
+		load: func(ctx context.Context, teamID string) (*models.TeamAISummarySettingsValues, error) {
 			row, err := s.teamSettings.Get(ctx, teamID)
 			if err != nil || row == nil {
 				return nil, err
@@ -441,7 +447,7 @@ func (s *OrganizationAISummarySettingsService) CopyFromTeam(
 			v := aiSummaryValuesFromStored(row)
 			return &v, nil
 		},
-		func(ctx context.Context, sourceTeam *models.Team, values models.TeamAISummarySettingsValues) (
+		transform: func(ctx context.Context, sourceTeam *models.Team, values models.TeamAISummarySettingsValues) (
 			models.TeamAISummarySettingsValues, map[string]any, error,
 		) {
 			if err := ValidateAISummarySettings(values); err != nil {
@@ -457,7 +463,8 @@ func (s *OrganizationAISummarySettingsService) CopyFromTeam(
 			result.MappedProviderID = mapped.mappedID
 			return values, map[string]any{"provider_mapping": string(mapped.mapping)}, nil
 		},
-	)
+	}
+	state, err := s.profile.copyFromTeam(ctx, userID, organizationID, input, src)
 	if err != nil {
 		return nil, err
 	}
