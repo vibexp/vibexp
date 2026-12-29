@@ -16,6 +16,7 @@ import (
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	"github.com/vibexp/vibexp/internal/repositories/mocks"
+	"github.com/vibexp/vibexp/internal/services/audit"
 )
 
 type adminOrgs struct {
@@ -126,22 +127,155 @@ func TestAdminOrganization_ListClampsThePage(t *testing.T) {
 	}, got)
 }
 
-func TestAdminOrganization_Rename(t *testing.T) {
-	f := newAdminOrgs(t, nil)
-	f.repo.EXPECT().Rename(mock.Anything, "org", "New").Return("Old", nil).Once()
-	f.repo.EXPECT().Rename(mock.Anything, "org", "New").Return("New", nil).Once()
-	f.repo.EXPECT().Rename(mock.Anything, "unknown", "New").Return("", repositories.ErrOrganizationNotFound).Once()
-	f.repo.EXPECT().Get(mock.Anything, "org").Return(&models.AdminOrganization{}, nil).Twice()
-
-	for range 2 {
-		_, err := f.svc.Rename(context.Background(), "root", "org", "New")
-		require.NoError(t, err)
+func TestAdminOrganization_Update(t *testing.T) {
+	old := models.OrganizationIdentity{Name: "Old", Slug: "old"}
+	cases := map[string]struct {
+		change     AdminOrganizationUpdate
+		instance   map[string]any
+		ownLogSlug bool
+	}{
+		"name": {
+			change:   AdminOrganizationUpdate{Name: ptr("New")},
+			instance: map[string]any{"name": map[string]any{"old": "Old", "new": "New"}},
+		},
+		"slug": {
+			change:     AdminOrganizationUpdate{Slug: ptr("new")},
+			instance:   map[string]any{"slug": map[string]any{"old": "old", "new": "new"}},
+			ownLogSlug: true,
+		},
+		"both": {
+			change: AdminOrganizationUpdate{Name: ptr("New"), Slug: ptr("new")},
+			instance: map[string]any{
+				"name": map[string]any{"old": "Old", "new": "New"},
+				"slug": map[string]any{"old": "old", "new": "new"},
+			},
+			ownLogSlug: true,
+		},
+		"unchanged": {change: AdminOrganizationUpdate{Name: ptr("Old"), Slug: ptr("old")}},
 	}
-	_, err := f.svc.Rename(context.Background(), "root", "unknown", "New")
-	require.ErrorIs(t, err, repositories.ErrOrganizationNotFound)
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newAdminOrgs(t, nil)
+			f.repo.EXPECT().Update(mock.Anything, "org", tc.change.Name, tc.change.Slug).Return(old, nil).Once()
+			f.repo.EXPECT().Get(mock.Anything, "org").Return(&models.AdminOrganization{}, nil).Once()
 
+			_, err := f.svc.Update(context.Background(), "root", "org", tc.change)
+			require.NoError(t, err)
+
+			var instance, own []audit.Event
+			for _, event := range f.audit.got {
+				if event.OrganizationID == "" {
+					instance = append(instance, event)
+				} else {
+					own = append(own, event)
+				}
+			}
+			if tc.instance == nil {
+				assert.Empty(t, f.audit.got, "nothing changed, nothing recorded")
+				return
+			}
+			require.Len(t, instance, 1)
+			assert.Equal(t, models.AuditOpAdminOrganizationUpdated, instance[0].Operation)
+			assert.Equal(t, tc.instance, instance[0].Metadata)
+			if !tc.ownLogSlug {
+				assert.Empty(t, own)
+				return
+			}
+			require.Len(t, own, 1)
+			assert.Equal(t, models.AuditOpOrganizationUpdated, own[0].Operation)
+			assert.Equal(t, "org", own[0].OrganizationID)
+			assert.Equal(t, map[string]any{"slug": map[string]any{"old": "old", "new": "new"}}, own[0].Metadata,
+				"only this organization's slug, nothing of another one")
+		})
+	}
+}
+
+func TestAdminOrganization_Update_Refused(t *testing.T) {
+	for _, want := range []error{repositories.ErrOrganizationNotFound, repositories.ErrOrganizationSlugTaken} {
+		f := newAdminOrgs(t, nil)
+		f.repo.EXPECT().Update(mock.Anything, "org", (*string)(nil), ptr("taken")).
+			Return(models.OrganizationIdentity{}, want).Once()
+		_, err := f.svc.Update(context.Background(), "root", "org", AdminOrganizationUpdate{Slug: ptr("taken")})
+		require.ErrorIs(t, err, want)
+		assert.Empty(t, f.audit.got)
+	}
+}
+
+// setDefaultWith stubs SetDefault: it runs check on candidate and, if check
+// passes, reports previous as the former default.
+func (f *adminOrgs) setDefaultWith(candidate models.OrganizationDefaultCandidate, previous string) {
+	f.repo.EXPECT().SetDefault(mock.Anything, "org", mock.Anything).RunAndReturn(
+		func(_ context.Context, _ string, check func(models.OrganizationDefaultCandidate) error) (string, error) {
+			if err := check(candidate); err != nil {
+				return "", err
+			}
+			return previous, nil
+		}).Once()
+}
+
+func activeCandidate(roles ...models.OrganizationRole) models.OrganizationDefaultCandidate {
+	return models.OrganizationDefaultCandidate{
+		OrganizationLifecycle: models.OrganizationLifecycle{Name: "Acme", Status: models.OrganizationStatusActive},
+		ActiveMemberRoles:     roles,
+	}
+}
+
+func TestAdminOrganization_MakeDefault(t *testing.T) {
+	f := newAdminOrgs(t, nil)
+	f.setDefaultWith(activeCandidate(models.OrganizationRoleMember, models.OrganizationRoleOwner), "old-default")
+	f.repo.EXPECT().Get(mock.Anything, "org").Return(&models.AdminOrganization{}, nil).Once()
+
+	_, err := f.svc.MakeDefault(context.Background(), "root", "org")
+
+	require.NoError(t, err)
 	event := f.audit.only(t)
-	assert.Equal(t, models.AuditOpAdminOrganizationUpdated, event.Operation)
-	assert.Empty(t, event.OrganizationID)
-	assert.Equal(t, map[string]any{"name": map[string]any{"old": "Old", "new": "New"}}, event.Metadata)
+	assert.Equal(t, models.AuditOpAdminOrganizationDefaultChanged, event.Operation)
+	assert.Empty(t, event.OrganizationID, "instance log only")
+	assert.Equal(t, "Acme", event.ResourceName)
+	assert.Equal(t, map[string]any{"default": map[string]any{"old": "old-default", "new": "org"}}, event.Metadata)
+}
+
+func TestAdminOrganization_MakeDefault_AlreadyDefault(t *testing.T) {
+	f := newAdminOrgs(t, nil)
+	candidate := activeCandidate() // no owner, but nothing changes
+	candidate.IsDefault = true
+	f.setDefaultWith(candidate, "org")
+	f.repo.EXPECT().Get(mock.Anything, "org").Return(&models.AdminOrganization{}, nil).Once()
+
+	_, err := f.svc.MakeDefault(context.Background(), "root", "org")
+
+	require.NoError(t, err)
+	assert.Empty(t, f.audit.got)
+}
+
+func TestAdminOrganization_MakeDefault_Refused(t *testing.T) {
+	purgeAfter := time.Now()
+	suspended := activeCandidate(models.OrganizationRoleOwner)
+	suspended.Status = models.OrganizationStatusSuspended
+	scheduled := suspended
+	scheduled.PurgeAfter = &purgeAfter
+	cases := map[string]struct {
+		candidate models.OrganizationDefaultCandidate
+		want      error
+	}{
+		"suspended":          {suspended, ErrOrganizationNotActive},
+		"deletion scheduled": {scheduled, ErrOrganizationNotActive},
+		"no member":          {activeCandidate(), ErrOrganizationHasNoOwner},
+		"admins only":        {activeCandidate(models.OrganizationRoleAdmin), ErrOrganizationHasNoOwner},
+		"pending owner only": {activeCandidate(models.OrganizationRoleMember), ErrOrganizationHasNoOwner},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newAdminOrgs(t, nil)
+			f.setDefaultWith(tc.candidate, "old-default")
+			_, err := f.svc.MakeDefault(context.Background(), "root", "org")
+			require.ErrorIs(t, err, tc.want)
+			assert.Empty(t, f.audit.got)
+		})
+	}
+
+	f := newAdminOrgs(t, nil)
+	f.repo.EXPECT().SetDefault(mock.Anything, "org", mock.Anything).Return("", repositories.ErrOrganizationNotFound).Once()
+	_, err := f.svc.MakeDefault(context.Background(), "root", "org")
+	require.ErrorIs(t, err, repositories.ErrOrganizationNotFound)
 }

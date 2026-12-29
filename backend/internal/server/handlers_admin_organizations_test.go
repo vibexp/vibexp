@@ -160,20 +160,71 @@ func TestCreateAdminOrganization_Errors(t *testing.T) {
 
 func TestUpdateAdminOrganization(t *testing.T) {
 	const path = adminOrgsPath + "/" + adminOrgID
-	svc := servicesmocks.NewMockAdminOrganizationServiceInterface(t)
-	renamed := adminOrg()
-	svc.EXPECT().Rename(mock.Anything, instanceEmailActingAdmin, adminOrgID, "Acme").Return(&renamed, nil).Once()
-	svc.EXPECT().Rename(mock.Anything, mock.Anything, adminOrgOwner, "Acme").
-		Return(nil, repositories.ErrOrganizationNotFound).Once()
+	for name, tc := range map[string]struct {
+		body map[string]any
+		want services.AdminOrganizationUpdate
+	}{
+		"name": {map[string]any{"name": " Acme"}, services.AdminOrganizationUpdate{Name: orgField("Acme")}},
+		"slug": {map[string]any{"slug": "acme-corp"}, services.AdminOrganizationUpdate{Slug: orgField("acme-corp")}},
+		"both": {
+			map[string]any{"name": "Acme", "slug": "acme-corp"},
+			services.AdminOrganizationUpdate{Name: orgField("Acme"), Slug: orgField("acme-corp")},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := servicesmocks.NewMockAdminOrganizationServiceInterface(t)
+			updated := adminOrg()
+			svc.EXPECT().Update(mock.Anything, instanceEmailActingAdmin, adminOrgID, tc.want).Return(&updated, nil).Once()
 
-	rr := serveAdminOrgs(t, svc, http.MethodPatch, path, map[string]any{"name": " Acme"})
-	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
-	assertJSONKeyPaths(t, rr.Body.Bytes(), adminOrgKeyPaths("")...)
+			rr := serveAdminOrgs(t, svc, http.MethodPatch, path, tc.body)
 
-	rr = serveAdminOrgs(t, svc, http.MethodPatch, adminOrgsPath+"/"+adminOrgOwner, map[string]any{"name": "Acme"})
-	assert.Equal(t, http.StatusNotFound, rr.Code)
-	for _, body := range []map[string]any{{"name": ""}, {"name": "Acme", "slug": "new"}} {
-		rr = serveAdminOrgs(t, svc, http.MethodPatch, path, body)
-		assert.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+			require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+			assertJSONKeyPaths(t, rr.Body.Bytes(), adminOrgKeyPaths("")...)
+		})
 	}
 }
+
+func TestUpdateAdminOrganization_Errors(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err    error
+		status int
+		body   string
+	}{
+		"unknown":       {repositories.ErrOrganizationNotFound, http.StatusNotFound, "not found"},
+		"taken slug":    {repositories.ErrOrganizationSlugTaken, http.StatusConflict, "already has this slug"},
+		"anything else": {errors.New("secret detail"), http.StatusInternalServerError, "Internal server error"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := servicesmocks.NewMockAdminOrganizationServiceInterface(t)
+			svc.EXPECT().Update(mock.Anything, mock.Anything, adminOrgID, mock.Anything).Return(nil, tc.err).Once()
+			rr := serveAdminOrgs(t, svc, http.MethodPatch, adminOrgsPath+"/"+adminOrgID, map[string]any{"slug": "taken"})
+			assert.Equal(t, tc.status, rr.Code)
+			assert.Contains(t, rr.Body.String(), tc.body)
+			assert.NotContains(t, rr.Body.String(), "secret detail")
+		})
+	}
+}
+
+func TestUpdateAdminOrganization_InvalidBody(t *testing.T) {
+	for name, body := range map[string]map[string]any{
+		"empty":               {},
+		"no name":             {"name": "  "},
+		"long name":           {"name": strings.Repeat("n", 101)},
+		"no slug":             {"slug": ""},
+		"long slug":           {"slug": strings.Repeat("s", 51)},
+		"upper case slug":     {"slug": "Acme"},
+		"double hyphen":       {"slug": "a--b"},
+		"trailing hyphen":     {"slug": "acme-"},
+		"slug with newline":   {"slug": "acme\n"},
+		"valid name bad slug": {"name": "Acme", "slug": "-acme"},
+		"an unknown setting":  {"is_default": true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := servicesmocks.NewMockAdminOrganizationServiceInterface(t)
+			rr := serveAdminOrgs(t, svc, http.MethodPatch, adminOrgsPath+"/"+adminOrgID, body)
+			assert.Equal(t, http.StatusBadRequest, rr.Code, rr.Body.String())
+		})
+	}
+}
+
+func orgField(value string) *string { return &value }

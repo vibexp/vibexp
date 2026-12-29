@@ -1885,6 +1885,8 @@ paths:
     $ref: "./paths/admin-organizations.yaml#/api-v1-admin-organizations"
   /api/v1/admin/organizations/{organization_id}:
     $ref: "./paths/admin-organizations.yaml#/api-v1-admin-organizations-organization_id"
+  /api/v1/admin/organizations/{organization_id}/default:
+    $ref: "./paths/admin-organizations.yaml#/api-v1-admin-organizations-organization_id-default"
   /api/v1/admin/organizations/{organization_id}/suspend:
     $ref: "./paths/admin-organizations.yaml#/api-v1-admin-organizations-organization_id-suspend"
   /api/v1/admin/organizations/{organization_id}/reactivate:

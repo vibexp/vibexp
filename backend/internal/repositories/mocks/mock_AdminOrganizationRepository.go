@@ -376,27 +376,27 @@ func (_c *MockAdminOrganizationRepository_MoveTeam_Call) RunAndReturn(run func(c
 	return _c
 }
 
-// Rename provides a mock function with given fields: ctx, organizationID, name
-func (_m *MockAdminOrganizationRepository) Rename(ctx context.Context, organizationID string, name string) (string, error) {
-	ret := _m.Called(ctx, organizationID, name)
+// SetDefault provides a mock function with given fields: ctx, organizationID, check
+func (_m *MockAdminOrganizationRepository) SetDefault(ctx context.Context, organizationID string, check func(models.OrganizationDefaultCandidate) error) (string, error) {
+	ret := _m.Called(ctx, organizationID, check)
 
 	if len(ret) == 0 {
-		panic("no return value specified for Rename")
+		panic("no return value specified for SetDefault")
 	}
 
 	var r0 string
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) (string, error)); ok {
-		return rf(ctx, organizationID, name)
+	if rf, ok := ret.Get(0).(func(context.Context, string, func(models.OrganizationDefaultCandidate) error) (string, error)); ok {
+		return rf(ctx, organizationID, check)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string) string); ok {
-		r0 = rf(ctx, organizationID, name)
+	if rf, ok := ret.Get(0).(func(context.Context, string, func(models.OrganizationDefaultCandidate) error) string); ok {
+		r0 = rf(ctx, organizationID, check)
 	} else {
 		r0 = ret.Get(0).(string)
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
-		r1 = rf(ctx, organizationID, name)
+	if rf, ok := ret.Get(1).(func(context.Context, string, func(models.OrganizationDefaultCandidate) error) error); ok {
+		r1 = rf(ctx, organizationID, check)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -404,32 +404,91 @@ func (_m *MockAdminOrganizationRepository) Rename(ctx context.Context, organizat
 	return r0, r1
 }
 
-// MockAdminOrganizationRepository_Rename_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Rename'
-type MockAdminOrganizationRepository_Rename_Call struct {
+// MockAdminOrganizationRepository_SetDefault_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetDefault'
+type MockAdminOrganizationRepository_SetDefault_Call struct {
 	*mock.Call
 }
 
-// Rename is a helper method to define mock.On call
+// SetDefault is a helper method to define mock.On call
 //   - ctx context.Context
 //   - organizationID string
-//   - name string
-func (_e *MockAdminOrganizationRepository_Expecter) Rename(ctx interface{}, organizationID interface{}, name interface{}) *MockAdminOrganizationRepository_Rename_Call {
-	return &MockAdminOrganizationRepository_Rename_Call{Call: _e.mock.On("Rename", ctx, organizationID, name)}
+//   - check func(models.OrganizationDefaultCandidate) error
+func (_e *MockAdminOrganizationRepository_Expecter) SetDefault(ctx interface{}, organizationID interface{}, check interface{}) *MockAdminOrganizationRepository_SetDefault_Call {
+	return &MockAdminOrganizationRepository_SetDefault_Call{Call: _e.mock.On("SetDefault", ctx, organizationID, check)}
 }
 
-func (_c *MockAdminOrganizationRepository_Rename_Call) Run(run func(ctx context.Context, organizationID string, name string)) *MockAdminOrganizationRepository_Rename_Call {
+func (_c *MockAdminOrganizationRepository_SetDefault_Call) Run(run func(ctx context.Context, organizationID string, check func(models.OrganizationDefaultCandidate) error)) *MockAdminOrganizationRepository_SetDefault_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string))
+		run(args[0].(context.Context), args[1].(string), args[2].(func(models.OrganizationDefaultCandidate) error))
 	})
 	return _c
 }
 
-func (_c *MockAdminOrganizationRepository_Rename_Call) Return(oldName string, err error) *MockAdminOrganizationRepository_Rename_Call {
-	_c.Call.Return(oldName, err)
+func (_c *MockAdminOrganizationRepository_SetDefault_Call) Return(previousDefaultID string, err error) *MockAdminOrganizationRepository_SetDefault_Call {
+	_c.Call.Return(previousDefaultID, err)
 	return _c
 }
 
-func (_c *MockAdminOrganizationRepository_Rename_Call) RunAndReturn(run func(context.Context, string, string) (string, error)) *MockAdminOrganizationRepository_Rename_Call {
+func (_c *MockAdminOrganizationRepository_SetDefault_Call) RunAndReturn(run func(context.Context, string, func(models.OrganizationDefaultCandidate) error) (string, error)) *MockAdminOrganizationRepository_SetDefault_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Update provides a mock function with given fields: ctx, organizationID, name, slug
+func (_m *MockAdminOrganizationRepository) Update(ctx context.Context, organizationID string, name *string, slug *string) (models.OrganizationIdentity, error) {
+	ret := _m.Called(ctx, organizationID, name, slug)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Update")
+	}
+
+	var r0 models.OrganizationIdentity
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *string, *string) (models.OrganizationIdentity, error)); ok {
+		return rf(ctx, organizationID, name, slug)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *string, *string) models.OrganizationIdentity); ok {
+		r0 = rf(ctx, organizationID, name, slug)
+	} else {
+		r0 = ret.Get(0).(models.OrganizationIdentity)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *string, *string) error); ok {
+		r1 = rf(ctx, organizationID, name, slug)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminOrganizationRepository_Update_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Update'
+type MockAdminOrganizationRepository_Update_Call struct {
+	*mock.Call
+}
+
+// Update is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - name *string
+//   - slug *string
+func (_e *MockAdminOrganizationRepository_Expecter) Update(ctx interface{}, organizationID interface{}, name interface{}, slug interface{}) *MockAdminOrganizationRepository_Update_Call {
+	return &MockAdminOrganizationRepository_Update_Call{Call: _e.mock.On("Update", ctx, organizationID, name, slug)}
+}
+
+func (_c *MockAdminOrganizationRepository_Update_Call) Run(run func(ctx context.Context, organizationID string, name *string, slug *string)) *MockAdminOrganizationRepository_Update_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*string), args[3].(*string))
+	})
+	return _c
+}
+
+func (_c *MockAdminOrganizationRepository_Update_Call) Return(_a0 models.OrganizationIdentity, _a1 error) *MockAdminOrganizationRepository_Update_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminOrganizationRepository_Update_Call) RunAndReturn(run func(context.Context, string, *string, *string) (models.OrganizationIdentity, error)) *MockAdminOrganizationRepository_Update_Call {
 	_c.Call.Return(run)
 	return _c
 }

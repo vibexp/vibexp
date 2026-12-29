@@ -528,7 +528,7 @@ var (
 	ErrTeamOverrideReenableNotAllowed = errors.New("cannot turn a switched-off team override group back on")
 
 	// ErrOrganizationSlugTaken is returned by AdminOrganizationRepository.Create
-	// when another organization of the instance has the slug.
+	// and Update when another organization of the instance has the slug.
 	ErrOrganizationSlugTaken = errors.New("organization slug is already taken")
 
 	// ErrOrganizationMemberNotFound is returned when the user has no active
@@ -974,9 +974,20 @@ type AdminOrganizationRepository interface {
 	List(ctx context.Context, limit, offset int) ([]models.AdminOrganization, int, error)
 	// Get returns ErrOrganizationNotFound when no organization has the ID.
 	Get(ctx context.Context, organizationID string) (*models.AdminOrganization, error)
-	// Rename changes the name and returns the one it replaced. Returns
-	// ErrOrganizationNotFound.
-	Rename(ctx context.Context, organizationID, name string) (oldName string, err error)
+	// Update changes the name, the slug or both; a nil one keeps its value. It
+	// returns the name and slug it replaced. Returns ErrOrganizationNotFound or
+	// ErrOrganizationSlugTaken.
+	Update(ctx context.Context, organizationID string, name, slug *string) (models.OrganizationIdentity, error)
+	// SetDefault makes the organization the default in one transaction, which
+	// it serializes with every other SetDefault. It locks the organization and
+	// the current default, passes the organization's state to check and, when
+	// check returns nil and the organization is not the default already, moves
+	// the flag. An error of check is returned as is and nothing is stored.
+	// Returns the ID of the default before, which is organizationID when nothing
+	// changed. Returns ErrOrganizationNotFound.
+	SetDefault(
+		ctx context.Context, organizationID string, check func(models.OrganizationDefaultCandidate) error,
+	) (previousDefaultID string, err error)
 	// ChangeLifecycle locks the organization, passes its state to change and
 	// stores the status and purge date of the state change returns. An error of
 	// change is returned as is and nothing is stored. Returns the state before.

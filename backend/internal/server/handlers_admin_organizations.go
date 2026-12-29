@@ -97,23 +97,59 @@ func toGenAdminOwnerInvitation(
 func (a *adminStrictServer) UpdateAdminOrganization(
 	ctx context.Context, request admingen.UpdateAdminOrganizationRequestObject,
 ) (admingen.UpdateAdminOrganizationResponseObject, error) {
-	if request.Body == nil {
-		return nil, apierrors.NewBadRequestError(msgRequestBodyRequired)
-	}
-	name, err := adminOrganizationName(request.Body.Name)
+	change, err := adminOrganizationUpdate(request.Body)
 	if err != nil {
 		return nil, err
 	}
-	renamed, err := a.s.container.AdminOrganizationService().
-		Rename(ctx, a.actingAdminID(ctx), request.OrganizationId.String(), name)
+	updated, err := a.s.container.AdminOrganizationService().
+		Update(ctx, a.actingAdminID(ctx), request.OrganizationId.String(), change)
 	if err != nil {
 		return nil, a.adminOrganizationError("UpdateAdminOrganization", err)
 	}
-	out, err := toGenAdminOrganization(renamed)
+	out, err := toGenAdminOrganization(updated)
 	if err != nil {
 		return nil, a.logConversionFailure("UpdateAdminOrganization", err)
 	}
 	return admingen.UpdateAdminOrganization200JSONResponse(out), nil
+}
+
+// SetAdminOrganizationDefault handles
+// POST /api/v1/admin/organizations/{organization_id}/default
+func (a *adminStrictServer) SetAdminOrganizationDefault(
+	ctx context.Context, request admingen.SetAdminOrganizationDefaultRequestObject,
+) (admingen.SetAdminOrganizationDefaultResponseObject, error) {
+	out, err := a.changeOrganization(ctx, "SetAdminOrganizationDefault", request.OrganizationId.String(),
+		a.s.container.AdminOrganizationService().MakeDefault)
+	if err != nil {
+		return nil, err
+	}
+	return admingen.SetAdminOrganizationDefault200JSONResponse(out), nil
+}
+
+// adminOrganizationUpdate validates the body: the generated code checks only the
+// types. It needs at least one field.
+func adminOrganizationUpdate(body *admingen.AdminOrganizationUpdateRequest) (services.AdminOrganizationUpdate, error) {
+	var change services.AdminOrganizationUpdate
+	if body == nil {
+		return change, apierrors.NewBadRequestError(msgRequestBodyRequired)
+	}
+	if body.Name == nil && body.Slug == nil {
+		return change, apierrors.NewBadRequestError("the body needs a name, a slug or both")
+	}
+	if body.Name != nil {
+		name, err := adminOrganizationName(*body.Name)
+		if err != nil {
+			return change, err
+		}
+		change.Name = &name
+	}
+	if body.Slug != nil {
+		if err := adminOrganizationSlug(*body.Slug); err != nil {
+			return change, err
+		}
+		change.Slug = body.Slug
+	}
+	return change, nil
 }
 
 // adminOrganizationCreateRequest validates the body: the generated code checks
@@ -129,9 +165,8 @@ func adminOrganizationCreateRequest(
 	if err != nil {
 		return req, err
 	}
-	if len(body.Slug) > adminOrganizationSlugMaxLength || !adminOrganizationSlugRE.MatchString(body.Slug) {
-		return req, apierrors.NewBadRequestError(
-			"slug must have 1 to 50 lowercase letters, digits and single hyphens between them")
+	if err = adminOrganizationSlug(body.Slug); err != nil {
+		return req, err
 	}
 	email, err := adminOrganizationEmail(adminOrganizationFieldOwnerEmail, body.OwnerEmail)
 	if err != nil {
@@ -146,6 +181,15 @@ func adminOrganizationEmail(field string, value openapi_types.Email) (string, er
 		return "", apierrors.NewBadRequestError(field + " must be a valid address of at most 255 characters")
 	}
 	return email, nil
+}
+
+// adminOrganizationSlug checks a slug of a new or an updated organization.
+func adminOrganizationSlug(slug string) error {
+	if len(slug) > adminOrganizationSlugMaxLength || !adminOrganizationSlugRE.MatchString(slug) {
+		return apierrors.NewBadRequestError(
+			"slug must have 1 to 50 lowercase letters, digits and single hyphens between them")
+	}
+	return nil
 }
 
 func adminOrganizationName(value string) (string, error) {
@@ -173,6 +217,12 @@ func (a *adminStrictServer) adminOrganizationError(handler string, err error) er
 		return adminConflictError("Cancel the scheduled deletion before reactivating the organization")
 	case errors.Is(err, services.ErrOrganizationDeletionStarted):
 		return adminConflictError("The deletion has started and can no longer be cancelled")
+	case errors.Is(err, services.ErrOrganizationNotActive):
+		return adminConflictError(
+			"Only an active organization without a scheduled deletion can become the default")
+	case errors.Is(err, services.ErrOrganizationHasNoOwner):
+		return adminConflictError(
+			"The organization needs an active owner to become the default. A pending owner invitation is not enough")
 	case errors.Is(err, services.ErrOwnersNeedSuccessor):
 		return adminConflictError(
 			"The current owners can be replaced only by an active member. Invite the new owner without replacing them")

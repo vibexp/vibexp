@@ -222,18 +222,22 @@ func (r *AdminOrganizationRepository) addMembers(
 	return nil
 }
 
-// Rename implements repositories.AdminOrganizationRepository.
-func (r *AdminOrganizationRepository) Rename(
-	ctx context.Context, organizationID, name string,
-) (string, error) {
-	var oldName string
+// Update implements repositories.AdminOrganizationRepository.
+func (r *AdminOrganizationRepository) Update(
+	ctx context.Context, organizationID string, name, slug *string,
+) (models.OrganizationIdentity, error) {
+	var old models.OrganizationIdentity
 	err := r.db.QueryRowContext(ctx, `
-		WITH before AS (SELECT id, name FROM organizations WHERE id = $1 FOR NO KEY UPDATE)
-		UPDATE organizations o SET (name, updated_at) = ($2, now())
+		WITH before AS (SELECT id, name, slug FROM organizations WHERE id = $1 FOR NO KEY UPDATE)
+		UPDATE organizations o
+		SET (name, slug, updated_at) = (COALESCE($2, before.name), COALESCE($3, before.slug), now())
 		FROM before WHERE o.id = before.id
-		RETURNING before.name`, organizationID, name).Scan(&oldName)
-	if err != nil {
-		return "", mapNoRows(fmt.Errorf("failed to rename organization: %w", err), repositories.ErrOrganizationNotFound)
+		RETURNING before.name, before.slug`, organizationID, name, slug).Scan(&old.Name, &old.Slug)
+	if pqErr := uniqueViolation(err); pqErr != nil && pqErr.Constraint == organizationSlugUnique {
+		return old, repositories.ErrOrganizationSlugTaken
 	}
-	return oldName, nil
+	if err != nil {
+		return old, mapNoRows(fmt.Errorf("failed to update organization: %w", err), repositories.ErrOrganizationNotFound)
+	}
+	return old, nil
 }

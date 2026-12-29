@@ -2,7 +2,9 @@ package services
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/vibexp/vibexp/internal/models"
@@ -10,8 +12,12 @@ import (
 	"github.com/vibexp/vibexp/internal/services/audit"
 )
 
-// auditMetaOwnerEmail is the audit metadata key of the invited first owner.
-const auditMetaOwnerEmail = "owner_email"
+// Audit metadata keys: the invited first owner, and the former and the new
+// default organization.
+const (
+	auditMetaOwnerEmail = "owner_email"
+	auditMetaDefault    = "default"
+)
 
 // AdminOrganizationServiceInterface is what instance admins do with
 // organizations (#1779). The route guard has checked that the caller is one.
@@ -24,8 +30,17 @@ type AdminOrganizationServiceInterface interface {
 	// List returns a page of the organizations. page and limit are clamped like
 	// those of every admin listing.
 	List(ctx context.Context, page, limit int) (models.AdminOrganizationList, error)
-	// Rename changes the name. Returns repositories.ErrOrganizationNotFound.
-	Rename(ctx context.Context, adminID, organizationID, name string) (*models.AdminOrganization, error)
+	// Update changes the name, the slug or both; a nil field keeps its value.
+	// Returns repositories.ErrOrganizationNotFound or
+	// repositories.ErrOrganizationSlugTaken.
+	Update(
+		ctx context.Context, adminID, organizationID string, change AdminOrganizationUpdate,
+	) (*models.AdminOrganization, error)
+	// MakeDefault makes the organization the default (#2033). Returns
+	// repositories.ErrOrganizationNotFound, ErrOrganizationNotActive or
+	// ErrOrganizationHasNoOwner, and then nothing changed. On the default
+	// organization it changes and records nothing.
+	MakeDefault(ctx context.Context, adminID, organizationID string) (*models.AdminOrganization, error)
 	AdminOrganizationLifecycle
 	AdminTeamMover
 }
@@ -35,6 +50,23 @@ type AdminOrganizationServiceInterface interface {
 type AdminOrganizationCreateRequest struct {
 	Name, Slug, OwnerEmail string
 }
+
+// AdminOrganizationUpdate is a change of an organization. The caller has
+// validated the fields; a nil one keeps its value.
+type AdminOrganizationUpdate struct {
+	Name, Slug *string
+}
+
+// Refusals of MakeDefault.
+var (
+	// ErrOrganizationNotActive: a suspended organization, or one whose deletion
+	// is scheduled, cannot become the default.
+	ErrOrganizationNotActive = errors.New("only an active organization can become the default")
+	// ErrOrganizationHasNoOwner: the default needs an active owner, or every
+	// instance admin would become one at the next start
+	// (SeedDefaultOrganizationOwners). A pending owner invitation is not one.
+	ErrOrganizationHasNoOwner = errors.New("the organization has no active owner")
+)
 
 // AdminOrganizationCreated is a new organization and its owner's invitation.
 type AdminOrganizationCreated struct {
@@ -138,19 +170,77 @@ func (s *AdminOrganizationService) List(
 	}, nil
 }
 
-// Rename implements AdminOrganizationServiceInterface.
-func (s *AdminOrganizationService) Rename(
-	ctx context.Context, adminID, organizationID, name string,
+// Update implements AdminOrganizationServiceInterface.
+func (s *AdminOrganizationService) Update(
+	ctx context.Context, adminID, organizationID string, change AdminOrganizationUpdate,
 ) (*models.AdminOrganization, error) {
-	oldName, err := s.deps.Organizations.Rename(ctx, organizationID, name)
+	old, err := s.deps.Organizations.Update(ctx, organizationID, change.Name, change.Slug)
 	if err != nil {
 		return nil, err
 	}
-	if oldName != name {
-		s.record(ctx, adminID, models.AuditOpAdminOrganizationUpdated, organizationID, name,
-			map[string]any{"name": map[string]any{"old": oldName, "new": name}})
+	now := old
+	if change.Name != nil {
+		now.Name = *change.Name
+	}
+	if change.Slug != nil {
+		now.Slug = *change.Slug
+	}
+	metadata := map[string]any{}
+	if now.Name != old.Name {
+		metadata["name"] = auditChange(old.Name, now.Name)
+	}
+	if now.Slug != old.Slug {
+		metadata["slug"] = auditChange(old.Slug, now.Slug)
+		// Also in the organization's own log, for its owners and admins.
+		audit.SafeRecord(ctx, s.deps.Audit, audit.Event{
+			Operation: models.AuditOpOrganizationUpdated, Actor: auditActorID(adminID), OrganizationID: organizationID,
+			ResourceType: models.AuditResourceTypeOrganization, ResourceID: organizationID, ResourceName: now.Name,
+			Metadata: map[string]any{"slug": metadata["slug"]},
+		})
+	}
+	if len(metadata) > 0 {
+		s.record(ctx, adminID, models.AuditOpAdminOrganizationUpdated, organizationID, now.Name, metadata)
 	}
 	return s.deps.Organizations.Get(ctx, organizationID)
+}
+
+// MakeDefault implements AdminOrganizationServiceInterface.
+func (s *AdminOrganizationService) MakeDefault(
+	ctx context.Context, adminID, organizationID string,
+) (*models.AdminOrganization, error) {
+	var name string
+	previous, err := s.deps.Organizations.SetDefault(ctx, organizationID,
+		func(candidate models.OrganizationDefaultCandidate) error {
+			name = candidate.Name
+			return defaultCandidateRefusal(candidate)
+		})
+	if err != nil {
+		return nil, err
+	}
+	if previous != organizationID {
+		s.record(ctx, adminID, models.AuditOpAdminOrganizationDefaultChanged, organizationID, name,
+			map[string]any{auditMetaDefault: auditChange(previous, organizationID)})
+	}
+	return s.deps.Organizations.Get(ctx, organizationID)
+}
+
+// defaultCandidateRefusal says why the organization cannot become the default,
+// or nil. The default organization itself is never refused: nothing changes.
+func defaultCandidateRefusal(candidate models.OrganizationDefaultCandidate) error {
+	switch {
+	case candidate.IsDefault:
+		return nil
+	case candidate.Status != models.OrganizationStatusActive || candidate.PurgeAfter != nil:
+		return ErrOrganizationNotActive
+	case !slices.Contains(candidate.ActiveMemberRoles, models.OrganizationRoleOwner):
+		return ErrOrganizationHasNoOwner
+	}
+	return nil
+}
+
+// auditChange is the audit metadata of a value that changed.
+func auditChange(old, now string) map[string]any {
+	return map[string]any{"old": old, "new": now}
 }
 
 // record writes an instance-level audit event: it has no OrganizationID, so it

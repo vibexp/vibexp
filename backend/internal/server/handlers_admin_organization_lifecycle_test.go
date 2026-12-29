@@ -64,6 +64,38 @@ func TestAdminOrganizationLifecycle_Errors(t *testing.T) {
 	}
 }
 
+func TestSetAdminOrganizationDefault(t *testing.T) {
+	org := adminOrg()
+	org.IsDefault = true
+	svc := servicesmocks.NewMockAdminOrganizationServiceInterface(t)
+	svc.EXPECT().MakeDefault(mock.Anything, instanceEmailActingAdmin, adminOrgID).Return(&org, nil).Once()
+
+	rr := serveAdminOrgs(t, svc, http.MethodPost, adminOrgsPath+"/"+adminOrgID+"/default", nil)
+
+	require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	assertJSONKeyPaths(t, rr.Body.Bytes(), adminOrgKeyPaths("")...)
+	assert.Equal(t, true, decodeJSONMap(t, rr)["is_default"])
+}
+
+func TestSetAdminOrganizationDefault_Errors(t *testing.T) {
+	for err, want := range map[error]struct {
+		status int
+		body   string
+	}{
+		services.ErrOrganizationNotActive:    {http.StatusConflict, "Only an active organization"},
+		services.ErrOrganizationHasNoOwner:   {http.StatusConflict, "pending owner invitation is not enough"},
+		repositories.ErrOrganizationNotFound: {http.StatusNotFound, "not found"},
+		errors.New("db down"):                {http.StatusInternalServerError, "Internal server error"},
+	} {
+		svc := servicesmocks.NewMockAdminOrganizationServiceInterface(t)
+		svc.EXPECT().MakeDefault(mock.Anything, mock.Anything, adminOrgID).Return(nil, err).Once()
+		rr := serveAdminOrgs(t, svc, http.MethodPost, adminOrgsPath+"/"+adminOrgID+"/default", nil)
+		assert.Equal(t, want.status, rr.Code, "%v", err)
+		assert.Contains(t, rr.Body.String(), want.body)
+		assert.NotContains(t, rr.Body.String(), "db down")
+	}
+}
+
 func TestAppointAdminOrganizationOwner(t *testing.T) {
 	for name, invited := range map[string]bool{"member": false, "invited": true} {
 		t.Run(name, func(t *testing.T) {

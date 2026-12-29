@@ -27012,8 +27012,8 @@
     },
     "/api/v1/admin/organizations/{organization_id}": {
       "patch": {
-        "summary": "Rename an organization",
-        "description": "Changes the organization's name. The slug cannot be changed, and a body\nwith any other field is rejected with 400. Instance-admin only; everyone\nelse receives 404.\n",
+        "summary": "Update an organization",
+        "description": "Changes the organization's name, its slug or both; the default organization\ntoo. A body needs at least one of the two, and a body that is empty or has\nany other field is rejected with 400. A slug is checked like that of a new\norganization, and one that another organization has returns 409.\n\nA slug change is recorded in the instance's audit log and in the\norganization's own. Instance-admin only; everyone else receives 404.\n",
         "operationId": "updateAdminOrganization",
         "tags": [
           "Admin"
@@ -27050,7 +27050,7 @@
         },
         "responses": {
           "200": {
-            "description": "The renamed organization",
+            "description": "The updated organization",
             "content": {
               "application/json": {
                 "schema": {
@@ -27060,7 +27060,7 @@
             }
           },
           "400": {
-            "description": "Bad request, a malformed id, an invalid name or an unknown field",
+            "description": "Bad request, a malformed id, an empty body, an invalid name or slug, or an unknown field",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27071,6 +27071,98 @@
           },
           "404": {
             "description": "Not found, unknown organization, or the caller is not an instance admin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, another organization has the slug",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/organizations/{organization_id}/default": {
+      "post": {
+        "summary": "Make an organization the default",
+        "description": "Makes this organization the instance's default in place of the current one,\nin one step, so there is always exactly one. Members, teams and settings stay\nwhere they are. From then on this one cannot be suspended or deleted, and the\nformer default can.\n\nOnly an active organization without a scheduled deletion and with at least\none active owner can become the default; otherwise the response is 409 and\nnothing changes. A pending owner invitation is not an owner. Calling it on\nthe current default changes nothing and returns 200.\nInstance-admin only; everyone else receives 404.\n",
+        "operationId": "setAdminOrganizationDefault",
+        "tags": [
+          "Admin"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization id (UUID)",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organization, now the default",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrganization"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request, a malformed id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, unknown organization, or the caller is not an instance admin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict, the organization is not active, its deletion is scheduled, or it has no active owner",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -53243,7 +53335,7 @@
           },
           "is_default": {
             "type": "boolean",
-            "description": "Whether this is the organization the instance started with.",
+            "description": "Whether this is the instance's default organization, which cannot be\nsuspended or deleted. It is the one the instance started with until an\ninstance admin makes another organization the default.\n",
             "example": false
           },
           "owners": {
@@ -53397,7 +53489,7 @@
             "minLength": 1,
             "maxLength": 50,
             "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
-            "description": "Unique across the instance: lowercase letters, digits and single hyphens\nbetween them. It cannot be changed later.\n",
+            "description": "Unique across the instance: lowercase letters, digits and single hyphens\nbetween them. An instance admin can change it later.\n",
             "example": "acme"
           },
           "owner_email": {
@@ -53458,15 +53550,22 @@
       "AdminOrganizationUpdateRequest": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "name"
-        ],
+        "minProperties": 1,
+        "description": "At least one of the fields. A field that is left out keeps its value.",
         "properties": {
           "name": {
             "type": "string",
             "minLength": 1,
             "maxLength": 100,
             "example": "Acme Corporation"
+          },
+          "slug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "Unique across the instance: lowercase letters, digits and single hyphens\nbetween them, as for a new organization.\n",
+            "example": "acme-corp"
           }
         }
       },
@@ -55813,6 +55912,8 @@
           "organization.reactivated",
           "organization.deletion_scheduled",
           "organization.deletion_cancelled",
+          "admin.organization.default_changed",
+          "organization.updated",
           "authz.denied",
           "audit.export",
           "audit.settings.updated"
@@ -55920,6 +56021,8 @@
           "AdminAuditOperationOrganizationReactivated",
           "AdminAuditOperationOrganizationDeletionScheduled",
           "AdminAuditOperationOrganizationDeletionCancelled",
+          "AdminAuditOperationAdminOrganizationDefaultChanged",
+          "AdminAuditOperationOrganizationUpdated",
           "AdminAuditOperationAuthzDenied",
           "AdminAuditOperationAuditExport",
           "AdminAuditOperationAuditSettingsUpdated"

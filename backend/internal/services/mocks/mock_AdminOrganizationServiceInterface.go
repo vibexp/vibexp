@@ -264,6 +264,66 @@ func (_c *MockAdminOrganizationServiceInterface_List_Call) RunAndReturn(run func
 	return _c
 }
 
+// MakeDefault provides a mock function with given fields: ctx, adminID, organizationID
+func (_m *MockAdminOrganizationServiceInterface) MakeDefault(ctx context.Context, adminID string, organizationID string) (*models.AdminOrganization, error) {
+	ret := _m.Called(ctx, adminID, organizationID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MakeDefault")
+	}
+
+	var r0 *models.AdminOrganization
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.AdminOrganization, error)); ok {
+		return rf(ctx, adminID, organizationID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.AdminOrganization); ok {
+		r0 = rf(ctx, adminID, organizationID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.AdminOrganization)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, adminID, organizationID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminOrganizationServiceInterface_MakeDefault_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MakeDefault'
+type MockAdminOrganizationServiceInterface_MakeDefault_Call struct {
+	*mock.Call
+}
+
+// MakeDefault is a helper method to define mock.On call
+//   - ctx context.Context
+//   - adminID string
+//   - organizationID string
+func (_e *MockAdminOrganizationServiceInterface_Expecter) MakeDefault(ctx interface{}, adminID interface{}, organizationID interface{}) *MockAdminOrganizationServiceInterface_MakeDefault_Call {
+	return &MockAdminOrganizationServiceInterface_MakeDefault_Call{Call: _e.mock.On("MakeDefault", ctx, adminID, organizationID)}
+}
+
+func (_c *MockAdminOrganizationServiceInterface_MakeDefault_Call) Run(run func(ctx context.Context, adminID string, organizationID string)) *MockAdminOrganizationServiceInterface_MakeDefault_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_MakeDefault_Call) Return(_a0 *models.AdminOrganization, _a1 error) *MockAdminOrganizationServiceInterface_MakeDefault_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_MakeDefault_Call) RunAndReturn(run func(context.Context, string, string) (*models.AdminOrganization, error)) *MockAdminOrganizationServiceInterface_MakeDefault_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // MoveTeam provides a mock function with given fields: ctx, adminID, move
 func (_m *MockAdminOrganizationServiceInterface) MoveTeam(ctx context.Context, adminID string, move services.AdminTeamMove) (*models.TeamMove, error) {
 	ret := _m.Called(ctx, adminID, move)
@@ -384,67 +444,6 @@ func (_c *MockAdminOrganizationServiceInterface_Reactivate_Call) RunAndReturn(ru
 	return _c
 }
 
-// Rename provides a mock function with given fields: ctx, adminID, organizationID, name
-func (_m *MockAdminOrganizationServiceInterface) Rename(ctx context.Context, adminID string, organizationID string, name string) (*models.AdminOrganization, error) {
-	ret := _m.Called(ctx, adminID, organizationID, name)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Rename")
-	}
-
-	var r0 *models.AdminOrganization
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) (*models.AdminOrganization, error)); ok {
-		return rf(ctx, adminID, organizationID, name)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) *models.AdminOrganization); ok {
-		r0 = rf(ctx, adminID, organizationID, name)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*models.AdminOrganization)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
-		r1 = rf(ctx, adminID, organizationID, name)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
-// MockAdminOrganizationServiceInterface_Rename_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Rename'
-type MockAdminOrganizationServiceInterface_Rename_Call struct {
-	*mock.Call
-}
-
-// Rename is a helper method to define mock.On call
-//   - ctx context.Context
-//   - adminID string
-//   - organizationID string
-//   - name string
-func (_e *MockAdminOrganizationServiceInterface_Expecter) Rename(ctx interface{}, adminID interface{}, organizationID interface{}, name interface{}) *MockAdminOrganizationServiceInterface_Rename_Call {
-	return &MockAdminOrganizationServiceInterface_Rename_Call{Call: _e.mock.On("Rename", ctx, adminID, organizationID, name)}
-}
-
-func (_c *MockAdminOrganizationServiceInterface_Rename_Call) Run(run func(ctx context.Context, adminID string, organizationID string, name string)) *MockAdminOrganizationServiceInterface_Rename_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
-	})
-	return _c
-}
-
-func (_c *MockAdminOrganizationServiceInterface_Rename_Call) Return(_a0 *models.AdminOrganization, _a1 error) *MockAdminOrganizationServiceInterface_Rename_Call {
-	_c.Call.Return(_a0, _a1)
-	return _c
-}
-
-func (_c *MockAdminOrganizationServiceInterface_Rename_Call) RunAndReturn(run func(context.Context, string, string, string) (*models.AdminOrganization, error)) *MockAdminOrganizationServiceInterface_Rename_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // ScheduleDeletion provides a mock function with given fields: ctx, adminID, organizationID
 func (_m *MockAdminOrganizationServiceInterface) ScheduleDeletion(ctx context.Context, adminID string, organizationID string) (*models.AdminOrganization, error) {
 	ret := _m.Called(ctx, adminID, organizationID)
@@ -561,6 +560,67 @@ func (_c *MockAdminOrganizationServiceInterface_Suspend_Call) Return(_a0 *models
 }
 
 func (_c *MockAdminOrganizationServiceInterface_Suspend_Call) RunAndReturn(run func(context.Context, string, string) (*models.AdminOrganization, error)) *MockAdminOrganizationServiceInterface_Suspend_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Update provides a mock function with given fields: ctx, adminID, organizationID, change
+func (_m *MockAdminOrganizationServiceInterface) Update(ctx context.Context, adminID string, organizationID string, change services.AdminOrganizationUpdate) (*models.AdminOrganization, error) {
+	ret := _m.Called(ctx, adminID, organizationID, change)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Update")
+	}
+
+	var r0 *models.AdminOrganization
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, services.AdminOrganizationUpdate) (*models.AdminOrganization, error)); ok {
+		return rf(ctx, adminID, organizationID, change)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, services.AdminOrganizationUpdate) *models.AdminOrganization); ok {
+		r0 = rf(ctx, adminID, organizationID, change)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.AdminOrganization)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, services.AdminOrganizationUpdate) error); ok {
+		r1 = rf(ctx, adminID, organizationID, change)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockAdminOrganizationServiceInterface_Update_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Update'
+type MockAdminOrganizationServiceInterface_Update_Call struct {
+	*mock.Call
+}
+
+// Update is a helper method to define mock.On call
+//   - ctx context.Context
+//   - adminID string
+//   - organizationID string
+//   - change services.AdminOrganizationUpdate
+func (_e *MockAdminOrganizationServiceInterface_Expecter) Update(ctx interface{}, adminID interface{}, organizationID interface{}, change interface{}) *MockAdminOrganizationServiceInterface_Update_Call {
+	return &MockAdminOrganizationServiceInterface_Update_Call{Call: _e.mock.On("Update", ctx, adminID, organizationID, change)}
+}
+
+func (_c *MockAdminOrganizationServiceInterface_Update_Call) Run(run func(ctx context.Context, adminID string, organizationID string, change services.AdminOrganizationUpdate)) *MockAdminOrganizationServiceInterface_Update_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(services.AdminOrganizationUpdate))
+	})
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_Update_Call) Return(_a0 *models.AdminOrganization, _a1 error) *MockAdminOrganizationServiceInterface_Update_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockAdminOrganizationServiceInterface_Update_Call) RunAndReturn(run func(context.Context, string, string, services.AdminOrganizationUpdate) (*models.AdminOrganization, error)) *MockAdminOrganizationServiceInterface_Update_Call {
 	_c.Call.Return(run)
 	return _c
 }

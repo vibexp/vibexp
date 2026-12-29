@@ -32,7 +32,10 @@ AdminOrganization:
         when no deletion is scheduled.
     is_default:
       type: boolean
-      description: Whether this is the organization the instance started with.
+      description: |
+        Whether this is the instance's default organization, which cannot be
+        suspended or deleted. It is the one the instance started with until an
+        instance admin makes another organization the default.
       example: false
     owners:
       type: array
@@ -162,7 +165,7 @@ AdminOrganizationCreateRequest:
       pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
       description: |
         Unique across the instance: lowercase letters, digits and single hyphens
-        between them. It cannot be changed later.
+        between them. An instance admin can change it later.
       example: "acme"
     owner_email:
       type: string
@@ -207,13 +210,23 @@ AdminOrganizationOwnerInvitation:
 AdminOrganizationUpdateRequest:
   type: object
   additionalProperties: false
-  required: [name]
+  minProperties: 1
+  description: At least one of the fields. A field that is left out keeps its value.
   properties:
     name:
       type: string
       minLength: 1
       maxLength: 100
       example: "Acme Corporation"
+    slug:
+      type: string
+      minLength: 1
+      maxLength: 50
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+      description: |
+        Unique across the instance: lowercase letters, digits and single hyphens
+        between them, as for a new organization.
+      example: "acme-corp"
 
 AdminOrganizationAppointOwnerRequest:
   type: object

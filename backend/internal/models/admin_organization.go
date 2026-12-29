@@ -59,6 +59,19 @@ type OrganizationLifecycle struct {
 	Now time.Time
 }
 
+// OrganizationDefaultCandidate is what decides whether an organization can
+// become the default (#2033): its lifecycle state and the roles of its active
+// members.
+type OrganizationDefaultCandidate struct {
+	OrganizationLifecycle
+	ActiveMemberRoles []OrganizationRole
+}
+
+// OrganizationIdentity is an organization's name and slug.
+type OrganizationIdentity struct {
+	Name, Slug string
+}
+
 // PurgeDueOrganization is an organization whose deletion is due.
 type PurgeDueOrganization struct {
 	ID   string
