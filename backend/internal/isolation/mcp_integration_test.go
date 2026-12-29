@@ -76,10 +76,35 @@ const noTeam kind = ""
 // teamNames say in the name of a call how it names the team.
 var teamNames = map[kind]string{teamSlug: " (team by slug)", noTeam: " (no team)"}
 
+// toolShape is what buildTool reads off a tool's input schema.
+type toolShape struct {
+	tool       *mcp.Tool
+	schema     object
+	properties object
+	mandatory  []any
+	takesTeam  bool
+	reads      bool
+}
+
 // buildTool returns the calls to make for a tool. Where it takes a team, each
 // call is made with the team's ID, with its slug, and, if the tool allows it,
 // without a team.
 func buildTool(t *testing.T, sessions map[string]*mcp.ClientSession, tool *mcp.Tool) []operation {
+	t.Helper()
+	shape := newToolShape(t, tool)
+	calls := shape.calls(t)
+	teams := shape.teams()
+	var operations []operation
+	for _, call := range slices.Concat(calls, shape.filterCalls(t, calls)) {
+		for _, team := range teams {
+			operations = append(operations, shape.operation(t, sessions, call, team))
+		}
+	}
+	return operations
+}
+
+// newToolShape decodes the input schema of tool.
+func newToolShape(t *testing.T, tool *mcp.Tool) toolShape {
 	t.Helper()
 	raw, err := json.Marshal(tool.InputSchema)
 	require.NoError(t, err)
@@ -88,77 +113,111 @@ func buildTool(t *testing.T, sessions map[string]*mcp.ClientSession, tool *mcp.T
 	properties, _ := schema["properties"].(object)
 	_, takesTeam := properties["team_id"]
 	mandatory, _ := schema["required"].([]any)
-	teams := []kind{teamID, teamSlug}
-	if !takesTeam {
-		teams = []kind{noTeam}
-	} else if !slices.Contains(mandatory, any("team_id")) {
-		teams = append(teams, noTeam)
+	return toolShape{
+		tool:       tool,
+		schema:     schema,
+		properties: properties,
+		mandatory:  mandatory,
+		takesTeam:  takesTeam,
+		reads:      slices.ContainsFunc(readingTools, func(part string) bool { return strings.Contains(tool.Name, part) }),
 	}
+}
 
-	calls := toolCalls[tool.Name]
-	reads := slices.ContainsFunc(readingTools, func(part string) bool { return strings.Contains(tool.Name, part) })
+// teams says how each call names the team: by ID, by slug and, where the team
+// is optional, not at all.
+func (s toolShape) teams() []kind {
+	if !s.takesTeam {
+		return []kind{noTeam}
+	}
+	if !slices.Contains(s.mandatory, any("team_id")) {
+		return []kind{teamID, teamSlug, noTeam}
+	}
+	return []kind{teamID, teamSlug}
+}
+
+// calls returns the entries of toolCalls for the tool, or one call with no
+// chosen arguments, and checks that every identifier the tool takes is sent.
+func (s toolShape) calls(t *testing.T) []toolCall {
+	t.Helper()
+	calls := toolCalls[s.tool.Name]
 	if calls == nil {
-		calls = []toolCall{{}}
-	} else {
-		for name, property := range properties {
-			known := name == "team_id" || notFilters[name] != "" ||
-				slices.ContainsFunc(calls, func(call toolCall) bool { return call.args[name] != nil })
-			require.Truef(t, known || !(&builder{}).isIdentifier(name, property.(object)),
-				"%s: no entry of toolCalls sends %q", tool.Name, name)
-		}
+		return []toolCall{{}}
+	}
+	for name, property := range s.properties {
+		known := name == "team_id" || notFilters[name] != "" || sendsArgument(calls, name)
+		require.Truef(t, known || !(&builder{}).isIdentifier(name, property.(object)),
+			"%s: no entry of toolCalls sends %q", s.tool.Name, name)
+	}
+	return calls
+}
+
+// sendsArgument says whether one of calls chooses a value for name.
+func sendsArgument(calls []toolCall, name string) bool {
+	return slices.ContainsFunc(calls, func(call toolCall) bool { return call.args[name] != nil })
+}
+
+// filterCalls returns, for a tool that changes nothing, one more call for each
+// filter it takes.
+func (s toolShape) filterCalls(t *testing.T, calls []toolCall) []toolCall {
+	t.Helper()
+	if !s.reads {
+		return nil
 	}
 	var filters []toolCall
-	if reads {
-		// One more call for each filter.
-		for _, name := range slices.Sorted(maps.Keys(properties)) {
-			property := properties[name].(object)
-			sampler := &builder{t: t, op: restOperation{id: tool.Name}, filter: name}
-			sent := slices.ContainsFunc(calls, func(call toolCall) bool { return call.args[name] != nil })
-			if sent || slices.Contains(mandatory, any(name)) || notFilters[name] != "" || sampler.isIdentifier(name, property) {
-				continue
-			}
-			args := object{name: sampler.sample(name, property)}
-			maps.Copy(args, calls[0].args)
-			filters = append(filters, toolCall{name: "with " + name, args: args, ownOnly: true})
+	for _, name := range slices.Sorted(maps.Keys(s.properties)) {
+		property := s.properties[name].(object)
+		sampler := &builder{t: t, op: restOperation{id: s.tool.Name}, filter: name}
+		if sendsArgument(calls, name) || slices.Contains(s.mandatory, any(name)) || notFilters[name] != "" || sampler.isIdentifier(name, property) {
+			continue
+		}
+		args := object{name: sampler.sample(name, property)}
+		maps.Copy(args, calls[0].args)
+		filters = append(filters, toolCall{name: "with " + name, args: args, ownOnly: true})
+	}
+	return filters
+}
+
+// callValues returns the values chosen for call, with the team named as team.
+func (s toolShape) callValues(t *testing.T, call toolCall, team kind) object {
+	t.Helper()
+	values := maps.Clone(call.args)
+	if values == nil {
+		values = object{}
+	}
+	if s.takesTeam {
+		values["team_id"] = team
+		if team == noTeam {
+			values["team_id"] = nil
 		}
 	}
-	var operations []operation
-	for _, call := range slices.Concat(calls, filters) {
-		for _, team := range teams {
-			b := &builder{t: t, op: restOperation{id: tool.Name, method: "MCP", path: tool.Name}, values: map[string]object{}}
-			values := object{}
-			for name, value := range call.args {
-				values[name] = value
-			}
-			if takesTeam {
-				values["team_id"] = team
-				if team == noTeam {
-					values["team_id"] = nil
-				}
-			}
-			for _, name := range []string{"id", "slug"} {
-				_, takes := properties[name]
-				_, given := values[name]
-				require.Falsef(t, takes && !given && len(toolCalls[tool.Name]) == 0 && !strings.Contains(tool.Name, "_create_"),
-					"%s: say in toolCalls what %q refers to", tool.Name, name)
-			}
-			b.values[tool.Name] = values
-			arguments := b.toolArguments(schema)
-			operations = append(operations, operation{
-				id:       tool.Name,
-				ownOnly:  call.ownOnly,
-				name:     strings.TrimSpace(tool.Name + " " + call.name + teamNames[team]),
-				slots:    b.slots,
-				scoped:   team != noTeam && len(b.slots) > 0 && arguments["team_id"] == hole(0),
-				readOnly: reads,
-				send: func(t *testing.T, cred credential, ids []string) response {
-					t.Helper()
-					return callTool(t, sessions[cred.name], tool.Name, fill(arguments, ids))
-				},
-			})
-		}
+	for _, name := range []string{"id", "slug"} {
+		_, takes := s.properties[name]
+		_, given := values[name]
+		require.Falsef(t, takes && !given && len(toolCalls[s.tool.Name]) == 0 && !strings.Contains(s.tool.Name, "_create_"),
+			"%s: say in toolCalls what %q refers to", s.tool.Name, name)
 	}
-	return operations
+	return values
+}
+
+// operation builds the operation that makes call with the team named as team.
+func (s toolShape) operation(t *testing.T, sessions map[string]*mcp.ClientSession, call toolCall, team kind) operation {
+	t.Helper()
+	name := s.tool.Name
+	b := &builder{t: t, op: restOperation{id: name, method: "MCP", path: name}, values: map[string]object{}}
+	b.values[name] = s.callValues(t, call, team)
+	arguments := b.toolArguments(s.schema)
+	return operation{
+		id:       name,
+		ownOnly:  call.ownOnly,
+		name:     strings.TrimSpace(name + " " + call.name + teamNames[team]),
+		slots:    b.slots,
+		scoped:   team != noTeam && len(b.slots) > 0 && arguments["team_id"] == hole(0),
+		readOnly: s.reads,
+		send: func(t *testing.T, cred credential, ids []string) response {
+			t.Helper()
+			return callTool(t, sessions[cred.name], name, fill(arguments, ids))
+		},
+	}
 }
 
 // toolArguments makes up the arguments of a call. The team comes first.
