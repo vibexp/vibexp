@@ -298,9 +298,16 @@ describe('deleting', () => {
     expect(screen.getByRole('dialog')).toHaveTextContent(
       'on the whole instance, not only in this organization'
     )
+    // Private workspaces are not removed at once: they are kept for 30 days
+    // so the organization can transfer them (#1985, #1990).
+    const removeList = screen.getByText('This will remove:').nextElementSibling
+    expect(removeList).not.toHaveTextContent(/private workspace/)
+    expect(screen.getByText('Kept for 30 days:')).toBeInTheDocument()
     expect(
-      screen.getByText(/private workspace and everything in it/)
-    ).toBeInTheDocument()
+      screen.getByText(/their private workspaces and everything in them/)
+    ).toHaveTextContent(
+      'the owners and admins of each organization can transfer them from the Removed tab of Members. After 30 days they are deleted.'
+    )
     // What others rely on stays, and the dialog says so (#1912).
     expect(screen.getByText('This stays:')).toBeInTheDocument()
     expect(
