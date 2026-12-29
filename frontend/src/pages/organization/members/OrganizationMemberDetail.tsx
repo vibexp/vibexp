@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useCallback } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
@@ -72,6 +73,69 @@ function LoadError({
   )
 }
 
+type MemberTab = (typeof TABS)[number]
+
+/**
+ * The organization membership half: the facts and tabs once the member has
+ * loaded, otherwise why it has not (not a member, or a load error) followed by
+ * the account panel when there is one.
+ */
+function MemberBody({
+  organization,
+  profile,
+  member,
+  accountPanel,
+  tab,
+  onTabChange,
+  linkTeams,
+}: Readonly<{
+  organization: CurrentUserOrganization
+  profile: OrganizationMemberProfile | null
+  member: { notFound: boolean; error: string | null }
+  accountPanel: ReactNode
+  tab: MemberTab
+  onTabChange: (tab: string) => void
+  linkTeams: boolean
+}>) {
+  if (!profile) {
+    return (
+      <>
+        {member.notFound && (
+          <p className="text-muted-foreground text-sm">
+            This person is not a member of {organization.name}.
+          </p>
+        )}
+        <LoadError title="Failed to load the member" error={member.error} />
+        {accountPanel}
+      </>
+    )
+  }
+
+  const openTab = tab === 'account' && !accountPanel ? 'overview' : tab
+  return (
+    <>
+      <MemberFacts profile={profile} />
+      <Tabs value={openTab} onValueChange={onTabChange} className="space-y-6">
+        <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="teams">Teams</TabsTrigger>
+          {accountPanel && <TabsTrigger value="account">Account</TabsTrigger>}
+        </TabsList>
+        <TabsContent value="overview">
+          <MemberOverviewTab
+            organizationId={organization.id}
+            userId={profile.member.user_id}
+          />
+        </TabsContent>
+        <TabsContent value="teams">
+          <MemberTeamsTab teams={profile.teams} linkTeams={linkTeams} />
+        </TabsContent>
+        <TabsContent value="account">{accountPanel}</TabsContent>
+      </Tabs>
+    </>
+  )
+}
+
 /**
  * One person in the organization (#1777). Holders of `org.member.role.update`
  * see the member within the organization's shared teams. Instance admins also
@@ -136,8 +200,6 @@ export function OrganizationMemberDetail({
     )
   )
 
-  const openTab = tab === 'account' && !accountPanel ? 'overview' : tab
-
   return (
     <DetailScaffold
       backTo="/organization/members"
@@ -161,43 +223,15 @@ export function OrganizationMemberDetail({
         }
       />
 
-      {profile ? (
-        <>
-          <MemberFacts profile={profile} />
-          <Tabs value={openTab} onValueChange={setTab} className="space-y-6">
-            <TabsList>
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="teams">Teams</TabsTrigger>
-              {accountPanel && (
-                <TabsTrigger value="account">Account</TabsTrigger>
-              )}
-            </TabsList>
-            <TabsContent value="overview">
-              <MemberOverviewTab
-                organizationId={organization.id}
-                userId={profile.member.user_id}
-              />
-            </TabsContent>
-            <TabsContent value="teams">
-              <MemberTeamsTab
-                teams={profile.teams}
-                linkTeams={can('org.team.manage')}
-              />
-            </TabsContent>
-            <TabsContent value="account">{accountPanel}</TabsContent>
-          </Tabs>
-        </>
-      ) : (
-        <>
-          {member.notFound && (
-            <p className="text-muted-foreground text-sm">
-              This person is not a member of {organization.name}.
-            </p>
-          )}
-          <LoadError title="Failed to load the member" error={member.error} />
-          {accountPanel}
-        </>
-      )}
+      <MemberBody
+        organization={organization}
+        profile={profile}
+        member={member}
+        accountPanel={accountPanel}
+        tab={tab}
+        onTabChange={setTab}
+        linkTeams={can('org.team.manage')}
+      />
     </DetailScaffold>
   )
 }
