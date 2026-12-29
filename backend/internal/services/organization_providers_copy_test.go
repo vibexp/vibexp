@@ -440,83 +440,115 @@ func startFakeSMTPServer(t *testing.T, advertiseStartTLS bool) *fakeSMTPServer {
 	return srv
 }
 
+// fakeSMTPConn is one connection to the fake SMTP server: a buffered reader
+// for client commands and a buffered writer for the server's replies.
+type fakeSMTPConn struct {
+	r *bufio.Reader
+	w *bufio.Writer
+}
+
+// send writes one reply line and flushes it, reporting whether both succeeded.
+func (c *fakeSMTPConn) send(line string) bool {
+	if _, writeErr := c.w.WriteString(line + "\r\n"); writeErr != nil {
+		return false
+	}
+	return c.w.Flush() == nil
+}
+
 func (s *fakeSMTPServer) handleConn(conn net.Conn, advertiseStartTLS bool) {
 	defer func() {
 		if closeErr := conn.Close(); closeErr != nil {
 			return
 		}
 	}()
-	w := bufio.NewWriter(conn)
-	r := bufio.NewReader(conn)
-	send := func(line string) bool {
-		if _, writeErr := w.WriteString(line + "\r\n"); writeErr != nil {
-			return false
-		}
-		return w.Flush() == nil
-	}
-	if !send("220 fake-smtp.local ESMTP") {
+	c := &fakeSMTPConn{r: bufio.NewReader(conn), w: bufio.NewWriter(conn)}
+	if !c.send("220 fake-smtp.local ESMTP") {
 		return
 	}
 	for {
-		line, err := r.ReadString('\n')
+		line, err := c.r.ReadString('\n')
 		if err != nil {
 			return
 		}
-		cmd := strings.TrimSpace(line)
-		upper := strings.ToUpper(cmd)
-		switch {
-		case strings.HasPrefix(upper, "EHLO") || strings.HasPrefix(upper, "HELO"):
-			send("250-fake-smtp.local")
-			if advertiseStartTLS {
-				send("250-STARTTLS")
-			}
-			send("250 AUTH PLAIN")
-		case upper == "STARTTLS":
-			s.mu.Lock()
-			s.sawStartTLS = true
-			s.mu.Unlock()
-			send("454 TLS not available in fake server")
-		case strings.HasPrefix(upper, "AUTH PLAIN"):
-			payload := strings.TrimSpace(cmd[len("AUTH PLAIN"):])
-			if payload == "" {
-				send("334 ")
-				next, readErr := r.ReadString('\n')
-				if readErr != nil {
-					return
-				}
-				payload = strings.TrimSpace(next)
-			}
-			if raw, decErr := base64.StdEncoding.DecodeString(payload); decErr == nil {
-				s.mu.Lock()
-				s.sawAuthPlain = string(raw)
-				s.mu.Unlock()
-			}
-			send("235 Authentication succeeded")
-		case strings.HasPrefix(upper, "MAIL FROM:") || strings.HasPrefix(upper, "RCPT TO:"):
-			send("250 OK")
-		case upper == "DATA":
-			send("354 End data with <CR><LF>.<CR><LF>")
-			var body strings.Builder
-			for {
-				dline, readErr := r.ReadString('\n')
-				if readErr != nil {
-					return
-				}
-				if strings.TrimRight(dline, "\r\n") == "." {
-					break
-				}
-				body.WriteString(dline)
-			}
-			s.mu.Lock()
-			s.sawData = body.String()
-			s.mu.Unlock()
-			send("250 Queued")
-		case upper == "QUIT":
-			send("221 Bye")
+		if !s.handleCommand(c, strings.TrimSpace(line), advertiseStartTLS) {
 			return
-		default:
-			send("250 OK")
 		}
+	}
+}
+
+// handleCommand answers one SMTP command and reports whether the connection
+// should stay open: false on QUIT or when reading a follow-up line fails.
+func (s *fakeSMTPServer) handleCommand(c *fakeSMTPConn, cmd string, advertiseStartTLS bool) bool {
+	upper := strings.ToUpper(cmd)
+	switch {
+	case strings.HasPrefix(upper, "EHLO") || strings.HasPrefix(upper, "HELO"):
+		c.send("250-fake-smtp.local")
+		if advertiseStartTLS {
+			c.send("250-STARTTLS")
+		}
+		c.send("250 AUTH PLAIN")
+	case upper == "STARTTLS":
+		s.mu.Lock()
+		s.sawStartTLS = true
+		s.mu.Unlock()
+		c.send("454 TLS not available in fake server")
+	case strings.HasPrefix(upper, "AUTH PLAIN"):
+		return s.handleAuthPlain(c, cmd)
+	case strings.HasPrefix(upper, "MAIL FROM:") || strings.HasPrefix(upper, "RCPT TO:"):
+		c.send("250 OK")
+	case upper == "DATA":
+		c.send("354 End data with <CR><LF>.<CR><LF>")
+		body, ok := readFakeSMTPData(c.r)
+		if !ok {
+			return false
+		}
+		s.mu.Lock()
+		s.sawData = body
+		s.mu.Unlock()
+		c.send("250 Queued")
+	case upper == "QUIT":
+		c.send("221 Bye")
+		return false
+	default:
+		c.send("250 OK")
+	}
+	return true
+}
+
+// handleAuthPlain records the decoded AUTH PLAIN credentials, sent inline or
+// after a 334 continuation, and reports false when the continuation read fails.
+func (s *fakeSMTPServer) handleAuthPlain(c *fakeSMTPConn, cmd string) bool {
+	payload := strings.TrimSpace(cmd[len("AUTH PLAIN"):])
+	if payload == "" {
+		c.send("334 ")
+		next, readErr := c.r.ReadString('\n')
+		if readErr != nil {
+			return false
+		}
+		payload = strings.TrimSpace(next)
+	}
+	if raw, decErr := base64.StdEncoding.DecodeString(payload); decErr == nil {
+		s.mu.Lock()
+		s.sawAuthPlain = string(raw)
+		s.mu.Unlock()
+	}
+	c.send("235 Authentication succeeded")
+	return true
+}
+
+// readFakeSMTPData reads a DATA body up to the lone "." terminator line,
+// reporting false when the connection fails first.
+func readFakeSMTPData(r *bufio.Reader) (string, bool) {
+	var body strings.Builder
+	for {
+		dline, readErr := r.ReadString('\n')
+		if readErr != nil {
+			return "", false
+		}
+		if strings.TrimRight(dline, "\r\n") == "." {
+			return body.String(), true
+		}
+		body.WriteString(dline)
 	}
 }
 
