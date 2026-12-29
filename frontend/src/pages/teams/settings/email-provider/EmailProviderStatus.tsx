@@ -59,7 +59,6 @@ function formatTimestamp(value: string | null | undefined): string {
     : parsed.toLocaleString()
 }
 
-/** The badge beside an inherited provider's title: whose provider sends. */
 /** The healthy own provider's description: a past failure first, then what to do next. */
 function recoveryHint(
   provider: EmailProviderView,
@@ -74,6 +73,7 @@ function recoveryHint(
   return 'Use “Send test email” below to confirm delivery works.'
 }
 
+/** The badge beside an inherited provider's title: whose provider sends. */
 function InheritedSourceBadge({
   provider,
   ownSource,
