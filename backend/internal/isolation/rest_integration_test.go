@@ -74,27 +74,38 @@ func (s spec) operations(t *testing.T) []restOperation {
 	for _, path := range slices.Sorted(maps.Keys(paths)) {
 		item := paths[path].(object)
 		for _, method := range []string{"get", "post", "put", "patch", "delete"} {
-			node, ok := item[method].(object)
-			if !ok {
-				continue
+			if node, ok := item[method].(object); ok {
+				operations = append(operations, s.operation(t, path, method, item, node))
 			}
-			op := restOperation{id: node["operationId"].(string), method: strings.ToUpper(method), path: path}
-			for _, list := range []any{item["parameters"], node["parameters"]} {
-				parameters, _ := list.([]any)
-				for _, p := range parameters {
-					op.parameters = append(op.parameters, s.resolve(p))
-				}
-			}
-			if content, ok := s.resolve(node["requestBody"])["content"].(object); ok {
-				require.Lenf(t, content, 1, "%s takes several body types; teach the suite which to send", op.id)
-				for contentType, media := range content {
-					op.bodyType, op.body = contentType, s.resolve(media.(object)["schema"])
-				}
-			}
-			operations = append(operations, op)
 		}
 	}
 	return operations
+}
+
+// operation reads one method of a path item.
+func (s spec) operation(t *testing.T, path, method string, item, node object) restOperation {
+	t.Helper()
+	op := restOperation{id: node["operationId"].(string), method: strings.ToUpper(method), path: path}
+	op.parameters = s.parameters(item, node)
+	if content, ok := s.resolve(node["requestBody"])["content"].(object); ok {
+		require.Lenf(t, content, 1, "%s takes several body types; teach the suite which to send", op.id)
+		for contentType, media := range content {
+			op.bodyType, op.body = contentType, s.resolve(media.(object)["schema"])
+		}
+	}
+	return op
+}
+
+// parameters returns the parameters of the path item, then those of the operation.
+func (s spec) parameters(item, node object) []object {
+	var resolved []object
+	for _, list := range []any{item["parameters"], node["parameters"]} {
+		parameters, _ := list.([]any)
+		for _, p := range parameters {
+			resolved = append(resolved, s.resolve(p))
+		}
+	}
+	return resolved
 }
 
 // builder turns a restOperation into an operation: it finds the identifiers
@@ -136,18 +147,11 @@ func buildREST(t *testing.T, w *world, s spec, op restOperation) (reaching, own 
 	reaching = []operation{main}
 	general := values[op.id]
 	for _, variant := range typeVariants[op.id] {
-		combined, names := object{}, []string{}
+		combined := object{}
 		maps.Copy(combined, general)
 		maps.Copy(combined, variant)
-		for _, name := range slices.Sorted(maps.Keys(variant)) {
-			if _, identifier := variant[name].(kind); identifier && len(variant) == 1 {
-				names = append(names, "custom "+name)
-			} else if !identifier {
-				names = append(names, fmt.Sprintf("%s %v", name, variant[name]))
-			}
-		}
 		values[op.id] = combined
-		reaching = append(reaching, build(" with "+strings.Join(names, ", "), &builder{}))
+		reaching = append(reaching, build(" with "+variantName(variant), &builder{}))
 	}
 	if general == nil {
 		delete(values, op.id)
@@ -168,14 +172,38 @@ func buildREST(t *testing.T, w *world, s spec, op restOperation) (reaching, own 
 		own = append(own, inherits)
 	}
 	for _, p := range op.parameters {
-		name := p["name"].(string)
-		required, _ := p["required"].(bool)
-		if p["in"] != "query" || required || notFilters[name] != "" || (&builder{spec: s}).isIdentifier(name, s.resolve(p["schema"])) {
-			continue
+		if name, ok := s.filter(p); ok {
+			own = append(own, build(" with "+name, &builder{bare: true, filter: name}))
 		}
-		own = append(own, build(" with "+name, &builder{bare: true, filter: name}))
 	}
 	return reaching, own
+}
+
+// variantName describes a typeVariants entry: the values it sets, and a custom
+// identifier when that is all it changes.
+func variantName(variant object) string {
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(variant)) {
+		_, identifier := variant[name].(kind)
+		switch {
+		case identifier && len(variant) == 1:
+			names = append(names, "custom "+name)
+		case !identifier:
+			names = append(names, fmt.Sprintf("%s %v", name, variant[name]))
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// filter returns the name of a parameter that is an optional query filter: not
+// required, not an identifier and not listed in notFilters.
+func (s spec) filter(p object) (string, bool) {
+	name := p["name"].(string)
+	required, _ := p["required"].(bool)
+	if p["in"] != "query" || required || notFilters[name] != "" || (&builder{spec: s}).isIdentifier(name, s.resolve(p["schema"])) {
+		return "", false
+	}
+	return name, true
 }
 
 func (b *builder) build(w *world, name string) operation {
@@ -186,26 +214,13 @@ func (b *builder) build(w *world, name string) operation {
 	if op.body != nil {
 		body = b.sample("", op.body)
 	}
-	scoped := path[0] == hole(0) && (strings.Contains(op.path, "/{team_id}") ||
-		strings.HasPrefix(op.path, "/api/v1/teams/{id}") || b.slots[0].kind == organizationID)
 	return operation{
-		id: op.id, name: op.name() + name, slots: b.slots, scoped: scoped, readOnly: op.method == http.MethodGet || readsWithPost[op.id],
+		id: op.id, name: op.name() + name, slots: b.slots, scoped: b.scoped(path), readOnly: op.method == http.MethodGet || readsWithPost[op.id],
 		send: func(t *testing.T, cred credential, ids []string) response {
 			t.Helper()
 			req := request{method: op.method, target: fillPath(op.path, path, ids)}
 			if len(query) > 0 {
-				values := url.Values{}
-				for name, v := range query {
-					filled := fill(v, ids)
-					list, ok := filled.([]any)
-					if !ok {
-						list = []any{filled}
-					}
-					for _, value := range list {
-						values.Add(name, fmt.Sprint(value))
-					}
-				}
-				req.target += "?" + values.Encode()
+				req.target += "?" + fillQuery(query, ids)
 			}
 			if body != nil {
 				req.body, req.contentType = encodeBody(t, op.bodyType, fill(body, ids))
@@ -213,6 +228,30 @@ func (b *builder) build(w *world, name string) operation {
 			return w.do(t, cred, req)
 		},
 	}
+}
+
+// scoped reports whether the first path parameter is the team or organization
+// the operation belongs to.
+func (b *builder) scoped(path []any) bool {
+	return path[0] == hole(0) && (strings.Contains(b.op.path, "/{team_id}") ||
+		strings.HasPrefix(b.op.path, "/api/v1/teams/{id}") || b.slots[0].kind == organizationID)
+}
+
+// fillQuery encodes the query template with the holes replaced by identifiers.
+// A list becomes one value per element.
+func fillQuery(query object, ids []string) string {
+	values := url.Values{}
+	for name, v := range query {
+		filled := fill(v, ids)
+		list, ok := filled.([]any)
+		if !ok {
+			list = []any{filled}
+		}
+		for _, value := range list {
+			values.Add(name, fmt.Sprint(value))
+		}
+	}
+	return values.Encode()
 }
 
 // pathTemplate returns the value of each path parameter in order.
@@ -278,29 +317,14 @@ func (b *builder) sample(name string, schema object) any {
 	if value, ok := b.override(name); ok {
 		return value
 	}
-	if value, ok := filterValues[name]; ok && name == b.filter && schema["enum"] == nil {
-		if _, structured := value.(object); structured && schema["type"] == "string" {
-			encoded, err := json.Marshal(value)
-			require.NoError(b.t, err)
-			return string(encoded)
-		}
+	if value, ok := b.filterValue(name, schema); ok {
 		return value
 	}
 	if value, ok := defaultValues[name]; ok && schema["enum"] == nil {
 		return value
 	}
 	if b.isIdentifier(name, schema) {
-		last := name[strings.LastIndexByte(name, '.')+1:]
-		k, ok := fieldKind(b.op.id + "." + last)
-		if !ok {
-			k, ok = fieldKind(last)
-		}
-		require.Truef(b.t, ok, "%s: say in fieldKinds what %q refers to, or in notIdentifiers that it names no record",
-			b.op.name(), name)
-		if schema["type"] == "array" {
-			return []any{b.hole(name, k)}
-		}
-		return b.hole(name, k)
+		return b.identifier(name, schema)
 	}
 	if enum, ok := schema["enum"].([]any); ok {
 		return enum[0]
@@ -311,6 +335,37 @@ func (b *builder) sample(name string, schema object) any {
 		}
 	}
 	return b.sampleOfType(name, schema)
+}
+
+// filterValue returns the filterValues entry for the filter being sent, encoded
+// as JSON when the parameter is a string but the value is structured.
+func (b *builder) filterValue(name string, schema object) (any, bool) {
+	value, ok := filterValues[name]
+	if !ok || name != b.filter || schema["enum"] != nil {
+		return nil, false
+	}
+	if _, structured := value.(object); !structured || schema["type"] != "string" {
+		return value, true
+	}
+	encoded, err := json.Marshal(value)
+	require.NoError(b.t, err)
+	return string(encoded), true
+}
+
+// identifier returns the hole for a property that names a record, in a list
+// when the schema is an array.
+func (b *builder) identifier(name string, schema object) any {
+	last := name[strings.LastIndexByte(name, '.')+1:]
+	k, ok := fieldKind(b.op.id + "." + last)
+	if !ok {
+		k, ok = fieldKind(last)
+	}
+	require.Truef(b.t, ok, "%s: say in fieldKinds what %q refers to, or in notIdentifiers that it names no record",
+		b.op.name(), name)
+	if schema["type"] == "array" {
+		return []any{b.hole(name, k)}
+	}
+	return b.hole(name, k)
 }
 
 func (b *builder) sampleOfType(name string, schema object) any {
