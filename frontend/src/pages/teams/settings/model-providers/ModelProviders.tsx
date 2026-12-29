@@ -52,10 +52,10 @@ export function ModelProviders({ team }: Readonly<{ team: Team }>) {
             />
           )}
           {!policy && !loading && (
-            <p role="status" className="text-muted-foreground text-sm">
+            <output className="block text-muted-foreground text-sm">
               Could not check whether your organization lets this team use its
               own providers, so this page cannot tell which ones are in use.
-            </p>
+            </output>
           )}
         </div>
       )}

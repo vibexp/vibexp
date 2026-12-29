@@ -6,6 +6,7 @@ import { toast } from '@/lib/toast'
 import { aiSummarySettingsService } from '@/services/aiSummarySettingsService'
 import type { ModelProviderResponse } from '@/services/modelProviderService'
 import { modelProviderService } from '@/services/modelProviderService'
+import { teamOverridePolicyService } from '@/services/teamOverridePolicyService'
 import type { Team } from '@/services/teamService'
 
 import { ModelProviders } from './ModelProviders'
@@ -180,6 +181,22 @@ describe('ModelProviders', () => {
 
     await screen.findByText('OpenAI')
     expect(screen.queryByRole('button', { name: /copy/i })).toBeNull()
+  })
+
+  it('announces an unreadable override policy in a native <output> status region', async () => {
+    vi.mocked(teamOverridePolicyService.get).mockRejectedValueOnce(
+      new Error('boom')
+    )
+    renderPage()
+
+    const status = await screen.findByRole('status')
+    expect(status).toHaveTextContent(
+      'Could not check whether your organization lets this team use its own providers'
+    )
+    // #2024 (Sonar S6819): the native element carries the role, not an attribute.
+    expect(status.tagName).toBe('OUTPUT')
+    expect(status).not.toHaveAttribute('role')
+    expect(status).toHaveClass('block', 'text-muted-foreground', 'text-sm')
   })
 
   it('mounts the AI Summary card for the URL team', async () => {
