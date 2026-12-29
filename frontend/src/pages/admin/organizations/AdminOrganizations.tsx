@@ -429,13 +429,15 @@ export function AdminOrganizations() {
   const totalPages = data?.total_pages ?? 1
   const canMoveTeam = totalPages > 1 || activeCount >= 2
   const copy = lifecycleAction ? lifecycleCopy(lifecycleAction) : null
+  const organizationNoun =
+    data?.total_count === 1 ? 'organization' : 'organizations'
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-muted-foreground text-sm">
           {data
-            ? `${String(data.total_count)} ${data.total_count === 1 ? 'organization' : 'organizations'} on this instance.`
+            ? `${String(data.total_count)} ${organizationNoun} on this instance.`
             : 'Manage organizations on this instance.'}
         </p>
         <div className="flex flex-wrap items-center gap-2">

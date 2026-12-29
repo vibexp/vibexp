@@ -37,6 +37,20 @@ const SEARCH_IMPACT_LABELS: Record<AdminTeamMoveReport['search'], string> = {
   keyword_only: 'Keyword search only (destination has no embedding provider)',
 }
 
+/** Shown instead of the form while fewer than two organizations are active. */
+function TooFewOrganizationsNotice() {
+  return (
+    <div className="py-4">
+      <Alert>
+        <AlertTitle>At least two active organizations required</AlertTitle>
+        <AlertDescription>
+          Create or reactivate another organization before moving a team.
+        </AlertDescription>
+      </Alert>
+    </div>
+  )
+}
+
 function MoveTeamDryRunPreview({
   report,
   sourceLabel,
@@ -249,6 +263,7 @@ export function MoveTeamDialog({
   const activeOrganizations = allOrganizations.filter(
     org => org.status === 'active'
   )
+  const tooFewOrganizations = activeOrganizations.length < 2
 
   const [sourceOrgId, setSourceOrgId] = useState('')
   const [teamId, setTeamId] = useState('')
@@ -376,22 +391,13 @@ export function MoveTeamDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {loadingOrgs ? (
+        {loadingOrgs && (
           <p className="text-muted-foreground py-4 text-sm">
             Loading organizations…
           </p>
-        ) : activeOrganizations.length < 2 ? (
-          <div className="py-4">
-            <Alert>
-              <AlertTitle>
-                At least two active organizations required
-              </AlertTitle>
-              <AlertDescription>
-                Create or reactivate another organization before moving a team.
-              </AlertDescription>
-            </Alert>
-          </div>
-        ) : (
+        )}
+        {!loadingOrgs && tooFewOrganizations && <TooFewOrganizationsNotice />}
+        {!loadingOrgs && !tooFewOrganizations && (
           <form onSubmit={e => void handleDryRun(e)} className="space-y-4 py-2">
             {(error ?? loadError) && (
               <Alert variant="destructive">

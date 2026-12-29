@@ -123,6 +123,23 @@ describe('AdminOrganizations', () => {
     expect(within(acmeRow).getByText('Pending invitation')).toBeInTheDocument()
   })
 
+  it('counts organizations with the right noun, and says what the page is for before the list loads (#2022)', async () => {
+    const { unmount } = render(<AdminOrganizations />)
+    expect(
+      screen.getByText('Manage organizations on this instance.')
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByText('2 organizations on this instance.')
+    ).toBeInTheDocument()
+    unmount()
+
+    mockService.listOrganizations.mockResolvedValue(listResponse([defaultOrg]))
+    render(<AdminOrganizations />)
+    expect(
+      await screen.findByText('1 organization on this instance.')
+    ).toBeInTheDocument()
+  })
+
   it('creates an organization, shows the invitation link, and refreshes so the pending owner invitation is visible', async () => {
     const user = userEvent.setup()
     const createdOrg = makeOrg({
