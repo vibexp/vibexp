@@ -33,8 +33,8 @@ export interface DeleteUserDialogProps {
  * Confirmation for the only destructive action in the admin portal.
  *
  * Two states:
- * - **confirm** — names the user, spells out what is removed and what stays
- *   (#1912), and offers
+ * - **confirm** — names the user, spells out what is removed, what is kept
+ *   for 30 days and what stays (#1912, #1990), and offers
  *   suspension as the reversible alternative. The destructive button is not the
  *   default focus, so Enter cannot delete an account.
  * - **blocked** — the server refused (409) and *nothing was deleted*. Its reason
@@ -84,14 +84,24 @@ export function DeleteUserDialog({
                   and its sessions, API keys and tokens
                 </li>
                 <li>
-                  their private workspace and everything in it: prompts,
-                  memories, artifacts and blueprints
-                </li>
-                <li>
                   their team memberships (the shared teams they own pass to an
                   owner of their organization)
                 </li>
                 <li>the share links to their prompts</li>
+              </ul>
+            </div>
+            {/* The server keeps them for deletedAccountWorkspaceRetentionDays
+                (backend/internal/repositories/postgres/account_purge.go, #1985);
+                keep the 30 days here in step with that constant. */}
+            <div>
+              <p className="font-medium">Kept for 30 days:</p>
+              <ul className="text-muted-foreground mt-1 list-inside list-disc space-y-1">
+                <li>
+                  their private workspaces and everything in them (prompts,
+                  memories, artifacts and blueprints). Until then, the owners
+                  and admins of each organization can transfer them from the
+                  Removed tab of Members. After 30 days they are deleted.
+                </li>
               </ul>
             </div>
             <div>
