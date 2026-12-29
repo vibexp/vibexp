@@ -227,6 +227,13 @@ const (
 	AuditOpOrganizationReactivated       AuditOperation = "organization.reactivated"
 	AuditOpOrganizationDeletionScheduled AuditOperation = "organization.deletion_scheduled"
 	AuditOpOrganizationDeletionCancelled AuditOperation = "organization.deletion_cancelled"
+	// AuditOpAdminOrganizationDefaultChanged is an instance admin making another
+	// organization the default (#2033). Instance-level only; its metadata names
+	// the former and the new default.
+	AuditOpAdminOrganizationDefaultChanged AuditOperation = "admin.organization.default_changed"
+	// AuditOpOrganizationUpdated is an instance admin changing the organization's
+	// slug (#2033), in the organization's own log. It names no other organization.
+	AuditOpOrganizationUpdated AuditOperation = "organization.updated"
 )
 
 // Authorization and the audit log itself.
@@ -281,6 +288,7 @@ var allAuditOperations = []AuditOperation{
 	AuditOpAdminOrganizationOwnerAppointed, AuditOpAdminTeamMoved, AuditOpInstanceOrganizationPurged,
 	AuditOpOrganizationSuspended, AuditOpOrganizationReactivated,
 	AuditOpOrganizationDeletionScheduled, AuditOpOrganizationDeletionCancelled,
+	AuditOpAdminOrganizationDefaultChanged, AuditOpOrganizationUpdated,
 
 	AuditOpAuthzDenied, AuditOpAuditExport, AuditOpAuditSettingsUpdated,
 }

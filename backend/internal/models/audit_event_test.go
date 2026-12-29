@@ -68,6 +68,7 @@ func TestAllAuditOperations_CoversTheEpic(t *testing.T) {
 		"admin.organization.owner_appointed", "admin.team.moved", "instance.organization.purged",
 		"organization.suspended", "organization.reactivated",
 		"organization.deletion_scheduled", "organization.deletion_cancelled",
+		"admin.organization.default_changed", "organization.updated",
 		"authz.denied", "audit.export", "audit.settings.updated",
 	}
 

@@ -2120,6 +2120,8 @@ AdminAuditOperation:
     - organization.reactivated
     - organization.deletion_scheduled
     - organization.deletion_cancelled
+    - admin.organization.default_changed
+    - organization.updated
     - authz.denied
     - audit.export
     - audit.settings.updated
@@ -2228,6 +2230,8 @@ AdminAuditOperation:
     - AdminAuditOperationOrganizationReactivated
     - AdminAuditOperationOrganizationDeletionScheduled
     - AdminAuditOperationOrganizationDeletionCancelled
+    - AdminAuditOperationAdminOrganizationDefaultChanged
+    - AdminAuditOperationOrganizationUpdated
     - AdminAuditOperationAuthzDenied
     - AdminAuditOperationAuditExport
     - AdminAuditOperationAuditSettingsUpdated

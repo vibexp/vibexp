@@ -125,3 +125,21 @@ func TestConsent_SuspendedOrganizationIsNoChoice(t *testing.T) {
 	assert.Equal(t, "org-2", h.tokenOrganization(t, jsonBody(t, h.exchangeCode(t, code, testVerifier))),
 		"the only one left needs no choice")
 }
+
+// TestEveryIssuedTokenNamesAnOrganization pins #2033: a token without the claim
+// would reach whichever organization is the default at the time it is used
+// (authenticateToken), so a change of the default would move it. The
+// authorization code, its exchange and a refresh are every path that issues
+// one; API keys keep their organization in a NOT NULL column.
+func TestEveryIssuedTokenNamesAnOrganization(t *testing.T) {
+	h := newTestHarness(t, withOrganizations(memberOf("org-only")))
+	defer h.close()
+	code := h.runAuthorizeToCode(t, pkceChallenge())
+	first := jsonBody(t, h.exchangeCode(t, code, testVerifier))
+	assert.Equal(t, "org-only", h.tokenOrganization(t, first), "exchange of a code issued without a choice")
+
+	refreshToken, _ := first["refresh_token"].(string)
+	refreshed := h.refresh(t, refreshToken)
+	require.Equal(t, http.StatusOK, refreshed.status)
+	assert.Equal(t, "org-only", h.tokenOrganization(t, jsonBody(t, refreshed)), "refresh")
+}

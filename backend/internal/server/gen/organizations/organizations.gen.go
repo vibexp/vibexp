@@ -89,6 +89,7 @@ func (e AdminAuditActorType) Valid() bool {
 // Defines values for AdminAuditOperation.
 const (
 	AdminAuditOperationAdminOrganizationCreated             AdminAuditOperation = "admin.organization.created"
+	AdminAuditOperationAdminOrganizationDefaultChanged      AdminAuditOperation = "admin.organization.default_changed"
 	AdminAuditOperationAdminOrganizationDeletionCancelled   AdminAuditOperation = "admin.organization.deletion_cancelled"
 	AdminAuditOperationAdminOrganizationDeletionScheduled   AdminAuditOperation = "admin.organization.deletion_scheduled"
 	AdminAuditOperationAdminOrganizationOwnerAppointed      AdminAuditOperation = "admin.organization.owner_appointed"
@@ -167,6 +168,7 @@ const (
 	AdminAuditOperationOrganizationReactivated              AdminAuditOperation = "organization.reactivated"
 	AdminAuditOperationOrganizationSettingsUpdated          AdminAuditOperation = "organization.settings.updated"
 	AdminAuditOperationOrganizationSuspended                AdminAuditOperation = "organization.suspended"
+	AdminAuditOperationOrganizationUpdated                  AdminAuditOperation = "organization.updated"
 	AdminAuditOperationOrganizationWorkspacePurged          AdminAuditOperation = "organization.workspace.purged"
 	AdminAuditOperationOrganizationWorkspaceTransferred     AdminAuditOperation = "organization.workspace.transferred"
 	AdminAuditOperationProjectCreate                        AdminAuditOperation = "project.create"
@@ -199,6 +201,8 @@ const (
 func (e AdminAuditOperation) Valid() bool {
 	switch e {
 	case AdminAuditOperationAdminOrganizationCreated:
+		return true
+	case AdminAuditOperationAdminOrganizationDefaultChanged:
 		return true
 	case AdminAuditOperationAdminOrganizationDeletionCancelled:
 		return true
@@ -355,6 +359,8 @@ func (e AdminAuditOperation) Valid() bool {
 	case AdminAuditOperationOrganizationSettingsUpdated:
 		return true
 	case AdminAuditOperationOrganizationSuspended:
+		return true
+	case AdminAuditOperationOrganizationUpdated:
 		return true
 	case AdminAuditOperationOrganizationWorkspacePurged:
 		return true
