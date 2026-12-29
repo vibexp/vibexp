@@ -543,10 +543,7 @@ func (f *removalFixture) during(t *testing.T, op func(ctx context.Context) error
 	repo := &AdminRepository{db: integrationDB}
 	repo.beforeDeleteCommit = func() {
 		go func() { done <- op(ctx) }()
-		require.Eventually(t, func() bool {
-			return f.count(t, `SELECT count(*) FROM pg_stat_activity
-				WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
-		}, 10*time.Second, 5*time.Millisecond, "the write waits for the delete")
+		f.waitForALockWait(t, "the write waits for the delete")
 	}
 	_, found, err := repo.DeleteUserIfUnblocked(ctx, f.member)
 	require.NoError(t, err)
@@ -742,10 +739,58 @@ func TestIntegrationAdminDeleteUser_LeavesTheTotals(t *testing.T) {
 	assert.Equal(t, [2]int64{before[0] - 1, before[1] - 1}, totals())
 }
 
-// Saving a prompt checks its user before its team, the delete locks them the
-// other way round. Postgres then ends the delete, which has to try again.
+// waitForALockWait waits until some session of the test database waits for a
+// lock.
+func (f *removalFixture) waitForALockWait(t *testing.T, msg string) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		return f.count(t, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
+	}, 10*time.Second, 5*time.Millisecond, msg)
+}
+
+// A write in the private workspace checks its user before its team, the delete
+// locks the workspace before the user. The write must not wait for the delete,
+// let alone deadlock with it (#1989). The writer's lock_timeout is shorter than
+// deadlock_timeout, so a write that waited for the workspace fails here instead
+// of being rescued by the delete's deadlock retry.
+func TestIntegrationAdminDeleteUser_WriteInTheWorkspaceDoesNotDeadlock(t *testing.T) {
+	f := newRemovalFixture(t)
+	writer, err := integrationDB.Begin()
+	require.NoError(t, err)
+	defer writer.Rollback() //nolint:errcheck
+	_, err = writer.Exec(`SET LOCAL lock_timeout = '500ms'`)
+	require.NoError(t, err)
+	// What the foreign key fk_feeds_user takes when Postgres checks it first.
+	_, err = writer.Exec(`SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, f.member)
+	require.NoError(t, err)
+	deleted := make(chan error, 1)
+	go func() {
+		_, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member)
+		deleted <- err
+	}()
+	f.waitForALockWait(t, "the delete waits for the writer")
+
+	_, err = writer.Exec(`INSERT INTO feeds (team_id, name, created_by_user_id) VALUES ($1, 'late', $2)`,
+		f.workspace, f.member)
+	require.NoError(t, err)
+	require.NoError(t, writer.Commit())
+
+	require.NoError(t, <-deleted)
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users WHERE id = $1 AND status = 'deleted'`, f.member))
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM feeds WHERE team_id = $1 AND name = 'late'`, f.workspace))
+}
+
+// A writer that holds the user and then wants a lock on the workspace the delete
+// already holds deadlocks with it. Postgres then ends the delete, which has to
+// try again. FOR SHARE stands for any such lock: unlike a foreign-key check, it
+// conflicts with the delete's FOR NO KEY UPDATE.
 func TestIntegrationAdminDeleteUser_RetriesAfterADeadlock(t *testing.T) {
 	f := newRemovalFixture(t)
+	deadlocks := func() int {
+		return f.count(t, `SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()`)
+	}
+	before := deadlocks()
 	writer, err := integrationDB.Begin()
 	require.NoError(t, err)
 	defer writer.Rollback() //nolint:errcheck
@@ -756,17 +801,16 @@ func TestIntegrationAdminDeleteUser_RetriesAfterADeadlock(t *testing.T) {
 		_, _, err := NewAdminRepository(integrationDB).DeleteUserIfUnblocked(context.Background(), f.member)
 		deleted <- err
 	}()
-	require.Eventually(t, func() bool {
-		return f.count(t, `SELECT count(*) FROM pg_stat_activity
-			WHERE datname = current_database() AND wait_event_type = 'Lock'`) > 0
-	}, 10*time.Second, 5*time.Millisecond, "the delete waits for the writer")
+	f.waitForALockWait(t, "the delete waits for the writer")
 
-	_, err = writer.Exec(`SELECT 1 FROM teams WHERE id = $1 FOR KEY SHARE`, f.workspace)
+	_, err = writer.Exec(`SELECT 1 FROM teams WHERE id = $1 FOR SHARE`, f.workspace)
 	require.NoError(t, err)
 	require.NoError(t, writer.Commit())
 
 	require.NoError(t, <-deleted)
 	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM users WHERE id = $1 AND status = 'deleted'`, f.member))
+	require.Eventually(t, func() bool { return deadlocks() > before }, 10*time.Second, 50*time.Millisecond,
+		"Postgres reported the deadlock the delete retried after")
 }
 
 // Recording a sign-in must not wait for a request of the same user that is

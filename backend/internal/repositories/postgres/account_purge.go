@@ -305,15 +305,25 @@ func lockAccountDueForPurge(ctx context.Context, tx *sql.Tx, userID string) (boo
 
 // accountSurroundings are the locks to take before the user row of an account
 // that is about to end. Accepting an invitation, restoring a member, deleting a
-// team, writing in a workspace and granting instance admin all reach the user
-// row last, so these come first. A few inserts check the user before the team;
-// they can still deadlock, and retryOnDeadlock handles that.
+// team and granting instance admin all reach the user row last, so these come
+// first; when one of them still deadlocks with the end, retryOnDeadlock retries
+// the end.
+//
+// Writing in a workspace may check its user before its team: Postgres runs the
+// foreign-key checks in trigger-name order, each taking FOR KEY SHARE. That is
+// safe because nothing here conflicts with FOR KEY SHARE: the private
+// workspaces are locked FOR NO KEY UPDATE, not FOR UPDATE (#1989). That is
+// enough as long as neither transaction that takes these locks (the admin
+// delete and the account purge) deletes a private workspace or changes its id;
+// since #1979 the workspace is frozen, not deleted. A path that deletes it
+// again inside one of them needs FOR UPDATE, and with it the deadlock of a
+// writer that checks the user first.
 var accountSurroundings = []accountStatement{
 	{"organizations", `
 		SELECT 1 FROM organizations
 		WHERE id IN (SELECT organization_id FROM organization_members WHERE user_id = $1)
 		ORDER BY id FOR NO KEY UPDATE`},
-	{"private workspaces", `SELECT 1 FROM teams WHERE owner_id = $1 AND is_personal ORDER BY id FOR UPDATE`},
+	{"private workspaces", `SELECT 1 FROM teams WHERE owner_id = $1 AND is_personal ORDER BY id FOR NO KEY UPDATE`},
 	{"joined teams", `
 		SELECT 1 FROM teams
 		WHERE id IN (SELECT team_id FROM team_members WHERE user_id = $1
