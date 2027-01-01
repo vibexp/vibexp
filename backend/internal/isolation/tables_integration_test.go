@@ -19,6 +19,7 @@ var pathKinds = map[string]kind{
 	"/v1/{team_id}":                    teamID,
 	"/teams/{id}":                      teamID,
 	"/teams/{team_id}":                 teamID,
+	"/teams/{team_id} /sharing":        otherTeamID,
 	"/organizations/{organization_id}": organizationID,
 	"/members/{user_id}":               userID,
 	"/members/{userId}":                userID,
@@ -212,6 +213,7 @@ func requestValues(externalURL string) map[string]object {
 		"copyOrganizationFreshnessSettingsFromTeam": {"replace": true},
 		"copyOrganizationModelProvidersFromTeam":    {"replace": true},
 		"copyOrganizationEmailProviderFromTeam":     {"replace": true},
+		"updateOrganizationTeamSharing":             {"mode": "selected", "target_team_ids": []any{emptyTeamID}},
 	}
 }
 

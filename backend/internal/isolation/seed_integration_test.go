@@ -275,6 +275,13 @@ func seedPeople(o *organization, owner string) {
 	addMember(o.ids[teamID], o.ids[userID], "member")
 	addMember(o.ids[teamID], o.ids[secondUserID], "member")
 
+	// Share between two teams without legacy team embedding providers so both
+	// GET and PUT /organizations/{org}/teams/{team}/sharing succeed on B.
+	o.add("team_shares", map[string]any{
+		"id": o.id(74), "organization_id": org, "source_team_id": o.ids[otherTeamID],
+		"target_team_id": o.ids[emptyTeamID], "created_by": owner,
+	})
+
 	o.add("team_invitations", map[string]any{
 		"id": o.id(6), "team_id": o.ids[teamID], "inviter_id": owner, "invitee_email": o.slug("invitee") + "@example.com",
 		"role": "member", "token": o.slug("team-invitation"), "status": "pending", "expires_at": time.Now().Add(time.Hour),

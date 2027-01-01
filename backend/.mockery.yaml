@@ -43,6 +43,7 @@ packages:
       OrganizationMemberServiceInterface:
       OrganizationMemberAccountServiceInterface:
       OrganizationTeamViewServiceInterface:
+      OrganizationTeamSharingServiceInterface:
       OrganizationInvitationServiceInterface:
       OrganizationAuthorizationServiceInterface:
       TeamOverridePolicyServiceInterface:
@@ -226,6 +227,7 @@ packages:
       OrganizationStatusRepository:
       OrganizationTypeRepository:
       TeamMemberRepository:
+      TeamShareRepository:
       TeamRepository:
       TeamAISummarySettingsRepository:
       TeamSearchSettingsRepository:

@@ -1578,6 +1578,16 @@ func ProvideOrganizationTeamViewService(
 	return services.NewOrganizationTeamViewService(deps)
 }
 
+// ProvideOrganizationTeamSharingService creates the service behind
+// intra-organization read-only team sharing (#1705).
+func ProvideOrganizationTeamSharingService(
+	shares repositories.TeamShareRepository,
+	authorizer services.OrganizationAuthorizationServiceInterface,
+	recorder audit.Recorder,
+) services.OrganizationTeamSharingServiceInterface {
+	return services.NewOrganizationTeamSharingService(shares, authorizer, recorder)
+}
+
 // ProvideTeamOverridePolicyService creates the service behind an organization's
 // team override policy (#1753).
 func ProvideTeamOverridePolicyService(

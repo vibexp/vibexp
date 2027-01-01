@@ -10440,6 +10440,146 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       tags:
         - Organizations
+  /api/v1/organizations/{organization_id}/teams/{team_id}/sharing:
+    get:
+      summary: Get a team's sharing configuration
+      description: |
+        Returns who a team is shared with inside its organization (`off`, `all`,
+        or `selected` target teams). Requires `org.team.manage`: owners and admins
+        of the organization. Private workspaces and teams outside the organization
+        answer 404.
+      operationId: getOrganizationTeamSharing
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: team_id
+          in: path
+          required: true
+          description: Source team identifier
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The team's sharing configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationTeamSharing'
+        '400':
+          description: Invalid organization id or team id
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden — caller does not have `org.team.manage`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, caller is not a member, or team is not a non-personal team of this organization
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
+    put:
+      summary: Replace a team's sharing configuration
+      description: |
+        Replaces who a team is shared with inside its organization (`off`, `all`,
+        or `selected` target teams in the same organization). Requires
+        `org.team.manage`. Rejects personal workspaces, self-targets, targets
+        outside the organization, and enabling or updating sharing while the
+        source team or any receiving team still uses a legacy team-level
+        embedding provider. Records an organization audit event when sharing
+        changes.
+      operationId: updateOrganizationTeamSharing
+      security:
+        - ApiKeyAuth: []
+        - CookieAuth: []
+      parameters:
+        - name: organization_id
+          in: path
+          required: true
+          description: Organization identifier
+          schema:
+            type: string
+            format: uuid
+        - name: team_id
+          in: path
+          required: true
+          description: Source team identifier
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOrganizationTeamSharingRequest'
+      responses:
+        '200':
+          description: The updated sharing configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationTeamSharing'
+        '400':
+          description: Invalid id, request body, mode, target teams, personal team, or legacy team embedding provider precondition not met
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden — caller does not have `org.team.manage`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No such organization, caller is not a member, or source team is not in this organization
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Organizations
   /api/v1/organizations/{organization_id}/teams/{team_id}/config/search:
     get:
       summary: Get a team's search configuration
@@ -33422,6 +33562,62 @@ components:
         total_pages:
           type: integer
           example: 1
+    TeamSharingMode:
+      type: string
+      description: |
+        Who a team is shared with inside its organization (#1705):
+        * `off`: not shared with any other team.
+        * `all`: shared read-only with every team in the organization (including members' private workspaces).
+        * `selected`: shared read-only with the teams listed in `target_team_ids`.
+      enum:
+        - 'off'
+        - all
+        - selected
+      x-enum-varnames:
+        - TeamSharingModeOff
+        - TeamSharingModeAll
+        - TeamSharingModeSelected
+      example: 'off'
+    OrganizationTeamSharing:
+      type: object
+      description: A team's intra-organization read-only sharing configuration (#1705).
+      required:
+        - team_id
+        - mode
+        - target_team_ids
+      properties:
+        team_id:
+          type: string
+          format: uuid
+          description: Shared source team identifier
+        mode:
+          $ref: '#/components/schemas/TeamSharingMode'
+        target_team_ids:
+          type: array
+          description: |
+            Target team identifiers when `mode` is `selected`. Always present;
+            empty when `mode` is `off` or `all`.
+          items:
+            type: string
+            format: uuid
+    UpdateOrganizationTeamSharingRequest:
+      type: object
+      description: Replaces who a team is shared with inside its organization (#1705).
+      additionalProperties: false
+      required:
+        - mode
+      properties:
+        mode:
+          $ref: '#/components/schemas/TeamSharingMode'
+        target_team_ids:
+          type: array
+          description: |
+            Target teams in the same organization when `mode` is `selected`
+            (non-empty, non-personal, excluding the source team). Must be
+            omitted or empty when `mode` is `off` or `all`.
+          items:
+            type: string
+            format: uuid
     UpdateOrganizationMemberRoleRequest:
       type: object
       required:
@@ -39770,6 +39966,7 @@ components:
         - organization.embedding_switch.started
         - organization.embedding_switch.completed
         - organization.embedding_switch.failed
+        - organization.team.sharing_updated
         - instance.settings.updated
         - instance.user.purged
         - admin.user.created
@@ -39878,6 +40075,7 @@ components:
         - AdminAuditOperationOrganizationEmbeddingSwitchStarted
         - AdminAuditOperationOrganizationEmbeddingSwitchCompleted
         - AdminAuditOperationOrganizationEmbeddingSwitchFailed
+        - AdminAuditOperationOrganizationTeamSharingUpdated
         - AdminAuditOperationInstanceSettingsUpdated
         - AdminAuditOperationInstanceUserPurged
         - AdminAuditOperationAdminUserCreated

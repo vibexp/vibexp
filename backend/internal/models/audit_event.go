@@ -193,6 +193,9 @@ const (
 	AuditOpOrganizationEmbeddingSwitchStarted   AuditOperation = "organization.embedding_switch.started"
 	AuditOpOrganizationEmbeddingSwitchCompleted AuditOperation = "organization.embedding_switch.completed"
 	AuditOpOrganizationEmbeddingSwitchFailed    AuditOperation = "organization.embedding_switch.failed"
+	// AuditOpOrganizationTeamSharingUpdated is an organization admin changing
+	// who a team is shared with (#1705). Metadata names mode and targets.
+	AuditOpOrganizationTeamSharingUpdated AuditOperation = "organization.team.sharing_updated"
 )
 
 // Instance administration.
@@ -277,7 +280,7 @@ var allAuditOperations = []AuditOperation{
 	AuditOpOrganizationMemberRestored, AuditOpOrganizationWorkspaceTransferred,
 	AuditOpOrganizationWorkspacePurged, AuditOpOrganizationSettingsUpdated,
 	AuditOpOrganizationEmbeddingSwitchStarted, AuditOpOrganizationEmbeddingSwitchCompleted,
-	AuditOpOrganizationEmbeddingSwitchFailed,
+	AuditOpOrganizationEmbeddingSwitchFailed, AuditOpOrganizationTeamSharingUpdated,
 
 	AuditOpInstanceSettingsUpdated, AuditOpInstanceUserPurged,
 	AuditOpAdminUserCreated, AuditOpAdminUserUpdated, AuditOpAdminUserSuspended,

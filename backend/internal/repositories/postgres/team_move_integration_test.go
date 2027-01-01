@@ -264,6 +264,42 @@ func TestIntegrationTeamMove_Refusals(t *testing.T) {
 	assert.Equal(t, "platform-2", moved.TeamSlug)
 }
 
+func TestIntegrationTeamMove_RefusesActiveShares(t *testing.T) {
+	for _, dryRun := range []bool{false, true} {
+		name := "live"
+		if dryRun {
+			name = "dry run"
+		}
+		t.Run(name, func(t *testing.T) {
+			f := newTeamMoveFixture(t)
+			peer := f.insert(t, `INSERT INTO teams (organization_id, owner_id, name, slug)
+				VALUES ($1, $2, 'Peer', 'peer') RETURNING id`, f.from, f.ann)
+			req := f.request()
+			req.DryRun = dryRun
+
+			// Refused when the moved team is a share source.
+			mustExec(t, `INSERT INTO team_shares (organization_id, source_team_id, target_team_id, created_by)
+				VALUES ($1, $2, NULL, $3)`, f.from, f.team, f.ann)
+			_, err := f.moveWith(req)
+			assert.ErrorIs(t, err, repositories.ErrTeamMoveHasActiveShares)
+
+			// Refused when the moved team is a share target.
+			mustExec(t, `DELETE FROM team_shares WHERE organization_id = $1`, f.from)
+			mustExec(t, `INSERT INTO team_shares (organization_id, source_team_id, target_team_id, created_by)
+				VALUES ($1, $2, $3, $4)`, f.from, peer, f.team, f.ann)
+			_, err = f.moveWith(req)
+			assert.ErrorIs(t, err, repositories.ErrTeamMoveHasActiveShares)
+
+			// Removing shares unblocks the move.
+			mustExec(t, `DELETE FROM team_shares WHERE organization_id = $1`, f.from)
+			moved, err := f.moveWith(req)
+			require.NoError(t, err)
+			assert.Equal(t, f.team, req.TeamID)
+			assert.Equal(t, "Platform", moved.TeamName)
+		})
+	}
+}
+
 // TestIntegrationTeamMove_MemberAddedMeanwhile: somebody added while the move
 // runs waits for it, and gets in only if they are in the destination.
 func TestIntegrationTeamMove_MemberAddedMeanwhile(t *testing.T) {

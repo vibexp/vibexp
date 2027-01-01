@@ -2100,6 +2100,7 @@ AdminAuditOperation:
     - organization.embedding_switch.started
     - organization.embedding_switch.completed
     - organization.embedding_switch.failed
+    - organization.team.sharing_updated
     - instance.settings.updated
     - instance.user.purged
     - admin.user.created
@@ -2210,6 +2211,7 @@ AdminAuditOperation:
     - AdminAuditOperationOrganizationEmbeddingSwitchStarted
     - AdminAuditOperationOrganizationEmbeddingSwitchCompleted
     - AdminAuditOperationOrganizationEmbeddingSwitchFailed
+    - AdminAuditOperationOrganizationTeamSharingUpdated
     - AdminAuditOperationInstanceSettingsUpdated
     - AdminAuditOperationInstanceUserPurged
     - AdminAuditOperationAdminUserCreated

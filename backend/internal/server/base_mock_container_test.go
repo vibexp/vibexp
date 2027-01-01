@@ -613,6 +613,10 @@ func (b *BaseMockContainer) OrganizationTeamViewService() services.OrganizationT
 	return nil
 }
 
+func (b *BaseMockContainer) OrganizationTeamSharingService() services.OrganizationTeamSharingServiceInterface {
+	return nil
+}
+
 func (b *BaseMockContainer) TeamOverridePolicyService() services.TeamOverridePolicyServiceInterface {
 	return nil
 }

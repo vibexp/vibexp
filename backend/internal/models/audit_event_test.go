@@ -58,7 +58,7 @@ func TestAllAuditOperations_CoversTheEpic(t *testing.T) {
 		"organization.member.restored", "organization.workspace.transferred", "organization.workspace.purged",
 		"organization.settings.updated",
 		"organization.embedding_switch.started", "organization.embedding_switch.completed",
-		"organization.embedding_switch.failed",
+		"organization.embedding_switch.failed", "organization.team.sharing_updated",
 		"instance.settings.updated", "instance.user.purged",
 		"admin.user.created", "admin.user.updated", "admin.user.suspended",
 		"admin.user.unsuspended", "admin.user.deleted",
