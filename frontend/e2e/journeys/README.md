@@ -25,6 +25,7 @@ e2e/journeys/
 ├── organization-membership.journey.spec.ts  # Org admin: create a team, invite with a team, remove and restore
 ├── organization-settings.journey.spec.ts    # Org providers and statuses reach a team: switch-over, semantic search, AI summary
 ├── two-organizations.journey.spec.ts        # Two organizations on one instance: create, switcher, key isolation, invite-only sign-up
+├── shared-teams.journey.spec.ts             # Shared teams (org brain): share via org UI, read-only browse, search & Cmd+K, 403 write, revoke
 ├── password-*.journey.spec.ts               # Password sign-in journeys (#1444), their own project, see below
 └── README.md                                # This file
 ```
@@ -61,6 +62,37 @@ single-organization instance again.
 
 **Running it alone** against a running stack:
 `npx playwright test --project=instance-journeys --no-deps e2e/journeys/two-organizations.journey.spec.ts`.
+
+## Shared teams — organization brain (`shared-teams.journey.spec.ts`)
+
+The ship gate for epic #1703 (issue #1716): intra-organization read-only team
+sharing from end to end.
+
+1. **Share via organization team detail page:** an organization owner opens
+   `/organization/teams/:teamId` (not instance admin), switches to the
+   **Sharing** tab, chooses **All teams in this organization**, confirms the
+   dialog, and verifies the persisted sharing state.
+2. **Read-only browsing:** a member of another team (`Product`) in the same
+   organization sees `Org` under **"Shared with you"** in `TeamSwitcher`, sees
+   the `Read-only · Shared team` header indicator, opens a blueprint with the
+   `Shared from Org` badge, and sees no create/edit/delete controls.
+3. **Search & Command Palette:** from `Product`, the user finds the shared
+   blueprint on `/search` with the `Org` team badge, verifies toggling
+   **"Include shared teams"** hides and restores it, and opens it into the
+   read-only view from both `/search` and `Cmd/Ctrl+K`.
+4. **Write refusal:** direct API create/update/delete calls by the reader
+   against the shared team return `403` while reads still return `200`.
+5. **Immediate revocation:** the owner turns sharing off on
+   `/organization/teams/:teamId`, and the reader's shared team access and
+   shared search hits disappear immediately across API and UI.
+
+**Isolation.** Runs in `instance-journeys` (one at a time). Creates a temporary
+organization via the instance-admin API, signs both actors in via organization
+`devLogin` (#1788), and removes the temporary organization in `afterAll` via
+`deleteTestOrganization`.
+
+**Running it alone** against a running stack:
+`npx playwright test --project=instance-journeys --no-deps e2e/journeys/shared-teams.journey.spec.ts`.
 
 ## Password journeys (`password-*.journey.spec.ts`)
 
