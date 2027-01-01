@@ -19,12 +19,14 @@ import (
 // and cascade-deleted when the target prompt is deleted, but HasDependents and
 // GetPromptsUsingPrompt only consider same-team dependents.
 func TestIntegrationPromptReference_CrossTeamDoesNotBlockDeleteOrLeak(t *testing.T) {
+	resetIntegrationTables(t)
 	ctx := context.Background()
 	refRepo := NewPromptReferenceRepository(integrationDB)
 
 	user := createOrgTestUser(t, "pref-cross")
-	orgID := uuid.NewString()
-	mustExec(t, `INSERT INTO organizations (id, name, slug) VALUES ($1, 'Pref Cross Org', $2)`, orgID, "pref-cross-"+orgID[:8])
+	org, err := NewOrganizationRepository(integrationDB).GetDefault(ctx)
+	require.NoError(t, err)
+	orgID := org.ID
 	teamA := uuid.NewString()
 	teamB := uuid.NewString()
 	mustExec(t, `INSERT INTO teams (id, organization_id, owner_id, name, slug) VALUES
@@ -85,13 +87,15 @@ func TestIntegrationPromptReference_CrossTeamDoesNotBlockDeleteOrLeak(t *testing
 // against real Postgres: direct shares, transitive same-team ancestors,
 // inactive/expired shares, cross-team boundary isolation, and cycles.
 func TestIntegrationPromptShare_HasActiveShareInDependencyChain(t *testing.T) {
+	resetIntegrationTables(t)
 	ctx := context.Background()
 	refRepo := NewPromptReferenceRepository(integrationDB)
 	shareRepo := NewPromptShareRepository(integrationDB)
 
 	user := createOrgTestUser(t, "pshare-chain")
-	orgID := uuid.NewString()
-	mustExec(t, `INSERT INTO organizations (id, name, slug) VALUES ($1, 'PShare Chain Org', $2)`, orgID, "pshare-chain-"+orgID[:8])
+	org, err := NewOrganizationRepository(integrationDB).GetDefault(ctx)
+	require.NoError(t, err)
+	orgID := org.ID
 	teamA := uuid.NewString()
 	teamB := uuid.NewString()
 	mustExec(t, `INSERT INTO teams (id, organization_id, owner_id, name, slug) VALUES
