@@ -6,8 +6,9 @@ import type { Mocked } from 'vitest'
 import { AuthContext, type AuthContextType } from '@/contexts/AuthContext'
 import type { SearchResultItem } from '@/services/searchService'
 
+const mockUseTeam = vi.hoisted(() => vi.fn())
 vi.mock('@/contexts/TeamContext', () => ({
-  useTeam: () => ({ currentTeam: { id: 'team-1', name: 'Team' } }),
+  useTeam: () => mockUseTeam(),
 }))
 vi.mock('@/services/searchService', () => ({
   searchService: { search: vi.fn() },
@@ -82,8 +83,22 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = vi.fn()
 })
 
+const mockSetCurrentTeam = vi.fn()
+const memberTeam = { id: 'team-1', name: 'Team', access: 'member' }
+const sharedTeam = {
+  id: 'team-shared',
+  name: 'Org Engineering',
+  access: 'shared',
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
+  mockUseTeam.mockReturnValue({
+    currentTeam: memberTeam,
+    teams: [memberTeam, sharedTeam],
+    setCurrentTeam: mockSetCurrentTeam,
+    refreshTeams: vi.fn(),
+  })
   mockSearch.mockResolvedValue(response([]))
 })
 
@@ -291,6 +306,85 @@ describe('CommandPalette', () => {
     await screen.findByRole('option', { name: /Release checklist/ })
 
     expect(screen.queryByText(/AI Summary/i)).not.toBeInTheDocument()
+  })
+
+  it('shows the source team label on shared hits and switches team on click', async () => {
+    mockSearch.mockResolvedValue(
+      response([
+        item({
+          type: 'prompt',
+          id: 'p-local',
+          slug: 'local-prompt',
+          title: 'Local prompt',
+          team_id: 'team-1',
+          team_name: 'Team',
+          team_slug: 'team',
+          shared: false,
+        }),
+        item({
+          type: 'prompt',
+          id: 'p-shared',
+          slug: 'org-prompt',
+          title: 'Org style guide',
+          team_id: 'team-shared',
+          team_name: 'Org Engineering',
+          team_slug: 'org-engineering',
+          shared: true,
+        }),
+      ])
+    )
+    const user = userEvent.setup()
+    renderPalette()
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await typeQuery('guide')
+
+    const sharedOption = await screen.findByRole('option', {
+      name: /Org style guide/,
+    })
+    expect(
+      within(sharedOption).getByTestId('command-palette-shared-team')
+    ).toHaveTextContent('Org Engineering')
+
+    const localOption = screen.getByRole('option', { name: /Local prompt/ })
+    expect(
+      within(localOption).queryByTestId('command-palette-shared-team')
+    ).not.toBeInTheDocument()
+
+    await user.click(sharedOption)
+
+    expect(mockSetCurrentTeam).toHaveBeenCalledTimes(1)
+    expect(mockSetCurrentTeam).toHaveBeenCalledWith(sharedTeam)
+    expect(screen.getByTestId('where')).toHaveTextContent('/prompts/org-prompt')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('does not switch teams when selecting a same-team hit', async () => {
+    mockSearch.mockResolvedValue(
+      response([
+        item({
+          type: 'artifact',
+          id: 'a-local',
+          slug: 'local-art',
+          title: 'Local artifact',
+          team_id: 'team-1',
+          team_name: 'Team',
+          team_slug: 'team',
+          shared: false,
+        }),
+      ])
+    )
+    const user = userEvent.setup()
+    renderPalette()
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await typeQuery('local')
+    await screen.findByRole('option', { name: /Local artifact/ })
+
+    await user.keyboard('{Enter}')
+
+    expect(mockSetCurrentTeam).not.toHaveBeenCalled()
+    expect(screen.getByTestId('where')).toHaveTextContent(
+      '/artifacts/p1/local-art'
+    )
   })
 })
 

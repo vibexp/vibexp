@@ -28,13 +28,15 @@ export function summaryKey(
   teamId: string,
   query: string,
   type: SearchFilterType | undefined,
-  projectId: string | undefined
+  projectId: string | undefined,
+  includeShared = true
 ): string {
   return JSON.stringify([
     teamId,
     query.trim().toLowerCase(),
     type ?? '',
     projectId ?? '',
+    includeShared,
   ])
 }
 

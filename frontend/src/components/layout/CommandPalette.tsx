@@ -1,9 +1,10 @@
-import { ArrowRight, Rocket, Search as SearchIcon } from 'lucide-react'
+import { ArrowRight, Rocket, Search as SearchIcon, Share2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { NAV_ITEMS } from '@/components/layout/nav-items'
 import { useNavItems } from '@/components/layout/useNavGroups'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -20,6 +21,7 @@ import {
 } from '@/components/ui/dialog'
 import { useTeam } from '@/contexts/TeamContext'
 import { useOnboardingEntry } from '@/features/onboarding/useOnboardingEntry'
+import { useOpenSharedTeam } from '@/hooks/useOpenSharedTeam'
 import { RESOURCE_TYPE_META } from '@/pages/home/resourceTypeMeta'
 import { displayTitle, resourceUrl } from '@/pages/search/resourceUrl'
 import { type SearchResultItem, searchService } from '@/services/searchService'
@@ -122,6 +124,7 @@ export function CommandPalette() {
   const navItems = useNavItems()
   const navigate = useNavigate()
   const { currentTeam } = useTeam()
+  const openSharedTeam = useOpenSharedTeam()
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState('')
   const query = value.trim()
@@ -160,6 +163,13 @@ export function CommandPalette() {
   const go = (to: string) => {
     handleOpenChange(false)
     void navigate(to)
+  }
+
+  const openResult = (item: SearchResultItem, to: string) => {
+    if (item.shared && item.team_id) {
+      openSharedTeam(item.team_id)
+    }
+    go(to)
   }
 
   const shortcut = isMac() ? '⌘K' : 'Ctrl+K'
@@ -232,7 +242,7 @@ export function CommandPalette() {
                 </CommandGroup>
               ) : (
                 <>
-                  <PaletteResults search={search} onOpen={go} />
+                  <PaletteResults search={search} onOpenItem={openResult} />
                   <CommandGroup>
                     <CommandItem
                       value={SEE_ALL_VALUE}
@@ -265,8 +275,11 @@ const PALETTE_STATUS_CLASS = 'text-muted-foreground block px-4 py-3 text-sm'
 
 function PaletteResults({
   search,
-  onOpen,
-}: Readonly<{ search: SearchState; onOpen: (to: string) => void }>) {
+  onOpenItem,
+}: Readonly<{
+  search: SearchState
+  onOpenItem: (item: SearchResultItem, to: string) => void
+}>) {
   if (search.status === 'idle' || search.status === 'loading') {
     return <output className={PALETTE_STATUS_CLASS}>Searching…</output>
   }
@@ -294,13 +307,23 @@ function PaletteResults({
                   value={resultValue(item)}
                   disabled={url === null}
                   onSelect={() => {
-                    if (url) onOpen(url)
+                    if (url) onOpenItem(item, url)
                   }}
                 >
                   <Icon className="text-muted-foreground mr-2 size-4 shrink-0" />
                   <span className="min-w-0 flex-1 truncate">
                     {displayTitle(item)}
                   </span>
+                  {item.shared && item.team_name && (
+                    <Badge
+                      variant="outline"
+                      className="ml-2 max-w-40 shrink-0 gap-1 font-normal"
+                      data-testid="command-palette-shared-team"
+                    >
+                      <Share2 className="size-3 shrink-0" aria-hidden />
+                      <span className="truncate">{item.team_name}</span>
+                    </Badge>
+                  )}
                   {item.project_name && (
                     <span className="text-muted-foreground ml-3 shrink-0 truncate text-xs">
                       {item.project_name}

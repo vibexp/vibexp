@@ -49,12 +49,14 @@ describe('summaryKey', () => {
     )
   })
 
-  it('changes with the team, query, type and project', () => {
+  it('changes with the team, query, type, project and includeShared', () => {
     const base = summaryKey('t', 'q', undefined, undefined)
+    expect(summaryKey('t', 'q', undefined, undefined, true)).toBe(base)
     expect(summaryKey('t2', 'q', undefined, undefined)).not.toBe(base)
     expect(summaryKey('t', 'q2', undefined, undefined)).not.toBe(base)
     expect(summaryKey('t', 'q', 'memories', undefined)).not.toBe(base)
     expect(summaryKey('t', 'q', undefined, 'proj-1')).not.toBe(base)
+    expect(summaryKey('t', 'q', undefined, undefined, false)).not.toBe(base)
   })
 })
 
