@@ -48,6 +48,41 @@ func (r *TeamShareRepository) GetForTeam(
 	return &sharing, nil
 }
 
+// HasReadAccess implements repositories.TeamShareRepository (#1706).
+func (r *TeamShareRepository) HasReadAccess(
+	ctx context.Context, organizationID, sourceTeamID, userID string,
+) (bool, error) {
+	var allowed bool
+	err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM team_shares ts
+			JOIN teams src
+				ON src.id = ts.source_team_id
+			   AND src.organization_id = ts.organization_id
+			JOIN organizations o
+				ON o.id = ts.organization_id
+			JOIN organization_members om
+				ON om.organization_id = ts.organization_id
+			   AND om.user_id = $3
+			   AND om.removed_at IS NULL
+			JOIN team_members tm
+				ON tm.organization_id = ts.organization_id
+			   AND tm.user_id = $3
+			WHERE ts.organization_id = $1
+			  AND ts.source_team_id = $2
+			  AND NOT src.is_personal
+			  AND o.status <> 'suspended'
+			  AND (ts.target_team_id IS NULL OR ts.target_team_id = tm.team_id)
+		)`,
+		organizationID, sourceTeamID, userID,
+	).Scan(&allowed)
+	if err != nil {
+		return false, fmt.Errorf("failed to check team share read access: %w", err)
+	}
+	return allowed, nil
+}
+
 // Replace implements repositories.TeamShareRepository.
 //
 // Locks the organization and its teams in the same order as MoveTeam and the

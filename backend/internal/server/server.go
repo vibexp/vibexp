@@ -1732,9 +1732,10 @@ func (s *Server) setupFlexibleAuthRoutes() {
 // This middleware extracts team_id from chi URL parameters, validates it's a valid UUID,
 // checks team access, and puts the resolved access in the request context so
 // permission checks further down do not look it up again.
-// A member passes on every route. A manager passes only where the route is
-// classified authz.SurfaceManagement, and is refused elsewhere like anyone who
-// is not in the team.
+// A member passes on every route. A manager passes where the route is
+// classified authz.SurfaceManagement. A share reader passes where the route is
+// marked ReaderAllowed. A manager who is also a share reader passes on either;
+// everything else is refused like anyone who is not in the team (#1706).
 func (s *Server) teamValidationMiddleware() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1749,8 +1750,7 @@ func (s *Server) teamValidationMiddleware() func(http.Handler) http.Handler {
 
 			// Validate team access
 			access, err := s.container.TeamAccessResolver().ResolveTeamAccess(r.Context(), userID, teamID)
-			admitted := access.IsMember() || (access.IsManager() && routeSurface(r) == authz.SurfaceManagement)
-			if err != nil || !admitted {
+			if err != nil || !admitsRouteAccess(r, access) {
 				writeErrorResponse(w, r, "access_denied", "Access denied", http.StatusForbidden)
 				return
 			}
@@ -1760,10 +1760,26 @@ func (s *Server) teamValidationMiddleware() func(http.Handler) http.Handler {
 	}
 }
 
+// admitsRouteAccess reports whether the resolved team access admits r.
+func admitsRouteAccess(r *http.Request, access services.TeamAccess) bool {
+	if access.IsMember() {
+		return true
+	}
+	if !access.IsManager() && !access.IsShareReader() {
+		return false
+	}
+	policy, ok := routeAccessPolicy(r)
+	if !ok {
+		return false
+	}
+	return (access.IsManager() && policy.Surface == authz.SurfaceManagement) ||
+		(access.IsShareReader() && policy.ReaderAllowed)
+}
+
 type routedPathContextKey struct{}
 
 // recordRoutedPath puts the path the root router is about to route on in the
-// request context, for routeSurface. It must be the root router's last
+// request context, for routeAccessPolicy. It must be the root router's last
 // middleware: an earlier one may change that path (stripAPITrailingSlash), and
 // chi overwrites it while descending.
 func recordRoutedPath(next http.Handler) http.Handler {
@@ -1782,28 +1798,35 @@ func recordRoutedPath(next http.Handler) http.Handler {
 
 // routeSurface returns the surface of the operation the request is for, or ""
 // when it is not a classified team operation, which callers must refuse.
+func routeSurface(r *http.Request) authz.Surface {
+	policy, _ := routeAccessPolicy(r)
+	return policy.Surface
+}
+
+// routeAccessPolicy returns the access policy of the operation the request is
+// for, or ok=false when it is not a classified team operation, which callers
+// must refuse.
 //
 // It matches the routed path against the whole router again: chi fills in the
 // route pattern as it descends, so a middleware mounted on a prefix sees only
 // that prefix.
-func routeSurface(r *http.Request) authz.Surface {
+func routeAccessPolicy(r *http.Request) (authz.OperationPolicy, bool) {
 	current := chi.RouteContext(r.Context())
 	path, recorded := r.Context().Value(routedPathContextKey{}).(string)
 	if !recorded || current == nil || current.Routes == nil {
-		return ""
+		return authz.OperationPolicy{}, false
 	}
 	matched := chi.NewRouteContext()
 	if !current.Routes.Match(matched, r.Method, path) {
-		return ""
+		return authz.OperationPolicy{}, false
 	}
 	pattern := matched.RoutePattern()
 	// What chi is serving has to agree. If the two ever differ, the answer would
 	// be about another route.
 	if !strings.HasPrefix(pattern, strings.TrimSuffix(current.RoutePattern(), "/*")) {
-		return ""
+		return authz.OperationPolicy{}, false
 	}
-	surface, _ := authz.OperationSurface(r.Method, pattern)
-	return surface
+	return authz.OperationAccess(r.Method, pattern)
 }
 
 func (s *Server) handlePing(w http.ResponseWriter, r *http.Request) {

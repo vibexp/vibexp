@@ -1029,6 +1029,14 @@ type TeamShareRepository interface {
 	// organizationID or is a personal workspace.
 	GetForTeam(ctx context.Context, organizationID, teamID string) (*models.TeamSharing, error)
 
+	// HasReadAccess reports whether userID has share-reader access to
+	// sourceTeamID inside organizationID (#1706): sourceTeamID is non-personal,
+	// organizationID is not suspended, userID is an active member of
+	// organizationID, and a team_shares row matches either a team userID
+	// belongs to or all teams (target_team_id IS NULL) while userID holds at
+	// least one team_members row in organizationID.
+	HasReadAccess(ctx context.Context, organizationID, sourceTeamID, userID string) (bool, error)
+
 	// Replace replaces a team's sharing configuration inside one transaction.
 	// Validates organization membership, non-personal constraints, self-target,
 	// and the legacy team embedding provider switch-over gate.

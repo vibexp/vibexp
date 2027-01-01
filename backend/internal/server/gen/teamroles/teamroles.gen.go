@@ -99,6 +99,30 @@ func (e TeamPermissions) Valid() bool {
 	}
 }
 
+// Defines values for TeamAccess.
+const (
+	TeamAccessManager       TeamAccess = "manager"
+	TeamAccessManagerShared TeamAccess = "manager_shared"
+	TeamAccessMember        TeamAccess = "member"
+	TeamAccessShared        TeamAccess = "shared"
+)
+
+// Valid indicates whether the value is a known member of the TeamAccess enum.
+func (e TeamAccess) Valid() bool {
+	switch e {
+	case TeamAccessManager:
+		return true
+	case TeamAccessManagerShared:
+		return true
+	case TeamAccessMember:
+		return true
+	case TeamAccessShared:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TeamMemberDetailInvitationStatus.
 const (
 	Accepted TeamMemberDetailInvitationStatus = "accepted"
@@ -132,6 +156,27 @@ func (e TeamMemberDetailRole) Valid() bool {
 	case TeamMemberDetailRoleMember:
 		return true
 	case TeamMemberDetailRoleOwner:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TeamSharingMode.
+const (
+	TeamSharingModeAll      TeamSharingMode = "all"
+	TeamSharingModeOff      TeamSharingMode = "off"
+	TeamSharingModeSelected TeamSharingMode = "selected"
+)
+
+// Valid indicates whether the value is a known member of the TeamSharingMode enum.
+func (e TeamSharingMode) Valid() bool {
+	switch e {
+	case TeamSharingModeAll:
+		return true
+	case TeamSharingModeOff:
+		return true
+	case TeamSharingModeSelected:
 		return true
 	default:
 		return false
@@ -205,8 +250,10 @@ type ErrorResponse struct {
 	ValidationErrors *[]ValidationError `json:"validation_errors,omitempty"`
 }
 
-// Team A team (workspace) in the system. `role`, `permissions` and `member_count` are computed at read time for the requesting user.
+// Team A team (workspace) in the system. `role`, `access`, `permissions`, `sharing` and `member_count` are computed at read time for the requesting user.
 type Team struct {
+	// Access How the requesting user accesses this team (#1706): * `member` — member of the team (content read access; writes gated by `permissions`). * `shared` — non-member with read-only content access via an intra-organization team share (`role` is empty, `permissions` is `[]`). * `manager` — organization owner or admin who is not a member of an unshared team (management surface only; no content access). * `manager_shared` — organization owner or admin who is not a member of a team that is also shared with them (both management surface and read-only content access).
+	Access      TeamAccess         `json:"access"`
 	CreatedAt   time.Time          `json:"created_at"`
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
@@ -229,14 +276,20 @@ type Team struct {
 	// * `team.update` — change team name, slug or description. * `team.delete` — delete the team (owner and manager only). * `team.transfer` — transfer ownership to another member (owner only). * `team.settings.update` — change team-level configuration, such as search ranking. * `member.add` — add members of the organization to the team. * `member.remove` — remove members from the team. * `member.role.update` — change a member's role. * `project.create` — create a project in the team. * `project.update` — update any project in the team. * `project.delete` — delete any project in the team. * `resource.create` — create a prompt, memory, artifact, blueprint or agent. * `resource.update.any` — update any resource, including other members'. * `resource.delete.own` — delete a resource the caller created. * `resource.delete.any` — delete a resource created by someone else. * `resource.unlock.any` — unlock a resource locked by someone else. * `feed.delete.any` — delete another member's feed post or reply (moderation).
 	Permissions []TeamPermissions `json:"permissions"`
 
-	// Role The requesting user's role in this team: owner, admin, or member; or manager for an organization owner or admin who is not in the team, who may run the team but not see its content. Populated at runtime on every response that carries a team, including create (where the caller is by definition the owner). Not an enum constraint: older responses may still carry an empty string.
-	Role      *string   `json:"role,omitempty"`
-	Slug      string    `json:"slug"`
-	UpdatedAt time.Time `json:"updated_at"`
+	// Role The requesting user's role in this team: owner, admin, or member; manager for an organization owner or admin who is not in the team; or an empty string for a pure share reader (`access: "shared"`), who holds no role and `permissions: []`. Populated at runtime on every response that carries a team, including create (where the caller is by definition the owner). Not an enum constraint: older responses and pure share readers carry an empty string.
+	Role *string `json:"role,omitempty"`
+
+	// Sharing Read-only summary of how a team is shared within its organization (#1706), populated on single-team detail reads (`GET /api/v1/teams/{id}`) for team members and organization managers. Omitted for personal workspaces, pure share readers, and list/mutation responses.
+	Sharing   *TeamSharingSummary `json:"sharing,omitempty"`
+	Slug      string              `json:"slug"`
+	UpdatedAt time.Time           `json:"updated_at"`
 }
 
 // TeamPermissions defines model for Team.Permissions.
 type TeamPermissions string
+
+// TeamAccess How the requesting user accesses this team (#1706): * `member` — member of the team (content read access; writes gated by `permissions`). * `shared` — non-member with read-only content access via an intra-organization team share (`role` is empty, `permissions` is `[]`). * `manager` — organization owner or admin who is not a member of an unshared team (management surface only; no content access). * `manager_shared` — organization owner or admin who is not a member of a team that is also shared with them (both management surface and read-only content access).
+type TeamAccess string
 
 // TeamMemberDetail Detailed information about a team member, including invitation status
 type TeamMemberDetail struct {
@@ -258,6 +311,24 @@ type TeamMemberDetailInvitationStatus string
 // TeamMemberDetailRole defines model for TeamMemberDetail.Role.
 type TeamMemberDetailRole string
 
+// TeamSharingMode Who a team is shared with inside its organization (#1705):
+// * `off`: not shared with any other team.
+// * `all`: shared read-only with every team in the organization (including members' private workspaces).
+// * `selected`: shared read-only with the teams listed in `target_team_ids`.
+type TeamSharingMode string
+
+// TeamSharingSummary Read-only summary of how a team is shared within its organization (#1706), populated on single-team detail reads (`GET /api/v1/teams/{id}`) for team members and organization managers. Omitted for personal workspaces, pure share readers, and list/mutation responses.
+type TeamSharingSummary struct {
+	// Mode Who a team is shared with inside its organization (#1705):
+	// * `off`: not shared with any other team.
+	// * `all`: shared read-only with every team in the organization (including members' private workspaces).
+	// * `selected`: shared read-only with the teams listed in `target_team_ids`.
+	Mode TeamSharingMode `json:"mode"`
+
+	// TargetCount Number of selected receiving teams when `mode` is `selected`; 0 when `mode` is `off` or `all`.
+	TargetCount int `json:"target_count"`
+}
+
 // TransferTeamOwnershipRequest Request body for transferring team ownership. The target must already be a
 // member of the team; they become the owner and the current owner becomes an
 // admin, in a single transaction.
@@ -268,7 +339,7 @@ type TransferTeamOwnershipRequest struct {
 
 // TransferTeamOwnershipResponse The team after ownership has been transferred
 type TransferTeamOwnershipResponse struct {
-	// Team A team (workspace) in the system. `role`, `permissions` and `member_count` are computed at read time for the requesting user.
+	// Team A team (workspace) in the system. `role`, `access`, `permissions`, `sharing` and `member_count` are computed at read time for the requesting user.
 	Team Team `json:"team"`
 }
 

@@ -102,6 +102,45 @@ func TestContentRoutesAreNeverManagement(t *testing.T) {
 	}
 }
 
+// TestReaderAllowlistGuardrails pins the default-deny reader allowlist (#1706):
+// no mutating verb, no feeds/comments/versions/locks/shares/agents/analytics/
+// settings/providers/freshness/GitHub route may ever be reader-allowed, and
+// POST is limited to the three read-only POST operations.
+func TestReaderAllowlistGuardrails(t *testing.T) {
+	allowedReaderPOSTs := map[string]bool{
+		"POST /api/v1/{team_id}/prompts/{slug}/render": true,
+		"POST /api/v1/{team_id}/search":                true,
+		"POST /api/v1/{team_id}/search/summary":        true,
+	}
+	forbiddenSubstrings := []string{
+		"/agents", "/comments", "/feeds", "/feed-items", "/freshness",
+		"/integrations", "/knowledge-pulse", "/settings", "/email-provider",
+		"/embedding-providers", "/model-providers", "/versions", "/lock",
+		"/share", "/stats", "-metrics", "/top-accessed-resources", "/migration",
+	}
+
+	readerAllowedCount := 0
+	for _, op := range authz.RegisteredOperations() {
+		method, path, _ := strings.Cut(op, " ")
+		if !authz.OperationAllowsReader(method, path) {
+			continue
+		}
+		readerAllowedCount++
+		switch method {
+		case "GET":
+			// allowed if not in a forbidden area below
+		case "POST":
+			assert.True(t, allowedReaderPOSTs[op], "unexpected reader-allowed POST operation %q", op)
+		default:
+			t.Errorf("mutating method %q must never be reader-allowed (%q)", method, op)
+		}
+		for _, bad := range forbiddenSubstrings {
+			assert.NotContains(t, path, bad, "operation %q must not be reader-allowed", op)
+		}
+	}
+	assert.NotZero(t, readerAllowedCount)
+}
+
 // listRegisteredMCPTools returns the tools a real client is offered.
 func listRegisteredMCPTools(t *testing.T) []*mcp.Tool {
 	t.Helper()

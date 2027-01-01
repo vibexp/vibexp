@@ -898,6 +898,10 @@ components:
       $ref: "./schemas/organizations.yaml#/StartEmbeddingSwitchOverRequest"
     UpdateOrganizationEmbeddingProviderRequest:
       $ref: "./schemas/organizations.yaml#/UpdateOrganizationEmbeddingProviderRequest"
+    TeamAccess:
+      $ref: "./schemas/teams.yaml#/TeamAccess"
+    TeamSharingSummary:
+      $ref: "./schemas/teams.yaml#/TeamSharingSummary"
     Team:
       $ref: "./schemas/teams.yaml#/Team"
     CreateTeamRequest:

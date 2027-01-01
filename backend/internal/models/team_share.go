@@ -26,6 +26,13 @@ type TeamSharing struct {
 	TargetTeamIDs JSONArray[string]
 }
 
+// TeamSharingSummary is the read-only sharing summary exposed on Team detail
+// responses for members and managers (#1706).
+type TeamSharingSummary struct {
+	Mode        TeamSharingMode `json:"mode"`
+	TargetCount int             `json:"target_count"`
+}
+
 // TeamSharingChange describes the result of replacing a team's sharing
 // configuration, including the previous state so callers can decide whether to
 // record an audit event.

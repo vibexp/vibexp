@@ -136,7 +136,8 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	}
 	authServiceInterface := providers.ProvideAuthService(authServiceDeps)
 	apiKeyServiceInterface := providers.ProvideAPIKeyService(apiKeyRepository, organizationRepository, logger)
-	teamAccessResolver := providers.ProvideTeamAccessResolver(teamMemberRepository, teamRepository, organizationRepository)
+	teamShareRepository := providers.ProvideTeamShareRepository(db)
+	teamAccessResolver := providers.ProvideTeamAccessResolver(teamMemberRepository, teamRepository, organizationRepository, teamShareRepository)
 	authorizationServiceInterface := providers.ProvideAuthorizationService(teamAccessResolver, logger, recorder)
 	commentRepository := providers.ProvideCommentRepository(db)
 	emailServiceInterface := providers.ProvideEmailService(emailSenderResolver, instanceSiteInfoService, cfg)
@@ -160,6 +161,8 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 		Users:         userRepository,
 		Authz:         authorizationServiceInterface,
 		OrgAuthorizer: organizationAuthorizationServiceInterface,
+		TeamAccess:    teamAccessResolver,
+		TeamShares:    teamShareRepository,
 		Logger:        logger,
 		Comments:      commentRepository,
 		Recorder:      recorder,
@@ -422,7 +425,6 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 		Admin:      adminServiceInterface,
 	}
 	organizationTeamViewServiceInterface := providers.ProvideOrganizationTeamViewService(organizationTeamViewDeps)
-	teamShareRepository := providers.ProvideTeamShareRepository(db)
 	organizationTeamSharingServiceInterface := providers.ProvideOrganizationTeamSharingService(teamShareRepository, organizationAuthorizationServiceInterface, recorder)
 	organizationInvitationServiceDeps := services.OrganizationInvitationServiceDeps{
 		Invitations:   organizationInvitationRepository,
@@ -515,7 +517,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	feedItemServiceInterface := providers.ProvideFeedItemService(feedItemServiceDeps)
 	feedItemReplyServiceInterface := providers.ProvideFeedItemReplyService(feedItemReplyRepository, feedItemRepository, teamServiceInterface, authorizationServiceInterface, eventManager, logger)
 	commentServiceInterface := providers.ProvideCommentService(commentRepository, teamServiceInterface, authorizationServiceInterface, logger)
-	relationServiceInterface := providers.ProvideRelationService(relationRepository, teamServiceInterface, authorizationServiceInterface, logger)
+	relationServiceInterface := providers.ProvideRelationService(relationRepository, teamServiceInterface, teamAccessResolver, authorizationServiceInterface, logger)
 	relationSeedServiceInterface := providers.ProvideRelationSeedService(relationRepository, relationServiceInterface, logger)
 	digestRunnerDeps := providers.DigestRunnerDeps{
 		Cfg:        cfg,

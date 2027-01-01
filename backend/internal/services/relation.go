@@ -25,8 +25,18 @@ const (
 type RelationService struct {
 	repo        repositories.RelationRepository
 	teamService TeamServiceInterface
+	teamAccess  TeamAccessResolver
 	authz       AuthorizationServiceInterface
 	logger      *slog.Logger
+}
+
+// RelationServiceOption customizes a RelationService at construction.
+type RelationServiceOption func(*RelationService)
+
+// WithRelationTeamAccess lets ListByResource admit share readers alongside team
+// members through the shared TeamAccessResolver (#1706).
+func WithRelationTeamAccess(resolver TeamAccessResolver) RelationServiceOption {
+	return func(s *RelationService) { s.teamAccess = resolver }
 }
 
 // Ensure RelationService implements RelationServiceInterface.
@@ -38,18 +48,39 @@ func NewRelationService(
 	teamService TeamServiceInterface,
 	authzService AuthorizationServiceInterface,
 	logger *slog.Logger,
+	opts ...RelationServiceOption,
 ) *RelationService {
-	return &RelationService{
+	s := &RelationService{
 		repo:        repo,
 		teamService: teamService,
 		authz:       authzService,
 		logger:      logger,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
-// checkMembership verifies the user is a member of the team. Reads (list) have
-// no matrix permission of their own, so membership is the gate.
-func (s *RelationService) checkMembership(ctx context.Context, userID, teamID string) error {
+// checkReadAccess verifies the user may read relations in teamID: any team
+// member, or a share reader when TeamAccessResolver is wired (#1706). A pure
+// organization manager without share-reader access stays refused.
+func (s *RelationService) checkReadAccess(ctx context.Context, userID, teamID string) error {
+	if s.teamAccess != nil {
+		access, err := s.teamAccess.ResolveTeamAccess(ctx, userID, teamID)
+		if err != nil {
+			s.logger.With(
+				"user_id", userID,
+				"team_id", teamID,
+				"error", fmt.Sprintf("%+v", err),
+			).Error("Failed to validate team read access for relation operation")
+			return fmt.Errorf("failed to validate team membership")
+		}
+		if !access.CanReadContent() {
+			return fmt.Errorf("user is not a member of the specified team")
+		}
+		return nil
+	}
 	if s.teamService == nil {
 		return nil
 	}
@@ -260,7 +291,7 @@ func (s *RelationService) ListByResource(
 
 	page, limit = clampRelationPage(page, limit)
 
-	if err := s.checkMembership(ctx, userID, teamID); err != nil {
+	if err := s.checkReadAccess(ctx, userID, teamID); err != nil {
 		return nil, err
 	}
 
