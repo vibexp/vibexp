@@ -38,15 +38,17 @@ const sharedColumn: ColumnDef<Prompt> = {
 export function buildPromptsColumns({
   navigate,
   onDelete,
+  canEdit = true,
   canDelete,
   statusLabel,
 }: {
   navigate: NavigateFunction
   onDelete: (prompt: Prompt) => void
+  /** Whether the current user holds `resource.update.any` (#1714). */
+  canEdit?: boolean
   /**
    * Whether the current user may delete this prompt — own vs any, decided per
-   * row from its creator (#225). Editing needs no gate: every role holds
-   * `resource.update.any`.
+   * row from its creator (#225).
    */
   canDelete: (prompt: Prompt) => boolean
   /**
@@ -102,6 +104,7 @@ export function buildPromptsColumns({
             // Editor still lives in v1 until Slice 5b lands
             void navigate(`${detailPath(prompt)}/edit`)
           },
+          visible: () => canEdit,
         },
         {
           key: 'delete',

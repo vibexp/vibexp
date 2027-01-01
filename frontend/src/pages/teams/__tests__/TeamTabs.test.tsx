@@ -1,17 +1,14 @@
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 
-import type { TeamPermission } from '@/hooks/usePermissions'
+import type { Team } from '@/services/teamService'
 
 import { TeamTabs } from '../TeamTabs'
 
-function renderAt(
-  path: string,
-  permissions: TeamPermission[] = ['resource.create']
-) {
+function renderAt(path: string, access: Team['access'] = 'member') {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <TeamTabs team={{ id: 'team-a', permissions }} />
+      <TeamTabs team={{ id: 'team-a', access }} />
     </MemoryRouter>
   )
 }
@@ -54,15 +51,32 @@ describe('TeamTabs', () => {
   })
 
   it('shows only Overview and Settings for a team the user manages (#1817)', () => {
-    renderAt('/teams/team-a', ['team.update', 'member.add'])
+    renderAt('/teams/team-a', 'manager')
     expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual([
       'Overview',
       'Settings',
     ])
   })
 
-  it('keeps every tab for a team that grants content access', () => {
-    renderAt('/teams/team-a', ['resource.create'])
+  it('shows only Overview and Projects for a pure share reader (#1714)', () => {
+    renderAt('/teams/team-a', 'shared')
+    expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual([
+      'Overview',
+      'Projects',
+    ])
+  })
+
+  it('shows Overview, Projects, and Settings (no Analytics) for manager_shared (#1714)', () => {
+    renderAt('/teams/team-a', 'manager_shared')
+    expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual([
+      'Overview',
+      'Projects',
+      'Settings',
+    ])
+  })
+
+  it('keeps every tab for a team member', () => {
+    renderAt('/teams/team-a', 'member')
     expect(screen.getAllByRole('link')).toHaveLength(4)
   })
 })

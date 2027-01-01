@@ -1,7 +1,13 @@
 import type { ReactNode } from 'react'
 import { Route, Routes } from 'react-router'
 
-import { hasTeamContentAccess } from '@/hooks/usePermissions'
+import { SharedTeamReadOnlyState } from '@/components/SharedTeamReadOnlyGuard'
+import {
+  hasTeamContentAccess,
+  hasTeamManagementAccess,
+  isSharedTeamAccess,
+  isTeamMember,
+} from '@/hooks/usePermissions'
 import { ProjectCreate } from '@/pages/teams/projects/ProjectCreate'
 import { ProjectDetails } from '@/pages/teams/projects/ProjectDetails'
 import { ProjectEdit } from '@/pages/teams/projects/ProjectEdit'
@@ -43,28 +49,79 @@ export function TeamRoutes({
   team,
   reloadToken = 0,
 }: Readonly<{ team: Team; reloadToken?: number }>) {
-  // Projects and analytics are content. A team the user only manages (#1817)
-  // renders a panel in their place, so a deep link never mounts the page and
-  // never fires a request the server would refuse.
+  // Projects read views admit members and share readers (`hasTeamContentAccess`),
+  // while non-reader org managers see `TeamContentUnavailable` (#1817, #1714).
   const content = (page: ReactNode) =>
     hasTeamContentAccess(team) ? page : <TeamContentUnavailable />
+
+  // Write-only project routes are blocked for read-only share readers (#1714).
+  const projectWrite = (page: ReactNode) => {
+    if (isSharedTeamAccess(team)) {
+      return (
+        <SharedTeamReadOnlyState
+          section="Project editing"
+          teamName={team.name}
+          backTo={`/teams/${team.id}/projects`}
+          backLabel="Back to projects"
+        />
+      )
+    }
+    return content(page)
+  }
+
+  // Analytics is member-only: non-member managers see `TeamContentUnavailable`,
+  // share readers see a clear read-only notice (#1714).
+  const analytics = (page: ReactNode) => {
+    if (isTeamMember(team)) return page
+    if (isSharedTeamAccess(team)) {
+      return (
+        <SharedTeamReadOnlyState
+          section="Analytics"
+          teamName={team.name}
+          backTo={`/teams/${team.id}`}
+          backLabel="Back to team overview"
+        />
+      )
+    }
+    return <TeamContentUnavailable />
+  }
+
+  // Settings requires management access (`member`, `manager`, `manager_shared`);
+  // pure share readers (`access: 'shared'`) get a clear read-only notice (#1714).
+  const management = (page: ReactNode) =>
+    hasTeamManagementAccess(team) ? (
+      page
+    ) : (
+      <SharedTeamReadOnlyState
+        section="Team settings"
+        teamName={team.name}
+        backTo={`/teams/${team.id}`}
+        backLabel="Back to team overview"
+      />
+    )
 
   return (
     <Routes>
       <Route index element={<TeamDetailsPage reloadToken={reloadToken} />} />
-      <Route path="analytics" element={content(<TeamAnalyticsPage />)} />
+      <Route path="analytics" element={analytics(<TeamAnalyticsPage />)} />
       {/* Projects sit beside analytics, NOT under settings/ (#542). `create`
           before `:slug` for legibility; `:slug/edit` matches every other
           resource in the app rather than the old `edit/:slug`. */}
       <Route path="projects" element={content(<Projects />)} />
-      <Route path="projects/create" element={content(<ProjectCreate />)} />
+      <Route path="projects/create" element={projectWrite(<ProjectCreate />)} />
       <Route path="projects/:slug" element={content(<ProjectDetails />)} />
-      <Route path="projects/:slug/edit" element={content(<ProjectEdit />)} />
+      <Route
+        path="projects/:slug/edit"
+        element={projectWrite(<ProjectEdit />)}
+      />
       <Route
         path="projects/:slug/migrate"
-        element={content(<ProjectMigrate />)}
+        element={projectWrite(<ProjectMigrate />)}
       />
-      <Route path="settings" element={<TeamSettings team={team} />} />
+      <Route
+        path="settings"
+        element={management(<TeamSettings team={team} />)}
+      />
       {/* The team-scoped configuration pages, relocated in #540 and extended
           with the email provider in #506. Each one takes the team the layout
           resolved from the URL — none of them may read `useTeam()` (#584).
@@ -72,36 +129,45 @@ export function TeamRoutes({
           deep-link a page's load effect runs BEFORE TeamScopeLayout's
           `setCurrentTeam` sync, and the ambient team is still whichever one was
           last persisted. */}
-      <Route path="settings/search" element={<SearchSettings team={team} />} />
+      <Route
+        path="settings/search"
+        element={management(<SearchSettings team={team} />)}
+      />
       <Route
         path="settings/freshness"
-        element={<FreshnessSettings team={team} />}
+        element={management(<FreshnessSettings team={team} />)}
       />
       <Route
         path="settings/email-provider"
-        element={<EmailProvider team={team} />}
+        element={management(<EmailProvider team={team} />)}
       />
       <Route
         path="settings/model-providers"
-        element={<ModelProviders team={team} />}
+        element={management(<ModelProviders team={team} />)}
       />
       <Route
         path="settings/embedding-providers"
-        element={<EmbeddingProviders key={team.id} team={team} />}
+        element={management(<EmbeddingProviders key={team.id} team={team} />)}
       />
       <Route
         path="settings/customization"
-        element={<Customization team={team} />}
+        element={management(<Customization team={team} />)}
       />
-      <Route path="settings/statuses" element={<Statuses team={team} />} />
+      <Route
+        path="settings/statuses"
+        element={management(<Statuses team={team} />)}
+      />
       <Route
         path="settings/integrations/github"
-        element={<GitHubIntegration team={team} />}
+        element={management(<GitHubIntegration team={team} />)}
       />
       {/* The cross-team copy audit log (#836, epic #827). Owner/admin only —
           the page gates itself on the URL team's `team.settings.update`, since
           a card hidden on the hub is still reachable by deep link. */}
-      <Route path="settings/audit" element={<SettingsAudit team={team} />} />
+      <Route
+        path="settings/audit"
+        element={management(<SettingsAudit team={team} />)}
+      />
       <Route path="*" element={<TeamNotFound />} />
     </Routes>
   )

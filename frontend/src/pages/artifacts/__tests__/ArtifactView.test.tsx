@@ -555,7 +555,7 @@ describe('ArtifactView', () => {
     })
 
     it('offers Lock and Delete on an unlocked artifact, with no lock row', async () => {
-      setTeam(['resource.delete.own'])
+      setTeam(['resource.update.any', 'resource.delete.own'])
       mockGet(mockArtifact)
 
       renderArtifactView()
@@ -627,7 +627,7 @@ describe('ArtifactView', () => {
 
     it('locks from the dialog and shows the lock without refetching; Delete returns after unlock', async () => {
       const user = userEvent.setup()
-      setTeam(['resource.delete.own'])
+      setTeam(['resource.update.any', 'resource.delete.own'])
       mockGet(mockArtifact)
       ;(artifactService.lockArtifact as Mock).mockResolvedValue({
         ...mockArtifact,
@@ -719,6 +719,84 @@ describe('ArtifactView', () => {
       expect(
         within(screen.getByTestId('lock-history')).getByText('Lock history')
       ).toBeInTheDocument()
+    })
+  })
+
+  describe('permission-gated Edit and shared-team read-only mode (#1714)', () => {
+    it('gates Edit on resource.update.any, never role', async () => {
+      mockUseTeam.mockReturnValue({
+        currentTeam: {
+          id: 'team-1',
+          name: 'Test Team',
+          role: 'owner',
+          access: 'member',
+          permissions: [],
+        },
+        teams: [{ id: 'team-1', name: 'Test Team' }],
+        isLoading: false,
+        setCurrentTeam: vi.fn(),
+        refreshTeams: vi.fn() as () => Promise<void>,
+      })
+      ;(artifactService.getArtifact as Mock).mockResolvedValue(mockArtifact)
+
+      const first = renderArtifactView()
+      await screen.findByTestId('resource-body')
+      expect(
+        screen.queryByTestId('edit-artifact-button')
+      ).not.toBeInTheDocument()
+      first.unmount()
+
+      mockUseTeam.mockReturnValue({
+        currentTeam: {
+          id: 'team-1',
+          name: 'Test Team',
+          role: 'member',
+          access: 'member',
+          permissions: ['resource.update.any'],
+        },
+        teams: [{ id: 'team-1', name: 'Test Team' }],
+        isLoading: false,
+        setCurrentTeam: vi.fn(),
+        refreshTeams: vi.fn() as () => Promise<void>,
+      })
+      renderArtifactView()
+      await screen.findByTestId('resource-body')
+      expect(screen.getByTestId('edit-artifact-button')).toBeInTheDocument()
+    })
+
+    it('shows "Shared from <team>", renders no write controls, and skips version/lock-history fetches in a shared team', async () => {
+      mockUseTeam.mockReturnValue({
+        currentTeam: {
+          id: 'team-1',
+          name: 'Org Brain',
+          role: '',
+          access: 'shared',
+          permissions: [],
+        },
+        teams: [{ id: 'team-1', name: 'Org Brain' }],
+        isLoading: false,
+        setCurrentTeam: vi.fn(),
+        refreshTeams: vi.fn() as () => Promise<void>,
+      })
+      ;(artifactService.getArtifact as Mock).mockResolvedValue(mockArtifact)
+
+      renderArtifactView()
+      await screen.findByTestId('resource-body')
+
+      expect(screen.getByTestId('shared-from-team-badge')).toHaveTextContent(
+        'Shared from Org Brain'
+      )
+      expect(
+        screen.queryByTestId('edit-artifact-button')
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByTestId('lock-artifact-button')
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByTestId('delete-artifact-button')
+      ).not.toBeInTheDocument()
+      expect(artifactService.getArtifactVersions).not.toHaveBeenCalled()
+      expect(artifactService.getArtifactLockHistory).not.toHaveBeenCalled()
     })
   })
 })

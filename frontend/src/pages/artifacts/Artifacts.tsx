@@ -60,7 +60,9 @@ export function Artifacts() {
   const navigate = useNavigate()
   const { currentTeam } = useTeam()
   const statusOptions = useStatusOptions(ARTIFACT)
-  const { canDeleteResource } = usePermissions()
+  const { can, canDeleteResource } = usePermissions()
+  const canCreate = can('resource.create')
+  const canEdit = can('resource.update.any')
   const { currentProject, isLoading: isProjectLoading } = useProject()
   const { types } = useTypes('artifacts')
   const { showSuccess } = useAlerts()
@@ -215,11 +217,12 @@ export function Artifacts() {
       buildArtifactsColumns({
         navigate,
         onDelete: setArtifactToDelete,
+        canEdit,
         canDelete: artifact => canDeleteResource(artifact.user_id),
         typeNames,
         statusLabel: statusOptions.labelOf,
       }),
-    [navigate, typeNames, canDeleteResource, statusOptions.labelOf]
+    [navigate, typeNames, canEdit, canDeleteResource, statusOptions.labelOf]
   )
 
   const listStatus = listPageStatus(
@@ -236,7 +239,7 @@ export function Artifacts() {
         title="Artifacts"
         description="Organize all AI-generated artifacts."
         actions={
-          blankSlate ? undefined : (
+          blankSlate || !canCreate ? undefined : (
             <Button
               onClick={() => {
                 void navigate('/artifacts/new')
@@ -283,16 +286,22 @@ export function Artifacts() {
               <EmptyState
                 icon={Package}
                 title="No artifacts yet"
-                description="Create your first artifact to save AI-generated content."
+                description={
+                  canCreate
+                    ? 'Create your first artifact to save AI-generated content.'
+                    : 'No artifacts have been added to this team yet.'
+                }
                 actions={
-                  <Button
-                    onClick={() => {
-                      void navigate('/artifacts/new')
-                    }}
-                  >
-                    <Plus className="mr-2 size-4" />
-                    New artifact
-                  </Button>
+                  canCreate ? (
+                    <Button
+                      onClick={() => {
+                        void navigate('/artifacts/new')
+                      }}
+                    >
+                      <Plus className="mr-2 size-4" />
+                      New artifact
+                    </Button>
+                  ) : undefined
                 }
               />
             )

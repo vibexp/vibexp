@@ -68,9 +68,10 @@ const mockTeam = {
   currentTeam: {
     id: 'team-1',
     name: 'Test Team',
+    access: 'member' as const,
     permissions: ['project.update', 'project.delete'],
   },
-  teams: [{ id: 'team-1', name: 'Test Team' }],
+  teams: [{ id: 'team-1', name: 'Test Team', access: 'member' as const }],
   isLoading: false,
   setCurrentTeam: vi.fn(),
   refreshTeams: vi.fn() as () => Promise<void>,
@@ -307,6 +308,40 @@ describe('ProjectDetails', () => {
         ).toBeInTheDocument()
       })
       expect(projectService.getProject).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('shared team read-only mode (#1714)', () => {
+    it('loads project details without calling stats or rendering write controls', async () => {
+      mockUseTeam.mockReturnValue({
+        currentTeam: {
+          id: 'team-1',
+          name: 'Org Brain',
+          access: 'shared',
+          permissions: [],
+        },
+        teams: [{ id: 'team-1', name: 'Org Brain', access: 'shared' }],
+        isLoading: false,
+        setCurrentTeam: vi.fn(),
+        refreshTeams: vi.fn() as () => Promise<void>,
+      })
+      ;(projectService.getProject as Mock).mockResolvedValue(mockProject)
+
+      renderProjectDetails()
+
+      expect(
+        await screen.findByRole('heading', { name: 'My Project' })
+      ).toBeInTheDocument()
+      expect(projectService.getProjectStats).not.toHaveBeenCalled()
+      expect(
+        screen.queryByRole('button', { name: /edit/i })
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /delete/i })
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('button', { name: /migrate/i })
+      ).not.toBeInTheDocument()
     })
   })
 })

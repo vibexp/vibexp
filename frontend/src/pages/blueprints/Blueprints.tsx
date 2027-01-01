@@ -73,7 +73,9 @@ export function Blueprints() {
   const navigate = useNavigate()
   const { currentTeam } = useTeam()
   const statusOptions = useStatusOptions(BLUEPRINT)
-  const { canDeleteResource } = usePermissions()
+  const { can, canDeleteResource } = usePermissions()
+  const canCreate = can('resource.create')
+  const canEdit = can('resource.update.any')
   const { currentProject, isLoading: isProjectLoading } = useProject()
   const { showSuccess } = useAlerts()
   const { handleError } = useErrorHandler()
@@ -220,10 +222,11 @@ export function Blueprints() {
       buildBlueprintsColumns({
         navigate,
         onDelete: setBlueprintToDelete,
+        canEdit,
         canDelete: blueprint => canDeleteResource(blueprint.user_id),
         statusLabel: statusOptions.labelOf,
       }),
-    [navigate, canDeleteResource, statusOptions.labelOf]
+    [navigate, canEdit, canDeleteResource, statusOptions.labelOf]
   )
 
   const listStatus = listPageStatus(
@@ -240,7 +243,7 @@ export function Blueprints() {
         title="Blueprints"
         description="Organize all AI-generated blueprints."
         actions={
-          blankSlate ? undefined : (
+          blankSlate || !canCreate ? undefined : (
             <Button
               onClick={() => {
                 void navigate('/blueprints/new')
@@ -287,16 +290,22 @@ export function Blueprints() {
               <EmptyState
                 icon={BookOpen}
                 title="No blueprints yet"
-                description="Create your first blueprint to save AI-generated content."
+                description={
+                  canCreate
+                    ? 'Create your first blueprint to save AI-generated content.'
+                    : 'No blueprints have been added to this team yet.'
+                }
                 actions={
-                  <Button
-                    onClick={() => {
-                      void navigate('/blueprints/new')
-                    }}
-                  >
-                    <Plus className="mr-2 size-4" />
-                    New blueprint
-                  </Button>
+                  canCreate ? (
+                    <Button
+                      onClick={() => {
+                        void navigate('/blueprints/new')
+                      }}
+                    >
+                      <Plus className="mr-2 size-4" />
+                      New blueprint
+                    </Button>
+                  ) : undefined
                 }
               />
             )

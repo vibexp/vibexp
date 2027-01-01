@@ -109,23 +109,60 @@ export function usePermissions(team?: Team | null): UsePermissionsResult {
 }
 
 /**
- * Whether `team` lets the current user read and write its content: projects,
- * resources, feeds, analytics (#1817).
+ * Whether `team` lets the current user read its content: prompts, blueprints,
+ * memories, artifacts, attachments, and projects (#1817, #1714).
  *
- * An organization owner or admin who is not in a team still resolves it, at
- * the server's `manager` access level (#1744), which carries the management
- * permissions (`team.*`, `member.*`) and none of the content ones. The team
- * permission enum publishes no read permission, so `resource.create` stands in
- * for "is a member": every member role (owner, admin, member) holds it, and the
- * manager level does not. If the matrix ever gives a member role no
- * `resource.create`, the fix is a published content-read permission on the
- * backend, not a check on `role` here.
+ * Uses the server's `access` field (#1706):
+ * - `member`: team member (content read access; writes gated by `permissions`).
+ * - `shared` / `manager_shared`: non-member reading shared team content.
+ * - `manager`: organization owner/admin on an unshared team (management only).
  *
- * Reads the server's `permissions` array like every other gate in the SPA,
- * never `role`. Fails closed: no team, no content access.
+ * Fails closed: no team, no content access.
  */
 export function hasTeamContentAccess(
-  team: Pick<Team, 'permissions'> | null | undefined
+  team: Pick<Team, 'access'> | null | undefined
 ): boolean {
-  return team?.permissions.includes('resource.create') ?? false
+  if (!team) return false
+  return (
+    team.access === 'member' ||
+    team.access === 'shared' ||
+    team.access === 'manager_shared'
+  )
+}
+
+/**
+ * Whether the current user is an actual member of `team` (#1714).
+ * Member-only surfaces (Feeds, Agents, Analytics, Comments, Version history,
+ * Locks, Freshness audit, and GitHub repository listing) require membership.
+ */
+export function isTeamMember(
+  team: Pick<Team, 'access'> | null | undefined
+): boolean {
+  return team?.access === 'member'
+}
+
+/**
+ * Whether the current user accesses `team`'s content read-only through an
+ * intra-organization team share (`shared` or `manager_shared`, #1714).
+ */
+export function isSharedTeamAccess(
+  team: Pick<Team, 'access'> | null | undefined
+): boolean {
+  return team?.access === 'shared' || team?.access === 'manager_shared'
+}
+
+/**
+ * Whether the current user may access `team`'s management surface (Settings
+ * tab and settings routes, #1714). Pure share readers (`access: 'shared'`)
+ * cannot; members and organization managers can.
+ */
+export function hasTeamManagementAccess(
+  team: Pick<Team, 'access'> | null | undefined
+): boolean {
+  if (!team) return false
+  return (
+    team.access === 'member' ||
+    team.access === 'manager' ||
+    team.access === 'manager_shared'
+  )
 }

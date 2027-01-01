@@ -255,7 +255,7 @@ describe('PromptDetail page', () => {
     vi.clearAllMocks()
     resetRenderer()
     storage.clear()
-    setTeamPermissions([])
+    setTeamPermissions(['resource.create', 'resource.update.any'])
     ;(promptService.getPrompt as Mock).mockResolvedValue(buildPrompt())
     ;(promptService.getPromptDependencies as Mock).mockResolvedValue({
       used_by: [],
@@ -401,7 +401,7 @@ describe('PromptDetail page', () => {
     })
 
     it('hides delete for a non-owner holding only resource.delete.own', async () => {
-      setTeamPermissions(['resource.delete.own'])
+      setTeamPermissions(['resource.update.any', 'resource.delete.own'])
       ;(promptService.getPrompt as Mock).mockResolvedValue(
         buildPrompt({ user_id: 'user-2' })
       )
@@ -414,7 +414,7 @@ describe('PromptDetail page', () => {
       expect(
         screen.queryByTestId('delete-prompt-button')
       ).not.toBeInTheDocument()
-      // Edit is not gated: every role holds resource.update.any.
+      // Edit follows resource.update.any from usePermissions (#1714).
       expect(screen.getByTestId('edit-prompt-button')).toBeInTheDocument()
     })
 
@@ -662,7 +662,7 @@ describe('PromptDetail page', () => {
     })
 
     it('offers Lock and Delete on an unlocked prompt, with no lock row', async () => {
-      setTeamPermissions(['resource.delete.own'])
+      setTeamPermissions(['resource.update.any', 'resource.delete.own'])
       mockGet(buildPrompt())
 
       renderPromptDetail()
@@ -729,7 +729,7 @@ describe('PromptDetail page', () => {
 
     it('locks from the dialog and shows the lock without refetching; Delete returns after unlock', async () => {
       const user = userEvent.setup()
-      setTeamPermissions(['resource.delete.own'])
+      setTeamPermissions(['resource.update.any', 'resource.delete.own'])
       mockGet(buildPrompt())
       ;(promptService.lockPrompt as Mock).mockResolvedValue({
         ...buildPrompt(),
@@ -816,6 +816,42 @@ describe('PromptDetail page', () => {
       expect(
         within(screen.getByTestId('lock-history')).getByText('Lock history')
       ).toBeInTheDocument()
+    })
+  })
+
+  describe('permission-gated Edit and shared-team read-only mode (#1714)', () => {
+    it('hides Edit when resource.update.any is absent', async () => {
+      setTeamPermissions([])
+      ;(promptService.getPrompt as Mock).mockResolvedValue(buildPrompt())
+
+      renderPromptDetail()
+      await screen.findByTestId('resource-body')
+
+      expect(screen.queryByTestId('edit-prompt-button')).not.toBeInTheDocument()
+    })
+
+    it('shows "Shared from <team>", renders no write controls, and skips version/lock-history fetches in a shared team', async () => {
+      mockTeamState.currentTeam = {
+        id: 'team-1',
+        name: 'Org Brain',
+        permissions: [],
+        access: 'shared',
+      } as unknown as typeof mockTeamState.currentTeam
+      ;(promptService.getPrompt as Mock).mockResolvedValue(buildPrompt())
+
+      renderPromptDetail()
+      await screen.findByTestId('resource-body')
+
+      expect(screen.getByTestId('shared-from-team-badge')).toHaveTextContent(
+        'Shared from Org Brain'
+      )
+      expect(screen.queryByTestId('edit-prompt-button')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('lock-prompt-button')).not.toBeInTheDocument()
+      expect(
+        screen.queryByTestId('delete-prompt-button')
+      ).not.toBeInTheDocument()
+      expect(promptService.getPromptVersions).not.toHaveBeenCalled()
+      expect(promptService.getPromptLockHistory).not.toHaveBeenCalled()
     })
   })
 })

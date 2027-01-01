@@ -1,6 +1,12 @@
 import { renderHook } from '@testing-library/react'
 
-import { hasTeamContentAccess, usePermissions } from '@/hooks/usePermissions'
+import {
+  hasTeamContentAccess,
+  hasTeamManagementAccess,
+  isSharedTeamAccess,
+  isTeamMember,
+  usePermissions,
+} from '@/hooks/usePermissions'
 import type { Team } from '@/services/teamService'
 
 const mockUseTeam = vi.hoisted(() => vi.fn())
@@ -259,39 +265,70 @@ describe('usePermissions', () => {
   })
 })
 
-describe('hasTeamContentAccess (#1817)', () => {
-  it('is true for every member role: each holds resource.create', () => {
-    expect(hasTeamContentAccess(makeTeam(MEMBER_PERMISSIONS))).toBe(true)
-  })
-
-  it('is false for the manager level: management permissions only', () => {
+describe('team access helpers (#1817, #1714)', () => {
+  it('admits members, share readers, and manager_shared to content while excluding managers', () => {
     expect(
-      hasTeamContentAccess(
-        makeTeam([
-          'team.update',
-          'team.delete',
-          'team.settings.update',
-          'member.add',
-          'member.remove',
-          'member.role.update',
-        ])
-      )
+      hasTeamContentAccess({
+        ...makeTeam(MEMBER_PERMISSIONS),
+        access: 'member',
+      })
+    ).toBe(true)
+    expect(hasTeamContentAccess({ ...makeTeam([]), access: 'shared' })).toBe(
+      true
+    )
+    expect(
+      hasTeamContentAccess({
+        ...makeTeam(['team.update']),
+        access: 'manager_shared',
+      })
+    ).toBe(true)
+    expect(
+      hasTeamContentAccess({ ...makeTeam(['team.update']), access: 'manager' })
     ).toBe(false)
   })
 
-  it('reads permissions, never role', () => {
-    const managerWithContent: Team = {
-      ...makeTeam(['resource.create']),
-      role: 'manager',
+  it('reads access, never role', () => {
+    const sharedWithMemberRole: Team = {
+      ...makeTeam([]),
+      role: 'member',
+      access: 'shared',
     }
-    const memberWithNothing: Team = { ...makeTeam([]), role: 'member' }
+    const managerWithMemberRole: Team = {
+      ...makeTeam([]),
+      role: 'member',
+      access: 'manager',
+    }
 
-    expect(hasTeamContentAccess(managerWithContent)).toBe(true)
-    expect(hasTeamContentAccess(memberWithNothing)).toBe(false)
+    expect(hasTeamContentAccess(sharedWithMemberRole)).toBe(true)
+    expect(isSharedTeamAccess(sharedWithMemberRole)).toBe(true)
+    expect(isTeamMember(sharedWithMemberRole)).toBe(false)
+    expect(hasTeamManagementAccess(sharedWithMemberRole)).toBe(false)
+    expect(hasTeamContentAccess(managerWithMemberRole)).toBe(false)
+    expect(hasTeamManagementAccess(managerWithMemberRole)).toBe(true)
+  })
+
+  it('identifies members, shared teams, and management access accurately', () => {
+    expect(isTeamMember({ access: 'member' })).toBe(true)
+    expect(isTeamMember({ access: 'shared' })).toBe(false)
+    expect(isTeamMember({ access: 'manager' })).toBe(false)
+    expect(isTeamMember({ access: 'manager_shared' })).toBe(false)
+
+    expect(isSharedTeamAccess({ access: 'shared' })).toBe(true)
+    expect(isSharedTeamAccess({ access: 'manager_shared' })).toBe(true)
+    expect(isSharedTeamAccess({ access: 'member' })).toBe(false)
+    expect(isSharedTeamAccess({ access: 'manager' })).toBe(false)
+
+    expect(hasTeamManagementAccess({ access: 'member' })).toBe(true)
+    expect(hasTeamManagementAccess({ access: 'manager' })).toBe(true)
+    expect(hasTeamManagementAccess({ access: 'manager_shared' })).toBe(true)
+    expect(hasTeamManagementAccess({ access: 'shared' })).toBe(false)
   })
 
   it('fails closed without a team', () => {
     expect(hasTeamContentAccess(null)).toBe(false)
     expect(hasTeamContentAccess(undefined)).toBe(false)
+    expect(isTeamMember(null)).toBe(false)
+    expect(isSharedTeamAccess(null)).toBe(false)
+    expect(hasTeamManagementAccess(null)).toBe(false)
   })
 })

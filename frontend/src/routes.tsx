@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useParams } from 'react-router'
 
 import { PageHeader } from '@/components/PageHeader'
+import { RequireMemberTeam } from '@/components/SharedTeamReadOnlyGuard'
 import { Activities } from '@/pages/activities/Activities'
 import { AgentChat } from '@/pages/agents/AgentChat'
 import { AgentConversations } from '@/pages/agents/AgentConversations'
@@ -90,13 +91,41 @@ export function AppRoutes() {
     <Routes>
       <Route index element={<Home />} />
       <Route path="search" element={<Search />} />
-      <Route path="pulse" element={<KnowledgePulse />} />
+      <Route
+        path="pulse"
+        element={
+          <RequireMemberTeam section="Knowledge pulse">
+            <KnowledgePulse />
+          </RequireMemberTeam>
+        }
+      />
       <Route path="showcase" element={<Showcase />} />
       <Route path="prompts" element={<Prompts />} />
-      <Route path="prompts/new" element={<PromptEditor />} />
+      <Route
+        path="prompts/new"
+        element={
+          <RequireMemberTeam section="Editing prompts">
+            <PromptEditor />
+          </RequireMemberTeam>
+        }
+      />
       <Route path="prompts/:slug" element={<PromptDetail />} />
-      <Route path="prompts/:slug/edit" element={<PromptEditor />} />
-      <Route path="prompts/:slug/versions" element={<PromptVersions />} />
+      <Route
+        path="prompts/:slug/edit"
+        element={
+          <RequireMemberTeam section="Editing prompts">
+            <PromptEditor />
+          </RequireMemberTeam>
+        }
+      />
+      <Route
+        path="prompts/:slug/versions"
+        element={
+          <RequireMemberTeam section="Version history">
+            <PromptVersions />
+          </RequireMemberTeam>
+        }
+      />
       <Route path="prompt-gallery" element={<PromptGallery />} />
       <Route
         path="prompt-gallery/:category"
@@ -114,43 +143,181 @@ export function AppRoutes() {
         element={<PromptGalleryDetail />}
       />
       <Route path="artifacts" element={<Artifacts />} />
-      <Route path="artifacts/new" element={<ArtifactCreate />} />
+      <Route
+        path="artifacts/new"
+        element={
+          <RequireMemberTeam section="Editing artifacts">
+            <ArtifactCreate />
+          </RequireMemberTeam>
+        }
+      />
       <Route path="artifacts/:project/:slug" element={<ArtifactView />} />
-      <Route path="artifacts/:project/:slug/edit" element={<ArtifactEdit />} />
+      <Route
+        path="artifacts/:project/:slug/edit"
+        element={
+          <RequireMemberTeam section="Editing artifacts">
+            <ArtifactEdit />
+          </RequireMemberTeam>
+        }
+      />
       <Route
         path="artifacts/:project/:slug/versions"
-        element={<ArtifactVersions />}
+        element={
+          <RequireMemberTeam section="Version history">
+            <ArtifactVersions />
+          </RequireMemberTeam>
+        }
       />
       <Route path="blueprints" element={<Blueprints />} />
-      <Route path="blueprints/new" element={<BlueprintCreate />} />
+      <Route
+        path="blueprints/new"
+        element={
+          <RequireMemberTeam section="Editing blueprints">
+            <BlueprintCreate />
+          </RequireMemberTeam>
+        }
+      />
       <Route path="blueprints/:project/:slug" element={<BlueprintView />} />
       <Route
         path="blueprints/:project/:slug/edit"
-        element={<BlueprintEdit />}
+        element={
+          <RequireMemberTeam section="Editing blueprints">
+            <BlueprintEdit />
+          </RequireMemberTeam>
+        }
       />
       <Route
         path="blueprints/:project/:slug/versions"
-        element={<BlueprintVersions />}
+        element={
+          <RequireMemberTeam section="Version history">
+            <BlueprintVersions />
+          </RequireMemberTeam>
+        }
       />
-      <Route path="feeds" element={<Feeds />} />
-      <Route path="feeds/new" element={<FeedNew />} />
-      <Route path="feeds/:feedId" element={<FeedView />} />
-      <Route path="feeds/:feedId/edit" element={<FeedEdit />} />
-      <Route path="feeds/items/:itemId" element={<FeedItemView />} />
+      <Route
+        path="feeds"
+        element={
+          <RequireMemberTeam section="AI Feeds">
+            <Feeds />
+          </RequireMemberTeam>
+        }
+      />
+      <Route
+        path="feeds/new"
+        element={
+          <RequireMemberTeam section="AI Feeds">
+            <FeedNew />
+          </RequireMemberTeam>
+        }
+      />
+      <Route
+        path="feeds/:feedId"
+        element={
+          <RequireMemberTeam section="AI Feeds">
+            <FeedView />
+          </RequireMemberTeam>
+        }
+      />
+      <Route
+        path="feeds/:feedId/edit"
+        element={
+          <RequireMemberTeam section="AI Feeds">
+            <FeedEdit />
+          </RequireMemberTeam>
+        }
+      />
+      <Route
+        path="feeds/items/:itemId"
+        element={
+          <RequireMemberTeam section="AI Feeds">
+            <FeedItemView />
+          </RequireMemberTeam>
+        }
+      />
       <Route path="feed-items/:itemId" element={<FeedItemRedirect />} />
       <Route path="memories" element={<Memories />} />
-      <Route path="memories/new" element={<MemoryCreate />} />
+      <Route
+        path="memories/new"
+        element={
+          <RequireMemberTeam section="Editing memories">
+            <MemoryCreate />
+          </RequireMemberTeam>
+        }
+      />
       <Route path="memories/:id" element={<MemoryView />} />
-      <Route path="memories/:id/edit" element={<MemoryEdit />} />
-      <Route path="memories/:id/versions" element={<MemoryVersions />} />
-      <Route path="agents" element={<Agents />} />
-      <Route path="agents/new" element={<AgentEditor />} />
+      <Route
+        path="memories/:id/edit"
+        element={
+          <RequireMemberTeam section="Editing memories">
+            <MemoryEdit />
+          </RequireMemberTeam>
+        }
+      />
+      <Route
+        path="memories/:id/versions"
+        element={
+          <RequireMemberTeam section="Version history">
+            <MemoryVersions />
+          </RequireMemberTeam>
+        }
+      />
+      <Route
+        path="agents"
+        element={
+          <RequireMemberTeam section="Agents">
+            <Agents />
+          </RequireMemberTeam>
+        }
+      />
+      <Route
+        path="agents/new"
+        element={
+          <RequireMemberTeam section="Agents">
+            <AgentEditor />
+          </RequireMemberTeam>
+        }
+      />
       <Route path="agents/add" element={<AgentsAddRedirect />} />
-      <Route path="agents/:id" element={<AgentDetails />} />
-      <Route path="agents/:id/edit" element={<AgentEditor />} />
-      <Route path="agents/:id/chat" element={<AgentChat />} />
-      <Route path="agents/:id/conversations" element={<AgentConversations />} />
-      <Route path="agents/:id/tasks" element={<AgentTasks />} />
+      <Route
+        path="agents/:id"
+        element={
+          <RequireMemberTeam section="Agents">
+            <AgentDetails />
+          </RequireMemberTeam>
+        }
+      />
+      <Route
+        path="agents/:id/edit"
+        element={
+          <RequireMemberTeam section="Agents">
+            <AgentEditor />
+          </RequireMemberTeam>
+        }
+      />
+      <Route
+        path="agents/:id/chat"
+        element={
+          <RequireMemberTeam section="Agents">
+            <AgentChat />
+          </RequireMemberTeam>
+        }
+      />
+      <Route
+        path="agents/:id/conversations"
+        element={
+          <RequireMemberTeam section="Agents">
+            <AgentConversations />
+          </RequireMemberTeam>
+        }
+      />
+      <Route
+        path="agents/:id/tasks"
+        element={
+          <RequireMemberTeam section="Agents">
+            <AgentTasks />
+          </RequireMemberTeam>
+        }
+      />
       {/* One Connect page, one tab per way of connecting. `/connect` and an
           unknown tab land on MCP (the page redirects). */}
       <Route path="connect" element={<Connect />} />

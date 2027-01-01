@@ -189,22 +189,55 @@ describe('TeamRoutes', () => {
       expect(screen.getByTestId('settings')).toBeInTheDocument()
     })
 
-    it('gates on permissions, never role', () => {
-      // A `member` role with no permissions gets the panel ...
+    it('gates on access, never role', () => {
+      // A `member` role with `manager` access gets the no-content panel ...
       renderAt('/teams/team-a/projects', {
         ...team,
         role: 'member',
+        access: 'manager',
         permissions: [],
       })
       expect(screen.getByTestId('team-content-unavailable')).toBeInTheDocument()
     })
 
-    it('... and a `manager` role that is granted content gets the page', () => {
+    it('... and a `manager` role with shared content access gets the page', () => {
       renderAt('/teams/team-a/projects', {
         ...managedTeam,
-        permissions: ['resource.create'],
+        access: 'manager_shared',
       })
       expect(screen.getByTestId('projects')).toBeInTheDocument()
+    })
+  })
+
+  describe('a shared team (#1714)', () => {
+    const sharedTeam: Team = {
+      ...team,
+      role: '',
+      access: 'shared',
+      permissions: [],
+    }
+
+    it('allows reading projects and team overview', () => {
+      renderAt('/teams/team-a', sharedTeam)
+      expect(screen.getByTestId('details')).toBeInTheDocument()
+    })
+
+    it('renders the projects list and detail pages', () => {
+      renderAt('/teams/team-a/projects', sharedTeam)
+      expect(screen.getByTestId('projects')).toBeInTheDocument()
+    })
+
+    it.each([
+      ['/teams/team-a/analytics', /analytics is not available/i],
+      ['/teams/team-a/settings', /team settings is not available/i],
+      ['/teams/team-a/settings/search', /team settings is not available/i],
+      ['/teams/team-a/projects/create', /project editing is not available/i],
+      ['/teams/team-a/projects/p1/edit', /project editing is not available/i],
+    ])('guards %s with a clear read-only notice', (path, heading) => {
+      renderAt(path, sharedTeam)
+      expect(
+        screen.getByTestId('shared-team-readonly-guard')
+      ).toHaveTextContent(heading)
     })
   })
 

@@ -32,16 +32,18 @@ function humanizeSlug(slug: string): string {
 export function buildArtifactsColumns({
   navigate,
   onDelete,
+  canEdit = true,
   canDelete,
   statusLabel,
   typeNames,
 }: {
   navigate: NavigateFunction
   onDelete: (artifact: Artifact) => void
+  /** Whether the current user holds `resource.update.any` (#1714). */
+  canEdit?: boolean
   /**
    * Whether the current user may delete this artifact — own vs any, decided per
-   * row from its creator (#225). Editing needs no gate: every role holds
-   * `resource.update.any`.
+   * row from its creator (#225).
    */
   canDelete: (artifact: Artifact) => boolean
   /**
@@ -101,6 +103,7 @@ export function buildArtifactsColumns({
           onSelect: artifact => {
             void navigate(`${detailPath(artifact)}/edit`)
           },
+          visible: () => canEdit,
         },
         {
           key: 'delete',

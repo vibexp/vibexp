@@ -1,4 +1,9 @@
-import { NAV_GROUPS, NAV_ITEMS, navGroupsFor } from '../nav-items'
+import {
+  isPersonalPath,
+  NAV_GROUPS,
+  NAV_ITEMS,
+  navGroupsFor,
+} from '../nav-items'
 
 function group(label: string) {
   const found = NAV_GROUPS.find(g => g.label === label)
@@ -94,5 +99,26 @@ describe('navGroupsFor', () => {
     expect(labels(groups)).not.toContain('Organization')
     expect(labels(groups)).toContain('Teams')
     expect(groups.map(g => g.label)).toEqual(['General', 'Workspace', 'System'])
+  })
+
+  it('hides member-only items (AI Feeds, Agents) in a shared team (#1714)', () => {
+    const groups = navGroupsFor(true, true)
+    expect(labels(groups)).not.toContain('AI Feeds')
+    expect(labels(groups)).not.toContain('Agents')
+    expect(labels(groups)).toContain('Prompts')
+    expect(labels(groups)).toContain('Artifacts')
+    expect(labels(groups)).toContain('Blueprints')
+    expect(labels(groups)).toContain('Memories')
+    expect(labels(groups)).toContain('Teams')
+  })
+})
+
+describe('isPersonalPath', () => {
+  it('distinguishes personal/org paths from team-scoped paths', () => {
+    expect(isPersonalPath('/settings')).toBe(true)
+    expect(isPersonalPath('/organization/teams')).toBe(true)
+    expect(isPersonalPath('/teams')).toBe(true)
+    expect(isPersonalPath('/teams/team-1')).toBe(false)
+    expect(isPersonalPath('/prompts')).toBe(false)
   })
 })

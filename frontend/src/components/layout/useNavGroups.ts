@@ -1,18 +1,23 @@
 import { useContext } from 'react'
 
 import { AuthContext } from '@/contexts/AuthContext'
+import { useOptionalTeam } from '@/contexts/useOptionalTeam'
+import { isSharedTeamAccess } from '@/hooks/usePermissions'
 
 import { type NavGroup, navGroupsFor, type NavItem } from './nav-items'
 
 /**
- * The sidebar groups for the signed-in user. Read straight from the context,
- * not through `useAuth`, so a shell rendered without an `AuthProvider` (as in
- * isolated component tests) gets the groups a user with no organization sees
- * instead of throwing.
+ * The sidebar groups for the signed-in user and active team. Read straight
+ * from contexts rather than throwing hooks, so isolated component tests
+ * without providers still render safely.
  */
 export function useNavGroups(): NavGroup[] {
   const user = useContext(AuthContext)?.user
-  return navGroupsFor((user?.organizations.length ?? 0) > 0)
+  const currentTeam = useOptionalTeam()?.currentTeam
+  return navGroupsFor(
+    (user?.organizations.length ?? 0) > 0,
+    isSharedTeamAccess(currentTeam)
+  )
 }
 
 /** The same entries as one list, for surfaces that ignore the grouping. */

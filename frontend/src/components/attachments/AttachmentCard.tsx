@@ -50,9 +50,10 @@ export interface AttachmentCardProps {
   disabled?: boolean
   /** Header label. @default "Attachments" */
   title?: string
-  /** Uploads one file; should resolve once the attachment is persisted. */
-  onUpload: (file: File) => Promise<void>
-  onDelete: (attachment: Attachment) => Promise<void>
+  /** Uploads one file; omit to render read-only without an upload button. */
+  onUpload?: (file: File) => Promise<void>
+  /** Deletes one attachment; omit to render read-only without delete buttons. */
+  onDelete?: (attachment: Attachment) => Promise<void>
   onDownload: (attachment: Attachment) => void | Promise<void>
   maxFileSize?: number
   maxTotalSize?: number
@@ -134,7 +135,7 @@ export function AttachmentCard({
   }
 
   const handleFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return
+    if (!onUpload || !files || files.length === 0) return
     setError(null)
     const file = files[0]
     const validationError = validate(file)
@@ -152,6 +153,7 @@ export function AttachmentCard({
   }
 
   const handleDelete = async (attachment: Attachment) => {
+    if (!onDelete) return
     setDeletingId(attachment.id)
     try {
       await onDelete(attachment)
@@ -214,24 +216,26 @@ export function AttachmentCard({
                 >
                   <Download className="size-[15px]" />
                 </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="hover:bg-destructive/10 hover:text-destructive size-[30px]"
-                  aria-label={`Delete ${attachment.file_name}`}
-                  title="Delete"
-                  disabled={isDeleting || disabled}
-                  onClick={() => {
-                    void handleDelete(attachment)
-                  }}
-                >
-                  {isDeleting ? (
-                    <LoadingSpinner size="sm" />
-                  ) : (
-                    <Trash2 className="size-[15px]" />
-                  )}
-                </Button>
+                {onDelete && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="hover:bg-destructive/10 hover:text-destructive size-[30px]"
+                    aria-label={`Delete ${attachment.file_name}`}
+                    title="Delete"
+                    disabled={isDeleting || disabled}
+                    onClick={() => {
+                      void handleDelete(attachment)
+                    }}
+                  >
+                    {isDeleting ? (
+                      <LoadingSpinner size="sm" />
+                    ) : (
+                      <Trash2 className="size-[15px]" />
+                    )}
+                  </Button>
+                )}
               </div>
             </li>
           )
@@ -248,24 +252,32 @@ export function AttachmentCard({
           <Paperclip className="text-muted-foreground size-[17px] shrink-0" />
           <PanelTitle>{title}</PanelTitle>
         </div>
-        <PanelAction
-          disabled={disabled || busy || atCapacity}
-          onClick={() => inputRef.current?.click()}
-          data-testid="attachment-add-button"
-        >
-          {busy ? <LoadingSpinner size="sm" /> : <Plus className="size-3.5" />}
-          Add file
-        </PanelAction>
-        <input
-          ref={inputRef}
-          type="file"
-          className="hidden"
-          accept={allowedExtensions.join(',')}
-          aria-label="Upload attachment"
-          onChange={e => {
-            void handleFiles(e.target.files)
-          }}
-        />
+        {onUpload && (
+          <>
+            <PanelAction
+              disabled={disabled || busy || atCapacity}
+              onClick={() => inputRef.current?.click()}
+              data-testid="attachment-add-button"
+            >
+              {busy ? (
+                <LoadingSpinner size="sm" />
+              ) : (
+                <Plus className="size-3.5" />
+              )}
+              Add file
+            </PanelAction>
+            <input
+              ref={inputRef}
+              type="file"
+              className="hidden"
+              accept={allowedExtensions.join(',')}
+              aria-label="Upload attachment"
+              onChange={e => {
+                void handleFiles(e.target.files)
+              }}
+            />
+          </>
+        )}
       </PanelHeader>
 
       {/* Quota meter */}

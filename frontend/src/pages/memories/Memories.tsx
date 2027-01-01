@@ -58,7 +58,9 @@ export function Memories() {
   const navigate = useNavigate()
   const { currentTeam } = useTeam()
   const statusOptions = useStatusOptions(MEMORY)
-  const { canDeleteResource } = usePermissions()
+  const { can, canDeleteResource } = usePermissions()
+  const canCreate = can('resource.create')
+  const canEdit = can('resource.update.any')
   const { currentProject, isLoading: isProjectLoading } = useProject()
   const { showSuccess } = useAlerts()
   const { handleError } = useErrorHandler()
@@ -204,6 +206,7 @@ export function Memories() {
       buildMemoriesColumns({
         navigate,
         onDelete: setMemoryToDelete,
+        canEdit,
         canDelete: memory => canDeleteResource(memory.user_id),
         // The tags column is no longer conditional on the loaded page: it used
         // to hide itself whenever the current page happened to carry no tags,
@@ -212,7 +215,7 @@ export function Memories() {
         projects,
         statusLabel: statusOptions.labelOf,
       }),
-    [navigate, projects, canDeleteResource, statusOptions.labelOf]
+    [navigate, projects, canEdit, canDeleteResource, statusOptions.labelOf]
   )
 
   const listStatus = listPageStatus(
@@ -229,7 +232,7 @@ export function Memories() {
         title="Memories"
         description="Browse and manage AI memories."
         actions={
-          blankSlate ? undefined : (
+          blankSlate || !canCreate ? undefined : (
             <Button
               onClick={() => {
                 void navigate('/memories/new')
@@ -276,16 +279,22 @@ export function Memories() {
               <EmptyState
                 icon={HardDrive}
                 title="No memories yet"
-                description="Create your first memory to save insights, snippets, or notes."
+                description={
+                  canCreate
+                    ? 'Create your first memory to save insights, snippets, or notes.'
+                    : 'No memories have been added to this team yet.'
+                }
                 actions={
-                  <Button
-                    onClick={() => {
-                      void navigate('/memories/new')
-                    }}
-                  >
-                    <Plus className="mr-2 size-4" />
-                    New memory
-                  </Button>
+                  canCreate ? (
+                    <Button
+                      onClick={() => {
+                        void navigate('/memories/new')
+                      }}
+                    >
+                      <Plus className="mr-2 size-4" />
+                      New memory
+                    </Button>
+                  ) : undefined
                 }
               />
             )

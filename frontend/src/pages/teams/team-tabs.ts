@@ -1,4 +1,8 @@
-import { hasTeamContentAccess } from '@/hooks/usePermissions'
+import {
+  hasTeamContentAccess,
+  hasTeamManagementAccess,
+  isTeamMember,
+} from '@/hooks/usePermissions'
 import type { Team } from '@/services/teamService'
 
 /**
@@ -22,32 +26,28 @@ export interface TeamTab {
 }
 
 /** The fields of a team the tab bar reads. */
-export type TeamTabsSource = Pick<Team, 'id' | 'permissions'>
+export type TeamTabsSource = Pick<Team, 'id' | 'access'>
 
 /**
- * The tabs for one team.
- *
- * Projects joined in #542, together with the routes it points at - #539
- * deliberately shipped without it rather than link to a route that did not
- * exist yet.
- *
- * Projects and Analytics are content, so a team that grants no content access
- * (an organization admin managing a team they are not in, #1817) gets Overview
- * and Settings only.
+ * The tabs for one team (#542, #1817, #1714):
+ * - `member`: Overview, Projects, Analytics, Settings.
+ * - `shared`: Overview, Projects (read-only content; no Analytics or Settings).
+ * - `manager`: Overview, Settings (management only; no content tabs).
+ * - `manager_shared`: Overview, Projects, Settings (no member-only Analytics).
  */
 export function teamTabsFor(team: TeamTabsSource): TeamTab[] {
   const base = `/teams/${team.id}`
-  const content = hasTeamContentAccess(team)
-  return [
-    { label: 'Overview', href: base, end: true },
-    ...(content
-      ? [
-          { label: 'Projects', href: `${base}/projects` },
-          { label: 'Analytics', href: `${base}/analytics` },
-        ]
-      : []),
-    { label: 'Settings', href: `${base}/settings` },
-  ]
+  const tabs: TeamTab[] = [{ label: 'Overview', href: base, end: true }]
+  if (hasTeamContentAccess(team)) {
+    tabs.push({ label: 'Projects', href: `${base}/projects` })
+  }
+  if (isTeamMember(team)) {
+    tabs.push({ label: 'Analytics', href: `${base}/analytics` })
+  }
+  if (hasTeamManagementAccess(team)) {
+    tabs.push({ label: 'Settings', href: `${base}/settings` })
+  }
+  return tabs
 }
 
 /**

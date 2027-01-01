@@ -221,7 +221,7 @@ function renderPrompts(initialEntry = '/prompts') {
 describe('Prompts page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    setTeamPermissions([])
+    setTeamPermissions(['resource.create', 'resource.update.any'])
     projectContextValue.currentProject = null
     projectContextValue.isLoading = false
     ;(promptService.getPrompts as Mock).mockResolvedValue(buildListResponse([]))
@@ -407,7 +407,7 @@ describe('Prompts page', () => {
     })
 
     it('hides the delete action when the team grants no delete permission', async () => {
-      setTeamPermissions([])
+      setTeamPermissions(['resource.create', 'resource.update.any'])
       ;(promptService.getPrompts as Mock).mockResolvedValue(
         buildListResponse([buildPrompt({ user_id: 'user-2' })])
       )
@@ -694,7 +694,7 @@ describe('Prompts page — URL-synced filters (#906)', () => {
 describe('Prompts page — Clear filters and the two-branch empty state (#906)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    setTeamPermissions([])
+    setTeamPermissions(['resource.create', 'resource.update.any'])
     projectContextValue.currentProject = null
     projectContextValue.isLoading = false
     ;(promptService.getPrompts as Mock).mockResolvedValue(buildListResponse([]))
@@ -782,7 +782,7 @@ describe('Prompts page — Clear filters and the two-branch empty state (#906)',
 describe('Prompts page — taxonomy (labels) filter (#908)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    setTeamPermissions([])
+    setTeamPermissions(['resource.create', 'resource.update.any'])
     projectContextValue.currentProject = null
     projectContextValue.isLoading = false
     ;(promptService.getPrompts as Mock).mockResolvedValue(buildListResponse([]))
@@ -1003,7 +1003,11 @@ describe('Prompts page — lock state (#1292)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    setTeamPermissions(['resource.delete.any'])
+    setTeamPermissions([
+      'resource.create',
+      'resource.update.any',
+      'resource.delete.any',
+    ])
     projectContextValue.currentProject = null
     projectContextValue.isLoading = false
     ;(promptService.getPrompts as Mock).mockResolvedValue(buildListResponse([]))

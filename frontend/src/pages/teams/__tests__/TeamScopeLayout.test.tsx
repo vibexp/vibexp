@@ -282,6 +282,7 @@ describe('TeamScopeLayout', () => {
       id: 'team-b',
       name: 'Design',
       role: 'manager',
+      access: 'manager',
       permissions: ['team.update', 'member.add'],
     })
 

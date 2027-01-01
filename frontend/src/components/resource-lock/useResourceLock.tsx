@@ -5,9 +5,10 @@ import type {
   ReadingAction,
   ReadingSection,
 } from '@/components/patterns/reading-page'
+import { useTeam } from '@/contexts/TeamContext'
 import { useAlerts } from '@/hooks'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
-import { usePermissions } from '@/hooks/usePermissions'
+import { isSharedTeamAccess, usePermissions } from '@/hooks/usePermissions'
 import { ApiError } from '@/types/errors'
 import type {
   LockableKind,
@@ -83,9 +84,12 @@ export function useResourceLock<T extends LockableResource>({
   ops,
   onChanged,
 }: UseResourceLockOptions<T>): ResourceLockUi {
-  const { canUnlockResource } = usePermissions()
+  const { currentTeam } = useTeam()
+  const { can, canUnlockResource } = usePermissions()
   const { showSuccess } = useAlerts()
   const { handleError } = useErrorHandler()
+  const sharedReadOnly = isSharedTeamAccess(currentTeam)
+  const canLock = can('resource.update.any') && !sharedReadOnly
 
   const [dialogOpen, setDialogOpen] = useState(false)
   // Counts the times the dialog was opened. Used as its `key`, so every open
@@ -117,7 +121,7 @@ export function useResourceLock<T extends LockableResource>({
 
   useEffect(() => {
     const loadHistory = latest.current.ops?.loadHistory
-    if (resourceId === undefined || !loadHistory) return
+    if (sharedReadOnly || resourceId === undefined || !loadHistory) return
     // Guard against a slower response for a previously viewed resource.
     let active = true
     const load = async () => {
@@ -135,7 +139,7 @@ export function useResourceLock<T extends LockableResource>({
     return () => {
       active = false
     }
-  }, [resourceId, ready, revision])
+  }, [sharedReadOnly, resourceId, ready, revision])
 
   /**
    * Runs one lock change. Resolves `true` when it was applied. A 409 that
@@ -218,9 +222,11 @@ export function useResourceLock<T extends LockableResource>({
   }
   const lock = resource?.lock
   let actions: ReadingAction[] = []
-  if (resource && ops) {
-    if (!lock) actions = [lockAction]
-    else if (canUnlockResource(lock.locked_by.user_id)) actions = [unlockAction]
+  if (resource && ops && !sharedReadOnly) {
+    if (!lock && canLock) actions = [lockAction]
+    else if (lock && canUnlockResource(lock.locked_by.user_id)) {
+      actions = [unlockAction]
+    }
   }
 
   return {
@@ -235,6 +241,8 @@ export function useResourceLock<T extends LockableResource>({
         onSubmit={submitLock}
       />
     ),
-    historySection: lockHistorySection({ events, error: historyError }),
+    historySection: sharedReadOnly
+      ? []
+      : lockHistorySection({ events, error: historyError }),
   }
 }

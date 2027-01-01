@@ -34,6 +34,7 @@ const tagsField: FieldSpec = { key: 'tags', role: 'taxonomy', label: 'Tags' }
 export function buildMemoriesColumns({
   navigate,
   onDelete,
+  canEdit = true,
   canDelete,
   statusLabel,
   includeTags,
@@ -41,10 +42,11 @@ export function buildMemoriesColumns({
 }: {
   navigate: NavigateFunction
   onDelete: (memory: Memory) => void
+  /** Whether the current user holds `resource.update.any` (#1714). */
+  canEdit?: boolean
   /**
    * Whether the current user may delete this memory — own vs any, decided per
-   * row from its creator (#225). Editing needs no gate: every role holds
-   * `resource.update.any`.
+   * row from its creator (#225).
    */
   canDelete: (memory: Memory) => boolean
   /**
@@ -127,6 +129,7 @@ export function buildMemoriesColumns({
           onSelect: memory => {
             void navigate(`/memories/${memory.id}/edit`)
           },
+          visible: () => canEdit,
         },
         {
           key: 'delete',

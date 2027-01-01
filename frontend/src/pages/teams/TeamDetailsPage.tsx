@@ -1,4 +1,4 @@
-import { Info } from 'lucide-react'
+import { Info, Share2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 
@@ -176,8 +176,27 @@ export function TeamDetailsPage({
   const canRemoveMember = can('member.remove')
   const canManageRoles = can('member.role.update')
 
+  const sharingNoticeText = (() => {
+    if (team.is_personal || !team.sharing || team.sharing.mode === 'off') {
+      return null
+    }
+    if (team.sharing.mode === 'all') {
+      return "This team is shared read-only with all teams in your organization (including members' private workspaces)."
+    }
+    const count = team.sharing.target_count
+    const noun = count === 1 ? 'team' : 'teams'
+    return `This team is shared read-only with ${String(count)} selected ${noun} in your organization.`
+  })()
+
   return (
     <div className="space-y-6">
+      {sharingNoticeText && (
+        <Alert data-testid="team-sharing-notice">
+          <Share2 className="size-4" aria-hidden />
+          <AlertTitle>Shared within your organization</AlertTitle>
+          <AlertDescription>{sharingNoticeText}</AlertDescription>
+        </Alert>
+      )}
       {team.is_personal ? (
         <Alert>
           <Info className="size-4" />

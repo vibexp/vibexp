@@ -1,5 +1,5 @@
 import type { ColumnDef } from '@tanstack/react-table'
-import { AlertCircle, Calendar, Mail, Plus, Users } from 'lucide-react'
+import { AlertCircle, Calendar, Mail, Plus, Share2, Users } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
@@ -18,6 +18,7 @@ import {
   useCurrentOrganization,
   useOrganizationPermissions,
 } from '@/hooks/useOrganizationPermissions'
+import { isSharedTeamAccess } from '@/hooks/usePermissions'
 import { toast } from '@/lib/toast'
 import { CreateOrganizationTeamDialog } from '@/pages/organization/CreateOrganizationTeamDialog'
 import type { PendingTeamInvitation, Team } from '@/services/teamService'
@@ -78,6 +79,14 @@ function buildColumns(onRowClick: (team: Team) => void): ColumnDef<Team>[] {
       accessorKey: 'role',
       header: 'Role',
       cell: ({ row }) => {
+        if (isSharedTeamAccess(row.original)) {
+          return (
+            <Badge variant="secondary" className="gap-1 font-normal">
+              <Share2 className="size-3" aria-hidden />
+              Shared
+            </Badge>
+          )
+        }
         const role = row.original.role ?? 'member'
         return <Badge variant={roleVariant(role)}>{capitalize(role)}</Badge>
       },

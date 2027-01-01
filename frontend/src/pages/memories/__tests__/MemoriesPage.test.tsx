@@ -263,7 +263,7 @@ describe('Memories page', () => {
       values: ['alpha', 'beta'],
       truncated: false,
     })
-    setTeamPermissions([])
+    setTeamPermissions(['resource.create', 'resource.update.any'])
     mockProjectState.currentProject = null
     mockProjectState.isLoading = false
     ;(memoryService.getMemories as Mock).mockResolvedValue(
@@ -765,7 +765,7 @@ describe('Memories page', () => {
     })
 
     it('hides the delete action when the team grants no delete permission', async () => {
-      setTeamPermissions([])
+      setTeamPermissions(['resource.create', 'resource.update.any'])
       ;(memoryService.getMemories as Mock).mockResolvedValue(
         buildListResponse([buildMemory({ user_id: 'user-2' })])
       )

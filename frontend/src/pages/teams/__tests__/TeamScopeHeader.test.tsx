@@ -148,6 +148,7 @@ describe('TeamScopeHeader — identity (#666)', () => {
     renderHeader(
       makeTeam({
         role: 'manager',
+        access: 'manager',
         permissions: ['team.update', 'team.delete', 'member.add'],
       })
     )
@@ -162,6 +163,25 @@ describe('TeamScopeHeader — identity (#666)', () => {
       screen.getByRole('button', { name: /edit team/i })
     ).toBeInTheDocument()
     expect(screen.getByTestId('add-members-button')).toBeInTheDocument()
+  })
+
+  it('shows a "Read-only · Shared team" badge and no write actions for a share reader (#1714)', () => {
+    renderHeader(
+      makeTeam({
+        role: '',
+        access: 'shared',
+        permissions: [],
+      })
+    )
+
+    expect(screen.getByTestId('team-shared-readonly-badge')).toHaveTextContent(
+      'Read-only · Shared team'
+    )
+    expect(
+      screen.queryByRole('button', { name: /edit team/i })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByTestId('add-members-button')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('team-actions-menu')).not.toBeInTheDocument()
   })
 
   it('renders no role badge when the server omits the role', () => {

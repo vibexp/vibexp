@@ -82,7 +82,17 @@ vi.mock('@/contexts/useAuth', () => ({
 }))
 
 vi.mock('@/contexts/TeamContext', () => {
-  const currentTeam = { id: 'team-1', name: 'Test Team' }
+  const currentTeam = {
+    id: 'team-1',
+    name: 'Test Team',
+    access: 'member',
+    permissions: [
+      'resource.create',
+      'resource.update.any',
+      'resource.delete.own',
+      'resource.delete.any',
+    ],
+  }
   return {
     useTeam: () => ({ currentTeam, teams: [currentTeam], isLoading: false }),
   }

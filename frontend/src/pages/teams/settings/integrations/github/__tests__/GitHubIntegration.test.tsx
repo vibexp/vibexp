@@ -191,6 +191,7 @@ function buildRepo(
 const urlTeam = {
   id: 'team-1',
   name: 'Test Team',
+  access: 'member',
   permissions: ['resource.create'],
 } as unknown as Team
 
@@ -551,6 +552,7 @@ describe('GitHubIntegration — a team the user only manages (#1817)', () => {
     renderPage('/settings/integrations/github', {
       id: 'team-1',
       name: 'Test Team',
+      access: 'manager',
       permissions: ['team.update', 'team.settings.update'],
     } as unknown as Team)
 
@@ -827,6 +829,7 @@ describe('GitHubIntegration — install callback targets the URL team (#584)', (
   const urlTeamB = {
     id: 'team-b',
     name: 'Team B',
+    access: 'member',
     permissions: ['resource.create'],
   } as unknown as Team
   const callbackUrl =

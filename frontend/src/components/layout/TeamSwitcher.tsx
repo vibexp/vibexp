@@ -1,7 +1,8 @@
-import { Check, ChevronsUpDown } from 'lucide-react'
+import { Check, ChevronsUpDown, Share2 } from 'lucide-react'
 import { useState } from 'react'
 import { useLocation } from 'react-router'
 
+import { isPersonalPath } from '@/components/layout/nav-items'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -22,38 +23,8 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { useTeam } from '@/contexts/TeamContext'
+import { isSharedTeamAccess } from '@/hooks/usePermissions'
 import { cn } from '@/lib/utils'
-
-/**
- * Routes where the selected team cannot apply.
- *
- * A **denylist**, deliberately the opposite polarity to `ProjectSwitcher`'s
- * allowlist. Only six sections are project-filtered, but nearly everything is
- * team-scoped - prompts, artifacts, blueprints, memories, feeds, agents,
- * search, the dashboard, MCP servers, AI tools - so an allowlist would silently
- * mis-scope every route added later. A denylist fails safe: a new route keeps
- * the switcher enabled, which is right far more often than not.
- *
- * `/admin` never actually reaches here - the instance-admin portal renders its
- * own `AdminHeader` with no `TeamProvider` (#456), so this component does not
- * mount there at all. The entry stays as documentation of the intent.
- */
-const PERSONAL_PREFIXES = [
-  '/settings',
-  '/notifications',
-  '/admin',
-  // Organization-scoped (#1749): the selected team does not apply there.
-  '/organization',
-]
-
-function isPersonalPath(pathname: string): boolean {
-  // `/teams` (the list) is EXACT-match only. As a prefix it would swallow
-  // `/teams/:id/**`, which is team-scoped and needs the other explanation.
-  if (pathname === '/teams') return true
-  return PERSONAL_PREFIXES.some(
-    prefix => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  )
-}
 
 /** The team id pinned by a `/teams/:id/**` URL, if the path is one. */
 function pinnedTeamId(pathname: string): string | null {
@@ -124,6 +95,9 @@ export function TeamSwitcher({
   const personal = isPersonalPath(pathname)
   const disabled = personal || pinned !== null
   const name = currentTeam?.name ?? 'Select team'
+  const currentIsShared = isSharedTeamAccess(currentTeam)
+  const memberTeams = teams.filter(team => !isSharedTeamAccess(team))
+  const sharedTeams = teams.filter(team => isSharedTeamAccess(team))
 
   let note: string | undefined
   if (personal) {
@@ -161,8 +135,16 @@ export function TeamSwitcher({
           </>
         ) : (
           <>
-            <span className="truncate" data-testid="current-team-name">
-              {name}
+            <span className="flex min-w-0 items-center gap-1.5">
+              {currentIsShared && (
+                <Share2
+                  className="text-muted-foreground size-3.5 shrink-0"
+                  aria-hidden
+                />
+              )}
+              <span className="truncate" data-testid="current-team-name">
+                {name}
+              </span>
             </span>
             <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
           </>
@@ -193,28 +175,60 @@ export function TeamSwitcher({
             <CommandInput placeholder="Search team…" className="h-9" />
             <CommandList>
               <CommandEmpty>No teams found.</CommandEmpty>
-              <CommandGroup>
-                {teams.map(team => (
-                  <CommandItem
-                    key={team.id}
-                    value={team.name}
-                    onSelect={() => {
-                      setCurrentTeam(team)
-                      setOpen(false)
-                    }}
-                  >
-                    <Check
-                      className={cn(
-                        'mr-2 size-4',
-                        currentTeam?.id === team.id
-                          ? 'opacity-100'
-                          : 'opacity-0'
-                      )}
-                    />
-                    <span className="truncate">{team.name}</span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
+              {memberTeams.length > 0 && (
+                <CommandGroup
+                  heading={sharedTeams.length > 0 ? 'Your teams' : undefined}
+                >
+                  {memberTeams.map(team => (
+                    <CommandItem
+                      key={team.id}
+                      value={team.name}
+                      onSelect={() => {
+                        setCurrentTeam(team)
+                        setOpen(false)
+                      }}
+                    >
+                      <Check
+                        className={cn(
+                          'mr-2 size-4 shrink-0',
+                          currentTeam?.id === team.id
+                            ? 'opacity-100'
+                            : 'opacity-0'
+                        )}
+                      />
+                      <span className="truncate">{team.name}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+              {sharedTeams.length > 0 && (
+                <CommandGroup heading="Shared with you">
+                  {sharedTeams.map(team => (
+                    <CommandItem
+                      key={team.id}
+                      value={team.name}
+                      onSelect={() => {
+                        setCurrentTeam(team)
+                        setOpen(false)
+                      }}
+                    >
+                      <Check
+                        className={cn(
+                          'mr-2 size-4 shrink-0',
+                          currentTeam?.id === team.id
+                            ? 'opacity-100'
+                            : 'opacity-0'
+                        )}
+                      />
+                      <Share2
+                        className="text-muted-foreground mr-1.5 size-3.5 shrink-0"
+                        aria-hidden
+                      />
+                      <span className="truncate">{team.name}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
             </CommandList>
           </Command>
         </PopoverContent>

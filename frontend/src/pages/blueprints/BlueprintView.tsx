@@ -22,9 +22,10 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useTeam } from '@/contexts/TeamContext'
 import { useAlerts, useAnalytics } from '@/hooks'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
-import { usePermissions } from '@/hooks/usePermissions'
+import { isSharedTeamAccess, usePermissions } from '@/hooks/usePermissions'
 import { useResourceVersions } from '@/hooks/useResourceVersions'
 import {
+  buildProjectDetailsUrl,
   buildProjectEditUrl,
   buildResourceVersionsUrl,
 } from '@/lib/resourceUrl'
@@ -43,7 +44,9 @@ export function BlueprintView() {
   const navigate = useNavigate()
   const { currentTeam, isLoading: isLoadingTeam } = useTeam()
   const statusOptions = useStatusOptions(resourceRegistry.blueprint)
-  const { canDeleteResource } = usePermissions()
+  const { can, canDeleteResource } = usePermissions()
+  const sharedReadOnly = isSharedTeamAccess(currentTeam)
+  const canEdit = can('resource.update.any')
   const { showSuccess } = useAlerts()
   const { handleError } = useErrorHandler()
   const { trackEvent } = useAnalytics()
@@ -114,7 +117,7 @@ export function BlueprintView() {
   // conditions as the detail fetch above.
   const { versionHistory } = useResourceVersions({
     loadVersions:
-      !isLoadingTeam && currentTeam && project && slug
+      !isLoadingTeam && currentTeam && !sharedReadOnly && project && slug
         ? () =>
             blueprintService.getBlueprintVersions(
               currentTeam.id,
@@ -133,7 +136,7 @@ export function BlueprintView() {
         })) ??
       undefined,
     editedAt: blueprint?.updated_at,
-    deps: [isLoadingTeam, currentTeam?.id, project, slug],
+    deps: [isLoadingTeam, currentTeam?.id, sharedReadOnly, project, slug],
   })
 
   // Lock / Unlock, the lock dialog and the lock history (epic #1285).
@@ -219,9 +222,10 @@ export function BlueprintView() {
   const base = blueprintBase(blueprint)
 
   // Edit and Copy are what a reader reaches for; the rest live in the
-  // toolbar's More menu. No Back: the breadcrumb and the browser have it.
-  const actions: ReadingAction[] = [
-    {
+  // toolbar's More menu. Edit is gated on `resource.update.any` (#1714).
+  const actions: ReadingAction[] = []
+  if (canEdit) {
+    actions.push({
       id: 'edit',
       label: 'Edit',
       icon: Pencil,
@@ -231,9 +235,9 @@ export function BlueprintView() {
       onClick: () => {
         void navigate(`${base}/edit`)
       },
-    },
-    copyAction,
-  ]
+    })
+  }
+  actions.push(copyAction)
   actions.push(...resourceLock.actions)
   // A locked blueprint cannot be deleted; Delete returns after unlock.
   if (canDeleteResource(blueprint.user_id) && !blueprint.lock) {
@@ -278,7 +282,11 @@ export function BlueprintView() {
               hideStatus
               lock={blueprint.lock}
               project={blueprint.project}
-              projectHref={p => buildProjectEditUrl(currentTeam?.id, p.slug)}
+              projectHref={p =>
+                sharedReadOnly
+                  ? buildProjectDetailsUrl(currentTeam?.id, p.slug)
+                  : buildProjectEditUrl(currentTeam?.id, p.slug)
+              }
             />
             <ResourceTaxonomySection
               descriptor={resourceRegistry.blueprint}

@@ -70,3 +70,15 @@ export function buildProjectEditUrl(
   if (!teamId) return null
   return `/teams/${encodeURIComponent(teamId)}/projects/${encodeURIComponent(slug)}/edit`
 }
+
+/**
+ * The read-only project detail page linked from a resource's Project row when
+ * the caller cannot edit the project (e.g., a share reader, #1714).
+ */
+export function buildProjectDetailsUrl(
+  teamId: string | undefined,
+  slug: string
+): string | null {
+  if (!teamId) return null
+  return `/teams/${encodeURIComponent(teamId)}/projects/${encodeURIComponent(slug)}`
+}

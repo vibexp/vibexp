@@ -245,4 +245,29 @@ describe('TeamSwitcher', () => {
       expect(mockSetCurrentTeam).toHaveBeenCalledWith(DESIGN)
     })
   })
+
+  describe('shared teams (#1714)', () => {
+    const SHARED_BRAIN: Team = {
+      ...makeTeam('team-shared', 'Org Brain'),
+      role: '',
+      access: 'shared',
+      permissions: [],
+    }
+
+    it('lists shared teams under "Shared with you" and allows switching to them', async () => {
+      Element.prototype.scrollIntoView = vi.fn()
+      ctx.teams = [ENGINEERING, SHARED_BRAIN]
+      ctx.currentTeam = ENGINEERING
+      const user = userEvent.setup()
+
+      renderAt('/prompts')
+      await user.click(switcher())
+
+      expect(await screen.findByText('Your teams')).toBeInTheDocument()
+      expect(screen.getByText('Shared with you')).toBeInTheDocument()
+
+      await user.click(screen.getByText('Org Brain'))
+      expect(mockSetCurrentTeam).toHaveBeenCalledWith(SHARED_BRAIN)
+    })
+  })
 })
