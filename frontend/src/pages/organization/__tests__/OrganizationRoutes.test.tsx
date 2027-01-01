@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -89,6 +89,27 @@ describe('OrganizationRoutes', () => {
     auth.organizations = []
     renderAt('/organization/members')
     expect(screen.getByTestId('not-found')).toBeInTheDocument()
+  })
+
+  it('lists every tab in a fixed order for a holder of all permissions', () => {
+    auth.organizations = [
+      organization({
+        permissions: [
+          'org.team.manage',
+          'org.audit.read',
+          'org.settings.update',
+        ],
+      }),
+    ]
+    renderAt('/organization/members')
+    const nav = screen.getByRole('navigation', {
+      name: 'Organization sections',
+    })
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map(link => link.textContent)
+    ).toEqual(['Members', 'Teams', 'Projects', 'Audit log', 'Settings'])
   })
 
   describe('the Teams section', () => {

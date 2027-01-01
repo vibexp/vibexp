@@ -42,8 +42,10 @@ export function OrganizationRoutes() {
     { label: 'Members', href: '/organization/members' },
   ]
   if (canManageTeams) {
-    tabs.push({ label: 'Teams', href: '/organization/teams' })
-    tabs.push({ label: 'Projects', href: '/organization/projects' })
+    tabs.push(
+      { label: 'Teams', href: '/organization/teams' },
+      { label: 'Projects', href: '/organization/projects' }
+    )
   }
   if (canReadAudit) {
     tabs.push({ label: 'Audit log', href: '/organization/audit' })
