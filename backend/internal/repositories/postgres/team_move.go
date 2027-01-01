@@ -253,6 +253,19 @@ func (m *teamMoveRun) endAccess(ctx context.Context) error {
 		m.req.TeamID); err != nil {
 		return fmt.Errorf("failed to remove cross-team relations of a moved team: %w", err)
 	}
+	// Cross-team prompt references involving the moved team must not survive
+	// the move across organizations (#1712). Both directions are deleted while
+	// keeping same-team references intact.
+	if _, err := m.tx.ExecContext(ctx, `
+		DELETE FROM prompt_references pr
+		USING prompts src, prompts dst
+		WHERE pr.prompt_id = src.id
+		  AND pr.referenced_prompt_id = dst.id
+		  AND src.team_id <> dst.team_id
+		  AND (src.team_id = $1 OR dst.team_id = $1)`,
+		m.req.TeamID); err != nil {
+		return fmt.Errorf("failed to remove cross-team prompt references of a moved team: %w", err)
+	}
 	// As when a member is removed from an organization (deletePromptShares).
 	_, err := m.tx.ExecContext(ctx, `
 		DELETE FROM prompt_shares s USING prompts p

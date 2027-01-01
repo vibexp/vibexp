@@ -185,6 +185,8 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	promptServiceDeps := services.PromptServiceDeps{
 		Repo:              promptRepository,
 		RefRepo:           promptReferenceRepository,
+		TeamShareRepo:     teamShareRepository,
+		PromptShareRepo:   promptShareRepository,
 		UserRepo:          userRepository,
 		ProjectRepo:       projectRepository,
 		TeamService:       teamServiceInterface,

@@ -711,3 +711,170 @@ func TestPromptShareService_GetSharedPrompt_WithholdsTheLastWrite(t *testing.T) 
 	assert.Contains(t, body, `"last_write_assistant_name":null`, "the required key stays present")
 	assert.NotContains(t, body, "internal-release-agent")
 }
+
+// #1712: a prompt that references a shared team's prompt cannot have a share
+// link (public or restricted), directly or through a same-team reference chain.
+func TestPromptShareService_CreateShare_RefusesCrossTeamReferences(t *testing.T) {
+	t.Run("refuses direct cross-team reference for public and restricted shares", func(t *testing.T) {
+		for _, req := range []*models.CreateShareRequest{
+			{ShareType: "public"},
+			{ShareType: "restricted", Emails: []string{"alice@example.com"}},
+		} {
+			shareRepo := mocks.NewMockPromptShareRepository(t)
+			promptRepo := mocks.NewMockPromptRepository(t)
+			prompt := createTestPromptForSharing()
+			prompt.Body = "Follow @prompt:org-brain/guide"
+			promptRepo.EXPECT().GetBySlug(mock.Anything, "user-123", "team-1", "test-prompt").
+				Return(prompt, nil).Once()
+
+			logger, _ := logtest.New()
+			svc := NewPromptShareService(shareRepo, promptRepo, createTestPromptService(promptRepo, nil), logger)
+
+			resp, err := svc.CreateShare("user-123", "team-1", "test-prompt", req)
+
+			require.Error(t, err)
+			assert.Nil(t, resp)
+			assert.ErrorIs(t, err, ErrPromptShareCrossTeamReference)
+			shareRepo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		}
+	})
+
+	t.Run("refuses transitive cross-team reference through local prompt", func(t *testing.T) {
+		shareRepo := mocks.NewMockPromptShareRepository(t)
+		promptRepo := mocks.NewMockPromptRepository(t)
+		wrapper := createTestPromptForSharing()
+		wrapper.Body = "Use @prompt:local-helper"
+		helper := &models.Prompt{
+			ID: "helper-id", Slug: "local-helper", TeamID: "team-1",
+			Body: "Rules: @prompt:org-brain/guide",
+		}
+		promptRepo.EXPECT().GetBySlug(mock.Anything, "user-123", "team-1", "test-prompt").
+			Return(wrapper, nil).Once()
+		promptRepo.EXPECT().GetBySlugInTeam(mock.Anything, "team-1", "local-helper").
+			Return(helper, nil).Once()
+
+		logger, _ := logtest.New()
+		svc := NewPromptShareService(shareRepo, promptRepo, createTestPromptService(promptRepo, nil), logger)
+
+		resp, err := svc.CreateShare("user-123", "team-1", "test-prompt", &models.CreateShareRequest{ShareType: "public"})
+
+		require.Error(t, err)
+		assert.Nil(t, resp)
+		assert.ErrorIs(t, err, ErrPromptShareCrossTeamReference)
+		shareRepo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+	})
+
+	t.Run("allows escaped @@prompt:team/slug literal text", func(t *testing.T) {
+		shareRepo := mocks.NewMockPromptShareRepository(t)
+		promptRepo := mocks.NewMockPromptRepository(t)
+		prompt := createTestPromptForSharing()
+		prompt.Body = "Literal syntax example: @@prompt:org-brain/guide"
+		promptRepo.EXPECT().GetBySlug(mock.Anything, "user-123", "team-1", "test-prompt").
+			Return(prompt, nil).Once()
+		shareRepo.EXPECT().GetByPromptID(mock.Anything, "prompt-123").
+			Return(nil, errors.New("share not found")).Once()
+		shareRepo.EXPECT().Create(mock.Anything, mock.AnythingOfType("*models.PromptShare")).
+			Return(nil).Once()
+
+		logger, _ := logtest.New()
+		svc := NewPromptShareService(shareRepo, promptRepo, createTestPromptService(promptRepo, nil), logger)
+
+		resp, err := svc.CreateShare("user-123", "team-1", "test-prompt", &models.CreateShareRequest{ShareType: "public"})
+
+		require.NoError(t, err)
+		assert.NotNil(t, resp)
+	})
+}
+
+// #1712: adding a shared-team prompt reference to a prompt with an active share
+// link (directly or transitively) is refused.
+func TestPromptService_UpdatePrompt_RefusesCrossTeamRefWhenShareActive(t *testing.T) {
+	t.Run("refuses direct cross-team reference when share link is active", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		refRepo := mocks.NewMockPromptReferenceRepository(t)
+		promptShares := mocks.NewMockPromptShareRepository(t)
+		svc := newSharedRefPromptService(t, repo, refRepo, nil, promptShares)
+
+		existing := createTestPromptForSharing()
+		repo.EXPECT().GetByID(mock.Anything, "user-123", "team-1", "prompt-123").Return(existing, nil).Once()
+		promptShares.EXPECT().HasActiveShareInDependencyChain(mock.Anything, "prompt-123").Return(true, nil).Once()
+
+		newBody := "Now uses @prompt:org-brain/guide"
+		updated, err := svc.UpdatePrompt(context.Background(), "user-123", "team-1", "prompt-123",
+			&models.UpdatePromptRequest{Body: &newBody})
+
+		require.Error(t, err)
+		assert.Nil(t, updated)
+		assert.ErrorIs(t, err, ErrPromptShareCrossTeamReference)
+		repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+	})
+
+	t.Run("refuses adding local reference to prompt that references a shared team when share is active", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		refRepo := mocks.NewMockPromptReferenceRepository(t)
+		promptShares := mocks.NewMockPromptShareRepository(t)
+		svc := newSharedRefPromptService(t, repo, refRepo, nil, promptShares)
+
+		existing := createTestPromptForSharing()
+		repo.EXPECT().GetByID(mock.Anything, "user-123", "team-1", "prompt-123").Return(existing, nil).Once()
+		promptShares.EXPECT().HasActiveShareInDependencyChain(mock.Anything, "prompt-123").Return(true, nil).Once()
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, "team-1", "helper").
+			Return(&models.Prompt{ID: "helper-id", Slug: "helper", TeamID: "team-1", Body: "@prompt:org-brain/guide"}, nil).Once()
+
+		newBody := "Include @prompt:helper"
+		updated, err := svc.UpdatePrompt(context.Background(), "user-123", "team-1", "prompt-123",
+			&models.UpdatePromptRequest{Body: &newBody})
+
+		require.Error(t, err)
+		assert.Nil(t, updated)
+		assert.ErrorIs(t, err, ErrPromptShareCrossTeamReference)
+		repo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+	})
+
+	t.Run("allows adding cross-team reference once share link is removed", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		refRepo := mocks.NewMockPromptReferenceRepository(t)
+		promptShares := mocks.NewMockPromptShareRepository(t)
+		svc := newSharedRefPromptService(t, repo, refRepo, nil, promptShares)
+
+		existing := createTestPromptForSharing()
+		repo.EXPECT().GetByID(mock.Anything, "user-123", "team-1", "prompt-123").Return(existing, nil).Once()
+		promptShares.EXPECT().HasActiveShareInDependencyChain(mock.Anything, "prompt-123").Return(false, nil).Once()
+		repo.EXPECT().Update(mock.Anything, mock.AnythingOfType("*models.Prompt")).Return(nil).Once()
+		refRepo.EXPECT().DeleteByPromptID(mock.Anything, "prompt-123").Return(nil).Once()
+
+		newBody := "Now uses @prompt:org-brain/guide"
+		updated, err := svc.UpdatePrompt(context.Background(), "user-123", "team-1", "prompt-123",
+			&models.UpdatePromptRequest{Body: &newBody})
+
+		require.NoError(t, err)
+		assert.Equal(t, newBody, updated.Body)
+	})
+}
+
+// #1712: defense-in-depth — GetSharedPrompt never expands cross-team references
+// even if one were somehow stored on a shared prompt.
+func TestPromptShareService_GetSharedPrompt_NeverExpandsCrossTeamReferences(t *testing.T) {
+	shareRepo := mocks.NewMockPromptShareRepository(t)
+	promptRepo := mocks.NewMockPromptRepository(t)
+	teamShares := mocks.NewMockTeamShareRepository(t)
+
+	share := createTestPromptShare()
+	shareRepo.EXPECT().GetByToken(mock.Anything, "abc123xyz789").Return(share, nil).Once()
+	shareRepo.On("IncrementAccessCount", mock.Anything, share.ID).Return(nil).Maybe()
+	prompt := createTestPromptForSharing()
+	prompt.Body = "Local @prompt:footer and cross @prompt:org-brain/secret"
+	promptRepo.EXPECT().GetByID(mock.Anything, "", "", "prompt-123").Return(prompt, nil).Once()
+	promptRepo.EXPECT().GetBySlugInTeam(mock.Anything, "team-1", "footer").
+		Return(&models.Prompt{ID: "f-id", Slug: "footer", TeamID: "team-1", Body: "LOCAL"}, nil).Once()
+	// teamShares.ListSharedSourceTeams must NEVER be called.
+
+	promptSvc := newSharedRefPromptService(t, promptRepo, nil, teamShares, nil)
+	logger, _ := logtest.New()
+	svc := NewPromptShareService(shareRepo, promptRepo, promptSvc, logger)
+
+	result, err := svc.GetSharedPrompt("abc123xyz789", nil, anyTeam)
+
+	require.NoError(t, err)
+	assert.Equal(t, "Local LOCAL and cross @prompt:org-brain/secret", result.RenderedBody)
+}

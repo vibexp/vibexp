@@ -31,6 +31,8 @@ var (
 type PromptService struct {
 	repo              repositories.PromptRepository
 	refRepo           repositories.PromptReferenceRepository
+	teamShareRepo     repositories.TeamShareRepository
+	promptShareRepo   repositories.PromptShareRepository
 	userRepo          repositories.UserRepository
 	projectRepo       repositories.ProjectRepository
 	teamService       TeamServiceInterface
@@ -52,6 +54,8 @@ var _ PromptServiceInterface = (*PromptService)(nil)
 type PromptServiceDeps struct {
 	Repo              repositories.PromptRepository
 	RefRepo           repositories.PromptReferenceRepository
+	TeamShareRepo     repositories.TeamShareRepository
+	PromptShareRepo   repositories.PromptShareRepository
 	UserRepo          repositories.UserRepository
 	ProjectRepo       repositories.ProjectRepository
 	TeamService       TeamServiceInterface
@@ -72,6 +76,8 @@ func NewPromptService(deps PromptServiceDeps) *PromptService {
 	return &PromptService{
 		repo:              deps.Repo,
 		refRepo:           deps.RefRepo,
+		teamShareRepo:     deps.TeamShareRepo,
+		promptShareRepo:   deps.PromptShareRepo,
 		userRepo:          deps.UserRepo,
 		projectRepo:       deps.ProjectRepo,
 		teamService:       deps.TeamService,
@@ -422,6 +428,16 @@ func (s *PromptService) updatePromptInternal(
 		userID, existingPrompt.TeamID, existingPrompt.ProjectID, req.ProjectID,
 	); projErr != nil {
 		return nil, projErr
+	}
+
+	// A prompt with an active share link (or depended on by one in its team)
+	// cannot add a shared-team prompt reference (#1712).
+	if req.Body != nil {
+		if shareErr := s.guardShareLinkCrossTeamReference(
+			bgCtx, existingPrompt.TeamID, existingPrompt.ID, existingPrompt.Slug, *req.Body,
+		); shareErr != nil {
+			return nil, shareErr
+		}
 	}
 
 	updatedPrompt := buildUpdatedPrompt(existingPrompt, req)
@@ -803,9 +819,16 @@ func (s *PromptService) RenderPrompt(
 		return nil, err
 	}
 
-	// The root was loaded membership-checked; its @references resolve within
-	// the team that owns it, whoever is reading (#1100).
-	return s.renderPrompt(prompt.TeamID, prompt.Body, placeholders, opts)
+	rootSlug := prompt.Slug
+	if rootSlug == "" {
+		rootSlug = slug
+	}
+	visited := map[string]bool{refVisitKey(prompt.TeamID, rootSlug): true}
+
+	// The root was loaded membership-checked; its bare @references resolve
+	// within the team that owns it (#1100), and explicit @prompt:team-slug/slug
+	// references resolve among teams shared with that team (#1712).
+	return s.renderPromptWithState(prompt.TeamID, prompt.Body, placeholders, opts, visited, false)
 }
 
 // RenderPromptBody resolves all @references and {{placeholders}} in an
@@ -822,6 +845,18 @@ func (s *PromptService) RenderPromptBody(teamID, body string) (string, error) {
 	return rendered.RenderedBody, nil
 }
 
+// renderPromptBodyLocalOnly renders body resolving only same-team references
+// (cross-team @prompt:team-slug/slug references are never expanded). Used by
+// PromptShareService as defense-in-depth so shared-team prompts never leak
+// through a prompt share link (#1712).
+func (s *PromptService) renderPromptBodyLocalOnly(teamID, body string) (string, error) {
+	rendered, err := s.renderPromptWithState(teamID, body, nil, RenderOptions{}, make(map[string]bool), true)
+	if err != nil {
+		return "", err
+	}
+	return rendered.RenderedBody, nil
+}
+
 // renderPrompt renders body in two phases. Phase 1 expands @references over
 // authored text only (the root body and the bodies it references). Phase 2
 // substitutes {{placeholders}} once, over the fully expanded body, so a
@@ -830,8 +865,24 @@ func (s *PromptService) RenderPromptBody(teamID, body string) (string, error) {
 func (s *PromptService) renderPrompt(
 	teamID, body string, placeholders map[string]string, opts RenderOptions,
 ) (*models.RenderPromptResponse, error) {
-	expander := &referenceExpander{s: s, teamID: teamID, strict: opts.Strict}
-	expanded, err := expander.expand(body, make(map[string]bool))
+	return s.renderPromptWithState(teamID, body, placeholders, opts, make(map[string]bool), false)
+}
+
+func (s *PromptService) renderPromptWithState(
+	teamID, body string,
+	placeholders map[string]string,
+	opts RenderOptions,
+	initialVisited map[string]bool,
+	disallowCrossTeam bool,
+) (*models.RenderPromptResponse, error) {
+	expander := &referenceExpander{
+		s:                 s,
+		rootTeamID:        teamID,
+		strict:            opts.Strict,
+		disallowCrossTeam: disallowCrossTeam,
+		shared:            sharedTeamLookup{repo: s.teamShareRepo},
+	}
+	expanded, err := expander.expand(teamID, body, initialVisited)
 	if err != nil {
 		return nil, err
 	}
@@ -853,28 +904,114 @@ func (s *PromptService) renderPrompt(
 	}, nil
 }
 
-// referenceExpander resolves @references among the prompts of teamID — the
-// team owning the prompt being rendered — never among the reader's own prompts
-// in other teams (#1100). The caller has already checked access to the root.
+// sharedTeamLookup resolves shared source teams for a given target team within
+// the same non-suspended organization, caching results for the duration of a
+// single render, placeholder extraction, or reference-graph update (#1712).
+type sharedTeamLookup struct {
+	repo   repositories.TeamShareRepository
+	bySlug map[string]map[string]string
+	byID   map[string]map[string]bool
+}
+
+func (l *sharedTeamLookup) load(ctx context.Context, targetTeamID string) error {
+	if l.repo == nil {
+		return nil
+	}
+	if l.bySlug != nil {
+		if _, ok := l.bySlug[targetTeamID]; ok {
+			return nil
+		}
+	} else {
+		l.bySlug = make(map[string]map[string]string)
+		l.byID = make(map[string]map[string]bool)
+	}
+	teams, err := l.repo.ListSharedSourceTeams(ctx, targetTeamID, nil)
+	if err != nil {
+		return fmt.Errorf("failed to list shared source teams: %w", err)
+	}
+	slugs := make(map[string]string, len(teams))
+	ids := make(map[string]bool, len(teams))
+	for _, t := range teams {
+		slugs[t.Slug] = t.ID
+		ids[t.ID] = true
+	}
+	l.bySlug[targetTeamID] = slugs
+	l.byID[targetTeamID] = ids
+	return nil
+}
+
+// resolve looks up sourceTeamSlug among teams actively shared with targetTeamID.
+func (l *sharedTeamLookup) resolve(ctx context.Context, targetTeamID, sourceTeamSlug string) (string, bool, error) {
+	if l.repo == nil {
+		return "", false, nil
+	}
+	if err := l.load(ctx, targetTeamID); err != nil {
+		return "", false, err
+	}
+	id, ok := l.bySlug[targetTeamID][sourceTeamSlug]
+	return id, ok, nil
+}
+
+// isSharedWith reports whether sourceTeamID is actively shared with targetTeamID.
+func (l *sharedTeamLookup) isSharedWith(ctx context.Context, targetTeamID, sourceTeamID string) (bool, error) {
+	if l.repo == nil {
+		return false, nil
+	}
+	if err := l.load(ctx, targetTeamID); err != nil {
+		return false, err
+	}
+	return l.byID[targetTeamID][sourceTeamID], nil
+}
+
+// resolveRefTeam resolves the team ID for ref relative to currentTeamID.
+// Bare references stay in currentTeamID; explicit @prompt:team-slug/slug
+// references resolve among teams actively shared with currentTeamID and, when
+// nested inside a referenced shared prompt, must also be rootTeamID or shared
+// with rootTeamID so unshared third-party teams cannot be exposed transitively (#1712).
+func (l *sharedTeamLookup) resolveRefTeam(
+	ctx context.Context, rootTeamID, currentTeamID string, ref promptRef,
+) (string, bool, error) {
+	if !ref.isCrossTeam() {
+		return currentTeamID, true, nil
+	}
+	targetTeamID, ok, err := l.resolve(ctx, currentTeamID, ref.TeamSlug)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	if currentTeamID != rootTeamID && targetTeamID != rootTeamID {
+		allowed, rootErr := l.isSharedWith(ctx, rootTeamID, targetTeamID)
+		if rootErr != nil || !allowed {
+			return "", false, rootErr
+		}
+	}
+	return targetTeamID, true, nil
+}
+
+// referenceExpander resolves @references among the prompts of each prompt's
+// owning team (#1100) and, for explicit @prompt:team-slug/slug references,
+// among teams actively shared with that team in the same organization (#1712).
+// The caller has already checked access to the root.
 //
-// An explicit @prompt:slug always resolves; when it does not, it is reported
-// (a warning, or an unresolved slug that fails a strict render). A legacy bare
-// @slug expands only when it resolves and is otherwise plain text, since it is
-// as likely an email, handle or git@host remote as a reference; in strict mode
-// it is never resolved at all (#1097).
+// An explicit @prompt:slug (or @prompt:team-slug/slug) always resolves; when it
+// does not, it is reported (a warning, or an unresolved slug that fails a strict
+// render). A legacy bare @slug expands only when it resolves and is otherwise
+// plain text, since it is as likely an email, handle or git@host remote as a
+// reference; in strict mode it is never resolved at all (#1097).
 type referenceExpander struct {
-	s          *PromptService
-	teamID     string
-	strict     bool
-	used       []string
-	warnings   []string
-	unresolved []string
+	s                 *PromptService
+	rootTeamID        string
+	strict            bool
+	disallowCrossTeam bool
+	shared            sharedTeamLookup
+	used              []string
+	warnings          []string
+	unresolved        []string
 }
 
 // expand returns body with its references spliced in by span, so @ab never
 // rewrites the @ab prefix of a sibling @abc. Escaped @@ sequences are left as
 // escapedAtSentinel in the returned body.
-func (e *referenceExpander) expand(body string, visitedRefs map[string]bool) (string, error) {
+func (e *referenceExpander) expand(currentTeamID, body string, visitedRefs map[string]bool) (string, error) {
 	body = strings.ReplaceAll(body, "@@", escapedAtSentinel)
 
 	var out strings.Builder
@@ -884,7 +1021,7 @@ func (e *referenceExpander) expand(body string, visitedRefs map[string]bool) (st
 			continue // strict mode never resolves a bare @word
 		}
 
-		refBody, resolved, err := e.resolve(ref, visitedRefs)
+		refBody, resolved, err := e.resolve(currentTeamID, ref, visitedRefs)
 		if err != nil {
 			return "", err
 		}
@@ -901,36 +1038,70 @@ func (e *referenceExpander) expand(body string, visitedRefs map[string]bool) (st
 	return out.String(), nil
 }
 
-// resolve looks ref up in the team and returns its recursively expanded body.
-// resolved is false when the prompt does not exist; an explicit reference is
-// then reported, while a legacy @word is plain text and raises no warning.
-func (e *referenceExpander) resolve(ref promptRef, visitedRefs map[string]bool) (string, bool, error) {
-	if visitedRefs[ref.Slug] {
-		return "", false, fmt.Errorf("circular reference detected for prompt: %s", ref.Slug)
+// resolveTargetTeam resolves the team ID for ref relative to currentTeamID.
+// Bare references stay in currentTeamID; explicit @prompt:team-slug/slug
+// references resolve among teams actively shared with currentTeamID and, when
+// nested inside a referenced shared prompt, must also be the root team or
+// shared with the root team so unshared third-party teams cannot be exposed
+// transitively (#1712).
+func (e *referenceExpander) resolveTargetTeam(currentTeamID string, ref promptRef) (string, bool, error) {
+	if ref.isCrossTeam() && e.disallowCrossTeam {
+		return "", false, nil
+	}
+	return e.shared.resolveRefTeam(context.Background(), e.rootTeamID, currentTeamID, ref)
+}
+
+func (e *referenceExpander) recordUnresolved(ref promptRef) {
+	if !ref.Explicit {
+		return
+	}
+	display := ref.display()
+	e.warnings = append(e.warnings, fmt.Sprintf("Reference not found: %s%s", explicitRefPrefix, display))
+	if !slices.Contains(e.unresolved, display) {
+		e.unresolved = append(e.unresolved, display)
+	}
+}
+
+// resolve looks ref up in the resolved team and returns its recursively
+// expanded body. resolved is false when the team is not shared or the prompt
+// does not exist; an explicit reference is then reported identically in both
+// cases (exposing nothing about unshared teams), while a legacy @word is plain
+// text and raises no warning.
+func (e *referenceExpander) resolve(
+	currentTeamID string, ref promptRef, visitedRefs map[string]bool,
+) (string, bool, error) {
+	targetTeamID, ok, err := e.resolveTargetTeam(currentTeamID, ref)
+	if err != nil {
+		return "", false, err
+	}
+	if !ok {
+		e.recordUnresolved(ref)
+		return "", false, nil
 	}
 
-	refPrompt, err := e.s.repo.GetBySlugInTeam(context.Background(), e.teamID, ref.Slug)
+	visitKey := refVisitKey(targetTeamID, ref.Slug)
+	if visitedRefs[visitKey] {
+		return "", false, fmt.Errorf("circular reference detected for prompt: %s", ref.display())
+	}
+
+	refPrompt, err := e.s.repo.GetBySlugInTeam(context.Background(), targetTeamID, ref.Slug)
 	if err != nil {
 		if !errors.Is(err, repositories.ErrPromptNotFound) {
-			return "", false, fmt.Errorf("failed to get referenced prompt %s: %w", ref.Slug, err)
+			return "", false, fmt.Errorf("failed to get referenced prompt %s: %w", ref.display(), err)
 		}
-		if ref.Explicit {
-			e.warnings = append(e.warnings, fmt.Sprintf("Reference not found: %s%s", explicitRefPrefix, ref.Slug))
-			if !slices.Contains(e.unresolved, ref.Slug) {
-				e.unresolved = append(e.unresolved, ref.Slug)
-			}
-		}
+		e.recordUnresolved(ref)
 		return "", false, nil
 	}
 
 	// Record the reference before its nested ones, so references_used lists
 	// the tree in pre-order.
-	e.used = append(e.used, ref.Slug)
+	e.used = append(e.used, ref.display())
 
-	// Recursively expand the referenced prompt, marking this reference as visited
-	refBody, err := e.expand(refPrompt.Body, visitedWith(visitedRefs, ref.Slug))
+	// Recursively expand the referenced prompt inside its own team, marking
+	// (targetTeamID, slug) as visited for cross-team cycle detection.
+	refBody, err := e.expand(targetTeamID, refPrompt.Body, visitedWith(visitedRefs, visitKey))
 	if err != nil {
-		return "", false, fmt.Errorf("failed to render referenced prompt %s: %w", ref.Slug, err)
+		return "", false, fmt.Errorf("failed to render referenced prompt %s: %w", ref.display(), err)
 	}
 	return refBody, true, nil
 }
@@ -941,49 +1112,160 @@ func (s *PromptService) GetPromptPlaceholders(userID, teamID, slug string) ([]st
 		return nil, err
 	}
 
-	return s.ExtractAllPlaceholders(prompt.TeamID, prompt.Body, make(map[string]bool))
+	rootSlug := prompt.Slug
+	if rootSlug == "" {
+		rootSlug = slug
+	}
+	visited := map[string]bool{refVisitKey(prompt.TeamID, rootSlug): true}
+	return s.extractAllPlaceholders(
+		prompt.TeamID, prompt.TeamID, prompt.Body, visited, &sharedTeamLookup{repo: s.teamShareRepo},
+	)
 }
 
 // ExtractAllPlaceholders collects the {{placeholder}} keys of body and of every
-// prompt it @references, resolving references within teamID (the owning team).
+// prompt it @references, resolving bare references within teamID and explicit
+// @prompt:team-slug/slug references among teams actively shared with teamID (#1712).
 func (s *PromptService) ExtractAllPlaceholders(teamID, body string, visitedRefs map[string]bool) ([]string, error) {
+	return s.extractAllPlaceholders(teamID, teamID, body, visitedRefs, &sharedTeamLookup{repo: s.teamShareRepo})
+}
+
+func (s *PromptService) extractAllPlaceholders(
+	rootTeamID, currentTeamID, body string, visitedRefs map[string]bool, shared *sharedTeamLookup,
+) ([]string, error) {
 	// Handle escaped @@ sequences first (replace temporarily to avoid matching them)
 	bodyForExtraction := strings.ReplaceAll(body, "@@", escapedAtSentinel)
-
-	// Extract placeholders from current body
 	allPlaceholders := appendUniquePlaceholders(nil, extractPlaceholderKeys(bodyForExtraction))
 
-	// Extract references and get their placeholders recursively. Only resolvable
-	// references contribute, so a legacy @word that is really an email adds nothing.
 	for _, ref := range parsePromptReferences(bodyForExtraction) {
-		refSlug := ref.Slug
-
-		// Check for circular references
-		if visitedRefs[refSlug] {
-			continue // Skip circular references
-		}
-
-		// Get the referenced prompt from the owning team
-		refPrompt, err := s.repo.GetBySlugInTeam(context.Background(), teamID, refSlug)
+		refPlaceholders, err := s.extractPlaceholdersForRef(rootTeamID, currentTeamID, ref, visitedRefs, shared)
 		if err != nil {
-			if errors.Is(err, repositories.ErrPromptNotFound) {
-				continue // Skip missing references
-			}
-			return nil, fmt.Errorf("failed to get referenced prompt %s: %w", refSlug, err)
+			return nil, err
 		}
-
-		// Recursively get placeholders from the referenced prompt, marking this
-		// reference as visited
-		refPlaceholders, err := s.ExtractAllPlaceholders(teamID, refPrompt.Body, visitedWith(visitedRefs, refSlug))
-		if err != nil {
-			return nil, fmt.Errorf("failed to extract placeholders from referenced prompt %s: %w", refSlug, err)
-		}
-
-		// Add unique placeholders
 		allPlaceholders = appendUniquePlaceholders(allPlaceholders, refPlaceholders)
 	}
 
 	return allPlaceholders, nil
+}
+
+func (s *PromptService) extractPlaceholdersForRef(
+	rootTeamID, currentTeamID string, ref promptRef, visitedRefs map[string]bool, shared *sharedTeamLookup,
+) ([]string, error) {
+	ctx := context.Background()
+	targetTeamID, ok, err := shared.resolveRefTeam(ctx, rootTeamID, currentTeamID, ref)
+	if err != nil || !ok {
+		return nil, err
+	}
+
+	visitKey := refVisitKey(targetTeamID, ref.Slug)
+	if visitedRefs[visitKey] || (targetTeamID == currentTeamID && visitedRefs[ref.Slug]) {
+		return nil, nil // Skip circular references
+	}
+
+	refPrompt, err := s.repo.GetBySlugInTeam(ctx, targetTeamID, ref.Slug)
+	if err != nil {
+		if errors.Is(err, repositories.ErrPromptNotFound) {
+			return nil, nil // Skip missing references
+		}
+		return nil, fmt.Errorf("failed to get referenced prompt %s: %w", ref.display(), err)
+	}
+
+	refPlaceholders, err := s.extractAllPlaceholders(
+		rootTeamID, targetTeamID, refPrompt.Body, visitedWith(visitedRefs, visitKey), shared,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to extract placeholders from referenced prompt %s: %w", ref.display(), err)
+	}
+	return refPlaceholders, nil
+}
+
+// guardShareLinkCrossTeamReference refuses an update that introduces a direct
+// or transitive shared-team prompt reference while the prompt (or any same-team
+// prompt depending on it) has an active prompt share link (#1712).
+func (s *PromptService) guardShareLinkCrossTeamReference(
+	ctx context.Context, teamID, promptID, promptSlug, newBody string,
+) error {
+	if s.promptShareRepo == nil {
+		return nil
+	}
+	bodyForParse := strings.ReplaceAll(newBody, "@@", escapedAtSentinel)
+	refs := parsePromptReferences(bodyForParse)
+	if len(refs) == 0 {
+		return nil
+	}
+
+	hasDirectCrossTeam := false
+	for _, ref := range refs {
+		if ref.isCrossTeam() {
+			hasDirectCrossTeam = true
+			break
+		}
+	}
+
+	hasActiveShare, err := s.promptShareRepo.HasActiveShareInDependencyChain(ctx, promptID)
+	if err != nil {
+		return fmt.Errorf("failed to check active prompt share links: %w", err)
+	}
+	if !hasActiveShare {
+		return nil
+	}
+
+	if hasDirectCrossTeam {
+		return fmt.Errorf("%w: delete the active share link before adding a shared-team prompt reference",
+			ErrPromptShareCrossTeamReference)
+	}
+
+	hasTransitiveCrossTeam, err := s.referencesSharedPrompt(ctx, teamID, promptSlug, newBody)
+	if err != nil {
+		return fmt.Errorf("failed to inspect prompt references: %w", err)
+	}
+	if hasTransitiveCrossTeam {
+		return fmt.Errorf("%w: delete the active share link before adding a shared-team prompt reference",
+			ErrPromptShareCrossTeamReference)
+	}
+	return nil
+}
+
+// referencesSharedPrompt reports whether body or any same-team prompt reachable
+// from it via @prompt:slug / @slug references contains an unescaped cross-team
+// reference (@prompt:team-slug/slug) (#1712).
+func (s *PromptService) referencesSharedPrompt(
+	ctx context.Context, teamID, rootSlug, body string,
+) (bool, error) {
+	visited := make(map[string]bool)
+	if rootSlug != "" {
+		visited[rootSlug] = true
+	}
+	return s.walkLocalRefsForCrossTeam(ctx, teamID, body, visited)
+}
+
+func (s *PromptService) walkLocalRefsForCrossTeam(
+	ctx context.Context, teamID, body string, visited map[string]bool,
+) (bool, error) {
+	bodyForParse := strings.ReplaceAll(body, "@@", escapedAtSentinel)
+	refs := parsePromptReferences(bodyForParse)
+	for _, ref := range refs {
+		if ref.isCrossTeam() {
+			return true, nil
+		}
+	}
+	for _, ref := range refs {
+		if visited[ref.Slug] {
+			continue
+		}
+		visited[ref.Slug] = true
+		refPrompt, err := s.repo.GetBySlugInTeam(ctx, teamID, ref.Slug)
+		if err != nil {
+			if errors.Is(err, repositories.ErrPromptNotFound) {
+				continue
+			}
+			return false, fmt.Errorf("failed to get referenced prompt %s: %w", ref.Slug, err)
+		}
+		found, err := s.walkLocalRefsForCrossTeam(ctx, teamID, refPrompt.Body, visited)
+		if err != nil || found {
+			return found, err
+		}
+	}
+	return false, nil
 }
 
 // substitutePlaceholders replaces every {{placeholder_key}} pattern that has a value
@@ -1048,8 +1330,9 @@ func visitedWith(visited map[string]bool, slug string) map[string]bool {
 }
 
 // updatePromptReferences extracts references from prompt body and updates the
-// database. References resolve within teamID, the saved prompt's team, so an
-// edge to a teammate's prompt is stored and one to another team never is.
+// database. Bare references resolve within teamID (#1100); explicit
+// @prompt:team-slug/slug references resolve among teams actively shared with
+// teamID in the same organization (#1712). Edges to unshared teams are never stored.
 func (s *PromptService) updatePromptReferences(ctx context.Context, teamID, promptID, body string) error {
 	// First, delete existing references for this prompt
 	if err := s.refRepo.DeleteByPromptID(ctx, promptID); err != nil {
@@ -1059,36 +1342,58 @@ func (s *PromptService) updatePromptReferences(ctx context.Context, teamID, prom
 	// Handle escaped @@ sequences first (replace temporarily to avoid matching them)
 	bodyForExtraction := strings.ReplaceAll(body, "@@", escapedAtSentinel)
 
-	// Collect unique referenced prompt slugs: explicit @prompt:slug references
-	// and legacy bare @slug ones alike. Only those that resolve become edges, so
-	// delete protection covers every reference a render would expand.
-	uniqueSlugs := make(map[string]bool)
+	type refTarget struct {
+		teamSlug string
+		slug     string
+	}
+	seenTargets := make(map[refTarget]bool)
+	targets := make([]refTarget, 0)
 	for _, ref := range parsePromptReferences(bodyForExtraction) {
-		uniqueSlugs[ref.Slug] = true
+		target := refTarget{teamSlug: ref.TeamSlug, slug: ref.Slug}
+		if !seenTargets[target] {
+			seenTargets[target] = true
+			targets = append(targets, target)
+		}
 	}
 
-	if len(uniqueSlugs) == 0 {
+	if len(targets) == 0 {
 		return nil // No references to store
 	}
 
-	// Build references list
-	references := make([]models.PromptReference, 0, len(uniqueSlugs))
-	for slug := range uniqueSlugs {
-		// Get the referenced prompt's ID from the owning team
-		refPrompt, err := s.repo.GetBySlugInTeam(ctx, teamID, slug)
+	shared := sharedTeamLookup{repo: s.teamShareRepo}
+	seenPromptIDs := make(map[string]bool)
+	references := make([]models.PromptReference, 0, len(targets))
+	for _, target := range targets {
+		targetTeamID := teamID
+		display := target.slug
+		if target.teamSlug != "" {
+			display = target.teamSlug + "/" + target.slug
+			resolvedTeamID, ok, err := shared.resolve(ctx, teamID, target.teamSlug)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue // Unshared or unknown team: never store an edge
+			}
+			targetTeamID = resolvedTeamID
+		}
+
+		// Get the referenced prompt's ID from the resolved team
+		refPrompt, err := s.repo.GetBySlugInTeam(ctx, targetTeamID, target.slug)
 		if err != nil {
 			// If referenced prompt doesn't exist, log warning but continue
 			s.logger.With(
 				"prompt_id", promptID,
-				"referenced_slug", slug,
+				"referenced_slug", display,
 				"error", fmt.Sprintf("%+v", err),
 			).
 				Warn("Referenced prompt not found, skipping reference")
 			continue
 		}
-		if refPrompt.ID == promptID {
-			continue // a self-reference is not a dependency
+		if refPrompt.ID == promptID || seenPromptIDs[refPrompt.ID] {
+			continue // a self-reference or duplicate edge is not stored
 		}
+		seenPromptIDs[refPrompt.ID] = true
 
 		references = append(references, models.PromptReference{
 			PromptID:           promptID,

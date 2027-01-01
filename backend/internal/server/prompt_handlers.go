@@ -309,6 +309,11 @@ func (s *Server) handleUpdatePromptError(err error, req *models.UpdatePromptRequ
 		return
 	}
 
+	if stderrors.Is(err, services.ErrPromptShareCrossTeamReference) {
+		writeErrorResponse(w, nil, "conflict", err.Error(), http.StatusConflict)
+		return
+	}
+
 	if strings.Contains(err.Error(), "version mismatch") {
 		writeErrorResponse(
 			w, nil, "conflict",
@@ -506,6 +511,11 @@ func (s *Server) handlePromptVersionError(w http.ResponseWriter, userID, promptS
 		"prompt_slug", promptSlug,
 		"error", fmt.Sprintf("%+v", err),
 	).Error("Failed to process prompt version request")
+
+	if stderrors.Is(err, services.ErrPromptShareCrossTeamReference) {
+		writeErrorResponse(w, nil, "conflict", err.Error(), http.StatusConflict)
+		return
+	}
 
 	if stderrors.Is(err, repositories.ErrPromptNotFound) || strings.Contains(err.Error(), "not found") {
 		writeErrorResponse(w, nil, "not_found", "Not found", http.StatusNotFound)

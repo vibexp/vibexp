@@ -70,7 +70,9 @@ func (r *PromptReferenceRepository) DeleteByPromptID(ctx context.Context, prompt
 	return nil
 }
 
-// GetPromptsUsingPrompt returns prompts that reference the given prompt (used by)
+// GetPromptsUsingPrompt returns same-team prompts that reference the given
+// prompt (used by). Cross-team dependents are excluded so another team's
+// reference to a shared prompt never leaks into or blocks the owning team (#1712).
 func (r *PromptReferenceRepository) GetPromptsUsingPrompt(
 	ctx context.Context,
 	userID, promptID string,
@@ -79,7 +81,10 @@ func (r *PromptReferenceRepository) GetPromptsUsingPrompt(
 		SELECT p.id, p.slug, p.name
 		FROM prompt_references pr
 		INNER JOIN prompts p ON pr.prompt_id = p.id
-		WHERE pr.referenced_prompt_id = $1 AND p.user_id = $2
+		INNER JOIN prompts target ON pr.referenced_prompt_id = target.id
+		WHERE pr.referenced_prompt_id = $1
+		  AND p.team_id = target.team_id
+		  AND p.user_id = $2
 		ORDER BY p.name
 	`
 
@@ -150,9 +155,20 @@ func (r *PromptReferenceRepository) GetPromptsUsedByPrompt(
 	return results, nil
 }
 
-// HasDependents checks if a prompt is referenced by any other prompts
+// HasDependents checks if a prompt is referenced by any other prompt in the
+// same team. Cross-team references to a shared prompt never block the owning
+// team from deleting its prompt (#1712).
 func (r *PromptReferenceRepository) HasDependents(ctx context.Context, promptID string) (bool, error) {
-	query := `SELECT EXISTS(SELECT 1 FROM prompt_references WHERE referenced_prompt_id = $1)`
+	query := `
+		SELECT EXISTS(
+			SELECT 1
+			FROM prompt_references pr
+			INNER JOIN prompts dependent ON dependent.id = pr.prompt_id
+			INNER JOIN prompts target ON target.id = pr.referenced_prompt_id
+			WHERE pr.referenced_prompt_id = $1
+			  AND dependent.team_id = target.team_id
+		)
+	`
 
 	var exists bool
 	err := r.db.QueryRowContext(ctx, query, promptID).Scan(&exists)

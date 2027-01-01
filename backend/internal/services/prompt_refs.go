@@ -1,20 +1,30 @@
 package services
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
 	"strings"
 )
 
-// explicitRefPrefix is the canonical prompt reference prefix: @prompt:<slug>.
+// explicitRefPrefix is the canonical prompt reference prefix: @prompt:<slug>
+// or @prompt:<team-slug>/<slug> for a shared team's prompt (#1712).
 const explicitRefPrefix = "@prompt:"
 
+// ErrPromptShareCrossTeamReference is returned when a prompt share link and a
+// shared-team prompt reference (@prompt:team-slug/slug) would coexist on the
+// same prompt (#1712).
+var ErrPromptShareCrossTeamReference = errors.New(
+	"prompts that reference a shared team's prompt cannot have a share link",
+)
+
 var (
-	// explicitRefRegex matches an explicit @prompt:slug reference. A match
-	// preceded by a word character (mail@prompt:x) is literal text; that check
-	// lives in parsePromptReferences because Go's regexp has no lookbehind.
-	explicitRefRegex = regexp.MustCompile(`@prompt:([a-zA-Z0-9_-]+)`)
+	// explicitRefRegex matches an explicit @prompt:slug or @prompt:team-slug/slug
+	// reference (#1712). A match preceded by a word character (mail@prompt:x) is
+	// literal text; that check lives in parsePromptReferences because Go's regexp
+	// has no lookbehind.
+	explicitRefRegex = regexp.MustCompile(`@prompt:(?:([a-zA-Z0-9_-]+)/)?([a-zA-Z0-9_-]+)`)
 	// legacyRefRegex matches a bare @slug, the pre-#1097 reference syntax. It
 	// also matches emails, handles and git@host remotes, which is why a legacy
 	// reference only ever expands when it resolves (and never in strict mode).
@@ -23,16 +33,17 @@ var (
 
 // RenderOptions tunes how a prompt is rendered.
 type RenderOptions struct {
-	// Strict resolves only explicit @prompt:slug references, leaving a bare
-	// @word as literal text, and fails the render with ErrUnresolvedReferences
-	// when an explicit reference does not resolve (#1097).
+	// Strict resolves only explicit @prompt:slug (and @prompt:team-slug/slug)
+	// references, leaving a bare @word as literal text, and fails the render
+	// with ErrUnresolvedReferences when an explicit reference does not resolve (#1097).
 	Strict bool
 }
 
 // ErrUnresolvedReferences is returned by a strict render when one or more
-// explicit @prompt:slug references do not resolve to a prompt in the team.
+// explicit @prompt:slug (or @prompt:team-slug/slug) references do not resolve.
 type ErrUnresolvedReferences struct {
-	// Slugs are the unresolved slugs, deduplicated in first-occurrence order.
+	// Slugs are the unresolved references ("slug" or "team-slug/slug"),
+	// deduplicated in first-occurrence order.
 	Slugs []string
 }
 
@@ -42,12 +53,47 @@ func (e *ErrUnresolvedReferences) Error() string {
 
 // promptRef is one reference found in a prompt body.
 type promptRef struct {
-	// Start and End delimit the whole reference (@prompt:slug or @slug) in the
-	// parsed body, as byte offsets suitable for slicing.
+	// Start and End delimit the whole reference (@prompt:team-slug/slug,
+	// @prompt:slug, or @slug) in the parsed body, as byte offsets suitable for
+	// slicing.
 	Start, End int
-	Slug       string
-	// Explicit is true for @prompt:slug and false for a legacy bare @slug.
+	// TeamSlug is non-empty for explicit cross-team references
+	// (@prompt:team-slug/slug) and empty for same-team references (#1712).
+	TeamSlug string
+	Slug     string
+	// Explicit is true for @prompt:... and false for a legacy bare @slug.
 	Explicit bool
+}
+
+func (r promptRef) isCrossTeam() bool {
+	return r.TeamSlug != ""
+}
+
+// display returns the canonical target string without the @prompt: prefix:
+// "team-slug/slug" for a cross-team reference, or "slug" for a same-team one.
+func (r promptRef) display() string {
+	if r.TeamSlug != "" {
+		return r.TeamSlug + "/" + r.Slug
+	}
+	return r.Slug
+}
+
+// refVisitKey uniquely identifies a prompt in a cycle-detection visited set so
+// same-slug prompts in different teams never collide while cross-team cycles do.
+func refVisitKey(teamID, slug string) string {
+	return teamID + "\x00" + slug
+}
+
+// hasCrossTeamPromptReference reports whether body contains any unescaped
+// explicit cross-team prompt reference (@prompt:team-slug/slug).
+func hasCrossTeamPromptReference(body string) bool {
+	bodyForParse := strings.ReplaceAll(body, "@@", escapedAtSentinel)
+	for _, ref := range parsePromptReferences(bodyForParse) {
+		if ref.isCrossTeam() {
+			return true
+		}
+	}
+	return false
 }
 
 // parsePromptReferences returns the references in body, ordered by position.
@@ -63,7 +109,17 @@ func parsePromptReferences(body string) []promptRef {
 		if m[0] > 0 && isRefWordByte(body[m[0]-1]) {
 			continue // mail@prompt:x is literal text, not a reference
 		}
-		refs = append(refs, promptRef{Start: m[0], End: m[1], Slug: body[m[2]:m[3]], Explicit: true})
+		var teamSlug string
+		if m[2] >= 0 && m[3] >= 0 {
+			teamSlug = body[m[2]:m[3]]
+		}
+		refs = append(refs, promptRef{
+			Start:    m[0],
+			End:      m[1],
+			TeamSlug: teamSlug,
+			Slug:     body[m[4]:m[5]],
+			Explicit: true,
+		})
 		claimed[m[0]] = true
 	}
 

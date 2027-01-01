@@ -87,6 +87,12 @@ func (s *PromptShareService) CreateShare(
 		return nil, fmt.Errorf("restricted shares must specify at least one email")
 	}
 
+	// Prompts that reference a shared team's prompt (directly or through a local
+	// prompt reference chain) cannot have a share link (#1712).
+	if refErr := s.rejectSharedPromptReferences(ctx, prompt); refErr != nil {
+		return nil, refErr
+	}
+
 	// Check if share already exists
 	existingShare, err := s.shareRepo.GetByPromptID(ctx, prompt.ID)
 	if err == nil {
@@ -327,17 +333,39 @@ func (s *PromptShareService) validateShareAccess(
 	return nil
 }
 
+// rejectSharedPromptReferences refuses a prompt share link whenever the prompt
+// directly or transitively references a shared team's prompt (#1712).
+func (s *PromptShareService) rejectSharedPromptReferences(ctx context.Context, prompt *models.Prompt) error {
+	if hasCrossTeamPromptReference(prompt.Body) {
+		return fmt.Errorf("%w: remove shared-team prompt references before creating a share link",
+			ErrPromptShareCrossTeamReference)
+	}
+	if s.promptService == nil {
+		return nil
+	}
+	hasSharedRef, err := s.promptService.referencesSharedPrompt(ctx, prompt.TeamID, prompt.Slug, prompt.Body)
+	if err != nil {
+		return fmt.Errorf("failed to inspect prompt references: %w", err)
+	}
+	if hasSharedRef {
+		return fmt.Errorf("%w: remove shared-team prompt references before creating a share link",
+			ErrPromptShareCrossTeamReference)
+	}
+	return nil
+}
+
 // renderSharedPromptBody renders the prompt body for a shared prompt (resolving
-// @references but leaving {{placeholders}} — the client handles placeholder
-// substitution), falling back to the raw body when rendering is unavailable or fails.
+// same-team @references but leaving {{placeholders}} — the client handles
+// placeholder substitution), falling back to the raw body when rendering is
+// unavailable or fails. Cross-team references are never expanded here as
+// defense-in-depth (#1712).
 func (s *PromptShareService) renderSharedPromptBody(prompt *models.Prompt) string {
 	if s.promptService == nil {
 		return prompt.Body
 	}
 
-	// Resolve @references within the prompt's own team. RenderPromptBody passes
-	// an empty placeholders map, so {{placeholders}} remain in the output.
-	rendered, renderErr := s.promptService.RenderPromptBody(prompt.TeamID, prompt.Body)
+	// Resolve same-team @references within the prompt's own team only.
+	rendered, renderErr := s.promptService.renderPromptBodyLocalOnly(prompt.TeamID, prompt.Body)
 	if renderErr != nil {
 		s.logger.With("error", renderErr).Warn("Failed to render prompt, using raw body")
 		return prompt.Body

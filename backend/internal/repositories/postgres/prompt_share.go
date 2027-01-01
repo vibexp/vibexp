@@ -95,6 +95,39 @@ func (r *PromptShareRepository) GetByPromptID(ctx context.Context, promptID stri
 	return &share, nil
 }
 
+// HasActiveShareInDependencyChain reports whether promptID or any same-team
+// prompt that transitively references promptID currently has an active,
+// unexpired share link (#1712).
+func (r *PromptShareRepository) HasActiveShareInDependencyChain(
+	ctx context.Context, promptID string,
+) (bool, error) {
+	query := `
+		WITH RECURSIVE ancestors(id) AS (
+			SELECT $1::uuid
+			UNION
+			SELECT pr.prompt_id
+			FROM prompt_references pr
+			INNER JOIN ancestors a ON pr.referenced_prompt_id = a.id
+			INNER JOIN prompts dep ON dep.id = pr.prompt_id
+			INNER JOIN prompts ref ON ref.id = pr.referenced_prompt_id
+			WHERE dep.team_id = ref.team_id
+		)
+		SELECT EXISTS (
+			SELECT 1
+			FROM prompt_shares ps
+			INNER JOIN ancestors a ON a.id = ps.prompt_id
+			WHERE ps.is_active = TRUE
+			  AND (ps.expires_at IS NULL OR ps.expires_at > now())
+		)
+	`
+
+	var hasShare bool
+	if err := r.db.QueryRowContext(ctx, query, promptID).Scan(&hasShare); err != nil {
+		return false, fmt.Errorf("failed to check active prompt share links: %w", err)
+	}
+	return hasShare, nil
+}
+
 // Update updates a prompt share
 func (r *PromptShareRepository) Update(ctx context.Context, share *models.PromptShare) error {
 	query := `
