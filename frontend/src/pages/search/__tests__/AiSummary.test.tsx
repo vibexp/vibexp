@@ -239,4 +239,62 @@ describe('AiSummary', () => {
     await userEvent.click(screen.getByRole('button', { name: /Retry/ }))
     expect(props.onRetry).toHaveBeenCalledTimes(1)
   })
+
+  it('displays the source team name on shared sources and switches team on click', async () => {
+    const onOpenSharedTeam = vi.fn()
+    const sharedData: SearchSummaryResponse = {
+      ...data,
+      sources: [
+        data.sources[0],
+        {
+          ...data.sources[1],
+          team_id: 'team-shared',
+          team_name: 'Platform Standards',
+          team_slug: 'platform-standards',
+          shared: true,
+        },
+      ],
+    }
+
+    renderSummary({
+      state: { status: 'ready', data: sharedData },
+      onOpenSharedTeam,
+    })
+    await expand()
+
+    const badges = screen.getAllByTestId('ai-summary-source-shared-team')
+    expect(badges).toHaveLength(1)
+    expect(badges[0]).toHaveTextContent('Platform Standards')
+
+    // Clicking the off-page inline citation to the shared source switches team.
+    await userEvent.click(screen.getByRole('link', { name: '[2]' }))
+    expect(onOpenSharedTeam).toHaveBeenCalledWith('team-shared')
+  })
+
+  it('switches to the shared team when clicking a shared source title link', async () => {
+    const onOpenSharedTeam = vi.fn()
+    const sharedData: SearchSummaryResponse = {
+      ...data,
+      sources: [
+        {
+          ...data.sources[1],
+          index: 1,
+          team_id: 'team-shared',
+          team_name: 'Platform Standards',
+          team_slug: 'platform-standards',
+          shared: true,
+        },
+      ],
+    }
+
+    renderSummary({
+      state: { status: 'ready', data: sharedData },
+      onOpenSharedTeam,
+    })
+    await expand()
+
+    await userEvent.click(screen.getByRole('link', { name: 'Retry prompt' }))
+    expect(onOpenSharedTeam).toHaveBeenCalledTimes(1)
+    expect(onOpenSharedTeam).toHaveBeenCalledWith('team-shared')
+  })
 })

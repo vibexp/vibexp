@@ -38,9 +38,12 @@ export function useSearchSummary(
   teamId: string | undefined,
   query: string,
   type: SearchFilterType | undefined,
-  projectId: string | undefined
+  projectId: string | undefined,
+  includeShared = true
 ): UseSearchSummaryResult {
-  const key = teamId ? summaryKey(teamId, query, type, projectId) : undefined
+  const key = teamId
+    ? summaryKey(teamId, query, type, projectId, includeShared)
+    : undefined
 
   const getSnapshot = useCallback(
     () => (key ? getSearchSummary(key) : undefined),
@@ -52,12 +55,15 @@ export function useSearchSummary(
     (requestKey: string) => {
       if (!teamId) return
       // No paging fields: the summary is grounded in the global top-N.
-      const req: SearchSummaryRequest = { query, include_shared: true }
+      const req: SearchSummaryRequest = {
+        query,
+        include_shared: includeShared,
+      }
       if (type) req.types = [type]
       if (projectId) req.project_id = projectId
       requestSearchSummary(requestKey, teamId, req)
     },
-    [teamId, query, type, projectId]
+    [teamId, query, type, projectId, includeShared]
   )
 
   const generate = useCallback(() => {

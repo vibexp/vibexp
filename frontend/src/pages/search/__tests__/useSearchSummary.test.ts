@@ -26,12 +26,13 @@ interface Props {
   query: string
   type?: SearchFilterType
   projectId?: string
+  includeShared?: boolean
 }
 
 function setup(initial: Props) {
   return renderHook(
-    ({ query, type, projectId }: Props) =>
-      useSearchSummary('team-1', query, type, projectId),
+    ({ query, type, projectId, includeShared }: Props) =>
+      useSearchSummary('team-1', query, type, projectId, includeShared),
     { initialProps: initial }
   )
 }
@@ -82,10 +83,27 @@ describe('useSearchSummary', () => {
     })
   })
 
+  it('sends include_shared: false when shared teams are excluded', async () => {
+    const { result } = setup({ query: 'q', includeShared: false })
+
+    act(() => {
+      result.current.generate()
+    })
+
+    await waitFor(() => {
+      expect(result.current.state?.status).toBe('ready')
+    })
+    expect(mockSummarize).toHaveBeenCalledWith('team-1', {
+      query: 'q',
+      include_shared: false,
+    })
+  })
+
   it.each<[string, Props]>([
     ['query', { query: 'other' }],
     ['type', { query: 'q', type: 'prompts' }],
     ['project', { query: 'q', projectId: 'p2' }],
+    ['includeShared', { query: 'q', includeShared: false }],
   ])('a %s change is a new summary', async (_, next) => {
     const { result, rerender } = setup({ query: 'q' })
     act(() => {

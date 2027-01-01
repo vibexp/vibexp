@@ -37,4 +37,29 @@ describe('SearchFilters search tips', () => {
     expect(screen.getByText(/match\s+either\s+term/)).toBeInTheDocument()
     expect(screen.getByText(/exclude a\s+term/)).toBeInTheDocument()
   })
+
+  it('renders the "Include shared teams" toggle on by default and reports changes', async () => {
+    const onIncludeSharedChange = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <SearchFilters
+        {...baseProps}
+        includeShared
+        onIncludeSharedChange={onIncludeSharedChange}
+      />
+    )
+
+    const toggle = screen.getByRole('switch', { name: 'Include shared teams' })
+    expect(toggle).toBeChecked()
+
+    await user.click(toggle)
+    expect(onIncludeSharedChange).toHaveBeenCalledWith(false)
+  })
+
+  it('hides the "Include shared teams" toggle when showIncludeShared is false', () => {
+    render(<SearchFilters {...baseProps} showIncludeShared={false} />)
+    expect(
+      screen.queryByRole('switch', { name: 'Include shared teams' })
+    ).not.toBeInTheDocument()
+  })
 })

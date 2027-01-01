@@ -24,9 +24,13 @@ vi.mock('@/hooks/useErrorHandler', () => ({
 }))
 
 const mockCan = vi.hoisted(() => vi.fn())
-vi.mock('@/hooks/usePermissions', () => ({
-  usePermissions: () => ({ can: mockCan }),
-}))
+vi.mock('@/hooks/usePermissions', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/hooks/usePermissions')>()
+  return {
+    ...actual,
+    usePermissions: () => ({ can: mockCan }),
+  }
+})
 
 vi.mock('@/services/searchService', () => ({
   searchService: { search: vi.fn(), summarize: vi.fn() },
@@ -412,6 +416,246 @@ describe('Search page', () => {
         per_page: 20,
         include_shared: true,
       })
+    })
+  })
+
+  describe('Shared teams', () => {
+    const memberTeam = { id: 'team-1', name: 'Test Team', access: 'member' }
+    const sharedTeam = {
+      id: 'team-shared',
+      name: 'Org Standards',
+      access: 'shared',
+    }
+
+    it('shows the source team label on a shared hit and switches team on click', async () => {
+      const setCurrentTeam = vi.fn()
+      mockUseTeam.mockReturnValue({
+        currentTeam: memberTeam,
+        teams: [memberTeam, sharedTeam],
+        isLoading: false,
+        setCurrentTeam,
+        refreshTeams: vi.fn(),
+      })
+      mockSearch.mockResolvedValue(
+        makeResponse([
+          makeItem({
+            type: 'prompt',
+            id: 'shared-1',
+            title: 'Org Coding Rules',
+            slug: 'org-coding-rules',
+            team_id: 'team-shared',
+            team_name: 'Org Standards',
+            team_slug: 'org-standards',
+            shared: true,
+            chunk_id: 'chunk-shared-1',
+          }),
+        ])
+      )
+
+      renderSearch('/search?q=rules')
+
+      expect(
+        await screen.findByTestId('search-result-shared-team')
+      ).toHaveTextContent('Org Standards')
+
+      const link = screen.getByRole('link', { name: /Org Coding Rules/ })
+      expect(link).toHaveAttribute('href', '/prompts/org-coding-rules')
+      await userEvent.click(link)
+
+      expect(setCurrentTeam).toHaveBeenCalledTimes(1)
+      expect(setCurrentTeam).toHaveBeenCalledWith(sharedTeam)
+    })
+
+    it('sends include_shared: false and hides shared hits when the toggle is turned off', async () => {
+      mockSearch.mockImplementation((_teamId, req) => {
+        if (req.include_shared === false) {
+          return Promise.resolve(
+            makeResponse([
+              makeItem({
+                id: 'local-1',
+                title: 'Local Doc',
+                slug: 'local-doc',
+                chunk_id: 'c-local',
+                shared: false,
+              }),
+            ])
+          )
+        }
+        return Promise.resolve(
+          makeResponse([
+            makeItem({
+              id: 'local-1',
+              title: 'Local Doc',
+              slug: 'local-doc',
+              chunk_id: 'c-local',
+              shared: false,
+            }),
+            makeItem({
+              id: 'shared-1',
+              title: 'Shared Doc',
+              slug: 'shared-doc',
+              team_id: 'team-shared',
+              team_name: 'Org Standards',
+              team_slug: 'org-standards',
+              chunk_id: 'c-shared',
+              shared: true,
+            }),
+          ])
+        )
+      })
+
+      renderSearch('/search?q=doc')
+
+      expect(
+        await screen.findByRole('heading', { name: 'Shared Doc' })
+      ).toBeInTheDocument()
+      const toggle = screen.getByRole('switch', {
+        name: 'Include shared teams',
+      })
+      expect(toggle).toBeChecked()
+
+      await userEvent.click(toggle)
+
+      await waitFor(() => {
+        expect(mockSearch).toHaveBeenLastCalledWith('team-1', {
+          query: 'doc',
+          page: 1,
+          per_page: 20,
+          include_shared: false,
+        })
+      })
+      expect(toggle).not.toBeChecked()
+      expect(
+        screen.queryByRole('heading', { name: 'Shared Doc' })
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('heading', { name: 'Local Doc' })
+      ).toBeInTheDocument()
+    })
+
+    it('forwards include_shared=false from the URL to both search and AI Summary', async () => {
+      mockSearch.mockResolvedValue({
+        ...makeResponse([
+          makeItem({
+            id: 'local-1',
+            title: 'Local Doc',
+            slug: 'local-doc',
+            chunk_id: 'c-local',
+            shared: false,
+          }),
+        ]),
+        ai_summary: { available: true, enabled: true },
+      })
+      mockSummarize.mockResolvedValue({
+        summary: 'Local answer [1].',
+        sources: [],
+        model: 'gpt-test',
+        provider_id: 'prov-1',
+        generated_at: '2024-01-01T00:00:00Z',
+      })
+
+      renderSearch('/search?q=doc&include_shared=false')
+
+      await waitFor(() => {
+        expect(mockSearch).toHaveBeenCalledWith('team-1', {
+          query: 'doc',
+          page: 1,
+          per_page: 20,
+          include_shared: false,
+        })
+      })
+      expect(
+        screen.getByRole('switch', { name: 'Include shared teams' })
+      ).not.toBeChecked()
+
+      await userEvent.click(
+        await screen.findByRole('button', { name: /AI Summary/ })
+      )
+      await waitFor(() => {
+        expect(mockSummarize).toHaveBeenCalledWith('team-1', {
+          query: 'doc',
+          include_shared: false,
+        })
+      })
+    })
+
+    it('shows the source team name for shared AI Summary sources and switches team on click', async () => {
+      const setCurrentTeam = vi.fn()
+      mockUseTeam.mockReturnValue({
+        currentTeam: memberTeam,
+        teams: [memberTeam, sharedTeam],
+        isLoading: false,
+        setCurrentTeam,
+        refreshTeams: vi.fn(),
+      })
+      mockSearch.mockResolvedValue({
+        ...makeResponse([
+          makeItem({
+            id: 'shared-1',
+            title: 'Org Coding Rules',
+            slug: 'org-coding-rules',
+            team_id: 'team-shared',
+            team_name: 'Org Standards',
+            team_slug: 'org-standards',
+            chunk_id: 'c-shared',
+            shared: true,
+          }),
+        ]),
+        ai_summary: { available: true, enabled: true },
+      })
+      mockSummarize.mockResolvedValue({
+        summary: 'Follow the standard [1].',
+        sources: [
+          {
+            index: 1,
+            type: 'prompt',
+            id: 'shared-1',
+            title: 'Org Coding Rules',
+            slug: 'org-coding-rules',
+            team_id: 'team-shared',
+            team_name: 'Org Standards',
+            team_slug: 'org-standards',
+            shared: true,
+            project_id: 'proj-shared',
+            project_name: 'Handbook',
+            updated_at: '2024-01-01T00:00:00Z',
+            truncated: false,
+          },
+        ],
+        model: 'gpt-test',
+        provider_id: 'prov-1',
+        generated_at: '2024-01-01T00:00:00Z',
+      })
+
+      renderSearch('/search?q=standard')
+      await userEvent.click(
+        await screen.findByRole('button', { name: /AI Summary/ })
+      )
+
+      expect(
+        await screen.findByTestId('ai-summary-source-shared-team')
+      ).toHaveTextContent('Org Standards')
+
+      const sourceLink = screen.getByRole('link', { name: 'Org Coding Rules' })
+      await userEvent.click(sourceLink)
+      expect(setCurrentTeam).toHaveBeenCalledWith(sharedTeam)
+    })
+
+    it('hides the "Include shared teams" toggle when searching inside a shared team', async () => {
+      mockUseTeam.mockReturnValue({
+        currentTeam: sharedTeam,
+        teams: [memberTeam, sharedTeam],
+        isLoading: false,
+        setCurrentTeam: vi.fn(),
+        refreshTeams: vi.fn(),
+      })
+
+      renderSearch('/search')
+
+      expect(await screen.findByText('Type to search')).toBeInTheDocument()
+      expect(
+        screen.queryByRole('switch', { name: 'Include shared teams' })
+      ).not.toBeInTheDocument()
     })
   })
 

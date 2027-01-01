@@ -1,8 +1,9 @@
 import { Info, Search as SearchIcon } from 'lucide-react'
-import { type KeyboardEvent } from 'react'
+import { type KeyboardEvent, useId } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Popover,
   PopoverContent,
@@ -15,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import type { Project } from '@/services/projectService'
 import type { SearchFilterType } from '@/services/searchService'
 
@@ -36,12 +38,17 @@ interface Props {
   projects?: Project[]
   selectedProjectId?: string
   onProjectChange: (projectId: string | undefined) => void
+  /** Whether to include results from teams shared with the active team. */
+  includeShared?: boolean
+  onIncludeSharedChange?: (includeShared: boolean) => void
+  /** Hidden when searching directly inside a shared team (no transitive chaining). */
+  showIncludeShared?: boolean
 }
 
 /**
  * Filter bar for the platform-wide search page: a query box (Enter submits),
- * a resource-type filter and a project filter. All three feed deep-linkable
- * URL params owned by the parent page.
+ * a resource-type filter, a project filter, and an "Include shared teams"
+ * toggle. All feed deep-linkable URL params owned by the parent page.
  */
 export function SearchFilters({
   queryInput,
@@ -52,7 +59,11 @@ export function SearchFilters({
   projects = [],
   selectedProjectId,
   onProjectChange,
+  includeShared = true,
+  onIncludeSharedChange,
+  showIncludeShared = true,
 }: Readonly<Props>) {
+  const includeSharedId = useId()
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
       event.preventDefault()
@@ -150,6 +161,24 @@ export function SearchFilters({
             ))}
           </SelectContent>
         </Select>
+      )}
+
+      {showIncludeShared && (
+        <div className="flex items-center gap-2 px-1">
+          <Switch
+            id={includeSharedId}
+            checked={includeShared}
+            onCheckedChange={checked => {
+              onIncludeSharedChange?.(checked)
+            }}
+          />
+          <Label
+            htmlFor={includeSharedId}
+            className="cursor-pointer whitespace-nowrap text-sm font-normal"
+          >
+            Include shared teams
+          </Label>
+        </div>
       )}
 
       <Button onClick={onSubmit} disabled={!queryInput.trim()}>

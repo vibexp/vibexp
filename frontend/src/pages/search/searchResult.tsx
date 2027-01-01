@@ -1,8 +1,9 @@
-import { FolderOpen } from 'lucide-react'
+import { FolderOpen, Share2 } from 'lucide-react'
 import { Link } from 'react-router'
 
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
+import { isPlainLeftClick } from '@/hooks/useOpenSharedTeam'
 import { cn } from '@/lib/utils'
 import {
   displayTitle,
@@ -47,6 +48,8 @@ interface SearchResultCardProps {
   highlighted?: boolean
   expanded: boolean
   onToggleExpand: () => void
+  /** Switch active team before navigating to a shared-team hit (#1715). */
+  onOpenSharedTeam?: (teamId: string) => void
 }
 
 export function SearchResultCard({
@@ -56,6 +59,7 @@ export function SearchResultCard({
   highlighted = false,
   expanded,
   onToggleExpand,
+  onOpenSharedTeam,
 }: Readonly<SearchResultCardProps>) {
   const href = resourceUrl(item)
   const title = displayTitle(item)
@@ -75,9 +79,21 @@ export function SearchResultCard({
       <h2 className="font-medium leading-tight">
         <Highlighted text={title} query={query} />
       </h2>
-      <Badge variant="secondary" className="shrink-0">
-        {TYPE_LABEL[item.type]}
-      </Badge>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {item.shared && item.team_name && (
+          <Badge
+            variant="outline"
+            className="gap-1 font-normal"
+            data-testid="search-result-shared-team"
+          >
+            <Share2 className="size-3" aria-hidden />
+            {item.team_name}
+          </Badge>
+        )}
+        <Badge variant="secondary" className="shrink-0">
+          {TYPE_LABEL[item.type]}
+        </Badge>
+      </div>
     </div>
   )
 
@@ -92,7 +108,15 @@ export function SearchResultCard({
       )}
     >
       {href ? (
-        <Link to={href} className="block">
+        <Link
+          to={href}
+          className="block"
+          onClick={event => {
+            if (isPlainLeftClick(event) && item.shared && item.team_id) {
+              onOpenSharedTeam?.(item.team_id)
+            }
+          }}
+        >
           {header}
         </Link>
       ) : (

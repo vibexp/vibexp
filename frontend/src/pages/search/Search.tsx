@@ -7,7 +7,8 @@ import type { ListPageStatus } from '@/components/patterns/list-page'
 import { ListPage } from '@/components/patterns/list-page'
 import { useTeam } from '@/contexts/TeamContext'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
-import { usePermissions } from '@/hooks/usePermissions'
+import { useOpenSharedTeam } from '@/hooks/useOpenSharedTeam'
+import { isSharedTeamAccess, usePermissions } from '@/hooks/usePermissions'
 import { AiSummary } from '@/pages/search/AiSummary'
 import { SearchFilters } from '@/pages/search/SearchFilters'
 import { SearchResultCard } from '@/pages/search/searchResult'
@@ -64,6 +65,83 @@ const INITIAL_STATE: SearchState = {
   page: 1,
 }
 
+interface SearchQueryParams {
+  teamId: string | undefined
+  q: string
+  page: number
+  type: SearchFilterType | undefined
+  projectId: string | undefined
+  includeShared: boolean
+}
+
+function useSearchQuery(
+  params: SearchQueryParams,
+  handleError: (error: unknown, fallbackMessage?: string) => void
+) {
+  const { teamId, q, page, type, projectId, includeShared } = params
+  const hasQuery = q.trim().length > 0
+  const [state, setState] = useState<SearchState>(INITIAL_STATE)
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (!teamId || !hasQuery) return
+    // Guard against out-of-order responses: rapid pagination/query/filter changes
+    // can resolve an older request after a newer one. The cleanup flag discards any
+    // response from a superseded (or unmounted) effect run.
+    let cancelled = false
+    setExpanded(new Set())
+    setState(prev => ({ ...prev, status: 'loading', error: null }))
+    const req: SearchRequest = {
+      query: q,
+      page,
+      per_page: PER_PAGE,
+      include_shared: includeShared,
+    }
+    if (type) req.types = [type]
+    if (projectId) req.project_id = projectId
+    searchService
+      .search(teamId, req)
+      .then(response => {
+        if (cancelled) return
+        setState({
+          results: response.results,
+          status: response.results.length === 0 ? 'empty' : 'ready',
+          error: null,
+          total: response.total_count,
+          totalPages: response.total_pages,
+          page: response.page,
+          aiSummary: response.ai_summary,
+        })
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return
+        setState(prev => ({
+          ...prev,
+          status: 'error',
+          error: getErrorMessage(error, 'Failed to search'),
+        }))
+        handleError(error, 'Failed to search')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [teamId, hasQuery, q, page, type, projectId, includeShared, handleError])
+
+  const toggleExpand = useCallback((chunkId: string) => {
+    setExpanded(prev => {
+      const next = new Set(prev)
+      if (next.has(chunkId)) {
+        next.delete(chunkId)
+      } else {
+        next.add(chunkId)
+      }
+      return next
+    })
+  }, [])
+
+  return { state, expanded, toggleExpand }
+}
+
 export function Search() {
   const { currentTeam } = useTeam()
   const { handleError } = useErrorHandler()
@@ -74,10 +152,9 @@ export function Search() {
   const page = Number(searchParams.get('page') ?? '1') || 1
   const type = parseType(searchParams.get('type'))
   const projectId = searchParams.get('project') ?? undefined
+  const includeShared = searchParams.get('include_shared') !== 'false'
   const hasQuery = q.trim().length > 0
 
-  const [state, setState] = useState<SearchState>(INITIAL_STATE)
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [projects, setProjects] = useState<Project[]>([])
   // Local, uncommitted text in the query box; committed to the `q` param on submit.
   const [queryInput, setQueryInput] = useState(q)
@@ -88,7 +165,13 @@ export function Search() {
   )
 
   const teamId = currentTeam?.id
-  const aiSummary = useSearchSummary(teamId, q, type, projectId)
+  const openSharedTeam = useOpenSharedTeam()
+  const showIncludeShared = !isSharedTeamAccess(currentTeam)
+  const { state, expanded, toggleExpand } = useSearchQuery(
+    { teamId, q, page, type, projectId, includeShared },
+    handleError
+  )
+  const aiSummary = useSearchSummary(teamId, q, type, projectId, includeShared)
 
   // Arriving from the header search dialog's "See full results"
   // (`summary=open`, #1079) opens the AI Summary for that query, reusing the
@@ -148,62 +231,6 @@ export function Search() {
       })
     }
   }, [projectId, projects, setSearchParams])
-
-  useEffect(() => {
-    if (!teamId || !hasQuery) return
-    // Guard against out-of-order responses: rapid pagination/query/filter changes
-    // can resolve an older request after a newer one. The cleanup flag discards any
-    // response from a superseded (or unmounted) effect run.
-    let cancelled = false
-    setExpanded(new Set())
-    setState(prev => ({ ...prev, status: 'loading', error: null }))
-    const req: SearchRequest = {
-      query: q,
-      page,
-      per_page: PER_PAGE,
-      include_shared: true,
-    }
-    if (type) req.types = [type]
-    if (projectId) req.project_id = projectId
-    searchService
-      .search(teamId, req)
-      .then(response => {
-        if (cancelled) return
-        setState({
-          results: response.results,
-          status: response.results.length === 0 ? 'empty' : 'ready',
-          error: null,
-          total: response.total_count,
-          totalPages: response.total_pages,
-          page: response.page,
-          aiSummary: response.ai_summary,
-        })
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return
-        setState(prev => ({
-          ...prev,
-          status: 'error',
-          error: getErrorMessage(error, 'Failed to search'),
-        }))
-        handleError(error, 'Failed to search')
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [teamId, hasQuery, q, page, type, projectId, handleError])
-
-  const toggleExpand = useCallback((chunkId: string) => {
-    setExpanded(prev => {
-      const next = new Set(prev)
-      if (next.has(chunkId)) {
-        next.delete(chunkId)
-      } else {
-        next.add(chunkId)
-      }
-      return next
-    })
-  }, [])
 
   // First card per resource id: one resource can yield several chunk cards,
   // and a citation targets the resource, so it lands on the first of them.
@@ -275,6 +302,22 @@ export function Search() {
     [setSearchParams]
   )
 
+  const setIncludeShared = useCallback(
+    (next: boolean) => {
+      setSearchParams(prev => {
+        const params = new URLSearchParams(prev)
+        if (next) {
+          params.delete('include_shared')
+        } else {
+          params.set('include_shared', 'false')
+        }
+        params.set('page', '1')
+        return params
+      })
+    },
+    [setSearchParams]
+  )
+
   const clearPreExpanded = useCallback(() => {
     setPreExpandedQuery(null)
   }, [])
@@ -303,6 +346,9 @@ export function Search() {
             onProjectChange={value => {
               setFilterParam('project', value)
             }}
+            includeShared={includeShared}
+            onIncludeSharedChange={setIncludeShared}
+            showIncludeShared={showIncludeShared}
           />
         </ListPage.Filters>
 
@@ -327,6 +373,7 @@ export function Search() {
                     onRetry={aiSummary.retry}
                     isOnPage={isResultOnPage}
                     onShowResult={showResult}
+                    onOpenSharedTeam={openSharedTeam}
                     preExpanded={preExpandedQuery === q}
                     onToggle={clearPreExpanded}
                   />
@@ -362,6 +409,7 @@ export function Search() {
                     onToggleExpand={() => {
                       toggleExpand(item.chunk_id)
                     }}
+                    onOpenSharedTeam={openSharedTeam}
                   />
                 ))}
               </div>

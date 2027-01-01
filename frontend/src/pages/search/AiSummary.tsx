@@ -1,4 +1,4 @@
-import { ChevronDown, RefreshCw, Sparkles } from 'lucide-react'
+import { ChevronDown, RefreshCw, Share2, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { Link, useNavigate } from 'react-router'
 
@@ -13,6 +13,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { STORAGE_KEYS } from '@/constants/storageKeys'
 import { useLocalStorage } from '@/hooks/useLocalStorage'
+import { isPlainLeftClick } from '@/hooks/useOpenSharedTeam'
 import { cn } from '@/lib/utils'
 import type { SummaryState } from '@/pages/search/aiSummary'
 import { renderSummaryHtml, sourceUrl } from '@/pages/search/aiSummary'
@@ -38,6 +39,8 @@ interface AiSummaryProps {
   isOnPage: (resourceId: string) => boolean
   /** Scroll to and highlight the visible result for this resource. */
   onShowResult: (resourceId: string) => void
+  /** Switch active team before navigating to a shared-team source (#1715). */
+  onOpenSharedTeam?: (teamId: string) => void
   /**
    * Open regardless of the stored preference — the user arrived through the
    * header search dialog's "See full results" (#1079). The stored preference
@@ -64,6 +67,7 @@ export function AiSummary({
   onRetry,
   isOnPage,
   onShowResult,
+  onOpenSharedTeam,
   preExpanded = false,
   onToggle,
 }: Readonly<AiSummaryProps>) {
@@ -120,6 +124,7 @@ export function AiSummary({
             onRetry={onRetry}
             isOnPage={isOnPage}
             onShowResult={onShowResult}
+            onOpenSharedTeam={onOpenSharedTeam}
           />
         </CollapsibleContent>
       </Collapsible>
@@ -132,8 +137,12 @@ function SummaryBody({
   onRetry,
   isOnPage,
   onShowResult,
+  onOpenSharedTeam,
 }: Readonly<
-  Pick<AiSummaryProps, 'state' | 'onRetry' | 'isOnPage' | 'onShowResult'>
+  Pick<
+    AiSummaryProps,
+    'state' | 'onRetry' | 'isOnPage' | 'onShowResult' | 'onOpenSharedTeam'
+  >
 >) {
   if (state === undefined || state.status === 'loading') {
     return <SummarySkeleton />
@@ -146,6 +155,7 @@ function SummaryBody({
       data={state.data}
       isOnPage={isOnPage}
       onShowResult={onShowResult}
+      onOpenSharedTeam={onOpenSharedTeam}
     />
   )
 }
@@ -187,10 +197,11 @@ function SummaryReady({
   data,
   isOnPage,
   onShowResult,
+  onOpenSharedTeam,
 }: Readonly<
   { data: SearchSummaryResponse } & Pick<
     AiSummaryProps,
-    'isOnPage' | 'onShowResult'
+    'isOnPage' | 'onShowResult' | 'onOpenSharedTeam'
   >
 >) {
   const navigate = useNavigate()
@@ -216,6 +227,11 @@ function SummaryReady({
       if (isOnPage(resourceId)) {
         onShowResult(resourceId)
       } else {
+        const citationIndex = Number(link.dataset.citation)
+        const source = data.sources.find(s => s.index === citationIndex)
+        if (source?.shared && source.team_id) {
+          onOpenSharedTeam?.(source.team_id)
+        }
         void navigate(link.getAttribute('href') ?? '')
       }
     }
@@ -223,7 +239,7 @@ function SummaryReady({
     return () => {
       content.removeEventListener('click', handleClick)
     }
-  }, [isOnPage, onShowResult, navigate])
+  }, [data.sources, isOnPage, onShowResult, onOpenSharedTeam, navigate])
 
   return (
     <div className="space-y-3">
@@ -249,7 +265,19 @@ function SummaryReady({
                   </span>
                   <span className="min-w-0">
                     {url ? (
-                      <Link to={url} className="hover:underline">
+                      <Link
+                        to={url}
+                        className="hover:underline"
+                        onClick={event => {
+                          if (
+                            isPlainLeftClick(event) &&
+                            source.shared &&
+                            source.team_id
+                          ) {
+                            onOpenSharedTeam?.(source.team_id)
+                          }
+                        }}
+                      >
                         {source.title || TYPE_LABEL[source.type]}
                       </Link>
                     ) : (
@@ -258,6 +286,16 @@ function SummaryReady({
                     <Badge variant="secondary" className="ml-1">
                       {TYPE_LABEL[source.type]}
                     </Badge>
+                    {source.shared && source.team_name && (
+                      <Badge
+                        variant="outline"
+                        className="ml-1 inline-flex items-center gap-1 font-normal"
+                        data-testid="ai-summary-source-shared-team"
+                      >
+                        <Share2 className="size-3" aria-hidden />
+                        {source.team_name}
+                      </Badge>
+                    )}
                     {source.project_name && (
                       <span className="text-muted-foreground ml-1 text-xs">
                         {source.project_name}
