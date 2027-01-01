@@ -113,7 +113,7 @@ func (r *MetadataCatalogRepository) Values(
 func metadataCatalogTenancy(query repositories.MetadataCatalogQuery) squirrel.And {
 	where := squirrel.And{
 		squirrel.Eq{"t.team_id": query.TeamID},
-		teamReadAccess(query.TeamID, query.UserID),
+		teamShareReadAccess(query.TeamID, query.UserID),
 		// jsonb_object_keys and `->` both error on a non-object, and metadata is
 		// only meaningful as an object.
 		squirrel.Expr("jsonb_typeof(t.metadata) = 'object'"),

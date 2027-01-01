@@ -24,11 +24,11 @@ func setupMetadataCatalogTest(t *testing.T) (*MetadataCatalogRepository, sqlmock
 }
 
 // metadataCatalogTenancyArgs is the argument prefix every catalog query binds:
-// team_id, then the team/user pair of the membership check. It is the same
+// team_id, then the member and share-reader team/user pairs. It is the same
 // predicate the corresponding List query uses — a catalog that carried a weaker
 // one would leak key names across teams (the #517 bug class).
 func metadataCatalogTenancyArgs() []driver.Value {
-	return []driver.Value{"team-123", "team-123", "user-123"}
+	return []driver.Value{"team-123", "team-123", "user-123", "team-123", "user-123"}
 }
 
 func metadataCatalogQuery() repositories.MetadataCatalogQuery {
@@ -52,7 +52,13 @@ func TestMetadataCatalogRepository_Keys_CarriesTheListTenancyPredicate(t *testin
 		`SELECT DISTINCT k AS entry FROM blueprints t ` +
 			`CROSS JOIN LATERAL jsonb_object_keys\(t\.metadata\) AS k ` +
 			`WHERE \(t\.team_id = \$1 ` +
-			`AND EXISTS \(SELECT 1 FROM team_members WHERE team_id = \$2 AND user_id = \$3\) ` +
+			`AND \(EXISTS \(SELECT 1 FROM team_members WHERE team_id = \$2 AND user_id = \$3\) ` +
+			`OR EXISTS \(SELECT 1 FROM team_shares ts ` +
+			`JOIN teams st ON st\.id = ts\.source_team_id AND NOT st\.is_personal ` +
+			`JOIN organizations so ON so\.id = ts\.organization_id AND so\.status <> 'suspended' ` +
+			`JOIN team_members stm ON stm\.organization_id = ts\.organization_id ` +
+			`AND \(ts\.target_team_id IS NULL OR stm\.team_id = ts\.target_team_id\) ` +
+			`WHERE ts\.source_team_id = \$4 AND stm\.user_id = \$5\)\) ` +
 			`AND jsonb_typeof\(t\.metadata\) = 'object'\) ORDER BY entry LIMIT 11`,
 	).
 		WithArgs(metadataCatalogTenancyArgs()...).
@@ -89,10 +95,16 @@ func TestMetadataCatalogRepository_Values_CarriesTheListTenancyPredicate(t *test
 			`CASE WHEN jsonb_typeof\(t\.metadata -> \$1\) = 'array' THEN t\.metadata -> \$2 ` +
 			`ELSE jsonb_build_array\(t\.metadata -> \$3\) END\) AS v ` +
 			`WHERE \(t\.team_id = \$4 ` +
-			`AND EXISTS \(SELECT 1 FROM team_members WHERE team_id = \$5 AND user_id = \$6\) ` +
+			`AND \(EXISTS \(SELECT 1 FROM team_members WHERE team_id = \$5 AND user_id = \$6\) ` +
+			`OR EXISTS \(SELECT 1 FROM team_shares ts ` +
+			`JOIN teams st ON st\.id = ts\.source_team_id AND NOT st\.is_personal ` +
+			`JOIN organizations so ON so\.id = ts\.organization_id AND so\.status <> 'suspended' ` +
+			`JOIN team_members stm ON stm\.organization_id = ts\.organization_id ` +
+			`AND \(ts\.target_team_id IS NULL OR stm\.team_id = ts\.target_team_id\) ` +
+			`WHERE ts\.source_team_id = \$7 AND stm\.user_id = \$8\)\) ` +
 			`AND jsonb_typeof\(t\.metadata\) = 'object' ` +
-			`AND jsonb_exists\(t\.metadata, \$7\) ` +
-			`AND jsonb_typeof\(t\.metadata -> \$8\) <> 'object' ` +
+			`AND jsonb_exists\(t\.metadata, \$9\) ` +
+			`AND jsonb_typeof\(t\.metadata -> \$10\) <> 'object' ` +
 			`AND v IS NOT NULL\) ORDER BY entry LIMIT 11`,
 	).
 		WithArgs(args...).
@@ -117,7 +129,7 @@ func TestMetadataCatalogRepository_ProjectNarrowing(t *testing.T) {
 	query := metadataCatalogQuery()
 	query.ProjectID = &projectID
 
-	mock.ExpectQuery(`FROM blueprints t .*AND t\.project_id = \$4`).
+	mock.ExpectQuery(`FROM blueprints t .*AND t\.project_id = \$6`).
 		WithArgs(append(metadataCatalogTenancyArgs(), "project-9")...).
 		WillReturnRows(sqlmock.NewRows([]string{"entry"}))
 
@@ -143,7 +155,7 @@ func TestMetadataCatalogRepository_ValuesTypeaheadBindsILIKE(t *testing.T) {
 	args := append([]driver.Value{"env", "env", "env"}, metadataCatalogTenancyArgs()...)
 	args = append(args, "env", "env", "%pro%")
 
-	mock.ExpectQuery(`FROM blueprints t .*AND v ILIKE \$9`).
+	mock.ExpectQuery(`FROM blueprints t .*AND v ILIKE \$11`).
 		WithArgs(args...).
 		WillReturnRows(sqlmock.NewRows([]string{"entry"}).AddRow("prod"))
 

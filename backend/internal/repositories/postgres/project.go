@@ -76,6 +76,14 @@ func (r *ProjectRepository) GetBySlug(ctx context.Context, teamID, userID, slug 
 			AND p.team_id = $2
 			AND (
 				EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $3)
+				OR EXISTS (
+					SELECT 1 FROM team_shares ts
+					JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+					JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+					JOIN team_members stm ON stm.organization_id = ts.organization_id
+						AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+					WHERE ts.source_team_id = p.team_id AND stm.user_id = $3
+				)
 			)
 	`
 
@@ -106,6 +114,14 @@ func (r *ProjectRepository) GetByGitURL(ctx context.Context, teamID, userID, git
 		WHERE p.team_id = $1 AND p.git_url = $2
 			AND (
 				EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $3)
+				OR EXISTS (
+					SELECT 1 FROM team_shares ts
+					JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+					JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+					JOIN team_members stm ON stm.organization_id = ts.organization_id
+						AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+					WHERE ts.source_team_id = p.team_id AND stm.user_id = $3
+				)
 			)
 	`
 
@@ -136,6 +152,14 @@ func (r *ProjectRepository) GetByID(ctx context.Context, userID, projectID strin
 		WHERE p.id = $1
 			AND (
 				EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2)
+				OR EXISTS (
+					SELECT 1 FROM team_shares ts
+					JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+					JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+					JOIN team_members stm ON stm.organization_id = ts.organization_id
+						AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+					WHERE ts.source_team_id = p.team_id AND stm.user_id = $2
+				)
 			)
 	`
 
@@ -185,7 +209,7 @@ func buildProjectListWhereClause(userID string, filters repositories.ProjectList
 	teamID := filters.TeamID
 	where := squirrel.And{
 		squirrel.Eq{"p.team_id": teamID},
-		teamReadAccess(teamID, userID),
+		teamShareReadAccess(teamID, userID),
 	}
 
 	if filters.Search != "" {
@@ -507,6 +531,14 @@ func (r *ProjectRepository) GetNamesByIDs(
 		WHERE p.id IN (%s)
 			AND (
 				EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = p.team_id AND tm.user_id = $1)
+				OR EXISTS (
+					SELECT 1 FROM team_shares ts
+					JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+					JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+					JOIN team_members stm ON stm.organization_id = ts.organization_id
+						AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+					WHERE ts.source_team_id = p.team_id AND stm.user_id = $1
+				)
 			)`,
 		strings.Join(placeholders, ", "),
 	)

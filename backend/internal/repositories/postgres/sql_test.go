@@ -37,6 +37,30 @@ func TestTeamAccessHelpers(t *testing.T) {
 			wantSQL:  "EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = mem.team_id AND tm.user_id = ?)",
 			wantArgs: []interface{}{"user-2"},
 		},
+		{
+			name:    "share-reader read access with bound team ID",
+			sqlizer: teamShareReadAccess("team-1", "user-1"),
+			wantSQL: "(EXISTS (SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ?) OR " +
+				"EXISTS (SELECT 1 FROM team_shares ts " +
+				"JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal " +
+				"JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended' " +
+				"JOIN team_members stm ON stm.organization_id = ts.organization_id " +
+				"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) " +
+				"WHERE ts.source_team_id = ? AND stm.user_id = ?))",
+			wantArgs: []interface{}{"team-1", "user-1", "team-1", "user-1"},
+		},
+		{
+			name:    "row-correlated share-reader read access on mem.team_id",
+			sqlizer: teamRowShareReadAccess("mem.team_id", "user-2"),
+			wantSQL: "(EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = mem.team_id AND tm.user_id = ?) OR " +
+				"EXISTS (SELECT 1 FROM team_shares ts " +
+				"JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal " +
+				"JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended' " +
+				"JOIN team_members stm ON stm.organization_id = ts.organization_id " +
+				"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) " +
+				"WHERE ts.source_team_id = mem.team_id AND stm.user_id = ?))",
+			wantArgs: []interface{}{"user-2", "user-2"},
+		},
 	}
 
 	for _, tt := range tests {

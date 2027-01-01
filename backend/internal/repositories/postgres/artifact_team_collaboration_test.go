@@ -54,7 +54,7 @@ func TestArtifactRepository_TeamMember_CanListOtherMembersArtifacts(t *testing.T
 	// team_id, then (team, user, team, user). LIMIT/OFFSET are literals.
 	countQuery := `SELECT COUNT\(\*\) FROM artifacts a WHERE`
 	mock.ExpectQuery(countQuery).
-		WithArgs(teamID, teamID, bobUserID, "archived").
+		WithArgs(teamID, teamID, bobUserID, teamID, bobUserID, "archived").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	// Mock list query - no DISTINCT needed with EXISTS subqueries; the only JOIN
@@ -64,7 +64,7 @@ func TestArtifactRepository_TeamMember_CanListOtherMembersArtifacts(t *testing.T
 		`a\.locked_by::text, a\.locked_at, a\.lock_comment, lock_u\.name,\s+lw\.source, lw\.assistant_name\s+` +
 		`FROM artifacts a\s+LEFT JOIN users lock_u ON lock_u\.id = a\.locked_by\s+LEFT JOIN LATERAL \(.*\) lw ON true\s+WHERE`
 	mock.ExpectQuery(listQuery).
-		WithArgs(teamID, teamID, bobUserID, "archived").
+		WithArgs(teamID, teamID, bobUserID, teamID, bobUserID, "archived").
 		WillReturnRows(sqlmock.NewRows(postgres.WithLockColumns(
 			"id", "project_id", "slug", "user_id", "team_id", "title", "description",
 			"status", "type", "metadata", "created_at", "updated_at", "labels",
