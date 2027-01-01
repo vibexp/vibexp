@@ -32,6 +32,7 @@ type PromptService struct {
 	repo              repositories.PromptRepository
 	refRepo           repositories.PromptReferenceRepository
 	teamShareRepo     repositories.TeamShareRepository
+	teamAccess        TeamAccessResolver
 	promptShareRepo   repositories.PromptShareRepository
 	userRepo          repositories.UserRepository
 	projectRepo       repositories.ProjectRepository
@@ -55,6 +56,7 @@ type PromptServiceDeps struct {
 	Repo              repositories.PromptRepository
 	RefRepo           repositories.PromptReferenceRepository
 	TeamShareRepo     repositories.TeamShareRepository
+	TeamAccess        TeamAccessResolver
 	PromptShareRepo   repositories.PromptShareRepository
 	UserRepo          repositories.UserRepository
 	ProjectRepo       repositories.ProjectRepository
@@ -77,6 +79,7 @@ func NewPromptService(deps PromptServiceDeps) *PromptService {
 		repo:              deps.Repo,
 		refRepo:           deps.RefRepo,
 		teamShareRepo:     deps.TeamShareRepo,
+		teamAccess:        deps.TeamAccess,
 		promptShareRepo:   deps.PromptShareRepo,
 		userRepo:          deps.UserRepo,
 		projectRepo:       deps.ProjectRepo,
@@ -571,10 +574,11 @@ func (s *PromptService) publishPromptUpdatedEvent(
 		return
 	}
 
-	// Render the prompt body to resolve all @references and {{placeholders}}
-	// For embedding generation, we want the fully resolved content
+	// Render same-team @references for embedding generation, never inlining
+	// cross-team @prompt:team-slug/slug bodies so shared-team plaintext is
+	// never copied into this team's embeddings (#1712).
 	renderedBody := updatedPrompt.Body
-	renderResponse, err := s.renderPrompt(updatedPrompt.TeamID, updatedPrompt.Body, nil, RenderOptions{})
+	rendered, err := s.renderPromptBodyLocalOnly(updatedPrompt.TeamID, updatedPrompt.Body)
 	if err != nil {
 		// If rendering fails (e.g., missing placeholders or circular refs), log warning but continue
 		// We'll send the raw body instead
@@ -584,7 +588,7 @@ func (s *PromptService) publishPromptUpdatedEvent(
 		).
 			Warn("Failed to render prompt for event, sending raw body instead")
 	} else {
-		renderedBody = renderResponse.RenderedBody
+		renderedBody = rendered
 	}
 
 	event := events.NewPromptUpdatedEvent(events.PromptUpdatedPayload{
@@ -827,49 +831,35 @@ func (s *PromptService) RenderPrompt(
 
 	// The root was loaded membership-checked; its bare @references resolve
 	// within the team that owns it (#1100), and explicit @prompt:team-slug/slug
-	// references resolve among teams shared with that team (#1712).
-	return s.renderPromptWithState(prompt.TeamID, prompt.Body, placeholders, opts, visited, false)
+	// references resolve among teams shared with that team that userID can
+	// directly read (#1712).
+	return s.renderPromptWithState(userID, prompt.TeamID, prompt.Body, placeholders, opts, visited, false)
 }
 
-// RenderPromptBody resolves all @references and {{placeholders}} in an
-// already-loaded prompt body within the prompt's owning team, returning the fully rendered
-// text. It exists so callers that hold the body (e.g. the create-event path and
-// the embedding backfill) embed the same reference-resolved content the live
-// pipeline produces, without re-fetching the prompt by slug. It never renders
-// strictly, so legacy bare @slug references keep resolving here.
+// RenderPromptBody resolves same-team @references in an already-loaded prompt
+// body within the prompt's owning team, returning the rendered text. It exists
+// for embedding generation (the create-event path and embedding backfill), so
+// it deliberately leaves cross-team @prompt:team-slug/slug references literal
+// instead of copying another team's plaintext into this team's embeddings (#1712).
+// Shared prompts are already indexed under their own team (#1709).
 func (s *PromptService) RenderPromptBody(teamID, body string) (string, error) {
-	rendered, err := s.renderPrompt(teamID, body, nil, RenderOptions{})
-	if err != nil {
-		return "", err
-	}
-	return rendered.RenderedBody, nil
+	return s.renderPromptBodyLocalOnly(teamID, body)
 }
 
 // renderPromptBodyLocalOnly renders body resolving only same-team references
 // (cross-team @prompt:team-slug/slug references are never expanded). Used by
-// PromptShareService as defense-in-depth so shared-team prompts never leak
-// through a prompt share link (#1712).
+// embedding generation and PromptShareService so shared-team plaintext never
+// leaks through embeddings or prompt share links (#1712).
 func (s *PromptService) renderPromptBodyLocalOnly(teamID, body string) (string, error) {
-	rendered, err := s.renderPromptWithState(teamID, body, nil, RenderOptions{}, make(map[string]bool), true)
+	rendered, err := s.renderPromptWithState("", teamID, body, nil, RenderOptions{}, make(map[string]bool), true)
 	if err != nil {
 		return "", err
 	}
 	return rendered.RenderedBody, nil
 }
 
-// renderPrompt renders body in two phases. Phase 1 expands @references over
-// authored text only (the root body and the bodies it references). Phase 2
-// substitutes {{placeholders}} once, over the fully expanded body, so a
-// variable value is inserted verbatim: it is never scanned for @references,
-// never unescaped, and never substituted again (#1102).
-func (s *PromptService) renderPrompt(
-	teamID, body string, placeholders map[string]string, opts RenderOptions,
-) (*models.RenderPromptResponse, error) {
-	return s.renderPromptWithState(teamID, body, placeholders, opts, make(map[string]bool), false)
-}
-
 func (s *PromptService) renderPromptWithState(
-	teamID, body string,
+	callerUserID, teamID, body string,
 	placeholders map[string]string,
 	opts RenderOptions,
 	initialVisited map[string]bool,
@@ -880,7 +870,11 @@ func (s *PromptService) renderPromptWithState(
 		rootTeamID:        teamID,
 		strict:            opts.Strict,
 		disallowCrossTeam: disallowCrossTeam,
-		shared:            sharedTeamLookup{repo: s.teamShareRepo},
+		shared: sharedTeamLookup{
+			repo:         s.teamShareRepo,
+			teamAccess:   s.teamAccess,
+			callerUserID: callerUserID,
+		},
 	}
 	expanded, err := expander.expand(teamID, body, initialVisited)
 	if err != nil {
@@ -907,10 +901,16 @@ func (s *PromptService) renderPromptWithState(
 // sharedTeamLookup resolves shared source teams for a given target team within
 // the same non-suspended organization, caching results for the duration of a
 // single render, placeholder extraction, or reference-graph update (#1712).
+// When callerUserID is non-empty, cross-team targets are also verified against
+// teamAccess so a share reader of team A cannot transitively read team B's
+// prompts unless the caller directly has read access to team B.
 type sharedTeamLookup struct {
-	repo   repositories.TeamShareRepository
-	bySlug map[string]map[string]string
-	byID   map[string]map[string]bool
+	repo          repositories.TeamShareRepository
+	teamAccess    TeamAccessResolver
+	callerUserID  string
+	bySlug        map[string]map[string]string
+	byID          map[string]map[string]bool
+	callerCanRead map[string]bool
 }
 
 func (l *sharedTeamLookup) load(ctx context.Context, targetTeamID string) error {
@@ -963,11 +963,39 @@ func (l *sharedTeamLookup) isSharedWith(ctx context.Context, targetTeamID, sourc
 	return l.byID[targetTeamID][sourceTeamID], nil
 }
 
+// callerCanReadTarget checks that callerUserID directly has content-read
+// access to targetTeamID (cached per target team). Fails closed if callerUserID
+// is set but no TeamAccessResolver is wired (#1712).
+func (l *sharedTeamLookup) callerCanReadTarget(ctx context.Context, targetTeamID string) (bool, error) {
+	if l.callerUserID == "" {
+		return true, nil
+	}
+	if l.teamAccess == nil {
+		return false, nil
+	}
+	if l.callerCanRead == nil {
+		l.callerCanRead = make(map[string]bool)
+	}
+	if allowed, checked := l.callerCanRead[targetTeamID]; checked {
+		return allowed, nil
+	}
+	access, err := l.teamAccess.ResolveTeamAccess(ctx, l.callerUserID, targetTeamID)
+	if err != nil {
+		return false, fmt.Errorf("failed to resolve team access: %w", err)
+	}
+	allowed := access.CanReadContent()
+	l.callerCanRead[targetTeamID] = allowed
+	return allowed, nil
+}
+
 // resolveRefTeam resolves the team ID for ref relative to currentTeamID.
 // Bare references stay in currentTeamID; explicit @prompt:team-slug/slug
 // references resolve among teams actively shared with currentTeamID and, when
 // nested inside a referenced shared prompt, must also be rootTeamID or shared
 // with rootTeamID so unshared third-party teams cannot be exposed transitively (#1712).
+// When callerUserID is set, the caller must also directly have read access to
+// targetTeamID so a share reader of rootTeamID cannot transitively read a team
+// shared only with rootTeamID.
 func (l *sharedTeamLookup) resolveRefTeam(
 	ctx context.Context, rootTeamID, currentTeamID string, ref promptRef,
 ) (string, bool, error) {
@@ -982,6 +1010,12 @@ func (l *sharedTeamLookup) resolveRefTeam(
 		allowed, rootErr := l.isSharedWith(ctx, rootTeamID, targetTeamID)
 		if rootErr != nil || !allowed {
 			return "", false, rootErr
+		}
+	}
+	if targetTeamID != rootTeamID {
+		canRead, accessErr := l.callerCanReadTarget(ctx, targetTeamID)
+		if accessErr != nil || !canRead {
+			return "", false, accessErr
 		}
 	}
 	return targetTeamID, true, nil
@@ -1118,7 +1152,8 @@ func (s *PromptService) GetPromptPlaceholders(userID, teamID, slug string) ([]st
 	}
 	visited := map[string]bool{refVisitKey(prompt.TeamID, rootSlug): true}
 	return s.extractAllPlaceholders(
-		prompt.TeamID, prompt.TeamID, prompt.Body, visited, &sharedTeamLookup{repo: s.teamShareRepo},
+		prompt.TeamID, prompt.TeamID, prompt.Body, visited,
+		&sharedTeamLookup{repo: s.teamShareRepo, teamAccess: s.teamAccess, callerUserID: userID},
 	)
 }
 
@@ -1157,7 +1192,7 @@ func (s *PromptService) extractPlaceholdersForRef(
 	}
 
 	visitKey := refVisitKey(targetTeamID, ref.Slug)
-	if visitedRefs[visitKey] || (targetTeamID == currentTeamID && visitedRefs[ref.Slug]) {
+	if visitedRefs[visitKey] || (targetTeamID == rootTeamID && visitedRefs[ref.Slug]) {
 		return nil, nil // Skip circular references
 	}
 

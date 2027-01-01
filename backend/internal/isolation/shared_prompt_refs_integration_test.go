@@ -38,6 +38,7 @@ func TestSharedTeamPromptReferencesIsolation(t *testing.T) {
 
 	owner := w.signIn(t, "pref-owner")
 	memberA := w.signIn(t, "pref-member-a")
+	readerC := w.signIn(t, "pref-reader-c")
 
 	var orgA string
 	require.NoError(t, integrationDB.QueryRow(`SELECT id FROM organizations WHERE is_default`).Scan(&orgA))
@@ -47,6 +48,7 @@ func TestSharedTeamPromptReferencesIsolation(t *testing.T) {
 		teamBrain   = "bbbbbbbb-1712-4000-8000-000000000003"
 		unsharedT   = "bbbbbbbb-1712-4000-8000-000000000004"
 		orgBTeam    = "bbbbbbbb-1712-4000-8000-000000000005"
+		teamC       = "bbbbbbbb-1712-4000-8000-000000000006"
 		projA       = "bbbbbbbb-1712-4000-8000-000000000010"
 		projBrain   = "bbbbbbbb-1712-4000-8000-000000000011"
 		projUnshare = "bbbbbbbb-1712-4000-8000-000000000012"
@@ -55,23 +57,25 @@ func TestSharedTeamPromptReferencesIsolation(t *testing.T) {
 
 	exec(t, `INSERT INTO organizations (id, name, slug) VALUES ($1, 'PromptRef Org B', 'pref-org-b')`, orgB)
 	exec(t, `INSERT INTO organization_members (organization_id, user_id, role) VALUES
-		($1, $3, 'owner'), ($1, $4, 'member'),
+		($1, $3, 'owner'), ($1, $4, 'member'), ($1, $5, 'member'),
 		($2, $3, 'owner'), ($2, $4, 'member')
-		ON CONFLICT DO NOTHING`, orgA, orgB, owner.id, memberA.id)
+		ON CONFLICT DO NOTHING`, orgA, orgB, owner.id, memberA.id, readerC.id)
 
 	exec(t, `INSERT INTO teams (id, organization_id, owner_id, name, slug, is_personal) VALUES
-		($1, $5, $7, 'Consumer Team A', 'team-a', false),
-		($2, $5, $7, 'Org Brain', 'org-brain', false),
-		($3, $5, $7, 'Private Team', 'private-team', false),
-		($4, $6, $7, 'Foreign Org B Team', 'foreign-brain', false)`,
-		teamA, teamBrain, unsharedT, orgBTeam, orgA, orgB, owner.id)
+		($1, $6, $8, 'Consumer Team A', 'team-a', false),
+		($2, $6, $8, 'Org Brain', 'org-brain', false),
+		($3, $6, $8, 'Private Team', 'private-team', false),
+		($4, $7, $8, 'Foreign Org B Team', 'foreign-brain', false),
+		($5, $6, $8, 'Observer Team C', 'team-c', false)`,
+		teamA, teamBrain, unsharedT, orgBTeam, teamC, orgA, orgB, owner.id)
 
 	exec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES
-		($1, $5, $7, 'owner'), ($1, $5, $8, 'member'),
-		($2, $5, $7, 'owner'),
-		($3, $5, $7, 'owner'),
-		($4, $6, $7, 'owner')`,
-		teamA, teamBrain, unsharedT, orgBTeam, orgA, orgB, owner.id, memberA.id)
+		($1, $6, $8, 'owner'), ($1, $6, $9, 'member'),
+		($2, $6, $8, 'owner'),
+		($3, $6, $8, 'owner'),
+		($4, $7, $8, 'owner'),
+		($5, $6, $8, 'owner'), ($5, $6, $10, 'member')`,
+		teamA, teamBrain, unsharedT, orgBTeam, teamC, orgA, orgB, owner.id, memberA.id, readerC.id)
 
 	exec(t, `INSERT INTO projects (id, user_id, team_id, name, slug, description) VALUES
 		($1, $5, $6, 'Proj A', 'proj-a', 'd'),
@@ -80,14 +84,17 @@ func TestSharedTeamPromptReferencesIsolation(t *testing.T) {
 		($4, $5, $9, 'Proj OrgB', 'proj-orgb', 'd')`,
 		projA, projBrain, projUnshare, projOrgB, owner.id, teamA, teamBrain, unsharedT, orgBTeam)
 
-	// Share org-brain with team-a in orgA; share foreign-brain org-wide in orgB.
+	// Share org-brain with team-a only, and team-a with team-c only (org-brain is
+	// NOT shared with team-c). Also share foreign-brain org-wide in orgB.
 	exec(t, `INSERT INTO team_shares (organization_id, source_team_id, target_team_id, created_by) VALUES
-		($1, $2, $3, $6),
-		($4, $5, NULL, $6)`,
-		orgA, teamBrain, teamA, orgB, orgBTeam, owner.id)
+		($1, $2, $3, $7),
+		($1, $3, $4, $7),
+		($5, $6, NULL, $7)`,
+		orgA, teamBrain, teamA, teamC, orgB, orgBTeam, owner.id)
 
 	ownerKeyA := w.apiKey(t, owner, orgA)
 	memberAKey := w.apiKey(t, memberA, orgA)
+	readerCKey := w.apiKey(t, readerC, orgA)
 	ownerKeyB := w.apiKey(t, owner, orgB)
 
 	createPrompt := func(cred credential, teamID, projectID, name, slug, body string) string {
@@ -169,6 +176,29 @@ func TestSharedTeamPromptReferencesIsolation(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal([]byte(phResp.body), &phBody))
 	assert.ElementsMatch(t, []string{"org_var", "local_var"}, phBody.Placeholders)
+
+	// Non-transitive isolation: readerC can read team-a (via share) but NOT
+	// org-brain, so rendering or inspecting placeholders of team-a's consumer
+	// prompt must leave @prompt:org-brain/guide unresolved and expose nothing.
+	status, raw = renderPrompt(readerCKey, teamA, "consumer", object{"org_var": "ORG", "local_var": "LOC"}, false)
+	require.Equal(t, http.StatusOK, status, raw)
+	assert.NotContains(t, raw, "BRAIN-GUIDE")
+	assert.NotContains(t, raw, "BRAIN-NESTED")
+	var readerRendered models.RenderPromptResponse
+	require.NoError(t, json.Unmarshal([]byte(raw), &readerRendered))
+	assert.Contains(t, readerRendered.RenderedBody, "@prompt:org-brain/guide")
+	assert.Contains(t, readerRendered.Warnings, "Reference not found: @prompt:org-brain/guide")
+
+	readerPhResp := w.do(t, readerCKey, request{
+		method: http.MethodGet,
+		target: "/api/v1/" + teamA + "/prompts/consumer/placeholders",
+	})
+	require.Equal(t, http.StatusOK, readerPhResp.status, readerPhResp.body)
+	var readerPhBody struct {
+		Placeholders []string `json:"placeholders"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(readerPhResp.body), &readerPhBody))
+	assert.Equal(t, []string{"local_var"}, readerPhBody.Placeholders, "share reader must not see org-brain placeholders")
 
 	// 2. Unshared team in orgA and shared team in orgB stay unresolved and expose nothing.
 	createPrompt(memberAKey, teamA, projA, "Probe", "probe",
@@ -268,8 +298,9 @@ func TestSharedTeamPromptReferencesIsolation(t *testing.T) {
 	})
 	require.Equal(t, http.StatusOK, allowedUpdate.status, allowedUpdate.body)
 
-	// 5. Removing the team share turns the reference unresolved on the next render.
-	exec(t, `DELETE FROM team_shares WHERE organization_id = $1 AND source_team_id = $2`, orgA, teamBrain)
+	// 5. Removing the team shares turns the reference unresolved on the next render
+	// and unblocks moving team-a.
+	exec(t, `DELETE FROM team_shares WHERE organization_id = $1 AND (source_team_id = $2 OR source_team_id = $3)`, orgA, teamBrain, teamA)
 	status, raw = renderPrompt(memberAKey, teamA, "consumer", object{"org_var": "ORG", "local_var": "LOC"}, false)
 	require.Equal(t, http.StatusOK, status, raw)
 	assert.NotContains(t, raw, "BRAIN-GUIDE")

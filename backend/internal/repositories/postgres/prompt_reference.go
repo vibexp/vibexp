@@ -115,7 +115,9 @@ func (r *PromptReferenceRepository) GetPromptsUsingPrompt(
 	return results, nil
 }
 
-// GetPromptsUsedByPrompt returns prompts that are referenced by the given prompt (uses)
+// GetPromptsUsedByPrompt returns same-team prompts that are referenced by the
+// given prompt (uses). Cross-team references are excluded so unshared team
+// prompt metadata cannot leak through dependencies after share removal (#1712).
 func (r *PromptReferenceRepository) GetPromptsUsedByPrompt(
 	ctx context.Context,
 	userID, promptID string,
@@ -124,7 +126,10 @@ func (r *PromptReferenceRepository) GetPromptsUsedByPrompt(
 		SELECT p.id, p.slug, p.name
 		FROM prompt_references pr
 		INNER JOIN prompts p ON pr.referenced_prompt_id = p.id
-		WHERE pr.prompt_id = $1 AND p.user_id = $2
+		INNER JOIN prompts src ON pr.prompt_id = src.id
+		WHERE pr.prompt_id = $1
+		  AND p.team_id = src.team_id
+		  AND p.user_id = $2
 		ORDER BY p.name
 	`
 

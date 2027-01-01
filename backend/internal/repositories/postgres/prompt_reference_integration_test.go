@@ -62,6 +62,10 @@ func TestIntegrationPromptReference_CrossTeamDoesNotBlockDeleteOrLeak(t *testing
 	require.NoError(t, err)
 	assert.Empty(t, using, "cross-team dependent must not appear in GetPromptsUsingPrompt")
 
+	usedBy, err := refRepo.GetPromptsUsedByPrompt(ctx, user.ID, promptA)
+	require.NoError(t, err)
+	assert.Empty(t, usedBy, "cross-team target must not leak through GetPromptsUsedByPrompt")
+
 	// Adding a same-team dependent in teamB must still be detected and returned.
 	require.NoError(t, refRepo.CreateBatch(ctx, []models.PromptReference{
 		{PromptID: promptBSibling, ReferencedPromptID: promptB, CreatedAt: time.Now()},

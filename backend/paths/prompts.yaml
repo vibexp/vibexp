@@ -1304,5 +1304,11 @@ api-v1-team_id-prompts-slug-versions-version_number-restore:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Conflict — prompt has an active share link and restored version references a shared team's prompt
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     tags:
       - Prompts

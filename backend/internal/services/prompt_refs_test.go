@@ -329,11 +329,28 @@ func newSharedRefPromptService(
 	promptShareRepo repositories.PromptShareRepository,
 ) *PromptService {
 	t.Helper()
+	return newSharedRefPromptServiceWithAccess(
+		t, repo, refRepo, teamShareRepo,
+		staticTeamAccessResolver{access: TeamAccess{Level: TeamAccessShared}},
+		promptShareRepo,
+	)
+}
+
+func newSharedRefPromptServiceWithAccess(
+	t *testing.T,
+	repo repositories.PromptRepository,
+	refRepo repositories.PromptReferenceRepository,
+	teamShareRepo repositories.TeamShareRepository,
+	teamAccess TeamAccessResolver,
+	promptShareRepo repositories.PromptShareRepository,
+) *PromptService {
+	t.Helper()
 	logger, _ := logtest.New()
 	return NewPromptService(PromptServiceDeps{
 		Repo:            repo,
 		RefRepo:         refRepo,
 		TeamShareRepo:   teamShareRepo,
+		TeamAccess:      teamAccess,
 		PromptShareRepo: promptShareRepo,
 		Authz:           allowAllAuthz{},
 		Logger:          logger,
@@ -562,6 +579,72 @@ func TestRenderPrompt_SharedTeamReferences(t *testing.T) {
 		assert.Equal(t, "Use @prompt:org/guide", second.RenderedBody)
 		assert.Equal(t, []string{"Reference not found: @prompt:org/guide"}, second.Warnings)
 	})
+
+	t.Run("share reader of root team cannot transitively read an unshared third team", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		teamShares := mocks.NewMockTeamShareRepository(t)
+		// Caller is a share reader of teamA, with NO access to teamB.
+		access := stubTeamAccessResolver{
+			teamA: {Level: TeamAccessShared},
+			teamB: {Level: TeamAccessNone},
+		}
+		svc := newSharedRefPromptServiceWithAccess(t, repo, nil, teamShares, access, nil)
+
+		repo.EXPECT().GetBySlug(mock.Anything, "reader-c", teamA, "root").
+			Return(&models.Prompt{
+				ID: "id-a", Slug: "root", TeamID: teamA,
+				Body: "See @prompt:team-b/secret",
+			}, nil).Times(2)
+		teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+			Return([]models.SharedTeamRef{{ID: teamB, Name: "Team B", Slug: "team-b"}}, nil).Times(2)
+		// GetBySlugInTeam for teamB must NEVER be called.
+
+		resp, err := svc.RenderPrompt("reader-c", teamA, "root", nil, RenderOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, "See @prompt:team-b/secret", resp.RenderedBody)
+		assert.Equal(t, []string{"Reference not found: @prompt:team-b/secret"}, resp.Warnings)
+
+		keys, err := svc.GetPromptPlaceholders("reader-c", teamA, "root")
+		require.NoError(t, err)
+		assert.Empty(t, keys)
+	})
+
+	t.Run("RenderPromptBody never expands cross-team references for embeddings", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		teamShares := mocks.NewMockTeamShareRepository(t)
+		svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, teamA, "local").
+			Return(&models.Prompt{ID: "id-l", Slug: "local", TeamID: teamA, Body: "LOCAL"}, nil).Once()
+		// ListSharedSourceTeams must NEVER be called.
+
+		out, err := svc.RenderPromptBody(teamA, "@prompt:local and @prompt:org/secret")
+		require.NoError(t, err)
+		assert.Equal(t, "LOCAL and @prompt:org/secret", out)
+	})
+}
+
+func TestExtractAllPlaceholders_LegacyVisitedRootSlugDoesNotSkipSharedTeamSameSlug(t *testing.T) {
+	const (
+		teamA = "team-a"
+		teamB = "team-b"
+	)
+	repo := mocks.NewMockPromptRepository(t)
+	teamShares := mocks.NewMockTeamShareRepository(t)
+	svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+	teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+		Return([]models.SharedTeamRef{{ID: teamB, Name: "Org", Slug: "org"}}, nil).Once()
+	repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "guide").
+		Return(&models.Prompt{ID: "p-b", Slug: "guide", TeamID: teamB, Body: "@prompt:helper"}, nil).Once()
+	repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "helper").
+		Return(&models.Prompt{ID: "p-b-h", Slug: "helper", TeamID: teamB, Body: "{{from_shared_helper}}"}, nil).Once()
+
+	// Legacy bare-slug visited entry "helper" applies only to rootTeamID (teamA),
+	// never to teamB's own unrelated "helper" prompt.
+	keys, err := svc.ExtractAllPlaceholders(teamA, "@prompt:org/guide", map[string]bool{"helper": true})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"from_shared_helper"}, keys)
 }
 
 func TestExtractAllPlaceholders_SharedTeamReferences(t *testing.T) {
