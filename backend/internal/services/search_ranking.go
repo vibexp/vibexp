@@ -58,11 +58,13 @@ func finalScore(relevance, createdRecency, updatedRecency, wRel, wCreated, wUpda
 }
 
 // rankCandidates orders the candidate rows by their blended final score
-// (descending). Ties break by created_at (newer first), then by chunk_id
-// (lexical, ascending) for a stable total order across pages. now is supplied by
-// the caller so decay is deterministic and testable. The input slice is sorted
-// in place and returned.
-func rankCandidates(rows []models.SearchResultRow, cfg SearchRankingConfig, now time.Time) []models.SearchResultRow {
+// (descending). Ties break with the searching team ahead of shared teams
+// (#1709), then by created_at (newer first), then by chunk_id (lexical,
+// ascending) for a stable total order across pages. now is supplied by the
+// caller so decay is deterministic and testable. The input slice is not mutated.
+func rankCandidates(
+	rows []models.SearchResultRow, cfg SearchRankingConfig, now time.Time, searchingTeamID string,
+) []models.SearchResultRow {
 	scores := make([]float64, len(rows))
 	for i := range rows {
 		relevance := clampScore(1 - rows[i].Distance)
@@ -83,6 +85,13 @@ func rankCandidates(rows []models.SearchResultRow, cfg SearchRankingConfig, now 
 		ia, ib := indices[a], indices[b]
 		if scores[ia] != scores[ib] {
 			return scores[ia] > scores[ib]
+		}
+		if searchingTeamID != "" {
+			ownA := sameTeamID(rows[ia].TeamID, searchingTeamID)
+			ownB := sameTeamID(rows[ib].TeamID, searchingTeamID)
+			if ownA != ownB {
+				return ownA
+			}
 		}
 		if !rows[ia].CreatedAt.Equal(rows[ib].CreatedAt) {
 			return rows[ia].CreatedAt.After(rows[ib].CreatedAt)

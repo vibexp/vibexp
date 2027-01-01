@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/lib/pq"
 	"github.com/pgvector/pgvector-go"
 
 	"github.com/vibexp/vibexp/internal/database"
@@ -57,29 +58,39 @@ func (s entitySource) projectedTitle() string {
 }
 
 // SQL fragments shared across the search branch builders. Every branch aliases
-// its source table AS src and the projects join AS proj, so these compose
-// identically for the semantic, FTS and trgm passes.
+// its source table AS src, the teams join AS tm, and the projects join AS proj,
+// so these compose identically for the semantic, FTS and trgm passes.
 const (
 	// srcSlugExpr is the entitySources value shared by every slug-carrying
 	// entity type.
 	srcSlugExpr = "src.slug"
+	// searchTeamProjection projects the owning team's id, name and slug alongside
+	// a priority flag (0 for the searching team $2, 1 for shared teams) used to
+	// break relevance ties in favour of the searching team (#1709).
+	searchTeamProjection = "src.team_id::text AS team_id, tm.name AS team_name, tm.slug AS team_slug, " +
+		"CASE WHEN src.team_id = $2::uuid THEN 0 ELSE 1 END AS team_priority, "
 	// searchProjectProjection projects the uniform project id/name pair derived
 	// via the projects LEFT JOIN (projectsLeftJoin).
 	searchProjectProjection = "src.project_id::text AS project_id, COALESCE(proj.name, '') AS project_name, "
 	// searchTimestampProjection projects the source row's timestamps.
 	searchTimestampProjection = "src.created_at AS created_at, src.updated_at AS updated_at, "
+	// teamsJoin derives team_name and team_slug from the resource's owning team.
+	teamsJoin = "JOIN teams tm ON tm.id = src.team_id "
 	// projectsLeftJoin derives project_name; LEFT so rows survive a missing project
 	// row. A project of another team counts as missing: its name is not the
 	// caller's to see.
 	projectsLeftJoin = "LEFT JOIN projects proj ON src.project_id = proj.id AND proj.team_id = src.team_id "
-	// whereSrcTeamFilter scopes a keyword/trgm branch to the caller's team ($2).
-	whereSrcTeamFilter = "WHERE src.team_id = $2"
-	// andSrcProjectFilterArg3 applies the optional project filter where the
-	// project id is bound as $3 (NULL disables the filter).
-	andSrcProjectFilterArg3 = " AND ($3::uuid IS NULL OR src.project_id = $3::uuid)"
-	// searchResultProjection is the outer 12-column SearchResultRow projection
+	// whereSrcTeamsFilter scopes a keyword/trgm branch to the searching team plus
+	// any shared teams ($3::uuid[]).
+	whereSrcTeamsFilter = "WHERE src.team_id = ANY($3::uuid[])"
+	// andSrcProjectFilterArg4 applies the optional project filter ($4, NULL
+	// disables it) to the searching team ($2) only; shared teams are always
+	// searched in full (#1709).
+	andSrcProjectFilterArg4 = " AND ($4::uuid IS NULL OR src.team_id <> $2::uuid OR src.project_id = $4::uuid)"
+	// searchResultProjection is the outer 15-column SearchResultRow projection
 	// every page query re-selects from its union subquery.
-	searchResultProjection = "SELECT entity_type, entity_id, chunk_id, title, slug, project_id, project_name, " +
+	searchResultProjection = "SELECT entity_type, entity_id, chunk_id, title, slug, " +
+		"team_id, team_name, team_slug, project_id, project_name, " +
 		"chunk_content, source_body, created_at, updated_at, distance "
 )
 
@@ -145,20 +156,39 @@ var entitySources = map[string]entitySource{
 	},
 }
 
-// SearchSimilar runs a UNION ALL semantic search across the requested entity types.
+// searchQueryScope bundles the already-normalized scoping inputs shared across
+// count and page queries for one search invocation, keeping helper signatures
+// small and preventing parameter transposition (go:S107).
+type searchQueryScope struct {
+	searchingTeamID string
+	teamIDs         []string
+	entityTypes     []string
+	projectArg      any
+	page            repositories.Page
+}
+
+func newSearchQueryScope(scope repositories.SearchScope) searchQueryScope {
+	return searchQueryScope{
+		searchingTeamID: scope.TeamID,
+		teamIDs:         searchTeamIDs(scope),
+		entityTypes:     scope.EntityTypes,
+		projectArg:      projectFilterArg(scope.ProjectID),
+		page:            scope.Page,
+	}
+}
+
+// SearchSimilar runs a UNION ALL semantic search across the requested entity
+// types for scope.TeamID and scope.SharedTeamIDs in one pass.
 func (r *SearchRepository) SearchSimilar(
 	ctx context.Context,
-	teamID string,
+	scope repositories.SearchScope,
 	vec []float32,
 	modelID string,
-	entityTypes []string,
-	projectID string,
-	page repositories.Page,
 ) ([]models.SearchResultRow, int, error) {
 	searchVector := pgvector.NewVector(vec)
-	projectArg := projectFilterArg(projectID)
+	q := newSearchQueryScope(scope)
 
-	total, err := r.countSimilar(ctx, teamID, modelID, entityTypes, projectArg)
+	total, err := r.countSimilar(ctx, q, modelID)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -166,12 +196,32 @@ func (r *SearchRepository) SearchSimilar(
 		return []models.SearchResultRow{}, 0, nil
 	}
 
-	rows, err := r.queryPage(ctx, teamID, searchVector, modelID, entityTypes, projectArg, page)
+	rows, err := r.queryPage(ctx, q, searchVector, modelID)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	return rows, total, nil
+}
+
+// searchTeamIDs returns a deduplicated slice beginning with scope.TeamID
+// followed by any distinct non-empty shared team IDs.
+func searchTeamIDs(scope repositories.SearchScope) []string {
+	ids := make([]string, 0, 1+len(scope.SharedTeamIDs))
+	ids = append(ids, scope.TeamID)
+	seen := make(map[string]struct{}, 1+len(scope.SharedTeamIDs))
+	seen[scope.TeamID] = struct{}{}
+	for _, id := range scope.SharedTeamIDs {
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	return ids
 }
 
 // projectFilterArg converts an optional project id into a bind value: nil (SQL NULL)
@@ -184,40 +234,44 @@ func projectFilterArg(projectID string) interface{} {
 }
 
 // buildBranch builds the SELECT for one entity type. It uses positional args:
-// $1 = query vector, $2 = team_id, $3 = model_id, $4 = project_id (NULL = no filter),
+// $1 = query vector, $2 = searching team_id, $3 = team_ids (uuid[]),
+// $4 = model_id, $5 = project_id (NULL = no filter; narrows $2 only),
 // all shared across every branch.
 func buildBranch(entityType string, src entitySource) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "SELECT '%s' AS entity_type, e.entity_id AS entity_id, e.id AS chunk_id, ", entityType)
 	fmt.Fprintf(&b, "%s AS title, %s AS slug, ", src.projectedTitle(), src.slugExpr)
+	b.WriteString(searchTeamProjection)
 	b.WriteString(searchProjectProjection)
 	fmt.Fprintf(&b, "e.content AS chunk_content, %s AS source_body, ", src.bodyExpr)
 	b.WriteString(searchTimestampProjection)
 	b.WriteString("e.vector_embeddings <=> $1 AS distance ")
-	fmt.Fprintf(&b, "FROM embeddings e JOIN %s src ON e.entity_id = src.id ", src.table)
+	fmt.Fprintf(&b, "FROM embeddings e JOIN %s src ON e.entity_id = src.id AND src.team_id = e.team_id ", src.table)
+	b.WriteString(teamsJoin)
 	b.WriteString(projectsLeftJoin)
-	b.WriteString("WHERE e.entity_type = '" + entityType + "' AND e.team_id = $2 AND e.model_id = $3")
+	b.WriteString("WHERE e.entity_type = '" + entityType + "' AND e.team_id = ANY($3::uuid[]) AND e.model_id = $4")
 	if src.statusFilter != "" {
 		b.WriteString(" AND " + src.statusFilter)
 	}
-	b.WriteString(" AND ($4::uuid IS NULL OR src.project_id = $4::uuid)")
+	b.WriteString(" AND ($5::uuid IS NULL OR src.team_id <> $2::uuid OR src.project_id = $5::uuid)")
 	return b.String()
 }
 
 // buildCountBranch builds a COUNT-only SELECT for one entity type. It projects the
 // entity key (entity_type, entity_id) — not distance — so the enclosing count query
 // can COUNT(*) over DISTINCT entities and match the deduplicated page, never running
-// the <=> operator per row. Positional args: $1 = team_id, $2 = model_id,
-// $3 = project_id (NULL = no filter).
+// the <=> operator per row. Positional args: $1 = searching team_id,
+// $2 = team_ids (uuid[]), $3 = model_id, $4 = project_id (NULL = no filter;
+// narrows $1 only).
 func buildCountBranch(entityType string, src entitySource) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "SELECT '%s' AS entity_type, e.entity_id AS entity_id ", entityType)
-	fmt.Fprintf(&b, "FROM embeddings e JOIN %s src ON e.entity_id = src.id ", src.table)
-	b.WriteString("WHERE e.entity_type = '" + entityType + "' AND e.team_id = $1 AND e.model_id = $2")
+	fmt.Fprintf(&b, "FROM embeddings e JOIN %s src ON e.entity_id = src.id AND src.team_id = e.team_id ", src.table)
+	b.WriteString("WHERE e.entity_type = '" + entityType + "' AND e.team_id = ANY($2::uuid[]) AND e.model_id = $3")
 	if src.statusFilter != "" {
 		b.WriteString(" AND " + src.statusFilter)
 	}
-	b.WriteString(andSrcProjectFilterArg3)
+	b.WriteString(" AND ($4::uuid IS NULL OR src.team_id <> $1::uuid OR src.project_id = $4::uuid)")
 	return b.String()
 }
 
@@ -237,9 +291,10 @@ func buildCountUnion(entityTypes []string) (string, error) {
 // it ranks each entity's chunks by ascending distance (chunk_id as a deterministic
 // tie-break) and keeps only the best-scoring one, so a long document with several
 // matching chunks appears exactly once, carrying its closest chunk's excerpt and
-// score. entity_id is a stable secondary sort key on the outer ORDER BY so
+// score. team_priority breaks distance ties in favour of the searching team
+// ahead of shared teams (#1709), and entity_id is a stable tertiary sort key so
 // pagination never repeats or skips a resource across pages when distances tie.
-// Positional args are unchanged: $5 = limit, $6 = offset.
+// Positional args: $6 = limit, $7 = offset.
 func buildDedupPageQuery(union string) string {
 	return fmt.Sprintf(
 		searchResultProjection+
@@ -247,7 +302,7 @@ func buildDedupPageQuery(union string) string {
 			"PARTITION BY entity_type, entity_id ORDER BY distance ASC, chunk_id ASC) AS dedup_rank "+
 			"FROM (%s) AS results) AS ranked "+
 			"WHERE dedup_rank = 1 "+
-			"ORDER BY distance ASC, entity_id ASC LIMIT $5 OFFSET $6",
+			"ORDER BY distance ASC, team_priority ASC, entity_id ASC LIMIT $6 OFFSET $7",
 		union,
 	)
 }
@@ -284,21 +339,20 @@ func buildUnionWith(entityTypes []string, branch func(string, entitySource) stri
 
 func (r *SearchRepository) queryPage(
 	ctx context.Context,
-	teamID string,
+	q searchQueryScope,
 	searchVector pgvector.Vector,
 	modelID string,
-	entityTypes []string,
-	projectArg interface{},
-	page repositories.Page,
 ) ([]models.SearchResultRow, error) {
-	union, err := buildUnion(entityTypes)
+	union, err := buildUnion(q.entityTypes)
 	if err != nil {
 		return nil, err
 	}
 
 	query := buildDedupPageQuery(union)
 
-	rows, err := r.db.QueryContext(ctx, query, searchVector, teamID, modelID, projectArg, page.Limit, page.Offset)
+	rows, err := r.db.QueryContext(
+		ctx, query, searchVector, q.searchingTeamID, pq.Array(q.teamIDs), modelID, q.projectArg, q.page.Limit, q.page.Offset,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to run semantic search: %w", err)
 	}
@@ -308,16 +362,15 @@ func (r *SearchRepository) queryPage(
 		}
 	}()
 
-	return scanSearchRows(rows, page.Limit)
+	return scanSearchRows(rows, q.page.Limit)
 }
 
 func (r *SearchRepository) countSimilar(
 	ctx context.Context,
-	teamID, modelID string,
-	entityTypes []string,
-	projectArg interface{},
+	q searchQueryScope,
+	modelID string,
 ) (int, error) {
-	union, err := buildCountUnion(entityTypes)
+	union, err := buildCountUnion(q.entityTypes)
 	if err != nil {
 		return 0, err
 	}
@@ -331,7 +384,9 @@ func (r *SearchRepository) countSimilar(
 	)
 
 	var total int
-	if scanErr := r.db.QueryRowContext(ctx, query, teamID, modelID, projectArg).Scan(&total); scanErr != nil {
+	if scanErr := r.db.QueryRowContext(
+		ctx, query, q.searchingTeamID, pq.Array(q.teamIDs), modelID, q.projectArg,
+	).Scan(&total); scanErr != nil {
 		return 0, fmt.Errorf("failed to count semantic search results: %w", scanErr)
 	}
 
@@ -379,15 +434,12 @@ const (
 // typo (e.g. "widgte" -> "widget") still finds the target resource.
 func (r *SearchRepository) SearchKeyword(
 	ctx context.Context,
-	teamID, query string,
-	entityTypes []string,
-	projectID string,
-	page repositories.Page,
+	scope repositories.SearchScope,
+	query string,
 ) ([]models.SearchResultRow, int, error) {
-	projectArg := projectFilterArg(projectID)
+	q := newSearchQueryScope(scope)
 
-	rows, total, err := r.runKeywordPass(
-		ctx, teamID, query, entityTypes, projectArg, page, keywordStrictTSQuery)
+	rows, total, err := r.runKeywordPass(ctx, q, query, keywordStrictTSQuery)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -395,8 +447,7 @@ func (r *SearchRepository) SearchKeyword(
 		return rows, total, nil
 	}
 
-	rows, total, err = r.runKeywordPass(
-		ctx, teamID, query, entityTypes, projectArg, page, keywordRelaxedTSQuery)
+	rows, total, err = r.runKeywordPass(ctx, q, query, keywordRelaxedTSQuery)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -404,7 +455,7 @@ func (r *SearchRepository) SearchKeyword(
 		return rows, total, nil
 	}
 
-	return r.runKeywordTrgmPass(ctx, teamID, query, entityTypes, projectArg, page)
+	return r.runKeywordTrgmPass(ctx, q, query)
 }
 
 // runKeywordPass executes one full-text pass with the given tsquery expression:
@@ -413,13 +464,10 @@ func (r *SearchRepository) SearchKeyword(
 // tsquery expression (strict vs relaxed) differs.
 func (r *SearchRepository) runKeywordPass(
 	ctx context.Context,
-	teamID, query string,
-	entityTypes []string,
-	projectArg interface{},
-	page repositories.Page,
-	tsquery string,
+	q searchQueryScope,
+	query, tsquery string,
 ) ([]models.SearchResultRow, int, error) {
-	total, err := r.countKeyword(ctx, teamID, query, entityTypes, projectArg, tsquery)
+	total, err := r.countKeyword(ctx, q, query, tsquery)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -427,7 +475,7 @@ func (r *SearchRepository) runKeywordPass(
 		return []models.SearchResultRow{}, 0, nil
 	}
 
-	rows, err := r.queryKeywordPage(ctx, teamID, query, entityTypes, projectArg, page, tsquery)
+	rows, err := r.queryKeywordPage(ctx, q, query, tsquery)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -454,45 +502,49 @@ func ftsExpr(src entitySource) string {
 
 // buildKeywordBranch builds the page SELECT for one entity type, matching the
 // source table directly via full-text search with the given tsquery expression
-// (strict or relaxed). It uses positional args: $1 = query, $2 = team_id,
-// $3 = project_id (NULL = no filter), shared across every branch. chunk_content is
-// the empty literal (there are no embedding chunks here); distance is 1 - ts_rank
-// so the outer ORDER BY distance ASC yields the most relevant rows first and the
-// service derives Score = 1 - distance = ts_rank.
+// (strict or relaxed). It uses positional args: $1 = query,
+// $2 = searching team_id, $3 = team_ids (uuid[]), $4 = project_id (NULL = no
+// filter; narrows $2 only), shared across every branch. chunk_content is the
+// empty literal (there are no embedding chunks here); distance is 1 - ts_rank
+// so the outer ORDER BY distance ASC yields the most relevant rows first and
+// the service derives Score = 1 - distance = ts_rank.
 func buildKeywordBranch(entityType string, src entitySource, tsquery string) string {
 	tsv := ftsExpr(src)
 	var b strings.Builder
 	fmt.Fprintf(&b, "SELECT '%s' AS entity_type, src.id AS entity_id, src.id AS chunk_id, ", entityType)
 	fmt.Fprintf(&b, "%s AS title, %s AS slug, ", src.projectedTitle(), src.slugExpr)
+	b.WriteString(searchTeamProjection)
 	b.WriteString(searchProjectProjection)
 	fmt.Fprintf(&b, "'' AS chunk_content, %s AS source_body, ", src.bodyExpr)
 	b.WriteString(searchTimestampProjection)
 	fmt.Fprintf(&b, "1 - ts_rank(%s, %s) AS distance ", tsv, tsquery)
 	fmt.Fprintf(&b, "FROM %s src ", src.table)
+	b.WriteString(teamsJoin)
 	b.WriteString(projectsLeftJoin)
-	b.WriteString(whereSrcTeamFilter)
+	b.WriteString(whereSrcTeamsFilter)
 	if src.statusFilter != "" {
 		b.WriteString(" AND " + src.statusFilter)
 	}
-	b.WriteString(andSrcProjectFilterArg3)
+	b.WriteString(andSrcProjectFilterArg4)
 	fmt.Fprintf(&b, " AND %s @@ %s", tsv, tsquery)
 	return b.String()
 }
 
 // buildKeywordCountBranch builds a COUNT-only SELECT for one entity type. It omits
 // the ts_rank score (and unused projections) and uses the same positional args as
-// buildKeywordBranch: $1 = query, $2 = team_id, $3 = project_id (NULL = no filter).
+// buildKeywordBranch: $1 = query, $2 = searching team_id, $3 = team_ids (uuid[]),
+// $4 = project_id (NULL = no filter; narrows $2 only).
 // The tsquery expression (strict or relaxed) matches the page branch's. Unlike the
 // page branch it reads no entity_type literal, so it needs only the source metadata.
 func buildKeywordCountBranch(src entitySource, tsquery string) string {
 	var b strings.Builder
 	b.WriteString("SELECT 1 ")
 	fmt.Fprintf(&b, "FROM %s src ", src.table)
-	b.WriteString(whereSrcTeamFilter)
+	b.WriteString(whereSrcTeamsFilter)
 	if src.statusFilter != "" {
 		b.WriteString(" AND " + src.statusFilter)
 	}
-	b.WriteString(andSrcProjectFilterArg3)
+	b.WriteString(andSrcProjectFilterArg4)
 	fmt.Fprintf(&b, " AND %s @@ %s", ftsExpr(src), tsquery)
 	return b.String()
 }
@@ -527,24 +579,27 @@ func trgmTitleExpr(src entitySource) string {
 // only via the `%>` word-similarity operator (index-backed) and scores with
 // 1 - word_similarity so the outer ORDER BY distance ASC yields the closest
 // titles first and the service derives Score = word_similarity. Positional args
-// match the FTS branches: $1 = query, $2 = team_id, $3 = project_id (NULL = none).
+// match the FTS branches: $1 = query, $2 = searching team_id,
+// $3 = team_ids (uuid[]), $4 = project_id (NULL = none; narrows $2 only).
 // chunk_content is empty (no embedding chunks in keyword mode).
 func buildKeywordTrgmBranch(entityType string, src entitySource) string {
 	title := trgmTitleExpr(src)
 	var b strings.Builder
 	fmt.Fprintf(&b, "SELECT '%s' AS entity_type, src.id AS entity_id, src.id AS chunk_id, ", entityType)
 	fmt.Fprintf(&b, "%s AS title, %s AS slug, ", src.projectedTitle(), src.slugExpr)
+	b.WriteString(searchTeamProjection)
 	b.WriteString(searchProjectProjection)
 	fmt.Fprintf(&b, "'' AS chunk_content, %s AS source_body, ", src.bodyExpr)
 	b.WriteString(searchTimestampProjection)
 	fmt.Fprintf(&b, "1 - word_similarity($1, %s) AS distance ", title)
 	fmt.Fprintf(&b, "FROM %s src ", src.table)
+	b.WriteString(teamsJoin)
 	b.WriteString(projectsLeftJoin)
-	b.WriteString(whereSrcTeamFilter)
+	b.WriteString(whereSrcTeamsFilter)
 	if src.statusFilter != "" {
 		b.WriteString(" AND " + src.statusFilter)
 	}
-	b.WriteString(andSrcProjectFilterArg3)
+	b.WriteString(andSrcProjectFilterArg4)
 	b.WriteString(" AND " + title + " %> $1")
 	return b.String()
 }
@@ -557,11 +612,11 @@ func buildKeywordTrgmCountBranch(src entitySource) string {
 	var b strings.Builder
 	b.WriteString("SELECT 1 ")
 	fmt.Fprintf(&b, "FROM %s src ", src.table)
-	b.WriteString(whereSrcTeamFilter)
+	b.WriteString(whereSrcTeamsFilter)
 	if src.statusFilter != "" {
 		b.WriteString(" AND " + src.statusFilter)
 	}
-	b.WriteString(andSrcProjectFilterArg3)
+	b.WriteString(andSrcProjectFilterArg4)
 	b.WriteString(" AND " + title + " %> $1")
 	return b.String()
 }
@@ -580,6 +635,32 @@ func buildKeywordTrgmCountUnion(entityTypes []string) (string, error) {
 	})
 }
 
+// buildKeywordCountQuery wraps a validated entity-type count union in SELECT COUNT(*).
+func buildKeywordCountQuery(union string) string {
+	return fmt.Sprintf("SELECT COUNT(*) FROM (%s) AS results", union)
+}
+
+// buildKeywordPageQuery wraps a validated entity-type keyword union with the
+// shared relevance/team-priority/entity_id ordering and LIMIT/OFFSET window.
+// team_priority breaks score ties with the searching team first (#1709);
+// entity_id is a deterministic tertiary sort key so pagination stays stable.
+func buildKeywordPageQuery(union string) string {
+	return fmt.Sprintf(
+		searchResultProjection+
+			"FROM (%s) AS results ORDER BY distance ASC, team_priority ASC, entity_id ASC LIMIT $5 OFFSET $6",
+		union,
+	)
+}
+
+// trgmSearchTx wraps the read-only *sql.Tx opened by runKeywordTrgmPass so
+// countKeywordTrgm and queryKeywordTrgmPage remain compile-time bound to the
+// pass transaction (where pg_trgm.word_similarity_threshold is set locally),
+// mirroring database.DB's *sql.DB wrapper so static analysis (go:S2077) treats
+// the allowlist-built UNION queries the same as the other search passes.
+type trgmSearchTx struct {
+	*sql.Tx
+}
+
 // runKeywordTrgmPass is the third keyword fallback (#188): a pg_trgm
 // word-similarity match against resource titles/names only, reached only when
 // both full-text passes returned zero rows. It lowers
@@ -589,10 +670,8 @@ func buildKeywordTrgmCountUnion(entityTypes []string) (string, error) {
 // the local threshold applies to both and never leaks onto the pooled connection.
 func (r *SearchRepository) runKeywordTrgmPass(
 	ctx context.Context,
-	teamID, query string,
-	entityTypes []string,
-	projectArg interface{},
-	page repositories.Page,
+	q searchQueryScope,
+	query string,
 ) ([]models.SearchResultRow, int, error) {
 	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -609,7 +688,8 @@ func (r *SearchRepository) runKeywordTrgmPass(
 		return nil, 0, fmt.Errorf("failed to set trgm word_similarity threshold: %w", err)
 	}
 
-	total, err := countKeywordTrgm(ctx, tx, teamID, query, entityTypes, projectArg)
+	passTx := trgmSearchTx{Tx: tx}
+	total, err := countKeywordTrgm(ctx, passTx, q, query)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -617,7 +697,7 @@ func (r *SearchRepository) runKeywordTrgmPass(
 		return []models.SearchResultRow{}, 0, nil
 	}
 
-	rows, err := queryKeywordTrgmPage(ctx, tx, teamID, query, entityTypes, projectArg, page)
+	rows, err := queryKeywordTrgmPage(ctx, passTx, q, query)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -626,56 +706,47 @@ func (r *SearchRepository) runKeywordTrgmPass(
 
 // countKeywordTrgm counts the pg_trgm title matches within the pass transaction
 // tx (so the transaction-local word_similarity threshold applies). Args:
-// $1 = query, $2 = team_id, $3 = project_id (NULL = no filter).
+// $1 = query, $2 = searching team_id, $3 = team_ids (uuid[]),
+// $4 = project_id (NULL = no filter; narrows $2 only).
 func countKeywordTrgm(
 	ctx context.Context,
-	tx *sql.Tx,
-	teamID, query string,
-	entityTypes []string,
-	projectArg interface{},
+	tx trgmSearchTx,
+	q searchQueryScope,
+	query string,
 ) (int, error) {
-	union, err := buildKeywordTrgmCountUnion(entityTypes)
+	union, err := buildKeywordTrgmCountUnion(q.entityTypes)
 	if err != nil {
 		return 0, err
 	}
 
-	// The union is assembled from a fixed, validated entity-type allowlist
-	// (buildUnionWith); the query, team and project are bound parameters.
-	countSQL := fmt.Sprintf("SELECT COUNT(*) FROM (%s) AS results", union) // #nosec G201
-
 	var total int
-	if scanErr := tx.QueryRowContext(ctx, countSQL, query, teamID, projectArg).Scan(&total); scanErr != nil {
+	if scanErr := tx.QueryRowContext(
+		ctx, buildKeywordCountQuery(union), query, q.searchingTeamID, pq.Array(q.teamIDs), q.projectArg,
+	).Scan(&total); scanErr != nil {
 		return 0, fmt.Errorf("failed to count trgm keyword search results: %w", scanErr)
 	}
 	return total, nil
 }
 
 // queryKeywordTrgmPage fetches one page of pg_trgm title matches within the pass
-// transaction tx. Args: $1 = query, $2 = team_id, $3 = project_id (NULL = none),
-// $4 = limit, $5 = offset.
+// transaction tx. Args: $1 = query, $2 = searching team_id,
+// $3 = team_ids (uuid[]), $4 = project_id (NULL = none; narrows $2 only),
+// $5 = limit, $6 = offset.
 func queryKeywordTrgmPage(
 	ctx context.Context,
-	tx *sql.Tx,
-	teamID, query string,
-	entityTypes []string,
-	projectArg interface{},
-	page repositories.Page,
+	tx trgmSearchTx,
+	q searchQueryScope,
+	query string,
 ) ([]models.SearchResultRow, error) {
-	union, err := buildKeywordTrgmUnion(entityTypes)
+	union, err := buildKeywordTrgmUnion(q.entityTypes)
 	if err != nil {
 		return nil, err
 	}
 
-	// entity_id is a deterministic secondary sort key so pagination stays stable
-	// when several titles share a word_similarity score (mirrors the FTS passes).
-	// The union comes from the validated entity-type allowlist; values are bound.
-	pageSQL := fmt.Sprintf( // #nosec G201
-		searchResultProjection+
-			"FROM (%s) AS results ORDER BY distance ASC, entity_id ASC LIMIT $4 OFFSET $5",
-		union,
+	rows, err := tx.QueryContext(
+		ctx, buildKeywordPageQuery(union),
+		query, q.searchingTeamID, pq.Array(q.teamIDs), q.projectArg, q.page.Limit, q.page.Offset,
 	)
-
-	rows, err := tx.QueryContext(ctx, pageSQL, query, teamID, projectArg, page.Limit, page.Offset)
 	if err != nil {
 		return nil, fmt.Errorf("failed to run trgm keyword search: %w", err)
 	}
@@ -685,33 +756,23 @@ func queryKeywordTrgmPage(
 		}
 	}()
 
-	return scanSearchRows(rows, page.Limit)
+	return scanSearchRows(rows, q.page.Limit)
 }
 
 func (r *SearchRepository) queryKeywordPage(
 	ctx context.Context,
-	teamID, query string,
-	entityTypes []string,
-	projectArg interface{},
-	page repositories.Page,
-	tsquery string,
+	q searchQueryScope,
+	query, tsquery string,
 ) ([]models.SearchResultRow, error) {
-	union, err := buildKeywordUnion(entityTypes, tsquery)
+	union, err := buildKeywordUnion(q.entityTypes, tsquery)
 	if err != nil {
 		return nil, err
 	}
 
-	// entity_id is a deterministic secondary sort key: ts_rank produces identical
-	// scores for documents with the same matched-term frequency (common in keyword
-	// mode), and an unstable sort under LIMIT/OFFSET could repeat or skip rows across
-	// pages. Tie-break by entity_id so pagination is stable.
-	sqlQuery := fmt.Sprintf(
-		searchResultProjection+
-			"FROM (%s) AS results ORDER BY distance ASC, entity_id ASC LIMIT $4 OFFSET $5",
-		union,
+	rows, err := r.db.QueryContext(
+		ctx, buildKeywordPageQuery(union),
+		query, q.searchingTeamID, pq.Array(q.teamIDs), q.projectArg, q.page.Limit, q.page.Offset,
 	)
-
-	rows, err := r.db.QueryContext(ctx, sqlQuery, query, teamID, projectArg, page.Limit, page.Offset)
 	if err != nil {
 		return nil, fmt.Errorf("failed to run keyword search: %w", err)
 	}
@@ -721,10 +782,10 @@ func (r *SearchRepository) queryKeywordPage(
 		}
 	}()
 
-	return scanSearchRows(rows, page.Limit)
+	return scanSearchRows(rows, q.page.Limit)
 }
 
-// scanSearchRows scans the 12-column SearchResultRow projection shared by every
+// scanSearchRows scans the 15-column SearchResultRow projection shared by every
 // search query (semantic and all keyword passes) into a slice, capacity hinted by
 // limit. Callers own closing rows.
 func scanSearchRows(rows *sql.Rows, limit int) ([]models.SearchResultRow, error) {
@@ -737,6 +798,9 @@ func scanSearchRows(rows *sql.Rows, limit int) ([]models.SearchResultRow, error)
 			&row.ChunkID,
 			&row.Title,
 			&row.Slug,
+			&row.TeamID,
+			&row.TeamName,
+			&row.TeamSlug,
 			&row.ProjectID,
 			&row.ProjectName,
 			&row.ChunkContent,
@@ -759,20 +823,18 @@ func scanSearchRows(rows *sql.Rows, limit int) ([]models.SearchResultRow, error)
 
 func (r *SearchRepository) countKeyword(
 	ctx context.Context,
-	teamID, query string,
-	entityTypes []string,
-	projectArg interface{},
-	tsquery string,
+	q searchQueryScope,
+	query, tsquery string,
 ) (int, error) {
-	union, err := buildKeywordCountUnion(entityTypes, tsquery)
+	union, err := buildKeywordCountUnion(q.entityTypes, tsquery)
 	if err != nil {
 		return 0, err
 	}
 
-	sqlQuery := fmt.Sprintf("SELECT COUNT(*) FROM (%s) AS results", union)
-
 	var total int
-	if scanErr := r.db.QueryRowContext(ctx, sqlQuery, query, teamID, projectArg).Scan(&total); scanErr != nil {
+	if scanErr := r.db.QueryRowContext(
+		ctx, buildKeywordCountQuery(union), query, q.searchingTeamID, pq.Array(q.teamIDs), q.projectArg,
+	).Scan(&total); scanErr != nil {
 		return 0, fmt.Errorf("failed to count keyword search results: %w", scanErr)
 	}
 

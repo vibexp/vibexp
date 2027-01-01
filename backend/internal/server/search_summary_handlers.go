@@ -97,6 +97,7 @@ func searchSummaryRequestFromGen(body *searchsummarygen.SearchSummaryRequest) (*
 	if body.ProjectId != nil {
 		req.ProjectID = body.ProjectId.String()
 	}
+	req.IncludeShared = body.IncludeShared
 	return req, nil
 }
 
@@ -158,6 +159,10 @@ func toGenSearchSummaryResponse(summary *models.SearchSummary) (searchsummarygen
 		if err != nil {
 			return searchsummarygen.SearchSummaryResponse{}, err
 		}
+		teamID, err := uuid.Parse(src.TeamID)
+		if err != nil {
+			return searchsummarygen.SearchSummaryResponse{}, err
+		}
 		projectID, err := uuid.Parse(src.ProjectID)
 		if err != nil {
 			return searchsummarygen.SearchSummaryResponse{}, err
@@ -168,6 +173,10 @@ func toGenSearchSummaryResponse(summary *models.SearchSummary) (searchsummarygen
 			Id:          openapi_types.UUID(id),
 			Title:       src.Title,
 			Slug:        src.Slug,
+			TeamId:      openapi_types.UUID(teamID),
+			TeamName:    src.TeamName,
+			TeamSlug:    src.TeamSlug,
+			Shared:      src.Shared,
 			ProjectId:   openapi_types.UUID(projectID),
 			ProjectName: src.ProjectName,
 			UpdatedAt:   src.UpdatedAt,

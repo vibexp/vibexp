@@ -196,9 +196,10 @@ func TestIntegrationProjectTeam_SearchNamesOnlyProjectsOfTheTeam(t *testing.T) {
 	}
 
 	repo, page := NewSearchRepository(integrationDB), repositories.Page{Limit: 10}
-	keyword, _, err := repo.SearchKeyword(ctx, s.theirTeam, "needle", []string{"memory"}, "", page)
+	scope := repositories.SearchScope{TeamID: s.theirTeam, EntityTypes: []string{"memory"}, Page: page}
+	keyword, _, err := repo.SearchKeyword(ctx, scope, "needle")
 	require.NoError(t, err)
-	similar, _, err := repo.SearchSimilar(ctx, s.theirTeam, vec, "m", []string{"memory"}, "", page)
+	similar, _, err := repo.SearchSimilar(ctx, scope, vec, "m")
 	require.NoError(t, err)
 	for _, rows := range [][]models.SearchResultRow{keyword, similar} {
 		got := map[string]string{}

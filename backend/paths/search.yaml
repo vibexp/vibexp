@@ -6,11 +6,16 @@ api-v1-team_id-search:
   post:
     summary: Semantic search across team resources
     description: >-
-      Performs a pgvector cosine-similarity semantic search over the team's
-      prompts, artifacts, blueprints and memories, returning relevance-ranked
-      excerpts for RAG retrieval. One result is returned per matching entity,
-      carrying its best-scoring (closest) chunk; `total_count`/`total_pages`
-      count distinct matching resources, not chunks.
+      Performs a pgvector cosine-similarity semantic search (or full-text
+      keyword fallback when no embedding provider is configured) over the
+      team's prompts, artifacts, blueprints and memories — and, by default,
+      teams shared with it in the same organization — returning relevance-ranked
+      excerpts labelled with their source team for RAG retrieval. One result is
+      returned per matching entity, carrying its best-scoring (closest) chunk;
+      `total_count`/`total_pages` count distinct matching resources, not chunks.
+      A `project_id` filter narrows only the searching team; shared teams are
+      searched in full. Set `include_shared` to `false` to search only the
+      searching team.
     operationId: searchTeamResources
     parameters:
       - name: team_id
@@ -58,12 +63,14 @@ api-v1-team_id-search-summary:
   post:
     summary: Answer a query from the team's top search results
     description: >-
-      Runs the team's search for the query, gives the full text of the top-N
-      matching documents to the team's model provider, and returns a markdown
-      answer grounded in them, citing each document as `[n]`. Always uses the
-      global top-N results (there is no paging), and works the same whether
-      search ranked them semantically or by the keyword fallback. Each document
-      is truncated to a per-document budget, and documents stop being added once
+      Runs the team's search for the query (including teams shared with it in
+      the same organization unless `include_shared` is `false`), gives the full
+      text of the top-N matching documents to the team's model provider, and
+      returns a markdown answer grounded in them, citing each document as `[n]`
+      and labelling each source with its owning team. Always uses the global
+      top-N results (there is no paging), and works the same whether search
+      ranked them semantically or by the keyword fallback. Each document is
+      truncated to a per-document budget, and documents stop being added once
       the total context budget is used, so `sources` lists exactly what the
       model saw. Any team member may call it. Errors never carry the provider's
       raw response.

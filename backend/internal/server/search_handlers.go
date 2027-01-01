@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/vibexp/vibexp/internal/models"
 )
@@ -14,6 +15,9 @@ import (
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	userID := r.Context().Value(contextKeyUserID).(string)
 	teamID := chi.URLParam(r, "team_id") // Already validated by middleware
+	if parsed, err := uuid.Parse(teamID); err == nil {
+		teamID = parsed.String()
+	}
 
 	var req models.SearchRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -41,6 +45,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		"team_id", teamID,
 		"types", req.Types,
 		"project_id", req.ProjectID,
+		"include_shared", req.ShouldIncludeShared(),
 		"page", req.Page,
 		"per_page", req.PerPage,
 	).Info("Semantic search request received")

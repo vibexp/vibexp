@@ -175,7 +175,9 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 		_ = insertTestArtifact(t, user, team, project,
 			"Frontend", "react components and hooks", "active")
 
-		rows, total, err := repo.SearchKeyword(ctx, team, "postgres", allTypes, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: allTypes, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "postgres")
 		require.NoError(t, err)
 
 		// Three matches (strong prompt, memory, artifact); the draft is filtered out
@@ -200,7 +202,9 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 
 		// "index searches" stems to index/search and matches "indexing"/"searching"
 		// on the strict pass (both terms present, so AND semantics still hit).
-		rows, total, err := repo.SearchKeyword(ctx, team, "index searches", []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "index searches")
 		require.NoError(t, err)
 		assert.Equal(t, 1, total)
 		require.Len(t, rows, 1)
@@ -215,12 +219,16 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 		_ = insertTestPrompt(t, user, team, projectA, "alpha doc", "shared keyword alpha", "published")
 		_ = insertTestPrompt(t, user, team, projectB, "beta doc", "shared keyword beta", "published")
 
-		all, allTotal, err := repo.SearchKeyword(ctx, team, "shared keyword", []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		all, allTotal, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "shared keyword")
 		require.NoError(t, err)
 		assert.Equal(t, 2, allTotal)
 		require.Len(t, all, 2)
 
-		scoped, scopedTotal, err := repo.SearchKeyword(ctx, team, "shared keyword", []string{"prompt"}, projectA, repositories.Page{Limit: 10, Offset: 0})
+		scoped, scopedTotal, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: []string{"prompt"}, ProjectID: projectA, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "shared keyword")
 		require.NoError(t, err)
 		assert.Equal(t, 1, scopedTotal)
 		require.Len(t, scoped, 1)
@@ -237,7 +245,9 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 		otherUser := insertTestUser(t)
 		otherTeam := insertTestTeam(t, otherUser)
 
-		rows, total, err := repo.SearchKeyword(ctx, otherTeam, "team scoped", []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: otherTeam, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "team scoped")
 		require.NoError(t, err)
 		assert.Equal(t, 0, total)
 		assert.Empty(t, rows)
@@ -250,12 +260,16 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 		project := insertTestProject(t, user, team)
 		seedPrompts(t, user, team, project, "page item", "pagination keyword content number", 3)
 
-		page1, total, err := repo.SearchKeyword(ctx, team, "pagination keyword", []string{"prompt"}, "", repositories.Page{Limit: 2, Offset: 0})
+		page1, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 2, Offset: 0},
+		}, "pagination keyword")
 		require.NoError(t, err)
 		assert.Equal(t, 3, total)
 		require.Len(t, page1, 2)
 
-		page2, _, err := repo.SearchKeyword(ctx, team, "pagination keyword", []string{"prompt"}, "", repositories.Page{Limit: 2, Offset: 2})
+		page2, _, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 2, Offset: 2},
+		}, "pagination keyword")
 		require.NoError(t, err)
 		require.Len(t, page2, 1)
 
@@ -277,7 +291,9 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 		project := insertTestProject(t, user, team)
 		_ = insertTestPrompt(t, user, team, project, "doc", "completely unrelated text", "published")
 
-		rows, total, err := repo.SearchKeyword(ctx, team, "nonexistentterm", allTypes, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: allTypes, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "nonexistentterm")
 		require.NoError(t, err)
 		assert.Equal(t, 0, total)
 		assert.Empty(t, rows)
@@ -294,7 +310,9 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 		// stopwords) on both passes: the relaxed OR-rewrite of an empty tsquery is
 		// still empty, so it matches nothing. The repo must return an empty page, not
 		// error, so the endpoint still answers HTTP 200.
-		rows, total, err := repo.SearchKeyword(ctx, team, "the and of", allTypes, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: allTypes, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "the and of")
 		require.NoError(t, err)
 		assert.Equal(t, 0, total)
 		assert.Empty(t, rows)
@@ -318,7 +336,9 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 		// ("performance", "large", "tables") drive the strict pass to zero; the relaxed
 		// OR pass then matches on the shared postgres/search/document lexemes.
 		q := "how do I tune postgres full text search performance for large tables"
-		rows, total, err := repo.SearchKeyword(ctx, team, q, allTypes, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: allTypes, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, q)
 		require.NoError(t, err)
 		assert.Equal(t, 1, total)
 		require.Len(t, rows, 1)
@@ -341,7 +361,9 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 		_ = insertTestPrompt(t, user, team, project,
 			"bravo only", "bravo appears here without the other word", "published")
 
-		rows, total, err := repo.SearchKeyword(ctx, team, "alpha bravo", []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "alpha bravo")
 		require.NoError(t, err)
 		assert.Equal(t, 1, total)
 		require.Len(t, rows, 1)
@@ -361,7 +383,9 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 			"scattered", "text is processed, then later we do a full rebuild", "published")
 
 		// AC #2: a quoted phrase matches only adjacency (websearch <-> phrase operator).
-		rows, total, err := repo.SearchKeyword(ctx, team, `"full text"`, []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, `"full text"`)
 		require.NoError(t, err)
 		assert.Equal(t, 1, total)
 		require.Len(t, rows, 1)
@@ -411,7 +435,9 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 		insertTestPrompt(t, user, team, project,
 			"unrelated topic", "nothing similar here", "published")
 
-		rows, total, err := repo.SearchKeyword(ctx, team, "widgte", []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "widgte")
 		require.NoError(t, err)
 		assert.Equal(t, 1, total)
 		require.Len(t, rows, 1)
@@ -433,7 +459,9 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 		typoNeighbour := insertTestPrompt(t, user, team, project,
 			"wodget", "would only match under trigram similarity", "published")
 
-		rows, total, err := repo.SearchKeyword(ctx, team, "widget", []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "widget")
 		require.NoError(t, err)
 		assert.Equal(t, 1, total, "only the exact FTS hit should return; the trgm pass must not run")
 		require.Len(t, rows, 1)
@@ -454,7 +482,9 @@ func TestSearchRepository_SearchKeyword_Integration(t *testing.T) {
 		insertTestPrompt(t, user, team, project,
 			"generic reference", "this body mentions the widget component in passing", "published")
 
-		rows, total, err := repo.SearchKeyword(ctx, team, "widgte", []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "widgte")
 		require.NoError(t, err)
 		assert.Equal(t, 0, total, "a body-only near match must not surface (title-only trgm scope)")
 		assert.Empty(t, rows)
@@ -581,7 +611,9 @@ func TestSearchRepository_SearchSimilar_Integration(t *testing.T) {
 			content: "B only chunk", vec: testVector(map[int]float32{0: 1, 1: 0.2}),
 		})
 
-		rows, total, err := repo.SearchSimilar(ctx, team, query, model, allTypes, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchSimilar(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: allTypes, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, query, model)
 		require.NoError(t, err)
 
 		// Three chunks match, but only two distinct entities: A collapses to one row.
@@ -619,12 +651,16 @@ func TestSearchRepository_SearchSimilar_Integration(t *testing.T) {
 			content: "chunk two", vec: testVector(map[int]float32{0: 1}),
 		})
 
-		page1, total, err := repo.SearchSimilar(ctx, team, query, model, []string{"prompt"}, "", repositories.Page{Limit: 1, Offset: 0})
+		page1, total, err := repo.SearchSimilar(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 1, Offset: 0},
+		}, query, model)
 		require.NoError(t, err)
 		assert.Equal(t, 2, total)
 		require.Len(t, page1, 1)
 
-		page2, _, err := repo.SearchSimilar(ctx, team, query, model, []string{"prompt"}, "", repositories.Page{Limit: 1, Offset: 1})
+		page2, _, err := repo.SearchSimilar(ctx, repositories.SearchScope{
+			TeamID: team, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 1, Offset: 1},
+		}, query, model)
 		require.NoError(t, err)
 		require.Len(t, page2, 1)
 
@@ -632,5 +668,110 @@ func TestSearchRepository_SearchSimilar_Integration(t *testing.T) {
 		// carry different entities and together cover both — no repeat, no skip.
 		assert.NotEqual(t, page1[0].EntityID, page2[0].EntityID)
 		assert.ElementsMatch(t, []string{p1, p2}, []string{page1[0].EntityID, page2[0].EntityID})
+	})
+
+	t.Run("shared teams merge in one pass, break ties with searching team first, and keep shared teams unfiltered by project_id", func(t *testing.T) {
+		resetSearchTables(t)
+		user := insertTestUser(t)
+		searchingTeam := insertTestTeam(t, user)
+		sharedTeam := insertTestTeam(t, user)
+		unsharedTeam := insertTestTeam(t, user)
+
+		projA := insertTestProject(t, user, searchingTeam)
+		projB := insertTestProject(t, user, searchingTeam)
+		sharedProj := insertTestProject(t, user, sharedTeam)
+		unsharedProj := insertTestProject(t, user, unsharedTeam)
+
+		// Identical vectors to verify searching team breaks distance ties ahead of shared team.
+		ownInA := insertTestPrompt(t, user, searchingTeam, projA, "Own A", "own a", "published")
+		ownInB := insertTestPrompt(t, user, searchingTeam, projB, "Own B", "own b", "published")
+		sharedHit := insertTestPrompt(t, user, sharedTeam, sharedProj, "Shared Guide", "shared", "published")
+		sharedDraft := insertTestPrompt(t, user, sharedTeam, sharedProj, "Shared Draft", "draft", "draft")
+		unsharedHit := insertTestPrompt(t, user, unsharedTeam, unsharedProj, "Unshared", "unshared", "published")
+
+		query := testVector(map[int]float32{0: 1})
+		for _, item := range []struct {
+			teamID, entityID string
+		}{
+			{searchingTeam, ownInA},
+			{searchingTeam, ownInB},
+			{sharedTeam, sharedHit},
+			{sharedTeam, sharedDraft},
+			{unsharedTeam, unsharedHit},
+		} {
+			_ = insertTestEmbedding(t, testEmbedding{
+				userID: user, teamID: item.teamID, entityType: "prompt", entityID: item.entityID,
+				modelID: model, content: "chunk", vec: testVector(map[int]float32{0: 1}),
+			})
+		}
+
+		// Without project filter: ownInA, ownInB, sharedHit — searching team rows precede sharedHit on tie.
+		rows, total, err := repo.SearchSimilar(ctx, repositories.SearchScope{
+			TeamID: searchingTeam, SharedTeamIDs: []string{sharedTeam},
+			EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, query, model)
+		require.NoError(t, err)
+		assert.Equal(t, 3, total)
+		require.Len(t, rows, 3)
+		assert.Equal(t, searchingTeam, rows[0].TeamID)
+		assert.Equal(t, searchingTeam, rows[1].TeamID)
+		assert.Equal(t, sharedTeam, rows[2].TeamID)
+		assert.Equal(t, sharedHit, rows[2].EntityID)
+		assert.NotEmpty(t, rows[2].TeamName)
+		assert.NotEmpty(t, rows[2].TeamSlug)
+
+		// With project_id=projA: searching team is filtered to projA (ownInB excluded),
+		// while sharedTeam is still searched in full (sharedHit still returned).
+		scoped, scopedTotal, err := repo.SearchSimilar(ctx, repositories.SearchScope{
+			TeamID: searchingTeam, SharedTeamIDs: []string{sharedTeam},
+			EntityTypes: []string{"prompt"}, ProjectID: projA, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, query, model)
+		require.NoError(t, err)
+		assert.Equal(t, 2, scopedTotal)
+		require.Len(t, scoped, 2)
+		assert.Equal(t, ownInA, scoped[0].EntityID)
+		assert.Equal(t, sharedHit, scoped[1].EntityID)
+	})
+
+	t.Run("keyword search across shared teams breaks ties with searching team first and filters project on searching team only", func(t *testing.T) {
+		resetSearchTables(t)
+		user := insertTestUser(t)
+		searchingTeam := insertTestTeam(t, user)
+		sharedTeam := insertTestTeam(t, user)
+		unsharedTeam := insertTestTeam(t, user)
+
+		projA := insertTestProject(t, user, searchingTeam)
+		projB := insertTestProject(t, user, searchingTeam)
+		sharedProj := insertTestProject(t, user, sharedTeam)
+		unsharedProj := insertTestProject(t, user, unsharedTeam)
+
+		ownInA := insertTestPrompt(t, user, searchingTeam, projA, "Sharedrunbook", "sharedrunbook guide", "published")
+		ownInB := insertTestPrompt(t, user, searchingTeam, projB, "Sharedrunbook", "sharedrunbook guide", "published")
+		sharedHit := insertTestPrompt(t, user, sharedTeam, sharedProj, "Sharedrunbook", "sharedrunbook guide", "published")
+		_ = insertTestPrompt(t, user, unsharedTeam, unsharedProj, "Sharedrunbook", "sharedrunbook guide", "published")
+
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: searchingTeam, SharedTeamIDs: []string{sharedTeam},
+			EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "sharedrunbook")
+		require.NoError(t, err)
+		assert.Equal(t, 3, total)
+		require.Len(t, rows, 3)
+		assert.Equal(t, searchingTeam, rows[0].TeamID)
+		assert.Equal(t, searchingTeam, rows[1].TeamID)
+		assert.Equal(t, sharedTeam, rows[2].TeamID)
+		assert.Equal(t, sharedHit, rows[2].EntityID)
+
+		// Project filter narrows searchingTeam to projA while keeping sharedTeam in full.
+		scoped, scopedTotal, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: searchingTeam, SharedTeamIDs: []string{sharedTeam},
+			EntityTypes: []string{"prompt"}, ProjectID: projA, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, "sharedrunbook")
+		require.NoError(t, err)
+		assert.Equal(t, 2, scopedTotal)
+		require.Len(t, scoped, 2)
+		assert.Equal(t, ownInA, scoped[0].EntityID)
+		assert.Equal(t, sharedHit, scoped[1].EntityID)
+		assert.NotEqual(t, ownInB, scoped[0].EntityID)
 	})
 }

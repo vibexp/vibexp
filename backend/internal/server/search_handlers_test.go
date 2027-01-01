@@ -120,6 +120,7 @@ func TestHandleSearch_Success(t *testing.T) {
 			Results: []models.SearchResultItem{
 				{
 					Type: "artifact", ID: "a-1", Title: "T", Slug: "my-artifact",
+					TeamID: searchTestTeamID, TeamName: "Engineering", TeamSlug: "engineering", Shared: false,
 					ProjectID: "7c9e6679-7425-40de-944b-e07fc1f90ae7", ProjectName: "My Project",
 					Excerpt: "e", Score: 0.9, ChunkID: "c-1", UpdatedAt: time.Now(),
 				},
@@ -144,8 +145,83 @@ func TestHandleSearch_Success(t *testing.T) {
 	assert.Equal(t, "7c9e6679-7425-40de-944b-e07fc1f90ae7", resp.Results[0].ProjectID)
 	assert.Equal(t, "My Project", resp.Results[0].ProjectName)
 	assert.Contains(t, rr.Body.String(), `"slug":"my-artifact"`)
+	assert.Contains(t, rr.Body.String(), `"team_id":"`+searchTestTeamID+`"`)
+	assert.Contains(t, rr.Body.String(), `"team_name":"Engineering"`)
+	assert.Contains(t, rr.Body.String(), `"team_slug":"engineering"`)
+	assert.Contains(t, rr.Body.String(), `"shared":false`)
 	assert.Contains(t, rr.Body.String(), `"project_id":"7c9e6679-7425-40de-944b-e07fc1f90ae7"`)
 	assert.Contains(t, rr.Body.String(), `"project_name":"My Project"`)
+}
+
+func TestHandleSearch_IncludeSharedAndSharedResultConformToSpec(t *testing.T) {
+	const sharedTeamID = "99999999-9999-4999-8999-999999999999"
+
+	t.Run("include_shared false is forwarded to service", func(t *testing.T) {
+		c := newMockSearchContainer(t)
+		grantSearchTeamAccess(c)
+		c.searchService.On("Search", mock.Anything, searchTestTeamID,
+			mock.MatchedBy(func(req *models.SearchRequest) bool {
+				return req.IncludeShared != nil && !*req.IncludeShared
+			})).
+			Return(&models.SearchResultsResponse{Results: []models.SearchResultItem{}, Page: 1, PerPage: 10}, nil)
+		stubAISummaryAvailability(c, false, false)
+
+		req := searchRequest(t, map[string]interface{}{"query": "q", "include_shared": false})
+		rr := httptest.NewRecorder()
+		createSearchTestServer(c).router.ServeHTTP(rr, req)
+
+		require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+		specconformance.AssertConformsToSpec(t, req, rr)
+	})
+
+	t.Run("shared hit carries team metadata and conforms to spec", func(t *testing.T) {
+		c := newMockSearchContainer(t)
+		grantSearchTeamAccess(c)
+		c.searchService.On("Search", mock.Anything, searchTestTeamID,
+			mock.MatchedBy(func(req *models.SearchRequest) bool {
+				return req.IncludeShared == nil && req.ShouldIncludeShared()
+			})).
+			Return(&models.SearchResultsResponse{
+				Results: []models.SearchResultItem{{
+					Type: "blueprint", ID: "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b",
+					Title: "Org Standards", Slug: "org-standards",
+					TeamID: sharedTeamID, TeamName: "Platform", TeamSlug: "platform", Shared: true,
+					ProjectID: "7c9e6679-7425-40de-944b-e07fc1f90ae7", ProjectName: "Standards",
+					Excerpt: "rules", Score: 0.91, ChunkID: "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d",
+					UpdatedAt: time.Date(2026, 9, 22, 10, 0, 0, 0, time.UTC),
+				}},
+				TotalCount: 1, Page: 1, PerPage: 10, TotalPages: 1,
+			}, nil)
+		stubAISummaryAvailability(c, true, true)
+
+		req := searchRequest(t, map[string]interface{}{"query": "standards"})
+		rr := httptest.NewRecorder()
+		createSearchTestServer(c).router.ServeHTTP(rr, req)
+
+		require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+		specconformance.AssertConformsToSpec(t, req, rr)
+		assert.Contains(t, rr.Body.String(), `"team_id":"`+sharedTeamID+`"`)
+		assert.Contains(t, rr.Body.String(), `"team_name":"Platform"`)
+		assert.Contains(t, rr.Body.String(), `"team_slug":"platform"`)
+		assert.Contains(t, rr.Body.String(), `"shared":true`)
+	})
+
+	t.Run("non-canonical uppercase team_id path param is canonicalized", func(t *testing.T) {
+		const uppercaseTeamID = "550E8400-E29B-41D4-A716-446655440000"
+		c := newMockSearchContainer(t)
+		c.teamService.On("IsUserMemberOfTeam", mock.Anything, "user-123", uppercaseTeamID).Return(true, nil)
+		c.searchService.On("Search", mock.Anything, searchTestTeamID, mock.Anything).
+			Return(&models.SearchResultsResponse{Results: []models.SearchResultItem{}, Page: 1, PerPage: 10}, nil).Once()
+		stubAISummaryAvailability(c, false, false)
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/"+uppercaseTeamID+"/search", bytes.NewReader([]byte(`{"query":"q"}`)))
+		req.Header.Set("Content-Type", "application/json")
+		req = req.WithContext(context.WithValue(req.Context(), contextKeyUserID, "user-123"))
+
+		rr := httptest.NewRecorder()
+		createSearchTestServer(c).router.ServeHTTP(rr, req)
+		require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	})
 }
 
 // Omitted page/per_page (JSON zero values) take the defaults.
@@ -276,6 +352,7 @@ func TestHandleSearch_AISummaryAvailability(t *testing.T) {
 				Return(&models.SearchResultsResponse{
 					Results: []models.SearchResultItem{{
 						Type: "memory", ID: "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b", Title: "Retry notes",
+						TeamID: searchTestTeamID, TeamName: "Engineering", TeamSlug: "engineering", Shared: false,
 						ProjectID: "7c9e6679-7425-40de-944b-e07fc1f90ae7", ProjectName: "My Project",
 						Excerpt: "e", Score: 0.9, ChunkID: "4a5b6c7d-8e9f-4a0b-9c1d-2e3f4a5b6c7d",
 						UpdatedAt: time.Date(2026, 9, 22, 10, 0, 0, 0, time.UTC),

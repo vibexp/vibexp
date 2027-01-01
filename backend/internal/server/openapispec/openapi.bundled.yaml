@@ -3192,7 +3192,7 @@ paths:
   /api/v1/{team_id}/search:
     post:
       summary: Semantic search across team resources
-      description: Performs a pgvector cosine-similarity semantic search over the team's prompts, artifacts, blueprints and memories, returning relevance-ranked excerpts for RAG retrieval. One result is returned per matching entity, carrying its best-scoring (closest) chunk; `total_count`/`total_pages` count distinct matching resources, not chunks.
+      description: Performs a pgvector cosine-similarity semantic search (or full-text keyword fallback when no embedding provider is configured) over the team's prompts, artifacts, blueprints and memories — and, by default, teams shared with it in the same organization — returning relevance-ranked excerpts labelled with their source team for RAG retrieval. One result is returned per matching entity, carrying its best-scoring (closest) chunk; `total_count`/`total_pages` count distinct matching resources, not chunks. A `project_id` filter narrows only the searching team; shared teams are searched in full. Set `include_shared` to `false` to search only the searching team.
       operationId: searchTeamResources
       parameters:
         - name: team_id
@@ -3238,7 +3238,7 @@ paths:
   /api/v1/{team_id}/search/summary:
     post:
       summary: Answer a query from the team's top search results
-      description: Runs the team's search for the query, gives the full text of the top-N matching documents to the team's model provider, and returns a markdown answer grounded in them, citing each document as `[n]`. Always uses the global top-N results (there is no paging), and works the same whether search ranked them semantically or by the keyword fallback. Each document is truncated to a per-document budget, and documents stop being added once the total context budget is used, so `sources` lists exactly what the model saw. Any team member may call it. Errors never carry the provider's raw response.
+      description: Runs the team's search for the query (including teams shared with it in the same organization unless `include_shared` is `false`), gives the full text of the top-N matching documents to the team's model provider, and returns a markdown answer grounded in them, citing each document as `[n]` and labelling each source with its owning team. Always uses the global top-N results (there is no paging), and works the same whether search ranked them semantically or by the keyword fallback. Each document is truncated to a per-document budget, and documents stop being added once the total context budget is used, so `sources` lists exactly what the model saw. Any team member may call it. Errors never carry the provider's raw response.
       operationId: summarizeSearchResults
       parameters:
         - name: team_id
@@ -31483,8 +31483,13 @@ components:
         project_id:
           type: string
           format: uuid
-          description: Optional project UUID. When set, results are restricted to this project across every type. Omit to search across all projects.
+          description: Optional project UUID. When set, results from the searching team are restricted to this project across every type; teams shared with the searching team are still searched in full so project-scoped retrieval retains organization-wide knowledge. Omit to search across all projects.
           example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        include_shared:
+          type: boolean
+          default: true
+          description: Whether to also search teams shared with the searching team in the same organization. Defaults to true when omitted; set to false to search only the searching team. Ignored when searching directly inside a team where the caller only has read-only share access (no transitive chaining).
+          example: true
         page:
           type: integer
           minimum: 1
@@ -31524,6 +31529,23 @@ components:
           type: string
           description: Slug of the source resource, used to build slug-based detail-page links. Empty for memories, which are routed by id.
           example: retry-configuration-guide
+        team_id:
+          type: string
+          format: uuid
+          description: UUID of the team that owns the matched resource
+          example: 550e8400-e29b-41d4-a716-446655440000
+        team_name:
+          type: string
+          description: Human-readable name of the team that owns the matched resource
+          example: Engineering
+        team_slug:
+          type: string
+          description: Slug of the team that owns the matched resource
+          example: engineering
+        shared:
+          type: boolean
+          description: True when the matched resource comes from a team shared with the searching team rather than from the searching team itself.
+          example: false
         project_id:
           type: string
           format: uuid
@@ -31556,6 +31578,10 @@ components:
         - id
         - title
         - slug
+        - team_id
+        - team_name
+        - team_slug
+        - shared
         - project_id
         - project_name
         - excerpt
@@ -31634,8 +31660,13 @@ components:
         project_id:
           type: string
           format: uuid
-          description: Optional project UUID. When set, only documents in this project are used.
+          description: Optional project UUID. When set, documents from the searching team are restricted to this project; teams shared with the searching team are still searched in full.
           example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        include_shared:
+          type: boolean
+          default: true
+          description: Whether to include documents from teams shared with the searching team in the same organization. Defaults to true when omitted; set to false to summarize only the searching team's documents.
+          example: true
       required:
         - query
     SearchSummarySource:
@@ -31668,6 +31699,23 @@ components:
           type: string
           description: Slug of the document, used to build slug-based detail-page links. Empty for memories, which are routed by id.
           example: retry-configuration-guide
+        team_id:
+          type: string
+          format: uuid
+          description: UUID of the team that owns the document
+          example: 550e8400-e29b-41d4-a716-446655440000
+        team_name:
+          type: string
+          description: Human-readable name of the team that owns the document
+          example: Engineering
+        team_slug:
+          type: string
+          description: Slug of the team that owns the document
+          example: engineering
+        shared:
+          type: boolean
+          description: True when the document comes from a team shared with the searching team rather than from the searching team itself.
+          example: false
         project_id:
           type: string
           format: uuid
@@ -31689,6 +31737,10 @@ components:
         - id
         - title
         - slug
+        - team_id
+        - team_name
+        - team_slug
+        - shared
         - project_id
         - project_name
         - updated_at

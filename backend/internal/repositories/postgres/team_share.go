@@ -80,6 +80,57 @@ func (r *TeamShareRepository) HasReadAccess(
 	return allowed, nil
 }
 
+// ListSharedSourceTeamIDs implements repositories.TeamShareRepository (#1709).
+// Returns distinct non-personal source team IDs shared with targetTeamID within
+// the same non-suspended organization (both "all teams" and "selected" shares),
+// never including targetTeamID itself. When credentialOrgID is non-nil,
+// targetTeamID must belong to that organization or no shared teams are returned.
+func (r *TeamShareRepository) ListSharedSourceTeamIDs(
+	ctx context.Context, targetTeamID string, credentialOrgID *string,
+) ([]string, error) {
+	var orgArg any
+	if credentialOrgID != nil {
+		orgArg = *credentialOrgID
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT ts.source_team_id::text
+		FROM team_shares ts
+		JOIN teams target_team ON target_team.id = $1::uuid
+		JOIN organizations org ON org.id = target_team.organization_id
+		JOIN teams source_team ON source_team.id = ts.source_team_id
+		WHERE ts.organization_id = target_team.organization_id
+		  AND org.status <> $2
+		  AND ($3::uuid IS NULL OR target_team.organization_id = $3::uuid)
+		  AND source_team.organization_id = target_team.organization_id
+		  AND source_team.is_personal = FALSE
+		  AND ts.source_team_id <> target_team.id
+		  AND (ts.target_team_id = target_team.id OR ts.target_team_id IS NULL)
+		ORDER BY ts.source_team_id::text ASC`,
+		targetTeamID, models.OrganizationStatusSuspended, orgArg,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list shared source teams: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Error("Failed to close shared source team rows", "error", closeErr)
+		}
+	}()
+
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if scanErr := rows.Scan(&id); scanErr != nil {
+			return nil, fmt.Errorf("failed to scan shared source team id: %w", scanErr)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating shared source teams: %w", err)
+	}
+	return ids, nil
+}
+
 // Replace implements repositories.TeamShareRepository.
 //
 // Locks the organization and its teams in the same order as MoveTeam and the

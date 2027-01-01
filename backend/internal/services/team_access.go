@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
@@ -248,12 +250,39 @@ func WithTeamAccess(ctx context.Context, access TeamAccess) context.Context {
 	return context.WithValue(ctx, teamAccessContextKey{}, access)
 }
 
+// sameTeamID compares two team identifiers, treating different textual
+// encodings of the same UUID (for example uppercase or 32-char unhyphenated
+// hex from a raw path parameter vs canonical lowercase from PostgreSQL or
+// oapi-codegen) as equal, while falling back to exact string comparison for
+// non-UUID identifiers used in unit tests.
+func sameTeamID(a, b string) bool {
+	if a == b {
+		return true
+	}
+	ua, errA := uuid.Parse(a)
+	ub, errB := uuid.Parse(b)
+	return errA == nil && errB == nil && ua == ub
+}
+
 // teamAccessFromContext returns the access carried by ctx if it is for exactly
 // this user and team. A request can name a second team (copying settings from
 // another team), which must be resolved on its own.
 func teamAccessFromContext(ctx context.Context, userID, teamID string) (TeamAccess, bool) {
 	access, ok := ctx.Value(teamAccessContextKey{}).(TeamAccess)
-	if !ok || access.UserID != userID || access.TeamID != teamID {
+	if !ok || access.UserID != userID || !sameTeamID(access.TeamID, teamID) {
+		return TeamAccess{}, false
+	}
+	return access, true
+}
+
+// TeamAccessForTeam returns the TeamAccess already carried by ctx when it
+// applies to teamID, without requiring the caller to know userID. Services
+// such as SearchService use it to distinguish a member of teamID from a
+// non-member admitted read-only (for example via a team share), preventing
+// transitive shared-team expansion (#1709).
+func TeamAccessForTeam(ctx context.Context, teamID string) (TeamAccess, bool) {
+	access, ok := ctx.Value(teamAccessContextKey{}).(TeamAccess)
+	if !ok || !sameTeamID(access.TeamID, teamID) {
 		return TeamAccess{}, false
 	}
 	return access, true

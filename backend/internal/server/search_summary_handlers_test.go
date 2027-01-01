@@ -117,6 +117,10 @@ func sampleSearchSummary() *models.SearchSummary {
 			ID:          summaryTestDocID,
 			Title:       "Retry notes",
 			Slug:        "",
+			TeamID:      searchTestTeamID,
+			TeamName:    "Engineering",
+			TeamSlug:    "engineering",
+			Shared:      false,
 			ProjectID:   summaryTestProjectID,
 			ProjectName: "My Project",
 			UpdatedAt:   time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC),
@@ -167,7 +171,10 @@ func TestSummarizeSearchResults_SpecConformance(t *testing.T) {
 			assert.JSONEq(t, `"2026-09-22T10:00:00Z"`, string(raw["generated_at"]))
 			assert.JSONEq(t, `[{
 				"index": 1, "type": "memory", "id": "`+summaryTestDocID+`",
-				"title": "Retry notes", "slug": "", "project_id": "`+summaryTestProjectID+`",
+				"title": "Retry notes", "slug": "",
+				"team_id": "`+searchTestTeamID+`", "team_name": "Engineering",
+				"team_slug": "engineering", "shared": false,
+				"project_id": "`+summaryTestProjectID+`",
 				"project_name": "My Project", "updated_at": "2026-09-01T12:00:00Z", "truncated": true
 			}]`, string(raw["sources"]))
 			if summary.Usage == nil {
@@ -195,6 +202,38 @@ func TestSummarizeSearchResults_EmptySourcesSerializeAsArray(t *testing.T) {
 	var raw map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &raw))
 	assert.JSONEq(t, `[]`, string(raw["sources"]))
+}
+
+func TestSummarizeSearchResults_IncludeSharedAndSharedSource(t *testing.T) {
+	const sharedTeamID = "99999999-9999-4999-8999-999999999999"
+	includeShared := false
+	summary := sampleSearchSummary()
+	summary.Sources[0].TeamID = sharedTeamID
+	summary.Sources[0].TeamName = "Platform"
+	summary.Sources[0].TeamSlug = "platform"
+	summary.Sources[0].Shared = true
+
+	c := newMockSearchSummaryContainer(t)
+	c.summaryService.EXPECT().
+		Summarize(mock.Anything, searchTestTeamID, &models.SearchSummaryRequest{
+			Query:         "retries",
+			IncludeShared: &includeShared,
+		}).
+		Return(summary, nil)
+
+	req := searchSummaryRequest(t, map[string]any{
+		"query":          "retries",
+		"include_shared": false,
+	})
+	w := httptest.NewRecorder()
+	createSearchSummaryTestServer(c).router.ServeHTTP(w, req)
+
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	specconformance.AssertConformsToSpec(t, req, w)
+	assert.Contains(t, w.Body.String(), `"team_id":"`+sharedTeamID+`"`)
+	assert.Contains(t, w.Body.String(), `"team_name":"Platform"`)
+	assert.Contains(t, w.Body.String(), `"team_slug":"platform"`)
+	assert.Contains(t, w.Body.String(), `"shared":true`)
 }
 
 func TestSummarizeSearchResults_ClassifiedErrors(t *testing.T) {
@@ -309,6 +348,11 @@ func TestToGenSearchSummaryResponse_RejectsMalformedSourceIDs(t *testing.T) {
 	badID := sampleSearchSummary()
 	badID.Sources[0].ID = "nope"
 	_, err := toGenSearchSummaryResponse(badID)
+	require.Error(t, err)
+
+	badTeam := sampleSearchSummary()
+	badTeam.Sources[0].TeamID = "nope"
+	_, err = toGenSearchSummaryResponse(badTeam)
 	require.Error(t, err)
 
 	badProject := sampleSearchSummary()

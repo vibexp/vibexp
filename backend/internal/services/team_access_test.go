@@ -89,3 +89,48 @@ func TestTeamAccessResolver_ContextReuse(t *testing.T) {
 		})
 	}
 }
+
+func TestTeamAccessForTeam(t *testing.T) {
+	carried := TeamAccess{
+		UserID: testAuthzUserID, TeamID: testAuthzTeamID, Level: TeamAccessManager,
+	}
+	ctx := WithTeamAccess(context.Background(), carried)
+
+	got, ok := TeamAccessForTeam(ctx, testAuthzTeamID)
+	require.True(t, ok)
+	assert.Equal(t, carried, got)
+	assert.False(t, got.IsMember())
+
+	_, ok = TeamAccessForTeam(ctx, "other-team")
+	assert.False(t, ok)
+
+	_, ok = TeamAccessForTeam(context.Background(), testAuthzTeamID)
+	assert.False(t, ok)
+}
+
+func TestTeamAccessForTeam_MatchesCanonicalUUIDEncodings(t *testing.T) {
+	const (
+		canonical    = "550e8400-e29b-41d4-a716-446655440000"
+		uppercase    = "550E8400-E29B-41D4-A716-446655440000"
+		unhyphenated = "550e8400e29b41d4a716446655440000"
+	)
+	for name, carriedID := range map[string]string{
+		"uppercase":    uppercase,
+		"unhyphenated": unhyphenated,
+	} {
+		t.Run(name, func(t *testing.T) {
+			carried := TeamAccess{UserID: testAuthzUserID, TeamID: carriedID, Level: TeamAccessManager}
+			ctx := WithTeamAccess(context.Background(), carried)
+
+			got, ok := TeamAccessForTeam(ctx, canonical)
+			require.True(t, ok)
+			assert.Equal(t, carried, got)
+			assert.False(t, got.IsMember())
+
+			repo := mocks.NewMockTeamMemberRepository(t)
+			reused, err := NewTeamAccessResolver(repo).ResolveTeamAccess(ctx, testAuthzUserID, canonical)
+			require.NoError(t, err)
+			assert.Equal(t, carried, reused)
+		})
+	}
+}

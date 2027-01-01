@@ -24,9 +24,9 @@ func (_m *MockSearchRepository) EXPECT() *MockSearchRepository_Expecter {
 	return &MockSearchRepository_Expecter{mock: &_m.Mock}
 }
 
-// SearchKeyword provides a mock function with given fields: ctx, teamID, query, entityTypes, projectID, page
-func (_m *MockSearchRepository) SearchKeyword(ctx context.Context, teamID string, query string, entityTypes []string, projectID string, page repositories.Page) ([]models.SearchResultRow, int, error) {
-	ret := _m.Called(ctx, teamID, query, entityTypes, projectID, page)
+// SearchKeyword provides a mock function with given fields: ctx, scope, query
+func (_m *MockSearchRepository) SearchKeyword(ctx context.Context, scope repositories.SearchScope, query string) ([]models.SearchResultRow, int, error) {
+	ret := _m.Called(ctx, scope, query)
 
 	if len(ret) == 0 {
 		panic("no return value specified for SearchKeyword")
@@ -35,25 +35,25 @@ func (_m *MockSearchRepository) SearchKeyword(ctx context.Context, teamID string
 	var r0 []models.SearchResultRow
 	var r1 int
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, []string, string, repositories.Page) ([]models.SearchResultRow, int, error)); ok {
-		return rf(ctx, teamID, query, entityTypes, projectID, page)
+	if rf, ok := ret.Get(0).(func(context.Context, repositories.SearchScope, string) ([]models.SearchResultRow, int, error)); ok {
+		return rf(ctx, scope, query)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, string, []string, string, repositories.Page) []models.SearchResultRow); ok {
-		r0 = rf(ctx, teamID, query, entityTypes, projectID, page)
+	if rf, ok := ret.Get(0).(func(context.Context, repositories.SearchScope, string) []models.SearchResultRow); ok {
+		r0 = rf(ctx, scope, query)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]models.SearchResultRow)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, string, []string, string, repositories.Page) int); ok {
-		r1 = rf(ctx, teamID, query, entityTypes, projectID, page)
+	if rf, ok := ret.Get(1).(func(context.Context, repositories.SearchScope, string) int); ok {
+		r1 = rf(ctx, scope, query)
 	} else {
 		r1 = ret.Get(1).(int)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, string, string, []string, string, repositories.Page) error); ok {
-		r2 = rf(ctx, teamID, query, entityTypes, projectID, page)
+	if rf, ok := ret.Get(2).(func(context.Context, repositories.SearchScope, string) error); ok {
+		r2 = rf(ctx, scope, query)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -68,18 +68,15 @@ type MockSearchRepository_SearchKeyword_Call struct {
 
 // SearchKeyword is a helper method to define mock.On call
 //   - ctx context.Context
-//   - teamID string
+//   - scope repositories.SearchScope
 //   - query string
-//   - entityTypes []string
-//   - projectID string
-//   - page repositories.Page
-func (_e *MockSearchRepository_Expecter) SearchKeyword(ctx interface{}, teamID interface{}, query interface{}, entityTypes interface{}, projectID interface{}, page interface{}) *MockSearchRepository_SearchKeyword_Call {
-	return &MockSearchRepository_SearchKeyword_Call{Call: _e.mock.On("SearchKeyword", ctx, teamID, query, entityTypes, projectID, page)}
+func (_e *MockSearchRepository_Expecter) SearchKeyword(ctx interface{}, scope interface{}, query interface{}) *MockSearchRepository_SearchKeyword_Call {
+	return &MockSearchRepository_SearchKeyword_Call{Call: _e.mock.On("SearchKeyword", ctx, scope, query)}
 }
 
-func (_c *MockSearchRepository_SearchKeyword_Call) Run(run func(ctx context.Context, teamID string, query string, entityTypes []string, projectID string, page repositories.Page)) *MockSearchRepository_SearchKeyword_Call {
+func (_c *MockSearchRepository_SearchKeyword_Call) Run(run func(ctx context.Context, scope repositories.SearchScope, query string)) *MockSearchRepository_SearchKeyword_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].([]string), args[4].(string), args[5].(repositories.Page))
+		run(args[0].(context.Context), args[1].(repositories.SearchScope), args[2].(string))
 	})
 	return _c
 }
@@ -89,14 +86,14 @@ func (_c *MockSearchRepository_SearchKeyword_Call) Return(_a0 []models.SearchRes
 	return _c
 }
 
-func (_c *MockSearchRepository_SearchKeyword_Call) RunAndReturn(run func(context.Context, string, string, []string, string, repositories.Page) ([]models.SearchResultRow, int, error)) *MockSearchRepository_SearchKeyword_Call {
+func (_c *MockSearchRepository_SearchKeyword_Call) RunAndReturn(run func(context.Context, repositories.SearchScope, string) ([]models.SearchResultRow, int, error)) *MockSearchRepository_SearchKeyword_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// SearchSimilar provides a mock function with given fields: ctx, teamID, vec, modelID, entityTypes, projectID, page
-func (_m *MockSearchRepository) SearchSimilar(ctx context.Context, teamID string, vec []float32, modelID string, entityTypes []string, projectID string, page repositories.Page) ([]models.SearchResultRow, int, error) {
-	ret := _m.Called(ctx, teamID, vec, modelID, entityTypes, projectID, page)
+// SearchSimilar provides a mock function with given fields: ctx, scope, vec, modelID
+func (_m *MockSearchRepository) SearchSimilar(ctx context.Context, scope repositories.SearchScope, vec []float32, modelID string) ([]models.SearchResultRow, int, error) {
+	ret := _m.Called(ctx, scope, vec, modelID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for SearchSimilar")
@@ -105,25 +102,25 @@ func (_m *MockSearchRepository) SearchSimilar(ctx context.Context, teamID string
 	var r0 []models.SearchResultRow
 	var r1 int
 	var r2 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, []float32, string, []string, string, repositories.Page) ([]models.SearchResultRow, int, error)); ok {
-		return rf(ctx, teamID, vec, modelID, entityTypes, projectID, page)
+	if rf, ok := ret.Get(0).(func(context.Context, repositories.SearchScope, []float32, string) ([]models.SearchResultRow, int, error)); ok {
+		return rf(ctx, scope, vec, modelID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, []float32, string, []string, string, repositories.Page) []models.SearchResultRow); ok {
-		r0 = rf(ctx, teamID, vec, modelID, entityTypes, projectID, page)
+	if rf, ok := ret.Get(0).(func(context.Context, repositories.SearchScope, []float32, string) []models.SearchResultRow); ok {
+		r0 = rf(ctx, scope, vec, modelID)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]models.SearchResultRow)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, string, []float32, string, []string, string, repositories.Page) int); ok {
-		r1 = rf(ctx, teamID, vec, modelID, entityTypes, projectID, page)
+	if rf, ok := ret.Get(1).(func(context.Context, repositories.SearchScope, []float32, string) int); ok {
+		r1 = rf(ctx, scope, vec, modelID)
 	} else {
 		r1 = ret.Get(1).(int)
 	}
 
-	if rf, ok := ret.Get(2).(func(context.Context, string, []float32, string, []string, string, repositories.Page) error); ok {
-		r2 = rf(ctx, teamID, vec, modelID, entityTypes, projectID, page)
+	if rf, ok := ret.Get(2).(func(context.Context, repositories.SearchScope, []float32, string) error); ok {
+		r2 = rf(ctx, scope, vec, modelID)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -138,19 +135,16 @@ type MockSearchRepository_SearchSimilar_Call struct {
 
 // SearchSimilar is a helper method to define mock.On call
 //   - ctx context.Context
-//   - teamID string
+//   - scope repositories.SearchScope
 //   - vec []float32
 //   - modelID string
-//   - entityTypes []string
-//   - projectID string
-//   - page repositories.Page
-func (_e *MockSearchRepository_Expecter) SearchSimilar(ctx interface{}, teamID interface{}, vec interface{}, modelID interface{}, entityTypes interface{}, projectID interface{}, page interface{}) *MockSearchRepository_SearchSimilar_Call {
-	return &MockSearchRepository_SearchSimilar_Call{Call: _e.mock.On("SearchSimilar", ctx, teamID, vec, modelID, entityTypes, projectID, page)}
+func (_e *MockSearchRepository_Expecter) SearchSimilar(ctx interface{}, scope interface{}, vec interface{}, modelID interface{}) *MockSearchRepository_SearchSimilar_Call {
+	return &MockSearchRepository_SearchSimilar_Call{Call: _e.mock.On("SearchSimilar", ctx, scope, vec, modelID)}
 }
 
-func (_c *MockSearchRepository_SearchSimilar_Call) Run(run func(ctx context.Context, teamID string, vec []float32, modelID string, entityTypes []string, projectID string, page repositories.Page)) *MockSearchRepository_SearchSimilar_Call {
+func (_c *MockSearchRepository_SearchSimilar_Call) Run(run func(ctx context.Context, scope repositories.SearchScope, vec []float32, modelID string)) *MockSearchRepository_SearchSimilar_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		run(args[0].(context.Context), args[1].(string), args[2].([]float32), args[3].(string), args[4].([]string), args[5].(string), args[6].(repositories.Page))
+		run(args[0].(context.Context), args[1].(repositories.SearchScope), args[2].([]float32), args[3].(string))
 	})
 	return _c
 }
@@ -160,7 +154,7 @@ func (_c *MockSearchRepository_SearchSimilar_Call) Return(_a0 []models.SearchRes
 	return _c
 }
 
-func (_c *MockSearchRepository_SearchSimilar_Call) RunAndReturn(run func(context.Context, string, []float32, string, []string, string, repositories.Page) ([]models.SearchResultRow, int, error)) *MockSearchRepository_SearchSimilar_Call {
+func (_c *MockSearchRepository_SearchSimilar_Call) RunAndReturn(run func(context.Context, repositories.SearchScope, []float32, string) ([]models.SearchResultRow, int, error)) *MockSearchRepository_SearchSimilar_Call {
 	_c.Call.Return(run)
 	return _c
 }

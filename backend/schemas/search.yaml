@@ -19,9 +19,21 @@ SearchRequest:
       type: string
       format: uuid
       description: >-
-        Optional project UUID. When set, results are restricted to this project
-        across every type. Omit to search across all projects.
+        Optional project UUID. When set, results from the searching team are
+        restricted to this project across every type; teams shared with the
+        searching team are still searched in full so project-scoped retrieval
+        retains organization-wide knowledge. Omit to search across all projects.
       example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+    include_shared:
+      type: boolean
+      default: true
+      description: >-
+        Whether to also search teams shared with the searching team in the same
+        organization. Defaults to true when omitted; set to false to search
+        only the searching team. Ignored when searching directly inside a team
+        where the caller only has read-only share access (no transitive
+        chaining).
+      example: true
     page:
       type: integer
       minimum: 1
@@ -60,6 +72,25 @@ SearchResultItem:
         Slug of the source resource, used to build slug-based detail-page
         links. Empty for memories, which are routed by id.
       example: retry-configuration-guide
+    team_id:
+      type: string
+      format: uuid
+      description: UUID of the team that owns the matched resource
+      example: 550e8400-e29b-41d4-a716-446655440000
+    team_name:
+      type: string
+      description: Human-readable name of the team that owns the matched resource
+      example: Engineering
+    team_slug:
+      type: string
+      description: Slug of the team that owns the matched resource
+      example: engineering
+    shared:
+      type: boolean
+      description: >-
+        True when the matched resource comes from a team shared with the
+        searching team rather than from the searching team itself.
+      example: false
     project_id:
       type: string
       format: uuid
@@ -96,6 +127,10 @@ SearchResultItem:
     - id
     - title
     - slug
+    - team_id
+    - team_name
+    - team_slug
+    - shared
     - project_id
     - project_name
     - excerpt
@@ -186,9 +221,18 @@ SearchSummaryRequest:
       type: string
       format: uuid
       description: >-
-        Optional project UUID. When set, only documents in this project are
-        used.
+        Optional project UUID. When set, documents from the searching team are
+        restricted to this project; teams shared with the searching team are
+        still searched in full.
       example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+    include_shared:
+      type: boolean
+      default: true
+      description: >-
+        Whether to include documents from teams shared with the searching team
+        in the same organization. Defaults to true when omitted; set to false
+        to summarize only the searching team's documents.
+      example: true
   required:
     - query
 
@@ -222,6 +266,25 @@ SearchSummarySource:
         Slug of the document, used to build slug-based detail-page links.
         Empty for memories, which are routed by id.
       example: retry-configuration-guide
+    team_id:
+      type: string
+      format: uuid
+      description: UUID of the team that owns the document
+      example: 550e8400-e29b-41d4-a716-446655440000
+    team_name:
+      type: string
+      description: Human-readable name of the team that owns the document
+      example: Engineering
+    team_slug:
+      type: string
+      description: Slug of the team that owns the document
+      example: engineering
+    shared:
+      type: boolean
+      description: >-
+        True when the document comes from a team shared with the searching team
+        rather than from the searching team itself.
+      example: false
     project_id:
       type: string
       format: uuid
@@ -245,6 +308,10 @@ SearchSummarySource:
     - id
     - title
     - slug
+    - team_id
+    - team_name
+    - team_slug
+    - shared
     - project_id
     - project_name
     - updated_at

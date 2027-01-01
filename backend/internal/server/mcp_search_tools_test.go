@@ -291,4 +291,40 @@ func TestAddSearchTools_RegistersSearchToolWithSchema(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(schemaJSON), "query")
 	assert.Contains(t, string(schemaJSON), "team_id")
+	assert.Contains(t, string(schemaJSON), "include_shared")
+}
+
+func TestSearch_IncludeSharedAndSharedResultFields(t *testing.T) {
+	const sharedTeamID = "99999999-9999-4999-8999-999999999999"
+	now := time.Now().UTC().Truncate(time.Second)
+	srv, mockSearchSvc := newSearchServer(t)
+
+	includeShared := false
+	mockSearchSvc.On(
+		"Search", mock.Anything, testTeamUUID,
+		mock.MatchedBy(func(req *models.SearchRequest) bool {
+			return req.IncludeShared != nil && !*req.IncludeShared
+		}),
+	).Return(&models.SearchResultsResponse{
+		Results: []models.SearchResultItem{{
+			Type: "blueprint", ID: "bp-1", Title: "Org Guide", Slug: "org-guide",
+			TeamID: sharedTeamID, TeamName: "Platform", TeamSlug: "platform", Shared: true,
+			ProjectID: "proj-1", ProjectName: "Standards",
+			Excerpt: "rules", Score: 0.88, ChunkID: "chunk-1", UpdatedAt: now,
+		}},
+		TotalCount: 1, Page: 1, PerPage: 10, TotalPages: 1,
+	}, nil)
+
+	params := &SemanticSearchParams{
+		TeamID: testTeamUUID, Query: "guide", IncludeShared: &includeShared,
+	}
+	result, _, err := srv.search(context.Background(), nil, params, testMemberUserID)
+	require.NoError(t, err)
+	require.False(t, result.IsError)
+
+	textContent := result.Content[0].(*mcp.TextContent).Text
+	assert.Contains(t, textContent, `"team_id": "`+sharedTeamID+`"`)
+	assert.Contains(t, textContent, `"team_name": "Platform"`)
+	assert.Contains(t, textContent, `"team_slug": "platform"`)
+	assert.Contains(t, textContent, `"shared": true`)
 }

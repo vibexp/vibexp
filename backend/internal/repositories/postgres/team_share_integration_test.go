@@ -279,3 +279,64 @@ func TestIntegrationTeamShare_HasReadAccess(t *testing.T) {
 	assert.False(t, check(target1Member))
 	assert.False(t, check(privateOnlyMember))
 }
+
+func TestIntegrationTeamShare_ListSharedSourceTeamIDs(t *testing.T) {
+	ctx := context.Background()
+	f := newTeamShareFixture(t)
+	allSource := f.insert(t, `INSERT INTO teams (organization_id, owner_id, name, slug, is_personal)
+		VALUES ($1, $2, 'Org Brain', 'org-brain', false) RETURNING id`, f.orgA, f.owner)
+	unshared := f.insert(t, `INSERT INTO teams (organization_id, owner_id, name, slug, is_personal)
+		VALUES ($1, $2, 'Secret', 'secret', false) RETURNING id`, f.orgA, f.owner)
+
+	// f.source is shared with target1 only; allSource is shared with all teams in orgA;
+	// f.otherOrgTeam is shared with all teams in orgB.
+	_, err := f.repo.Replace(ctx, f.orgA, f.source, f.owner, models.TeamSharingModeSelected, []string{f.target1})
+	require.NoError(t, err)
+	_, err = f.repo.Replace(ctx, f.orgA, allSource, f.owner, models.TeamSharingModeAll, nil)
+	require.NoError(t, err)
+	_, err = f.repo.Replace(ctx, f.orgB, f.otherOrgTeam, f.owner, models.TeamSharingModeAll, nil)
+	require.NoError(t, err)
+
+	// target1 gets both f.source (selected) and allSource (all), never unshared or orgB.
+	ids, err := f.repo.ListSharedSourceTeamIDs(ctx, f.target1, nil)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{f.source, allSource}, ids)
+	assert.NotContains(t, ids, unshared)
+	assert.NotContains(t, ids, f.otherOrgTeam)
+
+	// target2 gets allSource only (not f.source which is selected for target1).
+	ids, err = f.repo.ListSharedSourceTeamIDs(ctx, f.target2, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{allSource}, ids)
+
+	// Personal workspace also receives org-wide "all" shares, never selected shares for other teams.
+	ids, err = f.repo.ListSharedSourceTeamIDs(ctx, f.personal, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{allSource}, ids)
+
+	// allSource never includes itself when shared with "all".
+	ids, err = f.repo.ListSharedSourceTeamIDs(ctx, allSource, nil)
+	require.NoError(t, err)
+	assert.Empty(t, ids)
+
+	// Credential bound to orgA matches target1; credential bound to orgB returns empty.
+	ids, err = f.repo.ListSharedSourceTeamIDs(ctx, f.target1, &f.orgA)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{f.source, allSource}, ids)
+	ids, err = f.repo.ListSharedSourceTeamIDs(ctx, f.target1, &f.orgB)
+	require.NoError(t, err)
+	assert.Empty(t, ids)
+
+	// Removing f.source's share takes effect immediately.
+	_, err = f.repo.Replace(ctx, f.orgA, f.source, f.owner, models.TeamSharingModeOff, nil)
+	require.NoError(t, err)
+	ids, err = f.repo.ListSharedSourceTeamIDs(ctx, f.target1, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{allSource}, ids)
+
+	// Suspending orgA shuts off shared-team expansion completely.
+	mustExec(t, `UPDATE organizations SET status = 'suspended' WHERE id = $1`, f.orgA)
+	ids, err = f.repo.ListSharedSourceTeamIDs(ctx, f.target1, nil)
+	require.NoError(t, err)
+	assert.Empty(t, ids)
+}

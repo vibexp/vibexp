@@ -1044,6 +1044,15 @@ type TeamShareRepository interface {
 		ctx context.Context, organizationID, teamID, actorUserID string,
 		mode models.TeamSharingMode, targetTeamIDs []string,
 	) (*models.TeamSharingChange, error)
+
+	// ListSharedSourceTeamIDs returns the distinct IDs of active, non-personal
+	// teams shared with targetTeamID within the same non-suspended organization
+	// (both "all teams" and "selected" shares), excluding targetTeamID itself.
+	// When credentialOrgID is non-nil, targetTeamID must belong to that
+	// organization or an empty slice is returned (#1709).
+	ListSharedSourceTeamIDs(
+		ctx context.Context, targetTeamID string, credentialOrgID *string,
+	) ([]string, error)
 }
 
 // OrganizationPurgeRepository deletes the organizations whose scheduled deletion
@@ -1931,38 +1940,49 @@ type Page struct {
 	Offset int
 }
 
+// SearchScope defines the teams, entity types, project filter and pagination
+// window for a search repository query (#1709). TeamID is the searching team;
+// SharedTeamIDs are teams shared read-only with TeamID in the same
+// organization. When ProjectID is non-empty, it restricts TeamID only while
+// SharedTeamIDs are always searched in full.
+type SearchScope struct {
+	TeamID        string
+	SharedTeamIDs []string
+	EntityTypes   []string
+	ProjectID     string
+	Page          Page
+}
+
 // SearchRepository defines the interface for cross-entity semantic search over embeddings.
 type SearchRepository interface {
-	// SearchSimilar returns the page of embedding chunks (one result per chunk) whose
-	// denormalized team_id matches teamID, ordered by ascending cosine distance to vec,
-	// restricted to the given singular entityTypes and embedding modelID. When
-	// projectID is non-empty, results are further restricted to that project. It also
-	// returns the total number of matching chunks (ignoring page's limit/offset).
+	// SearchSimilar returns the page of deduplicated embedding matches (one per
+	// entity) across scope.TeamID and scope.SharedTeamIDs, ordered by ascending
+	// cosine distance to vec (breaking ties with scope.TeamID first, then
+	// entity_id), restricted to scope.EntityTypes and embedding modelID. When
+	// scope.ProjectID is non-empty, only scope.TeamID is restricted to that
+	// project; shared teams are searched in full. It also returns the total
+	// number of distinct matching entities (ignoring scope.Page).
 	SearchSimilar(
 		ctx context.Context,
-		teamID string,
+		scope SearchScope,
 		vec []float32,
 		modelID string,
-		entityTypes []string,
-		projectID string,
-		page Page,
 	) ([]models.SearchResultRow, int, error)
 
-	// SearchKeyword returns the page of source rows (one result per entity) matching
-	// query via PostgreSQL full-text search. It is the fallback used when no embedding
-	// provider is configured: the embeddings table is empty without one, so it reads
-	// the source tables directly. Rows whose team_id matches teamID are restricted to
-	// the given singular entityTypes (applying each type's status filter) and ordered
-	// by ts_rank relevance descending; when projectID is non-empty results are further
-	// restricted to that project. The returned SearchResultRow.Distance carries
-	// 1 - ts_rank so callers derive Score identically to SearchSimilar. It also returns
-	// the total number of matching rows (ignoring page's limit/offset).
+	// SearchKeyword returns the page of source rows (one result per entity)
+	// matching query via PostgreSQL full-text / trigram fallback search across
+	// scope.TeamID and scope.SharedTeamIDs. Rows are restricted to
+	// scope.EntityTypes (applying each type's status filter) and ordered by
+	// relevance descending (breaking ties with scope.TeamID first, then
+	// entity_id). When scope.ProjectID is non-empty, only scope.TeamID is
+	// restricted to that project; shared teams are searched in full. The
+	// returned SearchResultRow.Distance carries 1 - rank so callers derive Score
+	// identically to SearchSimilar. It also returns the total number of matching
+	// rows (ignoring scope.Page).
 	SearchKeyword(
 		ctx context.Context,
-		teamID, query string,
-		entityTypes []string,
-		projectID string,
-		page Page,
+		scope SearchScope,
+		query string,
 	) ([]models.SearchResultRow, int, error)
 }
 

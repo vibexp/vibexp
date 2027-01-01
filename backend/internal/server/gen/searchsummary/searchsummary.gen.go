@@ -100,7 +100,10 @@ type ErrorResponse struct {
 
 // SearchSummaryRequest defines model for SearchSummaryRequest.
 type SearchSummaryRequest struct {
-	// ProjectId Optional project UUID. When set, only documents in this project are used.
+	// IncludeShared Whether to include documents from teams shared with the searching team in the same organization. Defaults to true when omitted; set to false to summarize only the searching team's documents.
+	IncludeShared *bool `json:"include_shared,omitempty"`
+
+	// ProjectId Optional project UUID. When set, documents from the searching team are restricted to this project; teams shared with the searching team are still searched in full.
 	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
 
 	// Query The question to answer. It is run through the team's search, and the top matching documents are what the answer is grounded in.
@@ -148,8 +151,20 @@ type SearchSummarySource struct {
 	// ProjectName Human-readable name of the document's project
 	ProjectName string `json:"project_name"`
 
+	// Shared True when the document comes from a team shared with the searching team rather than from the searching team itself.
+	Shared bool `json:"shared"`
+
 	// Slug Slug of the document, used to build slug-based detail-page links. Empty for memories, which are routed by id.
 	Slug string `json:"slug"`
+
+	// TeamId UUID of the team that owns the document
+	TeamId openapi_types.UUID `json:"team_id"`
+
+	// TeamName Human-readable name of the team that owns the document
+	TeamName string `json:"team_name"`
+
+	// TeamSlug Slug of the team that owns the document
+	TeamSlug string `json:"team_slug"`
 
 	// Title Title of the document
 	Title string `json:"title"`
