@@ -105,6 +105,7 @@ type Relation struct {
 	FromID       string    `json:"from_id"       db:"from_id"`
 	ToType       string    `json:"to_type"       db:"to_type"`
 	ToID         string    `json:"to_id"         db:"to_id"`
+	TargetTeamID *string   `json:"target_team_id,omitempty" db:"target_team_id"`
 	RelationType string    `json:"relation_type" db:"relation_type"`
 	Origin       string    `json:"origin"        db:"origin"`
 	Status       string    `json:"status"        db:"status"`
@@ -146,22 +147,26 @@ const (
 // (#424) and the MCP get_resource (#425). Slug is nil for memories (no slug);
 // ProjectID is present for every type.
 type RelatedResource struct {
-	RelationID   string    `json:"relation_id"`
-	RelationType string    `json:"relation_type"`
-	Direction    string    `json:"direction"`
-	Origin       string    `json:"origin"`
-	Status       string    `json:"status"`
-	ResourceType string    `json:"resource_type"`
-	ResourceID   string    `json:"resource_id"`
-	Title        string    `json:"title"`
-	ProjectID    *string   `json:"project_id,omitempty"`
-	Slug         *string   `json:"slug,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
+	RelationID     string    `json:"relation_id"`
+	RelationType   string    `json:"relation_type"`
+	Direction      string    `json:"direction"`
+	Origin         string    `json:"origin"`
+	Status         string    `json:"status"`
+	ResourceType   string    `json:"resource_type"`
+	ResourceID     string    `json:"resource_id"`
+	Title          string    `json:"title"`
+	ProjectID      *string   `json:"project_id,omitempty"`
+	Slug           *string   `json:"slug,omitempty"`
+	TargetTeamID   *string   `json:"target_team_id,omitempty"`
+	TargetTeamName *string   `json:"target_team_name,omitempty"`
+	Unavailable    bool      `json:"unavailable,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 // CreateRelationRequest is the request body for creating a relation. Origin is
 // set by the surface (human for the REST UI, ai for the MCP tool), not chosen
-// by an end user.
+// by an end user. TargetTeamID is optional; when set to a team different from
+// the path team, the object (to) resource is resolved in that shared team.
 type CreateRelationRequest struct {
 	FromType     string `json:"from_type"     validate:"required,oneof=artifact memory prompt blueprint"`
 	FromID       string `json:"from_id"       validate:"required,uuid"`
@@ -169,6 +174,15 @@ type CreateRelationRequest struct {
 	ToID         string `json:"to_id"         validate:"required,uuid"`
 	RelationType string `json:"relation_type" validate:"required,oneof=governed-by supersedes built-from explained-by"`
 	Origin       string `json:"origin"        validate:"required,oneof=ai human"`
+	TargetTeamID string `json:"target_team_id,omitempty" validate:"omitempty,uuid"`
+}
+
+// SharedTeamRef identifies a non-personal team actively shared with a
+// receiving team within the same organization (#1711).
+type SharedTeamRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
 }
 
 // RelationListResponse is the paginated response for listing a resource's

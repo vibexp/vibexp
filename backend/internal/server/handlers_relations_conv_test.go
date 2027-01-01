@@ -37,13 +37,14 @@ func TestToGenRelation_RejectsMalformedUUIDs(t *testing.T) {
 	base := sampleRelation()
 	bad := "not-a-uuid"
 	cases := map[string]func(r *models.Relation){
-		"id":           func(r *models.Relation) { r.ID = bad },
-		"team_id":      func(r *models.Relation) { r.TeamID = bad },
-		"project_id":   func(r *models.Relation) { r.ProjectID = bad },
-		"from_id":      func(r *models.Relation) { r.FromID = bad },
-		"to_id":        func(r *models.Relation) { r.ToID = bad },
-		"created_by":   func(r *models.Relation) { r.CreatedBy = &bad },
-		"confirmed_by": func(r *models.Relation) { r.ConfirmedBy = &bad },
+		"id":             func(r *models.Relation) { r.ID = bad },
+		"team_id":        func(r *models.Relation) { r.TeamID = bad },
+		"project_id":     func(r *models.Relation) { r.ProjectID = bad },
+		"from_id":        func(r *models.Relation) { r.FromID = bad },
+		"to_id":          func(r *models.Relation) { r.ToID = bad },
+		"target_team_id": func(r *models.Relation) { r.TargetTeamID = &bad },
+		"created_by":     func(r *models.Relation) { r.CreatedBy = &bad },
+		"confirmed_by":   func(r *models.Relation) { r.ConfirmedBy = &bad },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -59,9 +60,10 @@ func TestToGenRelatedResource_RejectsMalformedUUIDs(t *testing.T) {
 	base := sampleRelatedResource()
 	bad := "not-a-uuid"
 	cases := map[string]func(r *models.RelatedResource){
-		"relation_id": func(r *models.RelatedResource) { r.RelationID = bad },
-		"resource_id": func(r *models.RelatedResource) { r.ResourceID = bad },
-		"project_id":  func(r *models.RelatedResource) { r.ProjectID = &bad },
+		"relation_id":    func(r *models.RelatedResource) { r.RelationID = bad },
+		"resource_id":    func(r *models.RelatedResource) { r.ResourceID = bad },
+		"project_id":     func(r *models.RelatedResource) { r.ProjectID = &bad },
+		"target_team_id": func(r *models.RelatedResource) { r.TargetTeamID = &bad },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {

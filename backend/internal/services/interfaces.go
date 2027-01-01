@@ -800,6 +800,10 @@ type RelationServiceInterface interface {
 	ListByResource(
 		ctx context.Context, userID, teamID, resourceType, resourceID string, page, limit int,
 	) (*models.RelationListResponse, error)
+	// ListSharedTargetTeams returns the non-personal teams actively shared with
+	// teamID within the same non-suspended organization (#1711), for a member
+	// allowed to create relations in teamID.
+	ListSharedTargetTeams(ctx context.Context, userID, teamID string) ([]models.SharedTeamRef, error)
 }
 
 // FeedFilters represents filters for feed service queries

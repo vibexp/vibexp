@@ -11,6 +11,7 @@ const getArtifacts = vi.fn()
 const getBlueprints = vi.fn()
 const getPrompts = vi.fn()
 const getMemories = vi.fn()
+const listSharedTeams = vi.fn()
 vi.mock('@/services/artifactService', () => ({
   artifactService: { getArtifacts: (...a: unknown[]) => getArtifacts(...a) },
 }))
@@ -22,6 +23,11 @@ vi.mock('@/services/promptService', () => ({
 }))
 vi.mock('@/services/memoryService', () => ({
   memoryService: { getMemories: (...a: unknown[]) => getMemories(...a) },
+}))
+vi.mock('@/services/relationService', () => ({
+  relationService: {
+    listSharedTeams: (...a: unknown[]) => listSharedTeams(...a),
+  },
 }))
 
 function renderComposer(
@@ -42,6 +48,7 @@ function renderComposer(
 
 beforeEach(() => {
   vi.clearAllMocks()
+  listSharedTeams.mockResolvedValue([])
   getArtifacts.mockResolvedValue({
     artifacts: [
       { id: 'a1', title: 'Self artifact' },
@@ -138,4 +145,49 @@ test('cancel invokes onCancel', () => {
   const props = renderComposer()
   fireEvent.click(screen.getByText('Cancel'))
   expect(props.onCancel).toHaveBeenCalled()
+})
+
+test('offers shared teams in target picker and submits target_team_id', async () => {
+  listSharedTeams.mockResolvedValue([
+    { id: 'shared-team-1', name: 'Org Brain', slug: 'org-brain' },
+  ])
+  getBlueprints.mockImplementation((tid: string) =>
+    Promise.resolve({
+      blueprints:
+        tid === 'shared-team-1'
+          ? [{ id: 'bp-shared', title: 'Org Go Standards' }]
+          : [{ id: 'b1', title: 'Go standards' }],
+    })
+  )
+
+  const props = renderComposer()
+  const teamSelect = await screen.findByTestId('relation-team-select')
+  expect(teamSelect).toHaveValue('team-1')
+
+  fireEvent.change(teamSelect, { target: { value: 'shared-team-1' } })
+  expect(await screen.findByText('Org Go Standards')).toBeInTheDocument()
+  expect(getBlueprints).toHaveBeenCalledWith('shared-team-1', {})
+
+  fireEvent.change(screen.getByTestId('relation-target-select'), {
+    target: { value: 'bp-shared' },
+  })
+  fireEvent.click(screen.getByTestId('relation-add-submit'))
+
+  await waitFor(() => {
+    expect(props.onAdd).toHaveBeenCalledWith(
+      'governed-by',
+      'blueprint',
+      'bp-shared',
+      'shared-team-1'
+    )
+  })
+  await waitFor(() => {
+    expect(props.onSuccess).toHaveBeenCalled()
+  })
+})
+
+test('hides target team picker when no shared teams exist', async () => {
+  renderComposer()
+  await screen.findByText('Go standards')
+  expect(screen.queryByTestId('relation-team-select')).not.toBeInTheDocument()
 })

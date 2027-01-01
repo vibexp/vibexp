@@ -148,3 +148,136 @@ func TestGetResource_MemoryIncludesRelated(t *testing.T) {
 	assert.Equal(t, "Vector search benchmark", mem.Related[0].Title)
 	assert.True(t, strings.Contains(extractText(t, result), "Vector search benchmark"))
 }
+
+func TestLinkResources_CrossTeamSharedTarget(t *testing.T) {
+	const sharedTeamUUID = "33333333-3333-3333-3333-333333333333"
+
+	t.Run("resolves shared target team by slug and passes target_team_id", func(t *testing.T) {
+		srv, _ := newDeleteResourceTestServer(t)
+		relSvc := servicesmocks.NewMockRelationServiceInterface(t)
+		setRelationMock(srv, relSvc)
+
+		relSvc.EXPECT().ListSharedTargetTeams(mock.Anything, testMemberUserID, testTeamUUID).
+			Return([]models.SharedTeamRef{{ID: sharedTeamUUID, Name: "Org Brain", Slug: "org-brain"}}, nil)
+		tid := sharedTeamUUID
+		rel := &models.Relation{
+			ID: "rel-shared", TeamID: testTeamUUID, ProjectID: testProjectID,
+			FromType: "artifact", FromID: "art-1", ToType: "blueprint", ToID: "bp-1",
+			TargetTeamID: &tid, RelationType: models.RelationTypeGovernedBy,
+			Origin: models.RelationOriginAI, Status: models.RelationStatusSuggested,
+		}
+		relSvc.EXPECT().Create(mock.Anything, testMemberUserID, testTeamUUID, mock.MatchedBy(
+			func(req *models.CreateRelationRequest) bool {
+				return req.TargetTeamID == sharedTeamUUID && req.Origin == models.RelationOriginAI
+			},
+		)).Return(rel, true, nil)
+
+		params := linkParams(models.RelationTypeGovernedBy)
+		params.TargetTeamID = "org-brain"
+		result, structured, err := srv.linkResources(context.Background(), nil, params, testMemberUserID)
+
+		require.NoError(t, err)
+		require.False(t, result.IsError)
+		got, ok := structured.(*models.Relation)
+		require.True(t, ok)
+		require.NotNil(t, got.TargetTeamID)
+		assert.Equal(t, sharedTeamUUID, *got.TargetTeamID)
+	})
+
+	t.Run("resolves own team slug when team_id is UUID as same-team link", func(t *testing.T) {
+		srv, _ := newDeleteResourceTestServer(t)
+		relSvc := servicesmocks.NewMockRelationServiceInterface(t)
+		setRelationMock(srv, relSvc)
+
+		relSvc.EXPECT().ListSharedTargetTeams(mock.Anything, testMemberUserID, testTeamUUID).
+			Return([]models.SharedTeamRef{}, nil)
+		rel := &models.Relation{
+			ID: "rel-same", TeamID: testTeamUUID, ProjectID: testProjectID,
+			FromType: "artifact", FromID: "art-1", ToType: "blueprint", ToID: "bp-1",
+			RelationType: models.RelationTypeGovernedBy,
+			Origin:       models.RelationOriginAI, Status: models.RelationStatusSuggested,
+		}
+		relSvc.EXPECT().Create(mock.Anything, testMemberUserID, testTeamUUID, mock.MatchedBy(
+			func(req *models.CreateRelationRequest) bool {
+				return req.TargetTeamID == "" && req.Origin == models.RelationOriginAI
+			},
+		)).Return(rel, true, nil)
+
+		params := linkParams(models.RelationTypeGovernedBy)
+		params.TeamID = testTeamUUID
+		params.TargetTeamID = testTeamSlug
+		result, structured, err := srv.linkResources(context.Background(), nil, params, testMemberUserID)
+
+		require.NoError(t, err)
+		require.False(t, result.IsError)
+		got, ok := structured.(*models.Relation)
+		require.True(t, ok)
+		assert.Nil(t, got.TargetTeamID)
+	})
+
+	t.Run("rejects unshared target_team_id without calling Create", func(t *testing.T) {
+		srv, _ := newDeleteResourceTestServer(t)
+		relSvc := servicesmocks.NewMockRelationServiceInterface(t)
+		setRelationMock(srv, relSvc)
+
+		relSvc.EXPECT().ListSharedTargetTeams(mock.Anything, testMemberUserID, testTeamUUID).
+			Return([]models.SharedTeamRef{}, nil)
+
+		params := linkParams(models.RelationTypeGovernedBy)
+		params.TargetTeamID = "not-shared"
+		result, structured, err := srv.linkResources(context.Background(), nil, params, testMemberUserID)
+
+		require.NoError(t, err)
+		assert.Nil(t, structured)
+		require.True(t, result.IsError)
+		assert.Contains(t, extractText(t, result), "not shared")
+		relSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	})
+}
+
+func TestGetResource_MemoryIncludesSharedTeamNameAndUnavailable(t *testing.T) {
+	srv, m := newDeleteResourceTestServer(t)
+	relSvc := servicesmocks.NewMockRelationServiceInterface(t)
+	setRelationMock(srv, relSvc)
+
+	targetID := "33333333-3333-3333-3333-333333333333"
+	targetName := "Org Brain"
+	m.memory.On("GetMemory", testMemberUserID, testTeamUUID, "mem-1").
+		Return(&models.Memory{ID: "mem-1", Text: "why we chose pgvector"}, nil)
+	relSvc.EXPECT().ListByResource(
+		mock.Anything, testMemberUserID, testTeamUUID, models.RelationResourceTypeMemory, "mem-1", 1, relatedOnReadCap,
+	).Return(&models.RelationListResponse{
+		Related: []models.RelatedResource{
+			{
+				RelationID: "r1", RelationType: models.RelationTypeGovernedBy,
+				Direction: models.RelationDirectionOutgoing, Origin: models.RelationOriginHuman,
+				Status: models.RelationStatusConfirmed, ResourceType: models.RelationResourceTypeBlueprint,
+				ResourceID: "bp-1", Title: "Org Go Standards",
+				TargetTeamID: &targetID, TargetTeamName: &targetName,
+			},
+			{
+				RelationID: "r2", RelationType: models.RelationTypeGovernedBy,
+				Direction: models.RelationDirectionOutgoing, Origin: models.RelationOriginHuman,
+				Status: models.RelationStatusConfirmed, ResourceType: models.RelationResourceTypeBlueprint,
+				ResourceID: "bp-2", Title: "", Unavailable: true,
+			},
+		},
+		TotalCount: 2,
+	}, nil)
+
+	params := &GetResourceParams{TeamID: testTeamUUID, ResourceType: "memory", ID: "mem-1"}
+	result, structured, err := srv.getResource(context.Background(), nil, params, testMemberUserID)
+
+	require.NoError(t, err)
+	require.False(t, result.IsError)
+	mem, ok := structured.(*models.Memory)
+	require.True(t, ok)
+	require.Len(t, []models.RelatedResource(mem.Related), 2)
+	require.NotNil(t, mem.Related[0].TargetTeamName)
+	assert.Equal(t, "Org Brain", *mem.Related[0].TargetTeamName)
+	assert.True(t, mem.Related[1].Unavailable)
+	assert.Empty(t, mem.Related[1].Title)
+	text := extractText(t, result)
+	assert.Contains(t, text, `"target_team_name": "Org Brain"`)
+	assert.Contains(t, text, `"unavailable": true`)
+}

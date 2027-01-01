@@ -26,17 +26,20 @@ func NewRelationRepository(db *database.DB) repositories.RelationRepository {
 }
 
 // relationColumns is the shared SELECT column list, ordered to match scanRelation.
-const relationColumns = "id, team_id, project_id, from_type, from_id, to_type, to_id, " +
+const relationColumns = "id, team_id, project_id, from_type, from_id, to_type, to_id, target_team_id, " +
 	"relation_type, origin, status, created_by, confirmed_by, created_at, updated_at"
 
 func scanRelation(row interface{ Scan(...interface{}) error }, r *models.Relation) error {
-	var createdBy, confirmedBy sql.NullString
+	var targetTeamID, createdBy, confirmedBy sql.NullString
 	if err := row.Scan(
-		&r.ID, &r.TeamID, &r.ProjectID, &r.FromType, &r.FromID, &r.ToType, &r.ToID,
+		&r.ID, &r.TeamID, &r.ProjectID, &r.FromType, &r.FromID, &r.ToType, &r.ToID, &targetTeamID,
 		&r.RelationType, &r.Origin, &r.Status, &createdBy, &confirmedBy,
 		&r.CreatedAt, &r.UpdatedAt,
 	); err != nil {
 		return err
+	}
+	if targetTeamID.Valid {
+		r.TargetTeamID = &targetTeamID.String
 	}
 	if createdBy.Valid {
 		r.CreatedBy = &createdBy.String
@@ -55,16 +58,16 @@ func scanRelation(row interface{ Scan(...interface{}) error }, r *models.Relatio
 func (r *RelationRepository) Create(ctx context.Context, relation *models.Relation) (*models.Relation, bool, error) {
 	query := `
 		INSERT INTO resource_relations
-			(team_id, project_id, from_type, from_id, to_type, to_id, relation_type, origin, status, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+			(team_id, project_id, from_type, from_id, to_type, to_id, target_team_id, relation_type, origin, status, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (team_id, from_type, from_id, relation_type, to_type, to_id) DO NOTHING
 		RETURNING ` + relationColumns
 
 	var out models.Relation
 	err := scanRelation(r.db.QueryRowContext(ctx, query,
 		relation.TeamID, relation.ProjectID, relation.FromType, relation.FromID,
-		relation.ToType, relation.ToID, relation.RelationType, relation.Origin,
-		relation.Status, relation.CreatedBy,
+		relation.ToType, relation.ToID, relation.TargetTeamID, relation.RelationType,
+		relation.Origin, relation.Status, relation.CreatedBy,
 	), &out)
 	if errors.Is(err, sql.ErrNoRows) {
 		// The edge already exists (conflict suppressed the insert): return it.
@@ -113,16 +116,23 @@ func (r *RelationRepository) GetByID(ctx context.Context, teamID, id string) (*m
 	return &out, nil
 }
 
-// relatedResourceQuery lists the edges touching a resource on either endpoint
-// and resolves, per row, the OTHER endpoint's title and link fields via a
-// per-type LEFT JOIN (the same title expressions search.go / recentCommentsQuery
-// use: artifact/blueprint -> title, prompt -> name, memory -> memoryDisplayNameExpr).
-// The CTE folds each edge to its "other" side and its direction relative to the
-// queried resource. $2/$3 are the queried resource's (type, id).
+// relatedResourceQuery lists the edges touching a resource in team $1 and
+// resolves, per row, the OTHER endpoint's title and link fields via a per-type
+// LEFT JOIN (the same title expressions search.go / recentCommentsQuery use:
+// artifact/blueprint -> title, prompt -> name, memory -> memoryDisplayNameExpr).
+//
+// For same-team edges (target_team_id IS NULL), both directions match. For
+// cross-team edges (target_team_id IS NOT NULL, #1711), only the owning team's
+// subject (from) side matches, the target is resolved only when an active
+// intra-organization share still connects target_team_id to $1 in a non-suspended
+// organization, and any edge whose share was removed or whose target resource
+// was deleted returns unavailable=true with empty title and NULL link/team
+// fields so nothing about the target is exposed.
 var relatedResourceQuery = `
 	WITH edges AS (
 		SELECT
 			rr.id, rr.relation_type, rr.origin, rr.status, rr.created_at,
+			rr.target_team_id,
 			CASE WHEN rr.from_type = $2 AND rr.from_id = $3
 				THEN 'outgoing' ELSE 'incoming' END AS direction,
 			CASE WHEN rr.from_type = $2 AND rr.from_id = $3
@@ -131,19 +141,73 @@ var relatedResourceQuery = `
 				THEN rr.to_id ELSE rr.from_id END AS other_id
 		FROM resource_relations rr
 		WHERE rr.team_id = $1
-			AND ((rr.from_type = $2 AND rr.from_id = $3) OR (rr.to_type = $2 AND rr.to_id = $3))
+			AND (
+				(rr.from_type = $2 AND rr.from_id = $3)
+				OR (rr.target_team_id IS NULL AND rr.to_type = $2 AND rr.to_id = $3)
+			)
+	),
+	active_shares AS (
+		SELECT DISTINCT ts.source_team_id, st.name AS source_team_name
+		FROM team_shares ts
+		JOIN teams lt ON lt.id = $1
+		JOIN organizations org ON org.id = lt.organization_id AND org.status <> 'suspended'
+		JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+		WHERE ts.organization_id = lt.organization_id
+		  AND st.organization_id = lt.organization_id
+		  AND ts.source_team_id <> lt.id
+		  AND (ts.target_team_id = $1 OR ts.target_team_id IS NULL)
+	),
+	resolved AS (
+		SELECT
+			e.id, e.relation_type, e.direction, e.origin, e.status,
+			e.other_type, e.other_id, e.created_at, e.target_team_id,
+			ash.source_team_name,
+			(e.target_team_id IS NULL OR ash.source_team_id IS NOT NULL) AS share_active
+		FROM edges e
+		LEFT JOIN active_shares ash ON ash.source_team_id = e.target_team_id
 	)
 	SELECT
-		e.id, e.relation_type, e.direction, e.origin, e.status, e.other_type, e.other_id, e.created_at,
-		COALESCE(a.title, b.title, p.name, ` + memoryDisplayNameExpr("m") + `, '') AS title,
-		COALESCE(a.project_id, b.project_id, p.project_id, m.project_id) AS project_id,
-		COALESCE(a.slug, b.slug, p.slug) AS slug
-	FROM edges e
-	LEFT JOIN artifacts  a ON e.other_type = 'artifact'  AND a.id = e.other_id AND a.team_id = $1
-	LEFT JOIN blueprints b ON e.other_type = 'blueprint' AND b.id = e.other_id AND b.team_id = $1
-	LEFT JOIN prompts    p ON e.other_type = 'prompt'    AND p.id = e.other_id AND p.team_id = $1
-	LEFT JOIN memories   m ON e.other_type = 'memory'    AND m.id = e.other_id AND m.team_id = $1
-	ORDER BY e.created_at DESC, e.id DESC
+		r.id, r.relation_type, r.direction, r.origin, r.status, r.other_type, r.other_id, r.created_at,
+		CASE
+			WHEN r.share_active AND COALESCE(a.id, b.id, p.id, m.id) IS NOT NULL
+				THEN COALESCE(a.title, b.title, p.name, ` + memoryDisplayNameExpr("m") + `, '')
+			ELSE ''
+		END AS title,
+		CASE
+			WHEN r.share_active AND COALESCE(a.id, b.id, p.id, m.id) IS NOT NULL
+				THEN COALESCE(a.project_id, b.project_id, p.project_id, m.project_id)
+			ELSE NULL
+		END AS project_id,
+		CASE
+			WHEN r.share_active AND COALESCE(a.id, b.id, p.id, m.id) IS NOT NULL
+				THEN COALESCE(a.slug, b.slug, p.slug)
+			ELSE NULL
+		END AS slug,
+		CASE
+			WHEN r.target_team_id IS NOT NULL AND r.share_active AND COALESCE(a.id, b.id, p.id, m.id) IS NOT NULL
+				THEN r.target_team_id::text
+			ELSE NULL
+		END AS target_team_id,
+		CASE
+			WHEN r.target_team_id IS NOT NULL AND r.share_active AND COALESCE(a.id, b.id, p.id, m.id) IS NOT NULL
+				THEN r.source_team_name
+			ELSE NULL
+		END AS target_team_name,
+		NOT (r.share_active AND COALESCE(a.id, b.id, p.id, m.id) IS NOT NULL) AS unavailable
+	FROM resolved r
+	LEFT JOIN artifacts a
+		ON r.share_active AND r.other_type = 'artifact'
+		AND a.id = r.other_id AND a.team_id = COALESCE(r.target_team_id, $1)
+	LEFT JOIN blueprints b
+		ON r.share_active AND r.other_type = 'blueprint'
+		AND b.id = r.other_id AND b.team_id = COALESCE(r.target_team_id, $1)
+	LEFT JOIN prompts p
+		ON r.share_active AND r.other_type = 'prompt'
+		AND p.id = r.other_id AND p.team_id = COALESCE(r.target_team_id, $1)
+	LEFT JOIN memories m
+		ON r.share_active AND r.other_type = 'memory'
+		AND m.id = r.other_id AND m.team_id = COALESCE(r.target_team_id, $1)
+	ORDER BY r.created_at DESC, r.id DESC
 	LIMIT $4 OFFSET $5
 `
 
@@ -153,7 +217,10 @@ func (r *RelationRepository) ListByResource(
 	countQuery := `
 		SELECT COUNT(*) FROM resource_relations
 		WHERE team_id = $1
-			AND ((from_type = $2 AND from_id = $3) OR (to_type = $2 AND to_id = $3))
+			AND (
+				(from_type = $2 AND from_id = $3)
+				OR (target_team_id IS NULL AND to_type = $2 AND to_id = $3)
+			)
 	`
 	var totalCount int
 	if err := r.db.QueryRowContext(ctx, countQuery, teamID, resourceType, resourceID).Scan(&totalCount); err != nil {
@@ -174,13 +241,16 @@ func (r *RelationRepository) ListByResource(
 	related := make([]models.RelatedResource, 0)
 	for rows.Next() {
 		var (
-			rr        models.RelatedResource
-			projectID sql.NullString
-			slug      sql.NullString
+			rr             models.RelatedResource
+			projectID      sql.NullString
+			slug           sql.NullString
+			targetTeamID   sql.NullString
+			targetTeamName sql.NullString
 		)
 		if scanErr := rows.Scan(
 			&rr.RelationID, &rr.RelationType, &rr.Direction, &rr.Origin, &rr.Status,
 			&rr.ResourceType, &rr.ResourceID, &rr.CreatedAt, &rr.Title, &projectID, &slug,
+			&targetTeamID, &targetTeamName, &rr.Unavailable,
 		); scanErr != nil {
 			return nil, 0, fmt.Errorf("failed to scan related resource: %w", scanErr)
 		}
@@ -189,6 +259,12 @@ func (r *RelationRepository) ListByResource(
 		}
 		if slug.Valid {
 			rr.Slug = &slug.String
+		}
+		if targetTeamID.Valid {
+			rr.TargetTeamID = &targetTeamID.String
+		}
+		if targetTeamName.Valid {
+			rr.TargetTeamName = &targetTeamName.String
 		}
 		related = append(related, rr)
 	}

@@ -69,6 +69,8 @@ func fullyPopulatedStrictBlueprint() *models.Blueprint {
 	subtype := "agent"
 	relProject := "550e8400-e29b-41d4-a716-446655440032"
 	relSlug := "neighbor-blueprint"
+	relTargetTeamID := "550e8400-e29b-41d4-a716-446655440038"
+	relTargetTeamName := "Org Brain"
 
 	bp := sampleStrictBlueprint()
 	bp.TeamID = strictBpTeamID
@@ -83,19 +85,35 @@ func fullyPopulatedStrictBlueprint() *models.Blueprint {
 		BlobSHA:    "5e6f7a8b",
 		ImportedAt: &importedAt,
 	}
-	bp.Related = models.JSONArray[models.RelatedResource]{{
-		RelationID:   "550e8400-e29b-41d4-a716-446655440033",
-		RelationType: "governed-by",
-		Direction:    "outgoing",
-		Origin:       "human",
-		Status:       "confirmed",
-		ResourceType: "blueprint",
-		ResourceID:   "550e8400-e29b-41d4-a716-446655440034",
-		Title:        "Neighbor Blueprint",
-		ProjectID:    &relProject,
-		Slug:         &relSlug,
-		CreatedAt:    now,
-	}}
+	bp.Related = models.JSONArray[models.RelatedResource]{
+		{
+			RelationID:     "550e8400-e29b-41d4-a716-446655440033",
+			RelationType:   "governed-by",
+			Direction:      "outgoing",
+			Origin:         "human",
+			Status:         "confirmed",
+			ResourceType:   "blueprint",
+			ResourceID:     "550e8400-e29b-41d4-a716-446655440034",
+			Title:          "Neighbor Blueprint",
+			ProjectID:      &relProject,
+			Slug:           &relSlug,
+			TargetTeamID:   &relTargetTeamID,
+			TargetTeamName: &relTargetTeamName,
+			CreatedAt:      now,
+		},
+		{
+			RelationID:   "550e8400-e29b-41d4-a716-446655440039",
+			RelationType: "governed-by",
+			Direction:    "outgoing",
+			Origin:       "human",
+			Status:       "confirmed",
+			ResourceType: "blueprint",
+			ResourceID:   "550e8400-e29b-41d4-a716-446655440040",
+			Title:        "",
+			Unavailable:  true,
+			CreatedAt:    now,
+		},
+	}
 	bp.Similar = models.JSONArray[models.SimilarResource]{{
 		Type:  "blueprint",
 		ID:    "550e8400-e29b-41d4-a716-446655440035",

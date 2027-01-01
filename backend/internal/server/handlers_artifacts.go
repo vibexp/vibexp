@@ -457,19 +457,35 @@ func toGenArtifactRelatedResource(src models.RelatedResource) (artifactsgen.Rela
 		}
 		projectID = &parsed
 	}
+	var targetTeamID *openapi_types.UUID
+	if src.TargetTeamID != nil {
+		parsed, perr := artifactUUID("target_team_id", *src.TargetTeamID)
+		if perr != nil {
+			return artifactsgen.RelatedResource{}, perr
+		}
+		targetTeamID = &parsed
+	}
+	var unavailable *bool
+	if src.Unavailable {
+		v := true
+		unavailable = &v
+	}
 
 	return artifactsgen.RelatedResource{
-		RelationId:   relationID,
-		RelationType: artifactsgen.RelatedResourceRelationType(src.RelationType),
-		Direction:    artifactsgen.RelatedResourceDirection(src.Direction),
-		Origin:       artifactsgen.RelatedResourceOrigin(src.Origin),
-		Status:       artifactsgen.RelatedResourceStatus(src.Status),
-		ResourceType: src.ResourceType,
-		ResourceId:   resourceID,
-		Title:        src.Title,
-		Slug:         src.Slug,
-		ProjectId:    projectID,
-		CreatedAt:    src.CreatedAt,
+		RelationId:     relationID,
+		RelationType:   artifactsgen.RelatedResourceRelationType(src.RelationType),
+		Direction:      artifactsgen.RelatedResourceDirection(src.Direction),
+		Origin:         artifactsgen.RelatedResourceOrigin(src.Origin),
+		Status:         artifactsgen.RelatedResourceStatus(src.Status),
+		ResourceType:   src.ResourceType,
+		ResourceId:     resourceID,
+		Title:          src.Title,
+		Slug:           src.Slug,
+		ProjectId:      projectID,
+		TargetTeamId:   targetTeamID,
+		TargetTeamName: src.TargetTeamName,
+		Unavailable:    unavailable,
+		CreatedAt:      src.CreatedAt,
 	}, nil
 }
 

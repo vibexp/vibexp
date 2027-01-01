@@ -336,3 +336,46 @@ func TestIntegrationTeamMove_MemberAddedMeanwhile(t *testing.T) {
 		})
 	}
 }
+
+// TestIntegrationTeamMove_DeletesCrossTeamRelations verifies #1711: moving a
+// team to another organization deletes cross-team relations where the moved
+// team is either the linking team or the target team, while keeping same-team
+// relations intact.
+func TestIntegrationTeamMove_DeletesCrossTeamRelations(t *testing.T) {
+	f := newTeamMoveFixture(t)
+	otherTeam := f.insert(t, `INSERT INTO teams (organization_id, owner_id, name, slug)
+		VALUES ($1, $2, 'Other', 'other') RETURNING id`, f.from, f.ann)
+	otherProj := f.insert(t, `INSERT INTO projects (user_id, team_id, name, slug)
+		VALUES ($1, $2, 'OtherP', 'other-p') RETURNING id`, f.ann, otherTeam)
+
+	artA := uuid.NewString()
+	bpA := uuid.NewString()
+	artOther := uuid.NewString()
+	bpOther := uuid.NewString()
+
+	// 1. Same-team relation in moved team (must survive).
+	mustExec(t, `INSERT INTO resource_relations
+		(team_id, project_id, from_type, from_id, to_type, to_id, target_team_id, relation_type, origin, status)
+		VALUES ($1, $2, 'artifact', $3, 'blueprint', $4, NULL, 'governed-by', 'human', 'confirmed')`,
+		f.team, f.project, artA, bpA)
+	// 2. Outgoing cross-team relation from moved team -> otherTeam (must be deleted).
+	mustExec(t, `INSERT INTO resource_relations
+		(team_id, project_id, from_type, from_id, to_type, to_id, target_team_id, relation_type, origin, status)
+		VALUES ($1, $2, 'artifact', $3, 'blueprint', $4, $5, 'governed-by', 'human', 'confirmed')`,
+		f.team, f.project, artA, bpOther, otherTeam)
+	// 3. Incoming cross-team relation from otherTeam -> moved team (must be deleted).
+	mustExec(t, `INSERT INTO resource_relations
+		(team_id, project_id, from_type, from_id, to_type, to_id, target_team_id, relation_type, origin, status)
+		VALUES ($1, $2, 'artifact', $3, 'blueprint', $4, $5, 'governed-by', 'human', 'confirmed')`,
+		otherTeam, otherProj, artOther, bpA, f.team)
+
+	_, err := f.moveWith(f.request())
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM resource_relations WHERE team_id = $1 AND target_team_id IS NULL`, f.team),
+		"same-team relation in moved team must survive")
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM resource_relations WHERE team_id = $1 AND target_team_id IS NOT NULL`, f.team),
+		"outgoing cross-team relation from moved team must be deleted")
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM resource_relations WHERE target_team_id = $1`, f.team),
+		"incoming cross-team relation targeting moved team must be deleted")
+}

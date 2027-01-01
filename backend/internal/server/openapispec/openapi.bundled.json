@@ -32172,7 +32172,7 @@
       },
       "post": {
         "summary": "Create a relation",
-        "description": "Creates a typed edge between two resources. Any team member may create a relation; both endpoints must exist in the team and share a project, and the object type must satisfy the relation-type matrix. Creation is idempotent — a duplicate edge returns the existing row with 200 instead of 201.\n",
+        "description": "Creates a typed edge between two resources. Any team member may create a relation. For same-team relations both endpoints must exist in the team and share a project. When target_team_id names a team actively shared with this team within the same organization, the object (to) resource is resolved in that shared team while the relation belongs to the linking team and project. Creation is idempotent — a duplicate edge returns the existing row with 200 instead of 201.\n",
         "operationId": "createRelation",
         "security": [
           {
@@ -32246,7 +32246,7 @@
             }
           },
           "403": {
-            "description": "Caller may not create relations in the team",
+            "description": "Caller may not create relations in the team, or target_team_id is not shared with this team",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -32539,6 +32539,88 @@
           },
           "500": {
             "description": "Failed to trigger the relation seed backfill",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Relations"
+        ]
+      }
+    },
+    "/api/v1/{team_id}/relations/shared-teams": {
+      "get": {
+        "summary": "List shared teams eligible as cross-team relation targets",
+        "description": "Returns the non-personal teams actively shared with the specified team within the same non-suspended organization, so clients (such as the Web relations target picker) can offer targets from both the current team and teams shared with it (#1711). The caller must be a member of the team.\n",
+        "operationId": "listRelationSharedTeams",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Team identifier"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shared target teams retrieved successfully",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationSharedTeamsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "team_id is not a valid UUID",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Caller is not a member of the team",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Failed to list shared target teams",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -51493,6 +51575,12 @@
             "description": "Object resource identifier",
             "example": "880e8400-e29b-41d4-a716-446655440003"
           },
+          "target_team_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Owning team of the object (to) resource when linking to a resource in a shared team within the same organization. Absent for same-team relations.\n",
+            "example": "660e8400-e29b-41d4-a716-446655440009"
+          },
           "relation_type": {
             "type": "string",
             "description": "The edge's intent",
@@ -51619,6 +51707,12 @@
               "human"
             ],
             "example": "human"
+          },
+          "target_team_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Optional team identifier of the object (to) resource when linking to a resource in a team actively shared with the path team within the same organization. Omit (or match the path team_id) for a same-team relation.\n",
+            "example": "660e8400-e29b-41d4-a716-446655440009"
           }
         },
         "required": [
@@ -51702,8 +51796,24 @@
           },
           "slug": {
             "type": "string",
-            "description": "Related resource slug for the detail link (absent for memories)",
+            "description": "Related resource slug for the detail link (absent for memories or unavailable targets)",
             "example": "go-coding-standards"
+          },
+          "target_team_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Owning team identifier of the related resource when it lives in a shared team (absent for same-team relations or when the target is unavailable).\n",
+            "example": "660e8400-e29b-41d4-a716-446655440009"
+          },
+          "target_team_name": {
+            "type": "string",
+            "description": "Display name of the shared team owning the related resource (absent for same-team relations or when the share has been removed).\n",
+            "example": "Platform Engineering"
+          },
+          "unavailable": {
+            "type": "boolean",
+            "description": "True when the related resource can no longer be read (for example, its team share was removed or the target resource was deleted). When true, title is empty and slug/project_id/content are omitted.\n",
+            "example": false
           },
           "created_at": {
             "type": "string",
@@ -51796,6 +51906,49 @@
           "page",
           "per_page",
           "total_pages"
+        ]
+      },
+      "RelationSharedTeam": {
+        "type": "object",
+        "description": "A team actively shared with the requesting team in the same organization that can be targeted by cross-team relations (#1711).",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Shared team identifier",
+            "example": "660e8400-e29b-41d4-a716-446655440009"
+          },
+          "name": {
+            "type": "string",
+            "description": "Shared team display name",
+            "example": "Platform Engineering"
+          },
+          "slug": {
+            "type": "string",
+            "description": "Shared team slug",
+            "example": "platform-engineering"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug"
+        ]
+      },
+      "RelationSharedTeamsResponse": {
+        "type": "object",
+        "description": "Teams actively shared with the requesting team within the same organization.",
+        "properties": {
+          "shared_teams": {
+            "type": "array",
+            "description": "Shared teams eligible as cross-team relation targets, ordered by name",
+            "items": {
+              "$ref": "#/components/schemas/RelationSharedTeam"
+            }
+          }
+        },
+        "required": [
+          "shared_teams"
         ]
       },
       "MetadataKeysResponse": {

@@ -9,8 +9,10 @@ import { memoryService } from '@/services/memoryService'
 import { promptService } from '@/services/promptService'
 import type {
   RelationResourceType,
+  RelationSharedTeam,
   RelationType,
 } from '@/services/relationService'
+import { relationService } from '@/services/relationService'
 import { getErrorMessage } from '@/utils/errorHandling'
 
 import { HUMAN_RELATION_TYPES, targetTypeFor } from './relationLabels'
@@ -57,7 +59,8 @@ interface RelationComposerProps {
   onAdd: (
     relationType: RelationType,
     toType: RelationResourceType,
-    toId: string
+    toId: string,
+    targetTeamId?: string
   ) => Promise<void>
   onSuccess: () => void
   onCancel: () => void
@@ -67,10 +70,12 @@ const selectClass =
   'border-input bg-background focus-visible:ring-ring h-9 w-full rounded-md border px-3 py-1 text-sm focus-visible:ring-1 focus-visible:outline-none'
 
 /**
- * Inline composer for a human-authored relation: pick the relation type, then a
- * target of the matrix-allowed type (governed-by → blueprint, built-from →
- * prompt, explained-by → memory, supersedes → same type as this resource). The
- * subject resource is excluded so a resource can't relate to itself.
+ * Inline composer for a human-authored relation: pick the relation type, an
+ * optional target team (this team or any team actively shared with it, #1711),
+ * and a target of the matrix-allowed type (governed-by → blueprint,
+ * built-from → prompt, explained-by → memory, supersedes → same type as this
+ * resource). The subject resource is excluded so a resource can't relate to
+ * itself.
  */
 export function RelationComposer({
   teamId,
@@ -82,6 +87,8 @@ export function RelationComposer({
 }: Readonly<RelationComposerProps>) {
   const { showError } = useAlerts()
   const [relationType, setRelationType] = useState<RelationType>('governed-by')
+  const [sharedTeams, setSharedTeams] = useState<RelationSharedTeam[]>([])
+  const [targetTeamId, setTargetTeamId] = useState(teamId)
   const [targetId, setTargetId] = useState('')
   const [options, setOptions] = useState<TargetOption[]>([])
   const [loadingOptions, setLoadingOptions] = useState(false)
@@ -91,35 +98,66 @@ export function RelationComposer({
   const loadSeq = useRef(0)
 
   useEffect(() => {
+    const controller = new AbortController()
+    setTargetTeamId(teamId)
+    void (async () => {
+      try {
+        const list = await relationService.listSharedTeams(teamId)
+        if (!controller.signal.aborted) setSharedTeams(list)
+      } catch {
+        if (!controller.signal.aborted) setSharedTeams([])
+      }
+    })()
+    return () => {
+      controller.abort()
+    }
+  }, [teamId])
+
+  useEffect(() => {
     const seq = ++loadSeq.current
     setLoadingOptions(true)
     setTargetId('')
     void (async () => {
       try {
-        const opts = await listTargetsForType(teamId, targetType)
-        if (seq !== loadSeq.current) return // superseded by a newer target type
+        const opts = await listTargetsForType(targetTeamId, targetType)
+        if (seq !== loadSeq.current) return // superseded by a newer target type/team
         // A resource cannot relate to itself.
-        setOptions(opts.filter(o => o.id !== subjectId))
+        setOptions(
+          targetTeamId === teamId ? opts.filter(o => o.id !== subjectId) : opts
+        )
       } catch {
         if (seq === loadSeq.current) setOptions([])
       } finally {
         if (seq === loadSeq.current) setLoadingOptions(false)
       }
     })()
-  }, [teamId, targetType, subjectId])
+  }, [teamId, targetTeamId, targetType, subjectId])
 
   const handleSubmit = useCallback(async () => {
     if (!targetId) return
     setSubmitting(true)
     try {
-      await onAdd(relationType, targetType, targetId)
+      if (targetTeamId !== teamId) {
+        await onAdd(relationType, targetType, targetId, targetTeamId)
+      } else {
+        await onAdd(relationType, targetType, targetId)
+      }
       onSuccess()
     } catch (err) {
       showError(getErrorMessage(err, 'Failed to add relation'), 'Add failed')
     } finally {
       setSubmitting(false)
     }
-  }, [targetId, relationType, targetType, onAdd, onSuccess, showError])
+  }, [
+    targetId,
+    targetTeamId,
+    teamId,
+    relationType,
+    targetType,
+    onAdd,
+    onSuccess,
+    showError,
+  ])
 
   return (
     <div className="space-y-3" data-testid="relation-composer">
@@ -146,6 +184,35 @@ export function RelationComposer({
           ))}
         </select>
       </div>
+
+      {sharedTeams.length > 0 && (
+        <div className="space-y-1">
+          <label
+            className="text-muted-foreground text-xs font-medium"
+            htmlFor="relation-team"
+          >
+            Target team
+          </label>
+          <select
+            id="relation-team"
+            className={selectClass}
+            value={targetTeamId}
+            onChange={e => {
+              setTargetTeamId(e.target.value)
+            }}
+            data-testid="relation-team-select"
+          >
+            <option value={teamId}>This team</option>
+            <optgroup label="Shared teams">
+              {sharedTeams.map(team => (
+                <option key={team.id} value={team.id}>
+                  {team.name}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </div>
+      )}
 
       <div className="space-y-1">
         <label

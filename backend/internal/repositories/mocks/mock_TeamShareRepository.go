@@ -201,6 +201,66 @@ func (_c *MockTeamShareRepository_ListSharedSourceTeamIDs_Call) RunAndReturn(run
 	return _c
 }
 
+// ListSharedSourceTeams provides a mock function with given fields: ctx, targetTeamID, credentialOrgID
+func (_m *MockTeamShareRepository) ListSharedSourceTeams(ctx context.Context, targetTeamID string, credentialOrgID *string) ([]models.SharedTeamRef, error) {
+	ret := _m.Called(ctx, targetTeamID, credentialOrgID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListSharedSourceTeams")
+	}
+
+	var r0 []models.SharedTeamRef
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, *string) ([]models.SharedTeamRef, error)); ok {
+		return rf(ctx, targetTeamID, credentialOrgID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, *string) []models.SharedTeamRef); ok {
+		r0 = rf(ctx, targetTeamID, credentialOrgID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.SharedTeamRef)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, *string) error); ok {
+		r1 = rf(ctx, targetTeamID, credentialOrgID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockTeamShareRepository_ListSharedSourceTeams_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListSharedSourceTeams'
+type MockTeamShareRepository_ListSharedSourceTeams_Call struct {
+	*mock.Call
+}
+
+// ListSharedSourceTeams is a helper method to define mock.On call
+//   - ctx context.Context
+//   - targetTeamID string
+//   - credentialOrgID *string
+func (_e *MockTeamShareRepository_Expecter) ListSharedSourceTeams(ctx interface{}, targetTeamID interface{}, credentialOrgID interface{}) *MockTeamShareRepository_ListSharedSourceTeams_Call {
+	return &MockTeamShareRepository_ListSharedSourceTeams_Call{Call: _e.mock.On("ListSharedSourceTeams", ctx, targetTeamID, credentialOrgID)}
+}
+
+func (_c *MockTeamShareRepository_ListSharedSourceTeams_Call) Run(run func(ctx context.Context, targetTeamID string, credentialOrgID *string)) *MockTeamShareRepository_ListSharedSourceTeams_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(*string))
+	})
+	return _c
+}
+
+func (_c *MockTeamShareRepository_ListSharedSourceTeams_Call) Return(_a0 []models.SharedTeamRef, _a1 error) *MockTeamShareRepository_ListSharedSourceTeams_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockTeamShareRepository_ListSharedSourceTeams_Call) RunAndReturn(run func(context.Context, string, *string) ([]models.SharedTeamRef, error)) *MockTeamShareRepository_ListSharedSourceTeams_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListSharedWithUser provides a mock function with given fields: ctx, userID, organizationID, limit, offset
 func (_m *MockTeamShareRepository) ListSharedWithUser(ctx context.Context, userID string, organizationID string, limit int, offset int) ([]models.Team, int, error) {
 	ret := _m.Called(ctx, userID, organizationID, limit, offset)

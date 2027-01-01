@@ -517,7 +517,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	feedItemServiceInterface := providers.ProvideFeedItemService(feedItemServiceDeps)
 	feedItemReplyServiceInterface := providers.ProvideFeedItemReplyService(feedItemReplyRepository, feedItemRepository, teamServiceInterface, authorizationServiceInterface, eventManager, logger)
 	commentServiceInterface := providers.ProvideCommentService(commentRepository, teamServiceInterface, authorizationServiceInterface, logger)
-	relationServiceInterface := providers.ProvideRelationService(relationRepository, teamServiceInterface, teamAccessResolver, authorizationServiceInterface, logger)
+	relationServiceInterface := providers.ProvideRelationService(relationRepository, teamServiceInterface, teamAccessResolver, teamShareRepository, authorizationServiceInterface, logger)
 	relationSeedServiceInterface := providers.ProvideRelationSeedService(relationRepository, relationServiceInterface, logger)
 	digestRunnerDeps := providers.DigestRunnerDeps{
 		Cfg:        cfg,

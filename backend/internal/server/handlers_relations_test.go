@@ -352,3 +352,158 @@ func TestDeleteRelation_InvalidUUID(t *testing.T) {
 
 	assertCommentsProblem(t, w, http.StatusBadRequest, "BAD_REQUEST")
 }
+
+func TestCreateRelation_CrossTeamSharedTarget(t *testing.T) {
+	const sharedTeamID = "cc0e8400-e29b-41d4-a716-446655440009"
+
+	t.Run("creates relation with target_team_id and conforms to spec", func(t *testing.T) {
+		svc := servicesmocks.NewMockRelationServiceInterface(t)
+		created := sampleRelation()
+		tid := sharedTeamID
+		created.TargetTeamID = &tid
+		svc.EXPECT().Create(mock.Anything, testRelationsUserID, testRelationsTeamID, mock.MatchedBy(
+			func(req *models.CreateRelationRequest) bool {
+				return req.TargetTeamID == sharedTeamID
+			},
+		)).Return(&created, true, nil)
+
+		srv := createTestRelationsServer(svc)
+		body := `{"from_type":"artifact","from_id":"` + testRelationsFromID +
+			`","to_type":"blueprint","to_id":"` + testRelationsToID +
+			`","target_team_id":"` + sharedTeamID +
+			`","relation_type":"governed-by","origin":"human"}`
+		req := makeRelationsRequest("POST", "/api/v1/"+testRelationsTeamID+"/relations", body)
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, req)
+		specconformance.AssertConformsToSpec(t, req, w)
+
+		require.Equal(t, http.StatusCreated, w.Code)
+		var resp map[string]interface{}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		assert.Equal(t, sharedTeamID, resp["target_team_id"])
+	})
+
+	t.Run("unshared target_team_id returns 403", func(t *testing.T) {
+		svc := servicesmocks.NewMockRelationServiceInterface(t)
+		svc.EXPECT().Create(mock.Anything, testRelationsUserID, testRelationsTeamID, mock.Anything).
+			Return(nil, false, services.ErrRelationTargetTeamNotShared)
+
+		srv := createTestRelationsServer(svc)
+		body := `{"from_type":"artifact","from_id":"` + testRelationsFromID +
+			`","to_type":"blueprint","to_id":"` + testRelationsToID +
+			`","target_team_id":"` + sharedTeamID +
+			`","relation_type":"governed-by","origin":"human"}`
+		req := makeRelationsRequest("POST", "/api/v1/"+testRelationsTeamID+"/relations", body)
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, req)
+
+		assertCommentsProblem(t, w, http.StatusForbidden, "FORBIDDEN")
+	})
+}
+
+func TestListRelations_CrossTeamAndUnavailableSpecConformance(t *testing.T) {
+	const sharedTeamID = "cc0e8400-e29b-41d4-a716-446655440009"
+	tid := sharedTeamID
+	tname := "Platform Engineering"
+
+	available := sampleRelatedResource()
+	available.TargetTeamID = &tid
+	available.TargetTeamName = &tname
+
+	unavailable := models.RelatedResource{
+		RelationID:   "550e8400-e29b-41d4-a716-446655440099",
+		RelationType: models.RelationTypeGovernedBy,
+		Direction:    models.RelationDirectionOutgoing,
+		Origin:       models.RelationOriginHuman,
+		Status:       models.RelationStatusConfirmed,
+		ResourceType: models.RelationResourceTypeBlueprint,
+		ResourceID:   testRelationsToID,
+		Title:        "",
+		Unavailable:  true,
+		CreatedAt:    time.Date(2026, 7, 21, 9, 0, 0, 0, time.UTC),
+	}
+
+	svc := servicesmocks.NewMockRelationServiceInterface(t)
+	svc.EXPECT().ListByResource(mock.Anything, testRelationsUserID, testRelationsTeamID,
+		models.RelationResourceTypeArtifact, testRelationsFromID, 0, 0).
+		Return(&models.RelationListResponse{
+			Related:    []models.RelatedResource{available, unavailable},
+			TotalCount: 2, Page: 1, PerPage: 20, TotalPages: 1,
+		}, nil)
+
+	srv := createTestRelationsServer(svc)
+	req := makeRelationsRequest("GET",
+		"/api/v1/"+testRelationsTeamID+"/relations?resource_type=artifact&resource_id="+testRelationsFromID, "")
+	w := httptest.NewRecorder()
+	srv.ServeHTTP(w, req)
+	specconformance.AssertConformsToSpec(t, req, w)
+
+	require.Equal(t, http.StatusOK, w.Code)
+	var resp struct {
+		Relations []map[string]interface{} `json:"relations"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+	require.Len(t, resp.Relations, 2)
+	assert.Equal(t, sharedTeamID, resp.Relations[0]["target_team_id"])
+	assert.Equal(t, tname, resp.Relations[0]["target_team_name"])
+	assert.Nil(t, resp.Relations[0]["unavailable"])
+	assert.Equal(t, true, resp.Relations[1]["unavailable"])
+	assert.Equal(t, "", resp.Relations[1]["title"])
+	assert.Nil(t, resp.Relations[1]["slug"])
+	assert.Nil(t, resp.Relations[1]["project_id"])
+	assert.Nil(t, resp.Relations[1]["target_team_name"])
+}
+
+func TestListRelationSharedTeams(t *testing.T) {
+	const sharedTeamID = "cc0e8400-e29b-41d4-a716-446655440009"
+
+	t.Run("returns shared teams conforming to spec", func(t *testing.T) {
+		svc := servicesmocks.NewMockRelationServiceInterface(t)
+		svc.EXPECT().ListSharedTargetTeams(mock.Anything, testRelationsUserID, testRelationsTeamID).
+			Return([]models.SharedTeamRef{{ID: sharedTeamID, Name: "Platform", Slug: "platform"}}, nil)
+
+		srv := createTestRelationsServer(svc)
+		req := makeRelationsRequest("GET", "/api/v1/"+testRelationsTeamID+"/relations/shared-teams", "")
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, req)
+		specconformance.AssertConformsToSpec(t, req, w)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		var resp struct {
+			SharedTeams []map[string]interface{} `json:"shared_teams"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
+		require.Len(t, resp.SharedTeams, 1)
+		assert.Equal(t, sharedTeamID, resp.SharedTeams[0]["id"])
+		assert.Equal(t, "Platform", resp.SharedTeams[0]["name"])
+		assert.Equal(t, "platform", resp.SharedTeams[0]["slug"])
+	})
+
+	t.Run("returns empty array when no teams are shared", func(t *testing.T) {
+		svc := servicesmocks.NewMockRelationServiceInterface(t)
+		svc.EXPECT().ListSharedTargetTeams(mock.Anything, testRelationsUserID, testRelationsTeamID).
+			Return(nil, nil)
+
+		srv := createTestRelationsServer(svc)
+		req := makeRelationsRequest("GET", "/api/v1/"+testRelationsTeamID+"/relations/shared-teams", "")
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, req)
+		specconformance.AssertConformsToSpec(t, req, w)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		assert.Contains(t, w.Body.String(), `"shared_teams":[]`)
+	})
+
+	t.Run("non-member is forbidden", func(t *testing.T) {
+		svc := servicesmocks.NewMockRelationServiceInterface(t)
+		svc.EXPECT().ListSharedTargetTeams(mock.Anything, testRelationsUserID, testRelationsTeamID).
+			Return(nil, services.ErrPermissionDenied)
+
+		srv := createTestRelationsServer(svc)
+		req := makeRelationsRequest("GET", "/api/v1/"+testRelationsTeamID+"/relations/shared-teams", "")
+		w := httptest.NewRecorder()
+		srv.ServeHTTP(w, req)
+
+		assertCommentsProblem(t, w, http.StatusForbidden, "FORBIDDEN")
+	})
+}

@@ -139,6 +139,7 @@ var operationSurfaces = map[string]OperationPolicy{
 	"GET /api/v1/{team_id}/relations":                                                         contentReader,
 	"POST /api/v1/{team_id}/relations":                                                        contentOnly,
 	"POST /api/v1/{team_id}/relations/seed":                                                   contentOnly,
+	"GET /api/v1/{team_id}/relations/shared-teams":                                            contentOnly,
 	"DELETE /api/v1/{team_id}/relations/{relation_id}":                                        contentOnly,
 	"POST /api/v1/{team_id}/relations/{relation_id}/confirm":                                  contentOnly,
 	"GET /api/v1/{team_id}/resource-access-metrics":                                           contentOnly,

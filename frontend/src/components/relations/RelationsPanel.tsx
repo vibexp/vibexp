@@ -11,6 +11,7 @@ import {
   usePanelPresentation,
 } from '@/components/ui/panel'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useTeam } from '@/contexts/TeamContext'
 import { useAlerts } from '@/hooks'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useRelations } from '@/hooks/useRelations'
@@ -49,6 +50,7 @@ export function RelationsPanel({
 }: Readonly<RelationsPanelProps>) {
   const { can, canDeleteResource } = usePermissions()
   const { showError } = useAlerts()
+  const { teams, setCurrentTeam } = useTeam()
   const state = useRelations(teamId, resourceType, resourceId)
   const inset = usePanelInset()
   const flat = usePanelPresentation() === 'flat'
@@ -152,6 +154,12 @@ export function RelationsPanel({
             }}
             onDismiss={relationId => {
               void handleDismiss(relationId)
+            }}
+            onOpenTargetTeam={targetTeamId => {
+              const targetTeam = teams.find(t => t.id === targetTeamId)
+              if (targetTeam) {
+                setCurrentTeam(targetTeam)
+              }
             }}
           />
         ))}

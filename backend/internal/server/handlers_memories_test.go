@@ -90,17 +90,35 @@ func TestGetMemory_ConformsToSpec(t *testing.T) {
 // asserted directly.
 func TestToGenMemory_CarriesTheAttachedNeighborhood(t *testing.T) {
 	memory := sampleStrictMemory()
-	memory.Related = models.JSONArray[models.RelatedResource]{{
-		RelationID:   memoriesTestRelationD,
-		RelationType: "explained-by",
-		Direction:    "outgoing",
-		Origin:       "ai",
-		Status:       "confirmed",
-		ResourceType: "artifact",
-		ResourceID:   memoriesTestSimilarID,
-		Title:        "A related artifact",
-		CreatedAt:    memoriesTestNow(),
-	}}
+	sharedTeamID := "550e8400-e29b-41d4-a716-446655440088"
+	sharedTeamName := "Org Brain"
+	memory.Related = models.JSONArray[models.RelatedResource]{
+		{
+			RelationID:     memoriesTestRelationD,
+			RelationType:   "explained-by",
+			Direction:      "outgoing",
+			Origin:         "ai",
+			Status:         "confirmed",
+			ResourceType:   "artifact",
+			ResourceID:     memoriesTestSimilarID,
+			Title:          "A related artifact",
+			TargetTeamID:   &sharedTeamID,
+			TargetTeamName: &sharedTeamName,
+			CreatedAt:      memoriesTestNow(),
+		},
+		{
+			RelationID:   "550e8400-e29b-41d4-a716-446655440089",
+			RelationType: "governed-by",
+			Direction:    "outgoing",
+			Origin:       "human",
+			Status:       "confirmed",
+			ResourceType: "blueprint",
+			ResourceID:   memoriesTestSimilarID,
+			Title:        "",
+			Unavailable:  true,
+			CreatedAt:    memoriesTestNow(),
+		},
+	}
 	memory.Similar = models.JSONArray[models.SimilarResource]{{
 		Type:  "artifact",
 		ID:    memoriesTestSimilarID,
@@ -118,9 +136,17 @@ func TestToGenMemory_CarriesTheAttachedNeighborhood(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NotNil(t, got.Related)
-	require.Len(t, *got.Related, 1)
+	require.Len(t, *got.Related, 2)
 	assert.Equal(t, memoriesTestRelationD, (*got.Related)[0].RelationId.String())
 	assert.Equal(t, "A related artifact", (*got.Related)[0].Title)
+	require.NotNil(t, (*got.Related)[0].TargetTeamId)
+	assert.Equal(t, sharedTeamID, (*got.Related)[0].TargetTeamId.String())
+	require.NotNil(t, (*got.Related)[0].TargetTeamName)
+	assert.Equal(t, sharedTeamName, *(*got.Related)[0].TargetTeamName)
+	assert.Nil(t, (*got.Related)[0].Unavailable)
+	require.NotNil(t, (*got.Related)[1].Unavailable)
+	assert.True(t, *(*got.Related)[1].Unavailable)
+	assert.Empty(t, (*got.Related)[1].Title)
 
 	require.NotNil(t, got.Similar)
 	require.Len(t, *got.Similar, 1)

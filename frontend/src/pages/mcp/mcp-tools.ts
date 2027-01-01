@@ -141,7 +141,7 @@ export const mcpTools: MCPTool[] = [
   {
     name: 'vibexp_io_link_resources',
     description:
-      "Record a typed relation between two resources in a project, so a resource's neighborhood compounds for the whole team. After creating or updating a resource, record how it relates to existing resources: 'governed-by' a blueprint it must obey, 'supersedes' the version it replaces, 'built-from' the prompt that produced it, 'explained-by' the memory that holds the why. Re-linking an existing edge is a safe no-op (idempotent). Type rules: governed-by → the object (to) must be a blueprint; built-from → the object must be a prompt; explained-by → the object must be a memory; supersedes → both ends must be the same type. Self-links and cross-project links are rejected. from_type/to_type are one of artifact|memory|prompt|blueprint. Edges you propose are recorded as AI-suggested; the higher-stakes governed-by/supersedes await a human confirm.",
+      "Record a typed relation between two resources, so a resource's neighborhood compounds for the whole team. After creating or updating a resource, record how it relates to existing resources: 'governed-by' a blueprint it must obey, 'supersedes' the version it replaces, 'built-from' the prompt that produced it, 'explained-by' the memory that holds the why. Re-linking an existing edge is a safe no-op (idempotent). Type rules: governed-by → the object (to) must be a blueprint; built-from → the object must be a prompt; explained-by → the object must be a memory; supersedes → both ends must be the same type. For same-team links both endpoints must share a project; pass target_team_id (UUID or slug) to link to a resource in a team shared with team_id within the same organization. Self-links and cross-project same-team links are rejected. from_type/to_type are one of artifact|memory|prompt|blueprint. Edges you propose are recorded as AI-suggested; the higher-stakes governed-by/supersedes await a human confirm.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -151,7 +151,8 @@ export const mcpTools: MCPTool[] = [
         },
         project_id: {
           type: 'string',
-          description: 'Project UUID; both resources must belong to it.',
+          description:
+            'Project UUID of the subject (from) resource; for same-team links both resources must belong to it.',
         },
         from_type: {
           type: 'string',
@@ -175,6 +176,11 @@ export const mcpTools: MCPTool[] = [
         to_id: {
           type: 'string',
           description: 'Object resource UUID.',
+        },
+        target_team_id: {
+          type: 'string',
+          description:
+            'Optional. Team UUID or slug of the object (to) resource when linking to a resource in a team shared with team_id within the same organization. Omit for same-team links.',
         },
       },
       required: [
