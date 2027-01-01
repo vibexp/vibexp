@@ -37,6 +37,8 @@ type TeamService struct {
 	// notifications tells people they were added to a team; nil tells nobody.
 	notifications   NotificationSender
 	orgAuthz        OrganizationAuthorizationServiceInterface
+	teamAccess      TeamAccessResolver
+	teamShareRepo   repositories.TeamShareRepository
 	frontendBaseURL string
 }
 
@@ -71,6 +73,18 @@ func NewTeamService(
 // comments in the team; without it removal leaves their comments in place.
 func WithTeamCommentRepository(commentRepo repositories.CommentRepository) TeamServiceOption {
 	return func(s *TeamService) { s.commentRepo = commentRepo }
+}
+
+// WithTeamAccessResolver lets GetTeam and GetTeamMembers resolve share-reader
+// and manager_shared access levels through the shared resolver (#1706).
+func WithTeamAccessResolver(resolver TeamAccessResolver) TeamServiceOption {
+	return func(s *TeamService) { s.teamAccess = resolver }
+}
+
+// WithTeamShareRepository lets GetTeam populate the read-only sharing summary
+// on single-team detail responses for members and managers (#1706).
+func WithTeamShareRepository(shares repositories.TeamShareRepository) TeamServiceOption {
+	return func(s *TeamService) { s.teamShareRepo = shares }
 }
 
 // organizationForPrivateWorkspace returns the ID of the default organization,
@@ -243,7 +257,7 @@ func (s *TeamService) CreateTeam(
 }
 
 // setCallerRole records the caller's role on the team together with the
-// permissions that role grants (#224).
+// permissions that role grants (#224) and the matching access level (#1706).
 //
 // Both runtime-only fields are set through this one function so they can never
 // disagree on the wire: `permissions` is simply `role` expanded through the
@@ -252,6 +266,23 @@ func (s *TeamService) CreateTeam(
 func setCallerRole(team *models.Team, role models.TeamMemberRole) {
 	team.Role = string(role)
 	team.Permissions = authz.RolePermissionStrings(role)
+	switch role {
+	case authz.RoleManager:
+		team.Access = string(TeamAccessManager)
+	case "":
+		team.Access = ""
+	default:
+		team.Access = string(TeamAccessMember)
+	}
+}
+
+// setCallerAccess records the resolved access level, role, and permissions on
+// the team (#1706). A pure share reader gets access="shared", role="", and
+// permissions=[].
+func setCallerAccess(team *models.Team, access TeamAccess) {
+	team.Access = string(access.Level)
+	team.Role = string(access.Role)
+	team.Permissions = authz.RolePermissionStrings(access.Role)
 }
 
 // authorizeTeam loads the team and checks that the caller's role grants perm.
@@ -273,8 +304,23 @@ func (s *TeamService) authorizeTeam(
 		return nil, ErrTeamNotFound
 	}
 
-	// Authorize rather than Can: it hands back the role it already resolved, so
-	// populating team.Role below costs no second lookup.
+	var (
+		resolvedAccess TeamAccess
+		hasAccess      bool
+	)
+	if s.teamAccess != nil {
+		access, accessErr := s.teamAccess.ResolveTeamAccess(ctx, userID, teamID)
+		if accessErr != nil {
+			return nil, fmt.Errorf("failed to resolve team access: %w", accessErr)
+		}
+		resolvedAccess = access
+		hasAccess = true
+		ctx = WithTeamAccess(ctx, access)
+	}
+
+	// Authorize rather than Can: it hands back the role it already resolved
+	// (or reuses resolvedAccess from ctx above), so populating team fields
+	// below costs no second lookup.
 	role, err := s.authz.Authorize(ctx, userID, teamID, perm)
 	if errors.Is(err, errNotTeamMember) {
 		return nil, ErrTeamNotFound // the answer for an unknown ID
@@ -282,28 +328,69 @@ func (s *TeamService) authorizeTeam(
 	if err != nil {
 		return nil, err
 	}
-	setCallerRole(team, role)
+	if hasAccess {
+		setCallerAccess(team, resolvedAccess)
+	} else {
+		setCallerRole(team, role)
+	}
 
 	return team, nil
 }
 
-// GetTeam retrieves a team by ID for a member or manager of it.
+// GetTeam retrieves a team by ID for a member, manager, or share reader (#1706).
 func (s *TeamService) GetTeam(ctx context.Context, userID, teamID string) (*models.Team, error) {
+	team, access, err := s.resolveViewerTeam(ctx, userID, teamID)
+	if err != nil {
+		return nil, err
+	}
+	setCallerAccess(team, access)
+	if s.teamShareRepo != nil && !team.IsPersonal && (access.IsMember() || access.IsManager()) {
+		sharing, shareErr := s.teamShareRepo.GetForTeam(ctx, team.OrganizationID, team.ID)
+		if shareErr != nil && !errors.Is(shareErr, repositories.ErrTeamNotFound) {
+			return nil, fmt.Errorf("failed to get team sharing: %w", shareErr)
+		}
+		if sharing != nil {
+			team.Sharing = &models.TeamSharingSummary{
+				Mode:        sharing.Mode,
+				TargetCount: len(sharing.TargetTeamIDs),
+			}
+		}
+	}
+
+	return team, nil
+}
+
+// resolveViewerTeam loads teamID and resolves the caller's view access
+// (member, manager, share reader, or manager_shared).
+func (s *TeamService) resolveViewerTeam(ctx context.Context, userID, teamID string) (*models.Team, TeamAccess, error) {
 	team, err := s.teamRepo.GetByID(ctx, teamID)
 	if err != nil {
-		return nil, fmt.Errorf("team not found")
+		return nil, TeamAccess{}, fmt.Errorf("team not found")
 	}
 	if !contextkeys.CredentialAllowsOrganization(ctx, team.OrganizationID) {
-		return nil, fmt.Errorf("team not found")
+		return nil, TeamAccess{}, fmt.Errorf("team not found")
+	}
+
+	if s.teamAccess != nil {
+		access, accessErr := s.teamAccess.ResolveTeamAccess(ctx, userID, team.ID)
+		if accessErr != nil {
+			return nil, TeamAccess{}, fmt.Errorf("failed to resolve team access: %w", accessErr)
+		}
+		if access.Level == TeamAccessNone {
+			return nil, TeamAccess{}, fmt.Errorf("team not found")
+		}
+		return team, access, nil
 	}
 
 	role, err := s.viewerRole(ctx, userID, team.ID)
 	if err != nil {
-		return nil, fmt.Errorf("team not found")
+		return nil, TeamAccess{}, fmt.Errorf("team not found")
 	}
-	setCallerRole(team, role)
-
-	return team, nil
+	level := TeamAccessMember
+	if role == authz.RoleManager {
+		level = TeamAccessManager
+	}
+	return team, TeamAccess{UserID: userID, TeamID: team.ID, Level: level, Role: role}, nil
 }
 
 // viewerRole returns the role of someone who may see the team itself: a member's
@@ -484,8 +571,8 @@ func (s *TeamService) IsUserMemberOfTeam(ctx context.Context, userID, teamID str
 func (s *TeamService) GetTeamMembers(
 	ctx context.Context, userID, teamID string, page, pageSize int,
 ) (*models.TeamMembersListResponse, error) {
-	// Verify user has access to the team
-	team, err := s.GetTeam(ctx, userID, teamID)
+	// Verify user has access to the team (member, manager, or share reader)
+	team, _, err := s.resolveViewerTeam(ctx, userID, teamID)
 	if err != nil {
 		return nil, err
 	}

@@ -135,7 +135,14 @@ api-v1-teams:
 api-v1-teams-id:
   get:
     summary: Get a team
-    description: Returns the team with the requesting user's role populated (member_count is only populated on list responses and is 0 here).
+    description: >-
+      Returns the team with the requesting user's `access`, `role`, and
+      `permissions` populated (`member_count` is only populated on list
+      responses and is 0 here). Admits members, organization managers, and share
+      readers. For members and managers of non-personal teams, `sharing` carries
+      a read-only summary of who the team is shared with; for pure share readers
+      `access` is `shared`, `role` is empty, `permissions` is `[]`, and
+      `sharing` is omitted.
     operationId: getTeam
     security:
       - ApiKeyAuth: []

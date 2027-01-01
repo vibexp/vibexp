@@ -30,13 +30,43 @@ const (
 	SurfaceManagement Surface = "management"
 )
 
+// OperationPolicy is the access classification of one team-scoped REST
+// operation (#1734, #1706).
+//
+// Surface separates management operations (open to organization managers who
+// are not in the team) from content operations. ReaderAllowed is default-deny
+// (false): only operations explicitly marked true admit a share reader on a
+// shared team.
+type OperationPolicy struct {
+	Surface       Surface
+	ReaderAllowed bool
+}
+
+// OperationAccess returns the full access policy of a team-scoped REST
+// operation. The path is the OpenAPI path template, e.g.
+// "/api/v1/{team_id}/prompts/{slug}". ok is false for an operation that is not
+// registered, which callers must treat as refused for anyone who is not a team
+// member.
+func OperationAccess(method, path string) (policy OperationPolicy, ok bool) {
+	policy, ok = operationSurfaces[method+" "+path]
+	return policy, ok
+}
+
 // OperationSurface returns the surface of a team-scoped REST operation. The path
 // is the OpenAPI path template, e.g. "/api/v1/{team_id}/prompts/{slug}". ok is
 // false for an operation that is not registered, which callers must treat as
 // refused for anyone who is not a team member.
 func OperationSurface(method, path string) (surface Surface, ok bool) {
-	surface, ok = operationSurfaces[method+" "+path]
-	return surface, ok
+	policy, ok := operationSurfaces[method+" "+path]
+	return policy.Surface, ok
+}
+
+// OperationAllowsReader reports whether a team-scoped REST operation admits a
+// share reader on a shared team. Unregistered operations always return false
+// (default-deny).
+func OperationAllowsReader(method, path string) bool {
+	policy, ok := operationSurfaces[method+" "+path]
+	return ok && policy.ReaderAllowed
 }
 
 // MCPToolSurface returns the surface of a team-scoped MCP tool. ok is false for

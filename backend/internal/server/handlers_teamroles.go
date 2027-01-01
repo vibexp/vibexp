@@ -226,6 +226,11 @@ func toGenTeam(t models.Team) (teamrolesgen.Team, error) {
 		permissions = append(permissions, teamrolesgen.TeamPermissions(perm))
 	}
 
+	access := teamrolesgen.TeamAccess(t.Access)
+	if !access.Valid() {
+		return teamrolesgen.Team{}, fmt.Errorf("invalid or missing team access %q", t.Access)
+	}
+
 	team := teamrolesgen.Team{
 		Id:             id,
 		OrganizationId: organizationID,
@@ -234,6 +239,7 @@ func toGenTeam(t models.Team) (teamrolesgen.Team, error) {
 		Slug:           t.Slug,
 		Description:    t.Description,
 		IsPersonal:     t.IsPersonal,
+		Access:         access,
 		Permissions:    permissions,
 		CreatedAt:      t.CreatedAt,
 		UpdatedAt:      t.UpdatedAt,
@@ -241,6 +247,12 @@ func toGenTeam(t models.Team) (teamrolesgen.Team, error) {
 	if t.Role != "" {
 		role := t.Role
 		team.Role = &role
+	}
+	if t.Sharing != nil {
+		team.Sharing = &teamrolesgen.TeamSharingSummary{
+			Mode:        teamrolesgen.TeamSharingMode(t.Sharing.Mode),
+			TargetCount: t.Sharing.TargetCount,
+		}
 	}
 	return team, nil
 }

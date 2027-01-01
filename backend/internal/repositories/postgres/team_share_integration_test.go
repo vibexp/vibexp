@@ -203,3 +203,79 @@ func TestIntegrationTeamShare_EmbeddingSwitchOverGate(t *testing.T) {
 		assert.Equal(t, models.TeamSharingModeSelected, ch.Current.Mode)
 	})
 }
+
+func TestIntegrationTeamShare_HasReadAccess(t *testing.T) {
+	ctx := context.Background()
+	f := newTeamShareFixture(t)
+
+	target1Member := createOrgTestUser(t, "share-target1-member").ID
+	target2Member := createOrgTestUser(t, "share-target2-member").ID
+	privateOnlyMember := createOrgTestUser(t, "share-private-only").ID
+	teamlessMember := createOrgTestUser(t, "share-teamless").ID
+	removedMember := createOrgTestUser(t, "share-removed").ID
+	foreignMember := createOrgTestUser(t, "share-foreign").ID
+
+	for _, u := range []string{target1Member, target2Member, privateOnlyMember, teamlessMember} {
+		mustExec(t, `INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, 'member')`, f.orgA, u)
+	}
+	mustExec(t, `INSERT INTO organization_members (organization_id, user_id, role, removed_at)
+		VALUES ($1, $2, 'member', now())`, f.orgA, removedMember)
+	mustExec(t, `INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, 'member')`, f.orgB, foreignMember)
+
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'member')`,
+		f.target1, f.orgA, target1Member)
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'member')`,
+		f.target2, f.orgA, target2Member)
+	privWS := f.insert(t, `INSERT INTO teams (organization_id, owner_id, name, slug, is_personal)
+		VALUES ($1, $2, 'Private Workspace', 'private-workspace', true) RETURNING id`, f.orgA, privateOnlyMember)
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'owner')`,
+		privWS, f.orgA, privateOnlyMember)
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'member')`,
+		f.target1, f.orgA, removedMember)
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'member')`,
+		f.otherOrgTeam, f.orgB, foreignMember)
+
+	check := func(userID string) bool {
+		t.Helper()
+		ok, err := f.repo.HasReadAccess(ctx, f.orgA, f.source, userID)
+		require.NoError(t, err)
+		return ok
+	}
+
+	// Initially off: nobody has share-reader access.
+	assert.False(t, check(target1Member))
+	assert.False(t, check(target2Member))
+
+	// Share with target1 only.
+	_, err := f.repo.Replace(ctx, f.orgA, f.source, f.owner, models.TeamSharingModeSelected, []string{f.target1})
+	require.NoError(t, err)
+	assert.True(t, check(target1Member), "member of selected target team gets read access")
+	assert.False(t, check(target2Member), "member of unselected team stays denied")
+	assert.False(t, check(privateOnlyMember), "user outside selected target stays denied")
+	assert.False(t, check(teamlessMember), "teamless org member stays denied")
+	assert.False(t, check(removedMember), "removed org member stays denied")
+	assert.False(t, check(foreignMember), "member of another organization stays denied")
+
+	// Share with all teams in the organization.
+	_, err = f.repo.Replace(ctx, f.orgA, f.source, f.owner, models.TeamSharingModeAll, nil)
+	require.NoError(t, err)
+	assert.True(t, check(target1Member))
+	assert.True(t, check(target2Member))
+	assert.True(t, check(privateOnlyMember), "all-teams share admits org members with only a private workspace")
+	assert.False(t, check(teamlessMember), "all-teams share requires an active team_members row in the org")
+	assert.False(t, check(removedMember), "removed org member stays denied under all-teams share")
+	assert.False(t, check(foreignMember), "another organization stays denied under all-teams share")
+
+	// Suspended organization denies everyone.
+	mustExec(t, `UPDATE organizations SET status = 'suspended' WHERE id = $1`, f.orgA)
+	assert.False(t, check(target1Member))
+	assert.False(t, check(privateOnlyMember))
+	mustExec(t, `UPDATE organizations SET status = 'active' WHERE id = $1`, f.orgA)
+	assert.True(t, check(target1Member))
+
+	// Turning sharing off revokes access immediately.
+	_, err = f.repo.Replace(ctx, f.orgA, f.source, f.owner, models.TeamSharingModeOff, nil)
+	require.NoError(t, err)
+	assert.False(t, check(target1Member))
+	assert.False(t, check(privateOnlyMember))
+}

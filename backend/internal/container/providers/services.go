@@ -187,10 +187,13 @@ func ProvideCommentService(
 func ProvideRelationService(
 	repo repositories.RelationRepository,
 	teamService services.TeamServiceInterface,
+	teamAccess services.TeamAccessResolver,
 	authzService services.AuthorizationServiceInterface,
 	logger *slog.Logger,
 ) services.RelationServiceInterface {
-	return services.NewRelationService(repo, teamService, authzService, logger)
+	return services.NewRelationService(
+		repo, teamService, authzService, logger, services.WithRelationTeamAccess(teamAccess),
+	)
 }
 
 // ProvideRelationSeedService creates a new RelationSeedService.
@@ -1504,8 +1507,13 @@ func ProvideTeamAccessResolver(
 	teamMemberRepo repositories.TeamMemberRepository,
 	teamRepo repositories.TeamRepository,
 	organizationRepo repositories.OrganizationRepository,
+	teamShareRepo repositories.TeamShareRepository,
 ) services.TeamAccessResolver {
-	return services.NewTeamAccessResolver(teamMemberRepo, services.WithTeamManagers(teamRepo, organizationRepo))
+	return services.NewTeamAccessResolver(
+		teamMemberRepo,
+		services.WithTeamManagers(teamRepo, organizationRepo),
+		services.WithTeamShares(teamShareRepo),
+	)
 }
 
 // ProvideAuthorizationService creates a new AuthorizationService
@@ -1617,6 +1625,8 @@ type TeamServiceProviderDeps struct {
 	Users         repositories.UserRepository
 	Authz         services.AuthorizationServiceInterface
 	OrgAuthorizer services.OrganizationAuthorizationServiceInterface
+	TeamAccess    services.TeamAccessResolver
+	TeamShares    repositories.TeamShareRepository
 	Logger        *slog.Logger
 	Comments      repositories.CommentRepository
 	Recorder      audit.Recorder
@@ -1630,6 +1640,8 @@ func ProvideTeamService(deps TeamServiceProviderDeps) services.TeamServiceInterf
 		services.WithTeamCommentRepository(deps.Comments),
 		services.WithTeamAuditRecorder(deps.Recorder),
 		services.WithOrganizationAuthorizer(deps.OrgAuthorizer),
+		services.WithTeamAccessResolver(deps.TeamAccess),
+		services.WithTeamShareRepository(deps.TeamShares),
 		services.WithTeamNotifications(deps.Notifications, deps.Cfg.Frontend.BaseURL))
 }
 

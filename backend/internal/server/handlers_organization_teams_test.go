@@ -150,7 +150,7 @@ func TestCreateTeam_ForAnotherOwnerBootstrapsTheProjectAsThem(t *testing.T) {
 		Name: "Platform", OrganizationID: orgTestID, OwnerID: orgTestTargetID,
 	}).Return(&models.Team{
 		ID: orgTestID, Name: "Platform", OwnerID: orgTestTargetID, Role: string(authz.RoleManager),
-		Permissions: authz.RolePermissionStrings(authz.RoleManager),
+		Access: string(services.TeamAccessManager), Permissions: authz.RolePermissionStrings(authz.RoleManager),
 	}, nil)
 	container.projectService.EXPECT().
 		CreateProject(mock.Anything, orgTestTargetID, orgTestID, models.DefaultProjectRequest()).

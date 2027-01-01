@@ -9030,7 +9030,7 @@ paths:
   /api/v1/teams/{id}:
     get:
       summary: Get a team
-      description: Returns the team with the requesting user's role populated (member_count is only populated on list responses and is 0 here).
+      description: Returns the team with the requesting user's `access`, `role`, and `permissions` populated (`member_count` is only populated on list responses and is 0 here). Admits members, organization managers, and share readers. For members and managers of non-personal teams, `sharing` carries a read-only summary of who the team is shared with; for pure share readers `access` is `shared`, `role` is empty, `permissions` is `[]`, and `sharing` is omitted.
       operationId: getTeam
       security:
         - ApiKeyAuth: []
@@ -34940,9 +34940,37 @@ components:
         - request_timeout_seconds
         - query_prefix
         - document_prefix
+    TeamAccess:
+      type: string
+      description: 'How the requesting user accesses this team (#1706): * `member` — member of the team (content read access; writes gated by `permissions`). * `shared` — non-member with read-only content access via an intra-organization team share (`role` is empty, `permissions` is `[]`). * `manager` — organization owner or admin who is not a member of an unshared team (management surface only; no content access). * `manager_shared` — organization owner or admin who is not a member of a team that is also shared with them (both management surface and read-only content access).'
+      enum:
+        - member
+        - shared
+        - manager
+        - manager_shared
+      x-enum-varnames:
+        - TeamAccessMember
+        - TeamAccessShared
+        - TeamAccessManager
+        - TeamAccessManagerShared
+      example: member
+    TeamSharingSummary:
+      type: object
+      description: Read-only summary of how a team is shared within its organization (#1706), populated on single-team detail reads (`GET /api/v1/teams/{id}`) for team members and organization managers. Omitted for personal workspaces, pure share readers, and list/mutation responses.
+      required:
+        - mode
+        - target_count
+      properties:
+        mode:
+          $ref: '#/components/schemas/TeamSharingMode'
+        target_count:
+          type: integer
+          minimum: 0
+          description: Number of selected receiving teams when `mode` is `selected`; 0 when `mode` is `off` or `all`.
+          example: 2
     Team:
       type: object
-      description: A team (workspace) in the system. `role`, `permissions` and `member_count` are computed at read time for the requesting user.
+      description: A team (workspace) in the system. `role`, `access`, `permissions`, `sharing` and `member_count` are computed at read time for the requesting user.
       properties:
         id:
           type: string
@@ -34974,8 +35002,10 @@ components:
           example: false
         role:
           type: string
-          description: 'The requesting user''s role in this team: owner, admin, or member; or manager for an organization owner or admin who is not in the team, who may run the team but not see its content. Populated at runtime on every response that carries a team, including create (where the caller is by definition the owner). Not an enum constraint: older responses may still carry an empty string.'
+          description: 'The requesting user''s role in this team: owner, admin, or member; manager for an organization owner or admin who is not in the team; or an empty string for a pure share reader (`access: "shared"`), who holds no role and `permissions: []`. Populated at runtime on every response that carries a team, including create (where the caller is by definition the owner). Not an enum constraint: older responses and pure share readers carry an empty string.'
           example: owner
+        access:
+          $ref: '#/components/schemas/TeamAccess'
         permissions:
           type: array
           description: |-
@@ -35005,6 +35035,8 @@ components:
             - resource.create
             - resource.update.any
             - resource.delete.own
+        sharing:
+          $ref: '#/components/schemas/TeamSharingSummary'
         member_count:
           type: integer
           description: Number of members in this team. Populated only on list responses; 0 on create and single-team reads.
@@ -35025,6 +35057,7 @@ components:
         - slug
         - description
         - is_personal
+        - access
         - permissions
         - created_at
         - updated_at

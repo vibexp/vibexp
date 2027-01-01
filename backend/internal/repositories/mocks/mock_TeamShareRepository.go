@@ -82,6 +82,65 @@ func (_c *MockTeamShareRepository_GetForTeam_Call) RunAndReturn(run func(context
 	return _c
 }
 
+// HasReadAccess provides a mock function with given fields: ctx, organizationID, sourceTeamID, userID
+func (_m *MockTeamShareRepository) HasReadAccess(ctx context.Context, organizationID string, sourceTeamID string, userID string) (bool, error) {
+	ret := _m.Called(ctx, organizationID, sourceTeamID, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for HasReadAccess")
+	}
+
+	var r0 bool
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) (bool, error)); ok {
+		return rf(ctx, organizationID, sourceTeamID, userID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, string) bool); ok {
+		r0 = rf(ctx, organizationID, sourceTeamID, userID)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = rf(ctx, organizationID, sourceTeamID, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockTeamShareRepository_HasReadAccess_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'HasReadAccess'
+type MockTeamShareRepository_HasReadAccess_Call struct {
+	*mock.Call
+}
+
+// HasReadAccess is a helper method to define mock.On call
+//   - ctx context.Context
+//   - organizationID string
+//   - sourceTeamID string
+//   - userID string
+func (_e *MockTeamShareRepository_Expecter) HasReadAccess(ctx interface{}, organizationID interface{}, sourceTeamID interface{}, userID interface{}) *MockTeamShareRepository_HasReadAccess_Call {
+	return &MockTeamShareRepository_HasReadAccess_Call{Call: _e.mock.On("HasReadAccess", ctx, organizationID, sourceTeamID, userID)}
+}
+
+func (_c *MockTeamShareRepository_HasReadAccess_Call) Run(run func(ctx context.Context, organizationID string, sourceTeamID string, userID string)) *MockTeamShareRepository_HasReadAccess_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(string))
+	})
+	return _c
+}
+
+func (_c *MockTeamShareRepository_HasReadAccess_Call) Return(_a0 bool, _a1 error) *MockTeamShareRepository_HasReadAccess_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockTeamShareRepository_HasReadAccess_Call) RunAndReturn(run func(context.Context, string, string, string) (bool, error)) *MockTeamShareRepository_HasReadAccess_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Replace provides a mock function with given fields: ctx, organizationID, teamID, actorUserID, mode, targetTeamIDs
 func (_m *MockTeamShareRepository) Replace(ctx context.Context, organizationID string, teamID string, actorUserID string, mode models.TeamSharingMode, targetTeamIDs []string) (*models.TeamSharingChange, error) {
 	ret := _m.Called(ctx, organizationID, teamID, actorUserID, mode, targetTeamIDs)

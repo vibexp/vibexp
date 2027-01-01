@@ -21,13 +21,20 @@ type Team struct {
 	IsPersonal     bool   `json:"is_personal" db:"is_personal"`
 
 	// Role is the requesting user's role in this team. Not stored in DB,
-	// populated at runtime.
+	// populated at runtime. Empty for a pure share reader.
 	Role string `json:"role"`
+	// Access describes how the requesting user accesses this team: member,
+	// shared, manager, or manager_shared (#1706). Not stored in DB, populated
+	// at runtime.
+	Access string `json:"access,omitempty"`
 	// Permissions is what Role grants, per the authz matrix — computed at
 	// runtime, never stored. It is a *required* response field, so it uses
 	// JSONArray to serialize as [] rather than null (#125 Layer C). Always set
 	// it via the team service alongside Role so the two cannot disagree (#224).
 	Permissions JSONArray[string] `json:"permissions"`
+	// Sharing is the read-only intra-organization sharing summary for this team,
+	// populated on single-team detail reads for members and managers (#1706).
+	Sharing *TeamSharingSummary `json:"sharing,omitempty"`
 	// MemberCount is the number of members in this team. Not stored in DB,
 	// populated at runtime.
 	MemberCount int `json:"member_count"`

@@ -41,12 +41,74 @@ func TestMCPToolSurface(t *testing.T) {
 	assert.False(t, ok, "an unregistered tool must not resolve to a surface")
 }
 
+func TestOperationAccessAndReaderAllowlist(t *testing.T) {
+	tests := []struct {
+		name, method, path string
+		want               OperationPolicy
+		wantOK             bool
+	}{
+		{
+			"reader-allowed content GET",
+			"GET", "/api/v1/{team_id}/prompts/{slug}",
+			OperationPolicy{Surface: SurfaceContent, ReaderAllowed: true}, true,
+		},
+		{
+			"reader-allowed content POST render",
+			"POST", "/api/v1/{team_id}/prompts/{slug}/render",
+			OperationPolicy{Surface: SurfaceContent, ReaderAllowed: true}, true,
+		},
+		{
+			"reader-allowed content POST search",
+			"POST", "/api/v1/{team_id}/search",
+			OperationPolicy{Surface: SurfaceContent, ReaderAllowed: true}, true,
+		},
+		{
+			"reader-allowed management GET team",
+			"GET", "/api/v1/teams/{id}",
+			OperationPolicy{Surface: SurfaceManagement, ReaderAllowed: true}, true,
+		},
+		{
+			"reader-allowed management GET statuses",
+			"GET", "/api/v1/{team_id}/statuses",
+			OperationPolicy{Surface: SurfaceManagement, ReaderAllowed: true}, true,
+		},
+		{
+			"non-reader management write",
+			"PUT", "/api/v1/teams/{id}",
+			OperationPolicy{Surface: SurfaceManagement, ReaderAllowed: false}, true,
+		},
+		{
+			"non-reader content read (feeds)",
+			"GET", "/api/v1/{team_id}/feeds",
+			OperationPolicy{Surface: SurfaceContent, ReaderAllowed: false}, true,
+		},
+		{
+			"non-reader content read (versions)",
+			"GET", "/api/v1/{team_id}/prompts/{slug}/versions",
+			OperationPolicy{Surface: SurfaceContent, ReaderAllowed: false}, true,
+		},
+		{
+			"unknown path",
+			"GET", "/api/v1/{team_id}/not-a-route",
+			OperationPolicy{}, false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := OperationAccess(tt.method, tt.path)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantOK, ok)
+			assert.Equal(t, tt.wantOK && tt.want.ReaderAllowed, OperationAllowsReader(tt.method, tt.path))
+		})
+	}
+}
+
 // TestRegistriesHoldOnlyKnownSurfaces catches an entry whose value is neither
 // surface, which a string type allows.
 func TestRegistriesHoldOnlyKnownSurfaces(t *testing.T) {
 	known := []Surface{SurfaceContent, SurfaceManagement}
-	for op, surface := range operationSurfaces {
-		assert.Contains(t, known, surface, op)
+	for op, policy := range operationSurfaces {
+		assert.Contains(t, known, policy.Surface, op)
 	}
 	for tool, surface := range mcpToolSurfaces {
 		assert.Contains(t, known, surface, tool)
