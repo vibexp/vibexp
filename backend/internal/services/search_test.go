@@ -872,28 +872,67 @@ func TestSearchService_Search_IncludeSharedFalseSkipsExpansion(t *testing.T) {
 }
 
 func TestSearchService_Search_DirectSearchInsideSharedTeamDoesNotChainTransitively(t *testing.T) {
-	svc, repo, _, embedder := newTestSearchServiceWithShares(t, staticRanking{})
+	const (
+		uppercaseTeamID    = "550E8400-E29B-41D4-A716-446655440000"
+		unhyphenatedTeamID = "550e8400e29b41d4a716446655440000"
+	)
+	for name, ctxTeamID := range map[string]string{
+		"canonical":    testTeamID,
+		"uppercase":    uppercaseTeamID,
+		"unhyphenated": unhyphenatedTeamID,
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, repo, _, embedder := newTestSearchServiceWithShares(t, staticRanking{})
+			vec := validVector()
+			includeShared := true
+
+			// Non-member access on ctx (even with non-canonical UUID encoding from a
+			// raw path param) must never expand shared teams when the service receives
+			// the canonical UUID.
+			ctx := services.WithTeamAccess(context.Background(), services.TeamAccess{
+				UserID: "user-1", TeamID: ctxTeamID, Level: services.TeamAccessLevel("shared"),
+			})
+
+			embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil).Once()
+			repo.EXPECT().
+				SearchSimilar(mock.Anything,
+					scopeFor([]string{"prompt", "artifact", "blueprint", "memory"}, "",
+						repositories.Page{Limit: 10, Offset: 0}),
+					vec, testEmbeddingModel).
+				Return([]models.SearchResultRow{}, 0, nil).Once()
+
+			_, err := svc.Search(ctx, testTeamID, &models.SearchRequest{
+				Query: "q", IncludeShared: &includeShared, Page: 1, PerPage: 10,
+			})
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestSearchService_Search_NonCanonicalSearchingTeamIDLabelsOwnRowsNotShared(t *testing.T) {
+	const (
+		uppercaseTeamID = "550E8400-E29B-41D4-A716-446655440000"
+		sharedTeamID    = "99999999-9999-4999-8999-999999999999"
+	)
+	svc, repo, shares, embedder := newTestSearchServiceWithShares(t, staticRanking{})
 	vec := validVector()
-	includeShared := true
 
-	// Non-member access on ctx (e.g., share reader or manager-with-share-read
-	// once #1706 lands) must never expand shared teams even if include_shared=true.
-	ctx := services.WithTeamAccess(context.Background(), services.TeamAccess{
-		UserID: "user-1", TeamID: testTeamID, Level: services.TeamAccessLevel("shared"),
-	})
-
-	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil).Once()
+	shares.EXPECT().ListSharedSourceTeamIDs(mock.Anything, uppercaseTeamID, (*string)(nil)).
+		Return([]string{sharedTeamID}, nil).Once()
+	embedder.EXPECT().EmbedQuery(mock.Anything, uppercaseTeamID, "q").
+		Return(vec, testEmbeddingModel, nil).Once()
 	repo.EXPECT().
-		SearchSimilar(mock.Anything,
-			scopeFor([]string{"prompt", "artifact", "blueprint", "memory"}, "",
-				repositories.Page{Limit: 10, Offset: 0}),
-			vec, testEmbeddingModel).
-		Return([]models.SearchResultRow{}, 0, nil).Once()
+		SearchSimilar(mock.Anything, mock.Anything, vec, testEmbeddingModel).
+		Return([]models.SearchResultRow{
+			{EntityType: "prompt", EntityID: "p-own", ChunkID: "c-1", TeamID: testTeamID, TeamName: "Product", TeamSlug: "product"},
+			{EntityType: "prompt", EntityID: "p-shared", ChunkID: "c-2", TeamID: sharedTeamID, TeamName: "Platform", TeamSlug: "platform"},
+		}, 2, nil).Once()
 
-	_, err := svc.Search(ctx, testTeamID, &models.SearchRequest{
-		Query: "q", IncludeShared: &includeShared, Page: 1, PerPage: 10,
-	})
+	resp, err := svc.Search(context.Background(), uppercaseTeamID, &models.SearchRequest{Query: "q", Page: 1, PerPage: 10})
 	require.NoError(t, err)
+	require.Len(t, resp.Results, 2)
+	assert.False(t, resp.Results[0].Shared)
+	assert.True(t, resp.Results[1].Shared)
 }
 
 func TestSearchService_Search_SharedTeamsWorkWithKeywordFallback(t *testing.T) {

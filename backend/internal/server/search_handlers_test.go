@@ -205,6 +205,23 @@ func TestHandleSearch_IncludeSharedAndSharedResultConformToSpec(t *testing.T) {
 		assert.Contains(t, rr.Body.String(), `"team_slug":"platform"`)
 		assert.Contains(t, rr.Body.String(), `"shared":true`)
 	})
+
+	t.Run("non-canonical uppercase team_id path param is canonicalized", func(t *testing.T) {
+		const uppercaseTeamID = "550E8400-E29B-41D4-A716-446655440000"
+		c := newMockSearchContainer(t)
+		c.teamService.On("IsUserMemberOfTeam", mock.Anything, "user-123", uppercaseTeamID).Return(true, nil)
+		c.searchService.On("Search", mock.Anything, searchTestTeamID, mock.Anything).
+			Return(&models.SearchResultsResponse{Results: []models.SearchResultItem{}, Page: 1, PerPage: 10}, nil).Once()
+		stubAISummaryAvailability(c, false, false)
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/"+uppercaseTeamID+"/search", bytes.NewReader([]byte(`{"query":"q"}`)))
+		req.Header.Set("Content-Type", "application/json")
+		req = req.WithContext(context.WithValue(req.Context(), contextKeyUserID, "user-123"))
+
+		rr := httptest.NewRecorder()
+		createSearchTestServer(c).router.ServeHTTP(rr, req)
+		require.Equal(t, http.StatusOK, rr.Code, rr.Body.String())
+	})
 }
 
 // Omitted page/per_page (JSON zero values) take the defaults.

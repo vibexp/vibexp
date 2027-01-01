@@ -232,6 +232,11 @@ func TestRankCandidates_SearchingTeamBreaksScoreTiesAheadOfSharedTeams(t *testin
 	require.Len(t, ranked, 2)
 	assert.Equal(t, "zzz-own", ranked[0].ChunkID)
 	assert.Equal(t, "aaa-shared", ranked[1].ChunkID)
+
+	// Non-canonical UUID encoding for searchingTeam must still break ties first.
+	rankedUpper := rankCandidates(rows, defaultRanking(), now, "11111111111141118111111111111111")
+	require.Len(t, rankedUpper, 2)
+	assert.Equal(t, "zzz-own", rankedUpper[0].ChunkID)
 }
 
 func TestPaginateRows(t *testing.T) {

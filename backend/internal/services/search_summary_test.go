@@ -607,4 +607,10 @@ func TestSummarize_SharedSourcesCarrySourceTeamAndIncludeSharedForwards(t *testi
 	prompt := llm.gotReq.Messages[1].Content
 	assert.Contains(t, prompt, "team: Engineering\n")
 	assert.Contains(t, prompt, "team: Platform Standards\n")
+
+	// Non-canonical UUID encoding for searchingTeamID still marks own row shared=false.
+	docs := buildSummaryContext([]models.SearchResultRow{ownRow, sharedRow}, strings.ToUpper(testSummaryTeamID), 100, 250)
+	require.Len(t, docs, 2)
+	assert.False(t, docs[0].source.Shared)
+	assert.True(t, docs[1].source.Shared)
 }

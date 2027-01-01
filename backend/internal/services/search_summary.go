@@ -248,7 +248,7 @@ func buildSummaryContext(
 				TeamID:      row.TeamID,
 				TeamName:    row.TeamName,
 				TeamSlug:    row.TeamSlug,
-				Shared:      row.TeamID != "" && row.TeamID != searchingTeamID,
+				Shared:      row.TeamID != "" && !sameTeamID(row.TeamID, searchingTeamID),
 				ProjectID:   row.ProjectID,
 				ProjectName: row.ProjectName,
 				UpdatedAt:   row.UpdatedAt,

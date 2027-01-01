@@ -350,6 +350,11 @@ func TestToGenSearchSummaryResponse_RejectsMalformedSourceIDs(t *testing.T) {
 	_, err := toGenSearchSummaryResponse(badID)
 	require.Error(t, err)
 
+	badTeam := sampleSearchSummary()
+	badTeam.Sources[0].TeamID = "nope"
+	_, err = toGenSearchSummaryResponse(badTeam)
+	require.Error(t, err)
+
 	badProject := sampleSearchSummary()
 	badProject.Sources[0].ProjectID = "nope"
 	_, err = toGenSearchSummaryResponse(badProject)

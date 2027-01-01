@@ -87,8 +87,8 @@ func rankCandidates(
 			return scores[ia] > scores[ib]
 		}
 		if searchingTeamID != "" {
-			ownA := rows[ia].TeamID == searchingTeamID
-			ownB := rows[ib].TeamID == searchingTeamID
+			ownA := sameTeamID(rows[ia].TeamID, searchingTeamID)
+			ownB := sameTeamID(rows[ib].TeamID, searchingTeamID)
 			if ownA != ownB {
 				return ownA
 			}

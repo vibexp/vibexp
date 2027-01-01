@@ -314,7 +314,7 @@ func mapRowToItem(row *models.SearchResultRow, searchingTeamID string) models.Se
 		TeamID:      row.TeamID,
 		TeamName:    row.TeamName,
 		TeamSlug:    row.TeamSlug,
-		Shared:      row.TeamID != "" && row.TeamID != searchingTeamID,
+		Shared:      row.TeamID != "" && !sameTeamID(row.TeamID, searchingTeamID),
 		ProjectID:   row.ProjectID,
 		ProjectName: row.ProjectName,
 		Excerpt:     excerpt,
