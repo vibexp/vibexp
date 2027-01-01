@@ -21,6 +21,7 @@ const INSTANCE_JOURNEYS = [
   '**/journeys/organization-membership.journey.spec.ts',
   '**/journeys/organization-settings.journey.spec.ts',
   '**/journeys/resource-freshness.journey.spec.ts',
+  '**/journeys/shared-teams.journey.spec.ts',
   '**/journeys/site-info.journey.spec.ts',
   '**/journeys/sso-role-mapping.journey.spec.ts',
   '**/journeys/team-to-organization-settings.journey.spec.ts',
