@@ -336,7 +336,14 @@ func TestMCPSharedTeam_EveryNonAllowlistedToolRefusedOverMCP(t *testing.T) {
 		require.True(t, res.IsError, "non-allowlisted tool %q must refuse a shared team", tool.Name)
 		assert.Equal(t, sharedTeamReadOnlyText, extractText(t, res), "tool %q", tool.Name)
 	}
-	assert.Equal(t, 19, checked, "expected all 19 non-allowlisted team-scoped MCP tools to be checked")
+	expected := 0
+	for _, tool := range authz.RegisteredMCPTools() {
+		if !authz.MCPToolAllowsReader(tool) {
+			expected++
+		}
+	}
+	require.NotZero(t, expected)
+	assert.Equal(t, expected, checked, "expected every non-allowlisted team-scoped MCP tool to be checked")
 }
 
 // connectMCPToolsForUser opens an in-memory MCP client session with all tools

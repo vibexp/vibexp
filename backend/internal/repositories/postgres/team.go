@@ -595,11 +595,13 @@ func uuidOrNil(identifier string) interface{} {
 	return parsed.String()
 }
 
-// ResolveByIdentifier resolves a team UUID or slug to the team in a single
-// query, enforcing membership in the SQL rather than post-filtering
-// in Go. Returns repositories.ErrTeamNotFound when nothing matches, whether the
-// team does not exist or the user simply does not belong to it — callers rely on
-// that indistinguishability for anti-enumeration.
+// ResolveByIdentifier resolves a team UUID or slug to a single team accessible
+// to userID (as a member or via an intra-organization team share, #1710) in a
+// single query, enforcing access in the SQL rather than post-filtering in Go.
+// Member teams take precedence over shared teams. Returns
+// repositories.ErrTeamNotFound when nothing matches, whether the team does not
+// exist or the user has no access to it — callers rely on that
+// indistinguishability for anti-enumeration.
 func (r *TeamRepository) ResolveByIdentifier(
 	ctx context.Context, userID, organizationID, identifier string,
 ) (*models.Team, error) {

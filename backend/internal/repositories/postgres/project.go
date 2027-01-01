@@ -863,14 +863,15 @@ func projectSearchSpec() entitySearchSpec {
 }
 
 // SearchProjects returns projects matching query across every team the user
-// belongs to, best match first, through the shared keyword ladder (exact ->
-// strict FTS -> relaxed FTS -> trigram; see entity_search.go). An optional
-// teamID narrows the search to one team.
+// can access (as a member or via an intra-organization team share, #1710) in
+// active organizations, best match first, through the shared keyword ladder
+// (exact -> strict FTS -> relaxed FTS -> trigram; see entity_search.go). An
+// optional teamID narrows the search to one team.
 //
 // This is the query List cannot express: List hard-errors on an empty TeamID, so
 // "which of my teams has a project called X?" had no answer short of paginating
 // every team separately. Access is enforced per row in the SQL, so a project in
-// a team the caller does not belong to is unreachable on every pass.
+// a team the caller cannot access is unreachable on every pass.
 //
 // A blank query returns no rows rather than every project — see SearchTeams.
 func (r *ProjectRepository) SearchProjects(

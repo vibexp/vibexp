@@ -2369,10 +2369,12 @@ type ProjectRepository interface {
 	GetByGitURL(ctx context.Context, teamID, userID, gitURL string) (*models.Project, error)
 	List(ctx context.Context, userID string, filters ProjectListFilters) ([]models.Project, int, error)
 	// SearchProjects returns projects matching a keyword query across every team
-	// the user belongs to — the query List cannot express, since it requires a
-	// TeamID — optionally narrowed to one team. Same ranking ladder and same
-	// score caveat as TeamRepository.SearchTeams; access is enforced per row in
-	// the SQL, so a project in an unrelated team is unreachable on every pass.
+	// the user can access (as a member or via an intra-organization team share,
+	// #1710) in active organizations — the query List cannot express, since it
+	// requires a TeamID — optionally narrowed to one team. Same ranking ladder
+	// and same score caveat as TeamRepository.SearchTeams; access is enforced
+	// per row in the SQL, so a project in an unrelated team is unreachable on
+	// every pass.
 	SearchProjects(
 		ctx context.Context, userID string, filters ProjectSearchFilters,
 	) ([]models.ProjectSearchResult, error)

@@ -321,6 +321,7 @@ func (s *Server) replyToFeedItem(
 		return errResult, nil, nil
 	}
 	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	if !isValidUUID(params.FeedItemID) {
 		return &mcp.CallToolResult{

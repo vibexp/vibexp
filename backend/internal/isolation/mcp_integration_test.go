@@ -579,7 +579,14 @@ func TestMCPSharedTeams(t *testing.T) {
 		assert.Contains(t, strings.ToLower(msg), "read-only", "tool %s must return read-only error", tool.Name)
 		assert.NotContains(t, strings.ToLower(msg), "suggestion", "tool %s must not reference Suggestions before #1723", tool.Name)
 	}
-	assert.Equal(t, 19, checkedRefused)
+	expectedRefused := 0
+	for _, tool := range authz.RegisteredMCPTools() {
+		if !authz.MCPToolAllowsReader(tool) {
+			expectedRefused++
+		}
+	}
+	require.NotZero(t, expectedRefused)
+	assert.Equal(t, expectedRefused, checkedRefused)
 
 	// 6. Org manager overlap: manager_shared reads shared team and gets read-only on writes;
 	//    pure manager on unsharedTeam gets generic access denied even on read tools.
