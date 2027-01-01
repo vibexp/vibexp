@@ -49,32 +49,29 @@ func (r *TeamShareRepository) GetForTeam(
 }
 
 // HasReadAccess implements repositories.TeamShareRepository (#1706).
+// Uses the canonical share-reader EXISTS predicate from sql.go (#1707), scoped
+// to organizationID and an active organization membership.
 func (r *TeamShareRepository) HasReadAccess(
 	ctx context.Context, organizationID, sourceTeamID, userID string,
 ) (bool, error) {
 	var allowed bool
 	err := r.db.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1
-			FROM team_shares ts
-			JOIN teams src
-				ON src.id = ts.source_team_id
-			   AND src.organization_id = ts.organization_id
-			JOIN organizations o
-				ON o.id = ts.organization_id
+		SELECT COALESCE((
+			SELECT EXISTS (
+				SELECT 1 FROM team_shares ts
+				JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+				JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+				JOIN team_members stm ON stm.organization_id = ts.organization_id
+				  AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+				WHERE ts.source_team_id = t.id AND stm.user_id = $3
+			)
+			FROM teams t
 			JOIN organization_members om
-				ON om.organization_id = ts.organization_id
-			   AND om.user_id = $3
-			   AND om.removed_at IS NULL
-			JOIN team_members tm
-				ON tm.organization_id = ts.organization_id
-			   AND tm.user_id = $3
-			WHERE ts.organization_id = $1
-			  AND ts.source_team_id = $2
-			  AND NOT src.is_personal
-			  AND o.status <> 'suspended'
-			  AND (ts.target_team_id IS NULL OR ts.target_team_id = tm.team_id)
-		)`,
+			  ON om.organization_id = t.organization_id
+			 AND om.user_id = $3
+			 AND om.removed_at IS NULL
+			WHERE t.id = $2 AND t.organization_id = $1
+		), false)`,
 		organizationID, sourceTeamID, userID,
 	).Scan(&allowed)
 	if err != nil {
