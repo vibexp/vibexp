@@ -1037,6 +1037,15 @@ type TeamShareRepository interface {
 	// least one team_members row in organizationID.
 	HasReadAccess(ctx context.Context, organizationID, sourceTeamID, userID string) (bool, error)
 
+	// ListSharedWithUser returns a page of non-personal teams shared with userID
+	// that userID is not already a member of, within active organizations,
+	// newest first, along with the total count (#1708). A non-empty
+	// organizationID scopes the result to that organization. When limit <= 0,
+	// only the total count is returned.
+	ListSharedWithUser(
+		ctx context.Context, userID, organizationID string, limit, offset int,
+	) ([]models.Team, int, error)
+
 	// Replace replaces a team's sharing configuration inside one transaction.
 	// Validates organization membership, non-personal constraints, self-target,
 	// and the legacy team embedding provider switch-over gate.

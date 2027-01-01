@@ -13378,7 +13378,7 @@
       },
       "get": {
         "summary": "List teams",
-        "description": "Returns the paginated list of teams the current user belongs to. Invalid\n`page`/`page_size` values silently fall back to the defaults.\n",
+        "description": "Returns the paginated list of teams the current user can access within the\nscoped organization: teams they are a member of (`access: \"member\"`)\nfollowed by non-personal teams shared with them (`access: \"shared\"`, empty\n`role`, and `permissions: []`). A team the user belongs to is never\nduplicated as shared, and teams in suspended organizations are omitted.\nInvalid `page`/`page_size` values silently fall back to the defaults.\n",
         "operationId": "listTeams",
         "security": [
           {
@@ -50302,7 +50302,7 @@
       },
       "TeamListResponse": {
         "type": "object",
-        "description": "Paginated list of teams the user belongs to",
+        "description": "Paginated list of teams the user belongs to or has read-only share access to within the scoped organization (`access` distinguishes `member` from `shared`).",
         "properties": {
           "teams": {
             "type": "array",

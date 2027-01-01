@@ -340,3 +340,146 @@ func TestIntegrationTeamShare_ListSharedSourceTeamIDs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, ids)
 }
+
+func TestIntegrationTeamShare_ListSharedWithUser(t *testing.T) {
+	ctx := context.Background()
+	f := newTeamShareFixture(t)
+
+	// Add a second non-personal source team in Org A so pagination and
+	// multi-team listing are exercised, plus a shared source in Org B.
+	source2 := f.insert(t, `INSERT INTO teams (organization_id, owner_id, name, slug, is_personal)
+		VALUES ($1, $2, 'Architecture', 'architecture', false) RETURNING id`, f.orgA, f.owner)
+	orgBTarget := f.insert(t, `INSERT INTO teams (organization_id, owner_id, name, slug, is_personal)
+		VALUES ($1, $2, 'Foreign Target', 'foreign-target', false) RETURNING id`, f.orgB, f.owner)
+
+	target1Member := createOrgTestUser(t, "list-share-target1").ID
+	target2Member := createOrgTestUser(t, "list-share-target2").ID
+	privateOnlyMember := createOrgTestUser(t, "list-share-private").ID
+	teamlessMember := createOrgTestUser(t, "list-share-teamless").ID
+	removedMember := createOrgTestUser(t, "list-share-removed").ID
+	dualOrgMember := createOrgTestUser(t, "list-share-dual").ID
+
+	for _, u := range []string{f.owner, target1Member, target2Member, privateOnlyMember, teamlessMember, dualOrgMember} {
+		mustExec(t, `INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, 'member')`, f.orgA, u)
+	}
+	mustExec(t, `INSERT INTO organization_members (organization_id, user_id, role, removed_at)
+		VALUES ($1, $2, 'member', now())`, f.orgA, removedMember)
+	for _, u := range []string{f.owner, dualOrgMember} {
+		mustExec(t, `INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, 'member')`, f.orgB, u)
+	}
+
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'owner')`,
+		f.source, f.orgA, f.owner)
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'owner')`,
+		f.target1, f.orgA, f.owner)
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'member')`,
+		f.target1, f.orgA, target1Member)
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'member')`,
+		f.target2, f.orgA, target2Member)
+	privWS := f.insert(t, `INSERT INTO teams (organization_id, owner_id, name, slug, is_personal)
+		VALUES ($1, $2, 'Private Workspace', 'private-workspace', true) RETURNING id`, f.orgA, privateOnlyMember)
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'owner')`,
+		privWS, f.orgA, privateOnlyMember)
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'member')`,
+		f.target1, f.orgA, removedMember)
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'member')`,
+		f.target1, f.orgA, dualOrgMember)
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'member')`,
+		orgBTarget, f.orgB, dualOrgMember)
+
+	listIDs := func(userID, orgID string, limit, offset int) ([]string, int) {
+		t.Helper()
+		teams, total, err := f.repo.ListSharedWithUser(ctx, userID, orgID, limit, offset)
+		require.NoError(t, err)
+		ids := make([]string, len(teams))
+		for i := range teams {
+			ids[i] = teams[i].ID
+		}
+		return ids, total
+	}
+
+	// Selected share: only target1 members see f.source; owner (already a member) does NOT.
+	_, err := f.repo.Replace(ctx, f.orgA, f.source, f.owner, models.TeamSharingModeSelected, []string{f.target1})
+	require.NoError(t, err)
+
+	ids, total := listIDs(target1Member, f.orgA, 20, 0)
+	assert.Equal(t, 1, total)
+	assert.Equal(t, []string{f.source}, ids)
+
+	ids, total = listIDs(f.owner, f.orgA, 20, 0)
+	assert.Zero(t, total)
+	assert.Empty(t, ids, "member of source team must never receive it as shared")
+
+	for name, uid := range map[string]string{
+		"untargeted":   target2Member,
+		"private-only": privateOnlyMember,
+		"teamless":     teamlessMember,
+		"removed":      removedMember,
+	} {
+		got, cnt := listIDs(uid, f.orgA, 20, 0)
+		assert.Zero(t, cnt, name)
+		assert.Empty(t, got, name)
+	}
+
+	// Share source2 with all teams in Org A and otherOrgTeam with all teams in Org B.
+	_, err = f.repo.Replace(ctx, f.orgA, source2, f.owner, models.TeamSharingModeAll, nil)
+	require.NoError(t, err)
+	_, err = f.repo.Replace(ctx, f.orgB, f.otherOrgTeam, f.owner, models.TeamSharingModeAll, nil)
+	require.NoError(t, err)
+
+	// Private-only user sees all-shared source2 only.
+	ids, total = listIDs(privateOnlyMember, f.orgA, 20, 0)
+	assert.Equal(t, 1, total)
+	assert.Equal(t, []string{source2}, ids)
+
+	// Dual-org user: scoped to Org A sees Org A's two shares, scoped to Org B sees Org B's one share,
+	// unscoped sees all three.
+	idsA, totalA := listIDs(dualOrgMember, f.orgA, 20, 0)
+	assert.Equal(t, 2, totalA)
+	assert.ElementsMatch(t, []string{f.source, source2}, idsA)
+
+	idsB, totalB := listIDs(dualOrgMember, f.orgB, 20, 0)
+	assert.Equal(t, 1, totalB)
+	assert.Equal(t, []string{f.otherOrgTeam}, idsB)
+
+	idsAll, totalAll := listIDs(dualOrgMember, "", 20, 0)
+	assert.Equal(t, 3, totalAll)
+	assert.ElementsMatch(t, []string{f.source, source2, f.otherOrgTeam}, idsAll)
+
+	// Pagination + limit=0 count-only fast path.
+	countOnly, countTotal := listIDs(dualOrgMember, f.orgA, 0, 0)
+	assert.Equal(t, 2, countTotal)
+	assert.Empty(t, countOnly)
+
+	p1, t1 := listIDs(dualOrgMember, f.orgA, 1, 0)
+	p2, t2 := listIDs(dualOrgMember, f.orgA, 1, 1)
+	assert.Equal(t, 2, t1)
+	assert.Equal(t, 2, t2)
+	assert.Len(t, p1, 1)
+	assert.Len(t, p2, 1)
+	assert.NotEqual(t, p1[0], p2[0])
+
+	// Personal source team defense-in-depth: never returned even if raw row exists.
+	mustExec(t, `INSERT INTO team_shares (organization_id, source_team_id, target_team_id, created_by)
+		VALUES ($1, $2, NULL, $3)`, f.orgA, f.personal, f.owner)
+	idsAfterPersonal, totalAfterPersonal := listIDs(target1Member, f.orgA, 20, 0)
+	assert.Equal(t, 2, totalAfterPersonal)
+	assert.NotContains(t, idsAfterPersonal, f.personal)
+
+	// Suspended Org A returns zero shared teams from Org A while Org B stays visible.
+	mustExec(t, `UPDATE organizations SET status = 'suspended' WHERE id = $1`, f.orgA)
+	idsSusp, totalSusp := listIDs(dualOrgMember, f.orgA, 20, 0)
+	assert.Zero(t, totalSusp)
+	assert.Empty(t, idsSusp)
+	idsUnscopedSusp, totalUnscopedSusp := listIDs(dualOrgMember, "", 20, 0)
+	assert.Equal(t, 1, totalUnscopedSusp)
+	assert.Equal(t, []string{f.otherOrgTeam}, idsUnscopedSusp)
+	mustExec(t, `UPDATE organizations SET status = 'active' WHERE id = $1`, f.orgA)
+
+	// Removing sharing immediately removes the team from the list.
+	_, err = f.repo.Replace(ctx, f.orgA, f.source, f.owner, models.TeamSharingModeOff, nil)
+	require.NoError(t, err)
+	idsFinal, totalFinal := listIDs(target1Member, f.orgA, 20, 0)
+	assert.Equal(t, 1, totalFinal)
+	assert.Equal(t, []string{source2}, idsFinal)
+}

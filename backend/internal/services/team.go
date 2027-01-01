@@ -82,7 +82,8 @@ func WithTeamAccessResolver(resolver TeamAccessResolver) TeamServiceOption {
 }
 
 // WithTeamShareRepository lets GetTeam populate the read-only sharing summary
-// on single-team detail responses for members and managers (#1706).
+// on single-team detail responses (#1706) and lets ListTeams /
+// ListTeamsInOrganization include teams shared with the caller (#1708).
 func WithTeamShareRepository(shares repositories.TeamShareRepository) TeamServiceOption {
 	return func(s *TeamService) { s.teamShareRepo = shares }
 }
@@ -847,16 +848,19 @@ func (s *TeamService) RemoveTeamMember(ctx context.Context, userID, teamID, memb
 	return nil
 }
 
-// ListTeams retrieves all teams the user is a member of, with pagination
+// ListTeams retrieves all teams the user is a member of alongside teams shared
+// with them within their active or credential-bound organization, with
+// pagination (#1708).
 func (s *TeamService) ListTeams(
 	ctx context.Context, userID string, page, pageSize int,
 ) (*models.TeamListResponse, error) {
 	return s.listTeams(ctx, userID, "", page, pageSize)
 }
 
-// ListTeamsInOrganization is ListTeams for one organization. Nothing is listed
-// for one that the user is not in, that the request's credential cannot reach or
-// that does not exist, so the three look the same.
+// ListTeamsInOrganization is ListTeams for one organization (member teams plus
+// teams shared with the caller inside that organization). Nothing is listed for
+// an organization that the user is not in, that the request's credential cannot
+// reach, or that does not exist, so the three look the same.
 func (s *TeamService) ListTeamsInOrganization(
 	ctx context.Context, userID, organizationID string, page, pageSize int,
 ) (*models.TeamListResponse, error) {
@@ -902,7 +906,7 @@ func (s *TeamService) listTeams(
 	if !reachable {
 		return &models.TeamListResponse{Page: page, PageSize: pageSize}, nil
 	}
-	teams, totalCount, err := s.teamRepo.ListByUserID(ctx, userID, organizationID, pageSize, offset)
+	memberTeams, memberTotal, err := s.teamRepo.ListByUserID(ctx, userID, organizationID, pageSize, offset)
 	if err != nil {
 		s.logger.With(
 			"service", logServiceVibeXPAPI,
@@ -913,7 +917,21 @@ func (s *TeamService) listTeams(
 		return nil, fmt.Errorf("failed to list teams: %w", err)
 	}
 
-	s.describeForCaller(ctx, userID, teams)
+	s.describeForCaller(ctx, userID, memberTeams)
+
+	teams := memberTeams
+	totalCount := memberTotal
+
+	if s.teamShareRepo != nil {
+		sharedTeams, sharedTotal, shareErr := s.listSharedTeamsPage(
+			ctx, userID, organizationID, pageSize, offset, memberTeams, memberTotal,
+		)
+		if shareErr != nil {
+			return nil, shareErr
+		}
+		teams = append(teams, sharedTeams...)
+		totalCount += sharedTotal
+	}
 
 	return &models.TeamListResponse{
 		Teams:      teams,
@@ -923,9 +941,57 @@ func (s *TeamService) listTeams(
 	}, nil
 }
 
-// describeForCaller fills in what a team list says about each team besides its
-// own record: the caller's role and the number of members. A failed lookup leaves
-// the least privileged role or 0.
+// listSharedTeamsPage fetches the slice of shared-only teams that follow the
+// member teams on the requested page, deduplicating against memberTeams as
+// defense-in-depth and stamping each entry with access=shared, empty role, and
+// empty permissions (#1708).
+func (s *TeamService) listSharedTeamsPage(
+	ctx context.Context, userID, organizationID string,
+	pageSize, offset int, memberTeams []models.Team, memberTotal int,
+) ([]models.Team, int, error) {
+	sharedLimit := max(pageSize-len(memberTeams), 0)
+	sharedOffset := 0
+	if offset > memberTotal {
+		sharedOffset = offset - memberTotal
+	}
+
+	sharedTeams, sharedTotal, err := s.teamShareRepo.ListSharedWithUser(
+		ctx, userID, organizationID, sharedLimit, sharedOffset,
+	)
+	if err != nil {
+		s.logger.With(
+			"service", logServiceVibeXPAPI,
+			"component", logComponentTeamService,
+			"user_id", userID,
+			"error", fmt.Sprintf("%+v", err),
+		).Error("Failed to list shared teams")
+		return nil, 0, fmt.Errorf("failed to list shared teams: %w", err)
+	}
+
+	if len(sharedTeams) == 0 {
+		return nil, sharedTotal, nil
+	}
+
+	memberIDs := make(map[string]struct{}, len(memberTeams))
+	for i := range memberTeams {
+		memberIDs[memberTeams[i].ID] = struct{}{}
+	}
+	filtered := make([]models.Team, 0, len(sharedTeams))
+	for i := range sharedTeams {
+		if _, isMember := memberIDs[sharedTeams[i].ID]; isMember {
+			continue
+		}
+		filtered = append(filtered, sharedTeams[i])
+	}
+	dropped := len(sharedTeams) - len(filtered)
+	s.describeSharedForCaller(ctx, userID, filtered)
+
+	return filtered, max(sharedTotal-dropped, len(filtered)), nil
+}
+
+// describeForCaller fills in what a team list says about each member team
+// besides its own record: the caller's role/permissions/access and the number
+// of members. A failed lookup leaves the least privileged role or 0.
 func (s *TeamService) describeForCaller(ctx context.Context, userID string, teams []models.Team) {
 	for i := range teams {
 		// Get user's role in this team
@@ -943,20 +1009,36 @@ func (s *TeamService) describeForCaller(ctx context.Context, userID string, team
 			setCallerRole(&teams[i], member.Role)
 		}
 
-		// Get member count for this team
-		members, err := s.teamMemberRepo.GetByTeamID(ctx, teams[i].ID)
-		if err != nil {
-			s.logger.With(
-				"service", logServiceVibeXPAPI,
-				"component", logComponentTeamService,
-				"team_id", teams[i].ID,
-				"error", fmt.Sprintf("%+v", err),
-			).Warn("Failed to get team members count, setting to 0")
-			teams[i].MemberCount = 0
-		} else {
-			teams[i].MemberCount = len(members)
-		}
+		teams[i].MemberCount = s.teamMemberCount(ctx, teams[i].ID)
 	}
+}
+
+// describeSharedForCaller stamps each shared-only team with access=shared,
+// empty role, empty permissions, no sharing summary, and its member count.
+func (s *TeamService) describeSharedForCaller(ctx context.Context, userID string, teams []models.Team) {
+	for i := range teams {
+		setCallerAccess(&teams[i], TeamAccess{
+			UserID: userID,
+			TeamID: teams[i].ID,
+			Level:  TeamAccessShared,
+		})
+		teams[i].Sharing = nil
+		teams[i].MemberCount = s.teamMemberCount(ctx, teams[i].ID)
+	}
+}
+
+func (s *TeamService) teamMemberCount(ctx context.Context, teamID string) int {
+	members, err := s.teamMemberRepo.GetByTeamID(ctx, teamID)
+	if err != nil {
+		s.logger.With(
+			"service", logServiceVibeXPAPI,
+			"component", logComponentTeamService,
+			"team_id", teamID,
+			"error", fmt.Sprintf("%+v", err),
+		).Warn("Failed to get team members count, setting to 0")
+		return 0
+	}
+	return len(members)
 }
 
 // generateSlug creates a URL-friendly slug from a name

@@ -201,6 +201,75 @@ func (_c *MockTeamShareRepository_ListSharedSourceTeamIDs_Call) RunAndReturn(run
 	return _c
 }
 
+// ListSharedWithUser provides a mock function with given fields: ctx, userID, organizationID, limit, offset
+func (_m *MockTeamShareRepository) ListSharedWithUser(ctx context.Context, userID string, organizationID string, limit int, offset int) ([]models.Team, int, error) {
+	ret := _m.Called(ctx, userID, organizationID, limit, offset)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListSharedWithUser")
+	}
+
+	var r0 []models.Team
+	var r1 int
+	var r2 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, int) ([]models.Team, int, error)); ok {
+		return rf(ctx, userID, organizationID, limit, offset)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, int) []models.Team); ok {
+		r0 = rf(ctx, userID, organizationID, limit, offset)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.Team)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, int, int) int); ok {
+		r1 = rf(ctx, userID, organizationID, limit, offset)
+	} else {
+		r1 = ret.Get(1).(int)
+	}
+
+	if rf, ok := ret.Get(2).(func(context.Context, string, string, int, int) error); ok {
+		r2 = rf(ctx, userID, organizationID, limit, offset)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
+}
+
+// MockTeamShareRepository_ListSharedWithUser_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListSharedWithUser'
+type MockTeamShareRepository_ListSharedWithUser_Call struct {
+	*mock.Call
+}
+
+// ListSharedWithUser is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - limit int
+//   - offset int
+func (_e *MockTeamShareRepository_Expecter) ListSharedWithUser(ctx interface{}, userID interface{}, organizationID interface{}, limit interface{}, offset interface{}) *MockTeamShareRepository_ListSharedWithUser_Call {
+	return &MockTeamShareRepository_ListSharedWithUser_Call{Call: _e.mock.On("ListSharedWithUser", ctx, userID, organizationID, limit, offset)}
+}
+
+func (_c *MockTeamShareRepository_ListSharedWithUser_Call) Run(run func(ctx context.Context, userID string, organizationID string, limit int, offset int)) *MockTeamShareRepository_ListSharedWithUser_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(int), args[4].(int))
+	})
+	return _c
+}
+
+func (_c *MockTeamShareRepository_ListSharedWithUser_Call) Return(_a0 []models.Team, _a1 int, _a2 error) *MockTeamShareRepository_ListSharedWithUser_Call {
+	_c.Call.Return(_a0, _a1, _a2)
+	return _c
+}
+
+func (_c *MockTeamShareRepository_ListSharedWithUser_Call) RunAndReturn(run func(context.Context, string, string, int, int) ([]models.Team, int, error)) *MockTeamShareRepository_ListSharedWithUser_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Replace provides a mock function with given fields: ctx, organizationID, teamID, actorUserID, mode, targetTeamIDs
 func (_m *MockTeamShareRepository) Replace(ctx context.Context, organizationID string, teamID string, actorUserID string, mode models.TeamSharingMode, targetTeamIDs []string) (*models.TeamSharingChange, error) {
 	ret := _m.Called(ctx, organizationID, teamID, actorUserID, mode, targetTeamIDs)

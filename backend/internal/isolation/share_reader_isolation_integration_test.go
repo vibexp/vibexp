@@ -65,6 +65,51 @@ func TestShareReaderIsolation(t *testing.T) {
 	readerKeyOrgA := w.apiKey(t, reader, orgA)
 	readerKeyOrgB := w.apiKey(t, reader, orgB)
 	managerKeyOrgB := w.apiKey(t, manager, orgB)
+	ownerKeyOrgB := w.apiKey(t, owner, orgB)
+
+	listTeams := func(cred credential, target string) models.TeamListResponse {
+		t.Helper()
+		resp := w.do(t, cred, request{method: http.MethodGet, target: target})
+		require.Equal(t, http.StatusOK, resp.status, resp.body)
+		var out models.TeamListResponse
+		require.NoError(t, json.Unmarshal([]byte(resp.body), &out))
+		return out
+	}
+
+	// 0. Teams list includes shared teams alongside member teams (#1708).
+	for _, target := range []string{"/api/v1/teams", "/api/v1/teams?organization_id=" + orgB} {
+		listed := listTeams(readerKeyOrgB, target)
+		require.Equal(t, 2, listed.TotalCount, target)
+		require.Len(t, listed.Teams, 2, target)
+		assert.Equal(t, targetTeam, listed.Teams[0].ID)
+		assert.Equal(t, "member", listed.Teams[0].Access)
+		assert.Equal(t, "member", listed.Teams[0].Role)
+		assert.Equal(t, sourceTeam, listed.Teams[1].ID)
+		assert.Equal(t, "shared", listed.Teams[1].Access)
+		assert.Empty(t, listed.Teams[1].Role)
+		assert.Empty(t, listed.Teams[1].Permissions)
+		assert.Nil(t, listed.Teams[1].Sharing)
+	}
+	// Owner is already a member of sourceTeam: never duplicated as shared.
+	ownerListed := listTeams(ownerKeyOrgB, "/api/v1/teams?organization_id="+orgB)
+	require.Equal(t, 2, ownerListed.TotalCount)
+	for _, tm := range ownerListed.Teams {
+		assert.Equal(t, "member", tm.Access)
+		assert.Equal(t, "owner", tm.Role)
+	}
+	// Org-A bound API key never receives org-B's shared team.
+	for _, target := range []string{"/api/v1/teams", "/api/v1/teams?organization_id=" + orgB} {
+		orgAListed := listTeams(readerKeyOrgA, target)
+		for _, tm := range orgAListed.Teams {
+			assert.NotEqual(t, sourceTeam, tm.ID, target)
+			assert.NotEqual(t, orgB, tm.OrganizationID, target)
+		}
+	}
+	// Browser session scoped to org A never sees org B's shared team.
+	sessOrgA := listTeams(reader.session("reader"), "/api/v1/teams?organization_id="+orgA)
+	for _, tm := range sessOrgA.Teams {
+		assert.NotEqual(t, sourceTeam, tm.ID)
+	}
 
 	// 1. Pure share reader with org-B key: allowed on reader-allowed routes, 403 elsewhere.
 	res := w.do(t, readerKeyOrgB, request{method: http.MethodGet, target: "/api/v1/teams/" + sourceTeam})
@@ -140,10 +185,27 @@ func TestShareReaderIsolation(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, w.do(t, manager.session("manager"), request{
 		method: http.MethodGet, target: "/api/v1/" + sourceTeam + "/prompts",
 	}).status)
+	// Suspended org B returns no shared (or member) teams for session and refuses org-B key.
+	assert.Equal(t, http.StatusForbidden, w.do(t, readerKeyOrgB, request{
+		method: http.MethodGet, target: "/api/v1/teams",
+	}).status)
+	suspSess := listTeams(reader.session("reader"), "/api/v1/teams?organization_id="+orgB)
+	assert.Zero(t, suspSess.TotalCount)
+	assert.Empty(t, suspSess.Teams)
+	suspUnscoped := listTeams(reader.session("reader"), "/api/v1/teams")
+	for _, tm := range suspUnscoped.Teams {
+		assert.NotEqual(t, sourceTeam, tm.ID)
+		assert.NotEqual(t, orgB, tm.OrganizationID)
+	}
 	exec(t, `UPDATE organizations SET status = 'active' WHERE id = $1`, orgB)
 
 	// 5. Removing the share takes effect on the very next request (no cross-request caching).
 	exec(t, `DELETE FROM team_shares WHERE organization_id = $1 AND source_team_id = $2`, orgB, sourceTeam)
+	afterRemoval := listTeams(readerKeyOrgB, "/api/v1/teams")
+	require.Equal(t, 1, afterRemoval.TotalCount)
+	require.Len(t, afterRemoval.Teams, 1)
+	assert.Equal(t, targetTeam, afterRemoval.Teams[0].ID)
+	assert.Equal(t, "member", afterRemoval.Teams[0].Access)
 	assert.Equal(t, http.StatusForbidden, w.do(t, readerKeyOrgB, request{
 		method: http.MethodGet, target: "/api/v1/" + sourceTeam + "/prompts",
 	}).status)
