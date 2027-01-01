@@ -215,7 +215,10 @@ UpdateTeamRequest:
 
 TeamListResponse:
   type: object
-  description: Paginated list of teams the user belongs to
+  description: >-
+    Paginated list of teams the user belongs to or has read-only share access
+    to within the scoped organization (`access` distinguishes `member` from
+    `shared`).
   properties:
     teams:
       type: array

@@ -505,3 +505,173 @@ type staticTeamAccessResolver struct {
 func (r staticTeamAccessResolver) ResolveTeamAccess(context.Context, string, string) (TeamAccess, error) {
 	return r.access, nil
 }
+
+// ListTeams and ListTeamsInOrganization include shared teams (#1708).
+func TestTeamService_ListTeams_IncludesSharedTeams(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	memberTeam := models.Team{
+		ID: "team-member", OrganizationID: testAuthzOrgID, OwnerID: testTeamOwnerID,
+		Name: "Product", Slug: "product", CreatedAt: now, UpdatedAt: now,
+	}
+	sharedTeam := models.Team{
+		ID: "team-shared", OrganizationID: testAuthzOrgID, OwnerID: testTeamOwnerID,
+		Name: "Platform Brain", Slug: "platform-brain", CreatedAt: now, UpdatedAt: now,
+		Sharing: &models.TeamSharingSummary{Mode: models.TeamSharingModeAll}, // must be stripped
+	}
+
+	t.Run("ListTeams merges member and shared teams with distinct access and empty reader permissions", func(t *testing.T) {
+		f := newShareReaderFixture(t)
+		f.teams.EXPECT().ListByUserID(mock.Anything, testAuthzUserID, "", 20, 0).
+			Return([]models.Team{memberTeam}, 1, nil).Once()
+		f.members.EXPECT().GetByTeamAndUser(mock.Anything, "team-member", testAuthzUserID).
+			Return(&models.TeamMember{TeamID: "team-member", UserID: testAuthzUserID, Role: models.TeamMemberRoleAdmin}, nil).Once()
+		f.members.EXPECT().GetByTeamID(mock.Anything, "team-member").
+			Return([]models.TeamMember{{UserID: testAuthzUserID}, {UserID: testTeamOwnerID}}, nil).Once()
+		f.shares.EXPECT().ListSharedWithUser(mock.Anything, testAuthzUserID, "", 19, 0).
+			Return([]models.Team{sharedTeam}, 1, nil).Once()
+		f.members.EXPECT().GetByTeamID(mock.Anything, "team-shared").
+			Return([]models.TeamMember{{UserID: testTeamOwnerID}}, nil).Once()
+
+		resp, err := f.service.ListTeams(context.Background(), testAuthzUserID, 1, 20)
+		require.NoError(t, err)
+		assert.Equal(t, 2, resp.TotalCount)
+		require.Len(t, resp.Teams, 2)
+
+		assert.Equal(t, "team-member", resp.Teams[0].ID)
+		assert.Equal(t, "member", resp.Teams[0].Access)
+		assert.Equal(t, "admin", resp.Teams[0].Role)
+		assert.Equal(t, []string(authz.RolePermissionStrings(models.TeamMemberRoleAdmin)), []string(resp.Teams[0].Permissions))
+		assert.Equal(t, 2, resp.Teams[0].MemberCount)
+
+		assert.Equal(t, "team-shared", resp.Teams[1].ID)
+		assert.Equal(t, "shared", resp.Teams[1].Access)
+		assert.Empty(t, resp.Teams[1].Role)
+		assert.NotNil(t, resp.Teams[1].Permissions)
+		assert.Empty(t, resp.Teams[1].Permissions)
+		assert.Nil(t, resp.Teams[1].Sharing)
+		assert.Equal(t, 1, resp.Teams[1].MemberCount)
+	})
+
+	t.Run("ListTeamsInOrganization scopes both queries and deduplicates member teams", func(t *testing.T) {
+		f := newShareReaderFixture(t)
+		f.teams.EXPECT().ListByUserID(mock.Anything, testAuthzUserID, testAuthzOrgID, 20, 0).
+			Return([]models.Team{memberTeam}, 1, nil).Once()
+		f.members.EXPECT().GetByTeamAndUser(mock.Anything, "team-member", testAuthzUserID).
+			Return(&models.TeamMember{TeamID: "team-member", UserID: testAuthzUserID, Role: models.TeamMemberRoleOwner}, nil).Once()
+		f.members.EXPECT().GetByTeamID(mock.Anything, "team-member").
+			Return([]models.TeamMember{{UserID: testAuthzUserID}}, nil).Once()
+		// Defense-in-depth: even if the share repo returned a team the user already belongs to,
+		// ListTeamsInOrganization never duplicates it.
+		f.shares.EXPECT().ListSharedWithUser(mock.Anything, testAuthzUserID, testAuthzOrgID, 19, 0).
+			Return([]models.Team{memberTeam, sharedTeam}, 2, nil).Once()
+		f.members.EXPECT().GetByTeamID(mock.Anything, "team-shared").
+			Return([]models.TeamMember{{UserID: testTeamOwnerID}}, nil).Once()
+
+		resp, err := f.service.ListTeamsInOrganization(context.Background(), testAuthzUserID, testAuthzOrgID, 1, 20)
+		require.NoError(t, err)
+		assert.Equal(t, 2, resp.TotalCount)
+		require.Len(t, resp.Teams, 2)
+		assert.Equal(t, "team-member", resp.Teams[0].ID)
+		assert.Equal(t, "member", resp.Teams[0].Access)
+		assert.Equal(t, "team-shared", resp.Teams[1].ID)
+		assert.Equal(t, "shared", resp.Teams[1].Access)
+	})
+
+	t.Run("pagination across member and shared boundary", func(t *testing.T) {
+		f := newShareReaderFixture(t)
+		m1 := models.Team{ID: "m1", OrganizationID: testAuthzOrgID, Name: "M1"}
+		m2 := models.Team{ID: "m2", OrganizationID: testAuthzOrgID, Name: "M2"}
+		s1 := models.Team{ID: "s1", OrganizationID: testAuthzOrgID, Name: "S1"}
+		s2 := models.Team{ID: "s2", OrganizationID: testAuthzOrgID, Name: "S2"}
+		s3 := models.Team{ID: "s3", OrganizationID: testAuthzOrgID, Name: "S3"}
+
+		// Page 1 (size 3): 2 member + 1 shared.
+		f.teams.EXPECT().ListByUserID(mock.Anything, testAuthzUserID, "", 3, 0).
+			Return([]models.Team{m1, m2}, 2, nil).Once()
+		for _, id := range []string{"m1", "m2"} {
+			f.members.EXPECT().GetByTeamAndUser(mock.Anything, id, testAuthzUserID).
+				Return(&models.TeamMember{TeamID: id, UserID: testAuthzUserID, Role: models.TeamMemberRoleMember}, nil).Once()
+			f.members.EXPECT().GetByTeamID(mock.Anything, id).Return([]models.TeamMember{{UserID: testAuthzUserID}}, nil).Once()
+		}
+		f.shares.EXPECT().ListSharedWithUser(mock.Anything, testAuthzUserID, "", 1, 0).
+			Return([]models.Team{s1}, 3, nil).Once()
+		f.members.EXPECT().GetByTeamID(mock.Anything, "s1").Return([]models.TeamMember{{UserID: testTeamOwnerID}}, nil).Once()
+
+		page1, err := f.service.ListTeams(context.Background(), testAuthzUserID, 1, 3)
+		require.NoError(t, err)
+		assert.Equal(t, 5, page1.TotalCount)
+		require.Len(t, page1.Teams, 3)
+		assert.Equal(t, []string{"m1", "m2", "s1"}, []string{page1.Teams[0].ID, page1.Teams[1].ID, page1.Teams[2].ID})
+		assert.Equal(t, "shared", page1.Teams[2].Access)
+
+		// Page 2 (size 3, offset 3): 0 member, shared offset = 3 - 2 = 1 -> s2, s3.
+		f.teams.EXPECT().ListByUserID(mock.Anything, testAuthzUserID, "", 3, 3).
+			Return(nil, 2, nil).Once()
+		f.shares.EXPECT().ListSharedWithUser(mock.Anything, testAuthzUserID, "", 3, 1).
+			Return([]models.Team{s2, s3}, 3, nil).Once()
+		f.members.EXPECT().GetByTeamID(mock.Anything, "s2").Return([]models.TeamMember{{UserID: testTeamOwnerID}}, nil).Once()
+		f.members.EXPECT().GetByTeamID(mock.Anything, "s3").Return([]models.TeamMember{{UserID: testTeamOwnerID}}, nil).Once()
+
+		page2, err := f.service.ListTeams(context.Background(), testAuthzUserID, 2, 3)
+		require.NoError(t, err)
+		assert.Equal(t, 5, page2.TotalCount)
+		require.Len(t, page2.Teams, 2)
+		assert.Equal(t, []string{"s2", "s3"}, []string{page2.Teams[0].ID, page2.Teams[1].ID})
+		assert.Equal(t, "shared", page2.Teams[0].Access)
+		assert.Equal(t, "shared", page2.Teams[1].Access)
+	})
+
+	t.Run("page full of member teams still counts shared teams without fetching shared rows", func(t *testing.T) {
+		f := newShareReaderFixture(t)
+		f.teams.EXPECT().ListByUserID(mock.Anything, testAuthzUserID, "", 1, 0).
+			Return([]models.Team{memberTeam}, 2, nil).Once()
+		f.members.EXPECT().GetByTeamAndUser(mock.Anything, "team-member", testAuthzUserID).
+			Return(&models.TeamMember{TeamID: "team-member", UserID: testAuthzUserID, Role: models.TeamMemberRoleMember}, nil).Once()
+		f.members.EXPECT().GetByTeamID(mock.Anything, "team-member").
+			Return([]models.TeamMember{{UserID: testAuthzUserID}}, nil).Once()
+		f.shares.EXPECT().ListSharedWithUser(mock.Anything, testAuthzUserID, "", 0, 0).
+			Return([]models.Team{}, 4, nil).Once()
+
+		resp, err := f.service.ListTeams(context.Background(), testAuthzUserID, 1, 1)
+		require.NoError(t, err)
+		assert.Equal(t, 6, resp.TotalCount)
+		require.Len(t, resp.Teams, 1)
+		assert.Equal(t, "team-member", resp.Teams[0].ID)
+	})
+
+	t.Run("credential bound to org A scopes shared lookup to org A and refuses org B without querying", func(t *testing.T) {
+		f := newShareReaderFixture(t)
+		boundCtx := contextkeys.WithCredentialOrganization(context.Background(), testAuthzOrgID)
+
+		// Unqualified ListTeams passes bound org to both repos.
+		f.teams.EXPECT().ListByUserID(mock.Anything, testAuthzUserID, testAuthzOrgID, 20, 0).
+			Return(nil, 0, nil).Once()
+		f.shares.EXPECT().ListSharedWithUser(mock.Anything, testAuthzUserID, testAuthzOrgID, 20, 0).
+			Return([]models.Team{sharedTeam}, 1, nil).Once()
+		f.members.EXPECT().GetByTeamID(mock.Anything, "team-shared").
+			Return([]models.TeamMember{{UserID: testTeamOwnerID}}, nil).Once()
+
+		resp, err := f.service.ListTeams(boundCtx, testAuthzUserID, 1, 20)
+		require.NoError(t, err)
+		require.Len(t, resp.Teams, 1)
+		assert.Equal(t, "shared", resp.Teams[0].Access)
+
+		// Requesting another organization returns empty without hitting either repo.
+		otherResp, err := f.service.ListTeamsInOrganization(boundCtx, testAuthzUserID, "other-org-id", 1, 20)
+		require.NoError(t, err)
+		assert.Empty(t, otherResp.Teams)
+		assert.Zero(t, otherResp.TotalCount)
+	})
+
+	t.Run("shared repository error propagates", func(t *testing.T) {
+		f := newShareReaderFixture(t)
+		errDB := stderrors.New("shares db down")
+		f.teams.EXPECT().ListByUserID(mock.Anything, testAuthzUserID, "", 20, 0).
+			Return(nil, 0, nil).Once()
+		f.shares.EXPECT().ListSharedWithUser(mock.Anything, testAuthzUserID, "", 20, 0).
+			Return(nil, 0, errDB).Once()
+
+		_, err := f.service.ListTeams(context.Background(), testAuthzUserID, 1, 20)
+		require.ErrorIs(t, err, errDB)
+	})
+}

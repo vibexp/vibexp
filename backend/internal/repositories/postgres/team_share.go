@@ -131,6 +131,83 @@ func (r *TeamShareRepository) ListSharedSourceTeamIDs(
 	return ids, nil
 }
 
+// Static queries for ListSharedWithUser (#1708). Both use the canonical
+// member-exclusion and share-reader EXISTS predicates from sql.go, scoped to
+// active organizations and active organization memberships.
+const (
+	listSharedTeamsCountQuery = `
+		SELECT COUNT(*)
+		FROM teams t
+		JOIN organizations o ON o.id = t.organization_id AND o.status = 'active'
+		JOIN organization_members om
+		  ON om.organization_id = t.organization_id
+		 AND om.user_id = $1
+		 AND om.removed_at IS NULL
+		WHERE ($2::uuid IS NULL OR t.organization_id = $2)
+		  AND NOT EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
+		  AND EXISTS (
+			SELECT 1 FROM team_shares ts
+			JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+			JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+			JOIN team_members stm ON stm.organization_id = ts.organization_id
+			  AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+			WHERE ts.source_team_id = t.id AND stm.user_id = $1
+		  )`
+
+	listSharedTeamsQuery = `
+		SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal,
+		       t.created_at, t.updated_at
+		FROM teams t
+		JOIN organizations o ON o.id = t.organization_id AND o.status = 'active'
+		JOIN organization_members om
+		  ON om.organization_id = t.organization_id
+		 AND om.user_id = $1
+		 AND om.removed_at IS NULL
+		WHERE ($2::uuid IS NULL OR t.organization_id = $2)
+		  AND NOT EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
+		  AND EXISTS (
+			SELECT 1 FROM team_shares ts
+			JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+			JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+			JOIN team_members stm ON stm.organization_id = ts.organization_id
+			  AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+			WHERE ts.source_team_id = t.id AND stm.user_id = $1
+		  )
+		ORDER BY t.created_at DESC, t.id ASC
+		LIMIT $3 OFFSET $4`
+)
+
+// ListSharedWithUser implements repositories.TeamShareRepository (#1708).
+func (r *TeamShareRepository) ListSharedWithUser(
+	ctx context.Context, userID, organizationID string, limit, offset int,
+) ([]models.Team, int, error) {
+	organization := nullableID(organizationID)
+
+	var totalCount int
+	if err := r.db.QueryRowContext(ctx, listSharedTeamsCountQuery, userID, organization).Scan(&totalCount); err != nil {
+		return nil, 0, fmt.Errorf("failed to count shared teams: %w", err)
+	}
+	if totalCount == 0 || limit <= 0 {
+		return []models.Team{}, totalCount, nil
+	}
+
+	teams, err := queryRows(ctx, r.db, "shared teams", scanSharedTeamRow,
+		listSharedTeamsQuery, userID, organization, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	return teams, totalCount, nil
+}
+
+func scanSharedTeamRow(rows *sql.Rows) (models.Team, error) {
+	var team models.Team
+	err := rows.Scan(
+		&team.ID, &team.OrganizationID, &team.OwnerID, &team.Name, &team.Slug,
+		&team.Description, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt,
+	)
+	return team, err
+}
+
 // Replace implements repositories.TeamShareRepository.
 //
 // Locks the organization and its teams in the same order as MoveTeam and the

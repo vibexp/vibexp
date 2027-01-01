@@ -8966,8 +8966,12 @@ paths:
     get:
       summary: List teams
       description: |
-        Returns the paginated list of teams the current user belongs to. Invalid
-        `page`/`page_size` values silently fall back to the defaults.
+        Returns the paginated list of teams the current user can access within the
+        scoped organization: teams they are a member of (`access: "member"`)
+        followed by non-personal teams shared with them (`access: "shared"`, empty
+        `role`, and `permissions: []`). A team the user belongs to is never
+        duplicated as shared, and teams in suspended organizations are omitted.
+        Invalid `page`/`page_size` values silently fall back to the defaults.
       operationId: listTeams
       security:
         - ApiKeyAuth: []
@@ -35157,7 +35161,7 @@ components:
           example: Renamed from Engineering Team
     TeamListResponse:
       type: object
-      description: Paginated list of teams the user belongs to
+      description: Paginated list of teams the user belongs to or has read-only share access to within the scoped organization (`access` distinguishes `member` from `shared`).
       properties:
         teams:
           type: array

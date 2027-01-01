@@ -394,3 +394,130 @@ func TestShareReader_TeamRoutes(t *testing.T) {
 		})
 	}
 }
+
+// TestListTeams_SharedTeamsSpecConformance exercises GET /api/v1/teams (both
+// unscoped and ?organization_id=...) through the full router and real
+// TeamService, verifying member + shared entries conform to the OpenAPI spec
+// and that shared entries expose no member-only fields (#1708).
+func TestListTeams_SharedTeamsSpecConformance(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	memberTeam := models.Team{
+		ID: testOtherTeamUUID, OrganizationID: managedOrgID, OwnerID: testMemberUserID,
+		Name: "Product Team", Slug: "product-team", Description: "Member workspace",
+		CreatedAt: now, UpdatedAt: now,
+	}
+	sharedTeam := models.Team{
+		ID: testTeamUUID, OrganizationID: managedOrgID, OwnerID: "user-owner",
+		Name: "Platform Brain", Slug: testTeamSlug, Description: "Shared org brain",
+		CreatedAt: now, UpdatedAt: now,
+	}
+
+	buildServer := func(t *testing.T) *Server {
+		t.Helper()
+		members := repomocks.NewMockTeamMemberRepository(t)
+		members.EXPECT().GetByTeamAndUser(mock.Anything, testOtherTeamUUID, testMemberUserID).
+			Return(&models.TeamMember{
+				TeamID: testOtherTeamUUID, OrganizationID: managedOrgID,
+				OrganizationStatus: models.OrganizationStatusActive,
+				UserID:             testMemberUserID, Role: models.TeamMemberRoleOwner, CreatedAt: now,
+			}, nil).Once()
+		members.EXPECT().GetByTeamID(mock.Anything, testOtherTeamUUID).
+			Return([]models.TeamMember{{TeamID: testOtherTeamUUID, UserID: testMemberUserID}}, nil).Once()
+		members.EXPECT().GetByTeamID(mock.Anything, testTeamUUID).
+			Return([]models.TeamMember{{TeamID: testTeamUUID, UserID: "user-owner"}}, nil).Once()
+
+		teams := repomocks.NewMockTeamRepository(t)
+		teams.EXPECT().ListByUserID(mock.Anything, testMemberUserID, managedOrgID, 20, 0).
+			Return([]models.Team{memberTeam}, 1, nil).Once()
+
+		orgs := repomocks.NewMockOrganizationRepository(t)
+		shares := repomocks.NewMockTeamShareRepository(t)
+		shares.EXPECT().ListSharedWithUser(mock.Anything, testMemberUserID, managedOrgID, 19, 0).
+			Return([]models.Team{sharedTeam}, 1, nil).Once()
+
+		users := repomocks.NewMockUserRepository(t)
+		users.EXPECT().GetByID(mock.Anything, testMemberUserID).
+			Return(&models.User{ID: testMemberUserID, Status: models.UserStatusActive}, nil).Maybe()
+
+		keys := mocks.NewMockAPIKeyServiceInterface(t)
+		keys.EXPECT().ValidateAPIKey(mock.Anything, mock.Anything).
+			Return(&models.APIKey{ID: "key-1", UserID: testMemberUserID, OrganizationID: managedOrgID}, nil).Maybe()
+
+		resolver := services.NewTeamAccessResolver(
+			members,
+			services.WithTeamManagers(teams, orgs),
+			services.WithTeamShares(shares),
+		)
+		authorizer := services.NewAuthorizationService(resolver, logger)
+		teamSvc := services.NewTeamService(
+			orgs, teams, members, users, authorizer, logger,
+			services.WithTeamAccessResolver(resolver),
+			services.WithTeamShareRepository(shares),
+		)
+
+		srv := newServerWithNullLogger(t)
+		srv.container = &teamEndpointContainer{
+			managerContainer: managerContainer{
+				TestContainer: TestContainer{APIKeyServiceMock: keys, TeamAccessMock: resolver},
+				users:         users,
+			},
+			teamSvc: teamSvc,
+		}
+		return srv
+	}
+
+	for _, target := range []string{
+		"/api/v1/teams",
+		"/api/v1/teams?organization_id=" + managedOrgID,
+	} {
+		t.Run("GET "+target, func(t *testing.T) {
+			srv := buildServer(t)
+			req := httptest.NewRequest(http.MethodGet, target, http.NoBody)
+			req.Header.Set("Authorization", "Bearer "+models.PrefixVibeXPKey+"test")
+			rec := httptest.NewRecorder()
+
+			srv.ServeHTTP(rec, req)
+
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			specconformance.AssertConformsToSpec(t, req, rec)
+
+			var resp models.TeamListResponse
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+			assert.Equal(t, 2, resp.TotalCount)
+			require.Len(t, resp.Teams, 2)
+
+			assert.Equal(t, testOtherTeamUUID, resp.Teams[0].ID)
+			assert.Equal(t, "member", resp.Teams[0].Access)
+			assert.Equal(t, "owner", resp.Teams[0].Role)
+			assert.Equal(t, []string(authz.RolePermissionStrings(models.TeamMemberRoleOwner)),
+				[]string(resp.Teams[0].Permissions))
+
+			assert.Equal(t, testTeamUUID, resp.Teams[1].ID)
+			assert.Equal(t, "shared", resp.Teams[1].Access)
+			assert.Empty(t, resp.Teams[1].Role)
+			assert.NotNil(t, resp.Teams[1].Permissions)
+			assert.Empty(t, resp.Teams[1].Permissions)
+			assert.Nil(t, resp.Teams[1].Sharing)
+
+			// Verify raw JSON on the shared entry carries [] (not null) and no
+			// member-only fields (sharing, settings, provider config).
+			var raw struct {
+				Teams []map[string]any `json:"teams"`
+			}
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &raw))
+			require.Len(t, raw.Teams, 2)
+			sharedObj := raw.Teams[1]
+			assert.Equal(t, "shared", sharedObj["access"])
+			assert.Equal(t, "", sharedObj["role"])
+			assert.Equal(t, []any{}, sharedObj["permissions"])
+			for _, forbiddenKey := range []string{
+				"sharing", "settings", "search_settings", "embedding_provider", "model_provider",
+			} {
+				_, exists := sharedObj[forbiddenKey]
+				assert.False(t, exists, "shared entry must not expose %q", forbiddenKey)
+			}
+		})
+	}
+}
