@@ -55,6 +55,46 @@ export function RelationRow({
   const targetTeamId = unavailable ? undefined : relation.target_team_id
   const targetTeamName = unavailable ? undefined : relation.target_team_name
 
+  const renderTarget = () => {
+    if (unavailable) {
+      return (
+        <span
+          className="text-muted-foreground italic"
+          data-testid="relation-unavailable"
+        >
+          Unavailable
+        </span>
+      )
+    }
+    if (!href) {
+      return <span>{relation.title || 'Untitled'}</span>
+    }
+    return (
+      <Link
+        to={href}
+        className="hover:underline"
+        data-testid="relation-target-link"
+        onClick={e => {
+          if (
+            e.defaultPrevented ||
+            e.button !== 0 ||
+            e.metaKey ||
+            e.ctrlKey ||
+            e.shiftKey ||
+            e.altKey
+          ) {
+            return
+          }
+          if (targetTeamId && onOpenTargetTeam) {
+            onOpenTargetTeam(targetTeamId)
+          }
+        }}
+      >
+        {relation.title || 'Untitled'}
+      </Link>
+    )
+  }
+
   return (
     <div className="flex items-start gap-3 py-3" data-testid="relation-row">
       <div className="min-w-0 flex-1">
@@ -81,29 +121,7 @@ export function RelationRow({
           )}
         </div>
         <div className="mt-0.5 truncate text-sm font-medium">
-          {unavailable ? (
-            <span
-              className="text-muted-foreground italic"
-              data-testid="relation-unavailable"
-            >
-              Unavailable
-            </span>
-          ) : href ? (
-            <Link
-              to={href}
-              className="hover:underline"
-              data-testid="relation-target-link"
-              onClick={() => {
-                if (targetTeamId && onOpenTargetTeam) {
-                  onOpenTargetTeam(targetTeamId)
-                }
-              }}
-            >
-              {relation.title || 'Untitled'}
-            </Link>
-          ) : (
-            <span>{relation.title || 'Untitled'}</span>
-          )}
+          {renderTarget()}
         </div>
       </div>
 

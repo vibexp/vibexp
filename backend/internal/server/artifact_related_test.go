@@ -77,21 +77,39 @@ func TestHandleGetArtifact_RelatedPopulated_ConformsToSpec(t *testing.T) {
 	expectGetArtifact(artSvc)
 
 	relSvc := servicesmocks.NewMockRelationServiceInterface(t)
+	sharedTeamID := "aa0e8400-e29b-41d4-a716-446655440099"
+	sharedTeamName := "Org Brain"
 	relSvc.EXPECT().ListByResource(
 		mock.Anything, relArtUserID, relArtTeamID, models.RelationResourceTypeArtifact, "art-1", 1, relatedOnReadCap,
 	).Return(&models.RelationListResponse{
-		Related: []models.RelatedResource{{
-			RelationID:   "770e8400-e29b-41d4-a716-446655440002",
-			RelationType: models.RelationTypeGovernedBy,
-			Direction:    models.RelationDirectionOutgoing,
-			Origin:       models.RelationOriginHuman,
-			Status:       models.RelationStatusConfirmed,
-			ResourceType: models.RelationResourceTypeBlueprint,
-			ResourceID:   "880e8400-e29b-41d4-a716-446655440003",
-			Title:        "Go coding standards",
-			CreatedAt:    time.Now(),
-		}},
-		TotalCount: 1, Page: 1, PerPage: 20, TotalPages: 1,
+		Related: []models.RelatedResource{
+			{
+				RelationID:     "770e8400-e29b-41d4-a716-446655440002",
+				RelationType:   models.RelationTypeGovernedBy,
+				Direction:      models.RelationDirectionOutgoing,
+				Origin:         models.RelationOriginHuman,
+				Status:         models.RelationStatusConfirmed,
+				ResourceType:   models.RelationResourceTypeBlueprint,
+				ResourceID:     "880e8400-e29b-41d4-a716-446655440003",
+				Title:          "Go coding standards",
+				TargetTeamID:   &sharedTeamID,
+				TargetTeamName: &sharedTeamName,
+				CreatedAt:      time.Now(),
+			},
+			{
+				RelationID:   "770e8400-e29b-41d4-a716-446655440004",
+				RelationType: models.RelationTypeGovernedBy,
+				Direction:    models.RelationDirectionOutgoing,
+				Origin:       models.RelationOriginHuman,
+				Status:       models.RelationStatusConfirmed,
+				ResourceType: models.RelationResourceTypeBlueprint,
+				ResourceID:   "880e8400-e29b-41d4-a716-446655440005",
+				Title:        "",
+				Unavailable:  true,
+				CreatedAt:    time.Now(),
+			},
+		},
+		TotalCount: 2, Page: 1, PerPage: 20, TotalPages: 1,
 	}, nil)
 
 	srv := newArtifactRelatedServer(artSvc, relSvc)
@@ -104,10 +122,17 @@ func TestHandleGetArtifact_RelatedPopulated_ConformsToSpec(t *testing.T) {
 
 	var resp models.Artifact
 	require.NoError(t, json.Unmarshal(rr.Body.Bytes(), &resp))
-	require.Len(t, []models.RelatedResource(resp.Related), 1)
+	require.Len(t, []models.RelatedResource(resp.Related), 2)
 	assert.Equal(t, "Go coding standards", resp.Related[0].Title)
 	assert.Equal(t, models.RelationResourceTypeBlueprint, resp.Related[0].ResourceType)
 	assert.Equal(t, models.RelationDirectionOutgoing, resp.Related[0].Direction)
+	require.NotNil(t, resp.Related[0].TargetTeamID)
+	assert.Equal(t, sharedTeamID, *resp.Related[0].TargetTeamID)
+	require.NotNil(t, resp.Related[0].TargetTeamName)
+	assert.Equal(t, sharedTeamName, *resp.Related[0].TargetTeamName)
+	assert.False(t, resp.Related[0].Unavailable)
+	assert.True(t, resp.Related[1].Unavailable)
+	assert.Empty(t, resp.Related[1].Title)
 }
 
 // A resource with zero edges must serialize related as [] — never null, never absent.

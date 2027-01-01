@@ -34,6 +34,21 @@ vi.mock('@/hooks', () => ({
   useAlerts: () => ({ showError }),
 }))
 
+const mockSetCurrentTeam = vi.fn()
+const mockTeams = [
+  { id: 'team-1', name: 'Team One', slug: 'team-one' },
+  { id: 'shared-team-1', name: 'Org Brain', slug: 'org-brain' },
+]
+vi.mock('@/contexts/TeamContext', () => ({
+  useTeam: () => ({
+    teams: mockTeams,
+    currentTeam: mockTeams[0],
+    setCurrentTeam: mockSetCurrentTeam,
+    refreshTeams: vi.fn(),
+    isLoading: false,
+  }),
+}))
+
 function makeRelation(
   overrides: Partial<RelatedResource> = {}
 ): RelatedResource {
@@ -78,6 +93,7 @@ beforeEach(() => {
   grantedPerms.clear()
   canDismissRet = false
   showError.mockClear()
+  mockSetCurrentTeam.mockClear()
   setState()
 })
 
@@ -231,7 +247,7 @@ describe('flat presentation', () => {
   })
 })
 
-test('shows source team badge for cross-team shared relation', () => {
+test('shows source team badge and switches team on plain click only', () => {
   setState({
     relations: [
       makeRelation({
@@ -246,9 +262,29 @@ test('shows source team badge for cross-team shared relation', () => {
   expect(screen.getByTestId('relation-target-team')).toHaveTextContent(
     'Org Brain'
   )
-  expect(screen.getByTestId('relation-target-link')).toHaveTextContent(
-    'Go standards'
-  )
+  const link = screen.getByTestId('relation-target-link')
+  expect(link).toHaveTextContent('Go standards')
+
+  // Modified clicks open in a new tab/window and must NOT switch current team.
+  fireEvent.click(link, { ctrlKey: true })
+  fireEvent.click(link, { metaKey: true })
+  fireEvent.click(link, { shiftKey: true })
+  fireEvent.click(link, { button: 1 })
+  expect(mockSetCurrentTeam).not.toHaveBeenCalled()
+
+  // Plain left click switches active team to the shared target team.
+  fireEvent.click(link)
+  expect(mockSetCurrentTeam).toHaveBeenCalledTimes(1)
+  expect(mockSetCurrentTeam).toHaveBeenCalledWith(mockTeams[1])
+})
+
+test('same-team link click does not switch team', () => {
+  setState({
+    relations: [makeRelation({ status: 'confirmed', origin: 'human' })],
+  })
+  renderPanel()
+  fireEvent.click(screen.getByTestId('relation-target-link'))
+  expect(mockSetCurrentTeam).not.toHaveBeenCalled()
 })
 
 test('renders unavailable relation with no title, link, or source team', () => {

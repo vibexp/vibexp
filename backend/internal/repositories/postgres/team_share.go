@@ -80,6 +80,24 @@ func (r *TeamShareRepository) HasReadAccess(
 	return allowed, nil
 }
 
+// sharedSourceTeamsFromWhere is the canonical intra-organization active-share
+// FROM/WHERE clause shared by ListSharedSourceTeamIDs (#1709) and
+// ListSharedSourceTeams (#1711): non-personal source teams actively shared with
+// target team $1 within the same non-suspended organization (excluding $1
+// itself), optionally constrained to credential organization $3.
+const sharedSourceTeamsFromWhere = `
+		FROM team_shares ts
+		JOIN teams target_team ON target_team.id = $1::uuid
+		JOIN organizations org ON org.id = target_team.organization_id
+		JOIN teams source_team ON source_team.id = ts.source_team_id
+		WHERE ts.organization_id = target_team.organization_id
+		  AND org.status <> $2
+		  AND ($3::uuid IS NULL OR target_team.organization_id = $3::uuid)
+		  AND source_team.organization_id = target_team.organization_id
+		  AND source_team.is_personal = FALSE
+		  AND ts.source_team_id <> target_team.id
+		  AND (ts.target_team_id = target_team.id OR ts.target_team_id IS NULL)`
+
 // ListSharedSourceTeamIDs implements repositories.TeamShareRepository (#1709).
 // Returns distinct non-personal source team IDs shared with targetTeamID within
 // the same non-suspended organization (both "all teams" and "selected" shares),
@@ -92,19 +110,8 @@ func (r *TeamShareRepository) ListSharedSourceTeamIDs(
 	if credentialOrgID != nil {
 		orgArg = *credentialOrgID
 	}
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT DISTINCT ts.source_team_id::text
-		FROM team_shares ts
-		JOIN teams target_team ON target_team.id = $1::uuid
-		JOIN organizations org ON org.id = target_team.organization_id
-		JOIN teams source_team ON source_team.id = ts.source_team_id
-		WHERE ts.organization_id = target_team.organization_id
-		  AND org.status <> $2
-		  AND ($3::uuid IS NULL OR target_team.organization_id = $3::uuid)
-		  AND source_team.organization_id = target_team.organization_id
-		  AND source_team.is_personal = FALSE
-		  AND ts.source_team_id <> target_team.id
-		  AND (ts.target_team_id = target_team.id OR ts.target_team_id IS NULL)
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT DISTINCT ts.source_team_id::text`+sharedSourceTeamsFromWhere+`
 		ORDER BY ts.source_team_id::text ASC`,
 		targetTeamID, models.OrganizationStatusSuspended, orgArg,
 	)
@@ -142,19 +149,8 @@ func (r *TeamShareRepository) ListSharedSourceTeams(
 	if credentialOrgID != nil {
 		orgArg = *credentialOrgID
 	}
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT DISTINCT source_team.id::text, source_team.name, source_team.slug
-		FROM team_shares ts
-		JOIN teams target_team ON target_team.id = $1::uuid
-		JOIN organizations org ON org.id = target_team.organization_id
-		JOIN teams source_team ON source_team.id = ts.source_team_id
-		WHERE ts.organization_id = target_team.organization_id
-		  AND org.status <> $2
-		  AND ($3::uuid IS NULL OR target_team.organization_id = $3::uuid)
-		  AND source_team.organization_id = target_team.organization_id
-		  AND source_team.is_personal = FALSE
-		  AND ts.source_team_id <> target_team.id
-		  AND (ts.target_team_id = target_team.id OR ts.target_team_id IS NULL)
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT DISTINCT source_team.id::text, source_team.name, source_team.slug`+sharedSourceTeamsFromWhere+`
 		ORDER BY source_team.name ASC, source_team.id::text ASC`,
 		targetTeamID, models.OrganizationStatusSuspended, orgArg,
 	)

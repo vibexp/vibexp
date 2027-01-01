@@ -95,22 +95,21 @@ export function RelationComposer({
   const [submitting, setSubmitting] = useState(false)
 
   const targetType = targetTypeFor(relationType, subjectType)
-  const sharedTeamsSeq = useRef(0)
   const loadSeq = useRef(0)
 
   useEffect(() => {
-    const seq = ++sharedTeamsSeq.current
+    const controller = new AbortController()
     setTargetTeamId(teamId)
     void (async () => {
       try {
         const list = await relationService.listSharedTeams(teamId)
-        if (seq === sharedTeamsSeq.current) setSharedTeams(list)
+        if (!controller.signal.aborted) setSharedTeams(list)
       } catch {
-        if (seq === sharedTeamsSeq.current) setSharedTeams([])
+        if (!controller.signal.aborted) setSharedTeams([])
       }
     })()
     return () => {
-      sharedTeamsSeq.current++
+      controller.abort()
     }
   }, [teamId])
 

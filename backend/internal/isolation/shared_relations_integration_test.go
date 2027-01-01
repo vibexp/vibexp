@@ -22,7 +22,7 @@ import (
 //   - REST detail GET and MCP get_resource showing target_team_name
 //   - non-transitive redaction when a share reader without access to the target team reads the linking team
 //   - share removal making the link read back as unavailable with no target title/slug/project/team exposed
-//   - MoveTeam cleaning up cross-org resource_relations in both directions
+//   - MoveTeam cleaning up cross-org resource_relations when moving a linking team (both directions are also covered in team_move_integration_test.go)
 func TestSharedTeamRelationsIsolation(t *testing.T) {
 	freshDatabase(t)
 	w := &world{baseURL: "http://localhost:" + freePort(t)}

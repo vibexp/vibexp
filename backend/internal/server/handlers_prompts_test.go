@@ -85,23 +85,41 @@ func fullyPopulatedPrompt() *models.Prompt {
 	now := time.Date(2026, 3, 1, 12, 30, 45, 0, time.UTC)
 	relProject := "550e8400-e29b-41d4-a716-446655440042"
 	relSlug := "neighbor-prompt"
+	relTargetTeamID := "550e8400-e29b-41d4-a716-446655440048"
+	relTargetTeamName := "Org Brain"
 
 	p := samplePrompt()
 	p.IsShared = true
 	p.Labels = []string{"code-review", "documentation"}
-	p.Related = models.JSONArray[models.RelatedResource]{{
-		RelationID:   "550e8400-e29b-41d4-a716-446655440043",
-		RelationType: "governed-by",
-		Direction:    "outgoing",
-		Origin:       "human",
-		Status:       "confirmed",
-		ResourceType: "prompt",
-		ResourceID:   "550e8400-e29b-41d4-a716-446655440044",
-		Title:        "Neighbor Prompt",
-		ProjectID:    &relProject,
-		Slug:         &relSlug,
-		CreatedAt:    now,
-	}}
+	p.Related = models.JSONArray[models.RelatedResource]{
+		{
+			RelationID:     "550e8400-e29b-41d4-a716-446655440043",
+			RelationType:   "governed-by",
+			Direction:      "outgoing",
+			Origin:         "human",
+			Status:         "confirmed",
+			ResourceType:   "prompt",
+			ResourceID:     "550e8400-e29b-41d4-a716-446655440044",
+			Title:          "Neighbor Prompt",
+			ProjectID:      &relProject,
+			Slug:           &relSlug,
+			TargetTeamID:   &relTargetTeamID,
+			TargetTeamName: &relTargetTeamName,
+			CreatedAt:      now,
+		},
+		{
+			RelationID:   "550e8400-e29b-41d4-a716-446655440049",
+			RelationType: "governed-by",
+			Direction:    "outgoing",
+			Origin:       "human",
+			Status:       "confirmed",
+			ResourceType: "blueprint",
+			ResourceID:   "550e8400-e29b-41d4-a716-446655440050",
+			Title:        "",
+			Unavailable:  true,
+			CreatedAt:    now,
+		},
+	}
 	p.Similar = models.JSONArray[models.SimilarResource]{{
 		Type:  "prompt",
 		ID:    "550e8400-e29b-41d4-a716-446655440045",
@@ -187,8 +205,16 @@ func TestToGenPrompt_CarriesTheWholeNeighborhood(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NotNil(t, converted.Related)
-	require.Len(t, *converted.Related, 1)
+	require.Len(t, *converted.Related, 2)
 	assert.Equal(t, "Neighbor Prompt", (*converted.Related)[0].Title)
+	require.NotNil(t, (*converted.Related)[0].TargetTeamId)
+	assert.Equal(t, "550e8400-e29b-41d4-a716-446655440048", (*converted.Related)[0].TargetTeamId.String())
+	require.NotNil(t, (*converted.Related)[0].TargetTeamName)
+	assert.Equal(t, "Org Brain", *(*converted.Related)[0].TargetTeamName)
+	assert.Nil(t, (*converted.Related)[0].Unavailable)
+	require.NotNil(t, (*converted.Related)[1].Unavailable)
+	assert.True(t, *(*converted.Related)[1].Unavailable)
+	assert.Empty(t, (*converted.Related)[1].Title)
 	require.NotNil(t, converted.Similar)
 	require.Len(t, *converted.Similar, 1)
 	assert.InDelta(t, 0.91, (*converted.Similar)[0].Score, 0.0001)
@@ -585,8 +611,10 @@ func TestStrictGetPrompt_AttachesTheNeighborhoodItLoads(t *testing.T) {
 
 	var body map[string]any
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
-	require.Len(t, body["related"], 1, "the handler must attach what relatedForResource loaded")
+	require.Len(t, body["related"], 2, "the handler must attach what relatedForResource loaded")
 	assert.Equal(t, "Neighbor Prompt", body["related"].([]any)[0].(map[string]any)["title"])
+	assert.Equal(t, "Org Brain", body["related"].([]any)[0].(map[string]any)["target_team_name"])
+	assert.Equal(t, true, body["related"].([]any)[1].(map[string]any)["unavailable"])
 	require.NotNil(t, body["freshness"], "the handler must attach what freshnessForResource loaded")
 	assert.Equal(t, "stale", body["freshness"].(map[string]any)["status"])
 	relations.AssertExpectations(t)

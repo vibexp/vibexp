@@ -41,10 +41,31 @@ type LinkResourcesParams struct {
 	TargetTeamID string `json:"target_team_id,omitempty" jsonschema:"Optional. Team UUID or slug of the object (to) resource when linking to a resource in a team shared with team_id within the same organization. Omit for same-team links."`
 }
 
+// isSameTeamIdentifier reports whether rawTarget names teamID itself (either as
+// its canonical UUID, the raw team_id string already resolved to teamID, or as
+// its slug within the credential's organization).
+func (s *Server) isSameTeamIdentifier(
+	ctx context.Context, userID, teamID, rawTeamID, target string,
+) bool {
+	if strings.EqualFold(target, teamID) || target == strings.TrimSpace(rawTeamID) {
+		return true
+	}
+	repo := s.container.TeamRepository()
+	if repo == nil {
+		return false
+	}
+	orgID, err := credentialOrganization(ctx)
+	if err != nil {
+		return false
+	}
+	resolved, err := repo.ResolveByIdentifier(ctx, userID, orgID, target)
+	return err == nil && resolved != nil && resolved.ID == teamID
+}
+
 // resolveLinkTargetTeam resolves an optional target_team_id (UUID or slug) to
 // the canonical UUID of a team actively shared with teamID in the credential's
-// organization. An empty value or a reference to teamID itself resolves to ""
-// (same-team link).
+// organization. An empty value or a reference to teamID itself (by UUID or
+// slug) resolves to "" (same-team link).
 func (s *Server) resolveLinkTargetTeam(
 	ctx context.Context, userID, teamID, rawTeamID, rawTarget string,
 ) (string, error) {
@@ -60,6 +81,9 @@ func (s *Server) resolveLinkTargetTeam(
 		if strings.EqualFold(st.ID, target) || st.Slug == target {
 			return st.ID, nil
 		}
+	}
+	if s.isSameTeamIdentifier(ctx, userID, teamID, rawTeamID, target) {
+		return "", nil
 	}
 	return "", services.ErrRelationTargetTeamNotShared
 }

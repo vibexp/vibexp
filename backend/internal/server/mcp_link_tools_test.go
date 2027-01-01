@@ -184,6 +184,37 @@ func TestLinkResources_CrossTeamSharedTarget(t *testing.T) {
 		assert.Equal(t, sharedTeamUUID, *got.TargetTeamID)
 	})
 
+	t.Run("resolves own team slug when team_id is UUID as same-team link", func(t *testing.T) {
+		srv, _ := newDeleteResourceTestServer(t)
+		relSvc := servicesmocks.NewMockRelationServiceInterface(t)
+		setRelationMock(srv, relSvc)
+
+		relSvc.EXPECT().ListSharedTargetTeams(mock.Anything, testMemberUserID, testTeamUUID).
+			Return([]models.SharedTeamRef{}, nil)
+		rel := &models.Relation{
+			ID: "rel-same", TeamID: testTeamUUID, ProjectID: testProjectID,
+			FromType: "artifact", FromID: "art-1", ToType: "blueprint", ToID: "bp-1",
+			RelationType: models.RelationTypeGovernedBy,
+			Origin:       models.RelationOriginAI, Status: models.RelationStatusSuggested,
+		}
+		relSvc.EXPECT().Create(mock.Anything, testMemberUserID, testTeamUUID, mock.MatchedBy(
+			func(req *models.CreateRelationRequest) bool {
+				return req.TargetTeamID == "" && req.Origin == models.RelationOriginAI
+			},
+		)).Return(rel, true, nil)
+
+		params := linkParams(models.RelationTypeGovernedBy)
+		params.TeamID = testTeamUUID
+		params.TargetTeamID = testTeamSlug
+		result, structured, err := srv.linkResources(context.Background(), nil, params, testMemberUserID)
+
+		require.NoError(t, err)
+		require.False(t, result.IsError)
+		got, ok := structured.(*models.Relation)
+		require.True(t, ok)
+		assert.Nil(t, got.TargetTeamID)
+	})
+
 	t.Run("rejects unshared target_team_id without calling Create", func(t *testing.T) {
 		srv, _ := newDeleteResourceTestServer(t)
 		relSvc := servicesmocks.NewMockRelationServiceInterface(t)

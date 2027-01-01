@@ -43,17 +43,6 @@ interface RelationsPanelProps {
  * canDeleteResource(undefined) — admins/owners (resource.delete.any) — since
  * per-edge own-vs-any can't be computed client-side; the server still enforces it.
  */
-// Reads TeamContext when mounted inside TeamProvider, or returns undefined
-// outside it (isolated panel tests). Calls useTeam unconditionally so React
-// hook ordering stays invariant across renders.
-function useTeamIfAvailable(): ReturnType<typeof useTeam> | undefined {
-  try {
-    return useTeam()
-  } catch {
-    return undefined
-  }
-}
-
 export function RelationsPanel({
   teamId,
   resourceType,
@@ -61,7 +50,7 @@ export function RelationsPanel({
 }: Readonly<RelationsPanelProps>) {
   const { can, canDeleteResource } = usePermissions()
   const { showError } = useAlerts()
-  const teamCtx = useTeamIfAvailable()
+  const { teams, setCurrentTeam } = useTeam()
   const state = useRelations(teamId, resourceType, resourceId)
   const inset = usePanelInset()
   const flat = usePanelPresentation() === 'flat'
@@ -167,9 +156,9 @@ export function RelationsPanel({
               void handleDismiss(relationId)
             }}
             onOpenTargetTeam={targetTeamId => {
-              const targetTeam = teamCtx?.teams.find(t => t.id === targetTeamId)
+              const targetTeam = teams.find(t => t.id === targetTeamId)
               if (targetTeam) {
-                teamCtx?.setCurrentTeam(targetTeam)
+                setCurrentTeam(targetTeam)
               }
             }}
           />
