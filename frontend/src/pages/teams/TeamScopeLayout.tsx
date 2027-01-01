@@ -4,7 +4,10 @@ import { useLocation, useParams } from 'react-router'
 import { useBreadcrumbLeaf } from '@/components/layout/ShellContext'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTeam } from '@/contexts/TeamContext'
-import { useCurrentOrganization } from '@/hooks/useOrganizationPermissions'
+import {
+  useCurrentOrganization,
+  useOrganizationPermissions,
+} from '@/hooks/useOrganizationPermissions'
 import { hasTeamContentAccess } from '@/hooks/usePermissions'
 import { OtherOrganizationTeam } from '@/pages/teams/OtherOrganizationTeam'
 import { activeTeamTab } from '@/pages/teams/team-tabs'
@@ -16,7 +19,10 @@ import type { Team } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
 import { ApiError } from '@/types/errors'
 
-type FallbackState = 'idle' | 'loading' | 'unavailable'
+type FallbackResolution =
+  | { id: string; status: 'loading' }
+  | { id: string; status: 'loaded'; team: Team }
+  | { id: string; status: 'unavailable' }
 
 /**
  * Layout owning the `:id` in `/teams/:id/**` (#539).
@@ -50,11 +56,13 @@ export function TeamScopeLayout() {
     void refreshTeams()
   }, [refreshTeams])
 
-  const [fallbackTeam, setFallbackTeam] = useState<Team | null>(null)
-  const [fallbackState, setFallbackState] = useState<FallbackState>('idle')
+  const [fallback, setFallback] = useState<FallbackResolution | null>(null)
 
-  // The team list only ever contains teams the user belongs to, so finding the
-  // id here IS the membership check — and it costs no request.
+  // Finding the id in the team list avoids a request for teams the user belongs
+  // to (or reads as a non-manager). For a shared team viewed by an org manager
+  // (`org.team.manage`), GET /api/v1/teams always returns `access: 'shared'`
+  // with empty permissions, so we still fetch GET /api/v1/teams/{id} to obtain
+  // `access: 'manager_shared'` and management permissions.
   const teamFromList = useMemo(
     () => teams.find(team => team.id === id) ?? null,
     [teams, id]
@@ -62,11 +70,21 @@ export function TeamScopeLayout() {
 
   // A team of another organization is never opened here, only named as such.
   const organization = useCurrentOrganization()
+  const { can: canOrg } = useOrganizationPermissions(organization)
+  const needsManagerUpgrade =
+    teamFromList !== null &&
+    teamFromList.access === 'shared' &&
+    canOrg('org.team.manage')
+
+  const matchedFallback = fallback?.id === id ? fallback : null
+  const fallbackTeam =
+    matchedFallback?.status === 'loaded' ? matchedFallback.team : null
   const foreign =
     fallbackTeam !== null &&
     organization !== null &&
     fallbackTeam.organization_id !== organization.id
-  const team = teamFromList ?? (foreign ? null : fallbackTeam)
+  const resolvedListTeam = needsManagerUpgrade ? null : teamFromList
+  const team = resolvedListTeam ?? (foreign ? null : fallbackTeam)
 
   // "VibeXP / Teams / <team> / Projects": the team, then the tab on screen
   // (the Overview tab is the team's own page, so it adds no crumb).
@@ -74,22 +92,23 @@ export function TeamScopeLayout() {
   const activeTab = team ? activeTeamTab(team, pathname) : undefined
   useBreadcrumbLeaf(team ? [team.name, activeTab?.label] : null)
 
-  // A stale list (team joined in another tab) must not read as "forbidden", so
-  // fall back to fetching once the list has settled without a match. A 403/404
-  // from here is authoritative: not a member, or no such team.
+  // A stale list (team joined in another tab) or a shared team viewed by an org
+  // manager must resolve from GET /api/v1/teams/{id}. A 403/404 from here is
+  // authoritative: no access, or no such team.
+  const needsFallbackFetch =
+    !isLoading && Boolean(id) && (teamFromList === null || needsManagerUpgrade)
   const requestSeq = useRef(0)
   useEffect(() => {
-    if (isLoading || !id || teamFromList) return
+    if (!needsFallbackFetch || !id) return
 
     const seq = ++requestSeq.current
-    setFallbackState('loading')
+    setFallback({ id, status: 'loading' })
 
     teamService
       .getTeamDetails(id)
       .then(fetched => {
         if (seq !== requestSeq.current) return
-        setFallbackTeam(fetched)
-        setFallbackState('idle')
+        setFallback({ id, status: 'loaded', team: fetched })
       })
       .catch((error: unknown) => {
         if (seq !== requestSeq.current) return
@@ -98,15 +117,14 @@ export function TeamScopeLayout() {
         if (!(error instanceof ApiError && [403, 404].includes(error.status))) {
           console.error('Failed to resolve team for /teams/:id', error)
         }
-        setFallbackTeam(null)
-        setFallbackState('unavailable')
+        setFallback({ id, status: 'unavailable' })
       })
 
     return () => {
       // Invalidate in-flight work for a previous id.
       requestSeq.current++
     }
-  }, [id, isLoading, teamFromList])
+  }, [id, needsFallbackFetch])
 
   // Keep the ambient team pointing at the URL's team (epic #536 decision 3:
   // this persists, so leaving the subtree leaves you in that team). Comparing
@@ -122,9 +140,12 @@ export function TeamScopeLayout() {
     }
   }, [team, currentTeam?.id, setCurrentTeam])
 
-  // Never 404 while the team list is still hydrating — a premature not-found
-  // flash is the most likely bug in this component.
-  if (isLoading || fallbackState === 'loading') {
+  // Never 404 while the team list is still hydrating or while a fallback fetch
+  // (stale list or manager_shared upgrade) has not settled yet.
+  const awaitingFallback =
+    needsFallbackFetch &&
+    (matchedFallback === null || matchedFallback.status === 'loading')
+  if (isLoading || awaitingFallback) {
     return (
       <div className="space-y-6" data-testid="team-scope-loading">
         <Skeleton className="h-9 w-64" />

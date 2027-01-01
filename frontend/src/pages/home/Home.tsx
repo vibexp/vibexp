@@ -188,6 +188,7 @@ export function Home() {
   }, [user?.name])
 
   useEffect(() => {
+    if (sharedReadOnly) return
     const fetchRecentActivities = async () => {
       try {
         setActivitiesLoading(true)
@@ -202,7 +203,7 @@ export function Home() {
       }
     }
     void fetchRecentActivities()
-  }, [])
+  }, [sharedReadOnly])
 
   // Workspace totals: pulled together so the row settles as one unit.
   // allSettled keeps a single failing source (e.g. agents) from blanking the

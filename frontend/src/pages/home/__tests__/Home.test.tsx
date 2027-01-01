@@ -27,8 +27,23 @@ vi.mock('@/contexts/ProjectContext', () => ({
   useProject: () => ({ currentProject: mockProject.current, isLoading: false }),
 }))
 
+const mockTeamState = vi.hoisted(
+  (): {
+    current: {
+      id: string
+      name: string
+      access: 'member' | 'manager' | 'shared' | 'manager_shared'
+    }
+  } => ({
+    current: {
+      id: 'team-1',
+      name: 'Test Team',
+      access: 'member',
+    },
+  })
+)
 vi.mock('@/contexts/TeamContext', () => ({
-  useTeam: () => ({ currentTeam: { id: 'team-1', name: 'Test Team' } }),
+  useTeam: () => ({ currentTeam: mockTeamState.current }),
 }))
 
 vi.mock('@/contexts/useAuth', () => ({
@@ -313,6 +328,11 @@ function setup(stats: TeamStats = makeStats(), activities = [makeActivity()]) {
 beforeEach(() => {
   vi.clearAllMocks()
   mockProject.current = null
+  mockTeamState.current = {
+    id: 'team-1',
+    name: 'Test Team',
+    access: 'member',
+  }
 })
 
 const section = (name: string) => screen.getByRole('region', { name })
@@ -852,5 +872,48 @@ describe('Home — empty workspace', () => {
     expect(screen.queryByText('What changed')).not.toBeInTheDocument()
     expect(screen.queryByTestId('access-chart')).not.toBeInTheDocument()
     expect(screen.getByText('Workspace totals')).toBeInTheDocument()
+  })
+})
+
+describe('Home — shared team (#1714)', () => {
+  it('renders read-only browse links and skips member-only dashboard fetches', () => {
+    mockTeamState.current = {
+      id: 'team-shared',
+      name: 'Org Brain',
+      access: 'shared',
+    }
+    setup()
+    renderHome()
+
+    const dashboard = screen.getByTestId('shared-team-dashboard')
+    expect(
+      within(dashboard).getByRole('heading', { level: 1, name: 'Org Brain' })
+    ).toBeInTheDocument()
+    expect(
+      within(dashboard).getByText(
+        "You have read-only access to this shared team's knowledge."
+      )
+    ).toBeInTheDocument()
+
+    const hrefs = within(dashboard)
+      .getAllByRole('link')
+      .map(link => link.getAttribute('href'))
+    expect(hrefs).toEqual([
+      '/prompts',
+      '/artifacts',
+      '/blueprints',
+      '/memories',
+      '/search',
+      '/teams/team-shared/projects',
+      '/teams/team-shared',
+    ])
+
+    expect(mockTeam.getTeamStats).not.toHaveBeenCalled()
+    expect(mockAgent.getAgentStats).not.toHaveBeenCalled()
+    expect(mockTeam.getTeamResourceCreationMetrics).not.toHaveBeenCalled()
+    expect(mockTeam.getTeamFeedCreationMetrics).not.toHaveBeenCalled()
+    expect(mockFeed.getFeedItems).not.toHaveBeenCalled()
+    expect(mockComment.recent).not.toHaveBeenCalled()
+    expect(mockActivity.getActivities).not.toHaveBeenCalled()
   })
 })

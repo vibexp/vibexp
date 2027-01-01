@@ -169,4 +169,22 @@ describe('Header shared-team indicator (#1714)', () => {
     ).not.toBeInTheDocument()
     viewport.restore()
   })
+
+  it('hides the ambient shared-team indicator on /teams/:id/** routes where TeamScopeHeader owns it', () => {
+    const viewport = mockViewportWidth(1280)
+    mockTeamCtx.currentTeam = SHARED_TEAM
+
+    render(
+      <MemoryRouter initialEntries={['/teams/team-other']}>
+        <ShellProvider>
+          <Header />
+        </ShellProvider>
+      </MemoryRouter>
+    )
+
+    expect(
+      screen.queryByTestId('shared-team-readonly-badge')
+    ).not.toBeInTheDocument()
+    viewport.restore()
+  })
 })

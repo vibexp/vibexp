@@ -53,8 +53,11 @@ export function Header() {
   } = useShell()
   const { pathname } = useLocation()
   const currentTeam = useOptionalTeam()?.currentTeam
+  const isTeamScopePath = pathname.startsWith('/teams/')
   const showSharedReadOnlyBadge =
-    !isPersonalPath(pathname) && isSharedTeamAccess(currentTeam)
+    !isPersonalPath(pathname) &&
+    !isTeamScopePath &&
+    isSharedTeamAccess(currentTeam)
   const [drawerOpen, setDrawerOpen] = useState(false)
 
   // Any navigation (a nav link, a search submit, a switcher change that

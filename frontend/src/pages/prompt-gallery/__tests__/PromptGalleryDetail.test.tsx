@@ -10,7 +10,15 @@ import {
 import type { Mock } from 'vitest'
 
 import type { PromptGalleryTemplate } from '@/services/promptGalleryService'
+import type { Team } from '@/services/teamService'
 import { storage } from '@/utils/storage'
+
+const mockOptionalTeam = vi.hoisted(() => ({
+  current: undefined as { currentTeam: Partial<Team> | null } | undefined,
+}))
+vi.mock('@/contexts/useOptionalTeam', () => ({
+  useOptionalTeam: () => mockOptionalTeam.current,
+}))
 
 // Mock MarkdownRenderer to avoid marked/DOMPurify JSDOM issues.
 vi.mock('@/components/MarkdownRenderer', () => ({
@@ -109,6 +117,7 @@ const trackPromptUsageMock = promptGalleryService.trackPromptUsage as Mock
 describe('PromptGalleryDetail page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockOptionalTeam.current = undefined
     getPromptByIdMock.mockResolvedValue(buildTemplate())
     trackPromptUsageMock.mockResolvedValue(undefined)
   })
@@ -311,6 +320,64 @@ describe('PromptGalleryDetail page', () => {
       )
       // Exactly one view is mounted, so the body is never in the DOM twice.
       expect(screen.queryByTestId('markdown-content')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('shared team read-only gating (#1714)', () => {
+    it('omits Use this prompt in a shared team while keeping Copy and Back', async () => {
+      mockOptionalTeam.current = {
+        currentTeam: {
+          id: 'team-shared',
+          name: 'Org Brain',
+          access: 'shared',
+          permissions: [],
+        },
+      }
+
+      renderDetail()
+      await screen.findByText('Code Review Request')
+
+      expect(
+        screen.queryByRole('button', { name: /Use this prompt/ })
+      ).not.toBeInTheDocument()
+      expect(screen.getByTestId('copy-button')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Back/ })).toBeInTheDocument()
+    })
+
+    it('keeps Use this prompt for a team member with resource.create', async () => {
+      mockOptionalTeam.current = {
+        currentTeam: {
+          id: 'team-member',
+          name: 'Engineering',
+          access: 'member',
+          permissions: ['resource.create'],
+        },
+      }
+
+      renderDetail()
+      await screen.findByText('Code Review Request')
+
+      expect(
+        screen.getByRole('button', { name: /Use this prompt/ })
+      ).toBeInTheDocument()
+    })
+
+    it('omits Use this prompt when the team lacks resource.create', async () => {
+      mockOptionalTeam.current = {
+        currentTeam: {
+          id: 'team-member',
+          name: 'Engineering',
+          access: 'member',
+          permissions: [],
+        },
+      }
+
+      renderDetail()
+      await screen.findByText('Code Review Request')
+
+      expect(
+        screen.queryByRole('button', { name: /Use this prompt/ })
+      ).not.toBeInTheDocument()
     })
   })
 })
