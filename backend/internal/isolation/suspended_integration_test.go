@@ -99,7 +99,7 @@ func (w *world) checkPurge(t *testing.T) {
 	for _, table := range tables(t) {
 		left := rowsOf(t, table)
 		assert.Equalf(t, before[table], countA(left), "the purge deleted rows of A in %s", table)
-		if reason := keptByPurge[table]; reason == "" {
+		if keptByPurge[table] == "" {
 			left = slices.DeleteFunc(left, func(row string) bool { return !isFromB(row) })
 			assert.Emptyf(t, left, "the purge leaves rows of the organization in %s: delete them in "+
 				"postgres/organization_purge.go, or say in keptByPurge why they stay", table)
