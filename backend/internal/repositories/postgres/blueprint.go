@@ -203,6 +203,14 @@ func (r *BlueprintRepository) GetByID(
 			AND s.team_id = $2
 			AND (
 				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				OR EXISTS (
+					SELECT 1 FROM team_shares ts
+					JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+					JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+					JOIN team_members stm ON stm.organization_id = ts.organization_id
+						AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+					WHERE ts.source_team_id = $2 AND stm.user_id = $3
+				)
 			)
 	`
 
@@ -264,6 +272,14 @@ func (r *BlueprintRepository) GetByProjectIDAndPath(
 			AND s.team_id = $3
 			AND (
 				EXISTS (SELECT 1 FROM team_members WHERE team_id = $3 AND user_id = $4)
+				OR EXISTS (
+					SELECT 1 FROM team_shares ts
+					JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+					JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+					JOIN team_members stm ON stm.organization_id = ts.organization_id
+						AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+					WHERE ts.source_team_id = $3 AND stm.user_id = $4
+				)
 			)
 	`
 
@@ -322,6 +338,14 @@ func (r *BlueprintRepository) GetByProjectIDAndSlug(
 			AND s.team_id = $3
 			AND (
 				EXISTS (SELECT 1 FROM team_members WHERE team_id = $3 AND user_id = $4)
+				OR EXISTS (
+					SELECT 1 FROM team_shares ts
+					JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+					JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+					JOIN team_members stm ON stm.organization_id = ts.organization_id
+						AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+					WHERE ts.source_team_id = $3 AND stm.user_id = $4
+				)
 			)
 	`
 
@@ -539,10 +563,10 @@ func (r *BlueprintRepository) List(
 
 	teamID := filters.TeamID
 
-	// Build the WHERE clause with team membership check using EXISTS subqueries.
+	// Build the WHERE clause with team membership or share-reader check using EXISTS subqueries.
 	where := squirrel.And{
 		squirrel.Eq{"s.team_id": teamID},
-		teamReadAccess(teamID, userID),
+		teamShareReadAccess(teamID, userID),
 	}
 
 	where = applyBlueprintFilters(where, filters)
@@ -966,6 +990,14 @@ func (r *BlueprintRepository) GetNamesByIDsCrossTeam(
 		WHERE b.id IN (%s)
 			AND (
 				EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = b.team_id AND tm.user_id = $1)
+				OR EXISTS (
+					SELECT 1 FROM team_shares ts
+					JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+					JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+					JOIN team_members stm ON stm.organization_id = ts.organization_id
+						AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+					WHERE ts.source_team_id = b.team_id AND stm.user_id = $1
+				)
 			)`,
 		strings.Join(placeholders, ", "),
 	)

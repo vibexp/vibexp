@@ -50,9 +50,10 @@ func TestMemoryRepository_TeamMember_CanListOtherMembersMemories(t *testing.T) {
 		Limit:  20,
 	}
 
-	// squirrel binds the EXISTS pair individually: team_id, then team/user of the membership
-	// clause; the default status-visibility predicate appends the trailing "archived".
-	memoryListArgs := []driver.Value{teamID, teamID, bobUserID, "archived"}
+	// squirrel binds the EXISTS pairs individually: team_id, then the member and
+	// share-reader team/user pairs; the default status-visibility predicate
+	// appends the trailing "archived".
+	memoryListArgs := []driver.Value{teamID, teamID, bobUserID, teamID, bobUserID, "archived"}
 
 	// Mock count query - no JOINs needed with EXISTS subqueries
 	countQuery := `SELECT COUNT\(\*\) FROM memories m WHERE`

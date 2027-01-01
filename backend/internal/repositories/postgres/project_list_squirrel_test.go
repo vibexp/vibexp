@@ -33,10 +33,10 @@ func setupProjectListTest(t *testing.T) (repositories.ProjectRepository, sqlmock
 }
 
 // projectListBaseArgs is the base argument set squirrel binds for every List
-// query, regardless of optional filters: team_id, then the team/user pair
-// of the membership check.
+// query, regardless of optional filters: team_id, then the member and
+// share-reader team/user pairs.
 func projectListBaseArgs() []driver.Value {
-	return []driver.Value{"team-123", "team-123", "user-123"}
+	return []driver.Value{"team-123", "team-123", "user-123", "team-123", "user-123"}
 }
 
 func projectOneRow(now time.Time) *sqlmock.Rows {
@@ -156,13 +156,13 @@ func TestProjectRepository_List_SquirrelMigration(t *testing.T) {
 				args := append(projectListBaseArgs(), "%alpha%", "%alpha%", "%alpha%")
 				mock.ExpectQuery(
 					`SELECT COUNT\(\*\) FROM projects p .* ` +
-						`AND \(p\.name ILIKE \$4 OR p\.description ILIKE \$5 OR p\.slug ILIKE \$6\)`,
+						`AND \(p\.name ILIKE \$6 OR p\.description ILIKE \$7 OR p\.slug ILIKE \$8\)`,
 				).
 					WithArgs(args...).
 					WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 				mock.ExpectQuery(
 					`FROM projects p .* ` +
-						`AND \(p\.name ILIKE \$4 OR p\.description ILIKE \$5 OR p\.slug ILIKE \$6\)`,
+						`AND \(p\.name ILIKE \$6 OR p\.description ILIKE \$7 OR p\.slug ILIKE \$8\)`,
 				).
 					WithArgs(args...).
 					WillReturnRows(projectOneRow(now))

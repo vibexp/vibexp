@@ -89,6 +89,14 @@ func (r *MemoryRepository) GetByID(ctx context.Context, userID, teamID, memoryID
 			AND m.team_id = $2
 			AND (
 				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				OR EXISTS (
+					SELECT 1 FROM team_shares ts
+					JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+					JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+					JOIN team_members stm ON stm.organization_id = ts.organization_id
+						AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+					WHERE ts.source_team_id = $2 AND stm.user_id = $3
+				)
 			)
 	`
 
@@ -197,7 +205,7 @@ func buildMemoryListWhereClause(userID string, filters repositories.MemoryFilter
 	teamID := filters.TeamID
 	where := squirrel.And{
 		squirrel.Eq{"m.team_id": teamID},
-		teamReadAccess(teamID, userID),
+		teamShareReadAccess(teamID, userID),
 	}
 
 	if filters.ProjectID != nil {
@@ -468,7 +476,7 @@ func (r *MemoryRepository) GetNamesByIDsCrossTeam(
 		Select("mem.id", "LEFT(mem.text, 60)").
 		From("memories mem").
 		Where(squirrel.Eq{"mem.id": ids}).
-		Where(teamRowReadAccess("mem.team_id", userID)).
+		Where(teamRowShareReadAccess("mem.team_id", userID)).
 		ToSql()
 	if err != nil {
 		return nil, fmt.Errorf("failed to build memory names query: %w", err)

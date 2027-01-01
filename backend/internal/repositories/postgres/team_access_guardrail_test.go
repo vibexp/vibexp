@@ -16,30 +16,41 @@ import (
 // This file guards the two repository-wide invariants that are enforced by
 // convention rather than by the type system:
 //
-//  1. The team access-control predicate — the row-level tenant-isolation
-//     boundary — is hand-copied as raw static SQL across many repositories.
+//  1. The team access-control predicates — the row-level tenant-isolation
+//     boundaries — are hand-copied as raw static SQL across many repositories.
 //     TestTeamAccessPredicatesAreCanonical extracts every
-//     `EXISTS (SELECT 1 FROM teams ...)` / `EXISTS (SELECT 1 FROM team_members ...)`
-//     subexpression from the package sources and asserts each one matches the
-//     canonical member form (see the helpers in sql.go).
+//     `EXISTS (SELECT 1 FROM teams|team_members|team_shares ...)` subexpression
+//     from the package sources and asserts each one matches either the
+//     canonical member form or the canonical share-reader form (see the helpers
+//     in sql.go), AND asserts that the share-reader form never appears in a
+//     mutating statement (INSERT, UPDATE, DELETE, or SELECT ... FOR UPDATE) or
+//     a mutating squirrel builder.
 //  2. Postgres error mapping goes through the sql.go helpers:
 //     no inline "23505"/"23503" SQLSTATE literals and no direct
 //     `== sql.ErrNoRows` comparisons outside sql.go.
 //
 // NON-GOALS — this guardrail is a lexical shape gate, not a semantic one:
 //   - It cannot verify the correlation target is the RIGHT outer column; any
-//     qualified column reference normalizes to `:team` and passes.
+//     qualified column reference (outside the subquery's own tables) normalizes
+//     to `:team` and passes.
 //   - `%s` template slots normalize like bound placeholders, so it cannot
 //     detect string-interpolated values inside a predicate.
 //   - Predicates assembled by concatenating non-constant parts are invisible
-//     to extraction; the predicate-count floor is the only backstop.
-//   - Raw write-context queries (UPDATE/DELETE) that use the read form are
-//     not distinguished from genuine read-access checks.
+//     to extraction; the predicate-count floors are the only backstop.
 
-// Canonical normalized form of the tenant-isolation predicate. `:p` stands
+// Canonical normalized forms of the tenant-isolation predicates. `:p` stands
 // for any bound parameter and `:team` for the team-ID comparand (a bound
 // parameter or a row-correlated column reference of the outer query).
-const canonicalMemberExists = "exists (select 1 from team_members where team_id = :team and user_id = :p)"
+const (
+	canonicalMemberExists = "exists (select 1 from team_members where team_id = :team and user_id = :p)"
+
+	canonicalShareReaderExists = "exists (select 1 from team_shares ts " +
+		"join teams st on st.id = ts.source_team_id and not st.is_personal " +
+		"join organizations so on so.id = ts.organization_id and so.status <> 'suspended' " +
+		"join team_members stm on stm.organization_id = ts.organization_id " +
+		"and (ts.target_team_id is null or stm.team_id = ts.target_team_id) " +
+		"where ts.source_team_id = :team and stm.user_id = :p)"
+)
 
 // teamAccessAllowlist lists normalized predicates, keyed by file name, that
 // are intentionally allowed to diverge from the canonical forms. Every entry
@@ -50,15 +61,19 @@ var teamAccessAllowlist = map[string][]string{
 	// Not an access check: the account purge (#1748) waits until the
 	// workspace purge has deleted the user's private workspace.
 	"account_purge.go": {"exists (select 1 from teams where owner_id = u.id and is_personal)"},
+	// Not an access check: MoveTeam (#1705) refuses to move a team that still
+	// participates in any active share as source or target.
+	"team_move.go": {"exists (select 1 from team_shares where source_team_id = :p or target_team_id = :p)"},
 }
 
-// extractedPredicate is one EXISTS-on-teams/team_members subexpression found
-// in a SQL string literal of a non-test package source file.
+// extractedPredicate is one EXISTS-on-teams/team_members/team_shares
+// subexpression found in a SQL string literal of a non-test package source file.
 type extractedPredicate struct {
-	file  string
-	line  int // approximate: line of the enclosing string literal
-	table string
-	raw   string
+	file         string
+	line         int // approximate: line of the enclosing string literal
+	table        string
+	raw          string
+	enclosingSQL string
 }
 
 func TestTeamAccessPredicatesAreCanonical(t *testing.T) {
@@ -85,53 +100,217 @@ func TestTeamAccessPredicatesAreCanonical(t *testing.T) {
 		}
 	}
 
-	checked := 0
+	memberChecked := 0
+	shareChecked := 0
 	for _, p := range preds {
 		normalized := normalizeTeamAccessPredicate(p.raw)
 
-		// An EXISTS on teams is never canonical: ownership gives no access (#1746).
-		ok := normalized == canonicalMemberExists
-		if !ok && allowed[p.file][normalized] {
-			ok = true
+		if allowed[p.file][normalized] {
+			continue
 		}
-		if !ok {
+
+		// An EXISTS on teams is never canonical: ownership gives no access (#1746).
+		switch {
+		case p.table == "team_members" && normalized == canonicalMemberExists:
+			memberChecked++
+		case p.table == "team_shares" && normalized == canonicalShareReaderExists:
+			if isMutatingSQL(p.enclosingSQL) {
+				t.Errorf(
+					"%s:%d: share-reader predicate used in a mutating SQL statement; "+
+						"INSERT/UPDATE/DELETE queries must use the canonical members-only predicate",
+					p.file, p.line,
+				)
+				continue
+			}
+			shareChecked++
+		default:
+			expected := canonicalMemberExists
+			if p.table == "team_shares" {
+				expected = canonicalShareReaderExists
+			}
 			t.Errorf(
 				"%s:%d: non-canonical team-access predicate on %s:\n  normalized: %s\n"+
 					"  canonical: %s",
-				p.file, p.line, p.table, normalized, canonicalMemberExists,
+				p.file, p.line, p.table, normalized, expected,
 			)
-			continue
 		}
-		checked++
 	}
 
-	t.Logf("validated %d team-access EXISTS predicates across the package", checked)
+	require.GreaterOrEqual(t, shareChecked, 15,
+		"share-reader predicate extraction found suspiciously few predicates; extraction is likely broken")
+
+	forEachPackageFile(t, func(name string, fset *token.FileSet, file *ast.File) {
+		if name == "sql.go" {
+			return
+		}
+		for _, v := range shareHelperMutationViolations(fset, file) {
+			t.Errorf(
+				"%s:%d: share-reader helper %s used inside a mutating function; "+
+					"INSERT/UPDATE/DELETE queries must use the canonical members-only helper",
+				name, v.line, v.value,
+			)
+		}
+	})
+
+	t.Logf("validated %d member and %d share-reader EXISTS predicates across the package",
+		memberChecked, shareChecked)
 }
 
 // extractTeamAccessPredicates parses every non-test .go file in the package
 // directory and returns each EXISTS subexpression whose subquery selects from
-// teams or team_members.
+// teams, team_members, or team_shares.
 func extractTeamAccessPredicates(t *testing.T) []extractedPredicate {
 	t.Helper()
 
 	var preds []extractedPredicate
 	forEachPackageFile(t, func(name string, fset *token.FileSet, file *ast.File) {
-		for _, lit := range sqlStringLiterals(fset, file) {
+		preds = append(preds, extractTeamAccessPredicatesFromFile(name, fset, file)...)
+	})
+	return preds
+}
+
+func extractTeamAccessPredicatesFromFile(name string, fset *token.FileSet, file *ast.File) []extractedPredicate {
+	var preds []extractedPredicate
+	for _, group := range sqlConcatGroups(fset, file) {
+		for _, lit := range group.fragments {
 			for _, raw := range existsSubexpressions(lit.value) {
 				table := existsTableRe.FindStringSubmatch(normalizeSQLText(raw))
 				if table == nil {
 					continue
 				}
 				preds = append(preds, extractedPredicate{
-					file:  name,
-					line:  lit.line,
-					table: table[1],
-					raw:   raw,
+					file:         name,
+					line:         lit.line,
+					table:        table[1],
+					raw:          raw,
+					enclosingSQL: group.enclosingSQL,
 				})
 			}
 		}
-	})
+	}
 	return preds
+}
+
+// sqlConcatGroup represents one outermost string-bearing `+` concatenation
+// chain (or a standalone string literal). fragments holds every contiguous run
+// of constant string literals in the chain, while enclosingSQL joins all of
+// those fragments with spaces across non-literal gaps so SQL verbs like
+// DELETE/UPDATE remain visible even when a const or helper call sits between
+// the verb and the WHERE clause.
+type sqlConcatGroup struct {
+	fragments    []stringLiteral
+	enclosingSQL string
+}
+
+// sqlConcatGroups collects every outermost string-bearing `+` chain and
+// standalone string literal in root.
+func sqlConcatGroups(fset *token.FileSet, root ast.Node) []sqlConcatGroup {
+	var groups []sqlConcatGroup
+	ast.Inspect(root, func(n ast.Node) bool {
+		if n == nil {
+			return false
+		}
+		expr, ok := n.(ast.Expr)
+		if !ok {
+			return true
+		}
+		if group, nonLits, ok := extractSQLConcatGroup(fset, expr); ok {
+			groups = append(groups, group)
+			// Still inspect non-literal operands (e.g. function-call arguments)
+			// so nested SQL literals inside them are not skipped.
+			for _, sub := range nonLits {
+				groups = append(groups, sqlConcatGroups(fset, sub)...)
+			}
+			return false
+		}
+		return true
+	})
+	return groups
+}
+
+// extractSQLConcatGroup recognizes a standalone string literal or an outermost
+// `+` concatenation chain that contains at least one direct string literal.
+func extractSQLConcatGroup(fset *token.FileSet, expr ast.Expr) (sqlConcatGroup, []ast.Expr, bool) {
+	switch e := expr.(type) {
+	case *ast.BasicLit:
+		if e.Kind != token.STRING {
+			return sqlConcatGroup{}, nil, false
+		}
+		value, err := strconv.Unquote(e.Value)
+		if err != nil {
+			return sqlConcatGroup{}, nil, false
+		}
+		lit := stringLiteral{value: value, line: fset.Position(e.Pos()).Line}
+		return sqlConcatGroup{fragments: []stringLiteral{lit}, enclosingSQL: value}, nil, true
+	case *ast.BinaryExpr:
+		if e.Op != token.ADD {
+			return sqlConcatGroup{}, nil, false
+		}
+		parts := flattenAddOperands(e)
+		fragments, nonLits := splitConcatOperands(fset, parts)
+		if len(fragments) == 0 {
+			return sqlConcatGroup{}, nil, false
+		}
+		vals := make([]string, len(fragments))
+		for i, f := range fragments {
+			vals[i] = f.value
+		}
+		return sqlConcatGroup{
+			fragments:    fragments,
+			enclosingSQL: strings.Join(vals, " "),
+		}, nonLits, true
+	}
+	return sqlConcatGroup{}, nil, false
+}
+
+// flattenAddOperands flattens nested `+` expressions (unwrapping parentheses)
+// in left-to-right evaluation order.
+func flattenAddOperands(expr ast.Expr) []ast.Expr {
+	switch e := expr.(type) {
+	case *ast.ParenExpr:
+		return flattenAddOperands(e.X)
+	case *ast.BinaryExpr:
+		if e.Op == token.ADD {
+			return append(flattenAddOperands(e.X), flattenAddOperands(e.Y)...)
+		}
+	}
+	return []ast.Expr{expr}
+}
+
+// splitConcatOperands joins adjacent string literals into contiguous constant
+// fragments and collects the remaining non-literal operands.
+func splitConcatOperands(fset *token.FileSet, parts []ast.Expr) ([]stringLiteral, []ast.Expr) {
+	var (
+		fragments []stringLiteral
+		nonLits   []ast.Expr
+		cur       strings.Builder
+		curLine   int
+		inRun     bool
+	)
+	flush := func() {
+		if !inRun {
+			return
+		}
+		fragments = append(fragments, stringLiteral{value: cur.String(), line: curLine})
+		cur.Reset()
+		inRun = false
+	}
+	for _, p := range parts {
+		if lit, ok := p.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+			if value, err := strconv.Unquote(lit.Value); err == nil {
+				if !inRun {
+					curLine = fset.Position(lit.Pos()).Line
+					inRun = true
+				}
+				cur.WriteString(value)
+				continue
+			}
+		}
+		flush()
+		nonLits = append(nonLits, p)
+	}
+	flush()
+	return fragments, nonLits
 }
 
 // forEachPackageFile parses every non-test .go file in the current directory
@@ -214,7 +393,7 @@ var existsKeywordRe = regexp.MustCompile(`(?i)\bEXISTS\s*\(`)
 
 // existsTableRe matches only the subqueries this guardrail cares about; other
 // EXISTS subqueries (feed_items, prompt_shares, ...) are out of scope.
-var existsTableRe = regexp.MustCompile(`^exists \(select 1 from (teams|team_members)\b`)
+var existsTableRe = regexp.MustCompile(`^exists \(select 1 from (teams|team_members|team_shares)\b`)
 
 // existsSubexpressions returns every `EXISTS (...)` subexpression in s,
 // including nested ones, with balanced parentheses.
@@ -260,7 +439,91 @@ var (
 	// replaceComparand in normalizeTeamAccessPredicate.
 	ownerComparandRe  = regexp.MustCompile(`\bid = (:p|[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*|team_id)\b`)
 	memberComparandRe = regexp.MustCompile(`\bteam_id = (:p|[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)\b`)
+	shareComparandRe  = regexp.MustCompile(`\bwhere ts\.source_team_id = (:p|[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)\b`)
+
+	// Self-table qualifiers inside the canonical share-reader subquery: none of
+	// these may appear on the RHS of `WHERE ts.source_team_id = <comparand>`
+	// because that would self-compare inside the subquery instead of binding to
+	// the requested or outer-row team (#1718 bug class).
+	shareSubqueryOwnPrefixes = []string{
+		"ts.", "team_shares.", "st.", "teams.", "so.", "organizations.", "stm.", "team_members.",
+	}
+
+	sqlLineCommentRe  = regexp.MustCompile(`--[^\n]*`)
+	sqlBlockCommentRe = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	mutatingSQLRe     = regexp.MustCompile(`(?i)\b(insert\s+into|update\s+[a-z_][a-z0-9_.]*|delete\s+from|for\s+(no\s+key\s+)?update)\b`)
 )
+
+// isMutatingSQL reports whether sqlText contains a mutating SQL statement
+// (INSERT, UPDATE, DELETE) or a write-lock acquisition (FOR UPDATE / FOR NO KEY
+// UPDATE), ignoring SQL comments.
+func isMutatingSQL(sqlText string) bool {
+	stripped := sqlBlockCommentRe.ReplaceAllString(sqlText, " ")
+	stripped = sqlLineCommentRe.ReplaceAllString(stripped, " ")
+	return mutatingSQLRe.FindStringIndex(stripped) != nil
+}
+
+// shareHelperNames are the squirrel helpers that admit share readers. None of
+// them may be called from a function that builds or runs a mutating statement.
+var shareHelperNames = map[string]bool{
+	"teamShareReadAccess":    true,
+	"teamRowShareReadAccess": true,
+}
+
+// squirrelMutatingBuilders are the squirrel StatementBuilder methods that
+// construct INSERT, UPDATE, or DELETE statements.
+var squirrelMutatingBuilders = map[string]bool{
+	"Insert": true,
+	"Update": true,
+	"Delete": true,
+}
+
+// shareHelperMutationViolations checks every function body in file for calls to
+// a share-reader squirrel helper paired with either a squirrel mutating builder
+// or a mutating SQL string literal.
+func shareHelperMutationViolations(fset *token.FileSet, file *ast.File) []stringLiteral {
+	var violations []stringLiteral
+	checkBody := func(body *ast.BlockStmt) {
+		if body == nil {
+			return
+		}
+		var shareCalls []stringLiteral
+		hasMutation := false
+		ast.Inspect(body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if ident, ok := call.Fun.(*ast.Ident); ok && shareHelperNames[ident.Name] {
+				shareCalls = append(shareCalls, stringLiteral{
+					value: ident.Name,
+					line:  fset.Position(call.Pos()).Line,
+				})
+			}
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && squirrelMutatingBuilders[sel.Sel.Name] {
+				hasMutation = true
+			}
+			return true
+		})
+		if !hasMutation {
+			for _, group := range sqlConcatGroups(fset, body) {
+				if isMutatingSQL(group.enclosingSQL) {
+					hasMutation = true
+					break
+				}
+			}
+		}
+		if hasMutation {
+			violations = append(violations, shareCalls...)
+		}
+	}
+	for _, decl := range file.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok {
+			checkBody(fn.Body)
+		}
+	}
+	return violations
+}
 
 // normalizeSQLText canonicalizes only the lexical shape of a SQL fragment:
 // lowercase, single spaces, and no spaces inside parentheses or before commas.
@@ -288,23 +551,28 @@ func normalizeTeamAccessPredicate(raw string) string {
 		s = strings.ReplaceAll(s, m[2]+".", "")
 	}
 
-	if strings.Contains(s, "from team_members") {
-		s = replaceComparand(s, memberComparandRe, "team_members.", "team_id = :team")
-	} else {
-		s = replaceComparand(s, ownerComparandRe, "teams.", "id = :team")
+	switch {
+	case strings.HasPrefix(s, "exists (select 1 from team_shares"):
+		s = replaceComparand(s, shareComparandRe, shareSubqueryOwnPrefixes, "where ts.source_team_id = :team")
+	case strings.Contains(s, "from team_members"):
+		s = replaceComparand(s, memberComparandRe, []string{"team_members."}, "team_id = :team")
+	default:
+		s = replaceComparand(s, ownerComparandRe, []string{"teams."}, "id = :team")
 	}
 	return s
 }
 
 // replaceComparand rewrites every comparand match to canon, except when the
-// comparand column is qualified with the subquery's own table (ownTable, with
-// trailing dot): that is a self-comparison — always true — and must stay
-// verbatim so it fails canonicalization.
-func replaceComparand(s string, re *regexp.Regexp, ownTable, canon string) string {
+// comparand column is qualified with any of the subquery's own tables/aliases
+// (ownPrefixes, each with a trailing dot): that is a self-comparison — always
+// true — and must stay verbatim so it fails canonicalization.
+func replaceComparand(s string, re *regexp.Regexp, ownPrefixes []string, canon string) string {
 	return re.ReplaceAllStringFunc(s, func(match string) string {
 		comparand := re.FindStringSubmatch(match)[1]
-		if strings.HasPrefix(comparand, ownTable) {
-			return match
+		for _, own := range ownPrefixes {
+			if strings.HasPrefix(comparand, own) {
+				return match
+			}
 		}
 		return canon
 	})
@@ -345,6 +613,83 @@ func TestNormalizeTeamAccessPredicateSelfComparisons(t *testing.T) {
 			canonical: canonicalMemberExists,
 			wantMatch: false,
 		},
+		{
+			name: "share-reader comparand bound to a parameter is accepted",
+			raw: "EXISTS (SELECT 1 FROM team_shares ts " +
+				"JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal " +
+				"JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended' " +
+				"JOIN team_members stm ON stm.organization_id = ts.organization_id " +
+				"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) " +
+				"WHERE ts.source_team_id = $2 AND stm.user_id = $3)",
+			canonical: canonicalShareReaderExists,
+			wantMatch: true,
+		},
+		{
+			name: "share-reader comparand correlated to outer query is accepted",
+			raw: "EXISTS (SELECT 1 FROM team_shares ts " +
+				"JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal " +
+				"JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended' " +
+				"JOIN team_members stm ON stm.organization_id = ts.organization_id " +
+				"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) " +
+				"WHERE ts.source_team_id = p.team_id AND stm.user_id = $1)",
+			canonical: canonicalShareReaderExists,
+			wantMatch: true,
+		},
+		{
+			name: "share-reader self-comparison via ts alias is rejected",
+			raw: "EXISTS (SELECT 1 FROM team_shares ts " +
+				"JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal " +
+				"JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended' " +
+				"JOIN team_members stm ON stm.organization_id = ts.organization_id " +
+				"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) " +
+				"WHERE ts.source_team_id = ts.source_team_id AND stm.user_id = $1)",
+			canonical: canonicalShareReaderExists,
+			wantMatch: false,
+		},
+		{
+			name: "share-reader self-comparison via st alias is rejected",
+			raw: "EXISTS (SELECT 1 FROM team_shares ts " +
+				"JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal " +
+				"JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended' " +
+				"JOIN team_members stm ON stm.organization_id = ts.organization_id " +
+				"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) " +
+				"WHERE ts.source_team_id = st.id AND stm.user_id = $1)",
+			canonical: canonicalShareReaderExists,
+			wantMatch: false,
+		},
+		{
+			name: "share-reader unqualified comparand is rejected",
+			raw: "EXISTS (SELECT 1 FROM team_shares ts " +
+				"JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal " +
+				"JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended' " +
+				"JOIN team_members stm ON stm.organization_id = ts.organization_id " +
+				"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) " +
+				"WHERE ts.source_team_id = team_id AND stm.user_id = $1)",
+			canonical: canonicalShareReaderExists,
+			wantMatch: false,
+		},
+		{
+			name: "share-reader omitting personal-team guard is rejected",
+			raw: "EXISTS (SELECT 1 FROM team_shares ts " +
+				"JOIN teams st ON st.id = ts.source_team_id " +
+				"JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended' " +
+				"JOIN team_members stm ON stm.organization_id = ts.organization_id " +
+				"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) " +
+				"WHERE ts.source_team_id = $2 AND stm.user_id = $3)",
+			canonical: canonicalShareReaderExists,
+			wantMatch: false,
+		},
+		{
+			name: "share-reader omitting suspended-org guard is rejected",
+			raw: "EXISTS (SELECT 1 FROM team_shares ts " +
+				"JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal " +
+				"JOIN organizations so ON so.id = ts.organization_id " +
+				"JOIN team_members stm ON stm.organization_id = ts.organization_id " +
+				"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) " +
+				"WHERE ts.source_team_id = $2 AND stm.user_id = $3)",
+			canonical: canonicalShareReaderExists,
+			wantMatch: false,
+		},
 	}
 
 	for _, tt := range tests {
@@ -354,6 +699,163 @@ func TestNormalizeTeamAccessPredicateSelfComparisons(t *testing.T) {
 				require.Equal(t, tt.canonical, normalized)
 			} else {
 				require.NotEqual(t, tt.canonical, normalized)
+			}
+		})
+	}
+}
+
+// TestShareReaderPredicateRejectedInMutatingStatements proves the guardrail
+// catches a share-reader predicate placed in an INSERT, UPDATE, DELETE,
+// SELECT ... FOR UPDATE, or mutating squirrel builder (#1707).
+func TestShareReaderPredicateRejectedInMutatingStatements(t *testing.T) {
+	const shareExists = `EXISTS (
+		SELECT 1 FROM team_shares ts
+		JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+		JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+		JOIN team_members stm ON stm.organization_id = ts.organization_id
+			AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+		WHERE ts.source_team_id = $2 AND stm.user_id = $3
+	)`
+
+	sqlCases := []struct {
+		name     string
+		query    string
+		wantFail bool
+	}{
+		{
+			name:     "SELECT read query is allowed",
+			query:    "SELECT id FROM prompts WHERE id = $1 AND team_id = $2 AND (" + shareExists + ")",
+			wantFail: false,
+		},
+		{
+			name:     "SELECT with update word only in comment is allowed",
+			query:    "-- update path read\nSELECT id, updated_at FROM prompts WHERE id = $1 AND team_id = $2 AND (" + shareExists + ")",
+			wantFail: false,
+		},
+		{
+			name:     "INSERT INTO ... SELECT with share-reader predicate is rejected",
+			query:    "INSERT INTO prompts (id, team_id) SELECT $1, $2 WHERE " + shareExists,
+			wantFail: true,
+		},
+		{
+			name:     "UPDATE with share-reader predicate is rejected",
+			query:    "UPDATE prompts SET name = 'x' WHERE id = $1 AND team_id = $2 AND " + shareExists,
+			wantFail: true,
+		},
+		{
+			name:     "DELETE with share-reader predicate is rejected",
+			query:    "DELETE FROM prompts WHERE id = $1 AND team_id = $2 AND " + shareExists,
+			wantFail: true,
+		},
+		{
+			name:     "CTE feeding UPDATE with share-reader predicate is rejected",
+			query:    "WITH target AS (SELECT id FROM prompts WHERE id = $1 AND team_id = $2 AND " + shareExists + ") UPDATE prompts SET name = 'x' WHERE id IN (SELECT id FROM target)",
+			wantFail: true,
+		},
+		{
+			name:     "SELECT FOR UPDATE with share-reader predicate is rejected",
+			query:    "SELECT id FROM projects WHERE slug = $1 AND team_id = $2 AND " + shareExists + " FOR UPDATE",
+			wantFail: true,
+		},
+	}
+
+	for _, tc := range sqlCases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "package postgres\nconst q = `" + tc.query + "`\n"
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, "sample.go", src, 0)
+			require.NoError(t, err)
+
+			preds := extractTeamAccessPredicatesFromFile("sample.go", fset, file)
+			require.Len(t, preds, 1)
+			require.Equal(t, canonicalShareReaderExists, normalizeTeamAccessPredicate(preds[0].raw))
+			require.Equal(t, tc.wantFail, isMutatingSQL(preds[0].enclosingSQL))
+		})
+	}
+
+	concatCases := []struct {
+		name     string
+		stmt     string
+		wantFail bool
+	}{
+		{
+			name: "DELETE concatenated across non-literal operand is rejected",
+			stmt: "func f(inList string) string { return `DELETE FROM prompts WHERE id IN (` + inList + `) AND (` + `" +
+				shareExists + "` + `)` }",
+			wantFail: true,
+		},
+		{
+			name: "UPDATE concatenated across non-literal operand is rejected",
+			stmt: "func f(cols string) string { return `UPDATE prompts SET ` + cols + ` WHERE id = $1 AND (` + `" +
+				shareExists + "` + `)` }",
+			wantFail: true,
+		},
+		{
+			name: "SELECT concatenated across non-literal projection is allowed",
+			stmt: "func f(cols string) string { return `SELECT ` + cols + ` FROM prompts WHERE id = $1 AND (` + `" +
+				shareExists + "` + `)` }",
+			wantFail: false,
+		},
+	}
+
+	for _, tc := range concatCases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "package postgres\n" + tc.stmt + "\n"
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, "sample.go", src, 0)
+			require.NoError(t, err)
+
+			preds := extractTeamAccessPredicatesFromFile("sample.go", fset, file)
+			require.Len(t, preds, 1)
+			require.Equal(t, canonicalShareReaderExists, normalizeTeamAccessPredicate(preds[0].raw))
+			require.Equal(t, tc.wantFail, isMutatingSQL(preds[0].enclosingSQL))
+		})
+	}
+
+	squirrelCases := []struct {
+		name     string
+		body     string
+		wantFail bool
+	}{
+		{
+			name:     "squirrel Select with teamShareReadAccess is allowed",
+			body:     `func f(teamID, userID string) { _ = psql.Select("id").From("prompts").Where(teamShareReadAccess(teamID, userID)) }`,
+			wantFail: false,
+		},
+		{
+			name:     "squirrel Insert with teamShareReadAccess is rejected",
+			body:     `func f(teamID, userID string) { _ = psql.Insert("prompts").Select(psql.Select("id").Where(teamShareReadAccess(teamID, userID))) }`,
+			wantFail: true,
+		},
+		{
+			name:     "squirrel Update with teamShareReadAccess is rejected",
+			body:     `func f(teamID, userID string) { _ = psql.Update("prompts").Set("name", "x").Where(teamShareReadAccess(teamID, userID)) }`,
+			wantFail: true,
+		},
+		{
+			name:     "squirrel Delete with teamRowShareReadAccess is rejected",
+			body:     `func f(userID string) { _ = psql.Delete("prompts").Where(teamRowShareReadAccess("team_id", userID)) }`,
+			wantFail: true,
+		},
+		{
+			name:     "split DELETE string literal paired with teamShareReadAccess is rejected",
+			body:     `func f(teamID, userID string) { _ = "DELETE " + "FROM prompts WHERE "; _ = teamShareReadAccess(teamID, userID) }`,
+			wantFail: true,
+		},
+	}
+
+	for _, tc := range squirrelCases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "package postgres\n" + tc.body + "\n"
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, "sample.go", src, 0)
+			require.NoError(t, err)
+
+			violations := shareHelperMutationViolations(fset, file)
+			if tc.wantFail {
+				require.Len(t, violations, 1)
+			} else {
+				require.Empty(t, violations)
 			}
 		})
 	}

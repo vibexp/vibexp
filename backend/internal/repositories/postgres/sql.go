@@ -87,36 +87,54 @@ func retryOnDeadlock(run func() error) error {
 	}
 }
 
-// Team access-control predicate. This is the row-level tenant-isolation
-// boundary, and — since epic #220 decision D3 — it is ALL this package decides:
-// a user may touch a team's resources when they are a member of it. The
-// canonical form is:
+// Team access-control predicates. These are the row-level tenant-isolation
+// boundaries, and — since epic #220 decision D3 — they are ALL this package
+// decides: whether the caller's ROLE permits an update or delete is decided in
+// the service layer via internal/authz, so no query here filters on the role
+// column; team_access_guardrail_test.go forbids that outright.
 //
-//	EXISTS (SELECT 1 FROM team_members WHERE team_id = <team> AND user_id = <user>)
+// There are two canonical forms:
 //
-// Owning the team is not a second way in (#1746): an owner has a membership row
-// like everyone else, written together with the team. A private workspace whose
-// owner was removed from the organization keeps its owner_id but has no
-// membership row, and that is what makes it unreadable.
+//  1. Members-only (all writes and non-shared surfaces such as feeds, agents,
+//     and analytics):
 //
-// There is no "write variant". Whether the caller's ROLE permits an update or
-// delete is decided in the service layer via internal/authz, so no query here
-// filters on the role column; team_access_guardrail_test.go forbids that
-// outright. All dynamic (squirrel-built) queries must build the predicate
-// through the helpers below. The many raw static-SQL copies of the same
-// predicate across this package are not rewritten (see #1588 for the static-SQL
-// story); the guardrail extracts every EXISTS-on-teams/team_members
-// subexpression from the package sources and asserts it matches the canonical
-// form.
+//     EXISTS (SELECT 1 FROM team_members WHERE team_id = <team> AND user_id = <user>)
+//
+//     Owning the team is not a second way in (#1746): an owner has a membership
+//     row like everyone else, written together with the team. A private
+//     workspace whose owner was removed from the organization keeps its
+//     owner_id but has no membership row, and that is what makes it unreadable.
+//
+//  2. Member or share reader (#1707, epic #1703 — read queries ONLY for
+//     prompts, blueprints, memories, artifacts, projects, and metadata
+//     catalog): the members-only arm OR the share-reader arm:
+//
+//     EXISTS (SELECT 1 FROM team_shares ts
+//       JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+//       JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+//       JOIN team_members stm ON stm.organization_id = ts.organization_id
+//         AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+//       WHERE ts.source_team_id = <team> AND stm.user_id = <user>)
+//
+//     A share reader never satisfies a mutating statement (INSERT, UPDATE,
+//     DELETE, or SELECT ... FOR UPDATE); team_access_guardrail_test.go pins
+//     both canonical forms and fails if the share-reader form ever appears in a
+//     mutating statement.
+//
+// All dynamic (squirrel-built) queries must build the predicate through the
+// helpers below. The raw static-SQL copies of the same predicates across this
+// package are not rewritten (see #1588 for the static-SQL story); the guardrail
+// extracts every EXISTS-on-teams/team_members/team_shares subexpression from
+// the package sources and asserts it matches the canonical forms.
 
-// teamReadAccess returns the canonical read-access predicate for a bound
-// team ID: the user is a member of the team.
+// teamReadAccess returns the canonical members-only access predicate for a
+// bound team ID: the user is a member of the team.
 func teamReadAccess(teamID, userID string) squirrel.Sqlizer {
 	return squirrel.Expr("EXISTS (SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ?)", teamID, userID)
 }
 
-// teamRowReadAccess is teamReadAccess for queries that check access per row:
-// teamIDColumn is a column reference of the surrounding query (for example
+// teamRowReadAccess is teamReadAccess for queries that check membership per
+// row: teamIDColumn is a column reference of the surrounding query (for example
 // "a.team_id"), correlated into the EXISTS subquery instead of a bound
 // team-ID parameter. teamIDColumn must be a compile-time constant column
 // reference, never user input — it is interpolated into the SQL text.
@@ -124,6 +142,43 @@ func teamRowReadAccess(teamIDColumn, userID string) squirrel.Sqlizer {
 	return squirrel.Expr(
 		fmt.Sprintf("EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = %s AND tm.user_id = ?)", teamIDColumn),
 		userID,
+	)
+}
+
+// teamShareReadAccess returns the canonical member-or-share-reader read
+// predicate for a bound team ID (#1707). Use ONLY on read queries of shared
+// team content surfaces — never on INSERT, UPDATE, or DELETE statements.
+func teamShareReadAccess(teamID, userID string) squirrel.Sqlizer {
+	return squirrel.Expr(
+		"(EXISTS (SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ?) OR "+
+			"EXISTS (SELECT 1 FROM team_shares ts "+
+			"JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal "+
+			"JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended' "+
+			"JOIN team_members stm ON stm.organization_id = ts.organization_id "+
+			"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) "+
+			"WHERE ts.source_team_id = ? AND stm.user_id = ?))",
+		teamID, userID, teamID, userID,
+	)
+}
+
+// teamRowShareReadAccess is teamShareReadAccess for queries that check member
+// or share-reader access per row (#1707): teamIDColumn must be a compile-time
+// constant qualified column reference of the outer query (for example
+// "mem.team_id"), never user input. Use ONLY on read queries — never on
+// mutating statements.
+func teamRowShareReadAccess(teamIDColumn, userID string) squirrel.Sqlizer {
+	return squirrel.Expr(
+		fmt.Sprintf(
+			"(EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = %s AND tm.user_id = ?) OR "+
+				"EXISTS (SELECT 1 FROM team_shares ts "+
+				"JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal "+
+				"JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended' "+
+				"JOIN team_members stm ON stm.organization_id = ts.organization_id "+
+				"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) "+
+				"WHERE ts.source_team_id = %s AND stm.user_id = ?))",
+			teamIDColumn, teamIDColumn,
+		),
+		userID, userID,
 	)
 }
 

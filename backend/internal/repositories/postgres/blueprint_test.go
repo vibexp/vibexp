@@ -248,10 +248,10 @@ func TestList_EmptyMetadataFilter(t *testing.T) {
 	}
 
 	countRows := sqlmock.NewRows([]string{"count"}).AddRow(0)
-	// squirrel binds team/user for the membership check: (team, team, user).
+	// squirrel binds team/user for the member and share-reader checks: (team, team, user, team, user).
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM blueprints s.*"+
 		"EXISTS.*team_members.*").
-		WithArgs(teamID, teamID, userID).
+		WithArgs(teamID, teamID, userID, teamID, userID).
 		WillReturnRows(countRows)
 
 	dataRows := sqlmock.NewRows(withLockColumns(

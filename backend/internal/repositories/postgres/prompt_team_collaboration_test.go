@@ -49,17 +49,17 @@ func TestPromptRepository_TeamMember_CanListOtherMembersPrompts(t *testing.T) {
 	}
 
 	// Mock count query - should include Alice's prompt (no DISTINCT needed since EXISTS eliminates duplicates).
-	// squirrel binds: (team, team, user).
+	// squirrel binds: (team, team, user, team, user).
 	countQuery := `SELECT COUNT\(\*\) FROM prompts p`
 	mock.ExpectQuery(countQuery).
-		WithArgs(teamID, teamID, bobUserID).
+		WithArgs(teamID, teamID, bobUserID, teamID, bobUserID).
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 	// Mock list query - Bob should see Alice's prompt because they're both team members.
 	// LIMIT/OFFSET are inlined literals by squirrel, so they are not bound args.
 	listQuery := `SELECT p\.id, p\.name, p\.slug, p\.description, p\.body, p\.user_id, p\.team_id, p\.project_id`
 	mock.ExpectQuery(listQuery).
-		WithArgs(teamID, teamID, bobUserID).
+		WithArgs(teamID, teamID, bobUserID, teamID, bobUserID).
 		WillReturnRows(sqlmock.NewRows(postgres.WithLockColumns(
 			"id", "name", "slug", "description", "body", "user_id", "team_id",
 			"project_id", "status", "mcp_expose", "labels", "created_at", "updated_at", "is_shared",

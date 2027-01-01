@@ -110,6 +110,14 @@ func (r *PromptRepository) GetByID(ctx context.Context, userID, teamID, promptID
 				AND p.team_id = $2
 				AND (
 					EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+					OR EXISTS (
+						SELECT 1 FROM team_shares ts
+						JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+						JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+						JOIN team_members stm ON stm.organization_id = ts.organization_id
+							AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+						WHERE ts.source_team_id = $2 AND stm.user_id = $3
+					)
 				)
 		`
 		args = []interface{}{promptID, teamID, userID}
@@ -155,6 +163,14 @@ func (r *PromptRepository) GetBySlug(ctx context.Context, userID, teamID, slug s
 			AND p.team_id = $2
 			AND (
 				EXISTS (SELECT 1 FROM team_members WHERE team_id = $2 AND user_id = $3)
+				OR EXISTS (
+					SELECT 1 FROM team_shares ts
+					JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+					JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+					JOIN team_members stm ON stm.organization_id = ts.organization_id
+						AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+					WHERE ts.source_team_id = $2 AND stm.user_id = $3
+				)
 			)
 	`
 
@@ -282,7 +298,7 @@ func buildListWhereClause(userID string, filters repositories.PromptFilters) squ
 	teamID := filters.TeamID
 	where := squirrel.And{
 		squirrel.Eq{"p.team_id": teamID},
-		teamReadAccess(teamID, userID),
+		teamShareReadAccess(teamID, userID),
 	}
 
 	if filters.Status != "" {
@@ -612,13 +628,23 @@ func (r *PromptRepository) CountByStatus(ctx context.Context, userID, status str
 }
 
 // GetLabels retrieves the distinct labels of a team's prompts. Like List, it
-// returns nothing to someone who is not in the team.
+// returns nothing to someone who is neither a team member nor a share reader.
 func (r *PromptRepository) GetLabels(ctx context.Context, teamID, userID string) ([]string, error) {
 	query := `
 		SELECT DISTINCT unnest(labels) as label
 		FROM prompts
 		WHERE team_id = $1 AND labels IS NOT NULL AND array_length(labels, 1) > 0
-		  AND EXISTS (SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2)
+		  AND (
+			EXISTS (SELECT 1 FROM team_members WHERE team_id = $1 AND user_id = $2)
+			OR EXISTS (
+				SELECT 1 FROM team_shares ts
+				JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+				JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+				JOIN team_members stm ON stm.organization_id = ts.organization_id
+					AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+				WHERE ts.source_team_id = $1 AND stm.user_id = $2
+			)
+		  )
 		ORDER BY label
 	`
 
@@ -672,6 +698,14 @@ func (r *PromptRepository) GetNamesByIDsCrossTeam(
 		WHERE pr.id IN (%s)
 			AND (
 				EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = pr.team_id AND tm.user_id = $1)
+				OR EXISTS (
+					SELECT 1 FROM team_shares ts
+					JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+					JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+					JOIN team_members stm ON stm.organization_id = ts.organization_id
+						AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+					WHERE ts.source_team_id = pr.team_id AND stm.user_id = $1
+				)
 			)`,
 		strings.Join(placeholders, ", "),
 	)
