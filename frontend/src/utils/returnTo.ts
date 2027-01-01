@@ -26,7 +26,7 @@ export function sanitizeReturnTo(raw: string | null | undefined): string {
 }
 
 /** Where signing in is all there is to see, so there is nothing to return to. */
-const SIGN_IN_PATHS = ['/login', '/sign-in']
+const SIGN_IN_PATHS = new Set(['/login', '/sign-in'])
 
 type PageAddress = Pick<Location, 'pathname' | 'search' | 'hash'>
 
@@ -39,7 +39,7 @@ type PageAddress = Pick<Location, 'pathname' | 'search' | 'hash'>
  * the first-run onboarding from opening.
  */
 export function returnToFor({ pathname, search, hash }: PageAddress): string {
-  if (pathname === DEFAULT_RETURN_TO || SIGN_IN_PATHS.includes(pathname)) {
+  if (pathname === DEFAULT_RETURN_TO || SIGN_IN_PATHS.has(pathname)) {
     return DEFAULT_RETURN_TO
   }
   return sanitizeReturnTo(pathname + search + hash)
