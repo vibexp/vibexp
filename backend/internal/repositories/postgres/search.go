@@ -635,13 +635,6 @@ func buildKeywordTrgmCountUnion(entityTypes []string) (string, error) {
 	})
 }
 
-// runKeywordTrgmPass is the third keyword fallback (#188): a pg_trgm
-// word-similarity match against resource titles/names only, reached only when
-// both full-text passes returned zero rows. It lowers
-// pg_trgm.word_similarity_threshold transaction-locally (set_config with
-// is_local = true) so a single-token typo clears the `%>` operator, then counts
-// and — if non-empty — fetches the page. Count and page share one transaction so
-// the local threshold applies to both and never leaks onto the pooled connection.
 // buildKeywordCountQuery wraps a validated entity-type count union in SELECT COUNT(*).
 func buildKeywordCountQuery(union string) string {
 	return fmt.Sprintf("SELECT COUNT(*) FROM (%s) AS results", union)
@@ -659,6 +652,13 @@ func buildKeywordPageQuery(union string) string {
 	)
 }
 
+// runKeywordTrgmPass is the third keyword fallback (#188): a pg_trgm
+// word-similarity match against resource titles/names only, reached only when
+// both full-text passes returned zero rows. It lowers
+// pg_trgm.word_similarity_threshold transaction-locally (set_config with
+// is_local = true) so a single-token typo clears the `%>` operator, then counts
+// and — if non-empty — fetches the page. Count and page share one transaction so
+// the local threshold applies to both and never leaks onto the pooled connection.
 func (r *SearchRepository) runKeywordTrgmPass(
 	ctx context.Context,
 	q searchQueryScope,
@@ -695,12 +695,12 @@ func (r *SearchRepository) runKeywordTrgmPass(
 }
 
 // countKeywordTrgm counts the pg_trgm title matches within the pass transaction
-// (so the transaction-local word_similarity threshold applies). Args:
+// tx (so the transaction-local word_similarity threshold applies). Args:
 // $1 = query, $2 = searching team_id, $3 = team_ids (uuid[]),
 // $4 = project_id (NULL = no filter; narrows $2 only).
 func countKeywordTrgm(
 	ctx context.Context,
-	db rowQuerier,
+	tx *sql.Tx,
 	q searchQueryScope,
 	query string,
 ) (int, error) {
@@ -710,7 +710,7 @@ func countKeywordTrgm(
 	}
 
 	var total int
-	if scanErr := db.QueryRowContext(
+	if scanErr := tx.QueryRowContext(
 		ctx, buildKeywordCountQuery(union), query, q.searchingTeamID, pq.Array(q.teamIDs), q.projectArg,
 	).Scan(&total); scanErr != nil {
 		return 0, fmt.Errorf("failed to count trgm keyword search results: %w", scanErr)
@@ -719,12 +719,12 @@ func countKeywordTrgm(
 }
 
 // queryKeywordTrgmPage fetches one page of pg_trgm title matches within the pass
-// transaction. Args: $1 = query, $2 = searching team_id,
+// transaction tx. Args: $1 = query, $2 = searching team_id,
 // $3 = team_ids (uuid[]), $4 = project_id (NULL = none; narrows $2 only),
 // $5 = limit, $6 = offset.
 func queryKeywordTrgmPage(
 	ctx context.Context,
-	db rowsQuerier,
+	tx *sql.Tx,
 	q searchQueryScope,
 	query string,
 ) ([]models.SearchResultRow, error) {
@@ -733,7 +733,7 @@ func queryKeywordTrgmPage(
 		return nil, err
 	}
 
-	rows, err := db.QueryContext(
+	rows, err := tx.QueryContext(
 		ctx, buildKeywordPageQuery(union),
 		query, q.searchingTeamID, pq.Array(q.teamIDs), q.projectArg, q.page.Limit, q.page.Offset,
 	)
