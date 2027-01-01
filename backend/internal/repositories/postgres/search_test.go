@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -35,13 +36,19 @@ type buildBranchCase struct {
 }
 
 func buildBranchCases() []buildBranchCase {
-	// Every branch derives the project id/name uniformly and accepts the optional
-	// project filter ($4), so these fragments are common to all entity types.
+	// Every branch derives the team/project metadata uniformly and accepts the
+	// optional searching-team-only project filter ($5), so these fragments are
+	// common to all entity types.
 	commonProjectFragments := []string{
+		"src.team_id::text AS team_id",
+		"tm.name AS team_name",
+		"tm.slug AS team_slug",
+		"CASE WHEN src.team_id = $2::uuid THEN 0 ELSE 1 END AS team_priority",
+		"JOIN teams tm ON tm.id = src.team_id",
 		"src.project_id::text AS project_id",
 		"COALESCE(proj.name, '') AS project_name",
 		"LEFT JOIN projects proj ON src.project_id = proj.id",
-		"($4::uuid IS NULL OR src.project_id = $4::uuid)",
+		"($5::uuid IS NULL OR src.team_id <> $2::uuid OR src.project_id = $5::uuid)",
 		// created_at is projected on every branch so the service can re-rank by recency.
 		"src.created_at AS created_at",
 		"src.updated_at AS updated_at",
@@ -52,10 +59,10 @@ func buildBranchCases() []buildBranchCase {
 			entityType: "prompt",
 			mustContain: append([]string{
 				"e.entity_type = 'prompt'",
-				"e.team_id = $2",
-				"e.model_id = $3",
+				"e.team_id = ANY($3::uuid[])",
+				"e.model_id = $4",
 				"src.status <> 'draft'",
-				"JOIN prompts src",
+				"JOIN prompts src ON e.entity_id = src.id AND src.team_id = e.team_id",
 				"src.name AS title",
 				"src.body AS source_body",
 				"src.slug AS slug",
@@ -66,7 +73,7 @@ func buildBranchCases() []buildBranchCase {
 			entityType: "artifact",
 			mustContain: append([]string{
 				"src.status NOT IN ('draft', 'archived')",
-				"JOIN artifacts src",
+				"JOIN artifacts src ON e.entity_id = src.id AND src.team_id = e.team_id",
 				"src.title AS title",
 				"src.content AS source_body",
 				"src.slug AS slug",
@@ -77,7 +84,7 @@ func buildBranchCases() []buildBranchCase {
 			entityType: "blueprint",
 			mustContain: append([]string{
 				"src.status <> 'expired'",
-				"JOIN blueprints src",
+				"JOIN blueprints src ON e.entity_id = src.id AND src.team_id = e.team_id",
 				"src.slug AS slug",
 			}, commonProjectFragments...),
 		},
@@ -86,7 +93,7 @@ func buildBranchCases() []buildBranchCase {
 			entityType: "memory",
 			mustContain: append([]string{
 				"src.status NOT IN ('draft', 'archived')",
-				"JOIN memories src",
+				"JOIN memories src ON e.entity_id = src.id AND src.team_id = e.team_id",
 				// Labelled by the shared title-else-excerpt rule, not the matched
 				// LEFT(text, 100) expression the indexes mirror.
 				memoryDisplayNameExpr("src") + " AS title",
@@ -136,13 +143,13 @@ func TestBuildCountUnion_OmitsDistanceAndRenumbersArgs(t *testing.T) {
 	require.NoError(t, err)
 
 	// The count path must never run the cosine-distance operator per row, and it
-	// binds only team_id ($1), model_id ($2) and project_id ($3) — not the query
-	// vector — so the highest positional arg is $3.
+	// binds searching team ($1), team_ids ($2), model_id ($3) and project_id ($4)
+	// — not the query vector — so the highest positional arg is $4.
 	assert.NotContains(t, union, "<=>")
-	assert.NotContains(t, union, "$4")
-	assert.Contains(t, union, "e.team_id = $1")
-	assert.Contains(t, union, "e.model_id = $2")
-	assert.Contains(t, union, "($3::uuid IS NULL OR src.project_id = $3::uuid)")
+	assert.NotContains(t, union, "$5")
+	assert.Contains(t, union, "e.team_id = ANY($2::uuid[])")
+	assert.Contains(t, union, "e.model_id = $3")
+	assert.Contains(t, union, "($4::uuid IS NULL OR src.team_id <> $1::uuid OR src.project_id = $4::uuid)")
 	// Each branch projects the entity key so the enclosing count query can COUNT(*)
 	// over DISTINCT entities and match the deduplicated page.
 	assert.Contains(t, union, "'prompt' AS entity_type")
@@ -169,38 +176,47 @@ func TestSearchRepository_SearchSimilar(t *testing.T) {
 	vec := make([]float32, 384)
 	teamID := "550e8400-e29b-41d4-a716-446655440000"
 	modelID := "all-MiniLM-L6-v2"
+	resultCols := []string{
+		"entity_type", "entity_id", "chunk_id", "title", "slug",
+		"team_id", "team_name", "team_slug",
+		"project_id", "project_name",
+		"chunk_content", "source_body", "created_at", "updated_at", "distance",
+	}
 
 	t.Run("returns page and total with filters applied", func(t *testing.T) {
 		// The count query counts DISTINCT entities (not chunks) so total_count matches
 		// the deduplicated page.
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(SELECT DISTINCT entity_type, entity_id FROM \(`).
-			WithArgs(teamID, modelID, nil).
+			WithArgs(teamID, pq.Array([]string{teamID}), modelID, nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
 
-		resultRows := sqlmock.NewRows([]string{
-			"entity_type", "entity_id", "chunk_id", "title", "slug", "project_id", "project_name",
-			"chunk_content", "source_body", "created_at", "updated_at", "distance",
-		}).
-			AddRow("prompt", "p-1", "c-1", "Title 1", "prompt-slug", "proj-1",
+		resultRows := sqlmock.NewRows(resultCols).
+			AddRow("prompt", "p-1", "c-1", "Title 1", "prompt-slug",
+				teamID, "Product", "product", "proj-1",
 				"Project One", "chunk 1", "body 1", now, now, 0.13).
-			AddRow("artifact", "a-1", "c-2", "Title 2", "artifact-slug", "proj-2",
+			AddRow("artifact", "a-1", "c-2", "Title 2", "artifact-slug",
+				teamID, "Product", "product", "proj-2",
 				"Project Two", "chunk 2", "body 2", now, now, 0.42)
 
 		// The page query keeps only the best chunk per entity (ROW_NUMBER rank 1) and
-		// carries slug, project_id, project_name and created_at so the service can build
-		// UUID-based deep links, display the project, and re-rank by recency. entity_id
-		// is the stable secondary sort key for pagination.
-		mock.ExpectQuery(`ROW_NUMBER\(\) OVER \(PARTITION BY entity_type, entity_id ORDER BY distance ASC, chunk_id ASC\).*WHERE dedup_rank = 1.*ORDER BY distance ASC, entity_id ASC LIMIT \$5 OFFSET \$6`).
-			WithArgs(sqlmock.AnyArg(), teamID, modelID, nil, 10, 0).
+		// carries team metadata, slug, project_id, project_name and created_at.
+		// team_priority then entity_id break ties deterministically.
+		mock.ExpectQuery(`ROW_NUMBER\(\) OVER \(PARTITION BY entity_type, entity_id ORDER BY distance ASC, chunk_id ASC\).*WHERE dedup_rank = 1.*ORDER BY distance ASC, team_priority ASC, entity_id ASC LIMIT \$6 OFFSET \$7`).
+			WithArgs(sqlmock.AnyArg(), teamID, pq.Array([]string{teamID}), modelID, nil, 10, 0).
 			WillReturnRows(resultRows)
 
-		rows, total, err := repo.SearchSimilar(ctx, teamID, vec, modelID, []string{"prompt", "artifact"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchSimilar(ctx, repositories.SearchScope{
+			TeamID: teamID, EntityTypes: []string{"prompt", "artifact"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, vec, modelID)
 
 		require.NoError(t, err)
 		assert.Equal(t, 2, total)
 		require.Len(t, rows, 2)
 		assert.Equal(t, "prompt", rows[0].EntityType)
 		assert.Equal(t, "prompt-slug", rows[0].Slug)
+		assert.Equal(t, teamID, rows[0].TeamID)
+		assert.Equal(t, "Product", rows[0].TeamName)
+		assert.Equal(t, "product", rows[0].TeamSlug)
 		assert.Equal(t, "proj-1", rows[0].ProjectID)
 		assert.Equal(t, "Project One", rows[0].ProjectName)
 		assert.InDelta(t, 0.13, rows[0].Distance, 0.0001)
@@ -211,37 +227,46 @@ func TestSearchRepository_SearchSimilar(t *testing.T) {
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	t.Run("threads project filter into count and page queries", func(t *testing.T) {
+	t.Run("threads project filter and shared teams into count and page queries", func(t *testing.T) {
 		projectID := "11111111-2222-3333-4444-555555555555"
+		sharedTeamID := "99999999-8888-7777-6666-555555555555"
+		// Duplicates and empty entries in SharedTeamIDs are deduplicated cleanly.
+		expectedTeams := pq.Array([]string{teamID, sharedTeamID})
+
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(`).
-			WithArgs(teamID, modelID, projectID).
+			WithArgs(teamID, expectedTeams, modelID, projectID).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
-		resultRows := sqlmock.NewRows([]string{
-			"entity_type", "entity_id", "chunk_id", "title", "slug", "project_id", "project_name",
-			"chunk_content", "source_body", "created_at", "updated_at", "distance",
-		}).
-			AddRow("artifact", "a-1", "c-1", "Title", "art-slug", projectID, "Scoped Project", "chunk", "body", now, now, 0.2)
+		resultRows := sqlmock.NewRows(resultCols).
+			AddRow("artifact", "a-1", "c-1", "Title", "art-slug",
+				sharedTeamID, "Platform", "platform", projectID, "Scoped Project", "chunk", "body", now, now, 0.2)
 
-		mock.ExpectQuery(`WHERE dedup_rank = 1.*ORDER BY distance ASC, entity_id ASC LIMIT \$5 OFFSET \$6`).
-			WithArgs(sqlmock.AnyArg(), teamID, modelID, projectID, 10, 0).
+		mock.ExpectQuery(`WHERE dedup_rank = 1.*ORDER BY distance ASC, team_priority ASC, entity_id ASC LIMIT \$6 OFFSET \$7`).
+			WithArgs(sqlmock.AnyArg(), teamID, expectedTeams, modelID, projectID, 10, 0).
 			WillReturnRows(resultRows)
 
-		rows, total, err := repo.SearchSimilar(ctx, teamID, vec, modelID, []string{"artifact"}, projectID, repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchSimilar(ctx, repositories.SearchScope{
+			TeamID: teamID, SharedTeamIDs: []string{teamID, sharedTeamID, sharedTeamID, ""},
+			EntityTypes: []string{"artifact"}, ProjectID: projectID, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, vec, modelID)
 
 		require.NoError(t, err)
 		assert.Equal(t, 1, total)
 		require.Len(t, rows, 1)
+		assert.Equal(t, sharedTeamID, rows[0].TeamID)
+		assert.Equal(t, "Platform", rows[0].TeamName)
 		assert.Equal(t, projectID, rows[0].ProjectID)
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
 
 	t.Run("short-circuits when count is zero", func(t *testing.T) {
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(`).
-			WithArgs(teamID, modelID, nil).
+			WithArgs(teamID, pq.Array([]string{teamID}), modelID, nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
-		rows, total, err := repo.SearchSimilar(ctx, teamID, vec, modelID, []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchSimilar(ctx, repositories.SearchScope{
+			TeamID: teamID, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, vec, modelID)
 
 		require.NoError(t, err)
 		assert.Equal(t, 0, total)
@@ -251,10 +276,12 @@ func TestSearchRepository_SearchSimilar(t *testing.T) {
 
 	t.Run("propagates count query error", func(t *testing.T) {
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(`).
-			WithArgs(teamID, modelID, nil).
+			WithArgs(teamID, pq.Array([]string{teamID}), modelID, nil).
 			WillReturnError(sql.ErrConnDone)
 
-		_, _, err := repo.SearchSimilar(ctx, teamID, vec, modelID, []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		_, _, err := repo.SearchSimilar(ctx, repositories.SearchScope{
+			TeamID: teamID, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, vec, modelID)
 
 		assert.Error(t, err)
 		assert.NoError(t, mock.ExpectationsWereMet())
@@ -262,44 +289,41 @@ func TestSearchRepository_SearchSimilar(t *testing.T) {
 
 	t.Run("propagates page query error", func(t *testing.T) {
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(`).
-			WithArgs(teamID, modelID, nil).
+			WithArgs(teamID, pq.Array([]string{teamID}), modelID, nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-		mock.ExpectQuery(`WHERE dedup_rank = 1.*ORDER BY distance ASC, entity_id ASC LIMIT \$5 OFFSET \$6`).
-			WithArgs(sqlmock.AnyArg(), teamID, modelID, nil, 10, 0).
+		mock.ExpectQuery(`WHERE dedup_rank = 1.*ORDER BY distance ASC, team_priority ASC, entity_id ASC LIMIT \$6 OFFSET \$7`).
+			WithArgs(sqlmock.AnyArg(), teamID, pq.Array([]string{teamID}), modelID, nil, 10, 0).
 			WillReturnError(sql.ErrConnDone)
 
-		_, _, err := repo.SearchSimilar(ctx, teamID, vec, modelID, []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		_, _, err := repo.SearchSimilar(ctx, repositories.SearchScope{
+			TeamID: teamID, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, vec, modelID)
 
 		assert.Error(t, err)
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
 
-	// The team filter is now applied on the denormalized embeddings.team_id column
-	// ($2 in the page query, $1 in the count query). Content authored by any member
-	// of a team shares that team's team_id, so a single team query returns rows from
-	// every member; a query for a different team binds a different team_id and the
-	// DB filter excludes those rows. These two subtests pin both halves of that
-	// contract at the bind-argument boundary the repository controls.
 	t.Run("returns content from any member of the queried team", func(t *testing.T) {
 		const memberAItem, memberBItem = "p-member-a", "p-member-b"
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(`).
-			WithArgs(teamID, modelID, nil).
+			WithArgs(teamID, pq.Array([]string{teamID}), modelID, nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
 
-		resultRows := sqlmock.NewRows([]string{
-			"entity_type", "entity_id", "chunk_id", "title", "slug", "project_id", "project_name",
-			"chunk_content", "source_body", "created_at", "updated_at", "distance",
-		}).
-			AddRow("prompt", memberAItem, "c-1", "By Member A", "slug-a", "proj-1",
+		resultRows := sqlmock.NewRows(resultCols).
+			AddRow("prompt", memberAItem, "c-1", "By Member A", "slug-a",
+				teamID, "Product", "product", "proj-1",
 				"Project One", "chunk a", "body a", now, now, 0.11).
-			AddRow("prompt", memberBItem, "c-2", "By Member B", "slug-b", "proj-1",
+			AddRow("prompt", memberBItem, "c-2", "By Member B", "slug-b",
+				teamID, "Product", "product", "proj-1",
 				"Project One", "chunk b", "body b", now, now, 0.22)
 
-		mock.ExpectQuery(`WHERE e.entity_type = 'prompt' AND e.team_id = \$2`).
-			WithArgs(sqlmock.AnyArg(), teamID, modelID, nil, 10, 0).
+		mock.ExpectQuery(`WHERE e.entity_type = 'prompt' AND e.team_id = ANY\(\$3::uuid\[\]\)`).
+			WithArgs(sqlmock.AnyArg(), teamID, pq.Array([]string{teamID}), modelID, nil, 10, 0).
 			WillReturnRows(resultRows)
 
-		rows, total, err := repo.SearchSimilar(ctx, teamID, vec, modelID, []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchSimilar(ctx, repositories.SearchScope{
+			TeamID: teamID, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, vec, modelID)
 
 		require.NoError(t, err)
 		assert.Equal(t, 2, total)
@@ -311,13 +335,13 @@ func TestSearchRepository_SearchSimilar(t *testing.T) {
 
 	t.Run("returns nothing for a non-member team", func(t *testing.T) {
 		const otherTeamID = "99999999-8888-7777-6666-555555555555"
-		// A query bound to a team that authored no matching content returns zero,
-		// so SearchSimilar short-circuits before the page query.
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(`).
-			WithArgs(otherTeamID, modelID, nil).
+			WithArgs(otherTeamID, pq.Array([]string{otherTeamID}), modelID, nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
-		rows, total, err := repo.SearchSimilar(ctx, otherTeamID, vec, modelID, []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchSimilar(ctx, repositories.SearchScope{
+			TeamID: otherTeamID, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, vec, modelID)
 
 		require.NoError(t, err)
 		assert.Equal(t, 0, total)
@@ -338,8 +362,13 @@ func TestBuildKeywordBranch_AppliesFTSVisibilityAndScoping(t *testing.T) {
 		"ts_rank(",
 		"1 - ts_rank(",
 		"AS distance",
-		"WHERE src.team_id = $2",
-		"($3::uuid IS NULL OR src.project_id = $3::uuid)",
+		"WHERE src.team_id = ANY($3::uuid[])",
+		"($4::uuid IS NULL OR src.team_id <> $2::uuid OR src.project_id = $4::uuid)",
+		"src.team_id::text AS team_id",
+		"tm.name AS team_name",
+		"tm.slug AS team_slug",
+		"CASE WHEN src.team_id = $2::uuid THEN 0 ELSE 1 END AS team_priority",
+		"JOIN teams tm ON tm.id = src.team_id",
 		"src.project_id::text AS project_id",
 		"COALESCE(proj.name, '') AS project_name",
 		"LEFT JOIN projects proj ON src.project_id = proj.id",
@@ -445,18 +474,18 @@ func TestBuildKeywordBranch_RelaxedRewritesToOrSemantics(t *testing.T) {
 	assert.NotContains(t, sqlText, "plainto_tsquery")
 }
 
-func TestBuildKeywordCountUnion_OmitsRankAndBindsThreeArgs(t *testing.T) {
+func TestBuildKeywordCountUnion_OmitsRankAndBindsFourArgs(t *testing.T) {
 	union, err := buildKeywordCountUnion([]string{"prompt", "memory"}, keywordStrictTSQuery)
 	require.NoError(t, err)
 
-	// The count path must not compute ts_rank per row and binds only query ($1),
-	// team_id ($2) and project_id ($3) — no LIMIT/OFFSET args.
+	// The count path must not compute ts_rank per row and binds query ($1),
+	// searching team_id ($2), team_ids ($3) and project_id ($4) — no LIMIT/OFFSET args.
 	assert.NotContains(t, union, "ts_rank")
-	assert.NotContains(t, union, "$4")
+	assert.NotContains(t, union, "$5")
 	assert.Contains(t, union, "websearch_to_tsquery('english', $1)")
 	assert.NotContains(t, union, "plainto_tsquery")
-	assert.Contains(t, union, "WHERE src.team_id = $2")
-	assert.Contains(t, union, "($3::uuid IS NULL OR src.project_id = $3::uuid)")
+	assert.Contains(t, union, "WHERE src.team_id = ANY($3::uuid[])")
+	assert.Contains(t, union, "($4::uuid IS NULL OR src.team_id <> $2::uuid OR src.project_id = $4::uuid)")
 	// Visibility filters still apply, and prompt precedes memory deterministically.
 	assert.Contains(t, union, "src.status <> 'draft'")
 	assert.Less(t, indexOf(union, "FROM prompts src"), indexOf(union, "FROM memories src"))
@@ -471,21 +500,16 @@ func TestBuildKeywordCountUnion_OmitsRankAndBindsThreeArgs(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// TestBuildKeywordTrgmBranch_MatchesTitleOnly proves the third (pg_trgm) pass
-// matches the query against the TITLE/NAME only via the `%>` word-similarity
-// operator, scores with 1 - word_similarity, reads the source table directly, and
-// keeps the same team/status/project scoping and positional args ($1=query,
-// $2=team_id, $3=project_id) as the FTS branches — but carries no tsvector,
-// ts_rank_cd, or body match.
 func TestBuildKeywordTrgmBranch_MatchesTitleOnly(t *testing.T) {
 	commonFragments := []string{
 		"1 - word_similarity($1, coalesce(src.name, '')) AS distance",
 		"coalesce(src.name, '') %> $1",
 		"AS distance",
-		"WHERE src.team_id = $2",
-		"($3::uuid IS NULL OR src.project_id = $3::uuid)",
+		"WHERE src.team_id = ANY($3::uuid[])",
+		"($4::uuid IS NULL OR src.team_id <> $2::uuid OR src.project_id = $4::uuid)",
 		"src.status <> 'draft'",
 		"FROM prompts src",
+		"JOIN teams tm ON tm.id = src.team_id",
 		"src.name AS title",
 		"'' AS chunk_content",
 		"LEFT JOIN projects proj ON src.project_id = proj.id",
@@ -509,19 +533,16 @@ func TestBuildKeywordTrgmBranch_MatchesTitleOnly(t *testing.T) {
 	assert.Contains(t, memoryText, "1 - word_similarity($1, coalesce(LEFT(src.text, 100), ''))")
 }
 
-// TestBuildKeywordTrgmCountUnion_OmitsScoreAndBindsThreeArgs pins the count path:
-// it applies the `%>` title predicate and binds only query ($1), team_id ($2) and
-// project_id ($3) — no word_similarity score and no LIMIT/OFFSET args.
-func TestBuildKeywordTrgmCountUnion_OmitsScoreAndBindsThreeArgs(t *testing.T) {
+func TestBuildKeywordTrgmCountUnion_OmitsScoreAndBindsFourArgs(t *testing.T) {
 	union, err := buildKeywordTrgmCountUnion([]string{"prompt", "memory"})
 	require.NoError(t, err)
 
 	assert.NotContains(t, union, "word_similarity")
-	assert.NotContains(t, union, "$4")
+	assert.NotContains(t, union, "$5")
 	assert.Contains(t, union, "coalesce(src.name, '') %> $1")
 	assert.Contains(t, union, "coalesce(LEFT(src.text, 100), '') %> $1")
-	assert.Contains(t, union, "WHERE src.team_id = $2")
-	assert.Contains(t, union, "($3::uuid IS NULL OR src.project_id = $3::uuid)")
+	assert.Contains(t, union, "WHERE src.team_id = ANY($3::uuid[])")
+	assert.Contains(t, union, "($4::uuid IS NULL OR src.team_id <> $2::uuid OR src.project_id = $4::uuid)")
 	assert.Less(t, indexOf(union, "FROM prompts src"), indexOf(union, "FROM memories src"))
 	assert.Equal(t, 1, countOccurrences(union, "UNION ALL"))
 
@@ -544,35 +565,39 @@ func TestSearchRepository_SearchKeyword(t *testing.T) {
 	query := "hello world"
 
 	resultCols := []string{
-		"entity_type", "entity_id", "chunk_id", "title", "slug", "project_id", "project_name",
+		"entity_type", "entity_id", "chunk_id", "title", "slug",
+		"team_id", "team_name", "team_slug",
+		"project_id", "project_name",
 		"chunk_content", "source_body", "created_at", "updated_at", "distance",
 	}
 
 	t.Run("returns ts_rank-ordered page and total with filters applied", func(t *testing.T) {
-		// Count binds query ($1), team_id ($2), project_id ($3).
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(`).
-			WithArgs(query, teamID, nil).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
 
 		resultRows := sqlmock.NewRows(resultCols).
-			AddRow("prompt", "p-1", "p-1", "Title 1", "prompt-slug", "proj-1",
+			AddRow("prompt", "p-1", "p-1", "Title 1", "prompt-slug",
+				teamID, "Product", "product", "proj-1",
 				"Project One", "", "body 1", now, now, 0.13).
-			AddRow("artifact", "a-1", "a-1", "Title 2", "artifact-slug", "proj-2",
+			AddRow("artifact", "a-1", "a-1", "Title 2", "artifact-slug",
+				teamID, "Product", "product", "proj-2",
 				"Project Two", "", "body 2", now, now, 0.42)
 
-		// Page query binds query ($1), team_id ($2), project_id ($3), limit ($4), offset ($5),
-		// and orders by distance ASC (= ts_rank DESC).
-		mock.ExpectQuery(`source_body, created_at, updated_at, distance .*ORDER BY distance ASC, entity_id ASC LIMIT \$4 OFFSET \$5`).
-			WithArgs(query, teamID, nil, 10, 0).
+		mock.ExpectQuery(`source_body, created_at, updated_at, distance .*ORDER BY distance ASC, team_priority ASC, entity_id ASC LIMIT \$5 OFFSET \$6`).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil, 10, 0).
 			WillReturnRows(resultRows)
 
-		rows, total, err := repo.SearchKeyword(ctx, teamID, query, []string{"prompt", "artifact"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: teamID, EntityTypes: []string{"prompt", "artifact"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, query)
 
 		require.NoError(t, err)
 		assert.Equal(t, 2, total)
 		require.Len(t, rows, 2)
 		assert.Equal(t, "prompt", rows[0].EntityType)
 		assert.Equal(t, "prompt-slug", rows[0].Slug)
+		assert.Equal(t, teamID, rows[0].TeamID)
 		assert.InDelta(t, 0.13, rows[0].Distance, 0.0001)
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})
@@ -580,17 +605,20 @@ func TestSearchRepository_SearchKeyword(t *testing.T) {
 	t.Run("threads project filter into count and page queries", func(t *testing.T) {
 		projectID := "11111111-2222-3333-4444-555555555555"
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(`).
-			WithArgs(query, teamID, projectID).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), projectID).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 		resultRows := sqlmock.NewRows(resultCols).
-			AddRow("artifact", "a-1", "a-1", "Title", "art-slug", projectID, "Scoped Project", "", "body", now, now, 0.2)
+			AddRow("artifact", "a-1", "a-1", "Title", "art-slug",
+				teamID, "Product", "product", projectID, "Scoped Project", "", "body", now, now, 0.2)
 
-		mock.ExpectQuery(`ORDER BY distance ASC, entity_id ASC LIMIT \$4 OFFSET \$5`).
-			WithArgs(query, teamID, projectID, 10, 0).
+		mock.ExpectQuery(`ORDER BY distance ASC, team_priority ASC, entity_id ASC LIMIT \$5 OFFSET \$6`).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), projectID, 10, 0).
 			WillReturnRows(resultRows)
 
-		rows, total, err := repo.SearchKeyword(ctx, teamID, query, []string{"artifact"}, projectID, repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: teamID, EntityTypes: []string{"artifact"}, ProjectID: projectID, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, query)
 
 		require.NoError(t, err)
 		assert.Equal(t, 1, total)
@@ -600,14 +628,11 @@ func TestSearchRepository_SearchKeyword(t *testing.T) {
 	})
 
 	t.Run("returns empty when all three passes count zero", func(t *testing.T) {
-		// Strict pass counts zero, so the relaxed pass runs; it also counts zero, so
-		// the third pg_trgm pass runs inside its own transaction (with a
-		// transaction-local threshold) and also counts zero — a true-zero result.
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(`).
-			WithArgs(query, teamID, nil).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 		mock.ExpectQuery(`replace\(websearch_to_tsquery\('english', \$1\)::text, '&', '\|'\)::tsquery`).
-			WithArgs(query, teamID, nil).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
 		mock.ExpectBegin()
@@ -615,11 +640,13 @@ func TestSearchRepository_SearchKeyword(t *testing.T) {
 			WithArgs("0.3").
 			WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectQuery(`%> \$1`).
-			WithArgs(query, teamID, nil).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 		mock.ExpectRollback()
 
-		rows, total, err := repo.SearchKeyword(ctx, teamID, query, []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: teamID, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, query)
 
 		require.NoError(t, err)
 		assert.Equal(t, 0, total)
@@ -628,14 +655,11 @@ func TestSearchRepository_SearchKeyword(t *testing.T) {
 	})
 
 	t.Run("falls back to the pg_trgm title pass when both full-text passes find nothing", func(t *testing.T) {
-		// Both FTS passes count zero (an exact-lexeme miss, e.g. a typo). The third
-		// pass lowers the word_similarity threshold transaction-locally, matches the
-		// query against titles via the `%>` operator, and returns its page.
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(`).
-			WithArgs(query, teamID, nil).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 		mock.ExpectQuery(`replace\(websearch_to_tsquery\('english', \$1\)::text, '&', '\|'\)::tsquery`).
-			WithArgs(query, teamID, nil).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 
 		mock.ExpectBegin()
@@ -643,20 +667,21 @@ func TestSearchRepository_SearchKeyword(t *testing.T) {
 			WithArgs("0.3").
 			WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectQuery(`%> \$1`).
-			WithArgs(query, teamID, nil).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 		resultRows := sqlmock.NewRows(resultCols).
-			AddRow("prompt", "p-trgm", "p-trgm", "widget guide", "prompt-slug", "proj-1",
+			AddRow("prompt", "p-trgm", "p-trgm", "widget guide", "prompt-slug",
+				teamID, "Product", "product", "proj-1",
 				"Project One", "", "body", now, now, 0.55)
-		// The page query carries the word_similarity score and the `%>` predicate, and
-		// still orders by distance ASC, entity_id ASC with limit/offset args $4/$5.
-		mock.ExpectQuery(`word_similarity\(\$1,.*%> \$1.*ORDER BY distance ASC, entity_id ASC LIMIT \$4 OFFSET \$5`).
-			WithArgs(query, teamID, nil, 10, 0).
+		mock.ExpectQuery(`word_similarity\(\$1,.*%> \$1.*ORDER BY distance ASC, team_priority ASC, entity_id ASC LIMIT \$5 OFFSET \$6`).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil, 10, 0).
 			WillReturnRows(resultRows)
 		mock.ExpectRollback()
 
-		rows, total, err := repo.SearchKeyword(ctx, teamID, query, []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: teamID, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, query)
 
 		require.NoError(t, err)
 		assert.Equal(t, 1, total)
@@ -666,24 +691,24 @@ func TestSearchRepository_SearchKeyword(t *testing.T) {
 	})
 
 	t.Run("falls back to the relaxed OR pass when the strict pass finds nothing", func(t *testing.T) {
-		// Strict pass (AND semantics) counts zero for a multi-word query, so the
-		// relaxed OR pass runs, matches, and its page is returned. The relaxed pass's
-		// count and page carry the OR-rewrite tsquery expression.
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(`).
-			WithArgs(query, teamID, nil).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
 		mock.ExpectQuery(`replace\(websearch_to_tsquery\('english', \$1\)::text, '&', '\|'\)::tsquery`).
-			WithArgs(query, teamID, nil).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 
 		resultRows := sqlmock.NewRows(resultCols).
-			AddRow("prompt", "p-9", "p-9", "Relaxed hit", "prompt-slug", "proj-1",
+			AddRow("prompt", "p-9", "p-9", "Relaxed hit", "prompt-slug",
+				teamID, "Product", "product", "proj-1",
 				"Project One", "", "body", now, now, 0.6)
-		mock.ExpectQuery(`replace\(websearch_to_tsquery.*ORDER BY distance ASC, entity_id ASC LIMIT \$4 OFFSET \$5`).
-			WithArgs(query, teamID, nil, 10, 0).
+		mock.ExpectQuery(`replace\(websearch_to_tsquery.*ORDER BY distance ASC, team_priority ASC, entity_id ASC LIMIT \$5 OFFSET \$6`).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil, 10, 0).
 			WillReturnRows(resultRows)
 
-		rows, total, err := repo.SearchKeyword(ctx, teamID, query, []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		rows, total, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: teamID, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, query)
 
 		require.NoError(t, err)
 		assert.Equal(t, 1, total)
@@ -694,13 +719,15 @@ func TestSearchRepository_SearchKeyword(t *testing.T) {
 
 	t.Run("propagates page query error", func(t *testing.T) {
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM \(`).
-			WithArgs(query, teamID, nil).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil).
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-		mock.ExpectQuery(`ORDER BY distance ASC, entity_id ASC LIMIT \$4 OFFSET \$5`).
-			WithArgs(query, teamID, nil, 10, 0).
+		mock.ExpectQuery(`ORDER BY distance ASC, team_priority ASC, entity_id ASC LIMIT \$5 OFFSET \$6`).
+			WithArgs(query, teamID, pq.Array([]string{teamID}), nil, 10, 0).
 			WillReturnError(sql.ErrConnDone)
 
-		_, _, err := repo.SearchKeyword(ctx, teamID, query, []string{"prompt"}, "", repositories.Page{Limit: 10, Offset: 0})
+		_, _, err := repo.SearchKeyword(ctx, repositories.SearchScope{
+			TeamID: teamID, EntityTypes: []string{"prompt"}, Page: repositories.Page{Limit: 10, Offset: 0},
+		}, query)
 
 		assert.Error(t, err)
 		assert.NoError(t, mock.ExpectationsWereMet())

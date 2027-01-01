@@ -309,7 +309,7 @@ func InitializeContainer(db *database.DB, cfg *config.Config, logger *slog.Logge
 	instanceSearchSettingsRepository := providers.ProvideInstanceSearchSettingsRepository(db)
 	instanceSearchSettingsService := providers.ProvideInstanceSearchSettingsService(instanceSearchSettingsRepository, logger)
 	searchSettingsResolver := providers.ProvideSearchSettingsResolver(teamSearchSettingsRepository, organizationSearchSettingsRepository, teamOverridePolicyServiceInterface, instanceSearchSettingsService, logger)
-	searchService := providers.ProvideSearchService(searchRepository, queryEmbedder, logger, searchSettingsResolver)
+	searchService := providers.ProvideSearchService(searchRepository, teamShareRepository, queryEmbedder, logger, searchSettingsResolver)
 	modelProviderResolver := providers.ProvideModelProviderResolver(modelProviderRepository, teamOverridePolicyServiceInterface)
 	llmService := providers.ProvideLLMService(modelProviderResolver, encryptionServiceInterface, cfg, logger)
 	teamAISummarySettingsRepository := providers.ProvideTeamAISummarySettingsRepository(db)

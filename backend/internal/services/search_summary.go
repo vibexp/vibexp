@@ -89,11 +89,12 @@ func (s *SearchSummaryService) Summarize(
 	// Always the global top-N (page 1): the request has no page, so the summary
 	// cannot change meaning as the user pages through the results.
 	rows, err := s.search.SearchRows(ctx, teamID, &models.SearchRequest{
-		Query:     req.Query,
-		Types:     req.Types,
-		ProjectID: req.ProjectID,
-		Page:      1,
-		PerPage:   summaryTopN(settings.TopN),
+		Query:         req.Query,
+		Types:         req.Types,
+		ProjectID:     req.ProjectID,
+		IncludeShared: req.IncludeShared,
+		Page:          1,
+		PerPage:       summaryTopN(settings.TopN),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("SearchSummaryService.Summarize: search: %w", err)
@@ -103,7 +104,7 @@ func (s *SearchSummaryService) Summarize(
 	}
 
 	budget := s.instance.Resolve(ctx)
-	docs := buildSummaryContext(rows, budget.PerDocumentChars, budget.TotalContextChars)
+	docs := buildSummaryContext(rows, teamID, budget.PerDocumentChars, budget.TotalContextChars)
 
 	completionCtx, cancel := completionContext(ctx, budget.RequestTimeout)
 	defer cancel()
@@ -220,7 +221,7 @@ type summaryDocument struct {
 // config validation never lets through; it is handled so a zero value cannot
 // silently empty every document.
 func buildSummaryContext(
-	rows []models.SearchResultRow, perDocumentChars, totalContextChars int,
+	rows []models.SearchResultRow, searchingTeamID string, perDocumentChars, totalContextChars int,
 ) []summaryDocument {
 	docs := make([]summaryDocument, 0, len(rows))
 	remaining := totalContextChars
@@ -244,6 +245,10 @@ func buildSummaryContext(
 				ID:          row.EntityID,
 				Title:       row.Title,
 				Slug:        row.Slug,
+				TeamID:      row.TeamID,
+				TeamName:    row.TeamName,
+				TeamSlug:    row.TeamSlug,
+				Shared:      row.TeamID != "" && row.TeamID != searchingTeamID,
 				ProjectID:   row.ProjectID,
 				ProjectName: row.ProjectName,
 				UpdatedAt:   row.UpdatedAt,
@@ -328,6 +333,7 @@ func buildSummaryMessages(query, style string, docs []summaryDocument) []models.
 		fmt.Fprintf(&b, "<document index=\"%d\">\n", d.source.Index)
 		fmt.Fprintf(&b, "title: %s\n", singleLine(d.source.Title))
 		fmt.Fprintf(&b, "type: %s\n", singleLine(d.source.Type))
+		fmt.Fprintf(&b, "team: %s\n", singleLine(d.source.TeamName))
 		fmt.Fprintf(&b, "project: %s\n", singleLine(d.source.ProjectName))
 		fmt.Fprintf(&b, "updated_at: %s\n", d.source.UpdatedAt.UTC().Format(time.RFC3339))
 		fmt.Fprintf(&b, "truncated: %t\n", d.source.Truncated)

@@ -258,3 +258,16 @@ func teamAccessFromContext(ctx context.Context, userID, teamID string) (TeamAcce
 	}
 	return access, true
 }
+
+// TeamAccessForTeam returns the TeamAccess already carried by ctx when it
+// applies to teamID, without requiring the caller to know userID. Services
+// such as SearchService use it to distinguish a member of teamID from a
+// non-member admitted read-only (for example via a team share), preventing
+// transitive shared-team expansion (#1709).
+func TeamAccessForTeam(ctx context.Context, teamID string) (TeamAccess, bool) {
+	access, ok := ctx.Value(teamAccessContextKey{}).(TeamAccess)
+	if !ok || access.TeamID != teamID {
+		return TeamAccess{}, false
+	}
+	return access, true
+}

@@ -8,6 +8,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 )
@@ -30,6 +31,7 @@ var allEntityTypes = []string{"prompt", "artifact", "blueprint", "memory"}
 // SearchService implements Searcher.
 type SearchService struct {
 	repo     repositories.SearchRepository
+	shares   repositories.TeamShareRepository
 	embedder QueryEmbedder
 	logger   *slog.Logger
 	settings SearchSettingsResolver
@@ -42,20 +44,25 @@ var (
 	_ SourceDocumentSearcher = (*SearchService)(nil)
 )
 
-// NewSearchService creates a new SearchService. settings resolves the ranking
-// config that applies to the searching team, so ordering is per-team rather than
-// fixed for the process; when the resolved config is disabled the service
-// preserves the historical relevance-only ordering. The model used to filter
-// stored embeddings comes from the query embedder per request (the team's active
-// provider), so query and document vectors stay comparable.
+// NewSearchService creates a new SearchService. shares resolves teams shared
+// with the searching team in the same non-suspended organization (#1709).
+// settings resolves the ranking config that applies to the searching team, so
+// ordering is per-team rather than fixed for the process; when the resolved
+// config is disabled the service preserves the historical relevance-only
+// ordering. The model used to filter stored embeddings comes from the query
+// embedder per request (the team's active provider — the organization's
+// embedding provider whenever teams are shared), so query and document vectors
+// stay comparable in one pass.
 func NewSearchService(
 	repo repositories.SearchRepository,
+	shares repositories.TeamShareRepository,
 	embedder QueryEmbedder,
 	logger *slog.Logger,
 	settings SearchSettingsResolver,
 ) *SearchService {
 	return &SearchService{
 		repo:     repo,
+		shares:   shares,
 		embedder: embedder,
 		logger:   logger,
 		settings: settings,
@@ -63,11 +70,13 @@ func NewSearchService(
 	}
 }
 
-// Search embeds the query and runs semantic (vector) search; when no embedding
-// provider is configured it falls back to keyword (full-text) search over the
-// source tables, so search still works out-of-the-box. Either way it fetches
-// matches, orders them (relevance-only or recency-blended depending on the ranking
-// config), and maps the requested page to the response DTO.
+// Search embeds the query and runs semantic (vector) search across the
+// searching team and (unless disabled or non-member read-only) teams shared
+// with it in the same organization; when no embedding provider is configured it
+// falls back to keyword (full-text) search over the source tables across the
+// same team set, so search still works out-of-the-box. Either way it fetches
+// matches, orders them (relevance-only or recency-blended depending on the
+// ranking config), and maps the requested page to the response DTO.
 func (s *SearchService) Search(
 	ctx context.Context,
 	teamID string,
@@ -80,7 +89,7 @@ func (s *SearchService) Search(
 
 	items := make([]models.SearchResultItem, 0, len(pageRows))
 	for i := range pageRows {
-		items = append(items, mapRowToItem(&pageRows[i]))
+		items = append(items, mapRowToItem(&pageRows[i], teamID))
 	}
 
 	return &models.SearchResultsResponse{
@@ -106,9 +115,11 @@ func (s *SearchService) SearchRows(
 	return rows, err
 }
 
-// searchRows is the single choke point behind Search and SearchRows: it embeds
-// the query (or falls back to keyword search), resolves the team's ranking and
-// returns the requested page of rows plus the paginable match count.
+// searchRows is the single choke point behind Search and SearchRows: it resolves
+// shared teams (unless disabled or searching directly inside a shared team as a
+// non-member), embeds the query once (or falls back to keyword search), resolves
+// the searching team's ranking and returns the requested page of rows plus the
+// paginable match count.
 func (s *SearchService) searchRows(
 	ctx context.Context,
 	teamID string,
@@ -116,25 +127,31 @@ func (s *SearchService) searchRows(
 ) ([]models.SearchResultRow, int, error) {
 	entityTypes := resolveEntityTypes(req.Types)
 
+	sharedTeamIDs, err := s.resolveSharedTeamIDs(ctx, teamID, req)
+	if err != nil {
+		return nil, 0, err
+	}
+
 	vector, model, err := s.embedder.EmbedQuery(ctx, teamID, req.Query)
 	keyword := errors.Is(err, ErrNoEmbeddingProvider)
 	if err != nil && !keyword {
 		return nil, 0, fmt.Errorf("SearchService.Search: failed to embed query: %w", err)
 	}
 
-	// Resolved once per search, after the embedding step so a failed embed does
-	// not cost a settings lookup. Every ordering decision below uses this value
-	// rather than any process-wide config.
+	// Resolved once per search for the searching team, after the embedding step
+	// so a failed embed does not cost a settings lookup. Every ordering decision
+	// below uses this value rather than any process-wide config.
 	ranking := s.settings.Resolve(ctx, teamID)
 
 	pageRows, total, err := s.fetchPage(ctx, FetchPageParams{
-		TeamID:      teamID,
-		Vector:      vector,
-		Model:       model,
-		Keyword:     keyword,
-		EntityTypes: entityTypes,
-		Req:         req,
-		Ranking:     ranking,
+		TeamID:        teamID,
+		SharedTeamIDs: sharedTeamIDs,
+		Vector:        vector,
+		Model:         model,
+		Keyword:       keyword,
+		EntityTypes:   entityTypes,
+		Req:           req,
+		Ranking:       ranking,
 	})
 	if err != nil {
 		return nil, 0, err
@@ -151,6 +168,7 @@ func (s *SearchService) searchRows(
 		}
 		s.logger.With(
 			"team_id", teamID,
+			"shared_team_count", len(sharedTeamIDs),
 			"model_id", model,
 			"entity_types", entityTypes,
 			"mode", mode,
@@ -161,6 +179,31 @@ func (s *SearchService) searchRows(
 	return pageRows, total, nil
 }
 
+// resolveSharedTeamIDs determines which teams are expanded alongside teamID.
+// Expansion is skipped when include_shared is false, when no share repository
+// is configured, or when the caller was admitted to teamID without membership
+// (e.g., as a share reader once #1706 lands) so searching directly inside a
+// shared team never transitively chains to other teams shared with it (#1709).
+func (s *SearchService) resolveSharedTeamIDs(
+	ctx context.Context,
+	teamID string,
+	req *models.SearchRequest,
+) ([]string, error) {
+	if !req.ShouldIncludeShared() || s.shares == nil {
+		return nil, nil
+	}
+	if access, ok := TeamAccessForTeam(ctx, teamID); ok && !access.IsMember() {
+		return nil, nil
+	}
+	sharedIDs, err := s.shares.ListSharedSourceTeamIDs(
+		ctx, teamID, contextkeys.CredentialOrganizationFilter(ctx),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("SearchService.Search: failed to resolve shared teams: %w", err)
+	}
+	return sharedIDs, nil
+}
+
 // FetchPageParams carries the already-resolved inputs of one page fetch.
 // Bundling them keeps the signature stable as filtering and ranking inputs grow,
 // and removes the chance of transposing two same-typed arguments (go:S107).
@@ -169,13 +212,14 @@ func (s *SearchService) searchRows(
 // Ranking is the caller's already-resolved per-team config, passed in rather
 // than read from the service so a single search cannot straddle two profiles.
 type FetchPageParams struct {
-	TeamID      string
-	Vector      []float32
-	Model       string
-	Keyword     bool
-	EntityTypes []string
-	Req         *models.SearchRequest
-	Ranking     SearchRankingConfig
+	TeamID        string
+	SharedTeamIDs []string
+	Vector        []float32
+	Model         string
+	Keyword       bool
+	EntityTypes   []string
+	Req           *models.SearchRequest
+	Ranking       SearchRankingConfig
 }
 
 // fetchPage returns the rows for the requested page plus the full match count.
@@ -194,11 +238,17 @@ func (s *SearchService) fetchPage(
 	offset := (req.Page - 1) * req.PerPage
 
 	fetch := func(limit, offset int) ([]models.SearchResultRow, int, error) {
-		page := repositories.Page{Limit: limit, Offset: offset}
-		if p.Keyword {
-			return s.repo.SearchKeyword(ctx, p.TeamID, req.Query, p.EntityTypes, req.ProjectID, page)
+		scope := repositories.SearchScope{
+			TeamID:        p.TeamID,
+			SharedTeamIDs: p.SharedTeamIDs,
+			EntityTypes:   p.EntityTypes,
+			ProjectID:     req.ProjectID,
+			Page:          repositories.Page{Limit: limit, Offset: offset},
 		}
-		return s.repo.SearchSimilar(ctx, p.TeamID, p.Vector, p.Model, p.EntityTypes, req.ProjectID, page)
+		if p.Keyword {
+			return s.repo.SearchKeyword(ctx, scope, req.Query)
+		}
+		return s.repo.SearchSimilar(ctx, scope, p.Vector, p.Model)
 	}
 
 	if !ranking.Enabled {
@@ -214,7 +264,7 @@ func (s *SearchService) fetchPage(
 		return nil, 0, fmt.Errorf("SearchService.Search: %w", err)
 	}
 
-	ranked := rankCandidates(candidates, ranking, s.now())
+	ranked := rankCandidates(candidates, ranking, s.now(), p.TeamID)
 
 	// Only the candidate pool is re-ranked and therefore paginable; report the
 	// paginable count rather than the full match count so TotalCount/TotalPages
@@ -247,9 +297,9 @@ func resolveEntityTypes(requested []string) []string {
 	return resolved
 }
 
-// mapRowToItem builds a response item from a repository row, deriving the excerpt
-// and clamped relevance score.
-func mapRowToItem(row *models.SearchResultRow) models.SearchResultItem {
+// mapRowToItem builds a response item from a repository row, deriving the
+// excerpt, source-team metadata, shared flag, and clamped relevance score.
+func mapRowToItem(row *models.SearchResultRow, searchingTeamID string) models.SearchResultItem {
 	excerptSource := row.ChunkContent
 	if excerptSource == "" {
 		excerptSource = row.SourceBody
@@ -261,6 +311,10 @@ func mapRowToItem(row *models.SearchResultRow) models.SearchResultItem {
 		ID:          row.EntityID,
 		Title:       row.Title,
 		Slug:        row.Slug,
+		TeamID:      row.TeamID,
+		TeamName:    row.TeamName,
+		TeamSlug:    row.TeamSlug,
+		Shared:      row.TeamID != "" && row.TeamID != searchingTeamID,
 		ProjectID:   row.ProjectID,
 		ProjectName: row.ProjectName,
 		Excerpt:     excerpt,

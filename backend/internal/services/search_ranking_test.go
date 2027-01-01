@@ -93,7 +93,7 @@ func TestRankCandidates_RelevanceDominates(t *testing.T) {
 		{ChunkID: "more-relevant", Distance: 0.1, CreatedAt: stale, UpdatedAt: stale},
 	}
 
-	ranked := rankCandidates(rows, defaultRanking(), now)
+	ranked := rankCandidates(rows, defaultRanking(), now, "")
 
 	require.Len(t, ranked, 2)
 	assert.Equal(t, "more-relevant", ranked[0].ChunkID)
@@ -133,7 +133,7 @@ func TestRankCandidates_CreatedOutweighsUpdatedWhenRelevanceTies(t *testing.T) {
 	rowB := models.SearchResultRow{ChunkID: "b-new-updated", Distance: 0.2, CreatedAt: old, UpdatedAt: now}
 	rows := []models.SearchResultRow{rowB, rowA}
 
-	ranked := rankCandidates(rows, defaultRanking(), now)
+	ranked := rankCandidates(rows, defaultRanking(), now, "")
 
 	require.Len(t, ranked, 2)
 	assert.Equal(t, "a-new-created", ranked[0].ChunkID)
@@ -160,7 +160,7 @@ func TestRankCandidates_RelevanceOnlyWeightsReproduceDistanceOrdering(t *testing
 		{ChunkID: "b", Distance: 0.3, CreatedAt: now, UpdatedAt: now},
 	}
 
-	ranked := rankCandidates(rows, cfg, now)
+	ranked := rankCandidates(rows, cfg, now, "")
 
 	require.Len(t, ranked, 3)
 	assert.Equal(t, "a", ranked[0].ChunkID) // distance 0.1
@@ -180,7 +180,7 @@ func TestRankCandidates_TieBreakerCreatedThenChunkID(t *testing.T) {
 		{ChunkID: "older", Distance: 0.2, CreatedAt: earlier, UpdatedAt: now},
 	}
 
-	ranked := rankCandidates(rows, defaultRanking(), now)
+	ranked := rankCandidates(rows, defaultRanking(), now, "")
 
 	require.Len(t, ranked, 3)
 	assert.Equal(t, "aaa", ranked[0].ChunkID)   // same created_at as zzz, lexically first
@@ -200,7 +200,7 @@ func TestRankCandidates_DecayBehavesAcrossEqualRelevance(t *testing.T) {
 		{ChunkID: "new", Distance: 0.3, CreatedAt: now, UpdatedAt: now},
 	}
 
-	ranked := rankCandidates(rows, cfg, now)
+	ranked := rankCandidates(rows, cfg, now, "")
 
 	require.Len(t, ranked, 3)
 	assert.Equal(t, "new", ranked[0].ChunkID)
@@ -210,8 +210,28 @@ func TestRankCandidates_DecayBehavesAcrossEqualRelevance(t *testing.T) {
 
 func TestRankCandidates_Empty(t *testing.T) {
 	t.Parallel()
-	ranked := rankCandidates(nil, defaultRanking(), time.Now())
+	ranked := rankCandidates(nil, defaultRanking(), time.Now(), "")
 	assert.Empty(t, ranked)
+}
+
+func TestRankCandidates_SearchingTeamBreaksScoreTiesAheadOfSharedTeams(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 5, 26, 0, 0, 0, 0, time.UTC)
+	const searchingTeam = "11111111-1111-4111-8111-111111111111"
+	const sharedTeam = "22222222-2222-4222-8222-222222222222"
+
+	// Shared team has lexically smaller ChunkID and identical score/timestamps,
+	// yet the searching team must win the tie (#1709).
+	rows := []models.SearchResultRow{
+		{ChunkID: "aaa-shared", TeamID: sharedTeam, Distance: 0.2, CreatedAt: now, UpdatedAt: now},
+		{ChunkID: "zzz-own", TeamID: searchingTeam, Distance: 0.2, CreatedAt: now, UpdatedAt: now},
+	}
+
+	ranked := rankCandidates(rows, defaultRanking(), now, searchingTeam)
+
+	require.Len(t, ranked, 2)
+	assert.Equal(t, "zzz-own", ranked[0].ChunkID)
+	assert.Equal(t, "aaa-shared", ranked[1].ChunkID)
 }
 
 func TestPaginateRows(t *testing.T) {

@@ -160,7 +160,9 @@ func liveStatusSearchPasses() map[string]liveStatusSearchPass {
 	keyword := func(query string) liveStatusSearchPass {
 		return func(t *testing.T, repo *SearchRepository, f liveStatusFixture) ([]string, int) {
 			t.Helper()
-			rows, total, err := repo.SearchKeyword(context.Background(), f.teamID, query, liveStatusTypes, "", page)
+			rows, total, err := repo.SearchKeyword(context.Background(), repositories.SearchScope{
+				TeamID: f.teamID, EntityTypes: liveStatusTypes, Page: page,
+			}, query)
 			require.NoError(t, err)
 			return searchRowKeys(rows), total
 		}
@@ -168,8 +170,9 @@ func liveStatusSearchPasses() map[string]liveStatusSearchPass {
 	return map[string]liveStatusSearchPass{
 		"semantic": func(t *testing.T, repo *SearchRepository, f liveStatusFixture) ([]string, int) {
 			t.Helper()
-			rows, total, err := repo.SearchSimilar(context.Background(), f.teamID,
-				testVector(map[int]float32{0: 1}), liveStatusModel, liveStatusTypes, "", page)
+			rows, total, err := repo.SearchSimilar(context.Background(), repositories.SearchScope{
+				TeamID: f.teamID, EntityTypes: liveStatusTypes, Page: page,
+			}, testVector(map[int]float32{0: 1}), liveStatusModel)
 			require.NoError(t, err)
 			return searchRowKeys(rows), total
 		},

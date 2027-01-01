@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
@@ -43,10 +44,32 @@ func newTestSearchServiceWithRanking(t *testing.T, ranking services.SearchRankin
 func newTestSearchServiceWithResolver(t *testing.T, settings services.SearchSettingsResolver) (
 	*services.SearchService, *repomocks.MockSearchRepository, *svcmocks.MockQueryEmbedder,
 ) {
+	svc, repo, shares, embedder := newTestSearchServiceWithShares(t, settings)
+	shares.EXPECT().ListSharedSourceTeamIDs(mock.Anything, mock.Anything, mock.Anything).
+		Return([]string(nil), nil).Maybe()
+	return svc, repo, embedder
+}
+
+func newTestSearchServiceWithShares(t *testing.T, settings services.SearchSettingsResolver) (
+	*services.SearchService, *repomocks.MockSearchRepository, *repomocks.MockTeamShareRepository, *svcmocks.MockQueryEmbedder,
+) {
 	repo := repomocks.NewMockSearchRepository(t)
+	shares := repomocks.NewMockTeamShareRepository(t)
 	embedder := svcmocks.NewMockQueryEmbedder(t)
 	logger := slog.New(slog.DiscardHandler)
-	return services.NewSearchService(repo, embedder, logger, settings), repo, embedder
+	return services.NewSearchService(repo, shares, embedder, logger, settings), repo, shares, embedder
+}
+
+func scopeFor(
+	entityTypes []string, projectID string, page repositories.Page, shared ...string,
+) repositories.SearchScope {
+	return repositories.SearchScope{
+		TeamID:        testTeamID,
+		SharedTeamIDs: shared,
+		EntityTypes:   entityTypes,
+		ProjectID:     projectID,
+		Page:          page,
+	}
 }
 
 // staticRanking resolves the same config for every team — the pre-#490
@@ -79,8 +102,9 @@ func TestSearchService_Search_DefaultsToAllTypes(t *testing.T) {
 
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "hello").Return(vec, testEmbeddingModel, nil)
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel,
-			[]string{"prompt", "artifact", "blueprint", "memory"}, "", repositories.Page{Limit: 10, Offset: 0}).
+		SearchSimilar(mock.Anything,
+			scopeFor([]string{"prompt", "artifact", "blueprint", "memory"}, "", repositories.Page{Limit: 10, Offset: 0}),
+			vec, testEmbeddingModel).
 		Return([]models.SearchResultRow{}, 0, nil)
 
 	resp, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
@@ -101,8 +125,9 @@ func TestSearchService_Search_MapsPluralToSingular(t *testing.T) {
 	// Service preserves the request order when mapping plural -> singular;
 	// the repository enforces deterministic SQL ordering independently.
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel,
-			[]string{"memory", "prompt"}, "", repositories.Page{Limit: 10, Offset: 0}).
+		SearchSimilar(mock.Anything,
+			scopeFor([]string{"memory", "prompt"}, "", repositories.Page{Limit: 10, Offset: 0}),
+			vec, testEmbeddingModel).
 		Return([]models.SearchResultRow{}, 0, nil)
 
 	_, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
@@ -120,8 +145,9 @@ func TestSearchService_Search_PassesProjectFilter(t *testing.T) {
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil)
 	// The request's project_id must be threaded verbatim into the repository call.
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel,
-			[]string{"prompt", "artifact", "blueprint", "memory"}, projectID, repositories.Page{Limit: 10, Offset: 0}).
+		SearchSimilar(mock.Anything,
+			scopeFor([]string{"prompt", "artifact", "blueprint", "memory"}, projectID, repositories.Page{Limit: 10, Offset: 0}),
+			vec, testEmbeddingModel).
 		Return([]models.SearchResultRow{}, 0, nil)
 
 	_, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
@@ -205,8 +231,11 @@ func TestSearchService_Search_MapsRows(t *testing.T) {
 			vec := validVector()
 			embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil)
 			repo.EXPECT().
-				SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel,
-					mock.Anything, "", repositories.Page{Limit: 10, Offset: 0}).
+				SearchSimilar(mock.Anything,
+					mock.MatchedBy(func(s repositories.SearchScope) bool {
+						return s.TeamID == testTeamID && s.ProjectID == "" && s.Page == repositories.Page{Limit: 10, Offset: 0}
+					}),
+					vec, testEmbeddingModel).
 				Return([]models.SearchResultRow{tt.row}, 1, nil)
 
 			resp, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
@@ -235,7 +264,11 @@ func TestSearchService_Search_TotalPagesAndOffset(t *testing.T) {
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil)
 	// Page 2, per_page 10 -> offset (2-1)*10 = 10.
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel, mock.Anything, "", repositories.Page{Limit: 10, Offset: 10}).
+		SearchSimilar(mock.Anything,
+			mock.MatchedBy(func(s repositories.SearchScope) bool {
+				return s.TeamID == testTeamID && s.ProjectID == "" && s.Page == repositories.Page{Limit: 10, Offset: 10}
+			}),
+			vec, testEmbeddingModel).
 		Return([]models.SearchResultRow{}, 42, nil)
 
 	resp, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
@@ -266,7 +299,11 @@ func TestSearchService_Search_RepoError(t *testing.T) {
 	vec := validVector()
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil)
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel, mock.Anything, "", repositories.Page{Limit: 10, Offset: 0}).
+		SearchSimilar(mock.Anything,
+			mock.MatchedBy(func(s repositories.SearchScope) bool {
+				return s.TeamID == testTeamID && s.ProjectID == "" && s.Page == repositories.Page{Limit: 10, Offset: 0}
+			}),
+			vec, testEmbeddingModel).
 		Return(nil, 0, errors.New("db error"))
 
 	_, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
@@ -295,7 +332,11 @@ func TestSearchService_Search_RankingDisabled_FetchesExactPage(t *testing.T) {
 
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil)
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel, mock.Anything, "", repositories.Page{Limit: 10, Offset: 10}).
+		SearchSimilar(mock.Anything,
+			mock.MatchedBy(func(s repositories.SearchScope) bool {
+				return s.TeamID == testTeamID && s.ProjectID == "" && s.Page == repositories.Page{Limit: 10, Offset: 10}
+			}),
+			vec, testEmbeddingModel).
 		Return([]models.SearchResultRow{
 			{EntityType: "prompt", EntityID: "p-1", ChunkID: "c-1", Distance: 0.1},
 			{EntityType: "prompt", EntityID: "p-2", ChunkID: "c-2", Distance: 0.2},
@@ -339,7 +380,11 @@ func TestSearchService_Search_RankingEnabled_PullsCandidateCapAndReRanks(t *test
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil)
 	// Ranking on: candidate cap (200) with offset 0, regardless of page size.
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel, mock.Anything, "", repositories.Page{Limit: 200, Offset: 0}).
+		SearchSimilar(mock.Anything,
+			mock.MatchedBy(func(s repositories.SearchScope) bool {
+				return s.TeamID == testTeamID && s.ProjectID == "" && s.Page == repositories.Page{Limit: 200, Offset: 0}
+			}),
+			vec, testEmbeddingModel).
 		Return(candidates, 2, nil)
 
 	resp, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
@@ -380,7 +425,11 @@ func TestSearchService_Search_RankingEnabled_PaginatesReRankedPool(t *testing.T)
 
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil)
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel, mock.Anything, "", repositories.Page{Limit: 200, Offset: 0}).
+		SearchSimilar(mock.Anything,
+			mock.MatchedBy(func(s repositories.SearchScope) bool {
+				return s.TeamID == testTeamID && s.ProjectID == "" && s.Page == repositories.Page{Limit: 200, Offset: 0}
+			}),
+			vec, testEmbeddingModel).
 		Return(candidates, 4, nil)
 
 	resp, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
@@ -402,7 +451,11 @@ func TestSearchService_Search_RankingEnabled_OffsetBeyondPoolReturnsEmpty(t *tes
 
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil)
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel, mock.Anything, "", repositories.Page{Limit: 200, Offset: 0}).
+		SearchSimilar(mock.Anything,
+			mock.MatchedBy(func(s repositories.SearchScope) bool {
+				return s.TeamID == testTeamID && s.ProjectID == "" && s.Page == repositories.Page{Limit: 200, Offset: 0}
+			}),
+			vec, testEmbeddingModel).
 		Return([]models.SearchResultRow{
 			{EntityType: "prompt", EntityID: "p-1", ChunkID: "c-1", Distance: 0.1},
 		}, 1, nil)
@@ -430,7 +483,11 @@ func TestSearchService_Search_RankingEnabled_TotalCountCappedToPool(t *testing.T
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil)
 	// Pool capped at 3, but 100 rows match overall.
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel, mock.Anything, "", repositories.Page{Limit: 3, Offset: 0}).
+		SearchSimilar(mock.Anything,
+			mock.MatchedBy(func(s repositories.SearchScope) bool {
+				return s.TeamID == testTeamID && s.ProjectID == "" && s.Page == repositories.Page{Limit: 3, Offset: 0}
+			}),
+			vec, testEmbeddingModel).
 		Return([]models.SearchResultRow{
 			{EntityType: "prompt", EntityID: "p-1", ChunkID: "c-1", Distance: 0.1},
 			{EntityType: "prompt", EntityID: "p-2", ChunkID: "c-2", Distance: 0.2},
@@ -452,7 +509,11 @@ func TestSearchService_Search_RankingEnabled_RepoError(t *testing.T) {
 	vec := validVector()
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil)
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel, mock.Anything, "", repositories.Page{Limit: 200, Offset: 0}).
+		SearchSimilar(mock.Anything,
+			mock.MatchedBy(func(s repositories.SearchScope) bool {
+				return s.TeamID == testTeamID && s.ProjectID == "" && s.Page == repositories.Page{Limit: 200, Offset: 0}
+			}),
+			vec, testEmbeddingModel).
 		Return(nil, 0, errors.New("db error"))
 
 	_, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
@@ -472,8 +533,9 @@ func TestSearchService_Search_NoProvider_FallsBackToKeyword(t *testing.T) {
 
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "hello world").Return(nil, "", services.ErrNoEmbeddingProvider)
 	repo.EXPECT().
-		SearchKeyword(mock.Anything, testTeamID, "hello world",
-			[]string{"prompt", "artifact", "blueprint", "memory"}, "", repositories.Page{Limit: 10, Offset: 0}).
+		SearchKeyword(mock.Anything,
+			scopeFor([]string{"prompt", "artifact", "blueprint", "memory"}, "", repositories.Page{Limit: 10, Offset: 0}),
+			"hello world").
 		Return([]models.SearchResultRow{
 			{
 				EntityType: "prompt", EntityID: "p-1", ChunkID: "p-1",
@@ -505,7 +567,9 @@ func TestSearchService_Search_NoProvider_ThreadsProjectAndPagination(t *testing.
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(nil, "", services.ErrNoEmbeddingProvider)
 	// Page 2, per_page 10 -> offset 10; project_id threaded through; types preserved.
 	repo.EXPECT().
-		SearchKeyword(mock.Anything, testTeamID, "q", []string{"memory", "prompt"}, projectID, repositories.Page{Limit: 10, Offset: 10}).
+		SearchKeyword(mock.Anything,
+			scopeFor([]string{"memory", "prompt"}, projectID, repositories.Page{Limit: 10, Offset: 10}),
+			"q").
 		Return([]models.SearchResultRow{}, 42, nil)
 
 	resp, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
@@ -546,7 +610,11 @@ func TestSearchService_Search_NoProvider_RankingEnabledReRanks(t *testing.T) {
 
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(nil, "", services.ErrNoEmbeddingProvider)
 	repo.EXPECT().
-		SearchKeyword(mock.Anything, testTeamID, "q", mock.Anything, "", repositories.Page{Limit: 200, Offset: 0}).
+		SearchKeyword(mock.Anything,
+			mock.MatchedBy(func(s repositories.SearchScope) bool {
+				return s.TeamID == testTeamID && s.ProjectID == "" && s.Page == repositories.Page{Limit: 200, Offset: 0}
+			}),
+			"q").
 		Return(candidates, 2, nil)
 
 	resp, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
@@ -595,10 +663,14 @@ func TestSearchService_Search_PerTeamProfilesChangeOrdering(t *testing.T) {
 	candidates := twoTeamCandidates(now)
 
 	for _, teamID := range []string{testTeamID, testTeamIDB} {
-		embedder.EXPECT().EmbedQuery(mock.Anything, teamID, "q").Return(vec, testEmbeddingModel, nil)
+		tid := teamID
+		embedder.EXPECT().EmbedQuery(mock.Anything, tid, "q").Return(vec, testEmbeddingModel, nil)
 		repo.EXPECT().
-			SearchSimilar(mock.Anything, teamID, vec, testEmbeddingModel, mock.Anything, "",
-				repositories.Page{Limit: 200, Offset: 0}).
+			SearchSimilar(mock.Anything,
+				mock.MatchedBy(func(s repositories.SearchScope) bool {
+					return s.TeamID == tid && s.ProjectID == "" && s.Page == repositories.Page{Limit: 200, Offset: 0}
+				}),
+				vec, testEmbeddingModel).
 			Return(candidates, 2, nil)
 	}
 
@@ -652,8 +724,11 @@ func TestSearchService_Search_TeamWithoutOverrideMatchesInstanceDefaults(t *test
 
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil)
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel, mock.Anything, "",
-			repositories.Page{Limit: 200, Offset: 0}).
+		SearchSimilar(mock.Anything,
+			mock.MatchedBy(func(s repositories.SearchScope) bool {
+				return s.TeamID == testTeamID && s.ProjectID == "" && s.Page == repositories.Page{Limit: 200, Offset: 0}
+			}),
+			vec, testEmbeddingModel).
 		Return(twoTeamCandidates(now), 2, nil)
 
 	resp, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
@@ -681,8 +756,9 @@ func TestSearchService_SearchRows_ReturnsFullSourceBodies(t *testing.T) {
 
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil)
 	repo.EXPECT().
-		SearchSimilar(mock.Anything, testTeamID, vec, testEmbeddingModel,
-			[]string{"memory"}, projectID, repositories.Page{Limit: 3, Offset: 0}).
+		SearchSimilar(mock.Anything,
+			scopeFor([]string{"memory"}, projectID, repositories.Page{Limit: 3, Offset: 0}),
+			vec, testEmbeddingModel).
 		Return([]models.SearchResultRow{{EntityType: "memory", EntityID: "m1", SourceBody: longBody}}, 1, nil)
 
 	rows, err := svc.SearchRows(context.Background(), testTeamID, &models.SearchRequest{
@@ -702,8 +778,9 @@ func TestSearchService_SearchRows_UsesTheKeywordFallback(t *testing.T) {
 
 	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(nil, "", services.ErrNoEmbeddingProvider)
 	repo.EXPECT().
-		SearchKeyword(mock.Anything, testTeamID, "q",
-			[]string{"prompt", "artifact", "blueprint", "memory"}, "", repositories.Page{Limit: 5, Offset: 0}).
+		SearchKeyword(mock.Anything,
+			scopeFor([]string{"prompt", "artifact", "blueprint", "memory"}, "", repositories.Page{Limit: 5, Offset: 0}),
+			"q").
 		Return([]models.SearchResultRow{{EntityType: "prompt", EntityID: "p1", SourceBody: "body"}}, 1, nil)
 
 	rows, err := svc.SearchRows(context.Background(), testTeamID, &models.SearchRequest{
@@ -725,4 +802,137 @@ func TestSearchService_SearchRows_PropagatesEmbedFailure(t *testing.T) {
 	})
 
 	require.Error(t, err)
+}
+
+func TestSearchService_Search_ExpandsSharedTeamsAndLabelsResults(t *testing.T) {
+	const sharedTeamID = "99999999-9999-4999-8999-999999999999"
+	svc, repo, shares, embedder := newTestSearchServiceWithShares(t, staticRanking{})
+	vec := validVector()
+	now := time.Now()
+	orgID := "11111111-1111-4111-8111-111111111111"
+	ctx := contextkeys.WithCredentialOrganization(context.Background(), orgID)
+
+	shares.EXPECT().ListSharedSourceTeamIDs(mock.Anything, testTeamID, &orgID).
+		Return([]string{sharedTeamID}, nil).Once()
+	// Single query embedding for searching team + shared teams in one pass.
+	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "standards").
+		Return(vec, testEmbeddingModel, nil).Once()
+	repo.EXPECT().
+		SearchSimilar(mock.Anything,
+			scopeFor([]string{"prompt", "artifact", "blueprint", "memory"}, "",
+				repositories.Page{Limit: 10, Offset: 0}, sharedTeamID),
+			vec, testEmbeddingModel).
+		Return([]models.SearchResultRow{
+			{
+				EntityType: "prompt", EntityID: "p-own", ChunkID: "c-1", Title: "Own", Slug: "own",
+				TeamID: testTeamID, TeamName: "Product", TeamSlug: "product",
+				ProjectID: "proj-1", ProjectName: "App", ChunkContent: "own text", Distance: 0.2, UpdatedAt: now,
+			},
+			{
+				EntityType: "blueprint", EntityID: "b-shared", ChunkID: "c-2", Title: "Org Guide", Slug: "org-guide",
+				TeamID: sharedTeamID, TeamName: "Platform", TeamSlug: "platform",
+				ProjectID: "proj-2", ProjectName: "Standards", ChunkContent: "shared text", Distance: 0.2, UpdatedAt: now,
+			},
+		}, 2, nil).Once()
+
+	resp, err := svc.Search(ctx, testTeamID, &models.SearchRequest{Query: "standards", Page: 1, PerPage: 10})
+	require.NoError(t, err)
+	require.Len(t, resp.Results, 2)
+
+	assert.Equal(t, testTeamID, resp.Results[0].TeamID)
+	assert.Equal(t, "Product", resp.Results[0].TeamName)
+	assert.Equal(t, "product", resp.Results[0].TeamSlug)
+	assert.False(t, resp.Results[0].Shared)
+
+	assert.Equal(t, sharedTeamID, resp.Results[1].TeamID)
+	assert.Equal(t, "Platform", resp.Results[1].TeamName)
+	assert.Equal(t, "platform", resp.Results[1].TeamSlug)
+	assert.True(t, resp.Results[1].Shared)
+}
+
+func TestSearchService_Search_IncludeSharedFalseSkipsExpansion(t *testing.T) {
+	svc, repo, _, embedder := newTestSearchServiceWithShares(t, staticRanking{})
+	vec := validVector()
+	includeShared := false
+
+	// shares.ListSharedSourceTeamIDs must NOT be called at all.
+	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil).Once()
+	repo.EXPECT().
+		SearchSimilar(mock.Anything,
+			scopeFor([]string{"prompt", "artifact", "blueprint", "memory"}, "",
+				repositories.Page{Limit: 10, Offset: 0}),
+			vec, testEmbeddingModel).
+		Return([]models.SearchResultRow{}, 0, nil).Once()
+
+	resp, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
+		Query: "q", IncludeShared: &includeShared, Page: 1, PerPage: 10,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, resp.Results)
+}
+
+func TestSearchService_Search_DirectSearchInsideSharedTeamDoesNotChainTransitively(t *testing.T) {
+	svc, repo, _, embedder := newTestSearchServiceWithShares(t, staticRanking{})
+	vec := validVector()
+	includeShared := true
+
+	// Non-member access on ctx (e.g., share reader or manager-with-share-read
+	// once #1706 lands) must never expand shared teams even if include_shared=true.
+	ctx := services.WithTeamAccess(context.Background(), services.TeamAccess{
+		UserID: "user-1", TeamID: testTeamID, Level: services.TeamAccessLevel("shared"),
+	})
+
+	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "q").Return(vec, testEmbeddingModel, nil).Once()
+	repo.EXPECT().
+		SearchSimilar(mock.Anything,
+			scopeFor([]string{"prompt", "artifact", "blueprint", "memory"}, "",
+				repositories.Page{Limit: 10, Offset: 0}),
+			vec, testEmbeddingModel).
+		Return([]models.SearchResultRow{}, 0, nil).Once()
+
+	_, err := svc.Search(ctx, testTeamID, &models.SearchRequest{
+		Query: "q", IncludeShared: &includeShared, Page: 1, PerPage: 10,
+	})
+	require.NoError(t, err)
+}
+
+func TestSearchService_Search_SharedTeamsWorkWithKeywordFallback(t *testing.T) {
+	const sharedTeamID = "99999999-9999-4999-8999-999999999999"
+	svc, repo, shares, embedder := newTestSearchServiceWithShares(t, staticRanking{})
+
+	shares.EXPECT().ListSharedSourceTeamIDs(mock.Anything, testTeamID, (*string)(nil)).
+		Return([]string{sharedTeamID}, nil).Once()
+	embedder.EXPECT().EmbedQuery(mock.Anything, testTeamID, "runbook").
+		Return(nil, "", services.ErrNoEmbeddingProvider).Once()
+	repo.EXPECT().
+		SearchKeyword(mock.Anything,
+			scopeFor([]string{"prompt", "artifact", "blueprint", "memory"}, "",
+				repositories.Page{Limit: 10, Offset: 0}, sharedTeamID),
+			"runbook").
+		Return([]models.SearchResultRow{{
+			EntityType: "artifact", EntityID: "a-1", ChunkID: "a-1", Title: "Org Runbook", Slug: "org-runbook",
+			TeamID: sharedTeamID, TeamName: "Platform", TeamSlug: "platform",
+			ProjectID: "proj-1", ProjectName: "Ops", SourceBody: "runbook content", Distance: 0.3,
+		}}, 1, nil).Once()
+
+	resp, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
+		Query: "runbook", Page: 1, PerPage: 10,
+	})
+	require.NoError(t, err)
+	require.Len(t, resp.Results, 1)
+	assert.Equal(t, sharedTeamID, resp.Results[0].TeamID)
+	assert.True(t, resp.Results[0].Shared)
+}
+
+func TestSearchService_Search_ShareResolutionErrorFailsClosed(t *testing.T) {
+	svc, _, shares, _ := newTestSearchServiceWithShares(t, staticRanking{})
+
+	shares.EXPECT().ListSharedSourceTeamIDs(mock.Anything, testTeamID, (*string)(nil)).
+		Return(nil, errors.New("shares db down")).Once()
+
+	_, err := svc.Search(context.Background(), testTeamID, &models.SearchRequest{
+		Query: "q", Page: 1, PerPage: 10,
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to resolve shared teams")
 }

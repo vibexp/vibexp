@@ -1092,11 +1092,12 @@ func ProvideSearchSettingsResolver(
 // #1073); wire.go binds each interface to it.
 func ProvideSearchService(
 	repo repositories.SearchRepository,
+	shares repositories.TeamShareRepository,
 	embedder services.QueryEmbedder,
 	logger *slog.Logger,
 	settings services.SearchSettingsResolver,
 ) *services.SearchService {
-	return services.NewSearchService(repo, embedder, logger, settings)
+	return services.NewSearchService(repo, shares, embedder, logger, settings)
 }
 
 // ProvideSearchSummaryService creates the search summary service (#1073). The

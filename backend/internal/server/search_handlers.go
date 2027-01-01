@@ -41,6 +41,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		"team_id", teamID,
 		"types", req.Types,
 		"project_id", req.ProjectID,
+		"include_shared", req.ShouldIncludeShared(),
 		"page", req.Page,
 		"per_page", req.PerPage,
 	).Info("Semantic search request received")

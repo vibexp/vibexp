@@ -18,27 +18,30 @@ import (
 //
 //nolint:lll // struct tag values contain verbatim tool descriptions; cannot be shortened
 type SemanticSearchParams struct {
-	TeamID    string   `json:"team_id" jsonschema:"REQUIRED. Team UUID or slug to operate within."`
-	Query     string   `json:"query" jsonschema:"The natural-language search query. Required, max 1000 chars."`
-	Types     []string `json:"types,omitempty" jsonschema:"Subset of prompts,artifacts,blueprints,memories; omit for all."`
-	ProjectID string   `json:"project_id,omitempty" jsonschema:"Optional project UUID; restrict results to one project."`
-	Page      int      `json:"page,omitempty" jsonschema:"1-based page number (default 1, max 10000)."`
-	Limit     int      `json:"limit,omitempty" jsonschema:"Results per page (default 10, max 100)."`
+	TeamID        string   `json:"team_id" jsonschema:"REQUIRED. Team UUID or slug to operate within."`
+	Query         string   `json:"query" jsonschema:"The natural-language search query. Required, max 1000 chars."`
+	Types         []string `json:"types,omitempty" jsonschema:"Subset of prompts,artifacts,blueprints,memories; omit for all."`
+	ProjectID     string   `json:"project_id,omitempty" jsonschema:"Optional project UUID; restrict the searching team's results to one project while still searching shared teams in full."`
+	IncludeShared *bool    `json:"include_shared,omitempty" jsonschema:"Include resources from teams shared with this team in the same organization (default true). Set false to search only this team."`
+	Page          int      `json:"page,omitempty" jsonschema:"1-based page number (default 1, max 10000)."`
+	Limit         int      `json:"limit,omitempty" jsonschema:"Results per page (default 10, max 100)."`
 }
 
 // semanticSearchToolDescription is the agent-facing description of vibexp_io_search.
 const semanticSearchToolDescription = "Semantic (RAG) retrieval across the current team's prompts, artifacts, " +
-	"blueprints, and memories. Use this when you need to *find* relevant team knowledge by meaning — e.g. " +
-	"\"how did we configure the staging database?\" or \"prior decisions about pricing\" — rather than by an exact " +
-	"id, slug, or filter. Prefer vibexp_io_search_artifacts when you already know the project and want an exact, " +
-	"filterable artifact listing; prefer this tool for open-ended, cross-entity discovery. " +
+	"blueprints, and memories — and, by default, teams shared with it in the same organization. Use this when you " +
+	"need to *find* relevant team or organization knowledge by meaning — e.g. \"how did we configure the staging " +
+	"database?\" or \"prior decisions about pricing\" — rather than by an exact id, slug, or filter. Prefer " +
+	"vibexp_io_search_artifacts when you already know the project and want an exact, filterable artifact listing; " +
+	"prefer this tool for open-ended, cross-entity discovery. " +
 	"Pass a single natural-language query; optionally narrow with types (plural: prompts, artifacts, blueprints, " +
-	"memories) and/or project_id (a project UUID), and paginate with page/limit. Omitting types searches all four " +
-	"entity types; omitting project_id searches across all projects. " +
+	"memories) and/or project_id (a project UUID — narrows the searching team only, while shared teams are still " +
+	"searched in full), set include_shared=false to exclude shared teams, and paginate with page/limit. Omitting " +
+	"types searches all four entity types; omitting project_id searches across all projects. " +
 	"Returns relevance-ranked results: each has type (singular: prompt, artifact, blueprint, memory), id, title, " +
-	"slug, project_id, project_name, a short excerpt, a score in [0,1] (higher is more relevant), chunk_id, and " +
-	"updated_at, plus pagination metadata (total_count, page, per_page, total_pages). Results are always scoped " +
-	"to the authenticated team."
+	"slug, team_id, team_name, team_slug, shared (boolean), project_id, project_name, a short excerpt, a score in " +
+	"[0,1] (higher is more relevant), chunk_id, and updated_at, plus pagination metadata (total_count, page, " +
+	"per_page, total_pages)."
 
 // normalizeSearchPagination validates the integer page/limit of a search
 // request (the REST body and the MCP tool, whose fields are omitempty) with
@@ -110,11 +113,12 @@ func (s *Server) search(
 		return searchToolTextError(errorMessage(err)), nil, nil
 	}
 	searchReq := &models.SearchRequest{
-		Query:     query,
-		Types:     params.Types,
-		ProjectID: strings.TrimSpace(params.ProjectID),
-		Page:      page,
-		PerPage:   limit,
+		Query:         query,
+		Types:         params.Types,
+		ProjectID:     strings.TrimSpace(params.ProjectID),
+		IncludeShared: params.IncludeShared,
+		Page:          page,
+		PerPage:       limit,
 	}
 
 	// Mirror handleSearch's validation before reaching the billed embeddings service.

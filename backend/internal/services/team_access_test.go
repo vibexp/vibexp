@@ -89,3 +89,21 @@ func TestTeamAccessResolver_ContextReuse(t *testing.T) {
 		})
 	}
 }
+
+func TestTeamAccessForTeam(t *testing.T) {
+	carried := TeamAccess{
+		UserID: testAuthzUserID, TeamID: testAuthzTeamID, Level: TeamAccessManager,
+	}
+	ctx := WithTeamAccess(context.Background(), carried)
+
+	got, ok := TeamAccessForTeam(ctx, testAuthzTeamID)
+	require.True(t, ok)
+	assert.Equal(t, carried, got)
+	assert.False(t, got.IsMember())
+
+	_, ok = TeamAccessForTeam(ctx, "other-team")
+	assert.False(t, ok)
+
+	_, ok = TeamAccessForTeam(context.Background(), testAuthzTeamID)
+	assert.False(t, ok)
+}
