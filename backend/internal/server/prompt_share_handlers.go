@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/services"
 )
 
 const (
@@ -63,6 +65,11 @@ func (s *Server) handleCreatePromptShare(w http.ResponseWriter, r *http.Request)
 
 		if err.Error() == promptShareErrPromptNotFound {
 			writeErrorResponse(w, r, "not_found", promptMsgNotFound, http.StatusNotFound)
+			return
+		}
+
+		if stderrors.Is(err, services.ErrPromptShareCrossTeamReference) {
+			writeErrorResponse(w, r, "conflict", err.Error(), http.StatusConflict)
 			return
 		}
 

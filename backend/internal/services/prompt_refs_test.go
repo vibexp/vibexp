@@ -75,6 +75,35 @@ func TestParsePromptReferences(t *testing.T) {
 			body: escapedAtSentinel + "prompt:x",
 			want: nil,
 		},
+		{
+			name: "cross-team explicit reference",
+			body: "use @prompt:org-brain/style-guide now",
+			want: []promptRef{{Start: 4, End: 33, TeamSlug: "org-brain", Slug: "style-guide", Explicit: true}},
+		},
+		{
+			name: "cross-team explicit at start of body",
+			body: "@prompt:team_1/slug-2",
+			want: []promptRef{{Start: 0, End: 21, TeamSlug: "team_1", Slug: "slug-2", Explicit: true}},
+		},
+		{
+			name: "cross-team preceded by word character is not explicit",
+			body: "mail@prompt:org/guide",
+			want: []promptRef{{Start: 4, End: 11, Slug: "prompt"}},
+		},
+		{
+			name: "bare @team/slug stays legacy @team, never cross-team",
+			body: "see @org/guide",
+			want: []promptRef{{Start: 4, End: 8, Slug: "org"}},
+		},
+		{
+			name: "mixed bare, local explicit, and cross-team explicit in body order",
+			body: "@local @prompt:own @prompt:org/shared",
+			want: []promptRef{
+				{Start: 0, End: 6, Slug: "local"},
+				{Start: 7, End: 18, Slug: "own", Explicit: true},
+				{Start: 19, End: 37, TeamSlug: "org", Slug: "shared", Explicit: true},
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -281,4 +310,406 @@ func TestUpdatePromptReferences_RecordsExplicitAndResolvedLegacy(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"ab-id", "abc-id", "legacy-id"}, stored)
+}
+
+func TestHasCrossTeamPromptReference(t *testing.T) {
+	assert.True(t, hasCrossTeamPromptReference("Use @prompt:org/guide"))
+	assert.True(t, hasCrossTeamPromptReference("@prompt:team_1/p-2 and @local"))
+	assert.False(t, hasCrossTeamPromptReference("Use @prompt:local and @bare"))
+	assert.False(t, hasCrossTeamPromptReference("Escaped @@prompt:org/guide"))
+	assert.False(t, hasCrossTeamPromptReference("Email mail@prompt:org/guide"))
+	assert.False(t, hasCrossTeamPromptReference("Bare @org/guide is not cross-team"))
+}
+
+func newSharedRefPromptService(
+	t *testing.T,
+	repo repositories.PromptRepository,
+	refRepo repositories.PromptReferenceRepository,
+	teamShareRepo repositories.TeamShareRepository,
+	promptShareRepo repositories.PromptShareRepository,
+) *PromptService {
+	t.Helper()
+	return newSharedRefPromptServiceWithAccess(
+		t, repo, refRepo, teamShareRepo,
+		staticTeamAccessResolver{access: TeamAccess{Level: TeamAccessShared}},
+		promptShareRepo,
+	)
+}
+
+func newSharedRefPromptServiceWithAccess(
+	t *testing.T,
+	repo repositories.PromptRepository,
+	refRepo repositories.PromptReferenceRepository,
+	teamShareRepo repositories.TeamShareRepository,
+	teamAccess TeamAccessResolver,
+	promptShareRepo repositories.PromptShareRepository,
+) *PromptService {
+	t.Helper()
+	logger, _ := logtest.New()
+	return NewPromptService(PromptServiceDeps{
+		Repo:            repo,
+		RefRepo:         refRepo,
+		TeamShareRepo:   teamShareRepo,
+		TeamAccess:      teamAccess,
+		PromptShareRepo: promptShareRepo,
+		Authz:           allowAllAuthz{},
+		Logger:          logger,
+	})
+}
+
+func TestRenderPrompt_SharedTeamReferences(t *testing.T) {
+	const (
+		teamA = "team-a"
+		teamB = "team-b"
+		teamC = "team-c"
+	)
+
+	t.Run("inlines shared team prompt in default and strict mode", func(t *testing.T) {
+		for _, opts := range []RenderOptions{{}, {Strict: true}} {
+			repo := mocks.NewMockPromptRepository(t)
+			teamShares := mocks.NewMockTeamShareRepository(t)
+			svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+			repo.EXPECT().GetBySlug(mock.Anything, "u1", teamA, "review").
+				Return(&models.Prompt{
+					ID: "p-a", Slug: "review", TeamID: teamA,
+					Body: "Intro @prompt:org-brain/guide {{lang}}",
+				}, nil).Once()
+			teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+				Return([]models.SharedTeamRef{{ID: teamB, Name: "Org Brain", Slug: "org-brain"}}, nil).Once()
+			repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "guide").
+				Return(&models.Prompt{
+					ID: "p-b", Slug: "guide", TeamID: teamB,
+					Body: "SHARED {{tone}}",
+				}, nil).Once()
+
+			resp, err := svc.RenderPrompt("u1", teamA, "review",
+				map[string]string{"lang": "Go", "tone": "direct"}, opts)
+
+			require.NoError(t, err)
+			assert.Equal(t, "Intro SHARED direct Go", resp.RenderedBody)
+			assert.Equal(t, []string{"org-brain/guide"}, resp.ReferencesUsed)
+			assert.Empty(t, resp.Warnings)
+		}
+	})
+
+	t.Run("nested bare references inside shared prompt resolve in shared prompt's own team", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		teamShares := mocks.NewMockTeamShareRepository(t)
+		svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+		repo.EXPECT().GetBySlug(mock.Anything, "u1", teamA, "root").
+			Return(&models.Prompt{
+				ID: "p-a", Slug: "root", TeamID: teamA,
+				Body: "@prompt:local-rule | @prompt:org-brain/guide",
+			}, nil).Once()
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, teamA, "local-rule").
+			Return(&models.Prompt{ID: "p-a-local", Slug: "local-rule", TeamID: teamA, Body: "TEAM-A-LOCAL"}, nil).Once()
+		teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+			Return([]models.SharedTeamRef{{ID: teamB, Name: "Org Brain", Slug: "org-brain"}}, nil).Once()
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "guide").
+			Return(&models.Prompt{
+				ID: "p-b", Slug: "guide", TeamID: teamB,
+				Body: "GUIDE(@prompt:nested-a + @nested-b)",
+			}, nil).Once()
+		// Both nested bare refs MUST resolve in teamB, never teamA.
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "nested-a").
+			Return(&models.Prompt{ID: "p-b-na", Slug: "nested-a", TeamID: teamB, Body: "B-NA"}, nil).Once()
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "nested-b").
+			Return(&models.Prompt{ID: "p-b-nb", Slug: "nested-b", TeamID: teamB, Body: "B-NB"}, nil).Once()
+
+		resp, err := svc.RenderPrompt("u1", teamA, "root", nil, RenderOptions{})
+
+		require.NoError(t, err)
+		assert.Equal(t, "TEAM-A-LOCAL | GUIDE(B-NA + B-NB)", resp.RenderedBody)
+		assert.Equal(t, []string{"local-rule", "org-brain/guide", "nested-a", "nested-b"}, resp.ReferencesUsed)
+		assert.Empty(t, resp.Warnings)
+	})
+
+	t.Run("same slug in root and shared team is not falsely flagged as a cycle", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		teamShares := mocks.NewMockTeamShareRepository(t)
+		svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+		repo.EXPECT().GetBySlug(mock.Anything, "u1", teamA, "guide").
+			Return(&models.Prompt{
+				ID: "p-a", Slug: "guide", TeamID: teamA,
+				Body: "Local extends @prompt:org-brain/guide",
+			}, nil).Once()
+		teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+			Return([]models.SharedTeamRef{{ID: teamB, Name: "Org Brain", Slug: "org-brain"}}, nil).Once()
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "guide").
+			Return(&models.Prompt{ID: "p-b", Slug: "guide", TeamID: teamB, Body: "ORG GUIDE"}, nil).Once()
+
+		resp, err := svc.RenderPrompt("u1", teamA, "guide", nil, RenderOptions{Strict: true})
+
+		require.NoError(t, err)
+		assert.Equal(t, "Local extends ORG GUIDE", resp.RenderedBody)
+	})
+
+	t.Run("cross-team circular reference fails safely", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		teamShares := mocks.NewMockTeamShareRepository(t)
+		svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+		repo.EXPECT().GetBySlug(mock.Anything, "u1", teamA, "p-a").
+			Return(&models.Prompt{
+				ID: "id-a", Slug: "p-a", TeamID: teamA,
+				Body: "A -> @prompt:team-b/p-b",
+			}, nil).Once()
+		teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+			Return([]models.SharedTeamRef{{ID: teamB, Name: "Team B", Slug: "team-b"}}, nil).Once()
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "p-b").
+			Return(&models.Prompt{
+				ID: "id-b", Slug: "p-b", TeamID: teamB,
+				Body: "B -> @prompt:team-a/p-a",
+			}, nil).Once()
+		teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamB, (*string)(nil)).
+			Return([]models.SharedTeamRef{{ID: teamA, Name: "Team A", Slug: "team-a"}}, nil).Once()
+
+		resp, err := svc.RenderPrompt("u1", teamA, "p-a", nil, RenderOptions{})
+
+		require.Error(t, err)
+		assert.Nil(t, resp)
+		assert.Contains(t, err.Error(), "circular reference")
+	})
+
+	t.Run("nested cycle inside shared team fails safely", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		teamShares := mocks.NewMockTeamShareRepository(t)
+		svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+		repo.EXPECT().GetBySlug(mock.Anything, "u1", teamA, "root").
+			Return(&models.Prompt{
+				ID: "id-a", Slug: "root", TeamID: teamA,
+				Body: "@prompt:org/p1",
+			}, nil).Once()
+		teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+			Return([]models.SharedTeamRef{{ID: teamB, Name: "Org", Slug: "org"}}, nil).Once()
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "p1").
+			Return(&models.Prompt{ID: "id-b1", Slug: "p1", TeamID: teamB, Body: "@prompt:p2"}, nil).Once()
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "p2").
+			Return(&models.Prompt{ID: "id-b2", Slug: "p2", TeamID: teamB, Body: "@prompt:p1"}, nil).Once()
+
+		resp, err := svc.RenderPrompt("u1", teamA, "root", nil, RenderOptions{})
+
+		require.Error(t, err)
+		assert.Nil(t, resp)
+		assert.Contains(t, err.Error(), "circular reference")
+	})
+
+	t.Run("does not transitively expose a third team not shared with root team", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		teamShares := mocks.NewMockTeamShareRepository(t)
+		svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+		repo.EXPECT().GetBySlug(mock.Anything, "u1", teamA, "root").
+			Return(&models.Prompt{
+				ID: "id-a", Slug: "root", TeamID: teamA,
+				Body: "Start @prompt:team-b/p-b",
+			}, nil).Once()
+		// teamB is shared with teamA, but teamC is ONLY shared with teamB.
+		teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+			Return([]models.SharedTeamRef{{ID: teamB, Name: "Team B", Slug: "team-b"}}, nil).Once()
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "p-b").
+			Return(&models.Prompt{
+				ID: "id-b", Slug: "p-b", TeamID: teamB,
+				Body: "B says @prompt:team-c/secret",
+			}, nil).Once()
+		teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamB, (*string)(nil)).
+			Return([]models.SharedTeamRef{{ID: teamC, Name: "Team C", Slug: "team-c"}}, nil).Once()
+		// GetBySlugInTeam for teamC must NEVER be called!
+
+		resp, err := svc.RenderPrompt("u1", teamA, "root", nil, RenderOptions{})
+
+		require.NoError(t, err)
+		assert.Equal(t, "Start B says @prompt:team-c/secret", resp.RenderedBody)
+		assert.Equal(t, []string{"Reference not found: @prompt:team-c/secret"}, resp.Warnings)
+	})
+
+	t.Run("unshared team is unresolved and exposes nothing in default and strict mode", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		teamShares := mocks.NewMockTeamShareRepository(t)
+		svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+		repo.EXPECT().GetBySlug(mock.Anything, "u1", teamA, "root").
+			Return(&models.Prompt{
+				ID: "id-a", Slug: "root", TeamID: teamA,
+				Body: "Ref @prompt:secret-team/secret-prompt",
+			}, nil).Times(2)
+		teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+			Return([]models.SharedTeamRef{}, nil).Times(2)
+
+		resp, err := svc.RenderPrompt("u1", teamA, "root", nil, RenderOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, "Ref @prompt:secret-team/secret-prompt", resp.RenderedBody)
+		assert.Equal(t, []string{"Reference not found: @prompt:secret-team/secret-prompt"}, resp.Warnings)
+		assert.Empty(t, resp.ReferencesUsed)
+
+		strictResp, strictErr := svc.RenderPrompt("u1", teamA, "root", nil, RenderOptions{Strict: true})
+		require.Error(t, strictErr)
+		assert.Nil(t, strictResp)
+		var unresolved *ErrUnresolvedReferences
+		require.ErrorAs(t, strictErr, &unresolved)
+		assert.Equal(t, []string{"secret-team/secret-prompt"}, unresolved.Slugs)
+	})
+
+	t.Run("removing share turns reference unresolved on next render", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		teamShares := mocks.NewMockTeamShareRepository(t)
+		svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+		promptA := &models.Prompt{ID: "id-a", Slug: "root", TeamID: teamA, Body: "Use @prompt:org/guide"}
+		repo.EXPECT().GetBySlug(mock.Anything, "u1", teamA, "root").Return(promptA, nil).Times(2)
+		// First render: share active.
+		teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+			Return([]models.SharedTeamRef{{ID: teamB, Name: "Org", Slug: "org"}}, nil).Once()
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "guide").
+			Return(&models.Prompt{ID: "id-b", Slug: "guide", TeamID: teamB, Body: "ORG CONTENT"}, nil).Once()
+		// Second render: share removed.
+		teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+			Return([]models.SharedTeamRef{}, nil).Once()
+
+		first, err := svc.RenderPrompt("u1", teamA, "root", nil, RenderOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, "Use ORG CONTENT", first.RenderedBody)
+
+		second, err := svc.RenderPrompt("u1", teamA, "root", nil, RenderOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, "Use @prompt:org/guide", second.RenderedBody)
+		assert.Equal(t, []string{"Reference not found: @prompt:org/guide"}, second.Warnings)
+	})
+
+	t.Run("share reader of root team cannot transitively read an unshared third team", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		teamShares := mocks.NewMockTeamShareRepository(t)
+		// Caller is a share reader of teamA, with NO access to teamB.
+		access := stubTeamAccessResolver{
+			teamA: {Level: TeamAccessShared},
+			teamB: {Level: TeamAccessNone},
+		}
+		svc := newSharedRefPromptServiceWithAccess(t, repo, nil, teamShares, access, nil)
+
+		repo.EXPECT().GetBySlug(mock.Anything, "reader-c", teamA, "root").
+			Return(&models.Prompt{
+				ID: "id-a", Slug: "root", TeamID: teamA,
+				Body: "See @prompt:team-b/secret",
+			}, nil).Times(2)
+		teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+			Return([]models.SharedTeamRef{{ID: teamB, Name: "Team B", Slug: "team-b"}}, nil).Times(2)
+		// GetBySlugInTeam for teamB must NEVER be called.
+
+		resp, err := svc.RenderPrompt("reader-c", teamA, "root", nil, RenderOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, "See @prompt:team-b/secret", resp.RenderedBody)
+		assert.Equal(t, []string{"Reference not found: @prompt:team-b/secret"}, resp.Warnings)
+
+		keys, err := svc.GetPromptPlaceholders("reader-c", teamA, "root")
+		require.NoError(t, err)
+		assert.Empty(t, keys)
+	})
+
+	t.Run("RenderPromptBody never expands cross-team references for embeddings", func(t *testing.T) {
+		repo := mocks.NewMockPromptRepository(t)
+		teamShares := mocks.NewMockTeamShareRepository(t)
+		svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+		repo.EXPECT().GetBySlugInTeam(mock.Anything, teamA, "local").
+			Return(&models.Prompt{ID: "id-l", Slug: "local", TeamID: teamA, Body: "LOCAL"}, nil).Once()
+		// ListSharedSourceTeams must NEVER be called.
+
+		out, err := svc.RenderPromptBody(teamA, "@prompt:local and @prompt:org/secret")
+		require.NoError(t, err)
+		assert.Equal(t, "LOCAL and @prompt:org/secret", out)
+	})
+}
+
+func TestExtractAllPlaceholders_LegacyVisitedRootSlugDoesNotSkipSharedTeamSameSlug(t *testing.T) {
+	const (
+		teamA = "team-a"
+		teamB = "team-b"
+	)
+	repo := mocks.NewMockPromptRepository(t)
+	teamShares := mocks.NewMockTeamShareRepository(t)
+	svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+	teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+		Return([]models.SharedTeamRef{{ID: teamB, Name: "Org", Slug: "org"}}, nil).Once()
+	repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "guide").
+		Return(&models.Prompt{ID: "p-b", Slug: "guide", TeamID: teamB, Body: "@prompt:helper"}, nil).Once()
+	repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "helper").
+		Return(&models.Prompt{ID: "p-b-h", Slug: "helper", TeamID: teamB, Body: "{{from_shared_helper}}"}, nil).Once()
+
+	// Legacy bare-slug visited entry "helper" applies only to rootTeamID (teamA),
+	// never to teamB's own unrelated "helper" prompt.
+	keys, err := svc.ExtractAllPlaceholders(teamA, "@prompt:org/guide", map[string]bool{"helper": true})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"from_shared_helper"}, keys)
+}
+
+func TestExtractAllPlaceholders_SharedTeamReferences(t *testing.T) {
+	const (
+		teamA = "team-a"
+		teamB = "team-b"
+	)
+	repo := mocks.NewMockPromptRepository(t)
+	teamShares := mocks.NewMockTeamShareRepository(t)
+	svc := newSharedRefPromptService(t, repo, nil, teamShares, nil)
+
+	repo.EXPECT().GetBySlug(mock.Anything, "u1", teamA, "root").
+		Return(&models.Prompt{
+			ID: "p-a", Slug: "root", TeamID: teamA,
+			Body: "{{root_var}} @prompt:org/guide @prompt:unshared/secret",
+		}, nil).Once()
+	teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+		Return([]models.SharedTeamRef{{ID: teamB, Name: "Org", Slug: "org"}}, nil).Once()
+	repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "guide").
+		Return(&models.Prompt{
+			ID: "p-b", Slug: "guide", TeamID: teamB,
+			Body: "{{shared_var}} @prompt:helper",
+		}, nil).Once()
+	repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "helper").
+		Return(&models.Prompt{
+			ID: "p-b-h", Slug: "helper", TeamID: teamB,
+			Body: "{{nested_var}} {{root_var}}",
+		}, nil).Once()
+
+	keys, err := svc.GetPromptPlaceholders("u1", teamA, "root")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"root_var", "shared_var", "nested_var"}, keys)
+}
+
+func TestUpdatePromptReferences_SharedTeamEdges(t *testing.T) {
+	const (
+		teamA = "team-a"
+		teamB = "team-b"
+	)
+	repo := mocks.NewMockPromptRepository(t)
+	refRepo := mocks.NewMockPromptReferenceRepository(t)
+	teamShares := mocks.NewMockTeamShareRepository(t)
+	svc := newSharedRefPromptService(t, repo, refRepo, teamShares, nil)
+
+	refRepo.EXPECT().DeleteByPromptID(mock.Anything, "prompt-a").Return(nil).Once()
+	teamShares.EXPECT().ListSharedSourceTeams(mock.Anything, teamA, (*string)(nil)).
+		Return([]models.SharedTeamRef{{ID: teamB, Name: "Org", Slug: "org"}}, nil).Once()
+	repo.EXPECT().GetBySlugInTeam(mock.Anything, teamA, "local-p").
+		Return(&models.Prompt{ID: "local-id", Slug: "local-p", TeamID: teamA}, nil).Once()
+	repo.EXPECT().GetBySlugInTeam(mock.Anything, teamB, "shared-p").
+		Return(&models.Prompt{ID: "shared-id", Slug: "shared-p", TeamID: teamB}, nil).Once()
+
+	var stored []string
+	refRepo.EXPECT().CreateBatch(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, refs []models.PromptReference) {
+			for _, r := range refs {
+				assert.Equal(t, "prompt-a", r.PromptID)
+				stored = append(stored, r.ReferencedPromptID)
+			}
+		}).Return(nil).Once()
+
+	err := svc.updatePromptReferences(context.Background(), teamA, "prompt-a",
+		"@prompt:local-p @prompt:org/shared-p @prompt:unshared/nope @prompt:org/shared-p")
+
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"local-id", "shared-id"}, stored)
 }

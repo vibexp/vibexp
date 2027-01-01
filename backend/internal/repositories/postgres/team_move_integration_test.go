@@ -379,3 +379,45 @@ func TestIntegrationTeamMove_DeletesCrossTeamRelations(t *testing.T) {
 	assert.Zero(t, f.count(t, `SELECT count(*) FROM resource_relations WHERE target_team_id = $1`, f.team),
 		"incoming cross-team relation targeting moved team must be deleted")
 }
+
+// TestIntegrationTeamMove_DeletesCrossTeamPromptReferences verifies #1712:
+// moving a team to another organization deletes cross-team prompt_references
+// rows in both directions (outgoing from moved team and incoming to moved team)
+// while keeping same-team prompt_references intact.
+func TestIntegrationTeamMove_DeletesCrossTeamPromptReferences(t *testing.T) {
+	f := newTeamMoveFixture(t)
+	otherTeam := f.insert(t, `INSERT INTO teams (organization_id, owner_id, name, slug)
+		VALUES ($1, $2, 'Other', 'other') RETURNING id`, f.from, f.ann)
+	otherProj := f.insert(t, `INSERT INTO projects (user_id, team_id, name, slug)
+		VALUES ($1, $2, 'OtherP', 'other-p') RETURNING id`, f.ann, otherTeam)
+
+	promptMovedA := f.insert(t, `INSERT INTO prompts (user_id, team_id, project_id, name, slug, body, status)
+		VALUES ($1, $2, $3, 'Moved A', 'moved-a', 'body', 'published') RETURNING id`, f.ann, f.team, f.project)
+	promptMovedB := f.insert(t, `INSERT INTO prompts (user_id, team_id, project_id, name, slug, body, status)
+		VALUES ($1, $2, $3, 'Moved B', 'moved-b', 'body', 'published') RETURNING id`, f.ann, f.team, f.project)
+	promptOtherA := f.insert(t, `INSERT INTO prompts (user_id, team_id, project_id, name, slug, body, status)
+		VALUES ($1, $2, $3, 'Other A', 'other-a', 'body', 'published') RETURNING id`, f.ann, otherTeam, otherProj)
+	promptOtherB := f.insert(t, `INSERT INTO prompts (user_id, team_id, project_id, name, slug, body, status)
+		VALUES ($1, $2, $3, 'Other B', 'other-b', 'body', 'published') RETURNING id`, f.ann, otherTeam, otherProj)
+
+	// 1. Same-team reference in moved team (must survive).
+	mustExec(t, `INSERT INTO prompt_references (prompt_id, referenced_prompt_id) VALUES ($1, $2)`, promptMovedA, promptMovedB)
+	// 2. Same-team reference in other team (must survive).
+	mustExec(t, `INSERT INTO prompt_references (prompt_id, referenced_prompt_id) VALUES ($1, $2)`, promptOtherA, promptOtherB)
+	// 3. Outgoing cross-team reference: moved team -> other team (must be deleted).
+	mustExec(t, `INSERT INTO prompt_references (prompt_id, referenced_prompt_id) VALUES ($1, $2)`, promptMovedA, promptOtherA)
+	// 4. Incoming cross-team reference: other team -> moved team (must be deleted).
+	mustExec(t, `INSERT INTO prompt_references (prompt_id, referenced_prompt_id) VALUES ($1, $2)`, promptOtherA, promptMovedB)
+
+	_, err := f.moveWith(f.request())
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM prompt_references WHERE prompt_id = $1 AND referenced_prompt_id = $2`,
+		promptMovedA, promptMovedB), "same-team prompt reference in moved team must survive")
+	assert.Equal(t, 1, f.count(t, `SELECT count(*) FROM prompt_references WHERE prompt_id = $1 AND referenced_prompt_id = $2`,
+		promptOtherA, promptOtherB), "same-team prompt reference in other team must survive")
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM prompt_references WHERE prompt_id = $1 AND referenced_prompt_id = $2`,
+		promptMovedA, promptOtherA), "outgoing cross-team prompt reference from moved team must be deleted")
+	assert.Zero(t, f.count(t, `SELECT count(*) FROM prompt_references WHERE prompt_id = $1 AND referenced_prompt_id = $2`,
+		promptOtherA, promptMovedB), "incoming cross-team prompt reference targeting moved team must be deleted")
+}

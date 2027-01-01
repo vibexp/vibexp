@@ -7703,7 +7703,7 @@
             }
           },
           "409": {
-            "description": "Conflict (slug already exists)",
+            "description": "Conflict (slug already exists, or prompt has an active share link and cannot reference a shared team's prompt)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -8444,6 +8444,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict — prompts referencing a shared team's prompt cannot have a share link",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -8831,6 +8841,16 @@
           },
           "404": {
             "description": "Prompt or version not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — prompt has an active share link and restored version references a shared team's prompt",
             "content": {
               "application/problem+json": {
                 "schema": {

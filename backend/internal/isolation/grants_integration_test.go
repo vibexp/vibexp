@@ -212,6 +212,13 @@ func (w *world) checkReference(t *testing.T, key credential) {
 		theirs := render(w.b.ids[promptSlug], strict)
 		assert.Equal(t, render("unknown-prompt", strict), theirs)
 		assert.Falsef(t, isFromB(theirs), "the answer contains something of B: %s", theirs)
+
+		// #1712: @prompt:team-slug/slug naming a team in B must never resolve
+		// across organizations and must look identical to an unknown team/prompt.
+		crossOrg := render(w.b.ids[teamSlug]+"/"+w.b.ids[promptSlug], strict)
+		assert.Equal(t, render("unknown-team/unknown-prompt", strict), crossOrg)
+		assert.Falsef(t, isFromB(crossOrg), "the cross-team answer contains something of B: %s", crossOrg)
+
 		assert.Contains(t, render(w.a.ids[promptSlug], strict), w.a.text("prompt body"), "the control does not resolve")
 	}
 }

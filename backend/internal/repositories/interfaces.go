@@ -1442,6 +1442,10 @@ type PromptShareRepository interface {
 	Create(ctx context.Context, share *models.PromptShare) error
 	GetByToken(ctx context.Context, token string) (*models.PromptShare, error)
 	GetByPromptID(ctx context.Context, promptID string) (*models.PromptShare, error)
+	// HasActiveShareInDependencyChain reports whether promptID or any same-team
+	// prompt that transitively references promptID currently has an active,
+	// unexpired prompt share link (#1712).
+	HasActiveShareInDependencyChain(ctx context.Context, promptID string) (bool, error)
 	Update(ctx context.Context, share *models.PromptShare) error
 	Delete(ctx context.Context, shareID string) error
 	IncrementAccessCount(ctx context.Context, shareID string) error

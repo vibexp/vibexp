@@ -330,7 +330,7 @@ api-v1-team_id-prompts-slug:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '409':
-        description: Conflict (slug already exists)
+        description: Conflict (slug already exists, or prompt has an active share link and cannot reference a shared team's prompt)
         content:
           application/problem+json:
             schema:
@@ -852,6 +852,12 @@ api-v1-team_id-prompts-slug-share:
           application/problem+json:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Conflict — prompts referencing a shared team's prompt cannot have a share link
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     tags:
       - Prompt Sharing
 
@@ -1294,6 +1300,12 @@ api-v1-team_id-prompts-slug-versions-version_number-restore:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '404':
         description: Prompt or version not found
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '409':
+        description: Conflict — prompt has an active share link and restored version references a shared team's prompt
         content:
           application/problem+json:
             schema:

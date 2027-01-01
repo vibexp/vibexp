@@ -11,6 +11,7 @@ import (
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
+	"github.com/vibexp/vibexp/internal/services"
 )
 
 func TestPromptHandlers_Unauthorized(t *testing.T) {
@@ -419,6 +420,11 @@ func TestHandleUpdatePromptError_VersionMismatch(t *testing.T) {
 			err:            fmt.Errorf("prompt with slug 'test-slug' already exists for this user"),
 			expectedStatus: http.StatusConflict,
 		},
+		{
+			name:           "Active share link cross-team reference conflict returns 409",
+			err:            fmt.Errorf("%w: delete the active share link first", services.ErrPromptShareCrossTeamReference),
+			expectedStatus: http.StatusConflict,
+		},
 	}
 
 	for _, tt := range tests {
@@ -445,4 +451,14 @@ func TestHandleUpdatePromptError_VersionMismatch(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("handlePromptVersionError returns 409 for active share link conflict", func(t *testing.T) {
+		rr := httptest.NewRecorder()
+		err := fmt.Errorf("%w: delete the active share link first", services.ErrPromptShareCrossTeamReference)
+		srv.handlePromptVersionError(rr, "user-1", "test-slug", err)
+		if rr.Code != http.StatusConflict {
+			t.Errorf("handlePromptVersionError() returned wrong status code: got %v want %v",
+				rr.Code, http.StatusConflict)
+		}
+	})
 }
