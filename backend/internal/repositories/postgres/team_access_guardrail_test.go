@@ -171,22 +171,146 @@ func extractTeamAccessPredicates(t *testing.T) []extractedPredicate {
 
 func extractTeamAccessPredicatesFromFile(name string, fset *token.FileSet, file *ast.File) []extractedPredicate {
 	var preds []extractedPredicate
-	for _, lit := range sqlStringLiterals(fset, file) {
-		for _, raw := range existsSubexpressions(lit.value) {
-			table := existsTableRe.FindStringSubmatch(normalizeSQLText(raw))
-			if table == nil {
-				continue
+	for _, group := range sqlConcatGroups(fset, file) {
+		for _, lit := range group.fragments {
+			for _, raw := range existsSubexpressions(lit.value) {
+				table := existsTableRe.FindStringSubmatch(normalizeSQLText(raw))
+				if table == nil {
+					continue
+				}
+				preds = append(preds, extractedPredicate{
+					file:         name,
+					line:         lit.line,
+					table:        table[1],
+					raw:          raw,
+					enclosingSQL: group.enclosingSQL,
+				})
 			}
-			preds = append(preds, extractedPredicate{
-				file:         name,
-				line:         lit.line,
-				table:        table[1],
-				raw:          raw,
-				enclosingSQL: lit.value,
-			})
 		}
 	}
 	return preds
+}
+
+// sqlConcatGroup represents one outermost string-bearing `+` concatenation
+// chain (or a standalone string literal). fragments holds every contiguous run
+// of constant string literals in the chain, while enclosingSQL joins all of
+// those fragments with spaces across non-literal gaps so SQL verbs like
+// DELETE/UPDATE remain visible even when a const or helper call sits between
+// the verb and the WHERE clause.
+type sqlConcatGroup struct {
+	fragments    []stringLiteral
+	enclosingSQL string
+}
+
+// sqlConcatGroups collects every outermost string-bearing `+` chain and
+// standalone string literal in root.
+func sqlConcatGroups(fset *token.FileSet, root ast.Node) []sqlConcatGroup {
+	var groups []sqlConcatGroup
+	ast.Inspect(root, func(n ast.Node) bool {
+		if n == nil {
+			return false
+		}
+		expr, ok := n.(ast.Expr)
+		if !ok {
+			return true
+		}
+		if group, nonLits, ok := extractSQLConcatGroup(fset, expr); ok {
+			groups = append(groups, group)
+			// Still inspect non-literal operands (e.g. function-call arguments)
+			// so nested SQL literals inside them are not skipped.
+			for _, sub := range nonLits {
+				groups = append(groups, sqlConcatGroups(fset, sub)...)
+			}
+			return false
+		}
+		return true
+	})
+	return groups
+}
+
+// extractSQLConcatGroup recognizes a standalone string literal or an outermost
+// `+` concatenation chain that contains at least one direct string literal.
+func extractSQLConcatGroup(fset *token.FileSet, expr ast.Expr) (sqlConcatGroup, []ast.Expr, bool) {
+	switch e := expr.(type) {
+	case *ast.BasicLit:
+		if e.Kind != token.STRING {
+			return sqlConcatGroup{}, nil, false
+		}
+		value, err := strconv.Unquote(e.Value)
+		if err != nil {
+			return sqlConcatGroup{}, nil, false
+		}
+		lit := stringLiteral{value: value, line: fset.Position(e.Pos()).Line}
+		return sqlConcatGroup{fragments: []stringLiteral{lit}, enclosingSQL: value}, nil, true
+	case *ast.BinaryExpr:
+		if e.Op != token.ADD {
+			return sqlConcatGroup{}, nil, false
+		}
+		parts := flattenAddOperands(e)
+		fragments, nonLits := splitConcatOperands(fset, parts)
+		if len(fragments) == 0 {
+			return sqlConcatGroup{}, nil, false
+		}
+		vals := make([]string, len(fragments))
+		for i, f := range fragments {
+			vals[i] = f.value
+		}
+		return sqlConcatGroup{
+			fragments:    fragments,
+			enclosingSQL: strings.Join(vals, " "),
+		}, nonLits, true
+	}
+	return sqlConcatGroup{}, nil, false
+}
+
+// flattenAddOperands flattens nested `+` expressions (unwrapping parentheses)
+// in left-to-right evaluation order.
+func flattenAddOperands(expr ast.Expr) []ast.Expr {
+	switch e := expr.(type) {
+	case *ast.ParenExpr:
+		return flattenAddOperands(e.X)
+	case *ast.BinaryExpr:
+		if e.Op == token.ADD {
+			return append(flattenAddOperands(e.X), flattenAddOperands(e.Y)...)
+		}
+	}
+	return []ast.Expr{expr}
+}
+
+// splitConcatOperands joins adjacent string literals into contiguous constant
+// fragments and collects the remaining non-literal operands.
+func splitConcatOperands(fset *token.FileSet, parts []ast.Expr) ([]stringLiteral, []ast.Expr) {
+	var (
+		fragments []stringLiteral
+		nonLits   []ast.Expr
+		cur       strings.Builder
+		curLine   int
+		inRun     bool
+	)
+	flush := func() {
+		if !inRun {
+			return
+		}
+		fragments = append(fragments, stringLiteral{value: cur.String(), line: curLine})
+		cur.Reset()
+		inRun = false
+	}
+	for _, p := range parts {
+		if lit, ok := p.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+			if value, err := strconv.Unquote(lit.Value); err == nil {
+				if !inRun {
+					curLine = fset.Position(lit.Pos()).Line
+					inRun = true
+				}
+				cur.WriteString(value)
+				continue
+			}
+		}
+		flush()
+		nonLits = append(nonLits, p)
+	}
+	flush()
+	return fragments, nonLits
 }
 
 // forEachPackageFile parses every non-test .go file in the current directory
@@ -366,26 +490,29 @@ func shareHelperMutationViolations(fset *token.FileSet, file *ast.File) []string
 		var shareCalls []stringLiteral
 		hasMutation := false
 		ast.Inspect(body, func(n ast.Node) bool {
-			switch node := n.(type) {
-			case *ast.CallExpr:
-				if ident, ok := node.Fun.(*ast.Ident); ok && shareHelperNames[ident.Name] {
-					shareCalls = append(shareCalls, stringLiteral{
-						value: ident.Name,
-						line:  fset.Position(node.Pos()).Line,
-					})
-				}
-				if sel, ok := node.Fun.(*ast.SelectorExpr); ok && squirrelMutatingBuilders[sel.Sel.Name] {
-					hasMutation = true
-				}
-			case *ast.BasicLit:
-				if node.Kind == token.STRING {
-					if v, err := strconv.Unquote(node.Value); err == nil && isMutatingSQL(v) {
-						hasMutation = true
-					}
-				}
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if ident, ok := call.Fun.(*ast.Ident); ok && shareHelperNames[ident.Name] {
+				shareCalls = append(shareCalls, stringLiteral{
+					value: ident.Name,
+					line:  fset.Position(call.Pos()).Line,
+				})
+			}
+			if sel, ok := call.Fun.(*ast.SelectorExpr); ok && squirrelMutatingBuilders[sel.Sel.Name] {
+				hasMutation = true
 			}
 			return true
 		})
+		if !hasMutation {
+			for _, group := range sqlConcatGroups(fset, body) {
+				if isMutatingSQL(group.enclosingSQL) {
+					hasMutation = true
+					break
+				}
+			}
+		}
 		if hasMutation {
 			violations = append(violations, shareCalls...)
 		}
@@ -646,6 +773,45 @@ func TestShareReaderPredicateRejectedInMutatingStatements(t *testing.T) {
 		})
 	}
 
+	concatCases := []struct {
+		name     string
+		stmt     string
+		wantFail bool
+	}{
+		{
+			name: "DELETE concatenated across non-literal operand is rejected",
+			stmt: "func f(inList string) string { return `DELETE FROM prompts WHERE id IN (` + inList + `) AND (` + `" +
+				shareExists + "` + `)` }",
+			wantFail: true,
+		},
+		{
+			name: "UPDATE concatenated across non-literal operand is rejected",
+			stmt: "func f(cols string) string { return `UPDATE prompts SET ` + cols + ` WHERE id = $1 AND (` + `" +
+				shareExists + "` + `)` }",
+			wantFail: true,
+		},
+		{
+			name: "SELECT concatenated across non-literal projection is allowed",
+			stmt: "func f(cols string) string { return `SELECT ` + cols + ` FROM prompts WHERE id = $1 AND (` + `" +
+				shareExists + "` + `)` }",
+			wantFail: false,
+		},
+	}
+
+	for _, tc := range concatCases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "package postgres\n" + tc.stmt + "\n"
+			fset := token.NewFileSet()
+			file, err := parser.ParseFile(fset, "sample.go", src, 0)
+			require.NoError(t, err)
+
+			preds := extractTeamAccessPredicatesFromFile("sample.go", fset, file)
+			require.Len(t, preds, 1)
+			require.Equal(t, canonicalShareReaderExists, normalizeTeamAccessPredicate(preds[0].raw))
+			require.Equal(t, tc.wantFail, isMutatingSQL(preds[0].enclosingSQL))
+		})
+	}
+
 	squirrelCases := []struct {
 		name     string
 		body     string
@@ -669,6 +835,11 @@ func TestShareReaderPredicateRejectedInMutatingStatements(t *testing.T) {
 		{
 			name:     "squirrel Delete with teamRowShareReadAccess is rejected",
 			body:     `func f(userID string) { _ = psql.Delete("prompts").Where(teamRowShareReadAccess("team_id", userID)) }`,
+			wantFail: true,
+		},
+		{
+			name:     "split DELETE string literal paired with teamShareReadAccess is rejected",
+			body:     `func f(teamID, userID string) { _ = "DELETE " + "FROM prompts WHERE "; _ = teamShareReadAccess(teamID, userID) }`,
 			wantFail: true,
 		},
 	}

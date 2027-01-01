@@ -628,7 +628,7 @@ func (r *PromptRepository) CountByStatus(ctx context.Context, userID, status str
 }
 
 // GetLabels retrieves the distinct labels of a team's prompts. Like List, it
-// returns nothing to someone who is not in the team.
+// returns nothing to someone who is neither a team member nor a share reader.
 func (r *PromptRepository) GetLabels(ctx context.Context, teamID, userID string) ([]string, error) {
 	query := `
 		SELECT DISTINCT unnest(labels) as label
