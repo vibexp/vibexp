@@ -13,7 +13,8 @@ function stripOrganizationParam(
   const params = new URLSearchParams(search)
   params.delete(ORGANIZATION_QUERY_PARAM)
   const remaining = params.toString()
-  return `${pathname}${remaining ? `?${remaining}` : ''}${hash}`
+  const query = remaining ? `?${remaining}` : ''
+  return `${pathname}${query}${hash}`
 }
 
 /**
