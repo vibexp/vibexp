@@ -181,7 +181,7 @@ describe('TeamSharingTab', () => {
     )
     await user.click(screen.getByTestId('save-team-sharing-button'))
 
-    const dialog = await screen.findByTestId('confirm-share-all-dialog')
+    const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent(
       /every member of this organization \(including in their private workspace\) will be able to read this team/i
     )
@@ -189,11 +189,41 @@ describe('TeamSharingTab', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     await waitFor(() => {
-      expect(
-        screen.queryByTestId('confirm-share-all-dialog')
-      ).not.toBeInTheDocument()
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     })
     expect(updateSharing).not.toHaveBeenCalled()
+  })
+
+  it('does not dismiss the confirmation dialog while saving All teams', async () => {
+    const user = userEvent.setup()
+    let resolveUpdate: ((value: OrganizationTeamSharing) => void) | undefined
+    updateSharing.mockReturnValue(
+      new Promise<OrganizationTeamSharing>(resolve => {
+        resolveUpdate = resolve
+      })
+    )
+    renderTab()
+
+    await screen.findByTestId('team-sharing-status-badge')
+    await user.click(
+      screen.getByRole('radio', { name: /All teams in this organization/i })
+    )
+    await user.click(screen.getByTestId('save-team-sharing-button'))
+    await user.click(
+      await screen.findByRole('button', { name: 'Share with all teams' })
+    )
+
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+
+    resolveUpdate?.(sharing({ mode: 'all' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    })
+    expect(screen.getByTestId('team-sharing-status-badge')).toHaveTextContent(
+      'Shared · All teams'
+    )
   })
 
   it('persists All teams after confirming the dialog', async () => {
@@ -206,7 +236,9 @@ describe('TeamSharingTab', () => {
       screen.getByRole('radio', { name: /All teams in this organization/i })
     )
     await user.click(screen.getByTestId('save-team-sharing-button'))
-    await user.click(await screen.findByTestId('confirm-share-all-button'))
+    await user.click(
+      await screen.findByRole('button', { name: 'Share with all teams' })
+    )
 
     await waitFor(() => {
       expect(updateSharing).toHaveBeenCalledWith(ORG_ID, SOURCE_TEAM.id, {
@@ -231,9 +263,7 @@ describe('TeamSharingTab', () => {
     await user.click(screen.getByRole('radio', { name: /Off/i }))
     await user.click(screen.getByTestId('save-team-sharing-button'))
 
-    expect(
-      screen.queryByTestId('confirm-share-all-dialog')
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     await waitFor(() => {
       expect(updateSharing).toHaveBeenCalledWith(ORG_ID, SOURCE_TEAM.id, {
         mode: 'off',
@@ -256,13 +286,13 @@ describe('TeamSharingTab', () => {
       screen.getByRole('radio', { name: /All teams in this organization/i })
     )
     await user.click(screen.getByTestId('save-team-sharing-button'))
-    await user.click(await screen.findByTestId('confirm-share-all-button'))
+    await user.click(
+      await screen.findByRole('button', { name: 'Share with all teams' })
+    )
 
     const alert = await screen.findByTestId('team-sharing-error')
     expect(alert).toHaveTextContent(detail)
-    expect(
-      screen.queryByTestId('confirm-share-all-dialog')
-    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(screen.getByTestId('team-sharing-status-badge')).toHaveTextContent(
       'Not shared'
     )

@@ -1,18 +1,11 @@
 import { AlertCircle, Globe, Lock, Search, Share2, Users } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useTeam } from '@/contexts/TeamContext'
 import { toast } from '@/lib/toast'
@@ -195,58 +188,6 @@ function SelectedTeamsPicker({
         </>
       )}
     </div>
-  )
-}
-
-function ShareAllConfirmDialog({
-  open,
-  teamName,
-  saving,
-  onOpenChange,
-  onConfirm,
-}: Readonly<{
-  open: boolean
-  teamName: string
-  saving: boolean
-  onOpenChange: (open: boolean) => void
-  onConfirm: () => void
-}>) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="confirm-share-all-dialog">
-        <DialogHeader>
-          <DialogTitle>
-            Share {teamName} with all teams in this organization?
-          </DialogTitle>
-          <DialogDescription>
-            Every member of this organization (including in their private
-            workspace) will be able to read this team&apos;s prompts,
-            blueprints, memories, artifacts, and projects. Writing still
-            requires membership in this team.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={saving}
-            onClick={() => {
-              onOpenChange(false)
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            disabled={saving}
-            onClick={onConfirm}
-            data-testid="confirm-share-all-button"
-          >
-            {saving ? 'Sharing…' : 'Share with all teams'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }
 
@@ -492,14 +433,16 @@ export function TeamSharingTab({
         </div>
       </ConfigSection>
 
-      <ShareAllConfirmDialog
+      <ConfirmDialog
         open={confirmAllOpen}
-        teamName={teamName}
-        saving={saving}
-        onOpenChange={setConfirmAllOpen}
-        onConfirm={() => {
-          void performSave()
+        onOpenChange={open => {
+          if (!open && !saving) setConfirmAllOpen(false)
         }}
+        title={`Share ${teamName} with all teams in this organization?`}
+        description="Every member of this organization (including in their private workspace) will be able to read this team's prompts, blueprints, memories, artifacts, and projects. Writing still requires membership in this team."
+        confirmLabel="Share with all teams"
+        loading={saving}
+        onConfirm={performSave}
       />
     </ConfigPanel>
   )

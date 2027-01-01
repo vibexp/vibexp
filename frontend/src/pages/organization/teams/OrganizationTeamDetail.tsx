@@ -55,10 +55,11 @@ const TAB_LABELS: Record<TeamDetailTab, string> = {
 }
 
 /**
- * One team of the organization (#1777), for holders of `org.team.manage`: its
- * members and nine read-only configuration tabs. Radix unmounts inactive tabs,
- * so each configuration tab fetches only when it is opened. Managing the team
- * happens on its own page, which is one click away.
+ * One team of the organization (#1777, #1713), for holders of
+ * `org.team.manage`: its members, editable intra-organization sharing controls,
+ * and nine read-only configuration tabs. Radix unmounts inactive tabs, so each
+ * tab fetches only when it is opened. Managing the team's own settings happens
+ * on its own page, which is one click away.
  */
 export function OrganizationTeamDetail({
   organization,
