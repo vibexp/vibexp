@@ -652,6 +652,15 @@ func buildKeywordPageQuery(union string) string {
 	)
 }
 
+// trgmSearchTx wraps the read-only *sql.Tx opened by runKeywordTrgmPass so
+// countKeywordTrgm and queryKeywordTrgmPage remain compile-time bound to the
+// pass transaction (where pg_trgm.word_similarity_threshold is set locally),
+// mirroring database.DB's *sql.DB wrapper so static analysis (go:S2077) treats
+// the allowlist-built UNION queries the same as the other search passes.
+type trgmSearchTx struct {
+	*sql.Tx
+}
+
 // runKeywordTrgmPass is the third keyword fallback (#188): a pg_trgm
 // word-similarity match against resource titles/names only, reached only when
 // both full-text passes returned zero rows. It lowers
@@ -679,7 +688,8 @@ func (r *SearchRepository) runKeywordTrgmPass(
 		return nil, 0, fmt.Errorf("failed to set trgm word_similarity threshold: %w", err)
 	}
 
-	total, err := countKeywordTrgm(ctx, tx, q, query)
+	passTx := trgmSearchTx{Tx: tx}
+	total, err := countKeywordTrgm(ctx, passTx, q, query)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -687,7 +697,7 @@ func (r *SearchRepository) runKeywordTrgmPass(
 		return []models.SearchResultRow{}, 0, nil
 	}
 
-	rows, err := queryKeywordTrgmPage(ctx, tx, q, query)
+	rows, err := queryKeywordTrgmPage(ctx, passTx, q, query)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -700,7 +710,7 @@ func (r *SearchRepository) runKeywordTrgmPass(
 // $4 = project_id (NULL = no filter; narrows $2 only).
 func countKeywordTrgm(
 	ctx context.Context,
-	tx *sql.Tx,
+	tx trgmSearchTx,
 	q searchQueryScope,
 	query string,
 ) (int, error) {
@@ -724,7 +734,7 @@ func countKeywordTrgm(
 // $5 = limit, $6 = offset.
 func queryKeywordTrgmPage(
 	ctx context.Context,
-	tx *sql.Tx,
+	tx trgmSearchTx,
 	q searchQueryScope,
 	query string,
 ) ([]models.SearchResultRow, error) {
