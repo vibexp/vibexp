@@ -439,8 +439,7 @@ func buildOrderedOrgGroups(
 // recipient is still an active member of it.
 func (d *DigestRunner) resolveNotificationDestination(
 	ctx context.Context,
-	userID string,
-	teamID string,
+	userID, teamID string,
 	teams map[string]resolvedDigestTeam,
 	orgs map[string]resolvedDigestOrg,
 ) (orgID, teamName string, disposition digestRowDisposition) {

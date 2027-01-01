@@ -194,8 +194,7 @@ func (t *TemplateRenderer) RenderDigestEmailWithTeamNames(
 func (t *TemplateRenderer) RenderOrganizationDigestEmail(
 	ctx context.Context,
 	user *models.User,
-	organizationID string,
-	organizationName string,
+	organizationID, organizationName string,
 	notifs []*models.Notification,
 	teamNames map[string]string,
 ) (string, error) {
@@ -209,8 +208,7 @@ func (t *TemplateRenderer) RenderOrganizationDigestEmail(
 // teamNames maps team IDs to display names; absent entries fall back to the team ID string.
 func buildDigestEmailData(
 	user *models.User,
-	organizationID string,
-	organizationName string,
+	organizationID, organizationName string,
 	notifs []*models.Notification,
 	teamNames map[string]string,
 ) digestEmailData {
