@@ -27,6 +27,9 @@ const stubTab = vi.hoisted(
       )
     }
 )
+vi.mock('@/pages/organization/teams/TeamSharingTab', () => ({
+  TeamSharingTab: stubTab('sharing-tab'),
+}))
 vi.mock('@/pages/organization/teams/TeamSearchConfigTab', () => ({
   TeamSearchConfigTab: stubTab('search-tab'),
 }))
@@ -79,6 +82,7 @@ const notFound = () =>
   })
 
 const CONFIG_TAB_IDS = [
+  'sharing-tab',
   'search-tab',
   'ai-summary-tab',
   'freshness-tab',
@@ -188,19 +192,19 @@ describe('tabs (#1142)', () => {
       'data-state',
       'active'
     )
-    expect(screen.getAllByRole('tab')).toHaveLength(10)
+    expect(screen.getAllByRole('tab')).toHaveLength(11)
     for (const testId of CONFIG_TAB_IDS) {
       expect(screen.queryByTestId(testId)).not.toBeInTheDocument()
     }
   })
 
   it('opens the tab named in ?tab=', async () => {
-    renderDetail('?tab=email')
+    renderDetail('?tab=sharing')
 
-    expect(await screen.findByTestId('email-tab')).toHaveTextContent(
-      'email-tab t1'
+    expect(await screen.findByTestId('sharing-tab')).toHaveTextContent(
+      'sharing-tab t1'
     )
-    expect(screen.getByRole('tab', { name: 'Email' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: 'Sharing' })).toHaveAttribute(
       'data-state',
       'active'
     )

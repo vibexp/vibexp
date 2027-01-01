@@ -85,6 +85,7 @@ const makeTeam = (overrides: Partial<Team> = {}): Team => ({
   description: '',
   is_personal: false,
   role: 'owner',
+  access: 'member',
   permissions: ownerPermissions,
   member_count: 2,
   created_at: '2026-07-26T16:48:00Z',

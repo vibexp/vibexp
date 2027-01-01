@@ -36,6 +36,7 @@ const makeTeam = (overrides: Partial<Team> = {}): Team => ({
   name: 'Acme',
   slug: 'acme',
   description: '',
+  access: 'member',
   // Required since #224; these tests do not exercise permission gating, so the
   // empty (fail-closed) set keeps them honest. Override where it matters.
   permissions: [],

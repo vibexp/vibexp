@@ -157,7 +157,12 @@ export function Search() {
     let cancelled = false
     setExpanded(new Set())
     setState(prev => ({ ...prev, status: 'loading', error: null }))
-    const req: SearchRequest = { query: q, page, per_page: PER_PAGE }
+    const req: SearchRequest = {
+      query: q,
+      page,
+      per_page: PER_PAGE,
+      include_shared: true,
+    }
     if (type) req.types = [type]
     if (projectId) req.project_id = projectId
     searchService

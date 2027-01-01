@@ -52,7 +52,7 @@ export function useSearchSummary(
     (requestKey: string) => {
       if (!teamId) return
       // No paging fields: the summary is grounded in the global top-N.
-      const req: SearchSummaryRequest = { query }
+      const req: SearchSummaryRequest = { query, include_shared: true }
       if (type) req.types = [type]
       if (projectId) req.project_id = projectId
       requestSearchSummary(requestKey, teamId, req)

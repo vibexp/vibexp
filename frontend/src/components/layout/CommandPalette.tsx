@@ -57,7 +57,12 @@ function usePaletteSearch(teamId: string | undefined, query: string) {
     const timer = setTimeout(() => {
       setState({ status: 'loading', query })
       searchService
-        .search(teamId, { query, page: 1, per_page: PALETTE_PAGE_SIZE })
+        .search(teamId, {
+          query,
+          page: 1,
+          per_page: PALETTE_PAGE_SIZE,
+          include_shared: true,
+        })
         .then(response => {
           if (cancelled) return
           setState({

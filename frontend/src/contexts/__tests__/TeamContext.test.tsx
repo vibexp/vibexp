@@ -53,6 +53,7 @@ describe('TeamContext', () => {
       slug: 'team-alpha',
       description: 'First team',
       role: 'owner',
+      access: 'member',
       // Required since #224; not exercised here.
       permissions: [],
       member_count: 5,
@@ -68,6 +69,7 @@ describe('TeamContext', () => {
       slug: 'team-beta',
       description: 'Second team',
       role: 'member',
+      access: 'member',
       // Required since #224; not exercised here.
       permissions: [],
       member_count: 3,

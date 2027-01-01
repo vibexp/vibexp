@@ -28,6 +28,7 @@ const mockTeam = {
   slug: 'test-team',
   description: 'Test Team Description',
   role: 'owner' as const,
+  access: 'member' as const,
   // Required since #224; not exercised here.
   permissions: [],
   member_count: 1,

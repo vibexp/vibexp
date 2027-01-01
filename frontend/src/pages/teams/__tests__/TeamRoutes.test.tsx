@@ -69,6 +69,7 @@ const team: Team = {
   description: '',
   is_personal: false,
   role: 'member',
+  access: 'member',
   permissions: ['resource.create'],
   created_at: '2024-01-01T00:00:00Z',
   updated_at: '2024-01-01T00:00:00Z',
@@ -78,6 +79,7 @@ const team: Team = {
 const managedTeam: Team = {
   ...team,
   role: 'manager',
+  access: 'manager',
   permissions: ['team.update', 'team.delete', 'member.add'],
 }
 

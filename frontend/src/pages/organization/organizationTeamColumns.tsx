@@ -3,11 +3,13 @@ import {
   ExternalLink,
   MoreHorizontal,
   Pencil,
+  Share2,
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react'
 import { Link } from 'react-router'
 
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -19,11 +21,17 @@ import {
 import { formatDate } from '@/lib/time'
 
 import type { OrganizationTeam } from './organizationMembersService'
+import {
+  formatTeamSharingLabel,
+  type OrganizationTeamSharing,
+} from './organizationTeamSharingService'
 
 interface TeamColumnsOptions {
   /** Offered only on the teams whose `permissions` allow it (#1830). */
   onRename: (team: OrganizationTeam) => void
   onDelete: (team: OrganizationTeam) => void
+  /** Sharing status per team id on the current page (#1713). */
+  sharingByTeamId?: Record<string, OrganizationTeamSharing | undefined>
 }
 
 function TeamActions({
@@ -129,6 +137,33 @@ export function organizationTeamColumns(
           {row.original.member_count}
         </span>
       ),
+    },
+    {
+      id: 'sharing',
+      header: 'Sharing',
+      cell: ({ row }) => {
+        const label = formatTeamSharingLabel(
+          options.sharingByTeamId?.[row.original.id]
+        )
+        if (!label) {
+          return <span className="text-muted-foreground text-sm">—</span>
+        }
+        return (
+          <Link
+            to={`/organization/teams/${row.original.id}?tab=sharing`}
+            className="inline-flex"
+          >
+            <Badge
+              variant="secondary"
+              className="gap-1"
+              data-testid="org-team-sharing-badge"
+            >
+              <Share2 className="size-3" aria-hidden />
+              {label}
+            </Badge>
+          </Link>
+        )
+      },
     },
     {
       id: 'created',

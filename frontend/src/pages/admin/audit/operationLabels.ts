@@ -173,6 +173,10 @@ export const AUDIT_OPERATIONS: Record<AuditOperation, AuditOperationInfo> = {
     label: 'Organization settings changed',
     group: 'organization',
   },
+  'organization.team.sharing_updated': {
+    label: 'Team sharing updated',
+    group: 'organization',
+  },
   'organization.embedding_switch.started': {
     label: 'Embedding switch-over started',
     group: 'organization',
