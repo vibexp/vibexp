@@ -86,7 +86,9 @@ export function Prompts() {
   const navigate = useNavigate()
   const { currentTeam } = useTeam()
   const statusOptions = useStatusOptions(PROMPT)
-  const { canDeleteResource } = usePermissions()
+  const { can, canDeleteResource } = usePermissions()
+  const canCreate = can('resource.create')
+  const canEdit = can('resource.update.any')
   const { currentProject, isLoading: isProjectLoading } = useProject()
   const { showSuccess } = useAlerts()
   const { handleError } = useErrorHandler()
@@ -224,10 +226,11 @@ export function Prompts() {
       buildPromptsColumns({
         navigate,
         onDelete: setPromptToDelete,
+        canEdit,
         canDelete: prompt => canDeleteResource(prompt.user_id),
         statusLabel: statusOptions.labelOf,
       }),
-    [navigate, canDeleteResource, statusOptions.labelOf]
+    [navigate, canEdit, canDeleteResource, statusOptions.labelOf]
   )
 
   const listStatus = listPageStatus(
@@ -244,7 +247,7 @@ export function Prompts() {
         title="Prompts"
         description="Organize and manage your AI prompts."
         actions={
-          blankSlate ? undefined : (
+          blankSlate || !canCreate ? undefined : (
             <Button
               onClick={() => {
                 // Editor still lives in v1 until Slice 5b lands
@@ -299,16 +302,22 @@ export function Prompts() {
               <EmptyState
                 icon={FileText}
                 title="No prompts yet"
-                description="Create your first prompt to build a reusable AI workflow."
+                description={
+                  canCreate
+                    ? 'Create your first prompt to build a reusable AI workflow.'
+                    : 'No prompts have been added to this team yet.'
+                }
                 actions={
-                  <Button
-                    onClick={() => {
-                      void navigate('/prompts/new')
-                    }}
-                  >
-                    <Plus className="mr-2 size-4" />
-                    New prompt
-                  </Button>
+                  canCreate ? (
+                    <Button
+                      onClick={() => {
+                        void navigate('/prompts/new')
+                      }}
+                    >
+                      <Plus className="mr-2 size-4" />
+                      New prompt
+                    </Button>
+                  ) : undefined
                 }
               />
             )

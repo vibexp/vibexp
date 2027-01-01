@@ -16,6 +16,8 @@ import {
 import { ResourceReadingPage } from '@/components/resource-detail/ResourceReadingPage'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useAlertContext } from '@/contexts/AlertContext'
+import { useOptionalTeam } from '@/contexts/useOptionalTeam'
+import { isSharedTeamAccess } from '@/hooks/usePermissions'
 import type { PromptGalleryTemplate } from '@/services/promptGalleryService'
 import { promptGalleryService } from '@/services/promptGalleryService'
 import { getErrorMessage } from '@/utils/errorHandling'
@@ -26,6 +28,13 @@ export function PromptGalleryDetail() {
   const { category, id } = useParams<{ category: string; id: string }>()
   const navigate = useNavigate()
   const { showAlert } = useAlertContext()
+  const teamContext = useOptionalTeam()
+  const currentTeam = teamContext?.currentTeam
+  const canUsePrompt =
+    teamContext === undefined ||
+    (!isSharedTeamAccess(currentTeam) &&
+      Array.isArray(currentTeam?.permissions) &&
+      currentTeam.permissions.includes('resource.create'))
   const [prompt, setPrompt] = useState<PromptGalleryTemplate | null>(null)
   const [loading, setLoading] = useState(true)
   const copyAction = useCopyAction(prompt?.content ?? '', {
@@ -141,18 +150,22 @@ export function PromptGalleryDetail() {
   const actions: ReadingAction[] = [
     backAction,
     copyAction,
-    {
-      id: 'use',
-      placement: 'toolbar',
-      label: 'Use this prompt',
-      icon: Wand2,
-      emphasis: 'primary',
-      // The longest label in the rail; at half width it clips.
-      span: 'full',
-      onClick: () => {
-        void handleUsePrompt()
-      },
-    },
+    ...(canUsePrompt
+      ? [
+          {
+            id: 'use',
+            placement: 'toolbar' as const,
+            label: 'Use this prompt',
+            icon: Wand2,
+            emphasis: 'primary' as const,
+            // The longest label in the rail; at half width it clips.
+            span: 'full' as const,
+            onClick: () => {
+              void handleUsePrompt()
+            },
+          },
+        ]
+      : []),
   ]
 
   return (

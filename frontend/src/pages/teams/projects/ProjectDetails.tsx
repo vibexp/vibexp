@@ -27,7 +27,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTeam } from '@/contexts/TeamContext'
 import { useAlerts } from '@/hooks'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
-import { usePermissions } from '@/hooks/usePermissions'
+import { isTeamMember, usePermissions } from '@/hooks/usePermissions'
 import type { Project, ProjectStatsResponse } from '@/services/projectService'
 import { projectService } from '@/services/projectService'
 import { getErrorMessage } from '@/utils/errorHandling'
@@ -78,6 +78,43 @@ function StatCard({ label, count, icon: Icon }: Readonly<StatCardProps>) {
   )
 }
 
+function ProjectStatsSection({
+  stats,
+}: Readonly<{ stats: ProjectStatsResponse }>) {
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-semibold">Resources (all time)</h2>
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
+        <StatCard
+          label="Prompts"
+          count={stats.total_prompts ?? 0}
+          icon={Sparkles}
+        />
+        <StatCard
+          label="Artifacts"
+          count={stats.total_artifacts ?? 0}
+          icon={FileText}
+        />
+        <StatCard
+          label="Blueprints"
+          count={stats.total_blueprints ?? 0}
+          icon={FolderKanban}
+        />
+        <StatCard
+          label="Memories"
+          count={stats.total_memories ?? 0}
+          icon={Sparkles}
+        />
+        <StatCard
+          label="Feed Items"
+          count={stats.total_feed_items ?? 0}
+          icon={Rss}
+        />
+      </div>
+    </section>
+  )
+}
+
 export function ProjectDetails() {
   const { slug } = useParams<{ slug: string }>()
   const navigate = useNavigate()
@@ -92,6 +129,8 @@ export function ProjectDetails() {
   const [error, setError] = useState<string | null>(null)
   const [projectToDelete, setProjectToDelete] = useState<Project | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  const member = isTeamMember(currentTeam)
 
   useEffect(() => {
     const load = async () => {
@@ -109,12 +148,21 @@ export function ProjectDetails() {
       try {
         setLoading(true)
         setError(null)
-        const [projectData, statsData] = await Promise.all([
-          projectService.getProject(currentTeam.id, slug),
-          projectService.getProjectStats(currentTeam.id, slug),
-        ])
+        const projectData = await projectService.getProject(
+          currentTeam.id,
+          slug
+        )
         setProject(projectData)
-        setStats(statsData)
+        // Project stats are member-only (`contentOnly` server-side, #1714).
+        if (member) {
+          const statsData = await projectService.getProjectStats(
+            currentTeam.id,
+            slug
+          )
+          setStats(statsData)
+        } else {
+          setStats(null)
+        }
       } catch (err) {
         setError(getErrorMessage(err, 'Failed to load project'))
         handleError(err, 'Failed to load project')
@@ -123,7 +171,7 @@ export function ProjectDetails() {
       }
     }
     void load()
-  }, [slug, currentTeam, isLoadingTeam, handleError])
+  }, [slug, currentTeam, isLoadingTeam, member, handleError])
 
   const handleDelete = async () => {
     if (!projectToDelete || !currentTeam) return
@@ -328,40 +376,9 @@ export function ProjectDetails() {
         </CardContent>
       </Card>
 
-      {stats && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">Resources (all time)</h2>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-            <StatCard
-              label="Prompts"
-              count={stats.total_prompts ?? 0}
-              icon={Sparkles}
-            />
-            <StatCard
-              label="Artifacts"
-              count={stats.total_artifacts ?? 0}
-              icon={FileText}
-            />
-            <StatCard
-              label="Blueprints"
-              count={stats.total_blueprints ?? 0}
-              icon={FolderKanban}
-            />
-            <StatCard
-              label="Memories"
-              count={stats.total_memories ?? 0}
-              icon={Sparkles}
-            />
-            <StatCard
-              label="Feed Items"
-              count={stats.total_feed_items ?? 0}
-              icon={Rss}
-            />
-          </div>
-        </section>
-      )}
+      {stats && <ProjectStatsSection stats={stats} />}
 
-      {currentTeam && (
+      {currentTeam && member && (
         <AccessActivityPanel
           teamId={currentTeam.id}
           resourceType="project"
@@ -369,7 +386,7 @@ export function ProjectDetails() {
         />
       )}
 
-      {currentTeam && (
+      {currentTeam && member && (
         <ResourceCreationChart teamId={currentTeam.id} slug={project.slug} />
       )}
 

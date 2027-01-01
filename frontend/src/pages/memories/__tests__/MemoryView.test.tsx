@@ -610,4 +610,74 @@ describe('MemoryView', () => {
       expect(screen.queryByText('Labels & metadata')).not.toBeInTheDocument()
     })
   })
+
+  describe('permission-gated Edit and shared-team read-only mode (#1714)', () => {
+    it('gates Edit on resource.update.any, never role', async () => {
+      mockUseTeam.mockReturnValue({
+        currentTeam: {
+          id: 'team-1',
+          name: 'Test Team',
+          role: 'owner',
+          access: 'member',
+          permissions: [],
+        },
+        teams: [{ id: 'team-1', name: 'Test Team' }],
+        isLoading: false,
+        setCurrentTeam: vi.fn(),
+        refreshTeams: vi.fn() as () => Promise<void>,
+      })
+      ;(memoryService.getMemory as Mock).mockResolvedValue(mockMemory)
+
+      const first = renderMemoryView()
+      await screen.findByTestId('resource-body')
+      expect(screen.queryByTestId('edit-memory-button')).not.toBeInTheDocument()
+      first.unmount()
+
+      mockUseTeam.mockReturnValue({
+        currentTeam: {
+          id: 'team-1',
+          name: 'Test Team',
+          role: 'member',
+          access: 'member',
+          permissions: ['resource.update.any'],
+        },
+        teams: [{ id: 'team-1', name: 'Test Team' }],
+        isLoading: false,
+        setCurrentTeam: vi.fn(),
+        refreshTeams: vi.fn() as () => Promise<void>,
+      })
+      renderMemoryView()
+      await screen.findByTestId('resource-body')
+      expect(screen.getByTestId('edit-memory-button')).toBeInTheDocument()
+    })
+
+    it('shows "Shared from <team>", renders no write controls, and skips version fetches in a shared team', async () => {
+      mockUseTeam.mockReturnValue({
+        currentTeam: {
+          id: 'team-1',
+          name: 'Org Brain',
+          role: '',
+          access: 'shared',
+          permissions: [],
+        },
+        teams: [{ id: 'team-1', name: 'Org Brain' }],
+        isLoading: false,
+        setCurrentTeam: vi.fn(),
+        refreshTeams: vi.fn() as () => Promise<void>,
+      })
+      ;(memoryService.getMemory as Mock).mockResolvedValue(mockMemory)
+
+      renderMemoryView()
+      await screen.findByTestId('resource-body')
+
+      expect(screen.getByTestId('shared-from-team-badge')).toHaveTextContent(
+        'Shared from Org Brain'
+      )
+      expect(screen.queryByTestId('edit-memory-button')).not.toBeInTheDocument()
+      expect(
+        screen.queryByTestId('delete-memory-button')
+      ).not.toBeInTheDocument()
+      expect(memoryService.getMemoryVersions).not.toHaveBeenCalled()
+    })
+  })
 })

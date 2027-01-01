@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { AttachmentCard } from '@/components/attachments/AttachmentCard'
+import { useOptionalTeam } from '@/contexts/useOptionalTeam'
 import { useAlerts } from '@/hooks'
+import { isSharedTeamAccess } from '@/hooks/usePermissions'
 import type { Attachment } from '@/services/attachmentService'
 import { attachmentService } from '@/services/attachmentService'
 import { downloadBlob } from '@/utils/downloadBlob'
@@ -11,6 +13,8 @@ interface ResourceAttachmentsProps {
   teamId: string
   ownerType: string
   ownerId: string
+  /** Hide upload and delete controls when browsing a read-only shared team. */
+  readOnly?: boolean
 }
 
 /**
@@ -23,7 +27,16 @@ export function ResourceAttachments({
   teamId,
   ownerType,
   ownerId,
+  readOnly = false,
 }: Readonly<ResourceAttachmentsProps>) {
+  const teamCtx = useOptionalTeam()
+  const currentTeam = teamCtx?.currentTeam
+  const canModify =
+    !readOnly &&
+    !isSharedTeamAccess(currentTeam) &&
+    (teamCtx === undefined ||
+      (Array.isArray(currentTeam?.permissions) &&
+        currentTeam.permissions.includes('resource.update.any')))
   const { showSuccess, showError } = useAlerts()
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [loading, setLoading] = useState(true)
@@ -88,8 +101,8 @@ export function ResourceAttachments({
     <AttachmentCard
       attachments={attachments}
       loading={loading}
-      onUpload={handleUpload}
-      onDelete={handleDelete}
+      onUpload={canModify ? handleUpload : undefined}
+      onDelete={canModify ? handleDelete : undefined}
       onDownload={handleDownload}
     />
   )

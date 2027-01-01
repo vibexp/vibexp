@@ -10,13 +10,14 @@ import {
 } from 'react'
 
 import { useCurrentOrganization } from '@/hooks/useOrganizationPermissions'
+import { isSharedTeamAccess } from '@/hooks/usePermissions'
 
 import { STORAGE_KEYS } from '../constants/storageKeys'
 import type { Team } from '../services/teamService'
 import { teamService } from '../services/teamService'
 import { sessionStore, storage } from '../utils/storage'
 
-interface TeamContextValue {
+export interface TeamContextValue {
   currentTeam: Team | null
   teams: Team[]
   setCurrentTeam: (team: Team) => void
@@ -70,10 +71,12 @@ export function TeamProvider({ children }: Readonly<TeamProviderProps>) {
       // Try to load team from localStorage
       const storedTeamId = getStoredTeamId()
 
-      // The stored team if the user still has it, else where they land.
+      // Prefer the stored team (if still accessible), then `default_team_id`,
+      // then a member team before falling back to a shared team (#1714).
       const start =
         fetchedTeams.find(t => t.id === storedTeamId) ??
         fetchedTeams.find(t => t.id === defaultTeamId) ??
+        fetchedTeams.find(t => !isSharedTeamAccess(t)) ??
         fetchedTeams.at(0)
       if (start) {
         setCurrentTeam(start)

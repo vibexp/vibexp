@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 
-import { hasTeamContentAccess, usePermissions } from '@/hooks/usePermissions'
+import { isTeamMember, usePermissions } from '@/hooks/usePermissions'
 import type { Team } from '@/services/teamService'
 
 import { GitHubConnectionManager } from './GitHubConnectionManager'
@@ -30,7 +30,7 @@ export function GitHubIntegration({ team }: Readonly<{ team: Team }>) {
   // The repository list is content (`surface_registry.go`): an organization
   // admin managing a team they are not in (#1817) configures the connection
   // but never lists or imports repositories.
-  const canListRepositories = hasTeamContentAccess(team)
+  const canListRepositories = isTeamMember(team)
   const owner = useMemo(() => teamGitHubOwner(team.id), [team.id])
   // Kept with its team: the page stays mounted when the URL's team changes.
   const [account, setAccount] = useState<{ teamId: string; type?: string }>()

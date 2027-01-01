@@ -271,7 +271,7 @@ function renderBlueprints(initialEntry = '/blueprints') {
 describe('Blueprints page', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    setTeamPermissions([])
+    setTeamPermissions(['resource.create', 'resource.update.any'])
     projectContextValue.currentProject = null
     projectContextValue.isLoading = false
     ;(blueprintService.getBlueprints as Mock).mockResolvedValue(
@@ -875,7 +875,7 @@ describe('Blueprints page', () => {
     })
 
     it('hides the delete action when the team grants no delete permission', async () => {
-      setTeamPermissions([])
+      setTeamPermissions(['resource.create', 'resource.update.any'])
       ;(blueprintService.getBlueprints as Mock).mockResolvedValue(
         buildListResponse([
           buildBlueprint({ title: 'Their Blueprint', user_id: 'user-2' }),
@@ -1319,7 +1319,11 @@ describe('Blueprints page — lock state (#1292)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    setTeamPermissions(['resource.delete.any'])
+    setTeamPermissions([
+      'resource.create',
+      'resource.update.any',
+      'resource.delete.any',
+    ])
     projectContextValue.currentProject = null
     projectContextValue.isLoading = false
     ;(blueprintService.getBlueprints as Mock).mockResolvedValue(

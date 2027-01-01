@@ -50,10 +50,16 @@ vi.mock('@/pages/teams/TeamScopeHeader', () => ({
 }))
 
 const organization = vi.hoisted(() => {
-  const org = (id: string, name: string, status = 'active') => ({
+  const org = (
+    id: string,
+    name: string,
+    status = 'active',
+    permissions: string[] = []
+  ) => ({
     id,
     name,
     status,
+    permissions,
   })
   return {
     switchOrganization: vi.fn(),
@@ -117,6 +123,7 @@ describe('TeamScopeLayout', () => {
     teamContext.teams = []
     teamContext.currentTeam = null
     teamContext.isLoading = false
+    organization.organizations[0].permissions = []
     mockGetTeamDetails.mockReset()
   })
 
@@ -282,6 +289,7 @@ describe('TeamScopeLayout', () => {
       id: 'team-b',
       name: 'Design',
       role: 'manager',
+      access: 'manager',
       permissions: ['team.update', 'member.add'],
     })
 
@@ -311,6 +319,56 @@ describe('TeamScopeLayout', () => {
       expect(
         Array.from(tabs.querySelectorAll('a')).map(link => link.textContent)
       ).toEqual(['Overview', 'Settings'])
+    })
+  })
+
+  describe('a shared team (#1714)', () => {
+    const sharedFromList = makeTeam({
+      id: 'team-shared',
+      name: 'Org Brain',
+      role: '',
+      access: 'shared',
+      permissions: [],
+    })
+
+    it('renders Overview and Projects directly from the list for a regular reader', async () => {
+      teamContext.teams = [sharedFromList]
+
+      renderAt('team-shared')
+
+      expect(await screen.findByTestId('team-routes')).toHaveTextContent(
+        'Org Brain'
+      )
+      expect(mockGetTeamDetails).not.toHaveBeenCalled()
+      const tabs = screen.getByRole('navigation', { name: /team sections/i })
+      expect(
+        Array.from(tabs.querySelectorAll('a')).map(link => link.textContent)
+      ).toEqual(['Overview', 'Projects'])
+    })
+
+    it('fetches getTeamDetails to upgrade to manager_shared for an org manager', async () => {
+      organization.organizations[0].permissions = ['org.team.manage']
+      teamContext.teams = [sharedFromList]
+      mockGetTeamDetails.mockResolvedValue(
+        makeTeam({
+          id: 'team-shared',
+          name: 'Org Brain',
+          role: 'manager',
+          access: 'manager_shared',
+          permissions: ['team.update', 'member.add'],
+        })
+      )
+
+      renderAt('team-shared')
+
+      expect(await screen.findByTestId('team-routes')).toHaveTextContent(
+        'Org Brain'
+      )
+      expect(mockGetTeamDetails).toHaveBeenCalledWith('team-shared')
+      const tabs = screen.getByRole('navigation', { name: /team sections/i })
+      expect(
+        Array.from(tabs.querySelectorAll('a')).map(link => link.textContent)
+      ).toEqual(['Overview', 'Projects', 'Settings'])
     })
   })
 })

@@ -23,15 +23,17 @@ const descriptor = getResourceDescriptor('blueprint')
 export function buildBlueprintsColumns({
   navigate,
   onDelete,
+  canEdit = true,
   canDelete,
   statusLabel,
 }: {
   navigate: NavigateFunction
   onDelete: (blueprint: Blueprint) => void
+  /** Whether the current user holds `resource.update.any` (#1714). */
+  canEdit?: boolean
   /**
    * Whether the current user may delete this blueprint — own vs any, decided
-   * per row from its creator (#225). Editing needs no gate: every role holds
-   * `resource.update.any`.
+   * per row from its creator (#225).
    */
   canDelete: (blueprint: Blueprint) => boolean
   /**
@@ -86,6 +88,7 @@ export function buildBlueprintsColumns({
           onSelect: blueprint => {
             void navigate(`${detailPath(blueprint)}/edit`)
           },
+          visible: () => canEdit,
         },
         {
           key: 'delete',

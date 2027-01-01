@@ -1,6 +1,6 @@
 import { PageHeader } from '@/components/PageHeader'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { hasTeamContentAccess } from '@/hooks/usePermissions'
+import { isTeamMember } from '@/hooks/usePermissions'
 import type { Team } from '@/services/teamService'
 
 import { FreshnessAnalytics } from './FreshnessAnalytics'
@@ -30,7 +30,7 @@ import { FreshnessRulesTab } from './FreshnessRulesTab'
  * in (#1817) gets the Settings tab only.
  */
 export function FreshnessSettings({ team }: Readonly<{ team: Team }>) {
-  const content = hasTeamContentAccess(team)
+  const content = isTeamMember(team)
   return (
     <div className="space-y-6">
       <PageHeader

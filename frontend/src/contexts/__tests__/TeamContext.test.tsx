@@ -336,5 +336,60 @@ describe('TeamContext', () => {
 
       consoleErrorSpy.mockRestore()
     })
+
+    it('prefers stored team, then default_team_id, then a member team before falling back to a shared team (#1714)', async () => {
+      const sharedTeam: Team = {
+        ...mockTeams[0],
+        id: 'team-shared',
+        name: 'Shared Org Brain',
+        slug: 'shared-org-brain',
+        role: '',
+        access: 'shared',
+        permissions: [],
+      }
+      const memberTeam: Team = {
+        ...mockTeams[1],
+        id: 'team-member',
+        name: 'Member Team',
+        slug: 'member-team',
+        access: 'member',
+      }
+      // Put the shared team FIRST in the list to prove preference isn't just index 0.
+      mockTeamService.getTeams.mockResolvedValue([sharedTeam, memberTeam])
+
+      const Probe = () => {
+        const { currentTeam, isLoading } = useTeam()
+        return (
+          <div>
+            <div data-testid="loading">{String(isLoading)}</div>
+            <div data-testid="picked">{currentTeam?.id ?? 'none'}</div>
+          </div>
+        )
+      }
+
+      const first = render(
+        <TeamProvider>
+          <Probe />
+        </TeamProvider>
+      )
+      await waitFor(() => {
+        expect(screen.getByTestId('loading')).toHaveTextContent('false')
+      })
+      expect(screen.getByTestId('picked')).toHaveTextContent('team-member')
+      first.unmount()
+
+      // When only shared teams exist, fall back to the shared team.
+      mockTeamService.getTeams.mockResolvedValue([sharedTeam])
+      mockStorage.get.mockReturnValue(null)
+      render(
+        <TeamProvider>
+          <Probe />
+        </TeamProvider>
+      )
+      await waitFor(() => {
+        expect(screen.getByTestId('loading')).toHaveTextContent('false')
+      })
+      expect(screen.getByTestId('picked')).toHaveTextContent('team-shared')
+    })
   })
 })

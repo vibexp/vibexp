@@ -233,6 +233,29 @@ describe('Teams page', () => {
       expect(within(row).queryByText('-')).not.toBeInTheDocument()
     })
 
+    it('renders a Shared badge for teams shared with the user (#1714)', async () => {
+      ;(teamService.getTeams as Mock).mockResolvedValue([
+        buildTeam({
+          id: 'team-shared',
+          name: 'Org Brain',
+          description: 'Shared knowledge',
+          role: '',
+          access: 'shared',
+          permissions: [],
+          member_count: 8,
+        }),
+      ])
+
+      renderTeams()
+
+      const row = (await screen.findByText('Org Brain')).closest(
+        'tr'
+      ) as HTMLElement
+      expect(within(row).getByText('Shared')).toBeInTheDocument()
+      expect(within(row).queryByText('Member')).not.toBeInTheDocument()
+      expect(within(row).getByText('8')).toBeInTheDocument()
+    })
+
     it('shows the error alert and empties the lists when loading fails', async () => {
       ;(teamService.getTeams as Mock).mockRejectedValue(
         new Error('teams service down')

@@ -615,7 +615,7 @@ describe('BlueprintView', () => {
     })
 
     it('offers Lock and Delete on an unlocked blueprint, with no lock row', async () => {
-      setTeam(['resource.delete.own'])
+      setTeam(['resource.update.any', 'resource.delete.own'])
       mockGet(mockBlueprint)
 
       renderBlueprintView()
@@ -687,7 +687,7 @@ describe('BlueprintView', () => {
 
     it('locks from the dialog and shows the lock without refetching; Delete returns after unlock', async () => {
       const user = userEvent.setup()
-      setTeam(['resource.delete.own'])
+      setTeam(['resource.update.any', 'resource.delete.own'])
       mockGet(mockBlueprint)
       ;(blueprintService.lockBlueprint as Mock).mockResolvedValue({
         ...mockBlueprint,
@@ -781,6 +781,84 @@ describe('BlueprintView', () => {
       expect(
         within(screen.getByTestId('lock-history')).getByText('Lock history')
       ).toBeInTheDocument()
+    })
+  })
+
+  describe('permission-gated Edit and shared-team read-only mode (#1714)', () => {
+    it('gates Edit on resource.update.any, never role', async () => {
+      mockUseTeam.mockReturnValue({
+        currentTeam: {
+          id: 'team-1',
+          name: 'Test Team',
+          role: 'owner',
+          access: 'member',
+          permissions: [],
+        },
+        teams: [{ id: 'team-1', name: 'Test Team' }],
+        isLoading: false,
+        setCurrentTeam: vi.fn(),
+        refreshTeams: vi.fn() as () => Promise<void>,
+      })
+      ;(blueprintService.getBlueprint as Mock).mockResolvedValue(mockBlueprint)
+
+      const first = renderBlueprintView()
+      await screen.findByTestId('resource-body')
+      expect(
+        screen.queryByTestId('edit-blueprint-button')
+      ).not.toBeInTheDocument()
+      first.unmount()
+
+      mockUseTeam.mockReturnValue({
+        currentTeam: {
+          id: 'team-1',
+          name: 'Test Team',
+          role: 'member',
+          access: 'member',
+          permissions: ['resource.update.any'],
+        },
+        teams: [{ id: 'team-1', name: 'Test Team' }],
+        isLoading: false,
+        setCurrentTeam: vi.fn(),
+        refreshTeams: vi.fn() as () => Promise<void>,
+      })
+      renderBlueprintView()
+      await screen.findByTestId('resource-body')
+      expect(screen.getByTestId('edit-blueprint-button')).toBeInTheDocument()
+    })
+
+    it('shows "Shared from <team>", renders no write controls, and skips version/lock-history fetches in a shared team', async () => {
+      mockUseTeam.mockReturnValue({
+        currentTeam: {
+          id: 'team-1',
+          name: 'Org Brain',
+          role: '',
+          access: 'shared',
+          permissions: [],
+        },
+        teams: [{ id: 'team-1', name: 'Org Brain' }],
+        isLoading: false,
+        setCurrentTeam: vi.fn(),
+        refreshTeams: vi.fn() as () => Promise<void>,
+      })
+      ;(blueprintService.getBlueprint as Mock).mockResolvedValue(mockBlueprint)
+
+      renderBlueprintView()
+      await screen.findByTestId('resource-body')
+
+      expect(screen.getByTestId('shared-from-team-badge')).toHaveTextContent(
+        'Shared from Org Brain'
+      )
+      expect(
+        screen.queryByTestId('edit-blueprint-button')
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByTestId('lock-blueprint-button')
+      ).not.toBeInTheDocument()
+      expect(
+        screen.queryByTestId('delete-blueprint-button')
+      ).not.toBeInTheDocument()
+      expect(blueprintService.getBlueprintVersions).not.toHaveBeenCalled()
+      expect(blueprintService.getBlueprintLockHistory).not.toHaveBeenCalled()
     })
   })
 })

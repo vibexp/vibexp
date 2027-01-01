@@ -1,4 +1,10 @@
-import { Activity, History, MessageSquare, Workflow } from 'lucide-react'
+import {
+  Activity,
+  History,
+  MessageSquare,
+  Share2,
+  Workflow,
+} from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 
@@ -13,6 +19,9 @@ import {
   type ReadingSection,
 } from '@/components/patterns/reading-page'
 import { RelationsPanel } from '@/components/relations/RelationsPanel'
+import { Badge } from '@/components/ui/badge'
+import { useOptionalTeam } from '@/contexts/useOptionalTeam'
+import { isSharedTeamAccess } from '@/hooks/usePermissions'
 
 import {
   ResourceHeaderMeta,
@@ -66,6 +75,32 @@ export interface ResourceReadingPageProps extends Omit<
   headerExtra?: ReactNode
 }
 
+function buildHeaderExtra(
+  sharedReadOnly: boolean,
+  resource: ResourceRef | undefined,
+  teamName: string | undefined,
+  headerExtra: ReactNode
+): ReactNode {
+  if (!sharedReadOnly || !resource || !teamName) return headerExtra
+  const sharedFromBadge = (
+    <Badge
+      variant="secondary"
+      className="gap-1 font-normal"
+      data-testid="shared-from-team-badge"
+    >
+      <Share2 className="size-3" aria-hidden />
+      Shared from {teamName}
+    </Badge>
+  )
+  if (!headerExtra) return sharedFromBadge
+  return (
+    <>
+      {sharedFromBadge}
+      {headerExtra}
+    </>
+  )
+}
+
 /**
  * `ReadingPage` plus the standard resource header (#902) and the section set
  * every team resource shares — Metadata, Relations, Comments, Attachments and
@@ -87,17 +122,27 @@ export function ResourceReadingPage({
   description,
   ...pageProps
 }: Readonly<ResourceReadingPageProps>) {
+  const currentTeam = useOptionalTeam()?.currentTeam
+  const sharedReadOnly = isSharedTeamAccess(currentTeam)
+  const effectiveVersionHistory = sharedReadOnly ? undefined : versionHistory
+  const combinedHeaderExtra = buildHeaderExtra(
+    sharedReadOnly,
+    resource,
+    currentTeam?.name,
+    headerExtra
+  )
+
   // The standard header, built from data. An explicit `description` still wins,
   // so the inherited `ReadingPageProps` escape hatch keeps working for a page
   // that genuinely needs a bespoke node. `.some(Boolean)` rather than a chain
   // of `??`, which would stop at the first present-but-falsy prop.
   const version =
-    versionHistory?.currentVersion === undefined
+    effectiveVersionHistory?.currentVersion === undefined
       ? undefined
       : {
-          current: versionHistory.currentVersion,
-          count: versionHistory.count,
-          to: versionHistory.to,
+          current: effectiveVersionHistory.currentVersion,
+          count: effectiveVersionHistory.count,
+          to: effectiveVersionHistory.to,
         }
   const hasHeaderMeta = [
     status,
@@ -105,7 +150,7 @@ export function ResourceReadingPage({
     version,
     updatedAt,
     summary,
-    headerExtra,
+    combinedHeaderExtra,
   ].some(Boolean)
   // The meta line shares its row with the toolbar; the summary is the lead
   // paragraph beneath, on the full width.
@@ -115,7 +160,7 @@ export function ResourceReadingPage({
       kindLabel={kindLabel}
       version={version}
       updatedAt={updatedAt}
-      extra={headerExtra}
+      extra={combinedHeaderExtra}
     />
   ) : undefined
   const lead = summary ? (
@@ -123,18 +168,18 @@ export function ResourceReadingPage({
   ) : undefined
 
   // "Version history" is a place a reader goes now and then, so it is a menu
-  // item, appended to whatever the page asked for.
+  // item, appended to whatever the page asked for. Hidden in shared teams.
   const navigate = useNavigate()
-  const actions: readonly ReadingAction[] = versionHistory
+  const actions: readonly ReadingAction[] = effectiveVersionHistory
     ? [
         ...(pageProps.actions ?? []),
         {
           id: 'version-history',
-          label: versionHistory.label ?? 'Version history',
+          label: effectiveVersionHistory.label ?? 'Version history',
           icon: History,
           testId: 'version-history-action',
           onClick: () => {
-            void navigate(versionHistory.to)
+            void navigate(effectiveVersionHistory.to)
           },
         },
       ]
@@ -142,8 +187,9 @@ export function ResourceReadingPage({
 
   // Ordered by what a reader comes to the rail for: the resource's details,
   // then the parts that carry knowledge (relations, comments), then files, the
-  // kind's own sections, and last — collapsed until asked for — usage. Nothing
-  // is removed; page views just no longer sit above comments and relations.
+  // kind's own sections, and last — collapsed until asked for — usage. Comments
+  // and usage metrics are member-only (`contentOnly` server-side) and omitted
+  // when browsing a shared team (#1714).
   const sections: ReadingSection[] = [
     {
       id: RESOURCE_SECTION_IDS.metadata,
@@ -162,18 +208,22 @@ export function ResourceReadingPage({
         />
       ),
     },
-    {
-      id: RESOURCE_SECTION_IDS.comments,
-      label: 'Comments',
-      icon: MessageSquare,
-      content: resource && (
-        <CommentsPanel
-          teamId={resource.teamId}
-          resourceType={resource.kind}
-          resourceId={resource.id}
-        />
-      ),
-    },
+    ...(!sharedReadOnly
+      ? [
+          {
+            id: RESOURCE_SECTION_IDS.comments,
+            label: 'Comments',
+            icon: MessageSquare,
+            content: resource && (
+              <CommentsPanel
+                teamId={resource.teamId}
+                resourceType={resource.kind}
+                resourceId={resource.id}
+              />
+            ),
+          },
+        ]
+      : []),
     {
       id: RESOURCE_SECTION_IDS.attachments,
       ...RESOURCE_SECTION_CHROME.attachments,
@@ -182,24 +232,29 @@ export function ResourceReadingPage({
           teamId={resource.teamId}
           ownerType={resource.kind}
           ownerId={resource.id}
+          readOnly={sharedReadOnly}
         />
       ),
     },
     ...extraSections,
-    {
-      id: RESOURCE_SECTION_IDS.activity,
-      label: 'Usage',
-      icon: Activity,
-      content: resource && (
-        <UsageDisclosure>
-          <AccessActivityPanel
-            teamId={resource.teamId}
-            resourceType={resource.kind}
-            resourceId={resource.id}
-          />
-        </UsageDisclosure>
-      ),
-    },
+    ...(!sharedReadOnly
+      ? [
+          {
+            id: RESOURCE_SECTION_IDS.activity,
+            label: 'Usage',
+            icon: Activity,
+            content: resource && (
+              <UsageDisclosure>
+                <AccessActivityPanel
+                  teamId={resource.teamId}
+                  resourceType={resource.kind}
+                  resourceId={resource.id}
+                />
+              </UsageDisclosure>
+            ),
+          },
+        ]
+      : []),
   ]
 
   return (

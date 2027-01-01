@@ -21,6 +21,31 @@ export interface NavItem {
   children?: { label: string; href: string }[]
   /** Shown only to a user who belongs to an organization. */
   requiresOrganization?: boolean
+  /** Hidden when the active workspace is a read-only shared team (#1714). */
+  memberOnly?: boolean
+}
+
+/**
+ * Routes where the selected team cannot apply (shared by `TeamSwitcher` and
+ * `Header`, #544, #1714).
+ *
+ * A **denylist**, deliberately the opposite polarity to `ProjectSwitcher`'s
+ * allowlist. `/teams` (the list) is exact-match only so `/teams/:id/**` stays
+ * team-scoped.
+ */
+const PERSONAL_PREFIXES = [
+  '/settings',
+  '/notifications',
+  '/admin',
+  // Organization-scoped (#1749): the selected team does not apply there.
+  '/organization',
+]
+
+export function isPersonalPath(pathname: string): boolean {
+  if (pathname === '/teams') return true
+  return PERSONAL_PREFIXES.some(
+    prefix => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  )
 }
 
 /**
@@ -40,7 +65,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Dashboard', href: '/', icon: Home },
       { label: 'Search', href: '/search', icon: SearchIcon },
-      { label: 'AI Feeds', href: '/feeds', icon: Rss },
+      { label: 'AI Feeds', href: '/feeds', icon: Rss, memberOnly: true },
     ],
   },
   {
@@ -58,7 +83,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Artifacts', href: '/artifacts', icon: Package },
       { label: 'Blueprints', href: '/blueprints', icon: BookOpen },
       { label: 'Memories', href: '/memories', icon: HardDrive },
-      { label: 'Agents', href: '/agents', icon: Users },
+      { label: 'Agents', href: '/agents', icon: Users, memberOnly: true },
     ],
   },
   {
@@ -87,13 +112,21 @@ export const NAV_GROUPS: NavGroup[] = [
 
 /**
  * The groups as a given user sees them: entries that need an organization are
- * dropped for a user with none, and a group left empty goes with them.
+ * dropped for a user with none, member-only entries (Feeds, Agents) are dropped
+ * in a read-only shared team (#1714), and a group left empty goes with them.
  */
-export function navGroupsFor(hasOrganization: boolean): NavGroup[] {
-  if (hasOrganization) return NAV_GROUPS
+export function navGroupsFor(
+  hasOrganization: boolean,
+  isSharedTeam = false
+): NavGroup[] {
+  if (hasOrganization && !isSharedTeam) return NAV_GROUPS
   return NAV_GROUPS.map(g => ({
     ...g,
-    items: g.items.filter(i => !i.requiresOrganization),
+    items: g.items.filter(
+      i =>
+        (hasOrganization || !i.requiresOrganization) &&
+        (!isSharedTeam || !i.memberOnly)
+    ),
   })).filter(g => g.items.length > 0)
 }
 

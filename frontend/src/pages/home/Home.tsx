@@ -1,4 +1,13 @@
-import { Activity } from 'lucide-react'
+import {
+  Activity,
+  BookOpen,
+  FileText,
+  FolderKanban,
+  HardDrive,
+  Package,
+  Search,
+  UsersRound,
+} from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 
@@ -11,10 +20,12 @@ import { TeamFeedCreationChart } from '@/components/TeamFeedCreationChart'
 import { TeamResourceCreationChart } from '@/components/TeamResourceCreationChart'
 import { TeamResourceCumulativeChart } from '@/components/TeamResourceCumulativeChart'
 import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
 import { useProject } from '@/contexts/ProjectContext'
 import { useTeam } from '@/contexts/TeamContext'
 import { useAuth } from '@/contexts/useAuth'
 import { OnboardingCard } from '@/features/onboarding/OnboardingCard'
+import { isSharedTeamAccess } from '@/hooks/usePermissions'
 import { buildOverviewStats } from '@/pages/home/buildOverviewStats'
 import { DashboardSection } from '@/pages/home/DashboardSection'
 import { GettingStarted } from '@/pages/home/GettingStarted'
@@ -58,12 +69,98 @@ interface WeeklyDeltas {
   feed: number
 }
 
+function SharedTeamDashboard({
+  teamId,
+  teamName,
+}: Readonly<{ teamId: string; teamName: string }>) {
+  const browseLinks = [
+    {
+      label: 'Prompts',
+      description: 'Browse and render shared prompts.',
+      href: '/prompts',
+      icon: FileText,
+    },
+    {
+      label: 'Artifacts',
+      description: 'Read shared artifacts and download attachments.',
+      href: '/artifacts',
+      icon: Package,
+    },
+    {
+      label: 'Blueprints',
+      description: 'Browse shared blueprints and conventions.',
+      href: '/blueprints',
+      icon: BookOpen,
+    },
+    {
+      label: 'Memories',
+      description: 'Read durable team memories.',
+      href: '/memories',
+      icon: HardDrive,
+    },
+    {
+      label: 'Search',
+      description: 'Search across this shared team.',
+      href: '/search',
+      icon: Search,
+    },
+    {
+      label: 'Projects',
+      description: 'View projects in this team.',
+      href: `/teams/${teamId}/projects`,
+      icon: FolderKanban,
+    },
+    {
+      label: 'Team overview',
+      description: 'View team description and members.',
+      href: `/teams/${teamId}`,
+      icon: UsersRound,
+    },
+  ]
+
+  return (
+    <div className="space-y-6" data-testid="shared-team-dashboard">
+      <PageHeader
+        title={teamName}
+        description="You have read-only access to this shared team's knowledge."
+        className="pb-0"
+      />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {browseLinks.map(item => {
+          const Icon = item.icon
+          return (
+            <Link key={item.href} to={item.href} className="group block">
+              <Card className="hover:border-primary/40 h-full bg-transparent transition-colors">
+                <CardContent className="flex items-start gap-3 p-4">
+                  <Icon
+                    className="text-muted-foreground mt-0.5 size-5 shrink-0"
+                    aria-hidden
+                  />
+                  <div className="space-y-1">
+                    <div className="text-sm font-medium group-hover:underline">
+                      {item.label}
+                    </div>
+                    <p className="text-muted-foreground text-xs">
+                      {item.description}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </Link>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 export function Home() {
   const { user } = useAuth()
   const { currentTeam } = useTeam()
   const { currentProject } = useProject()
   const teamId = currentTeam?.id
   const projectId = currentProject?.id
+  const sharedReadOnly = isSharedTeamAccess(currentTeam)
 
   const [range, setRange] = useState(DEFAULT_RANGE)
   const [teamStats, setTeamStats] = useState<TeamStats | null>(null)
@@ -91,6 +188,7 @@ export function Home() {
   }, [user?.name])
 
   useEffect(() => {
+    if (sharedReadOnly) return
     const fetchRecentActivities = async () => {
       try {
         setActivitiesLoading(true)
@@ -105,13 +203,13 @@ export function Home() {
       }
     }
     void fetchRecentActivities()
-  }, [])
+  }, [sharedReadOnly])
 
   // Workspace totals: pulled together so the row settles as one unit.
   // allSettled keeps a single failing source (e.g. agents) from blanking the
   // rest of the row; the finally guards against a hung skeleton.
   useEffect(() => {
-    if (!teamId) return
+    if (!teamId || sharedReadOnly) return
     const fetchOverview = async () => {
       setStatsLoading(true)
       try {
@@ -146,10 +244,10 @@ export function Home() {
       }
     }
     void fetchOverview()
-  }, [teamId])
+  }, [teamId, sharedReadOnly])
 
   useEffect(() => {
-    if (!teamId) return
+    if (!teamId || sharedReadOnly) return
     const fetchRecentFeedItems = async () => {
       try {
         setFeedLoading(true)
@@ -169,10 +267,10 @@ export function Home() {
       }
     }
     void fetchRecentFeedItems()
-  }, [teamId, projectId])
+  }, [teamId, projectId, sharedReadOnly])
 
   useEffect(() => {
-    if (!teamId) return
+    if (!teamId || sharedReadOnly) return
     const fetchRecentComments = async () => {
       try {
         setCommentsLoading(true)
@@ -201,7 +299,7 @@ export function Home() {
       }
     }
     void fetchRecentComments()
-  }, [teamId])
+  }, [teamId, sharedReadOnly])
 
   // Resources only: every team has a default project, so counting projects
   // would mean no workspace is ever empty.
@@ -235,6 +333,15 @@ export function Home() {
       <WorkspaceTotals stats={overviewStats} loading={statsLoading} />
     </DashboardSection>
   )
+
+  if (sharedReadOnly && currentTeam) {
+    return (
+      <SharedTeamDashboard
+        teamId={currentTeam.id}
+        teamName={currentTeam.name}
+      />
+    )
+  }
 
   if (isEmptyWorkspace || !teamId) {
     return (

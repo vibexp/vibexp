@@ -20,10 +20,11 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useTeam } from '@/contexts/TeamContext'
 import { useAlerts, useAnalytics } from '@/hooks'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
-import { usePermissions } from '@/hooks/usePermissions'
+import { isSharedTeamAccess, usePermissions } from '@/hooks/usePermissions'
 import { useResourceVersions } from '@/hooks/useResourceVersions'
 import { memoryDisplayName } from '@/lib/memoryTitle'
 import {
+  buildProjectDetailsUrl,
   buildProjectEditUrl,
   buildResourceVersionsUrl,
 } from '@/lib/resourceUrl'
@@ -37,7 +38,9 @@ export function MemoryView() {
   const navigate = useNavigate()
   const { currentTeam, isLoading: isLoadingTeam } = useTeam()
   const statusOptions = useStatusOptions(resourceRegistry.memory)
-  const { canDeleteResource } = usePermissions()
+  const { can, canDeleteResource } = usePermissions()
+  const sharedReadOnly = isSharedTeamAccess(currentTeam)
+  const canEdit = can('resource.update.any')
   const { showSuccess } = useAlerts()
   const { handleError } = useErrorHandler()
   const { trackEvent } = useAnalytics()
@@ -113,7 +116,7 @@ export function MemoryView() {
   // conditions as the detail fetch above.
   const { versionHistory } = useResourceVersions({
     loadVersions:
-      !isLoadingTeam && currentTeam && id
+      !isLoadingTeam && currentTeam && !sharedReadOnly && id
         ? () => memoryService.getMemoryVersions(currentTeam.id, id)
         : null,
     // Built as the edit page builds it (#1180), so the two links cannot drift.
@@ -121,7 +124,7 @@ export function MemoryView() {
       (memory && buildResourceVersionsUrl({ type: 'memory', id: memory.id })) ??
       undefined,
     editedAt: memory?.updated_at,
-    deps: [isLoadingTeam, currentTeam?.id, id],
+    deps: [isLoadingTeam, currentTeam?.id, sharedReadOnly, id],
   })
 
   const handleDelete = async () => {
@@ -164,9 +167,10 @@ export function MemoryView() {
   }
 
   // Edit and Copy are what a reader reaches for; the rest live in the
-  // toolbar's More menu. No Back: the breadcrumb and the browser have it.
-  const actions: ReadingAction[] = [
-    {
+  // toolbar's More menu. Edit is gated on `resource.update.any` (#1714).
+  const actions: ReadingAction[] = []
+  if (canEdit) {
+    actions.push({
       id: 'edit',
       label: 'Edit',
       icon: Pencil,
@@ -176,9 +180,9 @@ export function MemoryView() {
       onClick: () => {
         void navigate(`/memories/${memory.id}/edit`)
       },
-    },
-    copyAction,
-  ]
+    })
+  }
+  actions.push(copyAction)
   if (canDeleteResource(memory.user_id)) {
     actions.push({
       id: 'delete',
@@ -223,7 +227,11 @@ export function MemoryView() {
               statusLabel={statusOptions.labelOf}
               hideStatus
               project={memory.project}
-              projectHref={p => buildProjectEditUrl(currentTeam?.id, p.slug)}
+              projectHref={p =>
+                sharedReadOnly
+                  ? buildProjectDetailsUrl(currentTeam?.id, p.slug)
+                  : buildProjectEditUrl(currentTeam?.id, p.slug)
+              }
             />
 
             <ResourceTaxonomySection

@@ -1,6 +1,7 @@
 import {
   ChevronLeft,
   Crown,
+  Eye,
   Loader2,
   SlidersHorizontal,
   Trash2,
@@ -17,7 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { hasTeamContentAccess, usePermissions } from '@/hooks/usePermissions'
+import { isSharedTeamAccess, usePermissions } from '@/hooks/usePermissions'
 import { toast } from '@/lib/toast'
 import type { Team, TeamMember } from '@/services/teamService'
 import { teamService } from '@/services/teamService'
@@ -143,9 +144,10 @@ export function TeamScopeHeader({
   }
 
   const role = roleLabel(team.role)
-  // An organization admin managing a team they are not in (#1817): the server
-  // grants management permissions and no content, so say so beside the name.
-  const managing = !hasTeamContentAccess(team)
+  // An organization admin managing a team they are not in (#1817) shows
+  // "Managing"; a share reader (#1714) shows "Read-only · Shared team".
+  const managing = team.access === 'manager' || team.access === 'manager_shared'
+  const sharedReadOnly = isSharedTeamAccess(team)
 
   return (
     <header className="pb-6">
@@ -176,7 +178,7 @@ export function TeamScopeHeader({
               </h1>
               {/* "Managing" stands in for the role a manager would otherwise
                   show as "Manager": one badge, not two. */}
-              {role && !managing && (
+              {role && !managing && !sharedReadOnly && (
                 <Badge
                   variant="outline"
                   className="text-muted-foreground border-border"
@@ -187,6 +189,16 @@ export function TeamScopeHeader({
               {managing && (
                 <Badge variant="secondary" data-testid="team-managing-badge">
                   Managing
+                </Badge>
+              )}
+              {sharedReadOnly && (
+                <Badge
+                  variant="secondary"
+                  className="gap-1 font-normal"
+                  data-testid="team-shared-readonly-badge"
+                >
+                  <Eye className="size-3.5" aria-hidden />
+                  Read-only · Shared team
                 </Badge>
               )}
             </div>

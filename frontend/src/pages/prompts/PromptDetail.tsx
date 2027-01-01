@@ -21,9 +21,10 @@ import { Input } from '@/components/ui/input'
 import { useTeam } from '@/contexts/TeamContext'
 import { useAlerts, useAnalytics, usePromptRenderer } from '@/hooks'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
-import { usePermissions } from '@/hooks/usePermissions'
+import { isSharedTeamAccess, usePermissions } from '@/hooks/usePermissions'
 import { useResourceVersions } from '@/hooks/useResourceVersions'
 import {
+  buildProjectDetailsUrl,
   buildProjectEditUrl,
   buildResourceVersionsUrl,
 } from '@/lib/resourceUrl'
@@ -110,9 +111,10 @@ function usePromptVersionHistory({
   slug: string | undefined
   prompt: Prompt | null
 }>) {
+  const sharedReadOnly = isSharedTeamAccess(currentTeam)
   return useResourceVersions({
     loadVersions:
-      !isLoadingTeam && currentTeam && slug
+      !isLoadingTeam && currentTeam && !sharedReadOnly && slug
         ? () => promptService.getPromptVersions(currentTeam.id, slug)
         : null,
     // Built as the edit page builds it (#1180), so the two links cannot drift.
@@ -125,7 +127,7 @@ function usePromptVersionHistory({
         })) ??
       undefined,
     editedAt: prompt?.updated_at,
-    deps: [isLoadingTeam, currentTeam?.id, slug],
+    deps: [isLoadingTeam, currentTeam?.id, sharedReadOnly, slug],
   })
 }
 
@@ -134,7 +136,9 @@ export function PromptDetail() {
   const navigate = useNavigate()
   const { currentTeam, isLoading: isLoadingTeam } = useTeam()
   const statusOptions = useStatusOptions(resourceRegistry.prompt)
-  const { canDeleteResource } = usePermissions()
+  const { can, canDeleteResource } = usePermissions()
+  const sharedReadOnly = isSharedTeamAccess(currentTeam)
+  const canEdit = can('resource.update.any')
   const { showSuccess, showError } = useAlerts()
   const { trackEvent } = useAnalytics()
   const { handleError } = useErrorHandler()
@@ -298,9 +302,10 @@ export function PromptDetail() {
   }
 
   // Edit and Copy are what a reader reaches for; the rest live in the
-  // toolbar's More menu. No Back: the breadcrumb and the browser have it.
-  const actions: ReadingAction[] = [
-    {
+  // toolbar's More menu. Edit is gated on `resource.update.any` (#1714).
+  const actions: ReadingAction[] = []
+  if (canEdit) {
+    actions.push({
       id: 'edit',
       label: 'Edit',
       icon: Pencil,
@@ -311,9 +316,9 @@ export function PromptDetail() {
         // Editor still lives in v1 until Slice 5b
         void navigate(`/prompts/${prompt.slug}/edit`)
       },
-    },
-    copyAction,
-  ]
+    })
+  }
+  actions.push(copyAction)
   actions.push(...resourceLock.actions)
   // A locked prompt cannot be deleted; Delete returns after unlock.
   if (canDeleteResource(prompt.user_id) && !prompt.lock) {
@@ -352,7 +357,11 @@ export function PromptDetail() {
             prompt={prompt}
             versionHistory={versionHistory}
             project={prompt.project}
-            projectHref={p => buildProjectEditUrl(currentTeam?.id, p.slug)}
+            projectHref={p =>
+              sharedReadOnly
+                ? buildProjectDetailsUrl(currentTeam?.id, p.slug)
+                : buildProjectEditUrl(currentTeam?.id, p.slug)
+            }
           />
         }
         extraSections={[

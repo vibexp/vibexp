@@ -88,6 +88,7 @@ const adminTeam = {
   currentTeam: {
     id: 'team-1',
     name: 'Test Team',
+    access: 'member',
     permissions: ['team.settings.update', 'resource.create'],
   },
   teams: [{ id: 'team-1', name: 'Test Team' }],
@@ -101,6 +102,7 @@ const memberTeam = {
   currentTeam: {
     id: 'team-1',
     name: 'Test Team',
+    access: 'member',
     permissions: ['resource.create'],
   },
 }
@@ -276,6 +278,7 @@ describe('FreshnessRulesTab (read-only legacy #2003)', () => {
       id: 'team-1',
       name: 'Test Team',
       role: 'manager',
+      access: 'manager',
       permissions: ['team.settings.update'],
     } as unknown as Team
     mockedFreshness.getRules.mockResolvedValue(ruleList([rule()]))

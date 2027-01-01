@@ -35,6 +35,7 @@ import { FreshnessSettings } from '../FreshnessSettings'
 const team = {
   id: 'team-1',
   name: 'Test Team',
+  access: 'member',
   permissions: ['resource.create'],
 } as unknown as Team
 
@@ -120,6 +121,7 @@ describe('FreshnessSettings — a team the user only manages (#1817)', () => {
   it('offers the Settings tab only: analytics and audit are content', () => {
     renderPage({
       ...team,
+      access: 'manager',
       permissions: ['team.settings.update', 'team.update'],
     } as unknown as Team)
 
