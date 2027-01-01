@@ -485,3 +485,9 @@ func ProvideNotificationDigestQueueRepository(db *database.DB) repositories.Noti
 func ProvideEmbeddingSwitchRepository(db *database.DB) repositories.EmbeddingSwitchRepository {
 	return postgres.NewEmbeddingSwitchRepository(db)
 }
+
+// ProvideTeamShareRepository creates the repository behind intra-organization
+// team sharing (#1705).
+func ProvideTeamShareRepository(db *database.DB) repositories.TeamShareRepository {
+	return postgres.NewTeamShareRepository(db)
+}

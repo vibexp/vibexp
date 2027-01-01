@@ -168,6 +168,7 @@ const (
 	AdminAuditOperationOrganizationReactivated              AdminAuditOperation = "organization.reactivated"
 	AdminAuditOperationOrganizationSettingsUpdated          AdminAuditOperation = "organization.settings.updated"
 	AdminAuditOperationOrganizationSuspended                AdminAuditOperation = "organization.suspended"
+	AdminAuditOperationOrganizationTeamSharingUpdated       AdminAuditOperation = "organization.team.sharing_updated"
 	AdminAuditOperationOrganizationUpdated                  AdminAuditOperation = "organization.updated"
 	AdminAuditOperationOrganizationWorkspacePurged          AdminAuditOperation = "organization.workspace.purged"
 	AdminAuditOperationOrganizationWorkspaceTransferred     AdminAuditOperation = "organization.workspace.transferred"
@@ -359,6 +360,8 @@ func (e AdminAuditOperation) Valid() bool {
 	case AdminAuditOperationOrganizationSettingsUpdated:
 		return true
 	case AdminAuditOperationOrganizationSuspended:
+		return true
+	case AdminAuditOperationOrganizationTeamSharingUpdated:
 		return true
 	case AdminAuditOperationOrganizationUpdated:
 		return true
@@ -1196,6 +1199,27 @@ func (e TeamEmailProviderTestDetailsErrorDetails) Valid() bool {
 	case ConfigurationInvalid:
 		return true
 	case SendFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TeamSharingMode.
+const (
+	TeamSharingModeAll      TeamSharingMode = "all"
+	TeamSharingModeOff      TeamSharingMode = "off"
+	TeamSharingModeSelected TeamSharingMode = "selected"
+)
+
+// Valid indicates whether the value is a known member of the TeamSharingMode enum.
+func (e TeamSharingMode) Valid() bool {
+	switch e {
+	case TeamSharingModeAll:
+		return true
+	case TeamSharingModeOff:
+		return true
+	case TeamSharingModeSelected:
 		return true
 	default:
 		return false
@@ -3262,6 +3286,22 @@ type OrganizationTeamOwner struct {
 	UserId openapi_types.UUID  `json:"user_id"`
 }
 
+// OrganizationTeamSharing A team's intra-organization read-only sharing configuration (#1705).
+type OrganizationTeamSharing struct {
+	// Mode Who a team is shared with inside its organization (#1705):
+	// * `off`: not shared with any other team.
+	// * `all`: shared read-only with every team in the organization (including members' private workspaces).
+	// * `selected`: shared read-only with the teams listed in `target_team_ids`.
+	Mode TeamSharingMode `json:"mode"`
+
+	// TargetTeamIds Target team identifiers when `mode` is `selected`. Always present;
+	// empty when `mode` is `off` or `all`.
+	TargetTeamIds []openapi_types.UUID `json:"target_team_ids"`
+
+	// TeamId Shared source team identifier
+	TeamId openapi_types.UUID `json:"team_id"`
+}
+
 // PostmarkProviderSettings Non-secret Postmark settings. The server token is the provider's secret.
 type PostmarkProviderSettings struct {
 	// MessageStream Postmark message stream to send on. Defaults to "outbound", the default transactional stream.
@@ -3507,6 +3547,12 @@ type TeamSearchSettingsValues struct {
 	RecencyRankingEnabled bool `json:"recency_ranking_enabled"`
 }
 
+// TeamSharingMode Who a team is shared with inside its organization (#1705):
+// * `off`: not shared with any other team.
+// * `all`: shared read-only with every team in the organization (including members' private workspaces).
+// * `selected`: shared read-only with the teams listed in `target_team_ids`.
+type TeamSharingMode string
+
 // TransferOrganizationMemberWorkspaceRequest defines model for TransferOrganizationMemberWorkspaceRequest.
 type TransferOrganizationMemberWorkspaceRequest struct {
 	// Name Name of the team the workspace becomes
@@ -3647,6 +3693,20 @@ type UpdateOrganizationMemberRoleRequest struct {
 	// Role A user's role in the organization. It is separate from the role the user has
 	// in any of the organization's teams.
 	Role OrganizationRole `json:"role"`
+}
+
+// UpdateOrganizationTeamSharingRequest Replaces who a team is shared with inside its organization (#1705).
+type UpdateOrganizationTeamSharingRequest struct {
+	// Mode Who a team is shared with inside its organization (#1705):
+	// * `off`: not shared with any other team.
+	// * `all`: shared read-only with every team in the organization (including members' private workspaces).
+	// * `selected`: shared read-only with the teams listed in `target_team_ids`.
+	Mode TeamSharingMode `json:"mode"`
+
+	// TargetTeamIds Target teams in the same organization when `mode` is `selected`
+	// (non-empty, non-personal, excluding the source team). Must be
+	// omitted or empty when `mode` is `off` or `all`.
+	TargetTeamIds *[]openapi_types.UUID `json:"target_team_ids,omitempty"`
 }
 
 // UpdateStatusRequest Request body for renaming a custom status. Only the display name can change; any other field, including `slug`, is rejected.
@@ -4163,6 +4223,9 @@ type CreateOrganizationTypeJSONRequestBody = CreateTypeRequest
 // PromoteOrganizationTypeJSONRequestBody defines body for PromoteOrganizationType for application/json ContentType.
 type PromoteOrganizationTypeJSONRequestBody = PromoteOrganizationTypeRequest
 
+// UpdateOrganizationTeamSharingJSONRequestBody defines body for UpdateOrganizationTeamSharing for application/json ContentType.
+type UpdateOrganizationTeamSharingJSONRequestBody = UpdateOrganizationTeamSharingRequest
+
 // TransferOrganizationOwnershipJSONRequestBody defines body for TransferOrganizationOwnership for application/json ContentType.
 type TransferOrganizationOwnershipJSONRequestBody = TransferOrganizationOwnershipRequest
 
@@ -4453,6 +4516,12 @@ type ServerInterface interface {
 	// List a team's settings audit log
 	// (GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/settings-audit)
 	ListOrganizationTeamSettingsAudit(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, teamId openapi_types.UUID, params ListOrganizationTeamSettingsAuditParams)
+	// Get a team's sharing configuration
+	// (GET /api/v1/organizations/{organization_id}/teams/{team_id}/sharing)
+	GetOrganizationTeamSharing(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, teamId openapi_types.UUID)
+	// Replace a team's sharing configuration
+	// (PUT /api/v1/organizations/{organization_id}/teams/{team_id}/sharing)
+	UpdateOrganizationTeamSharing(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, teamId openapi_types.UUID)
 	// Transfer ownership of an organization
 	// (POST /api/v1/organizations/{organization_id}/transfer-ownership)
 	TransferOrganizationOwnership(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID)
@@ -5029,6 +5098,18 @@ func (_ Unimplemented) GetOrganizationTeamSearchConfig(w http.ResponseWriter, r 
 // List a team's settings audit log
 // (GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/settings-audit)
 func (_ Unimplemented) ListOrganizationTeamSettingsAudit(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, teamId openapi_types.UUID, params ListOrganizationTeamSettingsAuditParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Get a team's sharing configuration
+// (GET /api/v1/organizations/{organization_id}/teams/{team_id}/sharing)
+func (_ Unimplemented) GetOrganizationTeamSharing(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, teamId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Replace a team's sharing configuration
+// (PUT /api/v1/organizations/{organization_id}/teams/{team_id}/sharing)
+func (_ Unimplemented) UpdateOrganizationTeamSharing(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, teamId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -9371,6 +9452,92 @@ func (siw *ServerInterfaceWrapper) ListOrganizationTeamSettingsAudit(w http.Resp
 	handler.ServeHTTP(w, r)
 }
 
+// GetOrganizationTeamSharing operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationTeamSharing(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "team_id" -------------
+	var teamId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "team_id", chi.URLParam(r, "team_id"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationTeamSharing(w, r, organizationId, teamId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrganizationTeamSharing operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrganizationTeamSharing(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "organization_id" -------------
+	var organizationId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "organization_id", chi.URLParam(r, "organization_id"), &organizationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "organization_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "team_id" -------------
+	var teamId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "team_id", chi.URLParam(r, "team_id"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrganizationTeamSharing(w, r, organizationId, teamId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // TransferOrganizationOwnership operation middleware
 func (siw *ServerInterfaceWrapper) TransferOrganizationOwnership(w http.ResponseWriter, r *http.Request) {
 
@@ -9802,6 +9969,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/teams/{team_id}/config/settings-audit", wrapper.ListOrganizationTeamSettingsAudit)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/organizations/{organization_id}/teams/{team_id}/sharing", wrapper.GetOrganizationTeamSharing)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/organizations/{organization_id}/teams/{team_id}/sharing", wrapper.UpdateOrganizationTeamSharing)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/organizations/{organization_id}/transfer-ownership", wrapper.TransferOrganizationOwnership)
@@ -19023,6 +19196,193 @@ func (response ListOrganizationTeamSettingsAudit500ApplicationProblemPlusJSONRes
 	return err
 }
 
+type GetOrganizationTeamSharingRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	TeamId         openapi_types.UUID `json:"team_id"`
+}
+
+type GetOrganizationTeamSharingResponseObject interface {
+	VisitGetOrganizationTeamSharingResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationTeamSharing200JSONResponse OrganizationTeamSharing
+
+func (response GetOrganizationTeamSharing200JSONResponse) VisitGetOrganizationTeamSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationTeamSharing400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationTeamSharing400ApplicationProblemPlusJSONResponse) VisitGetOrganizationTeamSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationTeamSharing401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationTeamSharing401ApplicationProblemPlusJSONResponse) VisitGetOrganizationTeamSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationTeamSharing403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationTeamSharing403ApplicationProblemPlusJSONResponse) VisitGetOrganizationTeamSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationTeamSharing404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationTeamSharing404ApplicationProblemPlusJSONResponse) VisitGetOrganizationTeamSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationTeamSharing500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response GetOrganizationTeamSharing500ApplicationProblemPlusJSONResponse) VisitGetOrganizationTeamSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationTeamSharingRequestObject struct {
+	OrganizationId openapi_types.UUID `json:"organization_id"`
+	TeamId         openapi_types.UUID `json:"team_id"`
+	Body           *UpdateOrganizationTeamSharingJSONRequestBody
+}
+
+type UpdateOrganizationTeamSharingResponseObject interface {
+	VisitUpdateOrganizationTeamSharingResponse(w http.ResponseWriter) error
+}
+
+type UpdateOrganizationTeamSharing200JSONResponse OrganizationTeamSharing
+
+func (response UpdateOrganizationTeamSharing200JSONResponse) VisitUpdateOrganizationTeamSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationTeamSharing400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationTeamSharing400ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationTeamSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationTeamSharing401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationTeamSharing401ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationTeamSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationTeamSharing403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationTeamSharing403ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationTeamSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationTeamSharing404ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationTeamSharing404ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationTeamSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationTeamSharing500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response UpdateOrganizationTeamSharing500ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationTeamSharingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type TransferOrganizationOwnershipRequestObject struct {
 	OrganizationId openapi_types.UUID `json:"organization_id"`
 	Body           *TransferOrganizationOwnershipJSONRequestBody
@@ -19403,6 +19763,12 @@ type StrictServerInterface interface {
 	// List a team's settings audit log
 	// (GET /api/v1/organizations/{organization_id}/teams/{team_id}/config/settings-audit)
 	ListOrganizationTeamSettingsAudit(ctx context.Context, request ListOrganizationTeamSettingsAuditRequestObject) (ListOrganizationTeamSettingsAuditResponseObject, error)
+	// Get a team's sharing configuration
+	// (GET /api/v1/organizations/{organization_id}/teams/{team_id}/sharing)
+	GetOrganizationTeamSharing(ctx context.Context, request GetOrganizationTeamSharingRequestObject) (GetOrganizationTeamSharingResponseObject, error)
+	// Replace a team's sharing configuration
+	// (PUT /api/v1/organizations/{organization_id}/teams/{team_id}/sharing)
+	UpdateOrganizationTeamSharing(ctx context.Context, request UpdateOrganizationTeamSharingRequestObject) (UpdateOrganizationTeamSharingResponseObject, error)
 	// Transfer ownership of an organization
 	// (POST /api/v1/organizations/{organization_id}/transfer-ownership)
 	TransferOrganizationOwnership(ctx context.Context, request TransferOrganizationOwnershipRequestObject) (TransferOrganizationOwnershipResponseObject, error)
@@ -22178,6 +22544,67 @@ func (sh *strictHandler) ListOrganizationTeamSettingsAudit(w http.ResponseWriter
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListOrganizationTeamSettingsAuditResponseObject); ok {
 		if err := validResponse.VisitListOrganizationTeamSettingsAuditResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationTeamSharing operation middleware
+func (sh *strictHandler) GetOrganizationTeamSharing(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, teamId openapi_types.UUID) {
+	var request GetOrganizationTeamSharingRequestObject
+
+	request.OrganizationId = organizationId
+	request.TeamId = teamId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationTeamSharing(ctx, request.(GetOrganizationTeamSharingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationTeamSharing")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationTeamSharingResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationTeamSharingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOrganizationTeamSharing operation middleware
+func (sh *strictHandler) UpdateOrganizationTeamSharing(w http.ResponseWriter, r *http.Request, organizationId openapi_types.UUID, teamId openapi_types.UUID) {
+	var request UpdateOrganizationTeamSharingRequestObject
+
+	request.OrganizationId = organizationId
+	request.TeamId = teamId
+
+	var body UpdateOrganizationTeamSharingJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateOrganizationTeamSharing(ctx, request.(UpdateOrganizationTeamSharingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOrganizationTeamSharing")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOrganizationTeamSharingResponseObject); ok {
+		if err := validResponse.VisitUpdateOrganizationTeamSharingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

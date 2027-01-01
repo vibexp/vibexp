@@ -796,6 +796,12 @@ components:
       $ref: "./schemas/organizations.yaml#/OrganizationTeamOwner"
     OrganizationTeamListResponse:
       $ref: "./schemas/organizations.yaml#/OrganizationTeamListResponse"
+    TeamSharingMode:
+      $ref: "./schemas/organizations.yaml#/TeamSharingMode"
+    OrganizationTeamSharing:
+      $ref: "./schemas/organizations.yaml#/OrganizationTeamSharing"
+    UpdateOrganizationTeamSharingRequest:
+      $ref: "./schemas/organizations.yaml#/UpdateOrganizationTeamSharingRequest"
     UpdateOrganizationMemberRoleRequest:
       $ref: "./schemas/organizations.yaml#/UpdateOrganizationMemberRoleRequest"
     TransferOrganizationOwnershipRequest:
@@ -1713,6 +1719,8 @@ paths:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-members-user_id-transfer-workspace"
   /api/v1/organizations/{organization_id}/teams:
     $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-teams"
+  /api/v1/organizations/{organization_id}/teams/{team_id}/sharing:
+    $ref: "./paths/organizations.yaml#/api-v1-organizations-organization_id-teams-team_id-sharing"
   /api/v1/organizations/{organization_id}/teams/{team_id}/config/search:
     $ref: "./paths/organization-team-views.yaml#/api-v1-organizations-organization_id-teams-team_id-config-search"
   /api/v1/organizations/{organization_id}/teams/{team_id}/config/ai-summary:

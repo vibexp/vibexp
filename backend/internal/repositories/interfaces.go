@@ -506,10 +506,19 @@ var (
 	// another team that is not personal has the slug in the same organization.
 	ErrTeamSlugTaken = errors.New("team slug is already taken in the organization")
 
-	// Refusals of AdminOrganizationRepository.MoveTeam (#1784).
+	// Refusals of AdminOrganizationRepository.MoveTeam (#1784, #1705).
 	ErrTeamMoveDestinationNotFound   = errors.New("the destination organization does not exist")
 	ErrTeamMoveOrganizationSuspended = errors.New("a team cannot be moved from or to a suspended organization")
 	ErrTeamMovePrivateWorkspace      = errors.New("a private workspace cannot be moved")
+	ErrTeamMoveHasActiveShares       = errors.New("a team with active shares cannot be moved")
+
+	// Refusals of TeamShareRepository.Replace (#1705).
+	ErrTeamSharePersonalSource          = errors.New("a personal workspace cannot be shared")
+	ErrTeamSharePersonalTarget          = errors.New("a personal workspace cannot be a sharing target")
+	ErrTeamShareSelfTarget              = errors.New("a team cannot be shared with itself")
+	ErrTeamShareTargetsRequired         = errors.New("at least one target team is required when mode is selected")
+	ErrTeamShareTargetNotFound          = errors.New("a target team was not found in this organization")
+	ErrTeamShareLegacyEmbeddingProvider = errors.New("a participating team still uses a legacy team embedding provider")
 
 	// ErrPersonalTeamExists is returned by TeamRepository.Create when the owner
 	// already has a private workspace in the organization.
@@ -1011,6 +1020,22 @@ type AdminOrganizationRepository interface {
 		ctx context.Context, req models.TeamMoveRequest,
 		chooseOwner func(members []models.TeamMoveMember) (ownerID string, err error),
 	) (*models.TeamMove, error)
+}
+
+// TeamShareRepository manages intra-organization read-only team shares (#1705).
+type TeamShareRepository interface {
+	// GetForTeam returns the sharing configuration of a non-personal team in
+	// organizationID. Returns ErrTeamNotFound when the team does not exist in
+	// organizationID or is a personal workspace.
+	GetForTeam(ctx context.Context, organizationID, teamID string) (*models.TeamSharing, error)
+
+	// Replace replaces a team's sharing configuration inside one transaction.
+	// Validates organization membership, non-personal constraints, self-target,
+	// and the legacy team embedding provider switch-over gate.
+	Replace(
+		ctx context.Context, organizationID, teamID, actorUserID string,
+		mode models.TeamSharingMode, targetTeamIDs []string,
+	) (*models.TeamSharingChange, error)
 }
 
 // OrganizationPurgeRepository deletes the organizations whose scheduled deletion

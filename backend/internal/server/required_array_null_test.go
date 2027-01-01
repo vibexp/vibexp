@@ -182,6 +182,7 @@ var adHocRequiredArrayAllowlist = map[string]string{
 	"CreateOrganizationInvitationsResponse":   "generated strict-server type (internal/server/gen/organizations); handler builds its arrays via make(...,0) — handlers_organization_invitations.go",
 	"OrganizationTeam":                        "generated strict-server type (internal/server/gen/organizations); handler builds permissions via make(...,0) — handlers_organization_teams.go toGenOrganizationTeamPermissions",
 	"OrganizationTeamListResponse":            "generated strict-server type (internal/server/gen/organizations); handler builds teams via make(...,0) — handlers_organization_teams.go ListOrganizationTeams",
+	"OrganizationTeamSharing":                 "generated strict-server type (internal/server/gen/organizations); handler builds target_team_ids via make(...,0) — handlers_organization_team_sharing.go toGenOrganizationTeamSharing",
 	"OrganizationMemberProfile":               "generated strict-server type (internal/server/gen/organizations); handler builds teams via make(...,0) — handlers_organization_member_account.go GetOrganizationMember",
 	"OrganizationMemberInsights":              "generated strict-server type (internal/server/gen/organizations); handler builds teams via make(...,0) — handlers_organization_member_account.go GetOrganizationMemberInsights",
 	"OrganizationMemberListResponse":          "generated strict-server type (internal/server/gen/organizations); handler builds members via make(...,0) — handlers_organization_members.go ListOrganizationMembers",

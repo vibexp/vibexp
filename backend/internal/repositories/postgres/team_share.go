@@ -1,0 +1,299 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"slices"
+
+	"github.com/lib/pq"
+
+	"github.com/vibexp/vibexp/internal/database"
+	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/repositories"
+)
+
+// TeamShareRepository implements repositories.TeamShareRepository for PostgreSQL (#1705).
+type TeamShareRepository struct {
+	db *database.DB
+}
+
+var _ repositories.TeamShareRepository = (*TeamShareRepository)(nil)
+
+// NewTeamShareRepository creates a new TeamShareRepository.
+func NewTeamShareRepository(db *database.DB) repositories.TeamShareRepository {
+	return &TeamShareRepository{db: db}
+}
+
+// GetForTeam implements repositories.TeamShareRepository.
+func (r *TeamShareRepository) GetForTeam(
+	ctx context.Context, organizationID, teamID string,
+) (*models.TeamSharing, error) {
+	var isPersonal bool
+	err := r.db.QueryRowContext(ctx,
+		`SELECT is_personal FROM teams WHERE id = $1 AND organization_id = $2`,
+		teamID, organizationID,
+	).Scan(&isPersonal)
+	if err != nil {
+		return nil, mapNoRows(fmt.Errorf("failed to look up team for sharing: %w", err), repositories.ErrTeamNotFound)
+	}
+	if isPersonal {
+		return nil, repositories.ErrTeamNotFound
+	}
+	sharing, err := readTeamSharing(ctx, r.db, organizationID, teamID)
+	if err != nil {
+		return nil, err
+	}
+	return &sharing, nil
+}
+
+// Replace implements repositories.TeamShareRepository.
+//
+// Locks the organization and its teams in the same order as MoveTeam and the
+// embedding switch-over repositories (organizations FOR NO KEY UPDATE, then
+// teams ORDER BY id FOR KEY SHARE) so concurrent moves, team deletions, and
+// embedding provider changes cannot race with validation.
+func (r *TeamShareRepository) Replace(
+	ctx context.Context, organizationID, teamID, actorUserID string,
+	mode models.TeamSharingMode, targetTeamIDs []string,
+) (*models.TeamSharingChange, error) {
+	var change models.TeamSharingChange
+	err := runInTx(ctx, r.db, "team sharing replace", func(tx *sql.Tx) error {
+		var txErr error
+		change, txErr = replaceTeamSharesTx(ctx, tx, organizationID, teamID, actorUserID, mode, targetTeamIDs)
+		return txErr
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &change, nil
+}
+
+func replaceTeamSharesTx(
+	ctx context.Context, tx *sql.Tx, organizationID, teamID, actorUserID string,
+	mode models.TeamSharingMode, targetTeamIDs []string,
+) (models.TeamSharingChange, error) {
+	if err := lockOrganizationAndTeams(ctx, tx, organizationID); err != nil {
+		return models.TeamSharingChange{}, err
+	}
+	sourceName, err := loadShareSourceTeam(ctx, tx, organizationID, teamID)
+	if err != nil {
+		return models.TeamSharingChange{}, err
+	}
+	normalizedTargets, err := validateShareTargets(ctx, tx, organizationID, teamID, mode, targetTeamIDs)
+	if err != nil {
+		return models.TeamSharingChange{}, err
+	}
+	if err = checkNoLegacyEmbeddingProviders(ctx, tx, organizationID, teamID, mode, normalizedTargets); err != nil {
+		return models.TeamSharingChange{}, err
+	}
+	previous, err := readTeamSharing(ctx, tx, organizationID, teamID)
+	if err != nil {
+		return models.TeamSharingChange{}, err
+	}
+	current := models.TeamSharing{
+		TeamID:        teamID,
+		Mode:          mode,
+		TargetTeamIDs: models.JSONArray[string](normalizedTargets),
+	}
+	changed := previous.Mode != current.Mode || !slices.Equal(previous.TargetTeamIDs, current.TargetTeamIDs)
+	if changed {
+		if err = writeTeamShares(ctx, tx, organizationID, teamID, actorUserID, mode, normalizedTargets); err != nil {
+			return models.TeamSharingChange{}, err
+		}
+	}
+	return models.TeamSharingChange{
+		SourceTeamName: sourceName,
+		Previous:       previous,
+		Current:        current,
+		Changed:        changed,
+	}, nil
+}
+
+func loadShareSourceTeam(ctx context.Context, q rowQuerier, organizationID, teamID string) (string, error) {
+	var name string
+	var isPersonal bool
+	err := q.QueryRowContext(ctx,
+		`SELECT name, is_personal FROM teams WHERE id = $1 AND organization_id = $2`,
+		teamID, organizationID,
+	).Scan(&name, &isPersonal)
+	if err != nil {
+		return "", mapNoRows(fmt.Errorf("failed to look up source team for sharing: %w", err), repositories.ErrTeamNotFound)
+	}
+	if isPersonal {
+		return "", repositories.ErrTeamSharePersonalSource
+	}
+	return name, nil
+}
+
+func validateShareTargets(
+	ctx context.Context, q rowsQuerier, organizationID, teamID string,
+	mode models.TeamSharingMode, targetTeamIDs []string,
+) ([]string, error) {
+	if mode != models.TeamSharingModeSelected {
+		return []string{}, nil
+	}
+	if len(targetTeamIDs) == 0 {
+		return nil, repositories.ErrTeamShareTargetsRequired
+	}
+	sorted := slices.Clone(targetTeamIDs)
+	slices.Sort(sorted)
+	sorted = slices.Compact(sorted)
+	for _, targetID := range sorted {
+		if targetID == teamID {
+			return nil, repositories.ErrTeamShareSelfTarget
+		}
+	}
+	rows, err := q.QueryContext(ctx,
+		`SELECT id, is_personal FROM teams WHERE organization_id = $1 AND id = ANY($2::uuid[])`,
+		organizationID, pq.Array(sorted),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to validate target teams for sharing: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Error("Failed to close target team rows", "error", closeErr)
+		}
+	}()
+
+	found := 0
+	for rows.Next() {
+		var id string
+		var isPersonal bool
+		if scanErr := rows.Scan(&id, &isPersonal); scanErr != nil {
+			return nil, fmt.Errorf("failed to scan target team for sharing: %w", scanErr)
+		}
+		if isPersonal {
+			return nil, repositories.ErrTeamSharePersonalTarget
+		}
+		found++
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating target teams for sharing: %w", err)
+	}
+	if found != len(sorted) {
+		return nil, repositories.ErrTeamShareTargetNotFound
+	}
+	return sorted, nil
+}
+
+// checkNoLegacyEmbeddingProviders enforces the embedding switch-over gate (#1705):
+// enabling or updating sharing (all or selected) is refused while the source
+// team or any receiving team still has a legacy team-level embedding provider.
+// Organizations on the organization embedding provider (#1756) and keyword-only
+// organizations (no embedding provider configured) pass.
+func checkNoLegacyEmbeddingProviders(
+	ctx context.Context, q rowQuerier, organizationID, teamID string,
+	mode models.TeamSharingMode, targetTeamIDs []string,
+) error {
+	if mode == models.TeamSharingModeOff {
+		return nil
+	}
+	var hasLegacy bool
+	var err error
+	if mode == models.TeamSharingModeAll {
+		err = q.QueryRowContext(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM embedding_providers ep
+				JOIN teams t ON t.id = ep.team_id
+				WHERE t.organization_id = $1
+			)`, organizationID).Scan(&hasLegacy)
+	} else {
+		participating := make([]string, 0, 1+len(targetTeamIDs))
+		participating = append(participating, teamID)
+		participating = append(participating, targetTeamIDs...)
+		err = q.QueryRowContext(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM embedding_providers ep
+				WHERE ep.team_id = ANY($1::uuid[])
+			)`, pq.Array(participating)).Scan(&hasLegacy)
+	}
+	if err != nil {
+		return fmt.Errorf("failed to check legacy team embedding providers: %w", err)
+	}
+	if hasLegacy {
+		return repositories.ErrTeamShareLegacyEmbeddingProvider
+	}
+	return nil
+}
+
+func readTeamSharing(ctx context.Context, q rowsQuerier, organizationID, teamID string) (models.TeamSharing, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT target_team_id
+		FROM team_shares
+		WHERE organization_id = $1 AND source_team_id = $2
+		ORDER BY target_team_id ASC NULLS FIRST`,
+		organizationID, teamID,
+	)
+	if err != nil {
+		return models.TeamSharing{}, fmt.Errorf("failed to read team shares: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Error("Failed to close team share rows", "error", closeErr)
+		}
+	}()
+
+	sharing := models.TeamSharing{
+		TeamID:        teamID,
+		Mode:          models.TeamSharingModeOff,
+		TargetTeamIDs: models.JSONArray[string]{},
+	}
+	for rows.Next() {
+		var target sql.NullString
+		if scanErr := rows.Scan(&target); scanErr != nil {
+			return models.TeamSharing{}, fmt.Errorf("failed to scan team share row: %w", scanErr)
+		}
+		if !target.Valid {
+			sharing.Mode = models.TeamSharingModeAll
+			sharing.TargetTeamIDs = models.JSONArray[string]{}
+			continue
+		}
+		if sharing.Mode != models.TeamSharingModeAll {
+			sharing.Mode = models.TeamSharingModeSelected
+			sharing.TargetTeamIDs = append(sharing.TargetTeamIDs, target.String)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return models.TeamSharing{}, fmt.Errorf("error iterating team share rows: %w", err)
+	}
+	return sharing, nil
+}
+
+func writeTeamShares(
+	ctx context.Context, tx *sql.Tx, organizationID, teamID, actorUserID string,
+	mode models.TeamSharingMode, targetTeamIDs []string,
+) error {
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM team_shares WHERE organization_id = $1 AND source_team_id = $2`,
+		organizationID, teamID,
+	); err != nil {
+		return fmt.Errorf("failed to clear existing team shares: %w", err)
+	}
+	switch mode {
+	case models.TeamSharingModeOff:
+		return nil
+	case models.TeamSharingModeAll:
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO team_shares (organization_id, source_team_id, target_team_id, created_by)
+			VALUES ($1, $2, NULL, NULLIF($3, '')::uuid)`,
+			organizationID, teamID, actorUserID,
+		); err != nil {
+			return fmt.Errorf("failed to insert organization-wide team share: %w", err)
+		}
+	case models.TeamSharingModeSelected:
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO team_shares (organization_id, source_team_id, target_team_id, created_by)
+			SELECT $1, $2, target_id, NULLIF($4, '')::uuid
+			FROM unnest($3::uuid[]) AS target_id`,
+			organizationID, teamID, pq.Array(targetTeamIDs), actorUserID,
+		); err != nil {
+			return fmt.Errorf("failed to insert selected team shares: %w", err)
+		}
+	default:
+		return fmt.Errorf("unsupported team sharing mode %q", mode)
+	}
+	return nil
+}

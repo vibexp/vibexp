@@ -3089,3 +3089,145 @@ api-v1-organizations-organization_id-settings-types-promote:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
     tags:
       - Organizations
+
+
+api-v1-organizations-organization_id-teams-team_id-sharing:
+  get:
+    summary: Get a team's sharing configuration
+    description: |
+      Returns who a team is shared with inside its organization (`off`, `all`,
+      or `selected` target teams). Requires `org.team.manage`: owners and admins
+      of the organization. Private workspaces and teams outside the organization
+      answer 404.
+    operationId: getOrganizationTeamSharing
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: path
+        required: true
+        description: Source team identifier
+        schema:
+          type: string
+          format: uuid
+    responses:
+      '200':
+        description: The team's sharing configuration
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationTeamSharing'
+      '400':
+        description: Invalid organization id or team id
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: Forbidden — caller does not have `org.team.manage`
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, caller is not a member, or team is not a non-personal team of this organization
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations
+  put:
+    summary: Replace a team's sharing configuration
+    description: |
+      Replaces who a team is shared with inside its organization (`off`, `all`,
+      or `selected` target teams in the same organization). Requires
+      `org.team.manage`. Rejects personal workspaces, self-targets, targets
+      outside the organization, and enabling or updating sharing while the
+      source team or any receiving team still uses a legacy team-level
+      embedding provider. Records an organization audit event when sharing
+      changes.
+    operationId: updateOrganizationTeamSharing
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        description: Organization identifier
+        schema:
+          type: string
+          format: uuid
+      - name: team_id
+        in: path
+        required: true
+        description: Source team identifier
+        schema:
+          type: string
+          format: uuid
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../openapi.yaml#/components/schemas/UpdateOrganizationTeamSharingRequest'
+    responses:
+      '200':
+        description: The updated sharing configuration
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/OrganizationTeamSharing'
+      '400':
+        description: Invalid id, request body, mode, target teams, personal team, or legacy team embedding provider precondition not met
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: Forbidden — caller does not have `org.team.manage`
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '404':
+        description: No such organization, caller is not a member, or source team is not in this organization
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Internal server error
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Organizations

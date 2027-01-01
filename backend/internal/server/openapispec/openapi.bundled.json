@@ -15594,6 +15594,218 @@
         ]
       }
     },
+    "/api/v1/organizations/{organization_id}/teams/{team_id}/sharing": {
+      "get": {
+        "summary": "Get a team's sharing configuration",
+        "description": "Returns who a team is shared with inside its organization (`off`, `all`,\nor `selected` target teams). Requires `org.team.manage`: owners and admins\nof the organization. Private workspaces and teams outside the organization\nanswer 404.\n",
+        "operationId": "getOrganizationTeamSharing",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "description": "Source team identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The team's sharing configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationTeamSharing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid organization id or team id",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — caller does not have `org.team.manage`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, caller is not a member, or team is not a non-personal team of this organization",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      },
+      "put": {
+        "summary": "Replace a team's sharing configuration",
+        "description": "Replaces who a team is shared with inside its organization (`off`, `all`,\nor `selected` target teams in the same organization). Requires\n`org.team.manage`. Rejects personal workspaces, self-targets, targets\noutside the organization, and enabling or updating sharing while the\nsource team or any receiving team still uses a legacy team-level\nembedding provider. Records an organization audit event when sharing\nchanges.\n",
+        "operationId": "updateOrganizationTeamSharing",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "CookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "organization_id",
+            "in": "path",
+            "required": true,
+            "description": "Organization identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "description": "Source team identifier",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOrganizationTeamSharingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The updated sharing configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationTeamSharing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid id, request body, mode, target teams, personal team, or legacy team embedding provider precondition not met",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — caller does not have `org.team.manage`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such organization, caller is not a member, or source team is not in this organization",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Organizations"
+        ]
+      }
+    },
     "/api/v1/organizations/{organization_id}/teams/{team_id}/config/search": {
       "get": {
         "summary": "Get a team's search configuration",
@@ -27605,7 +27817,7 @@
     "/api/v1/admin/organizations/{organization_id}/teams/{team_id}/move": {
       "post": {
         "summary": "Move a team to another organization",
-        "description": "Moves a team with everything in it. The members who are active members of the\ndestination stay with their role; the others lose access. An owner who loses\naccess is replaced by `owner_user_id` or, without one, by the admin of the\nteam who joined first.\n\nStatuses and types of the old organization that the team uses are copied to\nthe team when the destination lacks them. Past activities and audit events\nstay with the old organization.\n\nWith `dry_run` nothing is changed and the response reports what a move at\nthis moment would do.\n\nReturns 409 for a private workspace, for the organization the team is in\nalready, when either organization is suspended, when the slug is taken in the\ndestination, when no member of the team is in the destination, and when an\nowner has to be named or the named one is not a member who stays.\nInstance-admin only; everyone else receives 404.\n",
+        "description": "Moves a team with everything in it. The members who are active members of the\ndestination stay with their role; the others lose access. An owner who loses\naccess is replaced by `owner_user_id` or, without one, by the admin of the\nteam who joined first.\n\nStatuses and types of the old organization that the team uses are copied to\nthe team when the destination lacks them. Past activities and audit events\nstay with the old organization.\n\nWith `dry_run` nothing is changed and the response reports what a move at\nthis moment would do.\n\nReturns 409 for a private workspace, when the team has active team shares,\nfor the organization the team is in already, when either organization is\nsuspended, when the slug is taken in the destination, when no member of the\nteam is in the destination, and when an owner has to be named or the named\none is not a member who stays.\nInstance-admin only; everyone else receives 404.\n",
         "operationId": "moveAdminOrganizationTeam",
         "tags": [
           "Admin"
@@ -48102,6 +48314,69 @@
           }
         }
       },
+      "TeamSharingMode": {
+        "type": "string",
+        "description": "Who a team is shared with inside its organization (#1705):\n* `off`: not shared with any other team.\n* `all`: shared read-only with every team in the organization (including members' private workspaces).\n* `selected`: shared read-only with the teams listed in `target_team_ids`.\n",
+        "enum": [
+          "off",
+          "all",
+          "selected"
+        ],
+        "x-enum-varnames": [
+          "TeamSharingModeOff",
+          "TeamSharingModeAll",
+          "TeamSharingModeSelected"
+        ],
+        "example": "off"
+      },
+      "OrganizationTeamSharing": {
+        "type": "object",
+        "description": "A team's intra-organization read-only sharing configuration (#1705).",
+        "required": [
+          "team_id",
+          "mode",
+          "target_team_ids"
+        ],
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Shared source team identifier"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/TeamSharingMode"
+          },
+          "target_team_ids": {
+            "type": "array",
+            "description": "Target team identifiers when `mode` is `selected`. Always present;\nempty when `mode` is `off` or `all`.\n",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "UpdateOrganizationTeamSharingRequest": {
+        "type": "object",
+        "description": "Replaces who a team is shared with inside its organization (#1705).",
+        "additionalProperties": false,
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/TeamSharingMode"
+          },
+          "target_team_ids": {
+            "type": "array",
+            "description": "Target teams in the same organization when `mode` is `selected`\n(non-empty, non-personal, excluding the source team). Must be\nomitted or empty when `mode` is `off` or `all`.\n",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "UpdateOrganizationMemberRoleRequest": {
         "type": "object",
         "required": [
@@ -55892,6 +56167,7 @@
           "organization.embedding_switch.started",
           "organization.embedding_switch.completed",
           "organization.embedding_switch.failed",
+          "organization.team.sharing_updated",
           "instance.settings.updated",
           "instance.user.purged",
           "admin.user.created",
@@ -56001,6 +56277,7 @@
           "AdminAuditOperationOrganizationEmbeddingSwitchStarted",
           "AdminAuditOperationOrganizationEmbeddingSwitchCompleted",
           "AdminAuditOperationOrganizationEmbeddingSwitchFailed",
+          "AdminAuditOperationOrganizationTeamSharingUpdated",
           "AdminAuditOperationInstanceSettingsUpdated",
           "AdminAuditOperationInstanceUserPurged",
           "AdminAuditOperationAdminUserCreated",

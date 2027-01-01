@@ -119,6 +119,8 @@ func organizationSettingsPutBody(path string) (completeBody, bool) {
 		return freshnessSettingsBody, true
 	case strings.Contains(path, organizationFreshnessRulePathPart):
 		return organizationFreshnessRuleBody, true
+	case strings.HasSuffix(path, organizationTeamSharingPathSuffix):
+		return organizationTeamSharingBody, true
 	default:
 		return completeBody{}, false
 	}

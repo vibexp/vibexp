@@ -59,6 +59,7 @@ var teamMoveRefusals = []struct {
 	{repositories.ErrTeamSlugTaken, "A team of the destination already has this slug. Send another one as slug"},
 	{repositories.ErrTeamMoveOrganizationSuspended, "A team cannot be moved from or to a suspended organization"},
 	{repositories.ErrTeamMovePrivateWorkspace, "A private workspace cannot be moved"},
+	{repositories.ErrTeamMoveHasActiveShares, "This team has active team shares. Remove its shares before moving it"},
 	{services.ErrTeamMoveSameOrganization, "The team is in this organization already"},
 	{services.ErrTeamMoveNobodyStays, "No member of the team is in the destination. " +
 		"Add at least one of them to the destination first"},

@@ -126,6 +126,7 @@ const (
 	AdminAuditOperationOrganizationReactivated              AdminAuditOperation = "organization.reactivated"
 	AdminAuditOperationOrganizationSettingsUpdated          AdminAuditOperation = "organization.settings.updated"
 	AdminAuditOperationOrganizationSuspended                AdminAuditOperation = "organization.suspended"
+	AdminAuditOperationOrganizationTeamSharingUpdated       AdminAuditOperation = "organization.team.sharing_updated"
 	AdminAuditOperationOrganizationUpdated                  AdminAuditOperation = "organization.updated"
 	AdminAuditOperationOrganizationWorkspacePurged          AdminAuditOperation = "organization.workspace.purged"
 	AdminAuditOperationOrganizationWorkspaceTransferred     AdminAuditOperation = "organization.workspace.transferred"
@@ -317,6 +318,8 @@ func (e AdminAuditOperation) Valid() bool {
 	case AdminAuditOperationOrganizationSettingsUpdated:
 		return true
 	case AdminAuditOperationOrganizationSuspended:
+		return true
+	case AdminAuditOperationOrganizationTeamSharingUpdated:
 		return true
 	case AdminAuditOperationOrganizationUpdated:
 		return true

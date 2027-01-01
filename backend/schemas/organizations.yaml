@@ -1840,3 +1840,62 @@ PromoteOrganizationTypeResponse:
     affected_resource_count:
       type: integer
       minimum: 0
+
+TeamSharingMode:
+  type: string
+  description: |
+    Who a team is shared with inside its organization (#1705):
+    * `off`: not shared with any other team.
+    * `all`: shared read-only with every team in the organization (including members' private workspaces).
+    * `selected`: shared read-only with the teams listed in `target_team_ids`.
+  enum:
+    - off
+    - all
+    - selected
+  x-enum-varnames:
+    - TeamSharingModeOff
+    - TeamSharingModeAll
+    - TeamSharingModeSelected
+  example: off
+
+OrganizationTeamSharing:
+  type: object
+  description: A team's intra-organization read-only sharing configuration (#1705).
+  required:
+    - team_id
+    - mode
+    - target_team_ids
+  properties:
+    team_id:
+      type: string
+      format: uuid
+      description: Shared source team identifier
+    mode:
+      $ref: '#/TeamSharingMode'
+    target_team_ids:
+      type: array
+      description: |
+        Target team identifiers when `mode` is `selected`. Always present;
+        empty when `mode` is `off` or `all`.
+      items:
+        type: string
+        format: uuid
+
+UpdateOrganizationTeamSharingRequest:
+  type: object
+  description: Replaces who a team is shared with inside its organization (#1705).
+  additionalProperties: false
+  required:
+    - mode
+  properties:
+    mode:
+      $ref: '#/TeamSharingMode'
+    target_team_ids:
+      type: array
+      description: |
+        Target teams in the same organization when `mode` is `selected`
+        (non-empty, non-personal, excluding the source team). Must be
+        omitted or empty when `mode` is `off` or `all`.
+      items:
+        type: string
+        format: uuid

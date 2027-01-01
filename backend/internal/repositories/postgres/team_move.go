@@ -38,31 +38,36 @@ func (r *AdminOrganizationRepository) MoveTeam(
 	run := &teamMoveRun{req: req}
 	err := runInTx(ctx, r.db, "a team's move", func(tx *sql.Tx) error {
 		run.tx = tx
-		if err := run.lock(ctx); err != nil {
-			return err
-		}
-		if err := run.deleteTargetedOrganizationFreshnessRules(ctx); err != nil {
-			return err
-		}
-		if err := run.moveMembers(ctx, chooseOwner); err != nil {
-			return err
-		}
-		for _, step := range []func(context.Context) error{
-			run.endAccess, run.copyDefinitions, run.settings, run.countOldCredentials, run.search,
-		} {
-			if err := step(ctx); err != nil {
-				return err
-			}
-		}
-		if req.DryRun {
-			return errTeamMoveDryRun
-		}
-		return nil
+		return run.execute(ctx, chooseOwner)
 	})
 	if err != nil && !errors.Is(err, errTeamMoveDryRun) {
 		return nil, err
 	}
 	return &run.move, nil
+}
+
+func (m *teamMoveRun) execute(
+	ctx context.Context, chooseOwner func([]models.TeamMoveMember) (string, error),
+) error {
+	for _, step := range []func(context.Context) error{
+		m.lock,
+		m.checkNoActiveShares,
+		m.deleteTargetedOrganizationFreshnessRules,
+		func(ctx context.Context) error { return m.moveMembers(ctx, chooseOwner) },
+		m.endAccess,
+		m.copyDefinitions,
+		m.settings,
+		m.countOldCredentials,
+		m.search,
+	} {
+		if err := step(ctx); err != nil {
+			return err
+		}
+	}
+	if m.req.DryRun {
+		return errTeamMoveDryRun
+	}
+	return nil
 }
 
 // lock locks the organizations and then the team.
@@ -83,6 +88,24 @@ func (m *teamMoveRun) lock(ctx context.Context) error {
 	}
 	if m.req.Slug != "" {
 		m.move.TeamSlug = m.req.Slug
+	}
+	return nil
+}
+
+// checkNoActiveShares refuses to move a team that participates in any active
+// team share (as source or target) until those shares are removed (#1705).
+func (m *teamMoveRun) checkNoActiveShares(ctx context.Context) error {
+	var hasShares bool
+	err := m.tx.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM team_shares
+			WHERE source_team_id = $1 OR target_team_id = $1
+		)`, m.req.TeamID).Scan(&hasShares)
+	if err != nil {
+		return fmt.Errorf("failed to check active shares of a team to move: %w", err)
+	}
+	if hasShares {
+		return repositories.ErrTeamMoveHasActiveShares
 	}
 	return nil
 }
