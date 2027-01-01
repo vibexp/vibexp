@@ -19,6 +19,10 @@ import { getErrorMessage } from '@/utils/errorHandling'
 import { CreateOrganizationTeamDialog } from './CreateOrganizationTeamDialog'
 import type { OrganizationTeam } from './organizationMembersService'
 import { organizationTeamColumns } from './organizationTeamColumns'
+import {
+  type OrganizationTeamSharing,
+  organizationTeamSharingService,
+} from './organizationTeamSharingService'
 import { organizationTeamsService } from './organizationTeamsService'
 import { SearchBox } from './SearchBox'
 
@@ -94,6 +98,9 @@ export function OrganizationTeams({
   const { refreshTeams } = useTeam()
   const query = useTeamsQuery()
   const [state, setState] = useState<TeamsState>(INITIAL)
+  const [sharingByTeamId, setSharingByTeamId] = useState<
+    Record<string, OrganizationTeamSharing>
+  >({})
   const [reloadKey, setReloadKey] = useState(0)
   const [creating, setCreating] = useState(false)
   const [renaming, setRenaming] = useState<OrganizationTeam | null>(null)
@@ -106,6 +113,7 @@ export function OrganizationTeams({
   useEffect(() => {
     let cancelled = false
     setState(prev => ({ ...prev, loading: true, error: null }))
+    setSharingByTeamId({})
     organizationTeamsService
       .list(organization.id, { page: query.page, search: query.search })
       .then(response => {
@@ -116,6 +124,21 @@ export function OrganizationTeams({
           totalPages: Math.max(response.total_pages, 1),
           loading: false,
           error: null,
+        })
+        if (response.teams.length === 0) return
+        void Promise.allSettled(
+          response.teams.map(team =>
+            organizationTeamSharingService.get(organization.id, team.id)
+          )
+        ).then(results => {
+          if (cancelled) return
+          const next: Record<string, OrganizationTeamSharing> = {}
+          for (const result of results) {
+            if (result.status === 'fulfilled') {
+              next[result.value.team_id] = result.value
+            }
+          }
+          setSharingByTeamId(next)
         })
       })
       .catch((error: unknown) => {
@@ -143,8 +166,9 @@ export function OrganizationTeams({
       organizationTeamColumns({
         onRename: setRenaming,
         onDelete: setDeleting,
+        sharingByTeamId,
       }),
-    []
+    [sharingByTeamId]
   )
 
   const status = listPageStatus(

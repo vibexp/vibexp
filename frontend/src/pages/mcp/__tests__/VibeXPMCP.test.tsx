@@ -22,6 +22,7 @@ const team: Team = {
   name: 'Acme Team',
   slug: 'acme-team',
   description: '',
+  access: 'member',
   permissions: [],
   member_count: 1,
   is_personal: false,

@@ -23,9 +23,11 @@ import { TeamMembersTab } from './TeamMembersTab'
 import { TeamModelProvidersTab } from './TeamModelProvidersTab'
 import { TeamSearchConfigTab } from './TeamSearchConfigTab'
 import { TeamSettingsAuditTab } from './TeamSettingsAuditTab'
+import { TeamSharingTab } from './TeamSharingTab'
 
 const TABS = [
   'members',
+  'sharing',
   'search',
   'ai-summary',
   'freshness',
@@ -40,6 +42,7 @@ type TeamDetailTab = (typeof TABS)[number]
 
 const TAB_LABELS: Record<TeamDetailTab, string> = {
   members: 'Members',
+  sharing: 'Sharing',
   search: 'Search',
   'ai-summary': 'AI summary',
   freshness: 'Freshness',
@@ -112,6 +115,13 @@ export function OrganizationTeamDetail({
             </TabsList>
             <TabsContent value="members">
               <TeamMembersTab teamId={team.id} />
+            </TabsContent>
+            <TabsContent value="sharing">
+              <TeamSharingTab
+                organizationId={organization.id}
+                teamId={team.id}
+                teamName={team.name}
+              />
             </TabsContent>
             <TabsContent value="search">
               <TeamSearchConfigTab

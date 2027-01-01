@@ -107,6 +107,7 @@ function buildTeam(overrides: Partial<Team> = {}): Team {
     description: 'Core engineering group',
     is_personal: false,
     role: 'owner',
+    access: 'member',
     permissions: [],
     member_count: 5,
     created_at: '2026-01-15T10:30:00Z',

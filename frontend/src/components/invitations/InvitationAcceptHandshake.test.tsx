@@ -80,6 +80,7 @@ const buildTeam = (overrides: Partial<Team> = {}): Team => ({
   slug: 'engineering',
   description: '',
   role: 'member',
+  access: 'member',
   // Required since #224; not exercised here.
   permissions: [],
   member_count: 3,

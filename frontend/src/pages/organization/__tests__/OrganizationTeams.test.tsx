@@ -7,6 +7,7 @@ import type { CurrentUserOrganization } from '@/hooks/useOrganizationPermissions
 
 import type { OrganizationTeam } from '../organizationMembersService'
 import { OrganizationTeams } from '../OrganizationTeams'
+import { organizationTeamSharingService } from '../organizationTeamSharingService'
 import type { OrganizationTeamList } from '../organizationTeamsService'
 import { organizationTeamsService } from '../organizationTeamsService'
 import { ORG_ID, organization, team } from './fixtures'
@@ -14,6 +15,15 @@ import { ORG_ID, organization, team } from './fixtures'
 vi.mock('../organizationTeamsService', () => ({
   organizationTeamsService: { list: vi.fn() },
 }))
+vi.mock('../organizationTeamSharingService', async () => {
+  const actual = await vi.importActual<
+    typeof import('../organizationTeamSharingService')
+  >('../organizationTeamSharingService')
+  return {
+    ...actual,
+    organizationTeamSharingService: { get: vi.fn() },
+  }
+})
 const refreshTeams = vi.hoisted(() => vi.fn(() => Promise.resolve([])))
 vi.mock('@/contexts/TeamContext', () => ({
   useTeam: () => ({ refreshTeams }),
@@ -65,6 +75,7 @@ vi.mock('@/pages/teams/DeleteTeamModal', () => ({
 }))
 
 const list = vi.mocked(organizationTeamsService.list)
+const getSharing = vi.mocked(organizationTeamSharingService.get)
 
 beforeAll(() => {
   // Radix DropdownMenu relies on pointer APIs jsdom does not implement.
@@ -143,6 +154,9 @@ function renderPage(
 beforeEach(() => {
   vi.clearAllMocks()
   list.mockResolvedValue(page())
+  getSharing.mockImplementation((_orgId, teamId) =>
+    Promise.resolve({ team_id: teamId, mode: 'off', target_team_ids: [] })
+  )
 })
 
 describe('OrganizationTeams', () => {
@@ -306,6 +320,56 @@ describe('OrganizationTeams', () => {
     )
     expect(screen.getByRole('menuitem', { name: 'Rename' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument()
+  })
+
+  it('marks shared teams clearly in the list and links to their sharing tab', async () => {
+    getSharing.mockImplementation((_orgId, teamId) => {
+      if (teamId === PLATFORM.id) {
+        return Promise.resolve({
+          team_id: teamId,
+          mode: 'all',
+          target_team_ids: [],
+        })
+      }
+      return Promise.resolve({
+        team_id: teamId,
+        mode: 'selected',
+        target_team_ids: [PLATFORM.id],
+      })
+    })
+    renderPage()
+
+    const platformRow = (await screen.findByText('Platform')).closest(
+      'tr'
+    ) as HTMLElement
+    const designRow = (await screen.findByText('Design')).closest(
+      'tr'
+    ) as HTMLElement
+
+    expect(
+      await within(platformRow).findByText('Shared · All teams')
+    ).toBeInTheDocument()
+    expect(
+      within(platformRow).getByRole('link', { name: /Shared · All teams/ })
+    ).toHaveAttribute('href', `/organization/teams/${PLATFORM.id}?tab=sharing`)
+
+    expect(
+      await within(designRow).findByText('Shared · 1 team')
+    ).toBeInTheDocument()
+    expect(
+      within(designRow).getByRole('link', { name: /Shared · 1 team/ })
+    ).toHaveAttribute('href', `/organization/teams/${DESIGN.id}?tab=sharing`)
+  })
+
+  it('keeps rendering the teams list if a sharing lookup fails', async () => {
+    getSharing.mockRejectedValue(new Error('sharing unavailable'))
+    renderPage()
+
+    const row = (await screen.findByText('Design')).closest('tr') as HTMLElement
+    expect(within(row).getByText('Grace')).toBeInTheDocument()
+    expect(
+      within(row).queryByTestId('org-team-sharing-badge')
+    ).not.toBeInTheDocument()
   })
 
   it('gives the row menu trigger a real element as its box (#891)', async () => {

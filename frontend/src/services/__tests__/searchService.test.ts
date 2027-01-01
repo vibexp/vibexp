@@ -40,6 +40,10 @@ describe('SearchService', () => {
         chunk_id: 'chunk-1',
         updated_at: '2024-01-01T00:00:00Z',
         slug: 'my-prompt',
+        team_id: teamId,
+        team_name: 'Engineering',
+        team_slug: 'engineering',
+        shared: false,
         project_id: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
         project_name: 'My Project',
       },
@@ -56,7 +60,12 @@ describe('SearchService', () => {
 
   it('posts to the team-scoped search endpoint with the request payload', async () => {
     mockGeneratedClient.POST.mockReturnValue(success(response))
-    const req: SearchRequest = { query: 'hello', page: 1, per_page: 20 }
+    const req: SearchRequest = {
+      query: 'hello',
+      page: 1,
+      per_page: 20,
+      include_shared: true,
+    }
 
     const result = await searchService.search(teamId, req)
 
@@ -74,6 +83,7 @@ describe('SearchService', () => {
       types: ['prompts', 'memories'],
       page: 1,
       per_page: 20,
+      include_shared: true,
     }
 
     await searchService.search(teamId, req)
@@ -91,6 +101,7 @@ describe('SearchService', () => {
       project_id: '7c9e6679-7425-40de-944b-e07fc1f90ae7',
       page: 1,
       per_page: 20,
+      include_shared: true,
     }
 
     await searchService.search(teamId, req)
@@ -118,7 +129,12 @@ describe('SearchService', () => {
     )
 
     await expect(
-      searchService.search(teamId, { query: '', page: 1, per_page: 20 })
+      searchService.search(teamId, {
+        query: '',
+        page: 1,
+        per_page: 20,
+        include_shared: true,
+      })
     ).rejects.toThrow('query is required')
   })
 
@@ -133,7 +149,11 @@ describe('SearchService', () => {
 
     it('posts to the summary endpoint on the long-running client', async () => {
       mockLongRunningClient.POST.mockReturnValue(success(summary))
-      const req = { query: 'hello', types: ['memories' as const] }
+      const req = {
+        query: 'hello',
+        types: ['memories' as const],
+        include_shared: true,
+      }
 
       const result = await searchService.summarize(teamId, req)
 
@@ -162,7 +182,7 @@ describe('SearchService', () => {
       )
 
       await expect(
-        searchService.summarize(teamId, { query: 'q' })
+        searchService.summarize(teamId, { query: 'q', include_shared: true })
       ).rejects.toMatchObject({ code: 'AI_SUMMARY_TIMEOUT', status: 504 })
     })
   })

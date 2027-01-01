@@ -58,7 +58,10 @@ describe('useSearchSummary', () => {
     })
 
     expect(mockSummarize).toHaveBeenCalledTimes(1)
-    expect(mockSummarize).toHaveBeenCalledWith('team-1', { query: 'q' })
+    expect(mockSummarize).toHaveBeenCalledWith('team-1', {
+      query: 'q',
+      include_shared: true,
+    })
   })
 
   it('sends the type and project filters but no paging fields', async () => {
@@ -73,6 +76,7 @@ describe('useSearchSummary', () => {
     })
     expect(mockSummarize).toHaveBeenCalledWith('team-1', {
       query: 'q',
+      include_shared: true,
       types: ['memories'],
       project_id: 'p1',
     })

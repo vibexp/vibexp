@@ -25,7 +25,7 @@ const summary = {
 }
 
 function request(key: string) {
-  requestSearchSummary(key, 'team-1', { query: key })
+  requestSearchSummary(key, 'team-1', { query: key, include_shared: true })
 }
 
 describe('searchSummaryStore', () => {

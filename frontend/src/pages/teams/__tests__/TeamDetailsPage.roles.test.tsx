@@ -51,6 +51,7 @@ const adminTeam: Team = {
   slug: 'engineering',
   description: '',
   is_personal: false,
+  access: 'member',
   permissions: ['member.role.update', 'member.remove'],
   created_at: '2024-01-01T00:00:00Z',
   updated_at: '2024-01-01T00:00:00Z',
