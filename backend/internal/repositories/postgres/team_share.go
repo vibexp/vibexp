@@ -131,6 +131,56 @@ func (r *TeamShareRepository) ListSharedSourceTeamIDs(
 	return ids, nil
 }
 
+// ListSharedSourceTeams implements repositories.TeamShareRepository (#1711).
+// Returns active, non-personal teams shared with targetTeamID within the same
+// non-suspended organization (both "all teams" and "selected" shares),
+// excluding targetTeamID itself, ordered by name then id.
+func (r *TeamShareRepository) ListSharedSourceTeams(
+	ctx context.Context, targetTeamID string, credentialOrgID *string,
+) ([]models.SharedTeamRef, error) {
+	var orgArg any
+	if credentialOrgID != nil {
+		orgArg = *credentialOrgID
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT DISTINCT source_team.id::text, source_team.name, source_team.slug
+		FROM team_shares ts
+		JOIN teams target_team ON target_team.id = $1::uuid
+		JOIN organizations org ON org.id = target_team.organization_id
+		JOIN teams source_team ON source_team.id = ts.source_team_id
+		WHERE ts.organization_id = target_team.organization_id
+		  AND org.status <> $2
+		  AND ($3::uuid IS NULL OR target_team.organization_id = $3::uuid)
+		  AND source_team.organization_id = target_team.organization_id
+		  AND source_team.is_personal = FALSE
+		  AND ts.source_team_id <> target_team.id
+		  AND (ts.target_team_id = target_team.id OR ts.target_team_id IS NULL)
+		ORDER BY source_team.name ASC, source_team.id::text ASC`,
+		targetTeamID, models.OrganizationStatusSuspended, orgArg,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list shared source teams: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			slog.Error("Failed to close shared source team rows", "error", closeErr)
+		}
+	}()
+
+	teams := make([]models.SharedTeamRef, 0)
+	for rows.Next() {
+		var ref models.SharedTeamRef
+		if scanErr := rows.Scan(&ref.ID, &ref.Name, &ref.Slug); scanErr != nil {
+			return nil, fmt.Errorf("failed to scan shared source team: %w", scanErr)
+		}
+		teams = append(teams, ref)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating shared source teams: %w", err)
+	}
+	return teams, nil
+}
+
 // Static queries for ListSharedWithUser (#1708). Both use the canonical
 // member-exclusion and share-reader EXISTS predicates from sql.go, scoped to
 // active organizations and active organization memberships.

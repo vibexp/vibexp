@@ -341,6 +341,31 @@ func TestIntegrationTeamShare_ListSharedSourceTeamIDs(t *testing.T) {
 	assert.Empty(t, ids)
 }
 
+func TestIntegrationTeamShare_ListSharedSourceTeams(t *testing.T) {
+	ctx := context.Background()
+	f := newTeamShareFixture(t)
+	allSource := f.insert(t, `INSERT INTO teams (organization_id, owner_id, name, slug, is_personal)
+		VALUES ($1, $2, 'Alpha Brain', 'alpha-brain', false) RETURNING id`, f.orgA, f.owner)
+
+	_, err := f.repo.Replace(ctx, f.orgA, f.source, f.owner, models.TeamSharingModeSelected, []string{f.target1})
+	require.NoError(t, err)
+	_, err = f.repo.Replace(ctx, f.orgA, allSource, f.owner, models.TeamSharingModeAll, nil)
+	require.NoError(t, err)
+
+	teams, err := f.repo.ListSharedSourceTeams(ctx, f.target1, &f.orgA)
+	require.NoError(t, err)
+	require.Len(t, teams, 2)
+	assert.Equal(t, allSource, teams[0].ID)
+	assert.Equal(t, "Alpha Brain", teams[0].Name)
+	assert.Equal(t, "alpha-brain", teams[0].Slug)
+	assert.Equal(t, f.source, teams[1].ID)
+
+	// Cross-org credential sees nothing.
+	crossOrg, err := f.repo.ListSharedSourceTeams(ctx, f.target1, &f.orgB)
+	require.NoError(t, err)
+	assert.Empty(t, crossOrg)
+}
+
 func TestIntegrationTeamShare_ListSharedWithUser(t *testing.T) {
 	ctx := context.Background()
 	f := newTeamShareFixture(t)

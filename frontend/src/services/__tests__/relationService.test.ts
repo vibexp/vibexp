@@ -136,6 +136,23 @@ describe('relationService', () => {
     )
   })
 
+  test('listSharedTeams fetches teams actively shared with the team', async () => {
+    const sharedTeams = [
+      { id: 'shared-1', name: 'Org Brain', slug: 'org-brain' },
+    ]
+    mockGeneratedClient.GET.mockReturnValue(
+      success({ shared_teams: sharedTeams })
+    )
+
+    const out = await relationService.listSharedTeams(TEAM_ID)
+
+    expect(mockGeneratedClient.GET).toHaveBeenCalledWith(
+      '/api/v1/{team_id}/relations/shared-teams',
+      { params: { path: { team_id: TEAM_ID } } }
+    )
+    expect(out).toEqual(sharedTeams)
+  })
+
   test('a failed response rejects via the shared unwrap', async () => {
     mockGeneratedClient.GET.mockReturnValue(
       Promise.resolve({

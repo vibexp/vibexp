@@ -20,7 +20,8 @@ export interface UseRelationsResult {
   addRelation: (
     relationType: RelationType,
     toType: RelationResourceType,
-    toId: string
+    toId: string,
+    targetTeamId?: string
   ) => Promise<void>
   /** Optimistically flip a suggested edge to confirmed (rolls back on error). */
   confirmRelation: (relationId: string) => Promise<void>
@@ -84,7 +85,8 @@ export function useRelations(
     async (
       relationType: RelationType,
       toType: RelationResourceType,
-      toId: string
+      toId: string,
+      targetTeamId?: string
     ) => {
       await relationService.create(teamId, {
         from_type: resourceType,
@@ -93,6 +95,9 @@ export function useRelations(
         to_id: toId,
         relation_type: relationType,
         origin: 'human',
+        ...(targetTeamId && targetTeamId !== teamId
+          ? { target_team_id: targetTeamId }
+          : {}),
       })
       load()
     },

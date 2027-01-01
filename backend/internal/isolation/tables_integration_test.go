@@ -70,6 +70,7 @@ var fieldKinds = map[string]kind{
 	"team_id":                teamID,
 	"team_ids":               teamID,
 	"source_team_id":         teamID,
+	"target_team_id":         teamID,
 	"replace_blueprint_ids":  blueprintID,
 	"project_id":             projectID,
 	"destination_project_id": otherProjectID,
@@ -280,7 +281,7 @@ var toolCalls = func() map[string][]toolCall {
 		"vibexp_io_update_memory":          {{name: "", args: object{"memory_id": memoryID, "text": "isolation"}}},
 		"vibexp_io_link_resources": {{name: "", args: object{
 			"project_id": projectID, "from_type": "artifact", "from_id": artifactID, "to_type": "blueprint", "to_id": blueprintID,
-			"relation_type": "governed-by",
+			"target_team_id": teamID, "relation_type": "governed-by",
 		}}},
 		"vibexp_io_search":            {{name: "", args: object{"query": sharedTerm}}, {name: "in a project", args: object{"query": sharedTerm, "project_id": projectID}}},
 		"vibexp_io_upload_attachment": {{name: "", args: object{"owner_id": artifactID, "file_name": "isolation.txt", "file_content_base64": "aXNvbGF0aW9u"}}},

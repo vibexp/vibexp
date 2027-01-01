@@ -1062,6 +1062,15 @@ type TeamShareRepository interface {
 	ListSharedSourceTeamIDs(
 		ctx context.Context, targetTeamID string, credentialOrgID *string,
 	) ([]string, error)
+
+	// ListSharedSourceTeams returns the active, non-personal teams shared with
+	// targetTeamID within the same non-suspended organization (both "all teams"
+	// and "selected" shares), excluding targetTeamID itself, ordered by name
+	// then id (#1711). When credentialOrgID is non-nil, targetTeamID must belong
+	// to that organization or an empty slice is returned.
+	ListSharedSourceTeams(
+		ctx context.Context, targetTeamID string, credentialOrgID *string,
+	) ([]models.SharedTeamRef, error)
 }
 
 // OrganizationPurgeRepository deletes the organizations whose scheduled deletion

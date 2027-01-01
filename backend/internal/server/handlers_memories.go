@@ -375,19 +375,35 @@ func toGenMemoryRelatedResource(src models.RelatedResource) (memoriesgen.Related
 		}
 		projectID = &parsed
 	}
+	var targetTeamID *openapi_types.UUID
+	if src.TargetTeamID != nil {
+		parsed, perr := memoryUUID("target_team_id", *src.TargetTeamID)
+		if perr != nil {
+			return memoriesgen.RelatedResource{}, perr
+		}
+		targetTeamID = &parsed
+	}
+	var unavailable *bool
+	if src.Unavailable {
+		v := true
+		unavailable = &v
+	}
 
 	return memoriesgen.RelatedResource{
-		RelationId:   relationID,
-		RelationType: memoriesgen.RelatedResourceRelationType(src.RelationType),
-		Direction:    memoriesgen.RelatedResourceDirection(src.Direction),
-		Origin:       memoriesgen.RelatedResourceOrigin(src.Origin),
-		Status:       memoriesgen.RelatedResourceStatus(src.Status),
-		ResourceType: src.ResourceType,
-		ResourceId:   resourceID,
-		Title:        src.Title,
-		Slug:         src.Slug,
-		ProjectId:    projectID,
-		CreatedAt:    src.CreatedAt,
+		RelationId:     relationID,
+		RelationType:   memoriesgen.RelatedResourceRelationType(src.RelationType),
+		Direction:      memoriesgen.RelatedResourceDirection(src.Direction),
+		Origin:         memoriesgen.RelatedResourceOrigin(src.Origin),
+		Status:         memoriesgen.RelatedResourceStatus(src.Status),
+		ResourceType:   src.ResourceType,
+		ResourceId:     resourceID,
+		Title:          src.Title,
+		Slug:           src.Slug,
+		ProjectId:      projectID,
+		TargetTeamId:   targetTeamID,
+		TargetTeamName: src.TargetTeamName,
+		Unavailable:    unavailable,
+		CreatedAt:      src.CreatedAt,
 	}, nil
 }
 

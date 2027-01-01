@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
+	"strings"
 
 	"github.com/vibexp/vibexp/internal/authz"
+	"github.com/vibexp/vibexp/internal/contextkeys"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 )
@@ -26,6 +29,7 @@ type RelationService struct {
 	repo        repositories.RelationRepository
 	teamService TeamServiceInterface
 	teamAccess  TeamAccessResolver
+	teamShares  repositories.TeamShareRepository
 	authz       AuthorizationServiceInterface
 	logger      *slog.Logger
 }
@@ -37,6 +41,12 @@ type RelationServiceOption func(*RelationService)
 // members through the shared TeamAccessResolver (#1706).
 func WithRelationTeamAccess(resolver TeamAccessResolver) RelationServiceOption {
 	return func(s *RelationService) { s.teamAccess = resolver }
+}
+
+// WithRelationTeamShares enables cross-team links to shared teams within the
+// same organization (#1711).
+func WithRelationTeamShares(shares repositories.TeamShareRepository) RelationServiceOption {
+	return func(s *RelationService) { s.teamShares = shares }
 }
 
 // Ensure RelationService implements RelationServiceInterface.
@@ -64,8 +74,9 @@ func NewRelationService(
 
 // checkReadAccess verifies the user may read relations in teamID: any team
 // member, or a share reader when TeamAccessResolver is wired (#1706). A pure
-// organization manager without share-reader access stays refused.
-func (s *RelationService) checkReadAccess(ctx context.Context, userID, teamID string) error {
+// organization manager without share-reader access stays refused. The returned
+// bool reports whether the caller is a direct member of teamID.
+func (s *RelationService) checkReadAccess(ctx context.Context, userID, teamID string) (bool, error) {
 	if s.teamAccess != nil {
 		access, err := s.teamAccess.ResolveTeamAccess(ctx, userID, teamID)
 		if err != nil {
@@ -74,15 +85,15 @@ func (s *RelationService) checkReadAccess(ctx context.Context, userID, teamID st
 				"team_id", teamID,
 				"error", fmt.Sprintf("%+v", err),
 			).Error("Failed to validate team read access for relation operation")
-			return fmt.Errorf("failed to validate team membership")
+			return false, fmt.Errorf("failed to validate team membership")
 		}
 		if !access.CanReadContent() {
-			return fmt.Errorf("user is not a member of the specified team")
+			return false, fmt.Errorf("user is not a member of the specified team")
 		}
-		return nil
+		return access.IsMember(), nil
 	}
 	if s.teamService == nil {
-		return nil
+		return true, nil
 	}
 	isMember, err := s.teamService.IsUserMemberOfTeam(ctx, userID, teamID)
 	if err != nil {
@@ -91,17 +102,18 @@ func (s *RelationService) checkReadAccess(ctx context.Context, userID, teamID st
 			"team_id", teamID,
 			"error", fmt.Sprintf("%+v", err),
 		).Error("Failed to validate team membership for relation operation")
-		return fmt.Errorf("failed to validate team membership")
+		return false, fmt.Errorf("failed to validate team membership")
 	}
 	if !isMember {
-		return fmt.Errorf("user is not a member of the specified team")
+		return false, fmt.Errorf("user is not a member of the specified team")
 	}
-	return nil
+	return true, nil
 }
 
 // Create adds a typed edge between two resources. It validates the endpoint
-// types against the relation-type matrix, rejects self-links and cross-project
-// links, checks the caller may create resources, confirms both endpoints exist,
+// types against the relation-type matrix, rejects self-links and same-team
+// cross-project links, checks the caller may create resources, validates shared
+// team eligibility for cross-team links (#1711), confirms both endpoints exist,
 // and applies the tiered-trust initial status. Creation is idempotent.
 func (s *RelationService) Create(
 	ctx context.Context, userID, teamID string, req *models.CreateRelationRequest,
@@ -116,8 +128,7 @@ func (s *RelationService) Create(
 		return nil, false, authzErr
 	}
 
-	// Both endpoints must exist in the team and share a project.
-	projectID, err := s.resolveRelationProject(ctx, userID, teamID, req)
+	projectID, targetTeamID, err := s.resolveRelationEndpoints(ctx, userID, teamID, req)
 	if err != nil {
 		return nil, false, err
 	}
@@ -130,6 +141,7 @@ func (s *RelationService) Create(
 		FromID:       req.FromID,
 		ToType:       req.ToType,
 		ToID:         req.ToID,
+		TargetTeamID: targetTeamID,
 		RelationType: req.RelationType,
 		Origin:       req.Origin,
 		Status:       models.InitialRelationStatus(req.Origin, req.RelationType),
@@ -168,6 +180,73 @@ func validateCreateRelationRequest(req *models.CreateRelationRequest) error {
 	requiredObj, _ := models.RequiredObjectType(req.RelationType, req.FromType)
 	if req.ToType != requiredObj {
 		return ErrRelationInvalidType
+	}
+	return nil
+}
+
+// resolveRelationEndpoints verifies both endpoints exist and enforces either
+// the same-team/same-project rule or, when target_team_id names another team,
+// the intra-organization active-share rule (#1711).
+func (s *RelationService) resolveRelationEndpoints(
+	ctx context.Context, userID, teamID string, req *models.CreateRelationRequest,
+) (string, *string, error) {
+	targetTeamID := strings.TrimSpace(req.TargetTeamID)
+	if targetTeamID == "" || targetTeamID == teamID {
+		projectID, err := s.resolveRelationProject(ctx, userID, teamID, req)
+		return projectID, nil, err
+	}
+
+	if err := s.ensureTargetTeamShared(ctx, userID, teamID, targetTeamID); err != nil {
+		return "", nil, err
+	}
+
+	fromProject, fromExists, err := s.repo.ResourceProjectID(ctx, teamID, req.FromType, req.FromID)
+	if err != nil {
+		return "", nil, s.logResourceLookupError(userID, teamID, req.FromType, req.FromID, err)
+	}
+	if !fromExists {
+		return "", nil, ErrRelationResourceNotFound
+	}
+	_, toExists, err := s.repo.ResourceProjectID(ctx, targetTeamID, req.ToType, req.ToID)
+	if err != nil {
+		return "", nil, s.logResourceLookupError(userID, targetTeamID, req.ToType, req.ToID, err)
+	}
+	if !toExists {
+		return "", nil, ErrRelationResourceNotFound
+	}
+	return fromProject, &targetTeamID, nil
+}
+
+func credentialOrganizationPtr(ctx context.Context) *string {
+	if orgID, ok := contextkeys.GetCredentialOrganization(ctx); ok && orgID != "" {
+		return &orgID
+	}
+	return nil
+}
+
+// ensureTargetTeamShared verifies targetTeamID is actively shared with teamID
+// inside the same non-suspended organization (and within any credential
+// organization binding). Fails closed when teamShares is unwired.
+func (s *RelationService) ensureTargetTeamShared(
+	ctx context.Context, userID, teamID, targetTeamID string,
+) error {
+	if s.teamShares == nil {
+		return ErrRelationTargetTeamNotShared
+	}
+	sharedIDs, err := s.teamShares.ListSharedSourceTeamIDs(
+		ctx, teamID, credentialOrganizationPtr(ctx),
+	)
+	if err != nil {
+		s.logger.With(
+			"user_id", userID,
+			"team_id", teamID,
+			"target_team_id", targetTeamID,
+			"error", fmt.Sprintf("%+v", err),
+		).Error("Failed to verify shared target team for relation")
+		return err
+	}
+	if !slices.Contains(sharedIDs, targetTeamID) {
+		return ErrRelationTargetTeamNotShared
 	}
 	return nil
 }
@@ -281,7 +360,7 @@ func (s *RelationService) Delete(ctx context.Context, userID, teamID, relationID
 }
 
 // ListByResource returns a page of the relations touching a resource (both
-// directions), newest-first, for a team member.
+// directions), newest-first, for a team member or share reader.
 func (s *RelationService) ListByResource(
 	ctx context.Context, userID, teamID, resourceType, resourceID string, page, limit int,
 ) (*models.RelationListResponse, error) {
@@ -291,7 +370,8 @@ func (s *RelationService) ListByResource(
 
 	page, limit = clampRelationPage(page, limit)
 
-	if err := s.checkReadAccess(ctx, userID, teamID); err != nil {
+	isMember, err := s.checkReadAccess(ctx, userID, teamID)
+	if err != nil {
 		return nil, err
 	}
 
@@ -307,6 +387,10 @@ func (s *RelationService) ListByResource(
 		return nil, err
 	}
 
+	if !isMember && s.teamAccess != nil {
+		s.redactUnreadableCrossTeamTargets(ctx, userID, related)
+	}
+
 	totalPages := int(math.Ceil(float64(totalCount) / float64(limit)))
 	return &models.RelationListResponse{
 		Related:    related,
@@ -315,6 +399,63 @@ func (s *RelationService) ListByResource(
 		PerPage:    limit,
 		TotalPages: totalPages,
 	}, nil
+}
+
+// redactUnreadableCrossTeamTargets prevents transitive leakage when a share
+// reader of team A views a resource in team A that links to team B: if the
+// caller has no direct read access to team B, the link renders as unavailable
+// with no title, link fields, or team name exposed.
+func (s *RelationService) redactUnreadableCrossTeamTargets(
+	ctx context.Context, userID string, related []models.RelatedResource,
+) {
+	canRead := make(map[string]bool)
+	for i := range related {
+		rr := &related[i]
+		if rr.Unavailable || rr.TargetTeamID == nil {
+			continue
+		}
+		targetID := *rr.TargetTeamID
+		allowed, checked := canRead[targetID]
+		if !checked {
+			access, err := s.teamAccess.ResolveTeamAccess(ctx, userID, targetID)
+			allowed = err == nil && access.CanReadContent()
+			canRead[targetID] = allowed
+		}
+		if !allowed {
+			rr.Unavailable = true
+			rr.Title = ""
+			rr.ProjectID = nil
+			rr.Slug = nil
+			rr.TargetTeamID = nil
+			rr.TargetTeamName = nil
+		}
+	}
+}
+
+// ListSharedTargetTeams returns the non-personal teams actively shared with
+// teamID within the same non-suspended organization (#1711). Requires
+// resource.create permission in teamID (matching Create).
+func (s *RelationService) ListSharedTargetTeams(
+	ctx context.Context, userID, teamID string,
+) ([]models.SharedTeamRef, error) {
+	if authzErr := s.authz.Can(ctx, userID, teamID, authz.ResourceCreate); authzErr != nil {
+		return nil, authzErr
+	}
+	if s.teamShares == nil {
+		return []models.SharedTeamRef{}, nil
+	}
+	teams, err := s.teamShares.ListSharedSourceTeams(
+		ctx, teamID, credentialOrganizationPtr(ctx),
+	)
+	if err != nil {
+		s.logger.With(
+			"user_id", userID,
+			"team_id", teamID,
+			"error", fmt.Sprintf("%+v", err),
+		).Error("Failed to list shared target teams for relations")
+		return nil, err
+	}
+	return teams, nil
 }
 
 // clampRelationPage applies the standard pagination defaults/ceilings.

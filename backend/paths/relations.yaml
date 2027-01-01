@@ -91,10 +91,12 @@ api-v1-team_id-relations:
     summary: Create a relation
     description: >
       Creates a typed edge between two resources. Any team member may create a
-      relation; both endpoints must exist in the team and share a project, and
-      the object type must satisfy the relation-type matrix. Creation is
-      idempotent — a duplicate edge returns the existing row with 200 instead of
-      201.
+      relation. For same-team relations both endpoints must exist in the team
+      and share a project. When target_team_id names a team actively shared
+      with this team within the same organization, the object (to) resource is
+      resolved in that shared team while the relation belongs to the linking
+      team and project. Creation is idempotent — a duplicate edge returns the
+      existing row with 200 instead of 201.
     operationId: createRelation
     security:
       - ApiKeyAuth: []
@@ -139,7 +141,7 @@ api-v1-team_id-relations:
             schema:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '403':
-        description: Caller may not create relations in the team
+        description: Caller may not create relations in the team, or target_team_id is not shared with this team
         content:
           application/problem+json:
             schema:
@@ -329,6 +331,60 @@ api-v1-team_id-relations-seed:
               $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
       '500':
         description: Failed to trigger the relation seed backfill
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+    tags:
+      - Relations
+
+api-v1-team_id-relations-shared-teams:
+  get:
+    summary: List shared teams eligible as cross-team relation targets
+    description: >
+      Returns the non-personal teams actively shared with the specified team
+      within the same non-suspended organization, so clients (such as the Web
+      relations target picker) can offer targets from both the current team and
+      teams shared with it (#1711). The caller must be a member of the team.
+    operationId: listRelationSharedTeams
+    security:
+      - ApiKeyAuth: []
+      - CookieAuth: []
+    parameters:
+      - name: team_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Team identifier
+    responses:
+      '200':
+        description: Shared target teams retrieved successfully
+        content:
+          application/json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/RelationSharedTeamsResponse'
+      '400':
+        description: team_id is not a valid UUID
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '401':
+        description: Unauthorized
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '403':
+        description: Caller is not a member of the team
+        content:
+          application/problem+json:
+            schema:
+              $ref: '../openapi.yaml#/components/schemas/ErrorResponse'
+      '500':
+        description: Failed to list shared target teams
         content:
           application/problem+json:
             schema:

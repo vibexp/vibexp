@@ -411,19 +411,35 @@ func toGenPromptRelatedResource(src models.RelatedResource) (promptsgen.RelatedR
 		}
 		projectID = &parsed
 	}
+	var targetTeamID *openapi_types.UUID
+	if src.TargetTeamID != nil {
+		parsed, perr := promptUUID("target_team_id", *src.TargetTeamID)
+		if perr != nil {
+			return promptsgen.RelatedResource{}, perr
+		}
+		targetTeamID = &parsed
+	}
+	var unavailable *bool
+	if src.Unavailable {
+		v := true
+		unavailable = &v
+	}
 
 	return promptsgen.RelatedResource{
-		RelationId:   relationID,
-		RelationType: promptsgen.RelatedResourceRelationType(src.RelationType),
-		Direction:    promptsgen.RelatedResourceDirection(src.Direction),
-		Origin:       promptsgen.RelatedResourceOrigin(src.Origin),
-		Status:       promptsgen.RelatedResourceStatus(src.Status),
-		ResourceType: src.ResourceType,
-		ResourceId:   resourceID,
-		Title:        src.Title,
-		Slug:         src.Slug,
-		ProjectId:    projectID,
-		CreatedAt:    src.CreatedAt,
+		RelationId:     relationID,
+		RelationType:   promptsgen.RelatedResourceRelationType(src.RelationType),
+		Direction:      promptsgen.RelatedResourceDirection(src.Direction),
+		Origin:         promptsgen.RelatedResourceOrigin(src.Origin),
+		Status:         promptsgen.RelatedResourceStatus(src.Status),
+		ResourceType:   src.ResourceType,
+		ResourceId:     resourceID,
+		Title:          src.Title,
+		Slug:           src.Slug,
+		ProjectId:      projectID,
+		TargetTeamId:   targetTeamID,
+		TargetTeamName: src.TargetTeamName,
+		Unavailable:    unavailable,
+		CreatedAt:      src.CreatedAt,
 	}, nil
 }
 

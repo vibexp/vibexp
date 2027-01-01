@@ -242,6 +242,17 @@ func (m *teamMoveRun) leaving() []string {
 
 // endAccess ends what leads to the team from the old organization.
 func (m *teamMoveRun) endAccess(ctx context.Context) error {
+	// Cross-team relations referencing teams in the source organization must
+	// not survive the move across organizations (#1711). Both directions are
+	// cleaned up: outgoing links owned by the moved team to another team, and
+	// links from another team in the source organization targeting the moved team.
+	if _, err := m.tx.ExecContext(ctx, `
+		DELETE FROM resource_relations
+		WHERE (team_id = $1 AND target_team_id IS NOT NULL)
+		   OR target_team_id = $1`,
+		m.req.TeamID); err != nil {
+		return fmt.Errorf("failed to remove cross-team relations of a moved team: %w", err)
+	}
 	// As when a member is removed from an organization (deletePromptShares).
 	_, err := m.tx.ExecContext(ctx, `
 		DELETE FROM prompt_shares s USING prompts p

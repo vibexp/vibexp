@@ -264,6 +264,9 @@ type CreateRelationRequest struct {
 	// RelationType The edge's intent. The object type is constrained per relation type: governed-by -> blueprint, built-from -> prompt, explained-by -> memory, supersedes -> same type as the subject.
 	RelationType CreateRelationRequestRelationType `json:"relation_type"`
 
+	// TargetTeamId Optional team identifier of the object (to) resource when linking to a resource in a team actively shared with the path team within the same organization. Omit (or match the path team_id) for a same-team relation.
+	TargetTeamId *openapi_types.UUID `json:"target_team_id,omitempty"`
+
 	// ToId Object resource identifier
 	ToId openapi_types.UUID `json:"to_id"`
 
@@ -339,14 +342,23 @@ type RelatedResource struct {
 	// ResourceType Type of the related (other) resource
 	ResourceType string `json:"resource_type"`
 
-	// Slug Related resource slug for the detail link (absent for memories)
+	// Slug Related resource slug for the detail link (absent for memories or unavailable targets)
 	Slug *string `json:"slug,omitempty"`
 
 	// Status Tiered-trust lifecycle state
 	Status RelatedResourceStatus `json:"status"`
 
+	// TargetTeamId Owning team identifier of the related resource when it lives in a shared team (absent for same-team relations or when the target is unavailable).
+	TargetTeamId *openapi_types.UUID `json:"target_team_id,omitempty"`
+
+	// TargetTeamName Display name of the shared team owning the related resource (absent for same-team relations or when the share has been removed).
+	TargetTeamName *string `json:"target_team_name,omitempty"`
+
 	// Title Resolved display title of the related resource
 	Title string `json:"title"`
+
+	// Unavailable True when the related resource can no longer be read (for example, its team share was removed or the target resource was deleted). When true, title is empty and slug/project_id/content are omitted.
+	Unavailable *bool `json:"unavailable,omitempty"`
 }
 
 // RelatedResourceDirection Whether the queried resource is the subject (outgoing) or object (incoming) of the edge
@@ -393,6 +405,9 @@ type Relation struct {
 	// Status Tiered-trust lifecycle state
 	Status RelationStatus `json:"status"`
 
+	// TargetTeamId Owning team of the object (to) resource when linking to a resource in a shared team within the same organization. Absent for same-team relations.
+	TargetTeamId *openapi_types.UUID `json:"target_team_id,omitempty"`
+
 	// TeamId Owning team
 	TeamId openapi_types.UUID `json:"team_id"`
 
@@ -431,6 +446,24 @@ type RelationListResponse struct {
 
 	// TotalPages Total number of pages
 	TotalPages int `json:"total_pages"`
+}
+
+// RelationSharedTeam A team actively shared with the requesting team in the same organization that can be targeted by cross-team relations (#1711).
+type RelationSharedTeam struct {
+	// Id Shared team identifier
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Shared team display name
+	Name string `json:"name"`
+
+	// Slug Shared team slug
+	Slug string `json:"slug"`
+}
+
+// RelationSharedTeamsResponse Teams actively shared with the requesting team within the same organization.
+type RelationSharedTeamsResponse struct {
+	// SharedTeams Shared teams eligible as cross-team relation targets, ordered by name
+	SharedTeams []RelationSharedTeam `json:"shared_teams"`
 }
 
 // ValidationError Field-level validation error details
@@ -489,6 +522,9 @@ type ServerInterface interface {
 	// Seed suggested relations from embedding similarity
 	// (POST /api/v1/{team_id}/relations/seed)
 	SeedRelations(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID)
+	// List shared teams eligible as cross-team relation targets
+	// (GET /api/v1/{team_id}/relations/shared-teams)
+	ListRelationSharedTeams(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID)
 	// Delete a relation
 	// (DELETE /api/v1/{team_id}/relations/{relation_id})
 	DeleteRelation(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID, relationId openapi_types.UUID)
@@ -516,6 +552,12 @@ func (_ Unimplemented) CreateRelation(w http.ResponseWriter, r *http.Request, te
 // Seed suggested relations from embedding similarity
 // (POST /api/v1/{team_id}/relations/seed)
 func (_ Unimplemented) SeedRelations(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// List shared teams eligible as cross-team relation targets
+// (GET /api/v1/{team_id}/relations/shared-teams)
+func (_ Unimplemented) ListRelationSharedTeams(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -688,6 +730,40 @@ func (siw *ServerInterfaceWrapper) SeedRelations(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SeedRelations(w, r, teamId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRelationSharedTeams operation middleware
+func (siw *ServerInterfaceWrapper) ListRelationSharedTeams(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "team_id" -------------
+	var teamId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "team_id", chi.URLParam(r, "team_id"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team_id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, ApiKeyAuthScopes, []string{})
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRelationSharedTeams(w, r, teamId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -904,6 +980,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/{team_id}/relations/seed", wrapper.SeedRelations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/{team_id}/relations/shared-teams", wrapper.ListRelationSharedTeams)
 	})
 	r.Group(func(r chi.Router) {
 		r.Delete(options.BaseURL+"/api/v1/{team_id}/relations/{relation_id}", wrapper.DeleteRelation)
@@ -1159,6 +1238,84 @@ func (response SeedRelations500ApplicationProblemPlusJSONResponse) VisitSeedRela
 	return err
 }
 
+type ListRelationSharedTeamsRequestObject struct {
+	TeamId openapi_types.UUID `json:"team_id"`
+}
+
+type ListRelationSharedTeamsResponseObject interface {
+	VisitListRelationSharedTeamsResponse(w http.ResponseWriter) error
+}
+
+type ListRelationSharedTeams200JSONResponse RelationSharedTeamsResponse
+
+func (response ListRelationSharedTeams200JSONResponse) VisitListRelationSharedTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRelationSharedTeams400ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListRelationSharedTeams400ApplicationProblemPlusJSONResponse) VisitListRelationSharedTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRelationSharedTeams401ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListRelationSharedTeams401ApplicationProblemPlusJSONResponse) VisitListRelationSharedTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRelationSharedTeams403ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListRelationSharedTeams403ApplicationProblemPlusJSONResponse) VisitListRelationSharedTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRelationSharedTeams500ApplicationProblemPlusJSONResponse ErrorResponse
+
+func (response ListRelationSharedTeams500ApplicationProblemPlusJSONResponse) VisitListRelationSharedTeamsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteRelationRequestObject struct {
 	TeamId     openapi_types.UUID `json:"team_id"`
 	RelationId openapi_types.UUID `json:"relation_id"`
@@ -1364,6 +1521,9 @@ type StrictServerInterface interface {
 	// Seed suggested relations from embedding similarity
 	// (POST /api/v1/{team_id}/relations/seed)
 	SeedRelations(ctx context.Context, request SeedRelationsRequestObject) (SeedRelationsResponseObject, error)
+	// List shared teams eligible as cross-team relation targets
+	// (GET /api/v1/{team_id}/relations/shared-teams)
+	ListRelationSharedTeams(ctx context.Context, request ListRelationSharedTeamsRequestObject) (ListRelationSharedTeamsResponseObject, error)
 	// Delete a relation
 	// (DELETE /api/v1/{team_id}/relations/{relation_id})
 	DeleteRelation(ctx context.Context, request DeleteRelationRequestObject) (DeleteRelationResponseObject, error)
@@ -1480,6 +1640,32 @@ func (sh *strictHandler) SeedRelations(w http.ResponseWriter, r *http.Request, t
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SeedRelationsResponseObject); ok {
 		if err := validResponse.VisitSeedRelationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRelationSharedTeams operation middleware
+func (sh *strictHandler) ListRelationSharedTeams(w http.ResponseWriter, r *http.Request, teamId openapi_types.UUID) {
+	var request ListRelationSharedTeamsRequestObject
+
+	request.TeamId = teamId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRelationSharedTeams(ctx, request.(ListRelationSharedTeamsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRelationSharedTeams")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRelationSharedTeamsResponseObject); ok {
+		if err := validResponse.VisitListRelationSharedTeamsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

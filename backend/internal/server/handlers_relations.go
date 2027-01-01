@@ -166,11 +166,17 @@ func (rs *relationsStrictServer) CreateRelation(
 		return nil, apierrors.NewBadRequestError("request body is required")
 	}
 
+	var targetTeamID string
+	if request.Body.TargetTeamId != nil {
+		targetTeamID = request.Body.TargetTeamId.String()
+	}
+
 	created, wasCreated, err := rs.s.container.RelationService().Create(ctx, userID, teamID, &models.CreateRelationRequest{
 		FromType:     string(request.Body.FromType),
 		FromID:       request.Body.FromId.String(),
 		ToType:       string(request.Body.ToType),
 		ToID:         request.Body.ToId.String(),
+		TargetTeamID: targetTeamID,
 		RelationType: string(request.Body.RelationType),
 		Origin:       string(request.Body.Origin),
 	})
@@ -248,6 +254,39 @@ func (rs *relationsStrictServer) SeedRelations(
 	return relationsgen.SeedRelations202Response{}, nil
 }
 
+// ListRelationSharedTeams handles GET /api/v1/{team_id}/relations/shared-teams (#1711).
+func (rs *relationsStrictServer) ListRelationSharedTeams(
+	ctx context.Context, request relationsgen.ListRelationSharedTeamsRequestObject,
+) (relationsgen.ListRelationSharedTeamsResponseObject, error) {
+	teamID := request.TeamId.String()
+	userID, err := authedUserID(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	teams, err := rs.s.container.RelationService().ListSharedTargetTeams(ctx, userID, teamID)
+	if err != nil {
+		return nil, rs.relationError(ctx, "ListRelationSharedTeams", teamID, err)
+	}
+
+	genTeams := make([]relationsgen.RelationSharedTeam, 0, len(teams))
+	for _, team := range teams {
+		parsedID, parseErr := uuid.Parse(team.ID)
+		if parseErr != nil {
+			return nil, rs.relationConversionError("ListRelationSharedTeams", teamID,
+				fmt.Errorf("shared team id %q is not a UUID: %w", team.ID, parseErr))
+		}
+		genTeams = append(genTeams, relationsgen.RelationSharedTeam{
+			Id:   parsedID,
+			Name: team.Name,
+			Slug: team.Slug,
+		})
+	}
+	return relationsgen.ListRelationSharedTeams200JSONResponse{
+		SharedTeams: genTeams,
+	}, nil
+}
+
 // relationError maps a RelationService error to an RFC 9457 APIError. Recognized
 // domain errors become 400/403/404/409; anything else is logged and 500.
 func (rs *relationsStrictServer) relationError(
@@ -280,6 +319,8 @@ func mapRelationServiceError(err error) *apierrors.APIError {
 	switch {
 	case errors.Is(err, services.ErrPermissionDenied):
 		return apierrors.NewForbiddenError("You do not have permission to perform this action")
+	case errors.Is(err, services.ErrRelationTargetTeamNotShared):
+		return apierrors.NewForbiddenError(err.Error())
 	case errors.Is(err, services.ErrRelationSelfLink),
 		errors.Is(err, services.ErrRelationInvalidType),
 		errors.Is(err, services.ErrRelationCrossProject):
@@ -346,6 +387,14 @@ func toGenRelation(item models.Relation) (relationsgen.Relation, error) {
 		CreatedAt:    item.CreatedAt,
 		UpdatedAt:    item.UpdatedAt,
 	}
+	if item.TargetTeamID != nil {
+		targetTeamID, parseErr := uuid.Parse(*item.TargetTeamID)
+		if parseErr != nil {
+			return relationsgen.Relation{},
+				fmt.Errorf("relation target_team_id %q is not a UUID: %w", *item.TargetTeamID, parseErr)
+		}
+		rel.TargetTeamId = &targetTeamID
+	}
 	if item.CreatedBy != nil {
 		createdBy, parseErr := uuid.Parse(*item.CreatedBy)
 		if parseErr != nil {
@@ -392,6 +441,19 @@ func toGenRelatedResource(item models.RelatedResource) (relationsgen.RelatedReso
 				fmt.Errorf("related project_id %q is not a UUID: %w", *item.ProjectID, parseErr)
 		}
 		row.ProjectId = &projectID
+	}
+	if item.TargetTeamID != nil {
+		targetTeamID, parseErr := uuid.Parse(*item.TargetTeamID)
+		if parseErr != nil {
+			return relationsgen.RelatedResource{},
+				fmt.Errorf("related target_team_id %q is not a UUID: %w", *item.TargetTeamID, parseErr)
+		}
+		row.TargetTeamId = &targetTeamID
+	}
+	row.TargetTeamName = item.TargetTeamName
+	if item.Unavailable {
+		unavailable := true
+		row.Unavailable = &unavailable
 	}
 	return row, nil
 }

@@ -40,6 +40,13 @@ Relation:
       format: uuid
       description: Object resource identifier
       example: "880e8400-e29b-41d4-a716-446655440003"
+    target_team_id:
+      type: string
+      format: uuid
+      description: >
+        Owning team of the object (to) resource when linking to a resource in a
+        shared team within the same organization. Absent for same-team relations.
+      example: "660e8400-e29b-41d4-a716-446655440009"
     relation_type:
       type: string
       description: The edge's intent
@@ -126,6 +133,14 @@ CreateRelationRequest:
       description: Whether a human or the AI proposed the edge
       enum: [ai, human]
       example: "human"
+    target_team_id:
+      type: string
+      format: uuid
+      description: >
+        Optional team identifier of the object (to) resource when linking to a
+        resource in a team actively shared with the path team within the same
+        organization. Omit (or match the path team_id) for a same-team relation.
+      example: "660e8400-e29b-41d4-a716-446655440009"
   required:
     - from_type
     - from_id
@@ -186,8 +201,28 @@ RelatedResource:
       example: "990e8400-e29b-41d4-a716-446655440004"
     slug:
       type: string
-      description: Related resource slug for the detail link (absent for memories)
+      description: Related resource slug for the detail link (absent for memories or unavailable targets)
       example: "go-coding-standards"
+    target_team_id:
+      type: string
+      format: uuid
+      description: >
+        Owning team identifier of the related resource when it lives in a shared
+        team (absent for same-team relations or when the target is unavailable).
+      example: "660e8400-e29b-41d4-a716-446655440009"
+    target_team_name:
+      type: string
+      description: >
+        Display name of the shared team owning the related resource (absent for
+        same-team relations or when the share has been removed).
+      example: "Platform Engineering"
+    unavailable:
+      type: boolean
+      description: >
+        True when the related resource can no longer be read (for example, its
+        team share was removed or the target resource was deleted). When true,
+        title is empty and slug/project_id/content are omitted.
+      example: false
     created_at:
       type: string
       format: date-time
@@ -266,3 +301,37 @@ SimilarResource:
     - type
     - title
     - score
+
+RelationSharedTeam:
+  type: object
+  description: A team actively shared with the requesting team in the same organization that can be targeted by cross-team relations (#1711).
+  properties:
+    id:
+      type: string
+      format: uuid
+      description: Shared team identifier
+      example: "660e8400-e29b-41d4-a716-446655440009"
+    name:
+      type: string
+      description: Shared team display name
+      example: "Platform Engineering"
+    slug:
+      type: string
+      description: Shared team slug
+      example: "platform-engineering"
+  required:
+    - id
+    - name
+    - slug
+
+RelationSharedTeamsResponse:
+  type: object
+  description: Teams actively shared with the requesting team within the same organization.
+  properties:
+    shared_teams:
+      type: array
+      description: Shared teams eligible as cross-team relation targets, ordered by name
+      items:
+        $ref: '#/RelationSharedTeam'
+  required:
+    - shared_teams

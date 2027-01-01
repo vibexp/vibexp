@@ -188,11 +188,14 @@ func ProvideRelationService(
 	repo repositories.RelationRepository,
 	teamService services.TeamServiceInterface,
 	teamAccess services.TeamAccessResolver,
+	teamShares repositories.TeamShareRepository,
 	authzService services.AuthorizationServiceInterface,
 	logger *slog.Logger,
 ) services.RelationServiceInterface {
 	return services.NewRelationService(
-		repo, teamService, authzService, logger, services.WithRelationTeamAccess(teamAccess),
+		repo, teamService, authzService, logger,
+		services.WithRelationTeamAccess(teamAccess),
+		services.WithRelationTeamShares(teamShares),
 	)
 }
 

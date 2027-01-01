@@ -443,14 +443,23 @@ type RelatedResource struct {
 	// ResourceType Type of the related (other) resource
 	ResourceType string `json:"resource_type"`
 
-	// Slug Related resource slug for the detail link (absent for memories)
+	// Slug Related resource slug for the detail link (absent for memories or unavailable targets)
 	Slug *string `json:"slug,omitempty"`
 
 	// Status Tiered-trust lifecycle state
 	Status RelatedResourceStatus `json:"status"`
 
+	// TargetTeamId Owning team identifier of the related resource when it lives in a shared team (absent for same-team relations or when the target is unavailable).
+	TargetTeamId *openapi_types.UUID `json:"target_team_id,omitempty"`
+
+	// TargetTeamName Display name of the shared team owning the related resource (absent for same-team relations or when the share has been removed).
+	TargetTeamName *string `json:"target_team_name,omitempty"`
+
 	// Title Resolved display title of the related resource
 	Title string `json:"title"`
+
+	// Unavailable True when the related resource can no longer be read (for example, its team share was removed or the target resource was deleted). When true, title is empty and slug/project_id/content are omitted.
+	Unavailable *bool `json:"unavailable,omitempty"`
 }
 
 // RelatedResourceDirection Whether the queried resource is the subject (outgoing) or object (incoming) of the edge

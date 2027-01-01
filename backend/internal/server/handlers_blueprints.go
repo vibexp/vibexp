@@ -547,19 +547,35 @@ func toGenBlueprintRelatedResource(src models.RelatedResource) (blueprintsgen.Re
 		}
 		projectID = &parsed
 	}
+	var targetTeamID *openapi_types.UUID
+	if src.TargetTeamID != nil {
+		parsed, perr := blueprintUUID("target_team_id", *src.TargetTeamID)
+		if perr != nil {
+			return blueprintsgen.RelatedResource{}, perr
+		}
+		targetTeamID = &parsed
+	}
+	var unavailable *bool
+	if src.Unavailable {
+		v := true
+		unavailable = &v
+	}
 
 	return blueprintsgen.RelatedResource{
-		RelationId:   relationID,
-		RelationType: blueprintsgen.RelatedResourceRelationType(src.RelationType),
-		Direction:    blueprintsgen.RelatedResourceDirection(src.Direction),
-		Origin:       blueprintsgen.RelatedResourceOrigin(src.Origin),
-		Status:       blueprintsgen.RelatedResourceStatus(src.Status),
-		ResourceType: src.ResourceType,
-		ResourceId:   resourceID,
-		Title:        src.Title,
-		Slug:         src.Slug,
-		ProjectId:    projectID,
-		CreatedAt:    src.CreatedAt,
+		RelationId:     relationID,
+		RelationType:   blueprintsgen.RelatedResourceRelationType(src.RelationType),
+		Direction:      blueprintsgen.RelatedResourceDirection(src.Direction),
+		Origin:         blueprintsgen.RelatedResourceOrigin(src.Origin),
+		Status:         blueprintsgen.RelatedResourceStatus(src.Status),
+		ResourceType:   src.ResourceType,
+		ResourceId:     resourceID,
+		Title:          src.Title,
+		Slug:           src.Slug,
+		ProjectId:      projectID,
+		TargetTeamId:   targetTeamID,
+		TargetTeamName: src.TargetTeamName,
+		Unavailable:    unavailable,
+		CreatedAt:      src.CreatedAt,
 	}, nil
 }
 

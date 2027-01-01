@@ -230,3 +230,46 @@ describe('flat presentation', () => {
     )
   })
 })
+
+test('shows source team badge for cross-team shared relation', () => {
+  setState({
+    relations: [
+      makeRelation({
+        status: 'confirmed',
+        origin: 'human',
+        target_team_id: 'shared-team-1',
+        target_team_name: 'Org Brain',
+      }),
+    ],
+  })
+  renderPanel()
+  expect(screen.getByTestId('relation-target-team')).toHaveTextContent(
+    'Org Brain'
+  )
+  expect(screen.getByTestId('relation-target-link')).toHaveTextContent(
+    'Go standards'
+  )
+})
+
+test('renders unavailable relation with no title, link, or source team', () => {
+  setState({
+    relations: [
+      makeRelation({
+        status: 'confirmed',
+        origin: 'human',
+        title: '',
+        slug: undefined,
+        project_id: undefined,
+        target_team_id: undefined,
+        target_team_name: undefined,
+        unavailable: true,
+      }),
+    ],
+  })
+  renderPanel()
+  expect(screen.getByTestId('relation-unavailable')).toHaveTextContent(
+    'Unavailable'
+  )
+  expect(screen.queryByTestId('relation-target-link')).not.toBeInTheDocument()
+  expect(screen.queryByTestId('relation-target-team')).not.toBeInTheDocument()
+})

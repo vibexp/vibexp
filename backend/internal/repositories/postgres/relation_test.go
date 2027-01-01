@@ -25,13 +25,13 @@ import (
 var relTestNow = time.Date(2026, 7, 10, 9, 0, 0, 0, time.UTC)
 
 var relTestColumns = []string{
-	"id", "team_id", "project_id", "from_type", "from_id", "to_type", "to_id",
+	"id", "team_id", "project_id", "from_type", "from_id", "to_type", "to_id", "target_team_id",
 	"relation_type", "origin", "status", "created_by", "confirmed_by", "created_at", "updated_at",
 }
 
 func relFixtureRow() *sqlmock.Rows {
 	return sqlmock.NewRows(relTestColumns).AddRow(
-		"rel-1", "team-1", "proj-1", "artifact", "art-1", "blueprint", "bp-1",
+		"rel-1", "team-1", "proj-1", "artifact", "art-1", "blueprint", "bp-1", nil,
 		"governed-by", "human", "confirmed", "user-1", nil, relTestNow, relTestNow,
 	)
 }
@@ -73,7 +73,7 @@ func TestRelationRepository_Create(t *testing.T) {
 		defer closeMockDB(t, mockDB)
 
 		mock.ExpectQuery(`INSERT INTO resource_relations`).
-			WithArgs("team-1", "proj-1", "artifact", "art-1", "blueprint", "bp-1",
+			WithArgs("team-1", "proj-1", "artifact", "art-1", "blueprint", "bp-1", nil,
 				"governed-by", "human", "confirmed", "user-1").
 			WillReturnRows(relFixtureRow())
 
@@ -148,7 +148,7 @@ func TestRelationRepository_Confirm(t *testing.T) {
 		defer closeMockDB(t, mockDB)
 
 		confirmed := sqlmock.NewRows(relTestColumns).AddRow(
-			"rel-1", "team-1", "proj-1", "artifact", "art-1", "blueprint", "bp-1",
+			"rel-1", "team-1", "proj-1", "artifact", "art-1", "blueprint", "bp-1", nil,
 			"governed-by", "ai", "confirmed", "user-1", "user-2", relTestNow, relTestNow)
 		mock.ExpectQuery(`UPDATE resource_relations SET status = 'confirmed', confirmed_by = \$1, updated_at = now\(\) WHERE id = \$2 AND team_id = \$3 AND status = 'suggested'`).
 			WithArgs("user-2", "rel-1", "team-1").WillReturnRows(confirmed)
@@ -262,14 +262,17 @@ func TestRelationRepository_ListByResource(t *testing.T) {
 			WithArgs("team-1", "artifact", "art-1").
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
 		listCols := []string{"id", "relation_type", "direction", "origin", "status",
-			"other_type", "other_id", "created_at", "title", "project_id", "slug"}
-		mock.ExpectQuery(`FROM edges e`).
+			"other_type", "other_id", "created_at", "title", "project_id", "slug",
+			"target_team_id", "target_team_name", "unavailable"}
+		mock.ExpectQuery(`FROM resolved r`).
 			WithArgs("team-1", "artifact", "art-1", 10, 10).
 			WillReturnRows(sqlmock.NewRows(listCols).
 				AddRow("rel-1", "governed-by", "outgoing", "human", "confirmed",
-					"blueprint", "bp-1", relTestNow, "Blueprint Title", "proj-1", "bp-slug").
+					"blueprint", "bp-1", relTestNow, "Blueprint Title", "proj-1", "bp-slug",
+					nil, nil, false).
 				AddRow("rel-2", "explained-by", "incoming", "ai", "suggested",
-					"memory", "mem-1", relTestNow, "memory excerpt", "proj-1", nil))
+					"memory", "mem-1", relTestNow, "memory excerpt", "proj-1", nil,
+					nil, nil, false))
 
 		related, total, err := repo.ListByResource(context.Background(), "team-1", "artifact", "art-1", 2, 10)
 		require.NoError(t, err)
@@ -292,10 +295,11 @@ func TestRelationRepository_ListByResource(t *testing.T) {
 		mock.ExpectQuery(`SELECT COUNT\(\*\) FROM resource_relations`).
 			WithArgs("team-1", "artifact", "art-1").
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(0))
-		mock.ExpectQuery(`FROM edges e`).
+		mock.ExpectQuery(`FROM resolved r`).
 			WithArgs("team-1", "artifact", "art-1", 20, 0).
 			WillReturnRows(sqlmock.NewRows([]string{"id", "relation_type", "direction", "origin", "status",
-				"other_type", "other_id", "created_at", "title", "project_id", "slug"}))
+				"other_type", "other_id", "created_at", "title", "project_id", "slug",
+				"target_team_id", "target_team_name", "unavailable"}))
 
 		related, total, err := repo.ListByResource(context.Background(), "team-1", "artifact", "art-1", 1, 20)
 		require.NoError(t, err)
@@ -339,7 +343,8 @@ func TestRelationRepository_Create_ErrorBranches(t *testing.T) {
 func TestRelationRepository_ListByResource_ErrorBranches(t *testing.T) {
 	countPattern := `SELECT COUNT\(\*\) FROM resource_relations`
 	listCols := []string{"id", "relation_type", "direction", "origin", "status",
-		"other_type", "other_id", "created_at", "title", "project_id", "slug"}
+		"other_type", "other_id", "created_at", "title", "project_id", "slug",
+		"target_team_id", "target_team_name", "unavailable"}
 
 	t.Run("count error is wrapped", func(t *testing.T) {
 		repo, mock, mockDB := newRelationMockRepo(t)
@@ -357,7 +362,7 @@ func TestRelationRepository_ListByResource_ErrorBranches(t *testing.T) {
 		defer closeMockDB(t, mockDB)
 		mock.ExpectQuery(countPattern).WithArgs("team-1", "artifact", "art-1").
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-		mock.ExpectQuery(`FROM edges e`).WillReturnError(sql.ErrConnDone)
+		mock.ExpectQuery(`FROM resolved r`).WillReturnError(sql.ErrConnDone)
 
 		_, _, err := repo.ListByResource(context.Background(), "team-1", "artifact", "art-1", 1, 10)
 		require.Error(t, err)
@@ -369,9 +374,10 @@ func TestRelationRepository_ListByResource_ErrorBranches(t *testing.T) {
 		defer closeMockDB(t, mockDB)
 		mock.ExpectQuery(countPattern).WithArgs("team-1", "artifact", "art-1").
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-		mock.ExpectQuery(`FROM edges e`).WillReturnRows(sqlmock.NewRows(listCols).AddRow(
+		mock.ExpectQuery(`FROM resolved r`).WillReturnRows(sqlmock.NewRows(listCols).AddRow(
 			"rel-1", "governed-by", "outgoing", "human", "confirmed",
-			"blueprint", "bp-1", "not-a-time", "Title", "proj-1", "slug"))
+			"blueprint", "bp-1", "not-a-time", "Title", "proj-1", "slug",
+			nil, nil, false))
 
 		_, _, err := repo.ListByResource(context.Background(), "team-1", "artifact", "art-1", 1, 10)
 		require.Error(t, err)
@@ -383,9 +389,10 @@ func TestRelationRepository_ListByResource_ErrorBranches(t *testing.T) {
 		defer closeMockDB(t, mockDB)
 		mock.ExpectQuery(countPattern).WithArgs("team-1", "artifact", "art-1").
 			WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
-		mock.ExpectQuery(`FROM edges e`).WillReturnRows(sqlmock.NewRows(listCols).AddRow(
+		mock.ExpectQuery(`FROM resolved r`).WillReturnRows(sqlmock.NewRows(listCols).AddRow(
 			"rel-1", "governed-by", "outgoing", "human", "confirmed",
-			"blueprint", "bp-1", relTestNow, "Title", "proj-1", "slug").
+			"blueprint", "bp-1", relTestNow, "Title", "proj-1", "slug",
+			nil, nil, false).
 			RowError(0, sql.ErrConnDone))
 
 		_, _, err := repo.ListByResource(context.Background(), "team-1", "artifact", "art-1", 1, 10)

@@ -58,6 +58,11 @@ var ErrRelationResourceNotFound = errors.New("relation resource not found")
 // already in the confirmed state.
 var ErrRelationAlreadyConfirmed = errors.New("relation is already confirmed")
 
+// ErrRelationTargetTeamNotShared is returned when a cross-team relation names a
+// target team that is not actively shared with the linking team within the same
+// non-suspended organization (HTTP 403).
+var ErrRelationTargetTeamNotShared = errors.New("target team is not shared with this team")
+
 // Embedding Provider Errors
 
 // ErrProviderNotFound is returned when an embedding provider is not found

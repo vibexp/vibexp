@@ -184,3 +184,116 @@ func TestIntegrationRelation_ResourceProjectID(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, exists)
 }
+
+func TestIntegrationRelation_CrossTeamSharedLifecycle(t *testing.T) {
+	resetIntegrationTables(t)
+	ctx := context.Background()
+	repo := NewRelationRepository(integrationDB)
+
+	at := seedAccessTeam(t) // Team A (linking team) in default org
+	var orgID string
+	require.NoError(t, integrationDB.QueryRow(`SELECT organization_id FROM teams WHERE id = $1`, at.teamID).Scan(&orgID))
+
+	// Create Team B (shared source team) in the same organization with a blueprint.
+	var teamB string
+	require.NoError(t, integrationDB.QueryRow(`
+		INSERT INTO teams (organization_id, owner_id, name, slug, is_personal)
+		VALUES ($1, $2, 'Org Brain', 'org-brain', false) RETURNING id`,
+		orgID, at.ownerID).Scan(&teamB))
+	mustExec(t, `INSERT INTO team_members (team_id, organization_id, user_id, role) VALUES ($1, $2, $3, 'owner')`,
+		teamB, orgID, at.ownerID)
+	var projB string
+	require.NoError(t, integrationDB.QueryRow(`
+		INSERT INTO projects (user_id, team_id, name, slug, description)
+		VALUES ($1, $2, 'Shared Proj', 'shared-proj', 'desc') RETURNING id`,
+		at.ownerID, teamB).Scan(&projB))
+	var bpB string
+	require.NoError(t, integrationDB.QueryRow(`
+		INSERT INTO blueprints (user_id, team_id, project_id, title, slug, path, content)
+		VALUES ($1, $2, $3, 'Org Go Standards', 'org-go-standards', 'CLAUDE.md', 'rules') RETURNING id`,
+		at.ownerID, teamB, projB).Scan(&bpB))
+
+	// Share Team B with Team A.
+	mustExec(t, `INSERT INTO team_shares (organization_id, source_team_id, target_team_id, created_by)
+		VALUES ($1, $2, $3, $4)`, orgID, teamB, at.teamID, at.ownerID)
+
+	artA := insertAccessArtifact(t, at, at.ownerID, "team-a-art")
+	targetTeam := teamB
+	created, wasCreated, err := repo.Create(ctx, &models.Relation{
+		TeamID:       at.teamID,
+		ProjectID:    at.projectID,
+		FromType:     models.RelationResourceTypeArtifact,
+		FromID:       artA,
+		ToType:       models.RelationResourceTypeBlueprint,
+		ToID:         bpB,
+		TargetTeamID: &targetTeam,
+		RelationType: models.RelationTypeGovernedBy,
+		Origin:       models.RelationOriginHuman,
+		Status:       models.RelationStatusConfirmed,
+		CreatedBy:    &at.ownerID,
+	})
+	require.NoError(t, err)
+	require.True(t, wasCreated)
+	require.NotNil(t, created.TargetTeamID)
+	assert.Equal(t, teamB, *created.TargetTeamID)
+
+	// 1. Linking team sees the target resolved with source team name.
+	related, total, err := repo.ListByResource(ctx, at.teamID, models.RelationResourceTypeArtifact, artA, 1, 10)
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	require.Len(t, related, 1)
+	assert.False(t, related[0].Unavailable)
+	assert.Equal(t, "Org Go Standards", related[0].Title)
+	require.NotNil(t, related[0].ProjectID)
+	assert.Equal(t, projB, *related[0].ProjectID)
+	require.NotNil(t, related[0].Slug)
+	assert.Equal(t, "org-go-standards", *related[0].Slug)
+	require.NotNil(t, related[0].TargetTeamID)
+	assert.Equal(t, teamB, *related[0].TargetTeamID)
+	require.NotNil(t, related[0].TargetTeamName)
+	assert.Equal(t, "Org Brain", *related[0].TargetTeamName)
+
+	// 2. Shared team's own relation reads never return another team's link.
+	sharedSide, sharedTotal, err := repo.ListByResource(ctx, teamB, models.RelationResourceTypeBlueprint, bpB, 1, 10)
+	require.NoError(t, err)
+	assert.Equal(t, 0, sharedTotal)
+	assert.Empty(t, sharedSide)
+
+	// Querying Team A with Team B's target resource ID also returns nothing (cross-team target is not an incoming edge of Team A).
+	wrongEnd, wrongTotal, err := repo.ListByResource(ctx, at.teamID, models.RelationResourceTypeBlueprint, bpB, 1, 10)
+	require.NoError(t, err)
+	assert.Equal(t, 0, wrongTotal)
+	assert.Empty(t, wrongEnd)
+
+	// 3. Removing the share keeps the link and renders it unavailable with no target title/slug/project/team exposed.
+	mustExec(t, `DELETE FROM team_shares WHERE organization_id = $1 AND source_team_id = $2`, orgID, teamB)
+	afterUnshare, total, err := repo.ListByResource(ctx, at.teamID, models.RelationResourceTypeArtifact, artA, 1, 10)
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	require.Len(t, afterUnshare, 1)
+	assert.True(t, afterUnshare[0].Unavailable)
+	assert.Empty(t, afterUnshare[0].Title)
+	assert.Nil(t, afterUnshare[0].ProjectID)
+	assert.Nil(t, afterUnshare[0].Slug)
+	assert.Nil(t, afterUnshare[0].TargetTeamID)
+	assert.Nil(t, afterUnshare[0].TargetTeamName)
+
+	// 4. Re-sharing restores availability; deleting the target resource leaves the link unavailable.
+	mustExec(t, `INSERT INTO team_shares (organization_id, source_team_id, target_team_id, created_by)
+		VALUES ($1, $2, NULL, $3)`, orgID, teamB, at.ownerID)
+	restored, _, err := repo.ListByResource(ctx, at.teamID, models.RelationResourceTypeArtifact, artA, 1, 10)
+	require.NoError(t, err)
+	require.Len(t, restored, 1)
+	assert.False(t, restored[0].Unavailable)
+	assert.Equal(t, "Org Go Standards", restored[0].Title)
+
+	mustExec(t, `DELETE FROM blueprints WHERE id = $1`, bpB)
+	afterTargetDelete, total, err := repo.ListByResource(ctx, at.teamID, models.RelationResourceTypeArtifact, artA, 1, 10)
+	require.NoError(t, err)
+	assert.Equal(t, 1, total)
+	require.Len(t, afterTargetDelete, 1)
+	assert.True(t, afterTargetDelete[0].Unavailable)
+	assert.Empty(t, afterTargetDelete[0].Title)
+	assert.Nil(t, afterTargetDelete[0].ProjectID)
+	assert.Nil(t, afterTargetDelete[0].Slug)
+}

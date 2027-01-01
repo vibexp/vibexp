@@ -136,3 +136,27 @@ test('list failure surfaces error', async () => {
   })
   expect(result.current.relations).toHaveLength(0)
 })
+
+test('addRelation forwards target_team_id when linking to a shared team', async () => {
+  const { result } = await renderLoaded([])
+  mockCreate.mockResolvedValue({ id: 'rel-cross' })
+
+  await act(async () => {
+    await result.current.addRelation(
+      'governed-by',
+      'blueprint',
+      'bp-shared',
+      'shared-team-1'
+    )
+  })
+
+  expect(mockCreate).toHaveBeenCalledWith('team-1', {
+    from_type: 'artifact',
+    from_id: 'a1',
+    to_type: 'blueprint',
+    to_id: 'bp-shared',
+    relation_type: 'governed-by',
+    origin: 'human',
+    target_team_id: 'shared-team-1',
+  })
+})
