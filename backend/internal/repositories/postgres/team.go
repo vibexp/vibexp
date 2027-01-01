@@ -459,10 +459,97 @@ func (r *TeamRepository) ListByUserID(
 	return teams, totalCount, nil
 }
 
+const (
+	listAccessibleTeamsCountQuery = `
+		SELECT COUNT(*)
+		FROM teams t
+		WHERE (
+			EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
+			OR EXISTS (
+				SELECT 1 FROM team_shares ts
+				JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+				JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+				JOIN team_members stm ON stm.organization_id = ts.organization_id
+					AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+				WHERE ts.source_team_id = t.id AND stm.user_id = $1
+			)
+		)
+		  AND ($2::uuid IS NULL OR t.organization_id = $2)
+		  AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = t.organization_id AND o.status = 'active')
+	`
+
+	listAccessibleTeamsQuery = `
+		SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal,
+			t.created_at, t.updated_at,
+			CASE
+				WHEN EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1) THEN 'member'
+				ELSE 'shared'
+			END AS access
+		FROM teams t
+		WHERE (
+			EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
+			OR EXISTS (
+				SELECT 1 FROM team_shares ts
+				JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+				JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+				JOIN team_members stm ON stm.organization_id = ts.organization_id
+					AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+				WHERE ts.source_team_id = t.id AND stm.user_id = $1
+			)
+		)
+		  AND ($2::uuid IS NULL OR t.organization_id = $2)
+		  AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = t.organization_id AND o.status = 'active')
+		ORDER BY EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1) DESC,
+			t.created_at DESC,
+			t.id ASC
+		LIMIT $3 OFFSET $4
+	`
+)
+
+// ListAccessibleByUserID retrieves teams where the user is a member or has
+// share-reader access via an intra-organization team share (#1710), with
+// pagination. Member teams are ordered ahead of shared teams, each row carries
+// its Access ("member" or "shared"), and suspended organizations are excluded.
+func (r *TeamRepository) ListAccessibleByUserID(
+	ctx context.Context, userID, organizationID string, limit, offset int,
+) ([]models.Team, int, error) {
+	organization := nullableID(organizationID)
+	var totalCount int
+	err := r.db.QueryRowContext(ctx, listAccessibleTeamsCountQuery, userID, organization).Scan(&totalCount)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to count accessible teams: %w", err)
+	}
+
+	rows, err := r.db.QueryContext(ctx, listAccessibleTeamsQuery, userID, organization, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("failed to list accessible teams: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck
+
+	teams := make([]models.Team, 0)
+	for rows.Next() {
+		var team models.Team
+		err := rows.Scan(
+			&team.ID, &team.OrganizationID, &team.OwnerID, &team.Name, &team.Slug,
+			&team.Description, &team.IsPersonal, &team.CreatedAt, &team.UpdatedAt, &team.Access,
+		)
+		if err != nil {
+			return nil, 0, fmt.Errorf("failed to scan accessible team: %w", err)
+		}
+		teams = append(teams, team)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("error iterating accessible teams: %w", err)
+	}
+
+	return teams, totalCount, nil
+}
+
 // resolveTeamByIdentifierQuery resolves a team UUID or slug under a
-// membership predicate. Package-level so the integration suite can EXPLAIN
-// the exact statement production runs (see ResolveByIdentifier for why each
-// binding is shaped the way it is).
+// member-or-share-reader predicate (#812, #1710). Package-level so the
+// integration suite can EXPLAIN the exact statement production runs (see
+// ResolveByIdentifier for why each binding is shaped the way it is).
 const resolveTeamByIdentifierQuery = `
 	SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal,
 		t.created_at, t.updated_at
@@ -470,9 +557,23 @@ const resolveTeamByIdentifierQuery = `
 	WHERE (($3::uuid IS NOT NULL AND t.id = $3::uuid)
 			OR (t.slug = $2 AND NOT t.is_personal)
 			OR (t.is_personal AND t.owner_id = $1 AND $2 IN (t.slug, '` + models.PersonalTeamSlug + `')))
-		AND EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
+		AND (
+			EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1)
+			OR EXISTS (
+				SELECT 1 FROM team_shares ts
+				JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal
+				JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended'
+				JOIN team_members stm ON stm.organization_id = ts.organization_id
+					AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id)
+				WHERE ts.source_team_id = t.id AND stm.user_id = $1
+			)
+		)
 		AND ($4::uuid IS NULL OR t.organization_id = $4::uuid)
-	ORDER BY (t.id = $3::uuid) IS TRUE DESC, t.is_personal, t.created_at, t.id
+	ORDER BY (t.id = $3::uuid) IS TRUE DESC,
+		EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $1) DESC,
+		t.is_personal,
+		t.created_at,
+		t.id
 	LIMIT 1
 `
 
@@ -494,11 +595,13 @@ func uuidOrNil(identifier string) interface{} {
 	return parsed.String()
 }
 
-// ResolveByIdentifier resolves a team UUID or slug to the team in a single
-// query, enforcing membership in the SQL rather than post-filtering
-// in Go. Returns repositories.ErrTeamNotFound when nothing matches, whether the
-// team does not exist or the user simply does not belong to it — callers rely on
-// that indistinguishability for anti-enumeration.
+// ResolveByIdentifier resolves a team UUID or slug to a single team accessible
+// to userID (as a member or via an intra-organization team share, #1710) in a
+// single query, enforcing access in the SQL rather than post-filtering in Go.
+// Member teams take precedence over shared teams. Returns
+// repositories.ErrTeamNotFound when nothing matches, whether the team does not
+// exist or the user has no access to it — callers rely on that
+// indistinguishability for anti-enumeration.
 func (r *TeamRepository) ResolveByIdentifier(
 	ctx context.Context, userID, organizationID, identifier string,
 ) (*models.Team, error) {
@@ -721,26 +824,39 @@ func teamSearchSpec() entitySearchSpec {
 	return entitySearchSpec{
 		table: "teams t",
 		columns: "t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal, " +
-			"t.created_at, t.updated_at",
+			"t.created_at, t.updated_at, " +
+			"CASE WHEN EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $2) " +
+			"THEN 'member' ELSE 'shared' END AS access",
 		nameExpr: "t.name",
 		bodyExpr: "t.description",
 		slugExpr: "t.slug",
 		idExpr:   "t.id",
-		// Tenancy-only, the same membership check as ListByUserID (D3: no role
-		// predicates in repository SQL).
-		accessWhere:      "EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $2)",
+		// Tenancy-only member or share-reader check in active organizations
+		// (D3: no role predicates in repository SQL; #1710). The status check
+		// stays a scalar subquery rather than an EXISTS semi-join so the
+		// planner does not drive the trigram pass from idx_teams_organization_id
+		// instead of idx_teams_name_trgm.
+		accessWhere: "(EXISTS (SELECT 1 FROM team_members WHERE team_id = t.id AND user_id = $2) " +
+			"OR EXISTS (SELECT 1 FROM team_shares ts " +
+			"JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal " +
+			"JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended' " +
+			"JOIN team_members stm ON stm.organization_id = ts.organization_id " +
+			"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) " +
+			"WHERE ts.source_team_id = t.id AND stm.user_id = $2)) " +
+			"AND (SELECT o.status FROM organizations o WHERE o.id = t.organization_id) = 'active'",
 		organizationExpr: "t.organization_id",
 		orderTiebreak:    "t.id ASC",
 	}
 }
 
-// SearchTeams returns the teams the user belongs to that match query, best match
-// first, through the shared keyword ladder (exact -> strict FTS -> relaxed FTS
-// -> trigram; see entity_search.go). Membership is enforced in the SQL on every
-// pass, so a team the caller does not belong to can never appear.
+// SearchTeams returns the teams the user can access (as a member or via an
+// intra-organization team share) that match query, best match first, through
+// the shared keyword ladder (exact -> strict FTS -> relaxed FTS -> trigram; see
+// entity_search.go). Access is enforced in the SQL on every pass, so a team the
+// caller cannot access can never appear.
 //
 // A blank query returns no rows rather than every team: "search for nothing" has
-// no meaningful ranking, and callers that want a listing have ListByUserID.
+// no meaningful ranking, and callers that want a listing have ListAccessibleByUserID.
 func (r *TeamRepository) SearchTeams(
 	ctx context.Context, userID, organizationID, query string, limit int,
 ) ([]models.TeamSearchResult, error) {
@@ -755,7 +871,7 @@ func (r *TeamRepository) SearchTeams(
 			var hit models.TeamSearchResult
 			if err := rows.Scan(
 				&hit.ID, &hit.OrganizationID, &hit.OwnerID, &hit.Name, &hit.Slug,
-				&hit.Description, &hit.IsPersonal, &hit.CreatedAt, &hit.UpdatedAt, &hit.Score,
+				&hit.Description, &hit.IsPersonal, &hit.CreatedAt, &hit.UpdatedAt, &hit.Access, &hit.Score,
 			); err != nil {
 				return 0, fmt.Errorf("failed to scan team search result: %w", err)
 			}

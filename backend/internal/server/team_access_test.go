@@ -143,10 +143,10 @@ func TestResolveTeam_ResolverRefusalIsGeneric(t *testing.T) {
 				members: members, teams: stubTeamResolution(t, []models.Team{memberTeam()}),
 			}
 
-			teamID, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testTeamSlug)
+			access, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testTeamSlug, "vibexp_io_search")
 
 			require.NotNil(t, errResult)
-			assert.Empty(t, teamID)
+			assert.Empty(t, access.TeamID)
 			assertGenericAccessDenied(t, errResult)
 		})
 	}

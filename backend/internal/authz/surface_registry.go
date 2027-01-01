@@ -226,39 +226,41 @@ var operationSurfaces = map[string]OperationPolicy{
 	"DELETE /api/v1/{team_id}/types/{id}":                                 managementOnly,
 }
 
-// mcpToolSurfaces classifies every MCP tool that takes a team_id.
-// TestEveryTeamScopedMCPToolIsClassified (internal/server) fails for a tool
-// that is missing here.
-var mcpToolSurfaces = map[string]Surface{
+// mcpToolSurfaces classifies every MCP tool that takes a team_id (#1734, #1710).
+// ReaderAllowed is default-deny (false): only the read-only discovery, search,
+// resource-read, attachment-list, metadata, status, and prompt-render tools
+// admit a share reader on a shared team. TestEveryTeamScopedMCPToolIsClassified
+// (internal/server) fails for a tool that is missing here.
+var mcpToolSurfaces = map[string]OperationPolicy{
 	// Content.
-	"vibexp_io_search":                  SurfaceContent,
-	"vibexp_io_get_resource":            SurfaceContent,
-	"vibexp_io_list_resources":          SurfaceContent,
-	"vibexp_io_list_resource_metadata":  SurfaceContent,
-	"vibexp_io_create_artifact":         SurfaceContent,
-	"vibexp_io_update_artifact":         SurfaceContent,
-	"vibexp_io_create_memory":           SurfaceContent,
-	"vibexp_io_update_memory":           SurfaceContent,
-	"vibexp_io_create_prompt":           SurfaceContent,
-	"vibexp_io_update_prompt":           SurfaceContent,
-	"vibexp_io_render_prompt":           SurfaceContent,
-	"vibexp_io_create_blueprint":        SurfaceContent,
-	"vibexp_io_update_blueprint":        SurfaceContent,
-	"vibexp_io_delete_resource":         SurfaceContent,
-	"vibexp_io_lock_resource":           SurfaceContent,
-	"vibexp_io_link_resources":          SurfaceContent,
-	"vibexp_io_upload_attachment":       SurfaceContent,
-	"vibexp_io_list_attachments":        SurfaceContent,
-	"vibexp_io_delete_attachment":       SurfaceContent,
-	"vibexp_io_create_project":          SurfaceContent,
-	"vibexp_io_list_projects":           SurfaceContent,
-	"vibexp_io_list_teams_and_projects": SurfaceContent,
-	"vibexp_io_list_feeds":              SurfaceContent,
-	"vibexp_io_post_to_feed":            SurfaceContent,
-	"vibexp_io_reply_to_feed_item":      SurfaceContent,
-	"vibexp_io_list_feed_items":         SurfaceContent,
-	"vibexp_io_get_feed_item":           SurfaceContent,
+	"vibexp_io_search":                  contentReader,
+	"vibexp_io_get_resource":            contentReader,
+	"vibexp_io_list_resources":          contentReader,
+	"vibexp_io_list_resource_metadata":  contentReader,
+	"vibexp_io_create_artifact":         contentOnly,
+	"vibexp_io_update_artifact":         contentOnly,
+	"vibexp_io_create_memory":           contentOnly,
+	"vibexp_io_update_memory":           contentOnly,
+	"vibexp_io_create_prompt":           contentOnly,
+	"vibexp_io_update_prompt":           contentOnly,
+	"vibexp_io_render_prompt":           contentReader,
+	"vibexp_io_create_blueprint":        contentOnly,
+	"vibexp_io_update_blueprint":        contentOnly,
+	"vibexp_io_delete_resource":         contentOnly,
+	"vibexp_io_lock_resource":           contentOnly,
+	"vibexp_io_link_resources":          contentOnly,
+	"vibexp_io_upload_attachment":       contentOnly,
+	"vibexp_io_list_attachments":        contentReader,
+	"vibexp_io_delete_attachment":       contentOnly,
+	"vibexp_io_create_project":          contentOnly,
+	"vibexp_io_list_projects":           contentReader,
+	"vibexp_io_list_teams_and_projects": contentReader,
+	"vibexp_io_list_feeds":              contentOnly,
+	"vibexp_io_post_to_feed":            contentOnly,
+	"vibexp_io_reply_to_feed_item":      contentOnly,
+	"vibexp_io_list_feed_items":         contentOnly,
+	"vibexp_io_get_feed_item":           contentOnly,
 
 	// Management.
-	"vibexp_io_list_statuses": SurfaceManagement,
+	"vibexp_io_list_statuses": managementReader,
 }

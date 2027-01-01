@@ -66,10 +66,11 @@ func projectFiltersFromParams(params *ListProjectsParams) services.ProjectFilter
 func (s *Server) listProjects(
 	ctx context.Context, _ *mcp.CallToolRequest, params *ListProjectsParams, userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_list_projects")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
 
 	filters := projectFiltersFromParams(params)
 	filters.TeamID = teamID
@@ -150,10 +151,12 @@ func (s *Server) createProject(
 	ctx context.Context, req *mcp.CallToolRequest, params *CreateProjectParams, userID string,
 ) (*mcp.CallToolResult, any, error) {
 	ctx = withMCPWriteOrigin(ctx, req)
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_create_project")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	// TeamID stays nil: the team is already resolved and membership-checked.
 	createReq := &models.CreateProjectRequest{

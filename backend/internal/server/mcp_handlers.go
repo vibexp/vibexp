@@ -83,6 +83,11 @@ func (s *Server) addUserPromptsToMCP(ctx context.Context, mcpServer *mcp.Server,
 				break
 			}
 			team := &listResp.Teams[i]
+			// Shared prompts are not exposed as MCP prompt primitives in v1
+			// (epic #1703); they remain renderable via vibexp_io_render_prompt.
+			if team.Access != "" && team.Access != string(services.TeamAccessMember) {
+				continue
+			}
 			total += s.addTeamPromptsToMCP(
 				mcpServer, userID, team.ID, team.Slug, registered, maxPromptPrimitives-total,
 			)

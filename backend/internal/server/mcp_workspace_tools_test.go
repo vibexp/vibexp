@@ -68,7 +68,7 @@ func callWorkspace(
 // than the list_teams it replaces.
 func TestWorkspace_NoArgsReturnsTeamsOnly(t *testing.T) {
 	srv, m := newWorkspaceTestServer(t)
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", 10, 0).
+	m.teams.On("ListAccessibleByUserID", mock.Anything, testMemberUserID, "", 10, 0).
 		Return([]models.Team{memberTeam()}, 1, nil)
 	m.projects.On("CountsByTeamIDs", mock.Anything, []string{testTeamUUID}).
 		Return(map[string]int{testTeamUUID: 31}, nil)
@@ -77,6 +77,7 @@ func TestWorkspace_NoArgsReturnsTeamsOnly(t *testing.T) {
 
 	require.Len(t, resp.Teams, 1)
 	assert.Equal(t, testTeamUUID, resp.Teams[0].UUID)
+	assert.Equal(t, workspaceAccessWrite, resp.Teams[0].Access)
 	assert.Equal(t, 31, resp.Teams[0].ProjectCount)
 	assert.Nil(t, resp.Teams[0].Projects)
 	assert.NotContains(t, text, `"projects"`,
@@ -105,8 +106,8 @@ func TestWorkspace_QueryFindsProjectAcrossTeams(t *testing.T) {
 	// The team itself does not match the query...
 	m.teams.On("SearchTeams", mock.Anything, testMemberUserID, "", "games for agents", 10).
 		Return([]models.TeamSearchResult{}, nil)
-	// ...so its name has to come from the caller's own teams.
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", workspaceTeamLookupLimit, 0).
+	// ...so its name has to come from the caller's accessible teams.
+	m.teams.On("ListAccessibleByUserID", mock.Anything, testMemberUserID, "", workspaceTeamLookupLimit, 0).
 		Return([]models.Team{memberTeam(), otherTeam}, 2, nil)
 	m.projects.On("CountsByTeamIDs", mock.Anything, []string{testOtherTeamUUID}).
 		Return(map[string]int{testOtherTeamUUID: 3}, nil)
@@ -206,28 +207,28 @@ func TestWorkspace_NormalizeParams(t *testing.T) {
 // computed but actually reaches the query.
 func TestWorkspace_LimitIsCappedAtTheRepository(t *testing.T) {
 	srv, m := newWorkspaceTestServer(t)
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", workspaceMaxLimit, 0).
+	m.teams.On("ListAccessibleByUserID", mock.Anything, testMemberUserID, "", workspaceMaxLimit, 0).
 		Return([]models.Team{memberTeam()}, 1, nil)
 	m.projects.On("CountsByTeamIDs", mock.Anything, mock.Anything).
 		Return(map[string]int{}, nil)
 
 	_, _ = callWorkspace(t, srv, &ListTeamsAndProjectsParams{Limit: 1000})
 
-	m.teams.AssertCalled(t, "ListByUserID", mock.Anything, testMemberUserID, "", workspaceMaxLimit, 0)
+	m.teams.AssertCalled(t, "ListAccessibleByUserID", mock.Anything, testMemberUserID, "", workspaceMaxLimit, 0)
 }
 
 // TestWorkspace_PageReachesTheRepositoryAsAnOffset pins that `page` is honoured
 // on the listing path rather than silently ignored.
 func TestWorkspace_PageReachesTheRepositoryAsAnOffset(t *testing.T) {
 	srv, m := newWorkspaceTestServer(t)
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", 10, 20).
+	m.teams.On("ListAccessibleByUserID", mock.Anything, testMemberUserID, "", 10, 20).
 		Return([]models.Team{}, 0, nil)
 	m.projects.On("CountsByTeamIDs", mock.Anything, mock.Anything).
 		Return(map[string]int{}, nil)
 
 	_, _ = callWorkspace(t, srv, &ListTeamsAndProjectsParams{Page: 3, Limit: 10})
 
-	m.teams.AssertCalled(t, "ListByUserID", mock.Anything, testMemberUserID, "", 10, 20)
+	m.teams.AssertCalled(t, "ListAccessibleByUserID", mock.Anything, testMemberUserID, "", 10, 20)
 }
 
 // TestWorkspace_UnknownTeamIsGenericallyDenied keeps the anti-enumeration
@@ -268,7 +269,7 @@ func TestWorkspace_ScopeNarrowsTheResult(t *testing.T) {
 // generic message rather than leaking database detail to the model.
 func TestWorkspace_RepositoryErrorIsGeneric(t *testing.T) {
 	srv, m := newWorkspaceTestServer(t)
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", 10, 0).
+	m.teams.On("ListAccessibleByUserID", mock.Anything, testMemberUserID, "", 10, 0).
 		Return(nil, 0, errors.New("connection refused"))
 
 	result, structured, err := srv.listTeamsAndProjects(context.Background(), nil,
@@ -360,7 +361,7 @@ func TestWorkspace_DropsUnnameableProjectHitsLoudly(t *testing.T) {
 	m.teams.On("SearchTeams", mock.Anything, testMemberUserID, "", "orphan", 10).
 		Return([]models.TeamSearchResult{}, nil)
 	// The lookup does not contain the project's team.
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, "", workspaceTeamLookupLimit, 0).
+	m.teams.On("ListAccessibleByUserID", mock.Anything, testMemberUserID, "", workspaceTeamLookupLimit, 0).
 		Return([]models.Team{memberTeam()}, 1, nil)
 	m.projects.On("CountsByTeamIDs", mock.Anything, []string{}).Return(map[string]int{}, nil)
 
@@ -385,4 +386,92 @@ func TestWorkspace_DropsUnnameableProjectHitsLoudly(t *testing.T) {
 		}
 	}
 	assert.True(t, warned, "dropping a matching hit must be logged, not silent")
+}
+
+// TestWorkspace_SharedTeamsMarkedReadOnly verifies vibexp_io_list_teams_and_projects
+// surfaces shared teams with access: "read" (and member teams with access: "write")
+// across no-query listing, query search (both direct team match and nested project
+// hit), and single-team project listing (#1710).
+func TestWorkspace_SharedTeamsMarkedReadOnly(t *testing.T) {
+	sharedTeam := models.Team{
+		ID:     testOtherTeamUUID,
+		Name:   "Org Brain",
+		Slug:   "org-brain",
+		Access: string(services.TeamAccessShared),
+	}
+	member := memberTeam()
+	member.Access = string(services.TeamAccessMember)
+
+	t.Run("no-query listing marks member as write and shared as read", func(t *testing.T) {
+		srv, m := newWorkspaceTestServer(t)
+		m.teams.On("ListAccessibleByUserID", mock.Anything, testMemberUserID, "", 10, 0).
+			Return([]models.Team{member, sharedTeam}, 2, nil)
+		m.projects.On("CountsByTeamIDs", mock.Anything, []string{testTeamUUID, testOtherTeamUUID}).
+			Return(map[string]int{testTeamUUID: 2, testOtherTeamUUID: 5}, nil)
+
+		resp, _ := callWorkspace(t, srv, &ListTeamsAndProjectsParams{})
+
+		require.Len(t, resp.Teams, 2)
+		assert.Equal(t, workspaceAccessWrite, resp.Teams[0].Access)
+		assert.Equal(t, workspaceAccessRead, resp.Teams[1].Access)
+		assert.Equal(t, 5, resp.Teams[1].ProjectCount)
+	})
+
+	t.Run("query search returns shared team and nested shared project marked read", func(t *testing.T) {
+		srv, m := newWorkspaceTestServer(t)
+		m.projects.On("SearchProjects", mock.Anything, testMemberUserID, mock.Anything).
+			Return([]models.ProjectSearchResult{{
+				Project: models.Project{
+					ID: testOtherProjectID, Slug: "org-standards",
+					Name: "Org Standards", TeamID: testOtherTeamUUID,
+				},
+				Score: 0.9,
+			}}, nil)
+		m.teams.On("SearchTeams", mock.Anything, testMemberUserID, "", "standards", 10).
+			Return([]models.TeamSearchResult{}, nil)
+		m.teams.On("ListAccessibleByUserID", mock.Anything, testMemberUserID, "", workspaceTeamLookupLimit, 0).
+			Return([]models.Team{member, sharedTeam}, 2, nil)
+		m.projects.On("CountsByTeamIDs", mock.Anything, []string{testOtherTeamUUID}).
+			Return(map[string]int{testOtherTeamUUID: 1}, nil)
+
+		resp, _ := callWorkspace(t, srv, &ListTeamsAndProjectsParams{Query: "standards"})
+
+		require.Len(t, resp.Teams, 1)
+		assert.Equal(t, testOtherTeamUUID, resp.Teams[0].UUID)
+		assert.Equal(t, workspaceAccessRead, resp.Teams[0].Access)
+		require.Len(t, resp.Teams[0].Projects, 1)
+		assert.Equal(t, "org-standards", resp.Teams[0].Projects[0].Slug)
+	})
+
+	t.Run("team_id for a shared team lists its projects marked read", func(t *testing.T) {
+		srv := newServerWithNullLogger(t)
+		teams := stubTeamResolution(t, []models.Team{sharedTeam})
+		projects := repomocks.NewMockProjectRepository(t)
+		svc := mocks.NewMockProjectServiceInterface(t)
+		srv.container = &TestContainer{
+			TeamRepositoryMock:    teams,
+			TeamAccessMock:        fixedTeamAccess{level: services.TeamAccessShared},
+			ProjectRepositoryMock: projects,
+			ProjectServiceMock:    svc,
+		}
+		teams.On("GetByID", mock.Anything, testOtherTeamUUID).Return(&sharedTeam, nil)
+		projects.On("CountsByTeamIDs", mock.Anything, []string{testOtherTeamUUID}).
+			Return(map[string]int{testOtherTeamUUID: 1}, nil)
+		svc.On("ListProjects", testMemberUserID, mock.MatchedBy(func(f services.ProjectFilters) bool {
+			return f.TeamID == testOtherTeamUUID
+		})).Return(&models.ProjectListResponse{
+			Projects: models.JSONArray[models.ProjectResponse]{
+				{Project: models.Project{ID: testOtherProjectID, Slug: "org-standards", Name: "Org Standards"}},
+			},
+			TotalCount: 1,
+		}, nil)
+
+		resp, _ := callWorkspace(t, srv, &ListTeamsAndProjectsParams{TeamID: "org-brain"})
+
+		require.Len(t, resp.Teams, 1)
+		assert.Equal(t, testOtherTeamUUID, resp.Teams[0].UUID)
+		assert.Equal(t, workspaceAccessRead, resp.Teams[0].Access)
+		require.Len(t, resp.Teams[0].Projects, 1)
+		assert.Equal(t, "org-standards", resp.Teams[0].Projects[0].Slug)
+	})
 }

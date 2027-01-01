@@ -16,20 +16,23 @@ import (
 // description, which keeps the per-tool schemas terse.
 const mcpServerInstructions = "VibeXP MCP server. Most tools are team-scoped and take a required team_id " +
 	"parameter — a team UUID or slug. If you do not have a team_id, call vibexp_io_list_teams_and_projects " +
-	"first: with no arguments it lists the teams you belong to, and with a `query` it searches teams AND " +
+	"first: with no arguments it lists both the teams you belong to (access: \"write\") and teams in the same " +
+	"organization shared with you read-only (access: \"read\"), and with a `query` it searches teams AND " +
 	"projects across all of them at once — use that when you know a project or repository name but not " +
 	"which team holds it, rather than listing teams and then listing each team's projects. This connection is " +
-	"bound to one organization, which vibexp_io_get_user names, and reaches only your teams in it. Then pass a " +
-	"team you are a member of (each call resolves and membership-checks the team). The only user-scoped " +
-	"tools that take no team_id are vibexp_io_get_user (your identity) and vibexp_io_list_teams_and_projects " +
-	"(workspace discovery). Before setting or filtering by a `status`, call vibexp_io_list_statuses: a team " +
-	"can have custom statuses beyond the system ones. As you work, record how resources relate with " +
-	"vibexp_io_link_resources (governed-by, supersedes, built-from, explained-by); every " +
-	"vibexp_io_get_resource returns the resource's typed neighborhood in its `related` array. To protect a " +
-	"prompt, blueprint or artifact your workflow depends on, lock it with vibexp_io_lock_resource and a " +
-	"comment saying why; a locked resource cannot be deleted, renamed or moved, its content stays editable, " +
-	"and only a human can unlock it. When a repository has no project yet, a team owner or admin can create " +
-	"one with vibexp_io_create_project (search first so you do not create a duplicate)."
+	"bound to one organization, which vibexp_io_get_user names, and reaches only your member and shared teams " +
+	"in it. Shared teams are read-only: you can search, list, read resources, attachments, metadata, statuses " +
+	"and projects, and render prompts in them (when vibexp_io_search returns a hit from a shared team, pass " +
+	"its `team_id` to vibexp_io_get_resource to fetch it); writes, feeds, locks, deletions and links require " +
+	"membership in the team. The only user-scoped tools that take no team_id are vibexp_io_get_user (your " +
+	"identity) and vibexp_io_list_teams_and_projects (workspace discovery). Before setting or filtering by a " +
+	"`status`, call vibexp_io_list_statuses: a team can have custom statuses beyond the system ones. As you " +
+	"work, record how resources relate with vibexp_io_link_resources (governed-by, supersedes, built-from, " +
+	"explained-by); every vibexp_io_get_resource returns the resource's typed neighborhood in its `related` " +
+	"array. To protect a prompt, blueprint or artifact your workflow depends on, lock it with " +
+	"vibexp_io_lock_resource and a comment saying why; a locked resource cannot be deleted, renamed or moved, " +
+	"its content stays editable, and only a human can unlock it. When a repository has no project yet, a team " +
+	"owner or admin can create one with vibexp_io_create_project (search first so you do not create a duplicate)."
 
 // MCPToolsManager manages all MCP tools and provides better organization
 type MCPToolsManager struct {

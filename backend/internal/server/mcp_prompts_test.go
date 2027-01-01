@@ -254,3 +254,76 @@ func TestAddTeamPromptsToMCP_AsksForLiveExposedPrompts(t *testing.T) {
 	assert.Contains(t, registered, "reviewing")
 	assert.Contains(t, registered, "shipped")
 }
+
+// TestAddUserPromptsToMCP_SkipsNonMemberTeams verifies that shared-only teams
+// (Access: "shared" or "manager_shared") never have their prompts registered as
+// MCP prompt primitives, while member teams ("member" and legacy "") still do
+// (#1710, epic #1703).
+func TestAddUserPromptsToMCP_SkipsNonMemberTeams(t *testing.T) {
+	srv := newServerWithNullLogger(t)
+	teamSvc := mocks.NewMockTeamServiceInterface(t)
+	promptSvc := mocks.NewMockPromptServiceInterface(t)
+	srv.container = &TestContainer{
+		TeamServiceMock:   teamSvc,
+		PromptServiceMock: promptSvc,
+	}
+
+	const (
+		legacyTeamID        = "team-legacy"
+		memberTeamID        = "team-member"
+		sharedTeamID        = "team-shared"
+		managerSharedTeamID = "team-manager-shared"
+	)
+
+	stubListTeams(teamSvc, []models.Team{
+		{ID: legacyTeamID, Slug: "legacy", Access: ""},
+		{ID: memberTeamID, Slug: "member", Access: string(services.TeamAccessMember)},
+		{ID: sharedTeamID, Slug: "shared", Access: string(services.TeamAccessShared)},
+		{ID: managerSharedTeamID, Slug: "mgr-shared", Access: string(services.TeamAccessManagerShared)},
+	})
+
+	promptSvc.On("ListPrompts", testMemberUserID, mock.MatchedBy(func(f services.PromptFilters) bool {
+		return f.TeamID == legacyTeamID
+	})).Return(&models.PromptListResponse{
+		Prompts: []models.Prompt{{Slug: "legacy-prompt", TeamID: legacyTeamID, Status: "published", MCPExpose: true}},
+	}, nil).Once()
+	promptSvc.On("ListPrompts", testMemberUserID, mock.MatchedBy(func(f services.PromptFilters) bool {
+		return f.TeamID == memberTeamID
+	})).Return(&models.PromptListResponse{
+		Prompts: []models.Prompt{{Slug: "member-prompt", TeamID: memberTeamID, Status: "published", MCPExpose: true}},
+	}, nil).Once()
+	promptSvc.On("ExtractAllPlaceholders", mock.Anything, mock.Anything, mock.Anything).
+		Return([]string{}, nil).Maybe()
+
+	mcpServer := mcp.NewServer(&mcp.Implementation{Name: "test", Version: "1.0.0"}, nil)
+	srv.addUserPromptsToMCP(context.Background(), mcpServer, testMemberUserID)
+
+	ctx := context.Background()
+	st, ct := mcp.NewInMemoryTransports()
+	ss, err := mcpServer.Connect(ctx, st, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if closeErr := ss.Close(); closeErr != nil {
+			t.Logf("serverSession.Close: %v", closeErr)
+		}
+	})
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
+	cs, err := client.Connect(ctx, ct, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if closeErr := cs.Close(); closeErr != nil {
+			t.Logf("clientSession.Close: %v", closeErr)
+		}
+	})
+
+	list, err := cs.ListPrompts(ctx, nil)
+	require.NoError(t, err)
+	names := make([]string, 0, len(list.Prompts))
+	for _, p := range list.Prompts {
+		names = append(names, p.Name)
+	}
+	assert.ElementsMatch(t, []string{"legacy-prompt", "member-prompt"}, names)
+	promptSvc.AssertNotCalled(t, "ListPrompts", testMemberUserID, mock.MatchedBy(func(f services.PromptFilters) bool {
+		return f.TeamID == sharedTeamID || f.TeamID == managerSharedTeamID
+	}))
+}

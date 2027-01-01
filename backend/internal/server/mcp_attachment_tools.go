@@ -180,10 +180,12 @@ func mcpJSONResult(v any) (*mcp.CallToolResult, any, error) {
 func (s *Server) uploadAttachment(
 	ctx context.Context, _ *mcp.CallToolRequest, params *UploadAttachmentParams, userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_upload_attachment")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	ownerType := strings.TrimSpace(params.OwnerType)
 	ownerID := strings.TrimSpace(params.OwnerID)
@@ -258,10 +260,12 @@ func (s *Server) uploadAttachment(
 func (s *Server) listAttachments(
 	ctx context.Context, _ *mcp.CallToolRequest, params *ListAttachmentsParams, userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_list_attachments")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	ownerType := strings.TrimSpace(params.OwnerType)
 	ownerID := strings.TrimSpace(params.OwnerID)
@@ -317,10 +321,12 @@ func (s *Server) listAttachments(
 func (s *Server) deleteAttachment(
 	ctx context.Context, _ *mcp.CallToolRequest, params *DeleteAttachmentParams, userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_delete_attachment")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	attachmentID := strings.TrimSpace(params.AttachmentID)
 	if attachmentID == "" {

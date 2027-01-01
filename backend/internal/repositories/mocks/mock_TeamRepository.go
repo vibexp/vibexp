@@ -653,6 +653,75 @@ func (_c *MockTeamRepository_IsSlugTaken_Call) RunAndReturn(run func(context.Con
 	return _c
 }
 
+// ListAccessibleByUserID provides a mock function with given fields: ctx, userID, organizationID, limit, offset
+func (_m *MockTeamRepository) ListAccessibleByUserID(ctx context.Context, userID string, organizationID string, limit int, offset int) ([]models.Team, int, error) {
+	ret := _m.Called(ctx, userID, organizationID, limit, offset)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListAccessibleByUserID")
+	}
+
+	var r0 []models.Team
+	var r1 int
+	var r2 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, int) ([]models.Team, int, error)); ok {
+		return rf(ctx, userID, organizationID, limit, offset)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string, int, int) []models.Team); ok {
+		r0 = rf(ctx, userID, organizationID, limit, offset)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]models.Team)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string, int, int) int); ok {
+		r1 = rf(ctx, userID, organizationID, limit, offset)
+	} else {
+		r1 = ret.Get(1).(int)
+	}
+
+	if rf, ok := ret.Get(2).(func(context.Context, string, string, int, int) error); ok {
+		r2 = rf(ctx, userID, organizationID, limit, offset)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
+}
+
+// MockTeamRepository_ListAccessibleByUserID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListAccessibleByUserID'
+type MockTeamRepository_ListAccessibleByUserID_Call struct {
+	*mock.Call
+}
+
+// ListAccessibleByUserID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - organizationID string
+//   - limit int
+//   - offset int
+func (_e *MockTeamRepository_Expecter) ListAccessibleByUserID(ctx interface{}, userID interface{}, organizationID interface{}, limit interface{}, offset interface{}) *MockTeamRepository_ListAccessibleByUserID_Call {
+	return &MockTeamRepository_ListAccessibleByUserID_Call{Call: _e.mock.On("ListAccessibleByUserID", ctx, userID, organizationID, limit, offset)}
+}
+
+func (_c *MockTeamRepository_ListAccessibleByUserID_Call) Run(run func(ctx context.Context, userID string, organizationID string, limit int, offset int)) *MockTeamRepository_ListAccessibleByUserID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string), args[3].(int), args[4].(int))
+	})
+	return _c
+}
+
+func (_c *MockTeamRepository_ListAccessibleByUserID_Call) Return(_a0 []models.Team, _a1 int, _a2 error) *MockTeamRepository_ListAccessibleByUserID_Call {
+	_c.Call.Return(_a0, _a1, _a2)
+	return _c
+}
+
+func (_c *MockTeamRepository_ListAccessibleByUserID_Call) RunAndReturn(run func(context.Context, string, string, int, int) ([]models.Team, int, error)) *MockTeamRepository_ListAccessibleByUserID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListByOrganization provides a mock function with given fields: ctx, organizationID, callerID, filter
 func (_m *MockTeamRepository) ListByOrganization(ctx context.Context, organizationID string, callerID string, filter repositories.OrganizationTeamFilter) ([]models.OrganizationTeam, int, error) {
 	ret := _m.Called(ctx, organizationID, callerID, filter)

@@ -164,10 +164,11 @@ func (s *Server) listFeeds(
 	params *ListFeedsParams,
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_list_feeds")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
 
 	page := params.Page
 	if page <= 0 {
@@ -232,10 +233,12 @@ func (s *Server) postToFeed(
 	// A feed post records no resource write event, but the audit log
 	// attributes it to MCP and the client's name like the create tools.
 	ctx = withMCPWriteOrigin(ctx, req)
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_post_to_feed")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	// Validate feed_id is a well-formed UUID before handing off to the service.
 	if !isValidUUID(params.FeedID) {
@@ -313,10 +316,12 @@ func (s *Server) replyToFeedItem(
 	params *ReplyToFeedItemParams,
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_reply_to_feed_item")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	if !isValidUUID(params.FeedItemID) {
 		return &mcp.CallToolResult{
@@ -385,10 +390,11 @@ func (s *Server) listFeedItems(
 	params *ListFeedItemsParams,
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_list_feed_items")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
 
 	if !isValidUUID(params.FeedID) {
 		return &mcp.CallToolResult{
@@ -563,10 +569,11 @@ func (s *Server) getFeedItem(
 	params *GetFeedItemParams,
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_get_feed_item")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
 
 	if !isValidUUID(params.FeedItemID) {
 		return &mcp.CallToolResult{

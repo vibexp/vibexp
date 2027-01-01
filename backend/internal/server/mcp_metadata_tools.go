@@ -9,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/vibexp/vibexp/internal/repositories"
+	"github.com/vibexp/vibexp/internal/services"
 )
 
 // Metadata discovery closes the loop opened by the metadata filter on
@@ -81,10 +82,12 @@ func (s *Server) listResourceMetadata(
 	params *ListResourceMetadataParams,
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, listResourceMetadataToolName)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	resourceType, ok := mcpMetadataResourceType(params.ResourceType)
 	if !ok {

@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/services/resourceaccess"
 )
 
@@ -82,10 +83,12 @@ func (s *Server) storeMemory(
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
 	ctx = withMCPWriteOrigin(ctx, req)
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_create_memory")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	if r := validateProjectID(params.ProjectID); r != nil {
 		slog.Warn(
@@ -218,10 +221,12 @@ func (s *Server) updateMemory(
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
 	ctx = withMCPWriteOrigin(ctx, req)
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_update_memory")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	// "" is "not supplied"; whether a value is one the team has is the
 	// service's question (#1266).

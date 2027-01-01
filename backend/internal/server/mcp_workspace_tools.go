@@ -59,15 +59,27 @@ const (
 	scopeBoth     = "both"
 )
 
+// Access values returned on workspaceTeam (#1710). Member teams carry
+// workspaceAccessWrite; teams accessible only via an intra-organization share
+// carry workspaceAccessRead.
+const (
+	workspaceAccessWrite = "write"
+	workspaceAccessRead  = "read"
+)
+
+// listTeamsAndProjectsToolName is the canonical MCP tool name.
+const listTeamsAndProjectsToolName = "vibexp_io_list_teams_and_projects"
+
 // listTeamsAndProjectsToolDescription is the agent-facing description.
 //
 //nolint:lll // verbatim agent-facing description; wrapping it changes the text the model reads
 const listTeamsAndProjectsToolDescription = "Discover the workspace: find teams and projects, or list them. " +
 	"Call this FIRST to obtain a team_id (UUID or slug) or a project slug before using any other tool. " +
-	"With no arguments it returns the teams you belong to with their project counts. " +
+	"With no arguments it returns the teams you can access in this organization — both member teams " +
+	"(access: \"write\") and teams shared with you read-only (access: \"read\") — with their project counts. " +
 	"With `query` it searches team AND project names, slugs, descriptions and project git URLs " +
-	"across ALL your teams at once, returning matching teams with their matching projects nested and ranked — " +
-	"use this when you know a project or repository name but not which team holds it. " +
+	"across ALL your member and shared teams at once, returning matching teams with their matching projects " +
+	"nested and ranked — use this when you know a project or repository name but not which team holds it. " +
 	"With `team_id` and no query it lists that team's projects. " +
 	"Typo-tolerant: a single mistyped character still matches. " +
 	"Replaces vibexp_io_list_teams and vibexp_io_list_projects."
@@ -76,8 +88,8 @@ const listTeamsAndProjectsToolDescription = "Discover the workspace: find teams 
 //
 //nolint:lll // struct tag values contain verbatim tool descriptions; cannot be shortened
 type ListTeamsAndProjectsParams struct {
-	Query  string `json:"query,omitempty"   jsonschema:"Search text. Matches team name/slug/description and project name/slug/description/git_url across every team you belong to. Typo-tolerant."`
-	TeamID string `json:"team_id,omitempty" jsonschema:"Optional team UUID or slug. Narrows the result to one team; without it every team you belong to is searched."`
+	Query  string `json:"query,omitempty"   jsonschema:"Search text. Matches team name/slug/description and project name/slug/description/git_url across every member and shared team you can access in this organization. Typo-tolerant."`
+	TeamID string `json:"team_id,omitempty" jsonschema:"Optional team UUID or slug (member or shared team). Narrows the result to one team; without it every accessible team in this organization is searched."`
 	Scope  string `json:"scope,omitempty"   jsonschema:"What to return: teams, projects, or both (default both)."`
 	Page   int    `json:"page,omitempty"    jsonschema:"Page number (default: 1)."`
 	Limit  int    `json:"limit,omitempty"   jsonschema:"Items per page (default: 10, max: 25)."`
@@ -104,6 +116,7 @@ type workspaceTeam struct {
 	UUID         string             `json:"uuid"`
 	Name         string             `json:"name"`
 	Slug         string             `json:"slug"`
+	Access       string             `json:"access"`
 	ProjectCount int                `json:"project_count"`
 	Projects     []workspaceProject `json:"projects,omitempty"`
 }
@@ -117,6 +130,8 @@ type listTeamsAndProjectsResponse struct {
 type workspaceQuery struct {
 	query  string
 	teamID string
+	// teamAccess is populated when teamID was explicitly passed and resolved.
+	teamAccess services.TeamAccess
 	// organizationID is the one the credential is bound to, never a parameter.
 	organizationID string
 	scope          string
@@ -185,11 +200,13 @@ func (s *Server) listTeamsAndProjects(
 	// is a single query. It also supplies the generic access-denied text, so an
 	// unknown team and a team the caller cannot see stay indistinguishable.
 	if q.teamID != "" {
-		resolved, errResult := s.resolveTeam(ctx, userID, q.teamID)
+		access, errResult := s.resolveTeam(ctx, userID, q.teamID, listTeamsAndProjectsToolName)
 		if errResult != nil {
 			return errResult, nil, nil
 		}
-		q.teamID = resolved
+		q.teamID = access.TeamID
+		q.teamAccess = access
+		ctx = services.WithTeamAccess(ctx, access)
 	}
 
 	organizationID, err := credentialOrganization(ctx)
@@ -233,7 +250,7 @@ func (s *Server) listWorkspace(ctx context.Context, userID string, q workspaceQu
 	}
 
 	offset := (q.page - 1) * q.limit
-	teamRows, _, err := s.container.TeamRepository().ListByUserID(ctx, userID, q.organizationID, q.limit, offset)
+	teamRows, _, err := s.container.TeamRepository().ListAccessibleByUserID(ctx, userID, q.organizationID, q.limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list teams: %w", err)
 	}
@@ -258,7 +275,12 @@ func (s *Server) listOneTeamsProjects(
 		return nil, fmt.Errorf("failed to load resolved team: %w", err)
 	}
 
-	entry := workspaceTeam{UUID: team.ID, Name: team.Name, Slug: team.Slug}
+	entry := workspaceTeam{
+		UUID:   team.ID,
+		Name:   team.Name,
+		Slug:   team.Slug,
+		Access: workspaceAccessForResolved(q.teamAccess),
+	}
 
 	counts, err := s.container.ProjectRepository().CountsByTeamIDs(ctx, []string{team.ID})
 	if err != nil {
@@ -384,17 +406,19 @@ func (s *Server) nameTeamsHoldingHits(
 		return nil, nil
 	}
 
-	owned, _, err := s.container.TeamRepository().ListByUserID(ctx, userID, organizationID, workspaceTeamLookupLimit, 0)
+	accessible, _, err := s.container.TeamRepository().ListAccessibleByUserID(
+		ctx, userID, organizationID, workspaceTeamLookupLimit, 0,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load teams for project hits: %w", err)
 	}
 
 	named := make([]models.Team, 0, len(missing))
-	for i := range owned {
-		if missing[owned[i].ID] {
-			seen[owned[i].ID] = true
-			named = append(named, owned[i])
-			delete(missing, owned[i].ID)
+	for i := range accessible {
+		if missing[accessible[i].ID] {
+			seen[accessible[i].ID] = true
+			named = append(named, accessible[i])
+			delete(missing, accessible[i].ID)
 		}
 	}
 
@@ -425,6 +449,26 @@ func missingTeamIDs(byTeam map[string][]workspaceProject, seen map[string]bool) 
 	return missing
 }
 
+// workspaceAccessForTeam maps a repository-annotated Team.Access value to the
+// MCP discovery access label ("read" for shared-only teams, "write" for member
+// teams).
+func workspaceAccessForTeam(team models.Team) string {
+	if team.Access == string(services.TeamAccessShared) ||
+		team.Access == string(services.TeamAccessManagerShared) {
+		return workspaceAccessRead
+	}
+	return workspaceAccessWrite
+}
+
+// workspaceAccessForResolved maps a resolved TeamAccess to the MCP discovery
+// access label.
+func workspaceAccessForResolved(access services.TeamAccess) string {
+	if access.IsShareReader() && !access.IsMember() {
+		return workspaceAccessRead
+	}
+	return workspaceAccessWrite
+}
+
 // annotateTeams projects team rows into the response shape and attaches project
 // counts in ONE grouped query.
 func (s *Server) annotateTeams(ctx context.Context, rows []models.Team) ([]workspaceTeam, error) {
@@ -432,9 +476,10 @@ func (s *Server) annotateTeams(ctx context.Context, rows []models.Team) ([]works
 	ids := make([]string, 0, len(rows))
 	for i := range rows {
 		teams = append(teams, workspaceTeam{
-			UUID: rows[i].ID,
-			Name: rows[i].Name,
-			Slug: rows[i].Slug,
+			UUID:   rows[i].ID,
+			Name:   rows[i].Name,
+			Slug:   rows[i].Slug,
+			Access: workspaceAccessForTeam(rows[i]),
 		})
 		ids = append(ids, rows[i].ID)
 	}

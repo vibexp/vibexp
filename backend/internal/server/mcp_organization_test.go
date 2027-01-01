@@ -23,13 +23,14 @@ func TestResolveTeam_AsksOnlyForTheConnectionsOrganization(t *testing.T) {
 	srv, m := newWorkspaceTestServer(t)
 	ctx := contextkeys.WithCredentialOrganization(context.Background(), secondTestOrgID)
 
-	_, errResult := srv.resolveTeam(ctx, testMemberUserID, testTeamSlug)
+	_, errResult := srv.resolveTeam(ctx, testMemberUserID, testTeamSlug, "vibexp_io_search")
 
 	require.Nil(t, errResult)
 	m.teams.AssertCalled(t, "ResolveByIdentifier", mock.Anything, testMemberUserID, secondTestOrgID, testTeamSlug)
 
 	_, errResult = srv.resolveTeam(
-		contextkeys.WithCredentialOrganization(context.Background(), ""), testMemberUserID, testTeamSlug)
+		contextkeys.WithCredentialOrganization(context.Background(), ""),
+		testMemberUserID, testTeamSlug, "vibexp_io_search")
 	require.NotNil(t, errResult, "a credential without an organization reaches nothing")
 	assertGenericAccessDenied(t, errResult)
 	m.teams.AssertNumberOfCalls(t, "ResolveByIdentifier", 1)
@@ -39,14 +40,14 @@ func TestWorkspace_StaysInTheConnectionsOrganization(t *testing.T) {
 	ctx := contextkeys.WithCredentialOrganization(context.Background(), secondTestOrgID)
 	srv, m := newWorkspaceTestServer(t)
 	m.projects.On("CountsByTeamIDs", mock.Anything, mock.Anything).Return(map[string]int{}, nil).Maybe()
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, secondTestOrgID, 10, 0).
+	m.teams.On("ListAccessibleByUserID", mock.Anything, testMemberUserID, secondTestOrgID, 10, 0).
 		Return([]models.Team{}, 0, nil).Once()
 	m.teams.On("SearchTeams", mock.Anything, testMemberUserID, secondTestOrgID, "acme", 10).
 		Return([]models.TeamSearchResult{}, nil).Once()
 	m.projects.On("SearchProjects", mock.Anything, testMemberUserID,
 		repositories.ProjectSearchFilters{Query: "acme", OrganizationID: secondTestOrgID, Limit: 10}).
 		Return([]models.ProjectSearchResult{{Project: models.Project{ID: "p", TeamID: testTeamUUID}}}, nil).Once()
-	m.teams.On("ListByUserID", mock.Anything, testMemberUserID, secondTestOrgID, workspaceTeamLookupLimit, 0).
+	m.teams.On("ListAccessibleByUserID", mock.Anything, testMemberUserID, secondTestOrgID, workspaceTeamLookupLimit, 0).
 		Return([]models.Team{memberTeam()}, 1, nil).Once()
 
 	for _, params := range []*ListTeamsAndProjectsParams{{}, {Query: "acme"}} {

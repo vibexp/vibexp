@@ -69,11 +69,27 @@ func OperationAllowsReader(method, path string) bool {
 	return ok && policy.ReaderAllowed
 }
 
+// MCPToolAccess returns the full access policy of a team-scoped MCP tool. ok is
+// false for a tool that is not registered, which callers must treat as refused
+// for anyone who is not a team member.
+func MCPToolAccess(tool string) (policy OperationPolicy, ok bool) {
+	policy, ok = mcpToolSurfaces[tool]
+	return policy, ok
+}
+
 // MCPToolSurface returns the surface of a team-scoped MCP tool. ok is false for
 // a tool that is not registered, with the same meaning as in OperationSurface.
 func MCPToolSurface(tool string) (surface Surface, ok bool) {
-	surface, ok = mcpToolSurfaces[tool]
-	return surface, ok
+	policy, ok := mcpToolSurfaces[tool]
+	return policy.Surface, ok
+}
+
+// MCPToolAllowsReader reports whether a team-scoped MCP tool admits a share
+// reader on a shared team. Unregistered tools always return false
+// (default-deny).
+func MCPToolAllowsReader(tool string) bool {
+	policy, ok := mcpToolSurfaces[tool]
+	return ok && policy.ReaderAllowed
 }
 
 // RegisteredOperations returns every classified "METHOD /path".

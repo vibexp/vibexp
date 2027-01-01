@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/services/resourceaccess"
 )
 
@@ -98,10 +99,12 @@ func (s *Server) createArtifact(
 	ctx context.Context, req *mcp.CallToolRequest, params *CreateArtifactParams, userID string,
 ) (*mcp.CallToolResult, any, error) {
 	ctx = withMCPWriteOrigin(ctx, req)
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_create_artifact")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	if r := validateProjectID(params.ProjectID); r != nil {
 		slog.Warn(
@@ -224,10 +227,12 @@ func (s *Server) updateArtifact(
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
 	ctx = withMCPWriteOrigin(ctx, req)
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_update_artifact")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	if r := validateProjectID(params.ProjectID); r != nil {
 		slog.Warn(

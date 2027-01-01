@@ -1260,26 +1260,37 @@ type TeamRepository interface {
 	// ListByUserID returns the teams the user belongs to, newest first, and how
 	// many there are. A non-empty organizationID leaves out other organizations.
 	ListByUserID(ctx context.Context, userID, organizationID string, limit, offset int) ([]models.Team, int, error)
-	// SearchTeams returns the teams the user belongs to that match a keyword
-	// query, most relevant first, capped at limit. It runs the shared ranking
-	// ladder (exact identifier -> strict FTS -> relaxed FTS -> trigram), stopping
-	// at the first pass that matches, so scores are only comparable within one
-	// result set. Membership is enforced in the SQL on every pass. A blank query
-	// returns no results rather than every team. organizationID as in ListByUserID.
+	// ListAccessibleByUserID returns both the teams the user belongs to and teams
+	// shared with them via intra-organization shares (#1710), deduplicated with
+	// member teams ordered ahead of shared teams and each entry's Access set to
+	// "member" or "shared". Suspended organizations are excluded. organizationID
+	// as in ListByUserID.
+	ListAccessibleByUserID(
+		ctx context.Context, userID, organizationID string, limit, offset int,
+	) ([]models.Team, int, error)
+	// SearchTeams returns the teams the user can access (as a member or via an
+	// intra-organization team share, #1710) that match a keyword query, most
+	// relevant first, capped at limit. It runs the shared ranking ladder (exact
+	// identifier -> strict FTS -> relaxed FTS -> trigram), stopping at the first
+	// pass that matches, so scores are only comparable within one result set.
+	// Access is enforced in the SQL on every pass, each hit's Access is set to
+	// "member" or "shared", and suspended organizations are excluded. A blank
+	// query returns no results rather than every team. organizationID as in
+	// ListByUserID.
 	SearchTeams(
 		ctx context.Context, userID, organizationID, query string, limit int,
 	) ([]models.TeamSearchResult, error)
 	// ResolveByIdentifier resolves a team identifier — either a team UUID or a
-	// team slug — to the team, in one query, for a user who must be a member.
-	// Membership is enforced in the SQL (the same predicate ListByUserID uses), so a successful match implicitly proves
-	// membership and callers need no separate membership check. Returns
-	// ErrTeamNotFound when the identifier matches no team the user belongs to,
-	// without distinguishing "does not exist" from "not a member".
+	// team slug — to a single accessible team (member or intra-organization share
+	// reader, #1710) in one query. Access is enforced in the SQL, returning
+	// ErrTeamNotFound when the identifier matches no accessible team without
+	// distinguishing "does not exist" from "no access".
 	//
-	// An ID match wins, then a shared team's slug, then the caller's own personal
-	// team, which also answers to PersonalTeamSlug after a rename. Someone else's
-	// personal team is never found by slug. organizationID as in ListByUserID; it
-	// decides which team a slug means when several organizations use it.
+	// An ID match wins, then a member team over a shared team, then a
+	// non-personal team over the caller's own personal team (which also answers
+	// to PersonalTeamSlug after a rename). Someone else's personal team is never
+	// found by slug. organizationID as in ListByUserID; it decides which team a
+	// slug means when several organizations use it.
 	ResolveByIdentifier(ctx context.Context, userID, organizationID, identifier string) (*models.Team, error)
 	CountByOwnerID(ctx context.Context, ownerID string) (int, error)
 	// GetTeamStats returns team-wide resource counts (projects, prompts, artifacts,
@@ -2358,10 +2369,12 @@ type ProjectRepository interface {
 	GetByGitURL(ctx context.Context, teamID, userID, gitURL string) (*models.Project, error)
 	List(ctx context.Context, userID string, filters ProjectListFilters) ([]models.Project, int, error)
 	// SearchProjects returns projects matching a keyword query across every team
-	// the user belongs to — the query List cannot express, since it requires a
-	// TeamID — optionally narrowed to one team. Same ranking ladder and same
-	// score caveat as TeamRepository.SearchTeams; access is enforced per row in
-	// the SQL, so a project in an unrelated team is unreachable on every pass.
+	// the user can access (as a member or via an intra-organization team share,
+	// #1710) in active organizations — the query List cannot express, since it
+	// requires a TeamID — optionally narrowed to one team. Same ranking ladder
+	// and same score caveat as TeamRepository.SearchTeams; access is enforced
+	// per row in the SQL, so a project in an unrelated team is unreachable on
+	// every pass.
 	SearchProjects(
 		ctx context.Context, userID string, filters ProjectSearchFilters,
 	) ([]models.ProjectSearchResult, error)

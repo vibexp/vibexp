@@ -41,6 +41,31 @@ func TestMCPToolSurface(t *testing.T) {
 	assert.False(t, ok, "an unregistered tool must not resolve to a surface")
 }
 
+func TestMCPToolAccessAndReaderAllowlist(t *testing.T) {
+	tests := []struct {
+		name   string
+		tool   string
+		want   OperationPolicy
+		wantOK bool
+	}{
+		{"reader-allowed content tool", "vibexp_io_search", OperationPolicy{Surface: SurfaceContent, ReaderAllowed: true}, true},
+		{"reader-allowed get resource", "vibexp_io_get_resource", OperationPolicy{Surface: SurfaceContent, ReaderAllowed: true}, true},
+		{"reader-allowed management tool", "vibexp_io_list_statuses", OperationPolicy{Surface: SurfaceManagement, ReaderAllowed: true}, true},
+		{"write tool denied to readers", "vibexp_io_create_artifact", OperationPolicy{Surface: SurfaceContent, ReaderAllowed: false}, true},
+		{"feed tool denied to readers", "vibexp_io_list_feeds", OperationPolicy{Surface: SurfaceContent, ReaderAllowed: false}, true},
+		{"link tool denied to readers", "vibexp_io_link_resources", OperationPolicy{Surface: SurfaceContent, ReaderAllowed: false}, true},
+		{"unknown tool default-denied", "vibexp_io_not_a_tool", OperationPolicy{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := MCPToolAccess(tt.tool)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.wantOK, ok)
+			assert.Equal(t, tt.wantOK && tt.want.ReaderAllowed, MCPToolAllowsReader(tt.tool))
+		})
+	}
+}
+
 func TestOperationAccessAndReaderAllowlist(t *testing.T) {
 	tests := []struct {
 		name, method, path string
@@ -110,8 +135,8 @@ func TestRegistriesHoldOnlyKnownSurfaces(t *testing.T) {
 	for op, policy := range operationSurfaces {
 		assert.Contains(t, known, policy.Surface, op)
 	}
-	for tool, surface := range mcpToolSurfaces {
-		assert.Contains(t, known, surface, tool)
+	for tool, policy := range mcpToolSurfaces {
+		assert.Contains(t, known, policy.Surface, tool)
 	}
 }
 
