@@ -292,6 +292,8 @@ func writeTeamShares(
 		); err != nil {
 			return fmt.Errorf("failed to insert selected team shares: %w", err)
 		}
+	default:
+		return fmt.Errorf("unsupported team sharing mode %q", mode)
 	}
 	return nil
 }

@@ -57,7 +57,7 @@ func (o *organizationsStrictServer) UpdateOrganizationTeamSharing(
 		return nil, apierrors.NewBadRequestError(completeBodyMsgRequired)
 	}
 	if !request.Body.Mode.Valid() {
-		return nil, apierrors.NewBadRequestError(services.ErrTeamSharingInvalidMode.Error())
+		return nil, organizationTeamSharingError(services.ErrTeamSharingInvalidMode)
 	}
 	var targetTeamIDs []string
 	if request.Body.TargetTeamIds != nil {

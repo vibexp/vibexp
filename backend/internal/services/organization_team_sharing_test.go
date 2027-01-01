@@ -89,6 +89,63 @@ func TestOrganizationTeamSharingService_Get(t *testing.T) {
 	})
 }
 
+func TestOrganizationTeamSharingService_Update_Authorization(t *testing.T) {
+	ctx := context.Background()
+	const teamID = "team-1"
+
+	t.Run("denied for regular organization member", func(t *testing.T) {
+		events := &auditEvents{}
+		svc := NewOrganizationTeamSharingService(
+			repomocks.NewMockTeamShareRepository(t),
+			organizationAuthorizer(t, models.OrganizationRoleMember),
+			events,
+		)
+		_, err := svc.Update(ctx, testAuthzUserID, testAuthzOrgID, teamID, models.TeamSharingModeAll, nil)
+		require.ErrorIs(t, err, ErrPermissionDenied)
+		assert.NotErrorIs(t, err, ErrOrganizationNotFound)
+		assert.Empty(t, events.got)
+	})
+
+	t.Run("denied for non-member and bound credential", func(t *testing.T) {
+		orgs := repomocks.NewMockOrganizationRepository(t)
+		orgs.EXPECT().GetMember(mock.Anything, testAuthzOrgID, testAuthzUserID).
+			Return(nil, repositories.ErrOrganizationMemberNotFound).Once()
+		events := &auditEvents{}
+		svc := NewOrganizationTeamSharingService(
+			repomocks.NewMockTeamShareRepository(t),
+			NewOrganizationAuthorizationService(orgs, &auditEvents{}),
+			events,
+		)
+		_, err := svc.Update(ctx, testAuthzUserID, testAuthzOrgID, teamID, models.TeamSharingModeAll, nil)
+		require.ErrorIs(t, err, ErrOrganizationNotFound)
+
+		boundCtx := contextkeys.WithCredentialOrganization(ctx, "other-org")
+		_, err = svc.Update(boundCtx, testAuthzUserID, testAuthzOrgID, teamID, models.TeamSharingModeAll, nil)
+		require.ErrorIs(t, err, ErrOrganizationNotFound)
+		assert.Empty(t, events.got)
+	})
+
+	t.Run("denied for suspended organization", func(t *testing.T) {
+		orgs := repomocks.NewMockOrganizationRepository(t)
+		orgs.EXPECT().GetMember(mock.Anything, testAuthzOrgID, testAuthzUserID).
+			Return(&models.OrganizationMember{
+				OrganizationID:     testAuthzOrgID,
+				UserID:             testAuthzUserID,
+				Role:               models.OrganizationRoleOwner,
+				OrganizationStatus: models.OrganizationStatusSuspended,
+			}, nil).Once()
+		events := &auditEvents{}
+		svc := NewOrganizationTeamSharingService(
+			repomocks.NewMockTeamShareRepository(t),
+			NewOrganizationAuthorizationService(orgs, &auditEvents{}),
+			events,
+		)
+		_, err := svc.Update(ctx, testAuthzUserID, testAuthzOrgID, teamID, models.TeamSharingModeAll, nil)
+		require.ErrorIs(t, err, ErrOrganizationNotFound)
+		assert.Empty(t, events.got)
+	})
+}
+
 func TestOrganizationTeamSharingService_Update_Validation(t *testing.T) {
 	ctx := context.Background()
 	const teamID = "team-1"

@@ -18651,10 +18651,11 @@ paths:
         With `dry_run` nothing is changed and the response reports what a move at
         this moment would do.
 
-        Returns 409 for a private workspace, for the organization the team is in
-        already, when either organization is suspended, when the slug is taken in the
-        destination, when no member of the team is in the destination, and when an
-        owner has to be named or the named one is not a member who stays.
+        Returns 409 for a private workspace, when the team has active team shares,
+        for the organization the team is in already, when either organization is
+        suspended, when the slug is taken in the destination, when no member of the
+        team is in the destination, and when an owner has to be named or the named
+        one is not a member who stays.
         Instance-admin only; everyone else receives 404.
       operationId: moveAdminOrganizationTeam
       tags:
