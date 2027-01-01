@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,10 +13,12 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/vibexp/vibexp/internal/authz"
 	"github.com/vibexp/vibexp/internal/config"
 	"github.com/vibexp/vibexp/internal/models"
 	"github.com/vibexp/vibexp/internal/repositories"
 	repomocks "github.com/vibexp/vibexp/internal/repositories/mocks"
+	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/services/mocks"
 )
 
@@ -84,10 +87,11 @@ func TestResolveTeam_MatchesByUUID(t *testing.T) {
 	teamRepo := stubTeamResolution(t, []models.Team{memberTeam()})
 	srv.container = &TestContainer{TeamRepositoryMock: teamRepo}
 
-	teamID, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testTeamUUID)
+	access, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testTeamUUID, "vibexp_io_search")
 
 	assert.Nil(t, errResult)
-	assert.Equal(t, testTeamUUID, teamID)
+	assert.Equal(t, testTeamUUID, access.TeamID)
+	assert.True(t, access.IsMember())
 	// The whole point of #812: one lookup, never a page-through of every team.
 	teamRepo.AssertNumberOfCalls(t, "ResolveByIdentifier", 1)
 }
@@ -97,10 +101,11 @@ func TestResolveTeam_MatchesBySlug(t *testing.T) {
 	teamRepo := stubTeamResolution(t, []models.Team{memberTeam()})
 	srv.container = &TestContainer{TeamRepositoryMock: teamRepo}
 
-	teamID, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testTeamSlug)
+	access, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testTeamSlug, "vibexp_io_search")
 
 	assert.Nil(t, errResult)
-	assert.Equal(t, testTeamUUID, teamID, "slug must resolve to the canonical UUID")
+	assert.Equal(t, testTeamUUID, access.TeamID, "slug must resolve to the canonical UUID")
+	assert.True(t, access.IsMember())
 	teamRepo.AssertNumberOfCalls(t, "ResolveByIdentifier", 1)
 }
 
@@ -120,10 +125,10 @@ func TestResolveTeam_SingleQueryRegardlessOfTeamCount(t *testing.T) {
 	teamRepo := stubTeamResolution(t, teams)
 	srv.container = &TestContainer{TeamRepositoryMock: teamRepo}
 
-	teamID, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testTeamSlug)
+	access, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testTeamSlug, "vibexp_io_search")
 
 	assert.Nil(t, errResult)
-	assert.Equal(t, testTeamUUID, teamID)
+	assert.Equal(t, testTeamUUID, access.TeamID)
 	teamRepo.AssertNumberOfCalls(t, "ResolveByIdentifier", 1)
 }
 
@@ -133,11 +138,11 @@ func TestResolveTeam_NonMemberDenied(t *testing.T) {
 	teamRepo := stubTeamResolution(t, []models.Team{memberTeam()})
 	srv.container = &TestContainer{TeamRepositoryMock: teamRepo}
 
-	teamID, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testOtherTeamUUID)
+	access, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testOtherTeamUUID, "vibexp_io_search")
 
 	require.NotNil(t, errResult)
 	assert.True(t, errResult.IsError)
-	assert.Empty(t, teamID)
+	assert.Empty(t, access.TeamID)
 	assertGenericAccessDenied(t, errResult)
 }
 
@@ -146,11 +151,11 @@ func TestResolveTeam_NonMemberSlugDenied(t *testing.T) {
 	teamRepo := stubTeamResolution(t, []models.Team{memberTeam()})
 	srv.container = &TestContainer{TeamRepositoryMock: teamRepo}
 
-	teamID, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testOtherTeamSlug)
+	access, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testOtherTeamSlug, "vibexp_io_search")
 
 	require.NotNil(t, errResult)
 	assert.True(t, errResult.IsError)
-	assert.Empty(t, teamID)
+	assert.Empty(t, access.TeamID)
 	assertGenericAccessDenied(t, errResult)
 }
 
@@ -159,11 +164,11 @@ func TestResolveTeam_EmptyIdentifier(t *testing.T) {
 	teamRepo := stubTeamResolution(t, []models.Team{memberTeam()})
 	srv.container = &TestContainer{TeamRepositoryMock: teamRepo}
 
-	teamID, errResult := srv.resolveTeam(context.Background(), testMemberUserID, "  ")
+	access, errResult := srv.resolveTeam(context.Background(), testMemberUserID, "  ", "vibexp_io_search")
 
 	require.NotNil(t, errResult)
 	assert.True(t, errResult.IsError)
-	assert.Empty(t, teamID)
+	assert.Empty(t, access.TeamID)
 	text := extractText(t, errResult)
 	assert.Contains(t, text, "team_id is required")
 	// The full merged-tool name, not the bare "vibexp_io_list_teams" prefix it
@@ -184,11 +189,11 @@ func TestResolveTeam_RepositoryError_GenericDenied(t *testing.T) {
 		Return(nil, errors.New("db error"))
 	srv.container = &TestContainer{TeamRepositoryMock: teamRepo}
 
-	teamID, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testTeamUUID)
+	access, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testTeamUUID, "vibexp_io_search")
 
 	require.NotNil(t, errResult)
 	assert.True(t, errResult.IsError)
-	assert.Empty(t, teamID)
+	assert.Empty(t, access.TeamID)
 	assertGenericAccessDenied(t, errResult)
 }
 
@@ -207,9 +212,9 @@ func TestResolveTeam_FailureModesAreIndistinguishable(t *testing.T) {
 			Return(func(context.Context, string, string, string) (*models.Team, error) { return ret() })
 		srv.container = &TestContainer{TeamRepositoryMock: teamRepo}
 
-		teamID, errResult := srv.resolveTeam(context.Background(), testMemberUserID, identifier)
+		access, errResult := srv.resolveTeam(context.Background(), testMemberUserID, identifier, "vibexp_io_search")
 		require.NotNil(t, errResult)
-		assert.Empty(t, teamID)
+		assert.Empty(t, access.TeamID)
 		return extractText(t, errResult)
 	}
 
@@ -235,4 +240,179 @@ func assertGenericAccessDenied(t *testing.T, res *mcp.CallToolResult) {
 	text := extractText(t, res)
 	assert.Contains(t, text, "Access denied")
 	assert.Contains(t, text, "vibexp_io_list_teams_and_projects")
+}
+
+// fixedTeamAccess is a stub TeamAccessResolver returning one fixed level.
+type fixedTeamAccess struct {
+	level services.TeamAccessLevel
+	role  models.TeamMemberRole
+}
+
+func (f fixedTeamAccess) ResolveTeamAccess(_ context.Context, userID, teamID string) (services.TeamAccess, error) {
+	return services.TeamAccess{UserID: userID, TeamID: teamID, Level: f.level, Role: f.role}, nil
+}
+
+// TestResolveTeam_ShareReaderAllowlist verifies share readers (both pure shared
+// and manager_shared) are admitted to reader-allowed tools and refused with the
+// generic read-only error (without referencing Suggestions) on every other tool,
+// while pure org managers on unshared teams remain refused everywhere (#1710).
+func TestResolveTeam_ShareReaderAllowlist(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		level services.TeamAccessLevel
+		role  models.TeamMemberRole
+	}{
+		{"pure share reader", services.TeamAccessShared, ""},
+		{"manager_shared", services.TeamAccessManagerShared, authz.RoleManager},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newServerWithNullLogger(t)
+			srv.container = &TestContainer{
+				TeamRepositoryMock: stubTeamResolution(t, []models.Team{memberTeam()}),
+				TeamAccessMock:     fixedTeamAccess{level: tc.level, role: tc.role},
+			}
+
+			for _, tool := range authz.RegisteredMCPTools() {
+				access, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testTeamSlug, tool)
+				if authz.MCPToolAllowsReader(tool) {
+					require.Nil(t, errResult, "reader-allowed tool %q must admit %s", tool, tc.name)
+					assert.Equal(t, testTeamUUID, access.TeamID)
+					assert.Equal(t, tc.level, access.Level)
+					assert.True(t, access.IsShareReader())
+				} else {
+					require.NotNil(t, errResult, "non-allowlisted tool %q must refuse %s", tool, tc.name)
+					assert.True(t, errResult.IsError)
+					assert.Empty(t, access.TeamID)
+					text := extractText(t, errResult)
+					assert.Equal(t, sharedTeamReadOnlyText, text)
+					assert.NotContains(t, text, "suggestion", "do not reference Suggestions before #1723")
+					assert.NotContains(t, text, "Suggestion", "do not reference Suggestions before #1723")
+				}
+			}
+		})
+	}
+
+	t.Run("pure org manager on unshared team is refused on every tool", func(t *testing.T) {
+		srv := newServerWithNullLogger(t)
+		srv.container = &TestContainer{
+			TeamRepositoryMock: stubTeamResolution(t, []models.Team{memberTeam()}),
+			TeamAccessMock:     fixedTeamAccess{level: services.TeamAccessManager, role: authz.RoleManager},
+		}
+
+		for _, tool := range authz.RegisteredMCPTools() {
+			access, errResult := srv.resolveTeam(context.Background(), testMemberUserID, testTeamSlug, tool)
+			require.NotNil(t, errResult, "pure manager must be refused on %q", tool)
+			assert.True(t, errResult.IsError)
+			assert.Empty(t, access.TeamID)
+			assertGenericAccessDenied(t, errResult)
+		}
+	})
+}
+
+// TestMCPSharedTeam_EveryNonAllowlistedToolRefusedOverMCP exercises every
+// registered non-allowlisted team-scoped MCP tool through a real in-memory MCP
+// session with a share-reader resolver. If any tool handler forgets to pass its
+// own tool name to resolveTeam, this test fails immediately (#1710).
+func TestMCPSharedTeam_EveryNonAllowlistedToolRefusedOverMCP(t *testing.T) {
+	srv := newServerWithNullLogger(t)
+	srv.container = &TestContainer{
+		TeamRepositoryMock: stubTeamResolution(t, []models.Team{memberTeam()}),
+		TeamAccessMock:     fixedTeamAccess{level: services.TeamAccessShared},
+	}
+
+	client := connectMCPToolsForUser(t, srv, testMemberUserID)
+	checked := 0
+	for tool, err := range client.Tools(context.Background(), nil) {
+		require.NoError(t, err)
+		if !takesTeamID(t, tool) || authz.MCPToolAllowsReader(tool.Name) {
+			continue
+		}
+		checked++
+		res, callErr := client.CallTool(context.Background(), &mcp.CallToolParams{
+			Name:      tool.Name,
+			Arguments: minimalRequiredToolArgs(t, tool, testTeamSlug),
+		})
+		require.NoError(t, callErr, "tool %q should return a tool-level read-only error, not a protocol error", tool.Name)
+		require.True(t, res.IsError, "non-allowlisted tool %q must refuse a shared team", tool.Name)
+		assert.Equal(t, sharedTeamReadOnlyText, extractText(t, res), "tool %q", tool.Name)
+	}
+	assert.Equal(t, 19, checked, "expected all 19 non-allowlisted team-scoped MCP tools to be checked")
+}
+
+// connectMCPToolsForUser opens an in-memory MCP client session with all tools
+// registered for userID.
+func connectMCPToolsForUser(t *testing.T, srv *Server, userID string) *mcp.ClientSession {
+	t.Helper()
+	mcpServer := mcp.NewServer(&mcp.Implementation{Name: "test-server", Version: "1.0.0"}, nil)
+	NewMCPToolsManager(srv).AddAllTools(mcpServer, userID)
+
+	ctx := context.Background()
+	st, ct := mcp.NewInMemoryTransports()
+	ss, err := mcpServer.Connect(ctx, st, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if closeErr := ss.Close(); closeErr != nil {
+			t.Logf("serverSession.Close: %v", closeErr)
+		}
+	})
+
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
+	cs, err := client.Connect(ctx, ct, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		if closeErr := cs.Close(); closeErr != nil {
+			t.Logf("clientSession.Close: %v", closeErr)
+		}
+	})
+	return cs
+}
+
+// minimalRequiredToolArgs builds a schema-valid argument map for tool so the
+// SDK passes schema validation and invokes the handler's resolveTeam check.
+func minimalRequiredToolArgs(t *testing.T, tool *mcp.Tool, teamID string) map[string]any {
+	t.Helper()
+	raw, err := json.Marshal(tool.InputSchema)
+	require.NoError(t, err)
+	var schema struct {
+		Properties map[string]struct {
+			Type any `json:"type"`
+		} `json:"properties"`
+		Required []string `json:"required"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &schema))
+
+	args := map[string]any{"team_id": teamID}
+	for _, req := range schema.Required {
+		if req == "team_id" {
+			continue
+		}
+		args[req] = sampleForSchemaType(schema.Properties[req].Type)
+	}
+	return args
+}
+
+func sampleForSchemaType(raw any) any {
+	typ, ok := raw.(string)
+	if !ok {
+		if list, isSlice := raw.([]any); isSlice {
+			for _, item := range list {
+				if s, isStr := item.(string); isStr && s != "null" {
+					typ = s
+					break
+				}
+			}
+		}
+	}
+	switch typ {
+	case "integer", "number":
+		return 1
+	case "boolean":
+		return true
+	case "array":
+		return []string{}
+	case "object":
+		return map[string]any{}
+	default:
+		return "placeholder"
+	}
 }

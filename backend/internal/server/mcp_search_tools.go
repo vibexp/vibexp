@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/services"
 )
 
 // SemanticSearchParams defines the arguments for the vibexp_io_search MCP tool.
@@ -98,10 +99,12 @@ func (s *Server) search(
 	params *SemanticSearchParams,
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_search")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	query := strings.TrimSpace(params.Query)
 	if query == "" {

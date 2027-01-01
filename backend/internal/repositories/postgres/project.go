@@ -842,9 +842,17 @@ func projectSearchSpec() entitySearchSpec {
 		// hits, so it earns its place only in the exact pass — where an agent
 		// pasting a clone URL lands on score 1.0.
 		extraExactExprs: []string{"p.git_url"},
-		// Row-correlated tenancy: this is what makes the cross-team search safe
-		// without a team_id. Tenancy-only, no role predicates (D3).
-		accessWhere:      "(EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2))",
+		// Row-correlated tenancy: member or share reader in an active organization.
+		// Tenancy-only, no role predicates (D3; #1710).
+		accessWhere: "(EXISTS (SELECT 1 FROM team_members WHERE team_id = p.team_id AND user_id = $2) " +
+			"OR EXISTS (SELECT 1 FROM team_shares ts " +
+			"JOIN teams st ON st.id = ts.source_team_id AND NOT st.is_personal " +
+			"JOIN organizations so ON so.id = ts.organization_id AND so.status <> 'suspended' " +
+			"JOIN team_members stm ON stm.organization_id = ts.organization_id " +
+			"AND (ts.target_team_id IS NULL OR stm.team_id = ts.target_team_id) " +
+			"WHERE ts.source_team_id = p.team_id AND stm.user_id = $2)) " +
+			"AND EXISTS (SELECT 1 FROM organizations o JOIN teams ot ON ot.organization_id = o.id " +
+			"WHERE ot.id = p.team_id AND o.status = 'active')",
 		organizationExpr: "(SELECT organization_id FROM teams WHERE id = p.team_id)",
 		// NULL = every team the caller can read; otherwise narrow to one.
 		// $T is rewritten to the real placeholder number, which differs between

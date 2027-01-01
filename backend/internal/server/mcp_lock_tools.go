@@ -11,6 +11,7 @@ import (
 
 	apierrors "github.com/vibexp/vibexp/internal/errors"
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/services"
 )
 
 // lockResourceToolDescription documents the single generic lock tool (#1296).
@@ -70,10 +71,12 @@ func (s *Server) lockResourceTool(
 	// A lock records no resource write event, but the audit log attributes it
 	// to MCP and the client's name like the create and update tools.
 	ctx = withMCPWriteOrigin(ctx, req)
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, lockResourceToolName)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	resourceType := strings.ToLower(strings.TrimSpace(params.ResourceType))
 	slug := strings.TrimSpace(params.Slug)

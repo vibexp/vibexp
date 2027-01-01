@@ -6,6 +6,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/services"
 )
 
 const linkResourcesToolName = "vibexp_io_link_resources"
@@ -44,10 +45,12 @@ func (s *Server) linkResources(
 	params *LinkResourcesParams,
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, linkResourcesToolName)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	relation, _, err := s.container.RelationService().Create(ctx, userID, teamID, &models.CreateRelationRequest{
 		FromType:     params.FromType,

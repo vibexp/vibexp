@@ -862,6 +862,41 @@ func TestTeamRepository_ListByUserID(t *testing.T) {
 	}
 }
 
+// TestTeamRepository_ListAccessibleByUserID covers the sqlmock contract for the
+// member-plus-shared team listing used by MCP workspace discovery (#1710).
+func TestTeamRepository_ListAccessibleByUserID(t *testing.T) {
+	repo, mock, mockDB := setupTeamTest(t)
+	defer closeMockDB(t, mockDB)
+
+	ctx := context.Background()
+	now := time.Now()
+
+	mock.ExpectQuery(`SELECT COUNT\(\*\)\s+FROM teams t\s+WHERE \(\s*EXISTS`).
+		WithArgs("user-123", "org-1").
+		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(2))
+
+	rows := sqlmock.NewRows([]string{
+		"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal",
+		"created_at", "updated_at", "access",
+	}).
+		AddRow("team-member", "org-1", "user-123", "My Team", "my-team", "desc", false, now, now, "member").
+		AddRow("team-shared", "org-1", "owner-2", "Org Brain", "org-brain", "shared", false, now, now, "shared")
+
+	mock.ExpectQuery(`SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug`).
+		WithArgs("user-123", "org-1", 10, 0).
+		WillReturnRows(rows)
+
+	teams, total, err := repo.ListAccessibleByUserID(ctx, "user-123", "org-1", 10, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 2, total)
+	require.Len(t, teams, 2)
+	assert.Equal(t, "team-member", teams[0].ID)
+	assert.Equal(t, "member", teams[0].Access)
+	assert.Equal(t, "team-shared", teams[1].ID)
+	assert.Equal(t, "shared", teams[1].Access)
+	assert.NoError(t, mock.ExpectationsWereMet())
+}
+
 // TestTeamRepository_ResolveByIdentifier covers the single-query team resolution
 // behind every team-scoped MCP call (#812). The regex pins the two properties the
 // query cannot be allowed to lose: the `::text` cast on t.id (without it the
@@ -886,7 +921,7 @@ func TestTeamRepository_ResolveByIdentifier(t *testing.T) {
 	const queryRe = `SELECT t.id, t.organization_id, t.owner_id, t.name, t.slug, t.description, t.is_personal, t.created_at, t.updated_at\s+` +
 		`FROM teams t\s+WHERE \(\(\$3::uuid IS NOT NULL AND t.id = \$3::uuid\)\s+OR \(t.slug = \$2 AND NOT t.is_personal\)` +
 		`\s+OR \(t.is_personal AND t.owner_id = \$1 AND \$2 IN \(t.slug, 'private-workspace'\)\)\)\s+` +
-		`AND EXISTS \(.+\)\s+AND \(\$4::uuid IS NULL OR t.organization_id = \$4::uuid\)`
+		`AND \(\s*EXISTS \(.+\)\s+OR EXISTS \(.+team_shares.+\)\s*\)\s+AND \(\$4::uuid IS NULL OR t.organization_id = \$4::uuid\)`
 
 	teamRow := func() *sqlmock.Rows {
 		return sqlmock.NewRows([]string{
@@ -1019,8 +1054,9 @@ func TestTeamRepository_SearchTeams(t *testing.T) {
 		mock.ExpectBegin()
 		mock.ExpectExec(`set_config`).WillReturnResult(sqlmock.NewResult(0, 0))
 		mock.ExpectQuery(`SELECT t.id`).WillReturnRows(sqlmock.NewRows([]string{
-			"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal", "created_at", "updated_at", "score",
-		}).AddRow("team-1", "org-1", "user-1", "Acme", "acme", "desc", false, now, now, 1.0))
+			"id", "organization_id", "owner_id", "name", "slug", "description", "is_personal",
+			"created_at", "updated_at", "access", "score",
+		}).AddRow("team-1", "org-1", "user-1", "Acme", "acme", "desc", false, now, now, "member", 1.0))
 		mock.ExpectRollback()
 
 		results, err := repo.SearchTeams(ctx, "user-1", "", "acme", 10)
@@ -1029,6 +1065,7 @@ func TestTeamRepository_SearchTeams(t *testing.T) {
 		require.Len(t, results, 1)
 		assert.Equal(t, "team-1", results[0].ID)
 		assert.Equal(t, "Acme", results[0].Name)
+		assert.Equal(t, "member", results[0].Access)
 		assert.InDelta(t, 1.0, results[0].Score, 0.0001)
 		assert.NoError(t, mock.ExpectationsWereMet())
 	})

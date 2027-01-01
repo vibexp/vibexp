@@ -9,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/services"
 )
 
 // Status discovery (#1268). A team and its organization can add statuses to the
@@ -72,10 +73,12 @@ func (s *Server) listStatuses(
 	params *ListStatusesParams,
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, listStatusesToolName)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	resourceTypes, ok := mcpStatusResourceTypes(params.ResourceType)
 	if !ok {

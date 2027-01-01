@@ -87,10 +87,12 @@ func (s *Server) createPrompt(
 	ctx context.Context, req *mcp.CallToolRequest, params *CreatePromptParams, userID string,
 ) (*mcp.CallToolResult, any, error) {
 	ctx = withMCPWriteOrigin(ctx, req)
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_create_prompt")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	if r := validateProjectID(params.ProjectID); r != nil {
 		slog.With(
@@ -168,10 +170,12 @@ func (s *Server) updatePrompt(
 	ctx context.Context, req *mcp.CallToolRequest, params *UpdatePromptParams, userID string,
 ) (*mcp.CallToolResult, any, error) {
 	ctx = withMCPWriteOrigin(ctx, req)
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_update_prompt")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	updateReq := buildPromptUpdateRequest(params)
 
@@ -235,10 +239,11 @@ func (s *Server) renderPrompt(
 	params *RenderPromptParams,
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_render_prompt")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
 
 	slug := strings.TrimSpace(params.Slug)
 	if slug == "" {

@@ -11,6 +11,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/vibexp/vibexp/internal/models"
+	"github.com/vibexp/vibexp/internal/services"
 	"github.com/vibexp/vibexp/internal/services/resourceaccess"
 )
 
@@ -77,10 +78,12 @@ func (s *Server) createBlueprint(
 	ctx context.Context, req *mcp.CallToolRequest, params *CreateBlueprintParams, userID string,
 ) (*mcp.CallToolResult, any, error) {
 	ctx = withMCPWriteOrigin(ctx, req)
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_create_blueprint")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	if r := validateProjectID(params.ProjectID); r != nil {
 		slog.Warn(
@@ -169,10 +172,12 @@ func (s *Server) updateBlueprint(
 	ctx context.Context, req *mcp.CallToolRequest, params *UpdateBlueprintParams, userID string,
 ) (*mcp.CallToolResult, any, error) {
 	ctx = withMCPWriteOrigin(ctx, req)
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, "vibexp_io_update_blueprint")
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	if r := validateProjectID(params.ProjectID); r != nil {
 		slog.Warn(

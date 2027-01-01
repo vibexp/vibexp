@@ -141,6 +141,40 @@ func TestReaderAllowlistGuardrails(t *testing.T) {
 	assert.NotZero(t, readerAllowedCount)
 }
 
+// TestMCPReaderAllowlistGuardrails pins the default-deny MCP reader allowlist
+// (#1710): no create/update/delete/upload/lock/link/post/reply/feed tool may
+// ever be reader-allowed, and the allowlist matches the exact read-only MCP
+// tool set.
+func TestMCPReaderAllowlistGuardrails(t *testing.T) {
+	forbiddenParts := []string{
+		"_create_", "_update_", "_delete_", "_upload_",
+		"_lock_", "_link_", "_post_", "_reply_", "_feed",
+	}
+
+	var readerAllowed []string
+	for _, tool := range authz.RegisteredMCPTools() {
+		if !authz.MCPToolAllowsReader(tool) {
+			continue
+		}
+		readerAllowed = append(readerAllowed, tool)
+		for _, bad := range forbiddenParts {
+			assert.NotContains(t, tool, bad, "MCP tool %q must never be reader-allowed", tool)
+		}
+	}
+
+	assert.ElementsMatch(t, []string{
+		"vibexp_io_search",
+		"vibexp_io_get_resource",
+		"vibexp_io_list_resources",
+		"vibexp_io_render_prompt",
+		"vibexp_io_list_attachments",
+		"vibexp_io_list_resource_metadata",
+		"vibexp_io_list_projects",
+		"vibexp_io_list_statuses",
+		"vibexp_io_list_teams_and_projects",
+	}, readerAllowed)
+}
+
 // listRegisteredMCPTools returns the tools a real client is offered.
 func listRegisteredMCPTools(t *testing.T) []*mcp.Tool {
 	t.Helper()

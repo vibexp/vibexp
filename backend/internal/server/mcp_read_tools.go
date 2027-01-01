@@ -113,10 +113,12 @@ func (s *Server) getResource(
 	params *GetResourceParams,
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, getResourceToolName)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	switch strings.ToLower(strings.TrimSpace(params.ResourceType)) {
 	case resourceTypeMemory:
@@ -248,10 +250,11 @@ func (s *Server) listResources(
 	params *ListResourcesParams,
 	userID string,
 ) (*mcp.CallToolResult, any, error) {
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, listResourcesToolName)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
 
 	if r := validateProjectID(params.ProjectID); r != nil {
 		slog.Warn(

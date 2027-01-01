@@ -254,3 +254,162 @@ func TestIntegrationTeam_ResolveByIdentifier_PrefersSharedThenOwnPersonal(t *tes
 		assert.Equal(t, tc.want, taken, "%+v", tc)
 	}
 }
+
+// TestIntegrationTeam_ResolveAndDiscoverSharedTeams verifies against real
+// PostgreSQL 17 (#1710):
+//   - ResolveByIdentifier resolves shared teams by UUID and slug inside the
+//     credential's organization, prefers member teams over shared teams, and
+//     never resolves a shared team from another organization or suspended org.
+//   - ListAccessibleByUserID, SearchTeams, and SearchProjects include shared
+//     teams and their projects, mark access as "member" vs "shared", and stay
+//     inside the scoped active organization.
+func TestIntegrationTeam_ResolveAndDiscoverSharedTeams(t *testing.T) {
+	resetIntegrationTables(t)
+	ctx := context.Background()
+	teamRepo := NewTeamRepository(integrationDB)
+	projectRepo := NewProjectRepository(integrationDB)
+	orgRepo := NewOrganizationRepository(integrationDB)
+	members := NewTeamMemberRepository(integrationDB)
+
+	orgA, err := orgRepo.GetDefault(ctx)
+	require.NoError(t, err)
+	orgBID := uuid.NewString()
+	_, err = integrationDB.ExecContext(ctx,
+		`INSERT INTO organizations (id, name, slug) VALUES ($1, 'Shared MCP Org B', 'shared-mcp-org-b')`,
+		orgBID)
+	require.NoError(t, err)
+
+	owner := createOrgTestUser(t, "mcp-share-owner")
+	reader := createOrgTestUser(t, "mcp-share-reader")
+	for _, u := range []*models.User{owner, reader} {
+		for _, orgID := range []string{orgA.ID, orgBID} {
+			_, err = integrationDB.ExecContext(ctx,
+				`INSERT INTO organization_members (organization_id, user_id, role) VALUES ($1, $2, 'member') ON CONFLICT DO NOTHING`,
+				orgID, u.ID)
+			require.NoError(t, err)
+		}
+	}
+
+	now := time.Now()
+	createTeam := func(orgID, ownerID, name, slug string, personal bool) *models.Team {
+		team := &models.Team{
+			OrganizationID: orgID, OwnerID: ownerID, Name: name, Slug: slug, IsPersonal: personal,
+			CreatedAt: now, UpdatedAt: now,
+		}
+		require.NoError(t, teamRepo.Create(ctx, team))
+		return team
+	}
+
+	// Org A: shared source team + reader's receiving team + unshared team + personal workspace.
+	sharedSourceA := createTeam(orgA.ID, owner.ID, "Org Brain A", "org-brain", false)
+	targetA := createTeam(orgA.ID, owner.ID, "Product Team A", "product-a", false)
+	unsharedA := createTeam(orgA.ID, owner.ID, "Secret Team A", "secret-a", false)
+	readerPersonalA := createTeam(orgA.ID, reader.ID, "Private Workspace", models.PersonalTeamSlug, true)
+	require.NoError(t, members.Create(ctx, &models.TeamMember{
+		TeamID: targetA.ID, UserID: reader.ID, Role: models.TeamMemberRoleMember, CreatedAt: now, UpdatedAt: now,
+	}))
+
+	// Org B: shared source team with the SAME slug "org-brain" + reader's receiving team in Org B.
+	sharedSourceB := createTeam(orgBID, owner.ID, "Org Brain B", "org-brain", false)
+	targetB := createTeam(orgBID, owner.ID, "Product Team B", "product-b", false)
+	require.NoError(t, members.Create(ctx, &models.TeamMember{
+		TeamID: targetB.ID, UserID: reader.ID, Role: models.TeamMemberRoleMember, CreatedAt: now, UpdatedAt: now,
+	}))
+
+	// Share sharedSourceA -> targetA in Org A, and sharedSourceB -> targetB in Org B.
+	_, err = integrationDB.ExecContext(ctx,
+		`INSERT INTO team_shares (organization_id, source_team_id, target_team_id, created_by) VALUES ($1, $2, $3, $4), ($5, $6, $7, $4)`,
+		orgA.ID, sharedSourceA.ID, targetA.ID, owner.ID,
+		orgBID, sharedSourceB.ID, targetB.ID)
+	require.NoError(t, err)
+
+	// Project inside sharedSourceA and sharedSourceB.
+	sharedProjA := &models.Project{
+		UserID: owner.ID, TeamID: sharedSourceA.ID, Name: "Shared Handbook", Slug: "shared-handbook",
+		Description: "Org engineering handbook", CreatedAt: now, UpdatedAt: now,
+	}
+	require.NoError(t, projectRepo.Create(ctx, sharedProjA))
+	sharedProjB := &models.Project{
+		UserID: owner.ID, TeamID: sharedSourceB.ID, Name: "Shared Handbook B", Slug: "shared-handbook-b",
+		Description: "Org B handbook", CreatedAt: now, UpdatedAt: now,
+	}
+	require.NoError(t, projectRepo.Create(ctx, sharedProjB))
+
+	// 1. ResolveByIdentifier resolves sharedSourceA by UUID and slug within Org A,
+	//    never resolves unsharedA, and never resolves sharedSourceB from Org A.
+	got, err := teamRepo.ResolveByIdentifier(ctx, reader.ID, orgA.ID, sharedSourceA.ID)
+	require.NoError(t, err)
+	assert.Equal(t, sharedSourceA.ID, got.ID)
+
+	got, err = teamRepo.ResolveByIdentifier(ctx, reader.ID, orgA.ID, "org-brain")
+	require.NoError(t, err)
+	assert.Equal(t, sharedSourceA.ID, got.ID)
+
+	_, err = teamRepo.ResolveByIdentifier(ctx, reader.ID, orgA.ID, unsharedA.ID)
+	assert.ErrorIs(t, err, repositories.ErrTeamNotFound)
+
+	_, err = teamRepo.ResolveByIdentifier(ctx, reader.ID, orgA.ID, sharedSourceB.ID)
+	assert.ErrorIs(t, err, repositories.ErrTeamNotFound)
+
+	// 2. Member team takes precedence over shared team on slug collision:
+	//    rename reader's personal team in Org A to "org-brain".
+	readerPersonalA.Slug = "org-brain"
+	require.NoError(t, teamRepo.Update(ctx, readerPersonalA))
+	got, err = teamRepo.ResolveByIdentifier(ctx, reader.ID, orgA.ID, "org-brain")
+	require.NoError(t, err)
+	assert.Equal(t, readerPersonalA.ID, got.ID, "member team must take precedence over shared team on slug lookup")
+	// UUID of sharedSourceA still resolves directly to sharedSourceA.
+	got, err = teamRepo.ResolveByIdentifier(ctx, reader.ID, orgA.ID, sharedSourceA.ID)
+	require.NoError(t, err)
+	assert.Equal(t, sharedSourceA.ID, got.ID)
+
+	// 3. ListAccessibleByUserID returns member teams ("member") ahead of shared
+	//    teams ("shared"), scoped to orgA, excluding unsharedA and orgB.
+	accessible, total, err := teamRepo.ListAccessibleByUserID(ctx, reader.ID, orgA.ID, 20, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 3, total)
+	byID := map[string]string{}
+	for _, tm := range accessible {
+		byID[tm.ID] = tm.Access
+	}
+	assert.Equal(t, map[string]string{
+		targetA.ID:         "member",
+		readerPersonalA.ID: "member",
+		sharedSourceA.ID:   "shared",
+	}, byID)
+	// Member teams precede shared teams.
+	assert.Equal(t, "shared", accessible[len(accessible)-1].Access)
+
+	// 4. SearchTeams & SearchProjects find shared teams and their projects in orgA only.
+	teamHits, err := teamRepo.SearchTeams(ctx, reader.ID, orgA.ID, "Org Brain", 10)
+	require.NoError(t, err)
+	require.Len(t, teamHits, 1)
+	assert.Equal(t, sharedSourceA.ID, teamHits[0].ID)
+	assert.Equal(t, "shared", teamHits[0].Access)
+
+	projHits, err := projectRepo.SearchProjects(ctx, reader.ID, repositories.ProjectSearchFilters{
+		Query: "Handbook", OrganizationID: orgA.ID, Limit: 10,
+	})
+	require.NoError(t, err)
+	require.Len(t, projHits, 1)
+	assert.Equal(t, sharedProjA.ID, projHits[0].ID)
+	assert.Equal(t, sharedSourceA.ID, projHits[0].TeamID)
+
+	// 5. Suspended org excludes shared teams from resolution, listing, and search.
+	_, err = integrationDB.ExecContext(ctx, `UPDATE organizations SET status = 'suspended' WHERE id = $1`, orgBID)
+	require.NoError(t, err)
+	_, err = teamRepo.ResolveByIdentifier(ctx, reader.ID, orgBID, sharedSourceB.ID)
+	assert.ErrorIs(t, err, repositories.ErrTeamNotFound)
+	susTeams, susTotal, err := teamRepo.ListAccessibleByUserID(ctx, reader.ID, orgBID, 20, 0)
+	require.NoError(t, err)
+	assert.Empty(t, susTeams)
+	assert.Zero(t, susTotal)
+	susHits, err := teamRepo.SearchTeams(ctx, reader.ID, orgBID, "Org Brain", 10)
+	require.NoError(t, err)
+	assert.Empty(t, susHits)
+	susProjHits, err := projectRepo.SearchProjects(ctx, reader.ID, repositories.ProjectSearchFilters{
+		Query: "Handbook", OrganizationID: orgBID, Limit: 10,
+	})
+	require.NoError(t, err)
+	assert.Empty(t, susProjHits)
+}

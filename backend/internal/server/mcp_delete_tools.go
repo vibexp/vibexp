@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/vibexp/vibexp/internal/services"
 )
 
 // deleteResourceToolDescription documents the single generic delete tool. One
@@ -56,10 +58,12 @@ func (s *Server) deleteResource(
 	// A delete records no resource write event, but the audit log attributes
 	// it to MCP and the client's name like the create and update tools.
 	ctx = withMCPWriteOrigin(ctx, req)
-	teamID, errResult := s.resolveTeam(ctx, userID, params.TeamID)
+	access, errResult := s.resolveTeam(ctx, userID, params.TeamID, deleteResourceToolName)
 	if errResult != nil {
 		return errResult, nil, nil
 	}
+	teamID := access.TeamID
+	ctx = services.WithTeamAccess(ctx, access)
 
 	switch strings.ToLower(strings.TrimSpace(params.ResourceType)) {
 	case resourceTypeMemory:
