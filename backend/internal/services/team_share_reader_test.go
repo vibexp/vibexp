@@ -411,13 +411,13 @@ func TestTeamService_GetTeam_AccessAndSharingSummary(t *testing.T) {
 		assert.NotErrorIs(t, err, ErrTeamNotFound)
 	})
 
-	t.Run("manager_shared updating team preserves access=manager_shared", func(t *testing.T) {
+	t.Run("manager_shared updating team resolves access once and preserves access=manager_shared", func(t *testing.T) {
 		f := newShareReaderFixture(t)
 		f.nonMember()
 		f.team(false)
 		f.orgMember(models.OrganizationRoleAdmin, models.OrganizationStatusActive)
 		f.shares.EXPECT().HasReadAccess(mock.Anything, testAuthzOrgID, testAuthzTeamID, testAuthzUserID).
-			Return(true, nil).Maybe()
+			Return(true, nil).Once()
 		f.teams.EXPECT().IsSlugTaken(mock.Anything, testAuthzOrgID, "new-name", testAuthzTeamID).
 			Return(false, nil).Once()
 		f.teams.EXPECT().Update(mock.Anything, mock.Anything).Return(nil).Once()
@@ -428,6 +428,35 @@ func TestTeamService_GetTeam_AccessAndSharingSummary(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "manager_shared", team.Access)
 		assert.Equal(t, "manager", team.Role)
+	})
+
+	t.Run("GetTeam propagates DB lookup error instead of returning team not found", func(t *testing.T) {
+		f := newShareReaderFixture(t)
+		f.nonMember()
+		f.team(false)
+		f.orgMember(models.OrganizationRoleMember, models.OrganizationStatusActive)
+		errDB := stderrors.New("db down")
+		f.shares.EXPECT().HasReadAccess(mock.Anything, testAuthzOrgID, testAuthzTeamID, testAuthzUserID).
+			Return(false, errDB).Once()
+
+		_, err := f.service.GetTeam(context.Background(), testAuthzUserID, testAuthzTeamID)
+		require.ErrorIs(t, err, errDB)
+		assert.NotContains(t, err.Error(), "not found")
+	})
+
+	t.Run("UpdateTeam propagates DB lookup error instead of downgrading access", func(t *testing.T) {
+		f := newShareReaderFixture(t)
+		f.nonMember()
+		f.team(false)
+		f.orgMember(models.OrganizationRoleAdmin, models.OrganizationStatusActive)
+		errDB := stderrors.New("db down")
+		f.shares.EXPECT().HasReadAccess(mock.Anything, testAuthzOrgID, testAuthzTeamID, testAuthzUserID).
+			Return(false, errDB).Once()
+
+		name := "New Name"
+		_, err := f.service.UpdateTeam(context.Background(), testAuthzUserID, testAuthzTeamID,
+			&models.UpdateTeamRequest{Name: &name})
+		require.ErrorIs(t, err, errDB)
 	})
 }
 

@@ -227,8 +227,8 @@ func toGenTeam(t models.Team) (teamrolesgen.Team, error) {
 	}
 
 	access := teamrolesgen.TeamAccess(t.Access)
-	if access == "" {
-		access = teamrolesgen.TeamAccessMember
+	if !access.Valid() {
+		return teamrolesgen.Team{}, fmt.Errorf("invalid or missing team access %q", t.Access)
 	}
 
 	team := teamrolesgen.Team{

@@ -238,6 +238,7 @@ func TestTransferTeamOwnership_Success(t *testing.T) {
 		Slug:           "team",
 		Description:    "desc",
 		Role:           string(models.TeamMemberRoleAdmin),
+		Access:         string(services.TeamAccessMember),
 		Permissions:    authz.RolePermissionStrings(models.TeamMemberRoleAdmin),
 		CreatedAt:      time.Unix(0, 0).UTC(),
 		UpdatedAt:      time.Unix(0, 0).UTC(),
@@ -275,6 +276,7 @@ func TestTransferTeamOwnership_PermissionsNeverNull(t *testing.T) {
 		OwnerID:        teamRolesTestTarget,
 		Name:           "Team",
 		Slug:           "team",
+		Access:         string(services.TeamAccessMember),
 		CreatedAt:      time.Unix(0, 0).UTC(),
 		UpdatedAt:      time.Unix(0, 0).UTC(),
 	}, nil).Once()
@@ -351,5 +353,16 @@ func TestTeamRoles_Unauthenticated(t *testing.T) {
 
 			assert.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
 		})
+	}
+}
+
+func TestToGenTeam_RejectsEmptyOrInvalidAccess(t *testing.T) {
+	for _, access := range []string{"", "unknown"} {
+		_, err := toGenTeam(models.Team{
+			ID:             teamRolesTestTeamID,
+			OrganizationID: orgTestID,
+			Access:         access,
+		})
+		require.Error(t, err, "access=%q must fail closed", access)
 	}
 }

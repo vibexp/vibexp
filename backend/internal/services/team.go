@@ -304,8 +304,23 @@ func (s *TeamService) authorizeTeam(
 		return nil, ErrTeamNotFound
 	}
 
-	// Authorize rather than Can: it hands back the role it already resolved, so
-	// populating team.Role below costs no second lookup.
+	var (
+		resolvedAccess TeamAccess
+		hasAccess      bool
+	)
+	if s.teamAccess != nil {
+		access, accessErr := s.teamAccess.ResolveTeamAccess(ctx, userID, teamID)
+		if accessErr != nil {
+			return nil, fmt.Errorf("failed to resolve team access: %w", accessErr)
+		}
+		resolvedAccess = access
+		hasAccess = true
+		ctx = WithTeamAccess(ctx, access)
+	}
+
+	// Authorize rather than Can: it hands back the role it already resolved
+	// (or reuses resolvedAccess from ctx above), so populating team fields
+	// below costs no second lookup.
 	role, err := s.authz.Authorize(ctx, userID, teamID, perm)
 	if errors.Is(err, errNotTeamMember) {
 		return nil, ErrTeamNotFound // the answer for an unknown ID
@@ -313,12 +328,10 @@ func (s *TeamService) authorizeTeam(
 	if err != nil {
 		return nil, err
 	}
-	setCallerRole(team, role)
-	if role == authz.RoleManager && s.teamAccess != nil {
-		if access, accessErr := s.teamAccess.ResolveTeamAccess(ctx, userID, teamID); accessErr == nil &&
-			access.Level == TeamAccessManagerShared {
-			team.Access = string(TeamAccessManagerShared)
-		}
+	if hasAccess {
+		setCallerAccess(team, resolvedAccess)
+	} else {
+		setCallerRole(team, role)
 	}
 
 	return team, nil
@@ -360,7 +373,10 @@ func (s *TeamService) resolveViewerTeam(ctx context.Context, userID, teamID stri
 
 	if s.teamAccess != nil {
 		access, accessErr := s.teamAccess.ResolveTeamAccess(ctx, userID, team.ID)
-		if accessErr != nil || access.Level == TeamAccessNone {
+		if accessErr != nil {
+			return nil, TeamAccess{}, fmt.Errorf("failed to resolve team access: %w", accessErr)
+		}
+		if access.Level == TeamAccessNone {
 			return nil, TeamAccess{}, fmt.Errorf("team not found")
 		}
 		return team, access, nil
